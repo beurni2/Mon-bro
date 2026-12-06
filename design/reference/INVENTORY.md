@@ -1,0 +1,826 @@
+# Inventory
+
+Every screen family of the UI/UX specification (ux §24 to §27) and each of its states, with its render, its final frame, its status and its stage. Statuses and naming: `docs/DESIGN-HANDOFF.md`, "The inventory" and "Naming rule". Keep it current in the same commit as the change, and never delete a row (ADR-021).
+
+**Counts on 5 December 2026:** 72 families and 283 states (235 app, 48 web): 14 render, 14 render · differs, 249 spec only, 5 new, 1 deferred. No state is requested, received or built yet. The 28 renders cover 28 states, 14 of them with a known difference.
+
+Every async screen also has spec §22's states, snapshotted for each family even where its row doesn't list them: loading, first-use empty, filtered empty, offline with the last refresh, retryable failure, permission denied, and unavailable or deleted. Every state is snapshotted at 390 points, 320 points and 200% text (T51).
+
+## Known differences
+
+Where a render breaks a rule, the build follows the rule until the founder decides (ADR-017). Handoff 0 redraws the key screens with these corrected (`docs/design/handoff-0/brief.md`). The stand-ins in every render (the fallback font, the real fan photograph, the example network and data) are in `README.md`.
+
+| Id | Where | What the render does | The rule | What the build does |
+|---|---|---|---|---|
+| KD1 | B04 / Entrée, B15 / Plans d'offre, W01 / Campagne | The Plan d'offre cards and page omit the accepted maximum and the upfront amount | ux §03 (opportunity card), spec §5 (presentation), spec §23 (B15–B18) | Show both, beside the provisional price (T28) |
+| KD2 | B04 / Entrée, B15 / Plans d'offre, the offering share template | "24/30 acomptes confirmés" where B16 and ux §11 say "paiements confirmés" for the same deposit campaign | ux §10, §11; spec §3 | FQ7's default: "paiements confirmés" |
+| KD3 | B04 / Suite, M08 / Confirmer mes prix | "Riz parfumé · 25 kg" without its brand, where B11 names "Marque du Marché · sac de 25 kg" | spec §6 (catalog keys), ux §08 | Every price names its exact variant (T2, T28) |
+| KD4 | B09 / Comparer | The offers show model, price, branch, condition and warranty, but not charges, availability or expiry | ux §06 (B09) | Show all of ux §06's list |
+| KD5 | B09 / Comparer | The tab bar marks Accueil; B09 is reached from Recherches (B08) | ux §01, §24 | Recherches is the active tab |
+| KD6 | B11 / Plusieurs prix | The rows omit availability, and "Confirmé à 08:40" has no day | ux §08, §23 | Availability on each row; "Aujourd'hui à 08:40" (T48) |
+| KD7 | B33 / Détail | A buyer plan's desired price sits in a sunshine panel; the tokens give Plans d'achat pale coral, as the buying share template does | brand p3; ux §02 (token picture) | Pale coral (T49; FQ9) |
+| KD8 | B11 / Plusieurs prix, B34 / Hors de tes zones, B21 / Prix final / Remboursement en cours, S10 / Remboursement / Bureau | Sunshine used for a price range, a notice, a refund and a status badge | brand p3; ux §02 | FQ9's default: sunshine only for Plans d'offre and provisional prices; handoff 0 proposes the rest |
+| KD9 | B34 / Propositions | Each proposal omits its own product and condition, and dates read "5 déc." | ux §09 (B34), §23 | Product and condition per proposal; "5 décembre à 18 h" |
+| KD10 | B35 / Mes plans | The selected chip is marked by colour alone | ux §03 (selection), spec §22 | Label, border and check (T49) |
+| KD11 | M04 / Tableau de bord | The commercial actions come before the pickups and exceptions, and Espace Pro's tab bar is missing | ux §16, §01; spec §18 | Pickups, exceptions and unanswered requests first; the tab bar |
+| KD12 | S10 / Remboursement / Bureau | The rail differs from ux §01's Studio destinations, and the existing instruction carries the case's own reference, RF-1028 | ux §01, §20 | FQ8's default rail; a distinct instruction reference |
+| KD13 | The two share templates | Their live text names Open Sans, while the brand's interface face is Source Sans 3 | brand p3 | The share images are set in Source Sans 3 unless the founder says otherwise |
+| KD14 | The tokens | No 12/16 size for the compact tab label that ux §02 allows | ux §02; brand/tokens/mon_bro.json | Handoff 0's component sheet settles the tab bar's type |
+
+## Retired ids
+
+B13, B14, M10 and W02 appear in neither spec: the indexes map the 72 active families and skip these ids (ux §24 to §27; spec §23, §24). They are never built and never reused (T62). Standalone Déstockage, Bons plans du jour and La Force du Nombre are outside V1 (spec §1).
+
+## States
+
+### B01 · Welcome (Bienvenue)
+
+ux §24 · app lane · Stage 0. The spec's variants: New guest, returning guest, preserved link.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B01 / Nouvel invité | `B01-nouvel-invite` | New guest |  | | spec only |  |
+| B01 / Invité de retour | `B01-invite-de-retour` | Returning guest |  | | spec only |  |
+| B01 / Lien conservé | `B01-lien-conserve` | Preserved link |  | | spec only | A shared link survives sign-in (T19) |
+
+### B02 · Sign in (Connexion)
+
+ux §24 · app lane · Stage 0. The spec's variants: Invalid code, resend timer, lost number, interrupted verification.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B02 / Numéro | `B02-numero` | Phone entry (ux §04) |  | | spec only | +226 prefix labelled |
+| B02 / Code | `B02-code` | Code entry, masked destination (ux §04) |  | | spec only |  |
+| B02 / Code invalide | `B02-code-invalide` | Invalid code |  | | spec only |  |
+| B02 / Renvoi en attente | `B02-renvoi-en-attente` | Resend timer |  | | spec only | The timer comes from the server (T21) |
+| B02 / Numéro perdu | `B02-numero-perdu` | Lost number |  | | spec only | Recovery path (spec §32) |
+| B02 / Vérification interrompue | `B02-verification-interrompue` | Interrupted verification |  | | spec only |  |
+
+### B03 · Preferences (Préférences)
+
+ux §24 · app lane · Stage 1. The spec's variants: Guest selections restored, inactive locality, no zone chosen.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B03 / Nom et ville | `B03-nom-et-ville` | Name and city (ux §04) |  | | spec only |  |
+| B03 / Zones | `B03-zones` | Default zones, "Où fais-tu tes achats ?" (ux §04) |  | | spec only |  |
+| B03 / Intérêts | `B03-interets` | Optional interests (ux §04) |  | | spec only | Skippable |
+| B03 / Choix d'invité restaurés | `B03-choix-d-invite-restaures` | Guest selections restored |  | | spec only |  |
+| B03 / Localité inactive | `B03-localite-inactive` | Inactive locality |  | | spec only |  |
+| B03 / Aucune zone | `B03-aucune-zone` | No zone chosen |  | | spec only |  |
+
+### B04 · Accueil (Accueil)
+
+ux §24, §05 · app lane · Stage 1. The spec's variants: Pending debit, pickup due, sparse market, stale data.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B04 / Entrée | `B04-entree` | Home at entry (render) | `ux-v1/B04-entree.png` | | render · differs | KD1, KD2; In handoff 0's brief |
+| B04 / Suite | `B04-suite` | Home further down (render) | `ux-v1/B04-suite.png` | | render · differs | KD3; In handoff 0's brief |
+| B04 / Paiement en attente | `B04-paiement-en-attente` | Pending debit |  | | spec only | First on Home (T53) |
+| B04 / Retrait du jour | `B04-retrait-du-jour` | Pickup due |  | | spec only | First on Home (T53) |
+| B04 / Peu d'offres | `B04-peu-d-offres` | Sparse market |  | | spec only | Honest empty state (T53) |
+| B04 / Données anciennes | `B04-donnees-anciennes` | Stale data |  | | spec only | Last refresh shown (T52) |
+
+### B05 · Global search (Recherche)
+
+ux §24 · app lane · Stage 2. The spec's variants: Correct extraction, media denied, empty result, offline draft.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B05 / Résultats | `B05-resultats` | Results |  | | spec only |  |
+| B05 / Corriger l'extraction | `B05-corriger-l-extraction` | Correct extraction |  | | deferred | Needs AI extraction, off by default (FQ14) |
+| B05 / Média refusé | `B05-media-refuse` | Media denied |  | | spec only | A text path stays (spec §4) |
+| B05 / Aucun résultat | `B05-aucun-resultat` | Empty result |  | | spec only | Offers Trouve-moi ça |
+| B05 / Brouillon hors ligne | `B05-brouillon-hors-ligne` | Offline draft |  | | spec only |  |
+
+### B06 · Request (Trouve-moi ça)
+
+ux §24, §06, §07 · app lane · Stage 2. The spec's variants: Saved draft, quantity change, invalid amount, media upload retry.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B06 / Étape 1 | `B06-etape-1` | Composer (render) | `ux-v1/B06-etape-1.png` | | render | "Ce budget reste privé" beside the budget |
+| B06 / Brouillon enregistré | `B06-brouillon-enregistre` | Saved draft |  | | spec only |  |
+| B06 / Quantité modifiée | `B06-quantite-modifiee` | Quantity change |  | | spec only | The budget is a total for the quantity (spec §4) |
+| B06 / Montant invalide | `B06-montant-invalide` | Invalid amount |  | | spec only |  |
+| B06 / Photo à renvoyer | `B06-photo-a-renvoyer` | Media upload retry |  | | spec only |  |
+
+### B07 · Coverage and publish (Zones et aperçu)
+
+ux §24, §06 · app lane · Stage 2. The spec's variants: Defaults, one-off additions, duplicate submit, published confirmation.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B07 / Zones par défaut | `B07-zones-par-defaut` | Defaults |  | | spec only |  |
+| B07 / Zones ajoutées | `B07-zones-ajoutees` | One-off additions |  | | spec only | "Pour cette recherche" |
+| B07 / Aperçu boutique | `B07-apercu-boutique` | What branches will see, and "Visible uniquement par toi" (ux §06) |  | | spec only | No budget in the shops' preview (T8) |
+| B07 / Envoi en double | `B07-envoi-en-double` | Duplicate submit |  | | spec only | One request per key (T54) |
+| B07 / Recherche publiée | `B07-recherche-publiee` | Published confirmation |  | | spec only |  |
+
+### B08 · Recherches (Recherches)
+
+ux §24, §06 · app lane · Stage 2. The spec's variants: No replies, new reply, paused/reserved, closed, expired, reopen.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B08 / Aucune réponse | `B08-aucune-reponse` | No replies |  | | spec only |  |
+| B08 / Nouvelle offre | `B08-nouvelle-offre` | New reply |  | | spec only | "2 offres" differs from a new match or message |
+| B08 / En pause ou réservée | `B08-en-pause-ou-reservee` | Paused/reserved |  | | spec only |  |
+| B08 / Fermée | `B08-fermee` | Closed |  | | spec only |  |
+| B08 / Expirée | `B08-expiree` | Expired |  | | spec only |  |
+| B08 / Rouverte | `B08-rouverte` | Reopen |  | | spec only | Only on explicit renewal (T26) |
+
+### B09 · Offer compare and thread (Comparer les offres)
+
+ux §24, §06, §07 · app lane · Stage 2. The spec's variants: Alternatives, stale revision, expired offer, unanswered thread.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B09 / Comparer | `B09-comparer` | Comparison (render) | `ux-v1/B09-comparer.png` | | render · differs | KD4, KD5; In handoff 0's brief |
+| B09 / Alternative | `B09-alternative` | Alternatives |  | | spec only | Labelled "Alternative" (T28) |
+| B09 / À reconfirmer | `B09-a-reconfirmer` | Stale revision |  | | spec only | Can't reserve (T26) |
+| B09 / Offre expirée | `B09-offre-expiree` | Expired offer |  | | spec only | Readable, action disabled (T27) |
+| B09 / Conversation | `B09-conversation` | Private thread |  | | spec only | One buyer, one branch (T10) |
+| B09 / Conversation sans réponse | `B09-conversation-sans-reponse` | Unanswered thread |  | | spec only |  |
+
+### B10 · Daily catalog (Catalogue du jour)
+
+ux §24, §08 · app lane · Stage 3. The spec's variants: Brand ambiguity, unsupported pack, no matching product.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B10 / Produits | `B10-produits` | Exact product and pack |  | | spec only |  |
+| B10 / Marque à préciser | `B10-marque-a-preciser` | Brand ambiguity |  | | spec only |  |
+| B10 / Format non suivi | `B10-format-non-suivi` | Unsupported pack |  | | spec only |  |
+| B10 / Aucun produit | `B10-aucun-produit` | No matching product |  | | spec only | Offers a variant or Trouve-moi ça |
+
+### B11 · Comparison (Comparaison)
+
+ux §24, §08 · app lane · Stage 3. The spec's variants: One quote, several, none current, offline cache.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B11 / Plusieurs prix | `B11-plusieurs-prix` | Several quotes (render) | `ux-v1/B11-plusieurs-prix.png` | | render · differs | KD6, KD8; In handoff 0's brief |
+| B11 / Un seul prix | `B11-un-seul-prix` | One quote |  | | spec only | "1 boutique" |
+| B11 / Aucun prix | `B11-aucun-prix` | None current |  | | spec only | "Aucun prix récent dans tes zones." then Demander le prix (T2) |
+| B11 / Cache hors ligne | `B11-cache-hors-ligne` | Offline cache |  | | spec only | Reservation and inquiry disabled (T52) |
+
+### B12 · Inquiry (Demande de prix)
+
+ux §24, §08 · app lane · Stage 3. The spec's variants: Submitted, duplicate, reply restricted, published retail quote.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B12 / Envoyée | `B12-envoyee` | Submitted |  | | spec only | "Demande envoyée aux boutiques concernées." |
+| B12 / Déjà demandée | `B12-deja-demandee` | Duplicate |  | | spec only | Reuses the active inquiry |
+| B12 / Réponse privée | `B12-reponse-privee` | Reply restricted |  | | spec only | "Réponse privée de [boutique]" (T11) |
+| B12 / Prix publié | `B12-prix-publie` | Published retail quote |  | | spec only |  |
+
+### B15 · Bons plans (Bons plans)
+
+ux §24, §10 · app lane · Stage 6. The spec's variants: Empty zones, either plan type, closed object, restored filters.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | | render · differs | KD1, KD2; In handoff 0's brief |
+| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | | render | Stage 7; In handoff 0's brief |
+| B15 / Aucun plan dans tes zones | `B15-aucun-plan-dans-tes-zones` | Empty zones |  | | spec only | Create stays available |
+| B15 / Plan clôturé | `B15-plan-cloture` | Closed object |  | | spec only |  |
+| B15 / Filtres restaurés | `B15-filtres-restaures` | Restored filters |  | | spec only |  |
+
+### B16 · Campaign detail (Plan d'offre)
+
+ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Below minimum, next tier, full due to holds, closed, canceled.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B16 / Paliers / Acompte | `B16-paliers-acompte` | Detail with tiers, deposit edition (render) | `ux-v1/B16-paliers-acompte.png` | | render | The next tier shows here ("Encore 3…"); In handoff 0's brief |
+| B16 / Paiement intégral | `B16-paiement-integral` | Full-prepayment edition (render) | `ux-v1/B16-paiement-integral.png` | | render | In handoff 0's brief |
+| B16 / Sous le minimum | `B16-sous-le-minimum` | Below minimum |  | | spec only |  |
+| B16 / Complet | `B16-complet` | Full due to holds |  | | spec only | "Toutes les places sont prises pour le moment" (T37) |
+| B16 / Clôturé | `B16-cloture` | Closed |  | | spec only | Join and share replaced by status (ux §12) |
+| B16 / Annulé | `B16-annule` | Canceled |  | | spec only |  |
+
+### B17 · Checkout review (Confirmer ma participation)
+
+ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Deposit, full prepayment, fees, out-of-zone pickup, changed quote, ineligible buyer.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | | render | Stand-in network "Réseau A · exemple"; In handoff 0's brief |
+| B17 / Acompte / Consentement à donner | `B17-acompte-consentement-a-donner` | Deposit, consent unchecked (ux §03) |  | | new | In handoff 0; In handoff 0's brief |
+| B17 / Paiement intégral | `B17-paiement-integral` | Full prepayment |  | | spec only |  |
+| B17 / Avec frais | `B17-avec-frais` | Fees |  | | spec only |  |
+| B17 / Retrait hors zone | `B17-retrait-hors-zone` | Out-of-zone pickup |  | | spec only | Explicit acceptance (T18) |
+| B17 / Offre modifiée | `B17-offre-modifiee` | Changed quote |  | | spec only | Consent cleared (T33) |
+| B17 / Acheteur non éligible | `B17-acheteur-non-eligible` | Ineligible buyer |  | | spec only |  |
+
+### B18 · Provider authorization (Autorisation)
+
+ux §25, §11 · app lane · Stage 6. The spec's variants: Leaving app, user returns, timeout, provider unavailable.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B18 / Vers le prestataire | `B18-vers-le-prestataire` | Leaving app |  | | spec only | The simulated partner's page in dev (ADR-009) |
+| B18 / Retour dans l'app | `B18-retour-dans-l-app` | User returns |  | | spec only |  |
+| B18 / Délai dépassé | `B18-delai-depasse` | Timeout |  | | spec only |  |
+| B18 / Prestataire indisponible | `B18-prestataire-indisponible` | Provider unavailable |  | | spec only |  |
+
+### B19 · Payment status (Suivi du paiement)
+
+ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Pending, verified/with seat, failed, debit without seat.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B19 / Paiement en vérification | `B19-paiement-en-verification` | Pending (render) | `ux-v1/B19-paiement-en-verification.png` | | render | No second debit prompt (T33); In handoff 0's brief |
+| B19 / Confirmé | `B19-confirme` | Verified, with seat |  | | spec only | Only on partner evidence (T34) |
+| B19 / Échoué | `B19-echoue` | Failed |  | | spec only |  |
+| B19 / Débit sans place | `B19-debit-sans-place` | Debit without seat |  | | spec only | "Paiement reçu, aucune place disponible." |
+
+### B20 · My participation (Ma participation)
+
+ux §25, §12 · app lane · Stage 6. The spec's variants: Before/after cutoff, cancellation pending, closing verification.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B20 / Acompte confirmé | `B20-acompte-confirme` | After a confirmed deposit (render) | `ux-v1/B20-acompte-confirme.png` | | render |  |
+| B20 / Après la date limite | `B20-apres-la-date-limite` | After cutoff |  | | spec only |  |
+| B20 / Annulation en cours | `B20-annulation-en-cours` | Cancellation pending |  | | spec only |  |
+| B20 / Vérification des derniers paiements | `B20-verification-des-derniers-paiements` | Closing verification |  | | spec only |  |
+
+### B21 · Campaign outcome (Résultat)
+
+ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Successful deposit/prepaid, minimum missed, merchant canceled, refund owed.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B21 / Prix final / Remboursement en cours | `B21-prix-final-remboursement-en-cours` | Successful prepaid, refund owed (render) | `ux-v1/B21-prix-final-remboursement-en-cours.png` | | render · differs | KD8; In handoff 0's brief |
+| B21 / Prix final / Acompte | `B21-prix-final-acompte` | Successful deposit |  | | spec only | "À payer au retrait" = P − D (T39) |
+| B21 / Minimum non atteint | `B21-minimum-non-atteint` | Minimum missed |  | | spec only |  |
+| B21 / Annulé par la boutique | `B21-annule-par-la-boutique` | Merchant canceled |  | | spec only |  |
+
+### B22 · Reservations (Réservations)
+
+ux §25, §15 · app lane · Stage 2. The spec's variants: Ordinary total, hold expiry, price changed, canceled, out of stock.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B22 / À retirer | `B22-a-retirer` | Ordinary total |  | | spec only |  |
+| B22 / Réservation expirée | `B22-reservation-expiree` | Hold expiry |  | | spec only |  |
+| B22 / Prix modifié | `B22-prix-modifie` | Price changed |  | | spec only | Fresh review (T27) |
+| B22 / Annulée | `B22-annulee` | Canceled |  | | spec only |  |
+| B22 / Rupture de stock | `B22-rupture-de-stock` | Out of stock |  | | spec only | "La taille M vient d'être réservée." (T24) |
+
+### B23 · Pickup (Retrait)
+
+ux §25, §08 · app lane · Stage 2. The spec's variants: Ready, expired, already redeemed, zero balance, disputed.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B23 / Prêt à retirer | `B23-pret-a-retirer` | Ready (render) | `ux-v1/B23-pret-a-retirer.png` | | render |  |
+| B23 / Expiré | `B23-expire` | Expired |  | | spec only |  |
+| B23 / Déjà remis | `B23-deja-remis` | Already redeemed |  | | spec only |  |
+| B23 / Rien à payer | `B23-rien-a-payer` | Zero balance |  | | spec only | Prepaid: 0 F, refund tracked apart (T25) |
+| B23 / Contesté | `B23-conteste` | Disputed |  | | spec only |  |
+
+### B24 · Receipt and review (Reçu)
+
+ux §25, §15 · app lane · Stage 2. The spec's variants: Counter payment, prepaid, partial return, already reviewed.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B24 / Payé en boutique | `B24-paye-en-boutique` | Counter payment |  | | spec only |  |
+| B24 / Prépayé | `B24-prepaye` | Prepaid |  | | spec only |  |
+| B24 / Remboursement partiel | `B24-remboursement-partiel` | Partial return |  | | spec only |  |
+| B24 / Avis déjà donné | `B24-avis-deja-donne` | Already reviewed |  | | spec only | One review per purchase |
+
+### B25 · Alerts (Alertes)
+
+ux §25, §15 · app lane · Stage 3. The spec's variants: Target hit, conditional tier, paused, expired, deleted.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B25 / Prix cible atteint | `B25-prix-cible-atteint` | Target hit |  | | spec only | "Ton prix cible est atteint" |
+| B25 / Prix possible si le palier est atteint | `B25-prix-possible-si-le-palier-est-atteint` | Conditional tier |  | | spec only | Stage 6 (T28) |
+| B25 / En pause | `B25-en-pause` | Paused |  | | spec only |  |
+| B25 / Expirée | `B25-expiree` | Expired |  | | spec only |  |
+| B25 / Supprimée | `B25-supprimee` | Deleted |  | | spec only |  |
+
+### B26 · Favorites (Favoris)
+
+ux §25, §15 · app lane · Stage 3. The spec's variants: Saved/removed, expired, unavailable branch.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B26 / Enregistré | `B26-enregistre` | Saved |  | | spec only |  |
+| B26 / Retiré | `B26-retire` | Removed |  | | spec only | Undo |
+| B26 / Expiré | `B26-expire` | Expired |  | | spec only |  |
+| B26 / Boutique indisponible | `B26-boutique-indisponible` | Unavailable branch |  | | spec only |  |
+
+### B27 · Savings (Économies)
+
+ux §25, §15 · app lane · Stage 3. The spec's variants: No evidence, completed purchase, amended or refunded.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B27 / Sans référence | `B27-sans-reference` | No evidence |  | | spec only | Left out of the total (T45) |
+| B27 / Achat terminé | `B27-achat-termine` | Completed purchase |  | | spec only |  |
+| B27 / Corrigée ou remboursée | `B27-corrigee-ou-remboursee` | Amended or refunded |  | | spec only |  |
+
+### B28 · Payments (Paiements)
+
+ux §25, §15 · app lane · Stage 4. The spec's variants: Pending, partial return, confirmed, reversed or overdue.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B28 / En attente | `B28-en-attente` | Pending |  | | spec only |  |
+| B28 / Remboursement partiel | `B28-remboursement-partiel` | Partial return |  | | spec only |  |
+| B28 / Confirmé | `B28-confirme` | Confirmed |  | | spec only |  |
+| B28 / Contre-passé ou en retard | `B28-contre-passe-ou-en-retard` | Reversed or overdue |  | | spec only |  |
+
+### B29 · Profile and settings (Profil)
+
+ux §25, §15 · app lane · Stage 1. The spec's variants: Unsaved changes, deletion impact, recovery required.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B29 / Mes zones | `B29-mes-zones` | Profile, zones, notifications, privacy |  | | spec only |  |
+| B29 / Modifications non enregistrées | `B29-modifications-non-enregistrees` | Unsaved changes |  | | spec only |  |
+| B29 / Suppression du compte | `B29-suppression-du-compte` | Deletion impact |  | | spec only | Stage 8 (spec §32) |
+| B29 / Récupération nécessaire | `B29-recuperation-necessaire` | Recovery required |  | | spec only |  |
+
+### B30 · Support (Aide)
+
+ux §25, §15 · app lane · Stage 2. The spec's variants: Attach evidence, upload retry, assigned, resolved, appeal.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B30 / Joindre une preuve | `B30-joindre-une-preuve` | Attach evidence |  | | spec only |  |
+| B30 / Envoi à reprendre | `B30-envoi-a-reprendre` | Upload retry |  | | spec only |  |
+| B30 / Pris en charge | `B30-pris-en-charge` | Assigned |  | | spec only |  |
+| B30 / Résolu | `B30-resolu` | Resolved |  | | spec only |  |
+| B30 / Recours | `B30-recours` | Appeal |  | | spec only |  |
+
+### B31 · Storefront (Boutique)
+
+ux §25, §15 · app lane · Stage 2. The spec's variants: Alternate branch, closed today, inactive or restricted.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B31 / Fiche | `B31-fiche` | Storefront |  | | spec only |  |
+| B31 / Autre succursale | `B31-autre-succursale` | Alternate branch |  | | spec only | Prices and stock refresh |
+| B31 / Fermée aujourd'hui | `B31-fermee-aujourd-hui` | Closed today |  | | spec only |  |
+| B31 / Inactive ou restreinte | `B31-inactive-ou-restreinte` | Inactive or restricted |  | | spec only |  |
+
+### B32 · Plan creation (Créer un plan d'achat)
+
+ux §25, §09 · app lane · Stage 7. The spec's variants: Private preview, invalid desired price, zone snapshot, offline draft.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B32 / Publier | `B32-publier` | Publish review (render) | `ux-v1/B32-publier.png` | | render |  |
+| B32 / Aperçu privé | `B32-apercu-prive` | Private preview |  | | spec only |  |
+| B32 / Prix souhaité invalide | `B32-prix-souhaite-invalide` | Invalid desired price |  | | spec only |  |
+| B32 / Zones du plan | `B32-zones-du-plan` | Zone snapshot |  | | spec only |  |
+| B32 / Brouillon hors ligne | `B32-brouillon-hors-ligne` | Offline draft |  | | spec only |  |
+
+### B33 · Buying plan (Plan d'achat)
+
+ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Accepted zones, no overlap, interested, owned, closed.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B33 / Détail | `B33-detail` | Plan detail (render) | `ux-v1/B33-detail.png` | | render · differs | KD7; In handoff 0's brief |
+| B33 / Zones du plan | `B33-zones-du-plan` | Accepted zones (render) | `ux-v1/B33-zones-du-plan.png` | | render |  |
+| B33 / Aucune zone commune | `B33-aucune-zone-commune` | No overlap |  | | spec only |  |
+| B33 / Plan rejoint | `B33-plan-rejoint` | Interested |  | | spec only | No charge (T29) |
+| B33 / Mon plan | `B33-mon-plan` | Owned |  | | spec only |  |
+| B33 / Clôturé | `B33-cloture` | Closed |  | | spec only |  |
+
+### B34 · Proposals (Propositions)
+
+ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Other plan zones, explicit expansion, stale edition, no stock.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | | render · differs | KD9; In handoff 0's brief |
+| B34 / Hors de tes zones | `B34-hors-de-tes-zones` | Other plan zones (render) | `ux-v1/B34-hors-de-tes-zones.png` | | render · differs | KD8; In handoff 0's brief |
+| B34 / Ajouter une zone | `B34-ajouter-une-zone` | Explicit expansion (render) | `ux-v1/B34-ajouter-une-zone.png` | | render | 19 → 20 of 47 (UX13) |
+| B34 / Édition périmée | `B34-edition-perimee` | Stale edition |  | | spec only |  |
+| B34 / Plus de stock | `B34-plus-de-stock` | No stock |  | | spec only |  |
+
+### B35 · Mes plans (Mes plans)
+
+ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Membership and receipt separate, empty filter, ended plan.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| B35 / Mes plans | `B35-mes-plans` | Créés · Rejoints · Participations payées (render) | `ux-v1/B35-mes-plans.png` | | render · differs | KD10; In handoff 0's brief |
+| B35 / Participation payée | `B35-participation-payee` | Membership and receipt separate |  | | spec only |  |
+| B35 / Filtre vide | `B35-filtre-vide` | Empty filter |  | | spec only |  |
+| B35 / Plan terminé | `B35-plan-termine` | Ended plan |  | | spec only |  |
+
+### M01 · Registration (Inscription)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Capture business and first branch. Save incomplete application.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M01 / Entreprise | `M01-entreprise` | Business |  | | spec only |  |
+| M01 / Première boutique | `M01-premiere-boutique` | First branch |  | | spec only |  |
+| M01 / Dossier incomplet | `M01-dossier-incomplet` | Incomplete application saved |  | | spec only |  |
+
+### M02 · Verification (Vérification)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Review evidence, resubmit requested items and distinguish general from financial eligibility.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M02 / En examen | `M02-en-examen` | Submitted (spec §18) |  | | spec only |  |
+| M02 / Informations demandées | `M02-informations-demandees` | Needs information |  | | spec only |  |
+| M02 / Approuvée | `M02-approuvee` | Approved |  | | spec only |  |
+| M02 / Restreinte | `M02-restreinte` | Restricted |  | | spec only |  |
+| M02 / Refusée | `M02-refusee` | Rejected |  | | spec only |  |
+| M02 / Plans d'offre en attente | `M02-plans-d-offre-en-attente` | Campaign eligibility pending |  | | spec only | Separate from approval (spec §18) |
+
+### M03 · Mode and branch (Mode et boutique)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Switch account context or branch. Resolve unsaved drafts and update active role.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M03 / Changer de boutique | `M03-changer-de-boutique` | Switch branch |  | | spec only |  |
+| M03 / Garder le brouillon | `M03-garder-le-brouillon` | Unsaved draft ("Garder le brouillon pour Pissy ?") |  | | spec only | T20 |
+| M03 / Rôle actif | `M03-role-actif` | Active role |  | | spec only |  |
+
+### M04 · Dashboard (Tableau de bord)
+
+ux §26, §16 · app lane · Stage 2. The spec's variants: Show branch work and the three official commercial actions. Respect branch staff permissions.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M04 / Tableau de bord | `M04-tableau-de-bord` | Dashboard (render) | `ux-v1/M04-tableau-de-bord.png` | | render · differs | KD11; In handoff 0's brief |
+| M04 / Caissier | `M04-caissier` | A cashier's permitted view |  | | spec only | T20 |
+| M04 / Rien à traiter | `M04-rien-a-traiter` | No pending work |  | | spec only |  |
+
+### M05 · Demandes (Demandes)
+
+ux §26, §16 · app lane · Stage 2. The spec's variants: Filter routed leads and open request details. Handle stale, expired or already answered leads.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M05 / Liste | `M05-liste` | Routed leads |  | | spec only | No budget, no phone (T8) |
+| M05 / Détail | `M05-detail` | Request detail |  | | spec only |  |
+| M05 / À reconfirmer | `M05-a-reconfirmer` | Stale |  | | spec only |  |
+| M05 / Expirée | `M05-expiree` | Expired |  | | spec only |  |
+| M05 / Déjà répondu | `M05-deja-repondu` | Already answered |  | | spec only |  |
+
+### M06 · Private offer (Offre privée)
+
+ux §26, §16 · app lane · Stage 2. The spec's variants: Compose, preview, edit and reply. Show accepted revision, decline and reconfirmation.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M06 / Rédaction | `M06-redaction` | Compose |  | | spec only |  |
+| M06 / Aperçu acheteur | `M06-apercu-acheteur` | Preview |  | | spec only |  |
+| M06 / Révision acceptée | `M06-revision-acceptee` | Accepted revision |  | | spec only |  |
+| M06 / Refusée | `M06-refusee` | Decline |  | | spec only |  |
+| M06 / À reconfirmer | `M06-a-reconfirmer` | Reconfirmation |  | | spec only |  |
+| M06 / Conversation | `M06-conversation` | Reply |  | | spec only |  |
+
+### M07 · Catalog (Catalogue)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Search exact reference, assign branch items and propose a missing product. Track review.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M07 / Recherche | `M07-recherche` | Search exact reference |  | | spec only |  |
+| M07 / Produit proposé | `M07-produit-propose` | Propose a missing product |  | | spec only |  |
+| M07 / En revue | `M07-en-revue` | Track review |  | | spec only |  |
+
+### M08 · Price checklist (Confirmer mes prix)
+
+ux §26, §16, §18 · app lane · Stage 3. The spec's variants: Select, update and confirm prices. Treat unavailable variants and per-row conflicts separately.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M08 / Confirmer mes prix | `M08-confirmer-mes-prix` | Two rows confirmed (render) | `ux-v1/M08-confirmer-mes-prix.png` | | render · differs | KD3; In handoff 0's brief |
+| M08 / Indisponible | `M08-indisponible` | Unavailable variant |  | | spec only |  |
+| M08 / Confirmation partielle | `M08-confirmation-partielle` | Per-row conflict ("2 prix confirmés. 1 prix reste à vérifier.") |  | | spec only |  |
+
+### M09 · Inquiry response (Réponse à une demande de prix)
+
+ux §26, §16 · app lane · Stage 3. The spec's variants: Reply to named recipient. Publishing a public price requires separate express confirmation.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M09 / Au client | `M09-au-client` | Reply to named recipient |  | | spec only | Default "Répondre à ce client" |
+| M09 / Publier aussi en boutique | `M09-publier-aussi-en-boutique` | Separate public confirmation |  | | spec only | T11 |
+
+### M11 · Inventory (Stock)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Count branch stock, review allocation history and report discrepancies. Block over-allocation.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M11 / Comptage | `M11-comptage` | Count |  | | spec only |  |
+| M11 / Historique | `M11-historique` | Allocation history |  | | spec only |  |
+| M11 / Écart | `M11-ecart` | Discrepancy |  | | spec only |  |
+| M11 / Allocation refusée | `M11-allocation-refusee` | Over-allocation blocked |  | | spec only | A09 |
+
+### M12 · Reservations (Réservations)
+
+ux §26, §16 · app lane · Stage 2. The spec's variants: List held/reserved/expired units, release or open pickup. Scope every record to its branch.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M12 / Liste | `M12-liste` | Held, reserved, expired |  | | spec only |  |
+| M12 / Libérée | `M12-liberee` | Released |  | | spec only | Once (T23) |
+
+### M13 · Campaign editor (Éditeur de plan d'offre)
+
+ux §26, §17 · app lane · Stage 6. The spec's variants: Enter product, stock, tiers, model, terms and preview. Show invalid thresholds and publish outcome.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M13 / Produit et stock | `M13-produit-et-stock` | M13.1 |  | | spec only |  |
+| M13 / Paliers et paiement | `M13-paliers-et-paiement` | M13.2 |  | | spec only |  |
+| M13 / Conditions et aperçu | `M13-conditions-et-apercu` | M13.3 |  | | spec only |  |
+| M13 / Paliers invalides | `M13-paliers-invalides` | Invalid thresholds |  | | spec only | T31 |
+| M13 / Publié | `M13-publie` | Publish outcome |  | | spec only |  |
+
+### M14 · Campaign progress (Progression)
+
+ux §26, §17 · app lane · Stage 6. The spec's variants: Show confirmed, held and available places. Display full and reopened states.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M14 / En cours | `M14-en-cours` | Confirmed, held, available |  | | spec only | 30 allocated, 24 confirmed, 3 held, 3 available |
+| M14 / Complet | `M14-complet` | Full |  | | spec only |  |
+| M14 / Rouvert | `M14-rouvert` | Reopened |  | | spec only |  |
+
+### M15 · Campaign close (Clôture)
+
+ux §26, §17 · app lane · Stage 6. The spec's variants: Show verification, immutable success/failure result, obligations and exception cases.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M15 / Vérification en cours | `M15-verification-en-cours` | Verification |  | | spec only |  |
+| M15 / Réussi | `M15-reussi` | Success |  | | spec only |  |
+| M15 / Minimum non atteint | `M15-minimum-non-atteint` | Failure |  | | spec only |  |
+| M15 / Exceptions | `M15-exceptions` | Exception cases |  | | spec only |  |
+
+### M16 · Fulfillment board (Ventes)
+
+ux §26, §17 · app lane · Stage 2. The spec's variants: Filter ready/collected/disputed orders. Preserve sale and refund as separate states.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M16 / À remettre | `M16-a-remettre` | Ready |  | | spec only |  |
+| M16 / Remis | `M16-remis` | Collected |  | | spec only |  |
+| M16 / Contestés | `M16-contestes` | Disputed |  | | spec only |  |
+
+### M17 · Pickup (Remise)
+
+ux §26, §17, §18 · app lane · Stage 2. The spec's variants: Validate code and balance, confirm once, return receipt or recover after timeout.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M17 / Retrait / Acquittement | `M17-retrait-acquittement` | Code entered, cash acknowledged (render) | `ux-v1/M17-retrait-acquittement.png` | | render | In handoff 0's brief |
+| M17 / Retrait / Code invalide | `M17-retrait-code-invalide` | Wrong code |  | | spec only | Reveals nothing (T25) |
+| M17 / Retrait / Mauvaise boutique | `M17-retrait-mauvaise-boutique` | Wrong branch |  | | spec only |  |
+| M17 / Retrait / Déjà remis | `M17-retrait-deja-remis` | Already redeemed (ux §29's own example) |  | | spec only | Returns the receipt |
+| M17 / Retrait / Remise non confirmée | `M17-retrait-remise-non-confirmee` | Recover after timeout |  | | spec only | "Remise non confirmée. Vérifiez la vente avant de recommencer." |
+| M17 / Retrait / Prépayé | `M17-retrait-prepaye` | Fully prepaid, 0 F to collect |  | | spec only | Stage 6 |
+
+### M18 · Finances (Finances)
+
+ux §26, §17 · app lane · Stage 4. The spec's variants: Separate partner funds, refundable amounts, conditional proceeds and settled payouts.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M18 / Vue d'ensemble | `M18-vue-d-ensemble` | Partner funds and payouts |  | | spec only | "Fonds confirmés auprès du prestataire" apart from "Montant réglé" |
+| M18 / Bloqué | `M18-bloque` | Disputed sum held |  | | spec only | T42 |
+
+### M19 · Support and appeals (Dossiers)
+
+ux §26, §17 · app lane · Stage 4. The spec's variants: Open a case against the order or restriction, upload evidence and review outcome.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M19 / Nouveau dossier | `M19-nouveau-dossier` | Open a case |  | | spec only |  |
+| M19 / Preuves | `M19-preuves` | Upload evidence |  | | spec only |  |
+| M19 / Décision | `M19-decision` | Review outcome |  | | spec only |  |
+| M19 / Recours | `M19-recours` | Appeal |  | | spec only |  |
+
+### M20 · Storefront and branches (Boutique et succursales)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Edit profile, hours, address and branch details. Preview public display.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M20 / Fiche | `M20-fiche` | Profile and address |  | | spec only |  |
+| M20 / Horaires | `M20-horaires` | Hours |  | | spec only |  |
+| M20 / Aperçu public | `M20-apercu-public` | Preview public display |  | | spec only |  |
+
+### M21 · Staff (Équipe)
+
+ux §26, §16 · app lane · Stage 1. The spec's variants: Invite, scope, revoke and show effective capabilities for each branch.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M21 / Inviter | `M21-inviter` | Invite |  | | spec only |  |
+| M21 / Droits par boutique | `M21-droits-par-boutique` | Effective capabilities |  | | spec only |  |
+| M21 / Accès retiré | `M21-acces-retire` | Revoke |  | | spec only |  |
+
+### M22 · Pro (Pro)
+
+ux §26, §16 · app lane · Stage 8. The spec's variants: Show entitlements, effective date, billing status and downgrade effects. Preserve active obligations.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M22 / Droits | `M22-droits` | Entitlements |  | | spec only | No paid Pro in the pilot (FQ10) |
+| M22 / Rétrogradation | `M22-retrogradation` | Downgrade effects |  | | spec only |  |
+
+### M23 · Respond to a buying plan (Répondre à un plan)
+
+ux §26, §10, §16 · app lane · Stage 7. The spec's variants: See unique buyers and overlapping zone counts. Select a branch, create a linked Plan d'offre through M13 and track the response.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | | render |  |
+| M23 / Demande par zone | `M23-demande-par-zone` | Zone counts (render) | `ux-v1/M23-demande-par-zone.png` | | render | Aggregates only (T12) |
+| M23 / Proposition publiée | `M23-proposition-publiee` | Track the response |  | | spec only |  |
+
+### S01 · Overview and geography (Vue d'ensemble)
+
+ux §27, §19 · web lane · Stage 1. The spec's variants: Activate/deactivate localities or features after previewing affected branches and opportunities.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) |  | | new | Stage 0 |
+| S01 / Bureau | `S01-bureau` | Overview |  | | spec only |  |
+| S01 / Activer une zone | `S01-activer-une-zone` | Activate, after a preview |  | | spec only |  |
+| S01 / Désactiver | `S01-desactiver` | Deactivate, after a preview |  | | spec only |  |
+
+### S02 · Catalog (Catalogue)
+
+ux §27, §19 · web lane · Stage 1. The spec's variants: Review missing variants, packaging and duplicate suggestions. Preserve historical references on merge.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S02 / Variantes manquantes | `S02-variantes-manquantes` | Missing variants |  | | spec only |  |
+| S02 / Fusion | `S02-fusion` | Merge, after a preview |  | | spec only | History preserved (T59) |
+
+### S03 · Merchant verification (Vérification)
+
+ux §27, §19 · web lane · Stage 1. The spec's variants: Examine evidence, approve, request changes or restrict a stated capability.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S03 / Dossier | `S03-dossier` | Evidence |  | | spec only |  |
+| S03 / Correction demandée | `S03-correction-demandee` | Request changes |  | | spec only |  |
+| S03 / Décision | `S03-decision` | Approve or restrict |  | | spec only |  |
+
+### S04 · Buyer support (Support acheteurs)
+
+ux §27, §19 · web lane · Stage 2. The spec's variants: Find an account with masked identifiers, record access reason and handle recovery/deletion requests.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S04 / Recherche masquée | `S04-recherche-masquee` | Masked identifiers |  | | spec only | T13 |
+| S04 / Motif d'accès | `S04-motif-d-acces` | Access reason |  | | spec only |  |
+| S04 / Récupération ou suppression | `S04-recuperation-ou-suppression` | Recovery/deletion requests |  | | spec only |  |
+
+### S05 · Content moderation (Modération)
+
+ux §27, §19 · web lane · Stage 2. The spec's variants: Review individual requests, buyer-authored plans, eligibility of proposals and retail freshness. Log the decision and its effect on each active object.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S05 / Demandes | `S05-demandes` | Individual requests |  | | spec only |  |
+| S05 / Prix du jour | `S05-prix-du-jour` | Retail freshness |  | | spec only | Stage 3 |
+| S05 / Plans d'achat | `S05-plans-d-achat` | Buyer-authored plans and proposals |  | | spec only | Stage 7 |
+
+### S06 · Campaign and stock (Plans d'offre et stock)
+
+ux §27, §19 · web lane · Stage 6. The spec's variants: View configured edition, pool, cutoff roster and locked price. Escalate deficits or fulfillment failures.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S06 / Édition | `S06-edition` | Edition, pool, counts |  | | spec only |  |
+| S06 / Liste de clôture | `S06-liste-de-cloture` | Cutoff roster and locked price |  | | spec only | Read-only (T36) |
+| S06 / Suspension | `S06-suspension` | Suspend new joins |  | | spec only |  |
+
+### S07 · Dispute cases (Litiges)
+
+ux §27, §19 · web lane · Stage 4. The spec's variants: Assign, request evidence, hold disputed settlement, resolve and expose appeal status.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S07 / Dossier | `S07-dossier` | Case |  | | spec only |  |
+| S07 / Règlement bloqué | `S07-reglement-bloque` | Settlement held |  | | spec only |  |
+| S07 / Recours | `S07-recours` | Appeal status |  | | spec only |  |
+
+### S08 · Announcements (Annonces)
+
+ux §27, §19 · web lane · Stage 8. The spec's variants: Preview audience, locality, message and timing. Confirm the intended recipients before dispatch.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S08 / Audience | `S08-audience` | Preview audience |  | | spec only |  |
+| S08 / Confirmation | `S08-confirmation` | Confirm recipients |  | | spec only | Ask first (CLAUDE.md, "Git") |
+
+### S09 · Payment lookup (Paiements)
+
+ux §27, §19 · web lane · Stage 4. The spec's variants: Search an original or provider reference and distinguish debit status, seat and amount.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S09 / Recherche | `S09-recherche` | Lookup |  | | spec only |  |
+| S09 / Débit sans place | `S09-debit-sans-place` | Debit without seat |  | | spec only |  |
+
+### S10 · Refund exceptions (Remboursement)
+
+ux §27, §19, §20 · web lane · Stage 4. The spec's variants: Inspect existing instruction and evidence, verify status and route an overdue case.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S10 / Remboursement / Bureau | `S10-remboursement-bureau` | Refund case at desktop width (render) | `ux-v1/S10-remboursement-bureau.png` | | render · differs | KD12; In handoff 0's brief |
+| S10 / Remboursement / Étroit | `S10-remboursement-etroit` | Stacked at narrow widths (ux §20) |  | | spec only |  |
+| S10 / Remboursement / Prestataire injoignable | `S10-remboursement-prestataire-injoignable` | Partner unreachable |  | | spec only | Owner and next escalation (ux §20) |
+
+### S11 · Settlement (Règlements)
+
+ux §27, §19 · web lane · Stage 4. The spec's variants: Review eligible proceeds, fee/hold lines, recipient verification and permitted approvals.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S11 / Lot | `S11-lot` | Batch |  | | spec only |  |
+| S11 / Approbation | `S11-approbation` | Permitted approvals |  | | spec only | No lone manual release (T43) |
+
+### S12 · Reconciliation (Rapprochement)
+
+ux §27, §19 · web lane · Stage 4. The spec's variants: Inspect unmatched amounts, attach statement evidence and resolve with an auditable adjustment.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S12 / Écarts | `S12-ecarts` | Unmatched amounts |  | | spec only |  |
+| S12 / Ajustement | `S12-ajustement` | Auditable adjustment |  | | spec only |  |
+
+### S13 · Business and analytics (Activité)
+
+ux §27, §19 · web lane · Stage 8. The spec's variants: Read subscription states, supply coverage, conversion and measurement definitions.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S13 / Indicateurs | `S13-indicateurs` | Supply, conversion, definitions |  | | spec only |  |
+| S13 / Abonnements | `S13-abonnements` | Subscription states |  | | spec only | FQ10 |
+
+### S14 · Permissions and controls (Accès et réglages)
+
+ux §27, §19 · web lane · Stage 1. The spec's variants: Manage access and feature flags. Show impact, reason, audit trail and rollback path.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| S14 / Droits | `S14-droits` | Access |  | | spec only |  |
+| S14 / Interrupteurs | `S14-interrupteurs` | Feature flags |  | | spec only | Paid joins off outside dev (T44) |
+| S14 / Historique | `S14-historique` | Audit trail and rollback |  | | spec only | Stage 8 |
+
+### W01 · Public campaign (Plan d'offre public)
+
+ux §27, §21 · web lane · Stage 6. The spec's variants: Read the live price ladder, next drop and pickup terms. Sharing opens the public link. Continue in the app for checkout.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| W01 / Campagne | `W01-campagne` | Campaign opened from a link (render) | `ux-v1/W01-campagne.png` | | render · differs | KD1; In handoff 0's brief |
+| W01 / Bureau | `W01-bureau` | Desktop width |  | | spec only |  |
+| W01 / Clôturée | `W01-cloturee` | Closed |  | | spec only | Explains the outcome, no payment (T16) |
+| W01 / Annulée | `W01-annulee` | Canceled |  | | spec only |  |
+
+### W03 · Public storefront (Boutique publique)
+
+ux §27, §21 · web lane · Stage 2. The spec's variants: View branch details, current opportunities and verified reviews. Handle restricted or closed branch.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| W03 / Fiche | `W03-fiche` | Branch details |  | | spec only |  |
+| W03 / Restreinte ou fermée | `W03-restreinte-ou-fermee` | Restricted or closed |  | | spec only |  |
+
+### W04 · Public buying plan (Plan d'achat public)
+
+ux §27, §21 · web lane · Stage 7. The spec's variants: Show public desired price, interested count, creator, zone and proposals. Sign in to join without payment.
+
+| State | Slug | Spec's variant | Render | Final frame | Status | Notes |
+|---|---|---|---|---|---|---|
+| W04 / Plan | `W04-plan` | Public plan |  | | spec only | Aggregates only (T12) |
+| W04 / Clôturé | `W04-cloture` | Closed |  | | spec only |  |
+
+### Pages the specs imply without an id
+
+| State | Slug | Lane | Stage | Status | Notes |
+|---|---|---|---|---|---|
+| Site / Confidentialité | `Site-confidentialite` | web | 8 | new | Counsel's text (FQ22) |
+| Site / Conditions | `Site-conditions` | web | 8 | new | Counsel's text (FQ22) |
+| Site / Aide | `Site-aide` | web | 8 | new | Support contact |

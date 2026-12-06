@@ -1,0 +1,583 @@
+# Mon Bro journal
+
+This is the one document that tells a reader everything about Mon Bro: what it is, how it's built, where the work stands, what comes next, and the proof behind every claim. It's written for a reader who has never seen the project: a new Claude Code session, another agent, the founder or an auditor. Read with the files it names, it's enough to start work at once, or to audit the whole project.
+
+**Every commit updates it, in the same commit.** Two checks hold this:
+- the hook in `.claude/settings.json` (`tools/ci/journal_hook.py`) refuses a commit that leaves the journal out;
+- the `ci` guard (`tools/ci/journal_check.py --branch`) refuses a branch whose journal lacks an entry for one of its commits, leaves a field empty, changes an old entry or drops an audit row.
+
+## How to read it
+
+| You are | Read |
+|---|---|
+| New to Mon Bro, or another agent | Section 0, then section 1. With them you can start work |
+| Resuming work | Section 1 (the shared block and your lane's), then your lane's newest log entries |
+| Reviewing or auditing | Section 5, which says how; then sections 0, 2 and 4, and the log |
+| The founder | Section 1: "Next, in order" and "Blocked or waiting for the founder" |
+
+## Its six parts
+
+0. **Orientation:** what Mon Bro is, how it's built, where everything is, who does what, the rules that matter most, the decisions in force, and where the build departs from its sources. It changes rarely; a commit that changes anything it describes updates it.
+1. **State of the project:** rewritten, not appended, at every commit: where things are, what works and was verified, what's in progress, what's next in order, what's blocked, and how to run and check everything. A reader who stops here knows where the project stands.
+2. **Audit map:** one row per invariant (T1 to T63), per acceptance test (A01 to A14, P01 to P07, F01 to F16), per prototype scenario (UX01 to UX13) and per spec section with code: where it's enforced, where it's tested, and its status. An auditor starts here.
+3. **Log:** one entry per commit, newest first, append-only: what changed, why, what was verified and how, what wasn't, the decisions, and the next step.
+4. **Pull requests, gates and evidence:** one row per PR and per gate, and where every kind of evidence lives.
+5. **How to audit this project:** the steps for an independent reviewer who has never seen it.
+
+## Rules
+
+- **Write for a stranger.** Name files and functions, commands, test names, PR numbers, evidence paths, spec sections and screen ids. No "as before", no "see chat", no "the usual": a reader has only this journal and the repository.
+- **Facts only.** "Verified" means you ran it, and the entry says what you ran and what it showed. "Not verified" is written as such, with the reason and who can check it. Never claim a check you didn't run.
+- **What each commit updates:**
+    - section 1, always (your block);
+    - section 2, for every invariant, acceptance test, prototype scenario or spec section the commit touched;
+    - section 3, always: one new entry with all six fields;
+    - section 0, when the commit changes anything it describes;
+    - section 4: your PR's row in your last commit before you open it, and its number and review findings in the commit that records the review; a gate's row when its report is posted; and a new kind of evidence when it appears.
+- **Every field of an entry is filled:** Did, Why, Verified, Not verified, Decisions and questions, Next. Where a field has nothing, write "None"; never leave it out. The `ci` guard checks this.
+- **Keep an entry to what a reader needs,** usually under 300 words. Long detail goes in the PR or the plan, linked from the entry.
+- **"Next" can be carried out as written:** the command to run or the file to open, and what done looks like. Then a session that has nothing but this journal can carry on.
+- **Your block's first line** is `**Updated:** YYYY-MM-DD HH:MM UTC, <branch>`, rewritten at every commit. The `ci` guard checks that it changed.
+- **Three lanes, separate places.** The state has a shared block and one block per lane, the log has one section per lane, and section 4 has one PR table per lane, so the lanes' edits stay apart.
+    - Until the web thread starts inside Stage 0 (ADR-014), the api thread is the one session. It writes the shared block, the Stage 0 log (lane `shared`) and the first PR table.
+    - From then on, the api lane keeps the shared block and section 0. Each lane edits section 0's lines and the shared block's lines about its own work: the app lane's are the app, the design, the store builds, the `app` workflows and the app's tests; the web lane's are the site, Studio, the `web` workflow and the web tests.
+    - Each lane rewrites only its own block, adds entries only to its own log section and PR table, and updates only the audit rows its work touches.
+    - When a merge brings a conflict here, rebuild from the two whole versions, `git show :2:docs/JOURNAL.md` (yours) and `git show :3:docs/JOURNAL.md` (theirs), not from the conflict markers: git pairs identical lines such as "**Not verified:** None." across entries, so its hunks can split an entry from its fields.
+        - In the log and in section 4, keep every entry from both sides, each once and whole.
+        - In the audit map, a row two lanes changed becomes one row that keeps both lanes' entries (where enforced, where tested, notes), with the less advanced status until both halves are done. Never leave a row in twice.
+        - In the state, rewrite your block so it's true after the merge. In the shared block and section 0, keep the other lanes' lines as `main` has them.
+        - Then run `python3 tools/ci/journal_check.py --all`.
+- **On `main`, the journal is as of each PR's last commit.** A merge isn't written here; `git log --oneline origin/main` lists what merged, and each squash commit ends with its PR number.
+- **The log is append-only.** Never shorten or edit an old entry; the `ci` guard checks that every old line is still there. Correct a mistake with a new entry that names the one it corrects.
+- **Never delete an audit-map row.** Its status can go back (from `tested` to `built`, say), with the reason in the log.
+- **No secrets** (keys, tokens), no real person's phone number, budget, code or payment data, and no personal data, ever.
+
+---
+
+## 0. Orientation
+
+What doesn't change from commit to commit. **Last checked against the repository:** 2026-12-05, at the handoff.
+
+### 0.1 What Mon Bro is
+
+Mon Bro is a marketplace for shoppers and shops in Burkina Faso, in French, with amounts in whole F CFA (spec §1). Its line is "Cherche mieux. Compare les prix. Paie moins, ensemble." Every priced item names its physical branch. It was called Faso Bro until 3 December 2026, then Allo Bro until 5 December; nothing in the repository uses those names but the records of the change (`docs/reference/README.md`).
+- **Trouve-moi ça.** A buyer describes what they want, with a total budget that stays private, and picks zones. Eligible branches answer privately, blind to each other. The buyer compares, reserves, checks the goods at the counter and shows a pickup code (spec §4, §5, §14).
+- **Le Prix du Jour.** For an exact product and pack, the retail prices that branches in the buyer's zones confirmed in the last 24 hours, with each confirmation's time. With none current, "Demander le prix" asks privately (spec §6).
+- **Les bons plans.** A Plan d'achat is buyer-created demand: free to join, each member choosing where they can collect, with no money and no stock moved. A Plan d'offre is a shop's campaign: stock, ordered price tiers, a deadline, and one payment model, a deposit or full prepayment by mobile money through an authorized partner. At closing, everyone pays the one final price of the tier reached (spec §7 to §13).
+- **Espace Pro** is the shops' professional mode inside the same app: requests, offers, prices, campaigns, the counter and finances, scoped to the active branch (spec §18). **Founder Studio** is the founder's web console for markets, the catalog, verification, money and cases (spec §19). **Public pages** let a campaign, a buying plan or a shop be shared (spec §21).
+- Outside V1: standalone Déstockage, Bons plans du jour and La Force du Nombre (spec §1).
+
+The first build is an Expo React Native app for Android and iOS, previewed in Expo Go until Stage 5's store builds, with Studio and the public pages on Next.js, on a TypeScript API, for a controlled pilot in Ouagadougou (ADR-001, ADR-007). No payment partner is contracted yet, so money runs on a simulated partner in `dev`, labelled as such (ADR-009, T44).
+
+A reader of this section can say who sees a buyer's budget (only the buyer and the server), what a buying plan costs to join (nothing), and when a campaign's price is final (once, at its close).
+
+### 0.2 How it's built
+
+| Part | What it is | Decided in |
+|---|---|---|
+| The app | Expo (React Native), TypeScript, Expo Router: the buyer's four tabs and Espace Pro's five, in one app, at the SDK the stores' Expo Go runs | `docs/TECH-DESIGN.md` sections 1, 2 and 4; ADR-001, ADR-007 |
+| Previews and store builds | Expo Go, through EAS Updates the `app-preview` workflow publishes, until Stage 5; then store builds. iOS uploads to App Store Connect from Stage 0; TestFlight waits for FQ26 | ADR-007; FQ5, FQ26 |
+| Web | Two Next.js apps: `apps/site` (public pages, legal pages) and `apps/studio` (Founder Studio, with a second factor) | section 5; ADR-025 |
+| Server | A Fastify API and a worker in one image on Fly.io, Paris, with plain SQL and an OpenAPI contract generated from TypeBox | sections 6 and 7; ADR-003, ADR-005, ADR-024 |
+| Data | Supabase Postgres and Storage, Paris, with the tables in an `app` schema owned by `monbro_app`. Supabase's own data API is off, and a probe checks it after every deploy | ADR-003, ADR-012; T15 |
+| Identity | The API's own: phone numbers and one-time codes through an SMS adapter (provider: FQ11), rotating sessions, a TOTP second factor for Studio | ADR-008; T21 |
+| Money | The partner adapter of spec §15, with the simulated partner in `dev`; a double-entry journal mirroring the partner; refunds, reconciliation and settlement controls | ADR-009; T34 to T44 |
+| Files | Private buckets read through short-lived URLs after the authorization check; public derivatives for merchandising photos | ADR-010; T14 |
+| Time | The database's clock, read after the locks; Africa/Ouagadougou for display; a clock only `dev` can move | ADR-011; T1 to T5 |
+| Design | The founder's brand V1 and Claude Design's frames, through handoffs from the app lane; Claude Code never designs | ADR-006; T50; `docs/DESIGN-HANDOFF.md` |
+| Building without a Mac | Cloud sessions build and test everything but the native screens. The `app` workflow builds an Android APK on Linux runners and screenshots every state on the emulator with Maestro; `app-ios` and `app-release` use macOS runners; the screenshots come back on the `evidence` branch | section 2; ADR-026 |
+| Environments | `dev` from Stage 0, for every session and the founder's previews; `prod` from Gate D | section 8; ADR-004 |
+
+### 0.3 Where everything is
+
+The layout as Stage 0 builds it. The starter pack holds only `docs/`, `design/`, `tools/ci/`, `.github/pull_request_template.md`, `.claude/settings.json` and the files at the root; section 1.1 says what exists now.
+
+| Path | What lives there | Lane |
+|---|---|---|
+| `apps/mobile/` | The Expo app (buyer and Espace Pro), its fixtures, the Lab, tests and Maestro flows | app |
+| `apps/site/`, `apps/studio/` | The public and legal pages; Founder Studio | web |
+| `services/api/` | The API and the worker: modules, the authorization and time modules, serializers, adapters | api |
+| `packages/domain/` | Money and tier arithmetic, time windows, state machines, eligibility order, French formatting | api |
+| `packages/contracts/` | `openapi.json`, generated and committed; changed only in its own PR | api |
+| `packages/design-tokens/` | The tokens, generated from the founder's `mon_bro.json` | the one session in Stage 0, then app |
+| `db/`, `tests/` | Migrations, bootstrap and seeds; integration tests, the privacy matrix, the leak scanner, concurrency, acceptance, load | api |
+| `tools/ops/`, `infra/` | The scripts the `ops` workflow runs; deployment files | api |
+| `tools/ci/` | The scripts CI and the journal hook run, with their tests | CI-configuration PRs only (T58) |
+| `.github/`, `.claude/`, `.yamllint.yaml` | The PR template and the workflows; Claude Code's project settings; the YAML lint settings | CI-configuration PRs only |
+| `design/reference/` | The renders (`ux-v1/`), the founder's brand (`brand/`), Claude Design's deliveries and the files made from them (`claude-design/`, `components/`, `screens/`), and `INVENTORY.md` | app, within ADR-021 |
+| `docs/` | The sources, the rulebook, this journal and the logs; `docs/reference/` (the founder's bundle as delivered), `docs/plans/`, `docs/design/`, `docs/spikes/`, `docs/policy/`, `docs/runbooks/` | shared, by `docs/MILESTONES.md`, "Lanes" |
+| The `evidence` branch | An orphan branch, never merged: screenshots, contact sheets, Expo Go links, gate reports, test logs | the workflows and the lanes |
+
+The full table is in `docs/TECH-DESIGN.md` section 3.
+
+### 0.4 The documents and what each decides
+
+| Document | What it decides | Read it |
+|---|---|---|
+| `CLAUDE.md` | How Claude Code works here: what matters most, the rules easiest to break, the build loop, git and this journal | first, every session |
+| `docs/mon-bro-build-spec-v1.md`, the build spec | Product behaviour: identity and geography, requests and offers, Le Prix du Jour, buying plans and pickup zones, stock, campaigns, checkout, the close, amounts and refunds, reservations and pickup, the partner, the journal, disputes, Espace Pro, Studio, notifications and public pages, the data model, the API, jobs, access control, performance, milestones, and the tests A01 to A14, P01 to P07 and F01 to F16. Cited as "spec §12" | before any slice |
+| `docs/mon-bro-uiux-spec-v1.md`, the UI/UX spec | The 72 screen families, navigation, components, copy and status rules, accessibility, and the prototype scenarios (UX01 to UX13). Cited as "ux §11", "B16" or "ux p19" | before any screen |
+| `docs/mon-bro-brand-guide-v1.md` | The brand: logo, tokens, type, voice and the asset folders, with the files in `design/reference/brand/`. Cited as "brand p3" | before any screen or asset |
+| `docs/reference/` | The founder's bundle as delivered, with its manifest; the PDFs are the canonical editions | when a source needs checking |
+| `docs/INVARIANTS.md` | Rules T1 to T63. They beat everything except a direct instruction from the founder | before any slice |
+| `docs/TECH-DESIGN.md` | The stack, building and seeing the app without a Mac, the repository, the apps, the API, the data, environments, testing, CI, accounts and the security checklist | while building |
+| `docs/MILESTONES.md` | Stages 0 to 8, mapped to the spec's milestones; the lanes; the gates and the pilot | at the start of each stage |
+| `docs/GITHUB.md` | How a PR reaches `main`: the loop, the independent review, workflow files, GitHub from a cloud session | before opening a PR |
+| `docs/DESIGN-HANDOFF.md` | How designs are asked for and turned into files; the handoffs so far, recorded in `docs/design/` | before any screen |
+| `design/reference/INVENTORY.md` | Every screen state with its render, its final frame and its status, and the known differences | before any screen |
+| `docs/DECISIONS.md`, `docs/QUESTIONS.md` | The ADRs; the founder's open decisions, each with the default in force | when a choice is questioned, or the sources are silent |
+| `docs/LIMITATIONS.md` | Every platform limit met, with its evidence and workaround, starting with Tadayo's and Yuvli's | when something can't be done as planned |
+| `docs/PROGRESS.md`, `docs/GATES.md` | The short view per lane; the founder's gate answers | at session start; at gates |
+| `docs/plans/`, `docs/spikes/`, `docs/design/`, `docs/policy/`, `docs/runbooks/` | Stage plans, spike reports, handoff briefs and checks, policy pages and incident playbooks, written as the work goes | when their stage comes |
+
+How the sources rank (ADR-017): a later explicit founder decision wins; the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders.
+
+### 0.5 Who does what
+
+- **The founder** approves every gate and every PR, from his iPhone, in the thread that reported it. He answers the open questions, drives Claude Design, creates the accounts, adds the keys, and runs the field work: zones, branches, the catalog, the payment partner and counsel (spec §34, milestone 0).
+- **Claude Code** builds in three lanes, api, app and web, each in its own thread. The api thread starts alone; the web thread joins once the contract is on `main`, and the app thread once the `app` workflow is green (ADR-014; `docs/MILESTONES.md`, "Lanes").
+- **The coordinator,** the Claude in the project's chat, starts each thread once the founder agrees, reserves FQ and ADR numbers, and passes messages between the threads. Its messages are never the founder's approval.
+- **Claude Design** draws the component sheet and the final frames, from the founder's brand and the app lane's handoffs, through the founder (`docs/DESIGN-HANDOFF.md`).
+- **Independent reviewers:** a fresh subagent that hasn't seen the work reviews every PR before the founder sees it. Privacy and security, money and concurrency, and screens each get their own reviewer when a change touches them (ADR-002; `docs/GITHUB.md`).
+
+How work reaches `main`: a slice on its own branch, with its tests written first → `ci` green → a PR written from `.github/pull_request_template.md` → the independent review → every finding fixed or answered → the founder's approval in its thread → Claude Code squash-merges it at the approved head (ADR-013). CI configuration changes only in a PR of its own (T58).
+
+Stages and gates (`docs/MILESTONES.md`; ADR-019):
+- Stage 0 → Gate 0: foundations and spikes;
+- Stages 1 and 2 → Gate A: geography, accounts, branches and catalog; Trouve-moi ça, reservation and pickup;
+- Stages 3 and 4 → Gate B: Le Prix du Jour; money infrastructure with the simulated partner;
+- Stages 5, 6 and 7 → Gate C: store apps, push and links; Plans d'offre; Plans d'achat and sharing;
+- Stage 8 → Gate D: operations, privacy and readiness;
+- Gate E: the controlled pilot, only with a contracted partner.
+
+### 0.6 The rules that matter most
+
+The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first:
+- **Private means private.** A budget, a phone number, a private offer or answer, a pickup code, a document or a buying plan's members reach only the people the spec names. One authorization module and per-audience whitelists hold this, proved by the privacy matrix and the leak scanner (T6 to T16).
+- **Only partner evidence confirms money,** in whole F CFA, with one place per buyer and one immutable close per campaign (T32 to T41).
+- **Stock moves only through the ledger,** in one lock order; the last unit and the last seat go to one buyer (T22 to T25).
+- **The server's clock decides,** read after the locks; a retail price lasts 24 hours at read time (T1, T2, T54).
+- **Price types never mix:** private, retail and campaign prices stay apart; provisional, maximum and final are labelled (T28).
+- **Interest is not money:** a buying plan moves no money and no stock (T29).
+- **No real money without a contracted partner** (T44).
+- **Supabase stays closed:** the clients use it only to put their own pending upload at the signed upload URL (T15).
+- **Claude Design designs; Claude Code never does,** and no stock or generated imagery enters the product (T50).
+- **Checks only get stronger,** and CI configuration changes alone (T58).
+
+### 0.7 Decisions in force
+
+- **ADRs** (`docs/DECISIONS.md`):
+    - ADR-001: the spec's stack, Expo React Native, Next.js, Fastify and PostgreSQL.
+    - ADR-002: no outside code reviewer.
+    - ADR-003: Fly.io and Supabase, in Paris.
+    - ADR-004: `dev` and `prod` only until the public launch.
+    - ADR-005: plain SQL and generated contracts.
+    - ADR-006: design from the founder's brand and Claude Design's frames.
+    - ADR-007: Expo Go for previews, then store builds from Stage 5.
+    - ADR-008: identity in the API, with phone codes through an SMS adapter.
+    - ADR-009: a simulated partner until one is contracted.
+    - ADR-010: private files through short-lived URLs, public photos as derivatives.
+    - ADR-011: a clock that only `dev` can move.
+    - ADR-012: Supabase's own data API stays closed.
+    - ADR-013: the founder approves each PR, and Claude Code merges it.
+    - ADR-014: three lanes and a coordinator, from inside Stage 0.
+    - ADR-015: plans and design records live in the repository.
+    - ADR-016: `dev` holds synthetic data and the founder's test accounts.
+    - ADR-017: how the sources rank.
+    - ADR-018: Tadayo as a read-only reference.
+    - ADR-019: nine stages, mapped to the spec's milestones.
+    - ADR-020: CI runs the bootstrap as a role made like Supabase's `postgres`.
+    - ADR-021: the inventory is kept current, and `design/reference/` changes only in set ways.
+    - ADR-022: first-party analytics, logs and crash counts.
+    - ADR-023: Postgres search for the pilot.
+    - ADR-024: the worker as a process group of the API's image.
+    - ADR-025: Studio and the public site as two Next.js apps.
+    - ADR-026: screens seen through Android's emulator and Maestro.
+- **The founder's answers,** all on 2 December 2026: FQ1, the spec's stack; FQ2, Fly.io and Supabase in Paris; FQ3, his brand V1 bundle; FQ4, three lanes; FQ5, Expo Go for previews. FQ6, Claude Design designs, is his standing rule. He also reported that his uploaded iOS builds never reach TestFlight (FQ26).
+- **Defaults in force until he answers** (`docs/QUESTIONS.md`: FQ7 to FQ26). The ones that shape the build most:
+    - "paiements confirmés" on every Plan d'offre (FQ7);
+    - Studio's menu from ux §01 (FQ8), and sunshine only for Plans d'offre and provisional prices (FQ9);
+    - no paid Pro in the pilot (FQ10);
+    - no SMS provider, push provider, crash SDK or AI extraction until approved (FQ11 to FQ14);
+    - Fly's hosts until a domain exists, and `com.monbro.app` as the bundle id and package (FQ15, FQ16);
+    - light only (FQ18), and the missing-photo state instead of product photographs in fixtures (FQ19);
+    - the simulated partner until a contract (FQ21), and no `prod` data or pilot before counsel's review (FQ22).
+
+### 0.8 Where the build departs from its sources
+
+Each departure has a reason and a record. This list is meant to be complete: anything else that departs from the sources is a finding.
+- **The renders' known differences:** where a render breaks a rule, the build follows the rule (ADR-017), as `design/reference/INVENTORY.md`, "Known differences", lists them (KD1 to KD14). Handoff 0 redraws the key screens corrected.
+- **Push, links and store builds come in Stage 5,** after the founder's Expo Go stages, so Stages 0 to 4 rely on the in-app history alone (ADR-007; FQ5). TestFlight waits for FQ26.
+- **Money runs on the simulated partner** until a partner is contracted, with paid joins off everywhere but `dev`, as spec §34 allows (ADR-009; T44).
+- **No paid Pro in the pilot,** where spec §35 proposes a trial (FQ10).
+- **The defaults where the sources disagree:** the count's words (FQ7), Studio's menu (FQ8) and the use of sunshine (FQ9).
+- **Share images in Source Sans 3,** where the templates name Open Sans for their live text (KD13).
+- **Light only** (FQ18), where the specs are silent.
+
+The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences".
+
+---
+
+## 1. State of the project
+
+### 1.1 Shared (the api lane keeps this block)
+
+**Updated:** 2026-12-06 21:20 UTC, api/st0-unpack
+
+- **Stage:** Stage 0, slice 1 (unpack the starter pack, and the environment checks). Next gate: Gate 0 (`docs/MILESTONES.md`).
+- **Lanes:** the api thread, as the one session, started on 2026-12-06. The web thread starts after Stage 0's slice 4, and the app thread after slice 7 (ADR-014).
+- **PRs:** PR #1 (`api/st0-unpack`, the starter pack unpacked) is open, waiting for its independent review and then the founder's approval (section 4.1).
+- **`main`:** one commit, `mon-bro-starter-pack.zip` alone, pushed by the api thread on 2026-12-06 at the founder's request. The repository is public.
+- **`main`'s protection:** not set. The session's GitHub access was refused both the branch-protection API and the rulesets API (`docs/LIMITATIONS.md`, 2026-12-06), so the founder sets it by hand (`docs/GITHUB.md`, "What GitHub enforces"). `gh api repos/beurni2/Mon-bro/branches/main --jq .protection` shows `enabled: false` until he does. He adds `ci` as a required check once `ci` has run (slice 2).
+- **Environments:** none yet. `dev` is to be created by the founder in Paris (Supabase `monbro-dev` in `eu-west-3`, Fly `monbro-api-dev`, `monbro-site-dev` and `monbro-studio-dev` in `cdg`; ADR-003). `prod` at Gate D. The session runs in the founder's Mon Bro cloud environment, and reached every host on `docs/TECH-DESIGN.md` section 11's list (`docs/LIMITATIONS.md`, 2026-12-06).
+- **The domain:** none yet (FQ15).
+- **Builds:** no Expo project and no App Store Connect upload yet. The founder's uploaded builds don't reach TestFlight (FQ26).
+- **`ci` on `main`:** not set up yet; Stage 0's slice 2 adds it.
+
+**What exists and works (verified).** The starter pack, unpacked on `api/st0-unpack`:
+- the sources, from the founder's bundle; the manifest check reports all 45 kept files `OK` (the two `.docx` files are left out);
+- the rulebook and the logs;
+- the journal tools, whose tests pass (`journal_check_test.py` 30 tests, `journal_hook_test.py` 6 tests).
+
+Nothing of the product exists yet.
+
+**In progress.** PR #1's independent review (`docs/GITHUB.md`, step 3).
+
+**Next, in order:**
+1. **Finish PR #1.** Record its review in a commit (the findings fixed or answered, in a new section 3.1 entry and in PR #1's row of section 4.1), run `python3 tools/ci/journal_check.py --branch` (exit 0), push to `api/st0-unpack`, and fill in the PR's "Ready for the founder" section. Done when the founder approves PR #1 in the api thread and it is squash-merged at the approved head (`docs/GITHUB.md`, step 6).
+2. **Write the Stage 0 plan,** once PR #1 has merged: `docs/plans/stage-0.md` on `api/st0-plan`, from `docs/MILESTONES.md`'s Stage 0. It holds:
+    - the slices in order, per lane, with their risks;
+    - the environment checks still open: the hook (step 3), workflow dispatch through REST (needs a workflow, so slice 2), and the Expo SDK against the stores' Expo Go on the day (npm's `expo` latest was 58.1.1 on 2026-12-06);
+    - each item needed from the founder, named exactly: the Expo account and `EXPO_TOKEN`; Supabase on the Pro plan and Fly.io; the App Store Connect API key, the bundle id and the app record (FQ16); and handoff 0's delivery, once he has it;
+    - handoff 1's brief (`docs/DESIGN-HANDOFF.md`, "When to write a handoff").
+
+    Open it as PR #2, with its own review.
+3. **Check the hook.** In the first session the founder starts after PR #1 merges, check that the journal hook fires (a `git commit` without `docs/JOURNAL.md` staged is refused) and that CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (In this session, started before the merge, CodeRabbit's skills are listed and the hook isn't loaded, as expected.)
+4. **Stage 0's slices,** in the order `docs/plans/stage-0.md` sets.
+
+**Blocked or waiting for the founder:**
+- Protecting `main` by hand: Settings → Branches → Add branch protection rule for `main`: require a pull request with 0 approvals, don't allow bypassing, no force pushes, no deletion.
+- Two answers: the bundle id (FQ16, default `com.monbro.app`), and whether the repository stays public (it is public now).
+- Sending handoff 0 to Claude Design (`docs/design/handoff-0/brief.md`), with the files of his `mon-bro-claude-design-docs.zip`.
+- The accounts for Stage 0 (`docs/TECH-DESIGN.md` section 11): Expo, Supabase on the Pro plan and Fly.io; and in App Store Connect, the API key, the bundle id and the app record "Mon Bro" (FQ16).
+- The open questions in `docs/QUESTIONS.md` (FQ7 to FQ26); their defaults apply until he answers.
+
+**How to run and check everything.**
+- Node 26: `export NVM_DIR=$HOME/.nvm; . $NVM_DIR/nvm.sh && nvm install 26 && nvm use 26` (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@<version> --activate`.
+- Docker: `sudo dockerd >/tmp/dockerd.log 2>&1 &`, then `docker pull` works.
+- The journal: `python3 tools/ci/journal_check.py --all`, and `--branch` on a branch. The hook's and the check's tests: `python3 tools/ci/journal_hook_test.py` and `python3 tools/ci/journal_check_test.py`.
+- The bundle: `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`.
+- To be written in Stage 0:
+    - the commands for the backend tests, the privacy matrix and the leak scanner;
+    - the app's Jest tests and bundles, and the Expo Go check;
+    - the web apps' builds and Playwright tests;
+    - the `app`, `app-preview` and `web` workflows, and where their screenshots and links land;
+    - the `ops` workflow's scripts, including the dev clock, the simulated partner and the Supabase probe;
+    - how to read the evidence branch.
+
+**Known limits and risks.** See `docs/LIMITATIONS.md`. Many of its rows are Tadayo's and Yuvli's, each to confirm here; the 2026-12-06 rows are this session's. The ones that shape the work:
+- the session can't change or read `main`'s protection settings, so the founder sets and screenshots them;
+- cloud sessions have no emulator or simulator, so screens come back from the `app` and `web` workflows (`docs/TECH-DESIGN.md` section 2);
+- Expo Go has no push and no links, so those wait for Stage 5's store builds (ADR-007);
+- the founder's uploaded builds don't reach TestFlight yet (FQ26);
+- no payment partner is contracted, so no real money can move before one is (FQ21, T44).
+
+### 1.2 api lane
+
+**Updated:** 2026-12-05, by the handoff.
+
+Not started. Until the web thread starts in Stage 0, the api thread writes as the one session, in section 1.1 and the log's section 3.1. From then on this block holds the api lane's PRs, what's in progress, what's next and what's blocked.
+
+### 1.3 app lane
+
+**Updated:** 2026-12-05, by the handoff.
+
+Not started (after Stage 0's slice 7). Until then, the one session keeps the design line here:
+- **Design** (`design/reference/INVENTORY.md`):
+    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`); handoff 1 to write in the Stage 0 plan;
+    - states: 283 in 72 families (235 app, 48 web). By status: render 14, render · differs 14, spec only 249, new 5, deferred 1. The 28 renders cover 28 states;
+    - frames in `screens/`: 0. Component sheets in `components/`: 0. Built: 0.
+
+### 1.4 web lane
+
+**Updated:** 2026-12-05, by the handoff.
+
+Not started (after Stage 0's slice 4). From then on this block holds the web lane's PRs, what's in progress, what's next and what's blocked.
+
+---
+
+## 2. Audit map
+
+One row per invariant, per acceptance test, per prototype scenario and per spec section with code. Statuses:
+- `planned`, `built`, `tested`, `verified on device`;
+- `synthetic`, for a money test passed only against the simulated partner (T44);
+- `off (pilot)`, for something the pilot leaves out.
+
+The notes give the stage that builds each test. Add rows as code lands; never delete a row.
+
+### 2.1 Invariants
+
+| Rule | Enforced in | Tested by | Status | Notes |
+|---|---|---|---|---|
+| T1 Server time decides | | | planned |  |
+| T2 A retail price lasts 24 hours, checked at read time | | | planned |  |
+| T3 Windows are half-open, and the server enforces every cutoff | | | planned |  |
+| T4 Instants are stored in UTC and shown in branch time | | | planned |  |
+| T5 Only `dev` has a clock that can move | | | planned | The dev clock (ADR-011) |
+| T6 One authorization module | | | planned | The privacy matrix |
+| T7 Not found means not found | | | planned | The privacy matrix |
+| T8 The budget stays with the buyer | | | planned | The leak scanner's budget sentinel |
+| T9 Projections are whitelists | | | planned | The leak scanner |
+| T10 Competing shops never see each other | | | planned |  |
+| T11 A private answer stays private | | | planned |  |
+| T12 A buying plan shows aggregates only | | | planned |  |
+| T13 Restricted data stays restricted | | | planned | The leak scanner's sentinels |
+| T14 Attachments and documents are private, and photos lose their location | | | planned |  |
+| T15 Supabase stays closed | | | planned | The Supabase probe |
+| T16 Public pages and links grant nothing | | | planned |  |
+| T17 A zone is where someone shops; a branch is where they collect | | | planned |  |
+| T18 Pickup acceptance is explicit and scoped | | | planned |  |
+| T19 Accounts gate actions, and the destination survives sign-in | | | planned |  |
+| T20 The server decides branch scope | | | planned |  |
+| T21 Sign-in and recovery are bounded | | | planned |  |
+| T22 One physical ledger | | | planned |  |
+| T23 Allocation is checked against free stock | | | planned |  |
+| T24 The database decides races, in one lock order | | | planned |  |
+| T25 A handover happens once | | | planned |  |
+| T26 Requests are versioned | | | planned |  |
+| T27 Offers are versioned | | | planned |  |
+| T28 Price types never mix | | | planned |  |
+| T29 Interest is not money | | | planned |  |
+| T30 Counts are exact and idempotent | | | planned |  |
+| T31 Terms are validated and versioned | | | planned |  |
+| T32 One payment model, one unit, one place | | | planned |  |
+| T33 Checkout is a fresh quote and one attempt | | | planned | Stage 6 |
+| T34 Only partner evidence confirms | | | planned | Stage 4 (adapter), Stage 6 (campaigns) |
+| T35 A hold expires but proves nothing | | | planned |  |
+| T36 The close is serialized and immutable | | | planned | Stage 6 |
+| T37 Full is a display state | | | planned |  |
+| T38 Whole F CFA, in separate buckets | | | planned |  |
+| T39 The arithmetic is the spec's | | | planned |  |
+| T40 The journal mirrors the partner | | | planned |  |
+| T41 A refund is an obligation first | | | planned |  |
+| T42 Settlement waits for eligibility | | | planned |  |
+| T43 No automatic forfeiture; no lone manual release | | | planned |  |
+| T44 No real money without a contracted partner | | | planned | Paid joins off outside `dev` (FQ21) |
+| T45 Savings need evidence | | | planned |  |
+| T46 Few, deduplicated, private notifications | | | planned | Push from Stage 5 (FQ12) |
+| T47 French copy is exact | | | planned |  |
+| T48 Amounts and dates have one format | | | planned |  |
+| T49 Meaning never rides on colour alone | | | planned |  |
+| T50 Native first; Claude Code never designs | | | planned | Handoff 0 written, not yet sent |
+| T51 Usable by everyone | | | planned |  |
+| T52 Built for weak networks | | | planned |  |
+| T53 Home leads with the buyer's next action, and empty states are honest | | | planned |  |
+| T54 Every write is one command | | | planned |  |
+| T55 Jobs are idempotent and never decide access | | | planned |  |
+| T56 Partner events are kept, checked and replayable | | | planned |  |
+| T57 Secrets stay out | | | planned |  |
+| T58 Checks only get stronger | | | planned | The `ci` guards and the journal tools |
+| T59 Migrations expand, migrate, contract, and snapshots survive | | | planned |  |
+| T60 Test data is synthetic | | | planned |  |
+| T61 Expo Go compatibility until the store switch | | | planned | Until Stage 5 (ADR-007) |
+| T62 What V1 leaves out stays out | | | planned | The copy lint's out-of-V1 words |
+| T63 No third party sees personal data without approval | | | planned |  |
+
+### 2.2 Acceptance tests for local shopping (spec §36)
+
+| Test | Scenario | Tested by | Status | Notes |
+|---|---|---|---|---|
+| A01 | Guest selects Pissy, opens a reservable daily retail quote and signs in to reserve. → Return to the quote with the guest’s selection preserved. Confirm branch and current stock. | | planned | Stage 3 (a reservable retail quote) |
+| A02 | Buyer adds Ouaga 2000 to one request and later changes defaults. → Existing request snapshot survives. Only newly eligible branches get the expansion dispatch once. | | planned | Stage 2 |
+| A03 | Merchant reads an assigned TV request. Competing merchant opens its offer URL. → Request omits private ceiling and phone. Competitor cannot access the other quote, thread or attachments. | | planned | Stage 2 |
+| A04 | Buyer materially changes requested model while an offer for the original model is active. → Prior offer is labeled stale and cannot reserve without new confirmation. Accepted earlier reservations keep their snapshot. | | planned | Stage 2 |
+| A05 | Request expires, its reservation releases, buyer tries to resume. → Release stock once. Require explicit renewal before routing the expired request again. | | planned | Stage 2 |
+| A06 | Rice quote was confirmed at 09:00. Query next day at 08:59:59 then 09:00. → Visible then excluded. A different brand/pack/grade is never in the exact-price range. | | planned | Stage 3 |
+| A07 | Two buyers ask for the same rice and zone. Seller privately quotes only Debby. → The branch receives one consolidated request. Only Debby sees her private answer. Public retail price requires express general confirmation. | | planned | Stage 3 |
+| A08 | Two shoppers reserve the last unit under compatible private offers. → One successful reservation. The other shopper sees an explicit stock conflict. A release returns the unit to usable branch stock. | | planned | Stage 2 |
+| A09 | Branch has 50 TVs, 30 allocated to a campaign and 5 ordinary reservations. Merchant allocates 16 more. → Reject the new allocation. A 15-unit allocation can succeed. Held campaign places are already inside the 30. | | planned | Stage 1 (ledger), Stage 6 (campaign pools) |
+| A10 | A cashier redeems one pickup code twice or uses another branch’s cashier account. → One eligible fulfillment and sale. Wrong-branch attempt is rejected with no disclosure. | | planned | Stage 2 |
+| A11 | The private ceiling is 150 000 F. The campaign’s provisional price is 140 000 F and its maximum is 160 000 F. → It fails normal budget matching. A higher maximum requires explicit buyer acceptance. Joining requires separate payment authorization. | | planned | Stage 6 |
+| A12 | User favorites an item and creates a conditional-tier alert. → No reserved stock, campaign place or merchant buying request. Copy identifies the conditional price. | | planned | Stage 3 (alert), Stage 6 (conditional tier) |
+| A13 | Successful prepaid purchase is refunded or later canceled. → Correct documented savings once. Refund difference alone never creates savings. | | planned | Stage 3 (savings), Stage 6 (prepaid purchases) |
+| A14 | Branch is suspended or a zone is deactivated. → Suppress applicable new activity, preserve existing support and transaction access, and give affected buyers a recovery path. | | planned | Stages 1 and 2 |
+
+### 2.3 Acceptance tests for buying plans (spec §37)
+
+| Test | Scenario | Tested by | Status | Notes |
+|---|---|---|---|---|
+| P01 Creator and repeat join | Debby publishes one plan. Under the proposed creator-count rule 46 other distinct people joining yields 47. Double tap, retry or second device leaves the count at 47. No charge, hold or paid place is created. | | planned | Stage 7 |
+| P02 Three branch responses | Three eligible branches publish three concrete offering plans. An invalid or out-of-zone branch cannot publish a linked proposal. Reprocessing a publication does not duplicate a proposal. | | planned | Stage 7 |
+| P03 Explicit acceptance | From the TV plan, Ben selects one proposal and reviews terms. Canceling before authorization leaves him interested. Only a confirmed mobile-money payment and allocated place count toward that offering plan’s tier. | | planned | Stage 7 |
+| P04 Concurrent states | Ben may be interested in the buying plan and funded in a linked offering plan. Leaving interest removes one member, preserves the original paid receipt and triggers no financial cancellation. The paid plan’s cancellation terms remain available separately. | | planned | Stage 7 |
+| P05 Privacy and routing | A private TV request with a 150 000 F ceiling never leaks into a public plan. Debby’s published 110 000 F desired price is visible. Changing Mes zones leaves existing request and plan snapshots intact. | | planned | Stage 7 |
+| P06 Close and historical access | A closed buyer plan blocks new joins and proposals. Existing merchant-plan receipts, fulfillment, refunds, disputes and billing history remain reachable through Mes plans or Moi. | | planned | Stage 7 |
+| P07 Independent offer | A merchant with excess stock publishes a normal tiered offering independently. Only eligible, confirmed purchases lower the price. No buyer-created origin is required. | | planned | Stage 6 |
+
+### 2.4 Acceptance tests for money and timing (spec §38)
+
+| Test | Scenario | Tested by | Status | Notes |
+|---|---|---|---|---|
+| F01 | Two devices for one buyer start checkout simultaneously. → One active participation, one unresolved charge instruction and the same recoverable attempt, even with different client keys. | | planned | Stage 6; synthetic until FQ21 |
+| F02 | Two different buyers compete for the final seat. → At most one active hold on that final seat. Confirmed count changes only on verified admission. No oversell. | | planned | Stage 6; synthetic until FQ21 |
+| F03 | Provider authorizes. App closes before redirect. → Reopen at original attempt. A verified debit plus eligible seat confirms once. Screenshots or redirects cannot confirm. | | planned | Stage 6; synthetic until FQ21 |
+| F04 | Duplicate and out-of-order callbacks arrive. → One economic posting per debit. Stale pending event cannot undo confirmed status. Conflicts query provider. | | planned | Stage 4 (inbox and journal), Stage 6 (campaign); synthetic until FQ21 |
+| F05 | Hold expires. Money arrives after another buyer takes the last place. → New seat owner remains. Create full-return obligation for the late debit. | | planned | Stage 6; synthetic until FQ21 |
+| F06 | Buyer cancels just before cutoff. Refund completes later. → Seat removed immediately. Provisional price may rise, at most to the accepted maximum. No final price changes. | | planned | Stage 6; synthetic until FQ21 |
+| F07 | At closing N is 7, 10, 17, 19, 20, 24 or 30. → Failure at 7. Prices at successful counts are 13 500, 13 500, 13 500, 12 000, 12 000 and 10 000 F respectively. | | planned | Stage 6; synthetic until FQ21 |
+| F08 | N = 30 and full. Someone cancels before close. → Reopen capacity. If no replacement, N = 29 at close and final price 12 000 F. | | planned | Stage 6; synthetic until FQ21 |
+| F09 | N = 30. Compare deposit and prepaid editions. → Deposit balance 7 000 F. Prepaid refund 5 000 F and zero balance. Same final price in each edition. | | planned | Stage 6; synthetic until FQ21 |
+| F10 | Pre-close reversal known before finalization vs post-close reversal. → Remove eligibility in first case. In second case open an adjustment and preserve locked price. | | planned | Stage 6; synthetic until FQ21 |
+| F11 | Worker fails after committing final price and before sending refunds. → Retry uses same close ID. Reconstruct missing obligations once, then update users. | | planned | Stage 6; synthetic until FQ21 |
+| F12 | Partial 5 000 F refund is in flight and merchant cannot supply. → Total actual recovery on 15 000 F product principal cannot exceed 15 000 F. Track remaining obligation until both instructions resolve. | | planned | Stage 4 (refunds), Stage 6 (campaign); synthetic until FQ21 |
+| F13 | Provider statement has wrong amount or unexplained debit. → Block admission and payout for the mismatched item. Assign a case with evidence. Money actually taken remains tracked. | | planned | Stage 4; synthetic until FQ21 |
+| F14 | Buyer opens dispute before settlement. The merchant later attempts release. → Affected amount stays blocked. Other purchases settle under their own rules. | | planned | Stage 4; synthetic until FQ21 |
+| F15 | Unexpired hold at close. Partner evidence effective before close arrives inside/outside verification window. → Admit an otherwise eligible payment verified inside the window. Later evidence preserves the closed roster and triggers investigation and return of any unseated debit. | | planned | Stage 6; synthetic until FQ21 |
+| F16 | Provider times out after refund request. Operator retries twice. → Query prior instruction, avoid duplicate credit, show pending until provider confirms, reconcile receipt and statement. | | planned | Stage 4; synthetic until FQ21 |
+
+### 2.5 Prototype scenarios (ux §28)
+
+| Scenario | Pass condition | Checked by | Status | Notes |
+|---|---|---|---|---|
+| UX01 Guest follows a shared link | Recipient sees the same live tier ladder, can name pickup branch and upfront amount, and returns to the same campaign after sign-in. Sharing alone changes neither count nor zones. | | planned | Stage 6, on store builds; the founder's field pass before the pilot |
+| UX02 Private television budget | Buyer identifies the private amount. Seller sees eligible requirements and their own thread. Competitor cannot open the private offer. | | planned | Stage 2; the founder's field pass before the pilot |
+| UX03 Price becomes stale | At exactly 24 hours the stale quote leaves the range. With none left, buyer can request the price without changing product or zones. | | planned | Stage 3; the founder's field pass before the pilot |
+| UX04 Buying plan to offering plan | Join Debby’s group with no charge or hold. Compare three proposals, choose one, authorize mobile money. Only the chosen proposal gains one eligible confirmed purchase. | | planned | Stage 7; the founder's field pass before the pilot |
+| UX05 Deposit comprehension | At 17/30 the shopper finds the 20-buyer tier at 12 000 F without another tap, then distinguishes 3 000 F now, 13 500 F provisional, 10 500 F estimated later and 12 000 F maximum later. | | planned | Stage 6; the founder's field pass before the pilot |
+| UX06 App closes after payment | Reopen original attempt. Pending status contains reference, safe exit and help. No second debit action is offered while unresolved. | | planned | Stage 6; the founder's field pass before the pilot |
+| UX07 Full before cutoff | Held seats and confirmed count are distinguishable. At a cancellation, the provisional tier may change. Only a final result says “Prix final”. | | planned | Stage 6; the founder's field pass before the pilot |
+| UX08 Full prepayment and refund | Shopper distinguishes 0 F at pickup and 5 000 F owed back. After provider confirmation, refund receipt updates without changing final price. | | planned | Stage 6; the founder's field pass before the pilot |
+| UX09 Cashier and handover | Correct branch and amount visible. Wrong code/branch cannot complete pickup. Repeat submit returns the same completed handover. | | planned | Stage 2; the founder's field pass before the pilot |
+| UX10 Refund investigation | Operator traces original debit, final price and instruction. Status lookup cannot accidentally create another financial instruction. | | planned | Stage 4; the founder's field pass before the pilot |
+| UX11 Accessible recovery | Complete checkout review and recovery using only assistive technology. At 200% text, all amounts, consent and actions remain accessible. | | planned | Every stage; the pass in Stage 8; the founder's field pass before the pilot |
+| UX12 Low-data continuity | With slow data, browse text before large photos. With no connection, preserve draft and show the last sync. Reconnect and refresh before committing. | | planned | Stage 2; the pass in Stage 8; the founder's field pass before the pilot |
+| UX13 Branch pickup demand | Debby selects Pissy and Gounghin on Ben’s TV plan. The Ouaga 2000 merchant sees 19 of 47. Dismiss keeps 19. Explicit acceptance yields 20 of 47. Verify the buyer’s defaults and paid count. | | planned | Stage 7; the founder's field pass before the pilot |
+
+### 2.6 Spec sections with code
+
+Add a row per section as its code lands: "spec §6 Le Prix du Jour", "spec §12 Closing without repricing", "ux §11 Campaign detail and checkout", and so on, with the modules, the tests and the status.
+
+| Section | Code | Tests | Status | Notes |
+|---|---|---|---|---|
+
+---
+
+## 3. Log
+
+Newest first within each section. One entry per commit, written in that commit, with every field filled; write "None" where a field has nothing. A commit can't name its own hash, so the entry doesn't. On `main`, an entry's changes are in its PR's squash commit (`git log -- docs/JOURNAL.md`), and the PR's own commits can be fetched with `git fetch origin pull/<n>/head`. The `ci` guard checks each new entry's heading and fields. Template:
+
+```
+#### <YYYY-MM-DD> <HH:MM> UTC · <lane: shared, api, app or web> · <branch> · PR #<n>, or PR none
+**Did:** what changed, by path, and the spec sections and invariants it implements.
+**Why:** the slice, finding or request it serves.
+**Verified:** each command you ran and what it showed: test names and counts, exit codes, evidence paths on the evidence branch.
+**Not verified:** what you couldn't check, why, and who can (the founder on his phone, say). "None" only if everything was checked.
+**Decisions and questions:** new or changed rows in DECISIONS, QUESTIONS or LIMITATIONS, or "None".
+**Next:** the single next step, exactly: the command to run or the file to open, and what done looks like.
+```
+
+### 3.1 Shared and Stage 0
+
+#### 2026-12-06 21:20 UTC · shared · api/st0-unpack · PR #1
+**Did:** Unpacked the starter pack on `api/st0-unpack` (`unzip -o -q mon-bro-starter-pack.zip && git rm -q mon-bro-starter-pack.zip`), so the branch holds the pack's 151 files and no zip. Before that, at the founder's request in the api thread, committed `mon-bro-starter-pack.zip` alone as `main`'s first commit, since the repository was empty. Ran Stage 0's environment checks (`docs/MILESTONES.md`, Stage 0, "Confirm the environment") and recorded them as 2026-12-06 rows in `docs/LIMITATIONS.md`. Rewrote section 1.1 and `docs/PROGRESS.md`'s shared section; added PR #1's row to section 4.1.
+**Why:** Stage 0's slice 1, step 1 of section 1.1's "Next, in order" as the handoff left it.
+**Verified:**
+- `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`: 45 files OK, none failed; the manifest's other 2 lines are the left-out `.docx` files.
+- `python3 tools/ci/journal_check_test.py`: 30 tests, OK. `python3 tools/ci/journal_hook_test.py`: 6 tests, OK.
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+- The zip held only plain files and folders: no links, no absolute paths, no `..`, no `.git`.
+- The environment checks: every host on `docs/TECH-DESIGN.md` section 11's list answered through the proxy, with `docs.fly.io` and `supabase.com/docs`; `dockerd` started by hand and pulled `postgres:17-alpine`; `nvm install 26` gave Node 26.14.0; corepack gave pnpm 12.26.0; GraphQL refused; reading branch protection refused (403), and writing it refused both as branch protection and as a ruleset.
+**Not verified:** Starting a workflow through REST: there is no workflow yet (the dispatch call reached GitHub and answered 404), so slice 2 checks it. The journal hook and CodeRabbit's switch: this session started before PR #1 merges, so neither is loaded here; the first session after the merge checks them. The Expo SDK against the stores' Expo Go: the Stage 0 plan checks it on the day.
+**Decisions and questions:** `docs/LIMITATIONS.md`: 2026-12-06 rows for the protection settings, the hosts, Docker, Node 26, the session's PostgreSQL 16, and the confirmed GraphQL refusal. None in DECISIONS or QUESTIONS.
+**Next:** Run PR #1's independent review (`docs/GITHUB.md`, step 3) and record it in a commit. Done when PR #1's "Ready for the founder" section is filled in.
+
+#### 2026-12-05 · handoff · starter-pack · PR none
+**Did:** Wrote the starter pack for `beurni2/Mon-bro`, from the founder's three specifications, his V1 handoff bundle of 5 December 2026, and his answers of 2 December. He renamed the product twice before anything reached the repository, from Faso Bro to Allo Bro on 3 December and to Mon Bro on 5 December, so nothing here uses the earlier names but the records of the changes (`docs/reference/README.md`, FQ3):
+- the sources: the build spec (`docs/mon-bro-build-spec-v1.md`, his own Markdown edition with only the wordmark's image path changed), the UI/UX spec (`docs/mon-bro-uiux-spec-v1.md`, converted from his Word file with pandoc), and the brand guide (`docs/mon-bro-brand-guide-v1.md`, transcribed). His bundle as delivered is in `docs/reference/v1-handoff/` with `docs/reference/MANIFEST-v1-handoff.sha256`, without its two `.docx` files; the UI/UX spec's 31 pictures are in `design/reference/ux-v1/` and his brand files in `design/reference/brand/`;
+- the rulebook: `CLAUDE.md`, `docs/INVARIANTS.md` (T1 to T63), `docs/TECH-DESIGN.md`, `docs/MILESTONES.md`, `docs/GITHUB.md` and `docs/DESIGN-HANDOFF.md`;
+- design handoff 0's brief (`docs/design/handoff-0/brief.md`): the component sheet and 23 key screens with the renders' known differences corrected;
+- the logs: `docs/DECISIONS.md` (ADR-001 to ADR-026), `docs/QUESTIONS.md` (FQ1 to FQ26), `docs/LIMITATIONS.md`, `docs/PROGRESS.md`, `docs/GATES.md` and this journal;
+- `design/reference/INVENTORY.md` (generated from the UI/UX spec's index of 72 families) and the READMEs, `README.md`, `.github/pull_request_template.md`, `.gitignore`, `.claude/settings.json` and `.yamllint.yaml`;
+- the journal tools from Yuvli's adaptation of Tadayo's (ADR-018): `tools/ci/journal_check.py` now knows the lanes `api`, `app` and `web` and keys audit rows by T, A, P, F, UX, "spec §" and "ux §", and its tests use Stage 0's names and three lanes.
+**Why:** To start Stage 0 with the specs, the rulebook and the founder's decisions in one place, so that the first session can work from the repository alone.
+**Verified:**
+- `python3 tools/ci/journal_check_test.py`: 30 tests, OK. `python3 tools/ci/journal_hook_test.py`: 6 tests, OK. Both ran in a scratch git repository holding the pack.
+- `python3 tools/ci/journal_check.py --all`: exit 0.
+- `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`: every file OK; only the two left-out `.docx` files are absent. The bundle's zip had SHA-256 `ee5a846e…794ac`.
+- This bundle against the Allo Bro one of 3 December, as that one was against the Faso Bro one of 2 December: the three PDFs' words match once the name is mapped back, apart from the edition date; the text files differ only in the name; and the only pictures that changed are the wordmarks, the share cards and the renders of S10 and W01, where the wordmark or the name appears (`docs/reference/README.md`).
+- The build spec's Markdown edition matches its PDF's sections 01 to 41 word for word, apart from line-break hyphens and section labels. The UI/UX spec's edition matches its PDF word for word, apart from the pictures' alt texts, line-break hyphens and two link targets (`docs/reference/README.md`).
+- The UI/UX spec's 32 pictures are its Word file's own, byte for byte: 31 in `design/reference/ux-v1/`, and the wordmark, which is `design/reference/brand/logos/Mon_Bro_Wordmark_Forest.png`. Every file in `design/reference/brand/` but its README is byte-identical to the bundle's.
+- A cross-reference script, run over the pack (not shipped): every T, FQ, ADR, A, P, F, UX, KD and SP number and every screen id the rulebook and the logs cite exists, as do 201 citations of spec sections, 167 of ux sections, 43 quoted and 40 numbered section names, and 47 Markdown links. The backticked paths that don't exist yet are the ones Stage 0 creates, and Tadayo's own files, named as Tadayo's.
+- `design/reference/INVENTORY.md`: 283 states in 72 families, no slug or title twice; each of the 28 screen renders maps to exactly one state.
+- Contrast of the brand's pairs, computed from `design/reference/brand/tokens/mon_bro.json`: the brand guide's figures hold (white on forest 9.00:1, ink on cream 13.75:1); coral #E05C48 stays under 4.5:1 against white and every other colour in the tokens (at most 4.03:1, on ink).
+**Not verified:** Nothing ran against GitHub, Expo, Apple, Supabase or Fly: no account, environment or repository content existed when the pack was written. Still to confirm in Stage 0: the network list, the hook in a Mon Bro session, the pinned Expo SDK against the stores' Expo Go, and each of Tadayo's and Yuvli's rows in `docs/LIMITATIONS.md`.
+**Decisions and questions:** ADR-001 to ADR-026 decided. FQ1 to FQ5 answered by the founder on 2 December 2026, FQ6 by his standing rule; FQ7 to FQ26 open, with defaults. FQ26 records his report that uploaded builds never reach TestFlight. Section 0.8 lists where the build departs from the sources, and `design/reference/INVENTORY.md` the renders' known differences (KD1 to KD14).
+**Next:** Unpack the pack on `api/st0-unpack`, as section 1.1's "Next, in order" says in step 1. Done when PR #1 says it's ready for the founder.
+
+### 3.2 api lane
+
+### 3.3 app lane
+
+### 3.4 web lane
+
+---
+
+## 4. Pull requests, gates and evidence
+
+Each lane adds rows only to its own table, newest first. Before GitHub gives a PR its number, its row says `to open`.
+
+### 4.1 Pull requests: the one session, then the api lane
+
+| PR | Branch | What it changed | Review findings | Evidence |
+|---|---|---|---|---|
+| PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | Review pending | None: no `ci` yet; checks in the 2026-12-06 21:20 entry |
+
+### 4.2 Pull requests: the app lane
+
+| PR | Branch | What it changed | Review findings | Evidence |
+|---|---|---|---|---|
+
+### 4.3 Pull requests: the web lane
+
+| PR | Branch | What it changed | Review findings | Evidence |
+|---|---|---|---|---|
+
+### 4.4 Gates
+
+| Gate | Asked in | Report | The founder's answer | Recorded in |
+|---|---|---|---|---|
+
+### 4.5 Where the evidence lives
+
+| Evidence | Where |
+|---|---|
+| Android screenshots, contact sheets and test logs of a pushed `app` run | The `evidence` branch, under `<branch>/<short-sha>/app/`; a run by hand, under `app-full/` |
+| A branch's Expo Go link | The `app-preview` run's summary, and `<branch>/<short-sha>/app/expo-go.md` on `evidence` |
+| Web screenshots | The `evidence` branch, under `<branch>/<short-sha>/web/` |
+| App Store Connect uploads and Apple's processing state | The `app-release` run's log |
+| Gate reports (PDF) | The `evidence` branch, under `gates/` |
+| Spike reports | `docs/spikes/` on `main`, with their pictures and recordings on the `evidence` branch |
+| Design handoffs: briefs, reviews and checks | `docs/design/handoff-<n>/`; a check's pictures on the `evidence` branch, under `<branch>/<short-sha>/design/handoff-<n>/check/` |
+| Claude Design's deliveries | `design/reference/claude-design/handoff-<n>/`, as they arrived |
+| CI runs | GitHub Actions; each entry names the run ids it relied on |
+| The Supabase probe's results | The `ops` and `deploy-dev` runs' logs, quoted in the entry that relied on them |
+
+---
+
+## 5. How to audit this project
+
+For an independent reviewer who has never seen Mon Bro:
+1. **Read the orientation** (section 0) and `CLAUDE.md`. Note the ranking of the sources (ADR-017) and the departures (section 0.8).
+2. **Pick the promises to check** from section 0.6, and find each one's rows in the audit map (section 2). Every row names where the rule is enforced and which test proves it.
+3. **Open the code and the test** each row names, and run the test:
+    - the backend: `pnpm test`, against Postgres;
+    - the app: `pnpm --filter mobile test`;
+    - the journal: `python3 tools/ci/journal_check.py --all`.
+
+   A row whose test doesn't exist, doesn't run or doesn't test the rule is a finding.
+4. **Try to break "private means private":** read the serializers and their whitelists, the leak scanner's sentinels and the privacy matrix's roles and states (`docs/TECH-DESIGN.md` section 9), and look for a field, route, notification, public page, share image, cache or log that the matrix doesn't cover.
+5. **Try to break the money:** for each F test, check that only partner evidence (or the labelled simulated partner's) moves a participation to confirmed, that amounts are integers, that the close runs once and its price never changes, and that no refund can be instructed twice.
+6. **Check the claims in the log:** pick entries, and check that what "Verified" says was run, against the CI runs and the evidence they cite (section 4.5). A "Verified" without a command is a finding.
+7. **Check the screens:** compare the contact sheets on the evidence branch with their frames or renders, and with `design/reference/INVENTORY.md`'s statuses.
+8. **Check the gates:** each gate's row in section 4.4, its report on the evidence branch, and the founder's answer in `docs/GATES.md`.
+9. **Report** each finding with the file, the line and what goes wrong, citing the invariant, spec section or ADR.

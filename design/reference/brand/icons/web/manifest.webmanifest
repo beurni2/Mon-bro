@@ -1,0 +1,27 @@
+{
+  "name": "Mon Bro",
+  "short_name": "Mon Bro",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#14533C",
+  "background_color": "#FAF8F2",
+  "icons": [
+    {
+      "src": "mon_bro-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "mon_bro-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "mon_bro-maskable-512.png",
+      "sizes": "512x512",
+      "purpose": "maskable",
+      "type": "image/png"
+    }
+  ]
+}

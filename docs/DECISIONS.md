@@ -1,0 +1,257 @@
+# Decisions
+
+Record every technical choice the specs leave to you, and every ADR that proposes changing `docs/TECH-DESIGN.md`. An ADR changes the design only after the founder approves it. Decisions are numbered ADR-001 onwards.
+
+Format:
+
+```
+## ADR-001 · <short title> · <date> · <status: decided | proposed | approved | rejected>
+Context: what needed deciding and why.
+Decision: what you chose.
+Alternatives: what else you considered, and why not.
+Consequences: what this commits us to; how to undo it.
+Links: PR, spec sections, invariants.
+```
+
+ADR-001 to ADR-026 were written with the starter pack, on 2 December 2026, from the founder's answers that day (FQ1 to FQ6) and from what Tadayo and Yuvli, his earlier projects, learned (ADR-018).
+
+## ADR-001 · The spec's stack: Expo React Native, Next.js, Fastify, PostgreSQL · 2026-12-02 · decided
+Context: The build spec proposes one TypeScript codebase: React Native for Android and iOS, Next.js for Studio and the public web, a Node API and worker, and managed PostgreSQL, as replaceable choices the founder commits to (spec §25, §40). The first market is Android-first, on small phones and weak connections (spec §22, §33). The founder chose the spec's stack (FQ1).
+Decision:
+- One Expo app in TypeScript, with Expo Router, for buyers and Espace Pro, on Android and iOS. The SDK is pinned in Stage 0 to the one the stores' Expo Go runs (ADR-007), and upgraded in its own PR.
+- Next.js for Founder Studio and the public pages, in two apps (ADR-025).
+- Node 26, Fastify 5 and TypeScript for the API and the worker (ADR-005, ADR-024).
+- PostgreSQL on Supabase (ADR-003, ADR-012).
+- `packages/domain` holds the money arithmetic, the time windows and the French formatting, shared by every app, so they never drift.
+Alternatives: Native Kotlin and Swift apps: the best feel, but two app codebases for a solo founder. Flutter: one app codebase, but in Dart, sharing nothing with the API and the web apps.
+Consequences: Android builds and checks run on Linux runners; iOS needs macOS runners only for its builds and occasional screenshots. Expo's SDK cadence means a periodic upgrade PR.
+Links: spec §25, §40; FQ1; `docs/TECH-DESIGN.md` section 1.
+
+## ADR-002 · No outside code reviewer · 2026-12-02 · decided
+Context: The founder's rule from his earlier projects: no CodeRabbit.
+Decision: Every PR gets an independent review from a fresh Claude Code subagent. A change that touches authorization, identity, the database, time, idempotency, files, caches, tokens, notifications, public pages or share images also gets a privacy and security review. A change that touches money, stock, campaigns or the close gets a money and concurrency review (`docs/GITHUB.md`).
+Alternatives: CodeRabbit's GitHub App, which the founder dropped.
+Consequences: Review quality rests on the reviewer briefs in `docs/GITHUB.md`, the privacy matrix, the leak scanner and the money tests. Adding an outside reviewer later is a CI-configuration PR.
+Links: T58; ADR-013.
+
+## ADR-003 · Fly.io and Supabase, in Paris · 2026-12-02 · decided
+Context: The founder chose Fly.io and Supabase (FQ2), as in his earlier projects. The users are in Burkina Faso. Supabase's regions page lists no African region (checked on 2 December 2026); Paris is among its European ones, and Fly has a Paris region too.
+Decision:
+- Supabase in Paris (`eu-west-3`) for Postgres and Storage, on the Pro plan.
+- Fly.io in Paris (`cdg`): one app for the API and the worker, one for the site, one for Studio, per environment.
+- The connection goes through Supabase's session pooler (`docs/LIMITATIONS.md`).
+Alternatives: One cloud provider for everything, which means more to set up and run for a solo founder. Fly's Johannesburg region, which would put the API far from the database.
+Consequences: Cross-border processing of Burkinabè personal data, which counsel reviews before production (FQ22). Stage 0 confirms Paris's latency from the session's and the founder's view; spike SP2 measures the app's.
+Links: FQ2; spec §32, §33; `docs/TECH-DESIGN.md` section 8.
+
+## ADR-004 · `dev` and `prod` only until the public launch · 2026-12-02 · decided
+Context: The pilot has one operator. The spec separates development, partner sandbox and production credentials and data (spec §33).
+Decision: `dev` serves every session and the founder's previews until Gate D. `prod` is created at Gate D for the pilot. The partner's sandbox, when there is one, connects only to `dev`. The restore drill runs on a temporary Supabase project. Staging comes before the public launch.
+Alternatives: A staging environment from the start: a third set of secrets and bills, for no pilot benefit.
+Consequences: `deploy-prod` is run by hand after a gate. The journal's section 0 lists staging as deferred.
+Links: spec §33; `docs/TECH-DESIGN.md` section 8.
+
+## ADR-005 · Plain SQL and generated contracts · 2026-12-02 · decided
+Context: Stock, seats, the close and refunds depend on row locks in a fixed order, the clock read after them, and database constraints (T24, T54). The app and the web apps must not drift from the server.
+Decision: The `postgres` driver with tagged-template SQL, and numbered SQL migrations. Fastify's TypeBox schemas generate `packages/contracts/openapi.json`, and the TypeScript types the app and web apps use are generated from it.
+Alternatives: An ORM, which hides lock order and when the clock is read. Hand-written client types, which drift.
+Consequences: SQL is reviewed as SQL. A contract change shows as a diff in `openapi.json`, in its own PR.
+Links: spec §26 to §31; `docs/TECH-DESIGN.md` sections 6 and 7.
+
+## ADR-006 · Design: the founder's brand, and Claude Design's frames · 2026-12-02 · decided
+Context: The founder delivered a finished brand with his specs (FQ3), and his standing rule is that Claude Design designs and Claude Code never does (FQ6). The UI/UX spec's 28 renders were drawn with a fallback font, show a real brand's product photograph, and in places break the spec's own rules.
+Decision:
+- The brand guide V1 and its files are the brand, used as delivered.
+- Claude Design draws the component sheet and the final frames the handoffs ask for, from the brand and the UI/UX spec. Handoff 0 is the component sheet and 23 key screens corrected (`docs/design/handoff-0/brief.md`).
+- The renders are references for layout, hierarchy and copy, built in the brand's components, never shipped.
+- Product photographs come only from shops; fixtures use the labelled missing-photo state (FQ19).
+Alternatives: Building straight from the renders, which would ship their known differences and their fallback font.
+Consequences: Each stage starts with a handoff from the app lane. The inventory tracks each state's render, frame and status.
+Links: FQ3, FQ6, FQ19; T50; `docs/DESIGN-HANDOFF.md`.
+
+## ADR-007 · Expo Go for previews, then store builds from Stage 5 · 2026-12-02 · decided
+Context: The founder wants to preview the app in Expo Go (FQ5). Expo Go has since SDK 53 had no push notifications, and it can't show the app's own icon and name or open the app from a link. Since 12 May 2026 it loads only projects its user or their organization owns. Expo recommends store testing tracks for testers. The founder has an Apple Developer account, but his uploaded builds don't appear in TestFlight (FQ26).
+Decision:
+- Until Stage 5, the app uses only what Expo Go contains (T61). CI publishes a branch as an EAS Update when asked (`app-preview`), and the founder opens it in Expo Go, signed in with the account that owns the project.
+- From Stage 0, `app-release` uploads iOS builds to App Store Connect and reads back their processing state; it also attaches Android APKs. This proves signing and the store path early.
+- In Stage 5, the app switches to store builds: preview builds that take EAS Updates on their own channel, and production builds that take none. Push, links, the app's icon and name come then.
+- The SDK is the one the stores' Expo Go runs; when Expo Go moves to a new SDK, the app upgrades in its own PR.
+Alternatives: Development builds from the start, which Expo recommends for real apps, but which need a working TestFlight or registered devices now.
+Consequences: Push and links are tested only from Stage 5, and Gate C runs on store builds. Expo hosts the preview bundles, which hold code and synthetic fixtures only (T63). `EXPO_TOKEN` lives in the `preview` environment.
+Links: FQ5, FQ26; T61; `docs/TECH-DESIGN.md` section 2.
+
+## ADR-008 · Identity in the API: phone codes through an SMS adapter · 2026-12-02 · decided
+Context: Buyers and merchants sign in with a phone number and a one-time code, with limited attempts and resends, recovery that revokes old sessions, extra proof for historic payments and payout identity, and a second factor for Studio staff (spec §2, §32). The SMS provider isn't chosen, and must deliver to Burkina Faso's numbers (FQ11).
+Decision: The API is its own identity provider.
+- It sends codes through an `sms` adapter, stores them hashed, and enforces spec §32's limits with answers that never say whether an account exists.
+- Verification issues a short-lived access token and a refresh token, stored only as a hash, rotated on use, and bound to the app installation.
+- Studio staff add a TOTP second factor.
+- `dev` has listed test numbers whose codes come from a secret; a `prod` configuration refuses them.
+- Supabase Auth isn't used, so no app holds a Supabase credential (T15).
+Alternatives: Supabase Auth's phone sign-in, which would tie the provider to its list or a hook, and split identity across two systems beside the branch grants and Studio roles.
+Consequences: More identity code in Stage 0, covered by the privacy matrix. The provider's key lives only in Fly secrets.
+Links: spec §2, §18, §32; T21; FQ11.
+
+## ADR-009 · A simulated partner until one is contracted · 2026-12-02 · decided
+Context: No payment partner or network is selected (spec §15, §40; FQ21). The spec allows ordinary shopping and synthetic financial fixtures to be tested internally meanwhile, labelled as such (spec §34).
+Decision:
+- The partner adapter implements spec §15's operations. Its first implementation, `simulated`, exists in `dev` and in tests only, with scripted outcomes that cover F01 to F16. `ops` scripts and fixtures choose the outcome.
+- Its authorization page and every record it produces are labelled "Simulation — aucun argent réel".
+- Paid joins are a switch that stays off everywhere but `dev` until the contracted partner's evidence is recorded (T44).
+Alternatives: Waiting for a partner before building money, which would stall Stages 4 and 6.
+Consequences: Gates B and C show synthetic money, labelled. The real adapter is its own work in Stage 8 or later, and is certified against the same tests.
+Links: spec §15, §34, §39, §40; T44; FQ21.
+
+## ADR-010 · Private files through short-lived URLs, public photos as derivatives · 2026-12-02 · decided
+Context: Spec §26 asks for private attachments behind short-lived authorized URLs, and spec §25 for a CDN for public derivatives. Request photos can reveal what a buyer typed; verification documents and evidence are restricted (spec §4, §32).
+Decision:
+- Private buckets for request attachments, verification documents and case evidence. The API issues a short-lived read URL per request, after its authorization check, for that actor and object.
+- One public bucket for merchandising derivatives (product and branch photos), made by the worker after it checks and strips each upload.
+- The app and the web apps write only to the signed upload URL the API issued for their own pending upload.
+Alternatives: Serving every file through the API, which costs bandwidth on weak connections for public photos.
+Consequences: A private URL is short-lived. Private objects are uploaded with `Cache-Control: no-store`, and Stage 1 checks on `dev` that a private URL stops working at its expiry; if Supabase's CDN keeps serving it, private files go through the API instead (`docs/LIMITATIONS.md`). The leak scanner treats any storage URL outside its audience as a leak.
+Links: spec §4, §25, §26, §32; T14, T15.
+
+## ADR-011 · A clock that only `dev` can move · 2026-12-02 · decided
+Context: Gates need quotes to expire, requests to lapse and campaigns to close on demand, not after a day or a week.
+Decision: The server's clock is `clock_timestamp()` plus an offset, read after the locks. The offset comes from a `dev_clock` table that exists only in `dev`. In `prod` the offset is a constant zero, with no table or setting that can change it, and a test proves that a `prod` configuration refuses any offset. The app follows `server_time`, so its countdowns move with it.
+Alternatives: Waiting for real times, which is too slow. Per-request time headers, which could leak into `prod`.
+Consequences: Demonstrations are scripts in `tools/ops/`. A test holds a command on its lock across a boundary, and proves that the decision uses the time after the lock.
+Links: T1, T5, T54.
+
+## ADR-012 · Supabase's own data API stays closed · 2026-12-02 · decided
+Context: Supabase exposes tables in its `public` schema through its REST and GraphQL endpoints, and grants its public roles access by default. Anyone holding a project's public key could then read marketplace data, bypassing the API.
+Decision:
+- The data API (REST and GraphQL) is turned off in both projects.
+- The tables live in a schema the data API doesn't expose (`app`).
+- `anon`, `authenticated` and `service_role` get no grants on it. `service_role` bypasses row-level security by Supabase's design, so for it the missing grants are the lock.
+- Row-level security is on for every table, with no policies, as a closed backstop.
+- The API and the worker connect as `monbro_app`, which owns the `app` schema and its tables. A bootstrap script creates the role and the schema once per database, as `postgres`. Every migration runs as `monbro_app`. No role Mon Bro creates gets `BYPASSRLS`.
+- `ci` does the same (ADR-020).
+- Storage's private buckets get no policies; the public bucket holds only derivatives.
+- The Supabase probe checks each real project with the public key, and fails on anything but a refusal or an empty answer.
+Alternatives: Row-level security policies as the authorization layer, which would duplicate the authorization module.
+Consequences: The founder turns the data API off in each project's settings. The probe runs after every deploy; its results on `dev` and `prod` are part of Gates 0 and D.
+Links: T15; `docs/TECH-DESIGN.md` sections 1 and 9.
+
+## ADR-013 · The founder approves each PR, and Claude Code merges it · 2026-12-02 · decided
+Context: Every PR is opened from the founder's GitHub account, so GitHub can't take his approving review. In his earlier projects he approves each PR in its thread and has Claude Code merge it.
+Decision: Once `docs/GITHUB.md`'s steps 1 to 6 are done, the founder approves the PR in a message in the thread that reported it. Claude Code then squash-merges it through REST at the head he approved, with a merge message that holds no personal data. Nothing on GitHub approves a PR. A push after the approval needs a new approval. Only the founder passes a gate.
+Alternatives: The founder merges every PR himself, from his phone.
+Consequences: If GitHub refuses the session's merge of a workflow PR, the founder merges that one with Squash and merge at the approved head. A destructive migration merges only after the founder's own yes in the thread that does it (`CLAUDE.md`, "Git").
+Links: ADR-002, ADR-014; `docs/GITHUB.md`.
+
+## ADR-014 · Three lanes and a coordinator, from inside Stage 0 · 2026-12-02 · decided
+Context: The founder chose three lanes (FQ4). Much of Stage 0 is a chain, and several of its PRs add workflow files, each needing no other branch meant to merge.
+Decision:
+- The api thread builds Stage 0's slices 1 to 4 alone. The web thread starts once the contract and its mock are on `main`; the app thread once the `app` workflow has run green.
+- The three threads keep the rules in `docs/MILESTONES.md`, "Lanes": each session checks itself; a freeze before every workflow PR; one merge at a time, tested with the others' work; numbers that never collide; one thread at a time on `dev`; the shared `evidence` branch; the journal's parts; the joint gates.
+- The app lane owns the design process for all three lanes: the handoffs, the inventory and `design/reference/`.
+- The founder approves a PR in the thread that reported it. A message from another Claude, the coordinator's included, isn't an approval, however it's worded.
+- The founder's yes for anything on `CLAUDE.md`'s "Ask me first" list counts only in the thread that will do it.
+Alternatives: Two lanes with the web apps in the api lane, which would make the api lane the bottleneck for both money and Studio. One thread, the slowest.
+Consequences: Up to three PRs can wait for the founder at once. A PR that merges `main` after another thread's merge needs a new approval.
+Links: FQ4; ADR-013; `docs/MILESTONES.md`; `docs/GITHUB.md`.
+
+## ADR-015 · Plans and design records live in the repository · 2026-12-02 · decided
+Context: The journal must let an agent who knows nothing about Mon Bro start work or audit the project from the repository alone.
+Decision: Stage and slice plans go in `docs/plans/`. Each design handoff's brief, its reviews and the check of what came back go in `docs/design/handoff-<n>/`. Exports stay in `design/reference/claude-design/handoff-<n>/`. A check's pictures are evidence, on the `evidence` branch. Every document cites repository paths only.
+Alternatives: A shared folder outside the repository, which a reader of the repository can't open.
+Consequences: A plan or check the coordinator passes on goes into the repository, in the PR of the lane that builds on it, before that lane builds on it.
+Links: `CLAUDE.md`, "The journal"; ADR-021.
+
+## ADR-016 · `dev` holds synthetic data and the founder's test accounts · 2026-12-02 · decided
+Context: The spec separates development data from production (spec §33), and its acceptance tests use synthetic identities and fixtures (spec §36; ux §28). Gates need the founder's own phone signed in to `dev`.
+Decision:
+- `dev` holds synthetic data, seeded by scripts from the specs' fixtures.
+- The founder's test accounts are the only real ones. They add only test content.
+- Their phone numbers, and everything they add, are personal data: never in logs, PRs, the journal or evidence. Scripts and seeds never read or change those accounts.
+- No real shopper's, merchant's or payment's data ever goes into `dev`.
+Alternatives: Seeding the founder's account into scripted data, which would skip the very flows the gates check.
+Consequences: Gates go through the app itself. Fixtures use the missing-photo state (FQ19) and live only in builds that point at `dev` or the mock.
+Links: spec §33, §36; T60; FQ19.
+
+## ADR-017 · How the sources rank · 2026-12-02 · decided
+Context: The build spec says to use it for product behaviour and the UI/UX spec for screens, French copy and accessibility (spec §41). The UI/UX spec says the build spec governs behaviour (ux, "Handoff conventions"). Their renders sometimes disagree with their own text.
+Decision:
+1. A later explicit decision of the founder's wins.
+2. The build spec governs behaviour.
+3. The UI/UX spec governs screens, copy and accessibility, where it agrees with the build spec.
+4. The brand guide and its files govern the brand.
+5. A spec's text beats its renders: a render is an illustration.
+6. Where the sources are silent, the default in `docs/QUESTIONS.md` stands.
+Alternatives: None that keeps one answer per question.
+Consequences: The known differences between renders and rules are listed in `design/reference/INVENTORY.md`, and handoff 0 corrects the key ones.
+Links: spec §41; `docs/INVARIANTS.md`.
+
+## ADR-018 · Tadayo as a read-only reference · 2026-12-02 · decided
+Context: Tadayo (`beurni2/tadayo`, public) is the founder's earlier project, built by Claude Code since 1 November 2026. Its `tools/ci/`, its workflows and its `docs/LIMITATIONS.md` solved the journal tools, the evidence pushes, the Supabase bootstrap and probe, Fly's limits and dozens of session limits. Yuvli, the founder's other project, adapted them (its pack's rows are in `docs/LIMITATIONS.md` here).
+Decision: Claude Code reads Tadayo's repository for tooling and lessons. It adapts what it takes, and cites the file and commit in its PR. It never takes a product rule from Tadayo, never writes to that repository, and never shares data between the projects.
+Alternatives: Solving each tooling problem again.
+Consequences: The journal tools in `tools/ci/` start as Yuvli's adaptation of Tadayo's, changed for three lanes and Mon Bro's keys. The first rows of `docs/LIMITATIONS.md` come from those projects, to confirm here.
+Links: `CLAUDE.md`, "How you work"; `docs/LIMITATIONS.md`.
+
+## ADR-019 · Nine stages, mapped to the spec's milestones · 2026-12-02 · decided
+Context: The spec plans milestones 0 to 6, with exit demonstrations (spec §34). The screen ids already use B and M, so stage names like "B1" or "M1" would be confused with screens.
+Decision: Stages 0 to 8, with branches named `<lane>/st<stage>-<slice>`, grouped into Gates 0 and A to E as `docs/MILESTONES.md` maps them to the spec's milestones. Spikes are SP1 onwards.
+Alternatives: The spec's seven milestones as the stages, which would put money, campaigns and buying plans in one stage.
+Consequences: Each gate's evidence includes the spec's exit demonstration for its milestone.
+Links: spec §34; `docs/MILESTONES.md`.
+
+## ADR-020 · CI runs the bootstrap as a role made like Supabase's `postgres` · 2026-12-02 · decided
+Context: On Supabase, the role `postgres` that runs the bootstrap isn't a superuser. Tadayo found that a statement only a superuser may run passes a plain CI Postgres and fails on `dev`.
+Decision:
+- `ci`'s Postgres service's superuser is `supabase_admin`.
+- `db-bootstrap` makes, as `supabase_admin` in one transaction: Supabase's `anon`, `authenticated` and `service_role`; and the role `postgres` as Supabase's image has it (`NOSUPERUSER CREATEDB CREATEROLE LOGIN REPLICATION BYPASSRLS`, the owner of the database `postgres`).
+- It checks that `postgres` isn't a superuser, then runs `db/bootstrap.sql` connected as `postgres`, as `ops` does on `dev`.
+- Migrations and tests run as `monbro_app`.
+Alternatives: A plain superuser in CI, with the first failure found on `dev`.
+Consequences: `db/bootstrap.sql` is written for a role that isn't a superuser. The first `ops` bootstrap on `dev` is still the proof. Tadayo's ADR-026 and its `tools/ci/ci_steps.py` are the model.
+Links: ADR-012; T15, T58; `docs/TECH-DESIGN.md` section 10.
+
+## ADR-021 · The inventory is kept current, and `design/reference/` changes only in set ways · 2026-12-02 · decided
+Context: `design/reference/` holds what came from outside (the renders, the founder's brand, Claude Design's deliveries), which nobody edits, beside files Claude Code must keep current.
+Decision: Nothing in `design/reference/` is edited, moved or renamed, with these exceptions:
+- `INVENTORY.md` is kept current, and no row is ever deleted; a state that goes away is marked.
+- An export the founder uploaded into `claude-design/` moves into its `handoff-<n>/` folder.
+- A later checked handoff's frame of a state replaces that state's file in `screens/`, and a later component sheet replaces the one in `components/`. The older file stays as it arrived in its handoff's folder, and the inventory says where each file now comes from.
+- `brand/` changes only when the founder delivers a brand revision himself. The old files stay in `docs/reference/`.
+- Each delivery enters through the app lane once it's checked, in a design PR of its own.
+Alternatives: No edits at all, which stops the inventory from tracking the work.
+Consequences: `CLAUDE.md`'s layout lines, `design/reference/README.md` and `docs/DESIGN-HANDOFF.md` say the same.
+Links: `docs/DESIGN-HANDOFF.md`; `design/reference/INVENTORY.md`; ADR-006, ADR-015.
+
+## ADR-022 · First-party analytics, logs and crash counts · 2026-12-02 · decided
+Context: Spec §39 defines the measurement events from server transitions, with pseudonymous actors. Third-party SDKs that see personal data need the founder's approval (T63).
+Decision: Events are written by the API from authoritative transitions (spec §39's list), with event id, version, zone, category and a pseudonymous actor or cohort. The app sends only crash counts and screen timings to the API, with no personal data. No third-party analytics or crash SDK (FQ13).
+Alternatives: A hosted analytics SDK, which would see device and behaviour data.
+Consequences: Dashboards are Studio's (S13) and the pilot report's. The log test checks that no restricted value appears.
+Links: spec §35, §39; T13, T63; FQ13.
+
+## ADR-023 · Postgres search for the pilot · 2026-12-02 · decided
+Context: Spec §25 proposes PostgreSQL search with normalized French text, synonyms and catalog attributes for the pilot, benchmarked before adding a separate system.
+Decision: Full-text search with `unaccent`, a French configuration and a synonyms table over the catalog and requests, behind the authorization module. Measure it in the `load` workflow before Gate D.
+Alternatives: A hosted search service, which would see the catalog and queries, and add a dependency.
+Consequences: Search results recheck every predicate at the action (spec §5), because an index lags.
+Links: spec §5, §25; T28.
+
+## ADR-024 · The worker as a process group of the API's image · 2026-12-02 · decided
+Context: Spec §25 asks for one deployable API and a separately scalable worker, with the same transaction boundary for money, allocation and order state.
+Decision: One package, `services/api`, with two entry points, `server.ts` and `worker.ts`, deployed as one image on Fly with two process groups, `app` and `worker`, scaled apart.
+Alternatives: Separate packages for the API and the worker, which would duplicate the authorization, time and command modules.
+Consequences: A migration and both processes ship together. The worker's lag and dead letters show in the incident dashboard (spec §33).
+Links: spec §25, §31; T55.
+
+## ADR-025 · Studio and the public site as two Next.js apps · 2026-12-02 · decided
+Context: Spec §25 puts Studio and the public web on Next.js. Studio is a privileged console with staff sessions and a second factor; the public pages are anonymous and shared widely.
+Decision: Two apps: `apps/site` for the public pages, the legal pages and the app-linking files, and `apps/studio` for Founder Studio, each on its own host with its own content security policy. Neither holds a server secret: both call the API, Studio with the staff session.
+Alternatives: One Next.js app with two route groups, which would put Studio's code and cookies beside the public pages.
+Consequences: Two Fly apps per environment. The web lane owns both.
+Links: spec §19, §21, §25; T16.
+
+## ADR-026 · Screens seen through Android's emulator and Maestro · 2026-12-02 · decided
+Context: Cloud sessions have no emulator or simulator. The founder previews in Expo Go, which can't produce evidence for every state.
+Decision: The `app` workflow builds the app as a standalone APK on a Linux runner, runs it in Android's hardware-accelerated emulator, and drives the Lab with Maestro to screenshot every touched state at 390 points, 320 points and 200% text. `app-ios` does the same on an iPhone simulator when a slice needs it. Jest covers logic and components in the session.
+Alternatives: Rendering the app on the web for screenshots, which differs from Android's text and layout.
+Consequences: Android, the primary platform, is what the snapshots show. Maestro is a CI tool that sees only fixtures.
+Links: `docs/TECH-DESIGN.md` sections 2 and 9; T51.

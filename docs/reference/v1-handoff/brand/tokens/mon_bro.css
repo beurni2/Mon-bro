@@ -1,0 +1,17 @@
+:root {
+  --mon_bro-forest: #14533C;
+  --mon_bro-sunshine: #FFD447;
+  --mon_bro-cream: #FAF8F2;
+  --mon_bro-surface: #FFFEFA;
+  --mon_bro-ink: #172D25;
+  --mon_bro-secondary: #4C6255;
+  --mon_bro-sunshine-soft: #FFF0BD;
+  --mon_bro-coral: #E05C48;
+  --mon_bro-coral-soft: #FBE0D6;
+  --mon_bro-critical: #9D3024;
+  --mon_bro-control: #718577;
+  --mon_bro-font-ui: "Source Sans 3", system-ui, sans-serif;
+  --mon_bro-radius-control: 12px;
+  --mon_bro-radius-card: 16px;
+}
+.mon_bro-price { font-variant-numeric: tabular-nums; }
