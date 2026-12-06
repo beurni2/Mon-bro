@@ -4,10 +4,10 @@ Keep this current. It's the short view, and the first file the next session read
 
 ## Shared
 
-- **Done:** the starter pack (2026-12-05). On 2026-12-06 the api thread committed the zip as `main`'s first commit, unpacked it on `api/st0-unpack`, checked the bundle's hashes and the journal tools' tests, and ran Stage 0's environment checks (`docs/LIMITATIONS.md`, 2026-12-06 rows).
-- **In progress:** PR #1, the unpacked pack: reviewed, waiting for the founder's approval.
-- **Next:** once PR #1 merges, the Stage 0 plan, `docs/plans/stage-0.md`, as PR #2 on `api/st0-plan`, with handoff 1's brief; then Stage 0's slices in the plan's order (`docs/MILESTONES.md`).
-- **Blockers / waiting for the founder:** protecting `main` by hand (the session's GitHub access can't); sending handoff 0 to Claude Design; the Stage 0 accounts (Expo, Supabase Pro, Fly.io) and the App Store Connect key, bundle id and app record (FQ16, default `com.monbro.app`).
+- **Done:** the starter pack (2026-12-05), unpacked on `main` by PR #1 (merged 2026-12-06), with Stage 0's environment checks (`docs/LIMITATIONS.md`, 2026-12-06 rows). FQ16 decided: `com.monbro.app` (ADR-027).
+- **In progress:** PR #2, the Stage 0 plan (`docs/plans/stage-0.md`), with handoff 1's brief.
+- **Next:** slice 2, `ci`, on `api/st0-ci`; then slices 3 to 8c in the plan's order.
+- **Blockers / waiting for the founder:** the `main` ruleset's target branch; the Expo Go version on his iPhone, before slice 3 (risk R1); sending handoff 0 to Claude Design; the accounts and keys, by slice, in `docs/plans/stage-0.md` section 5.
 
 ## api lane
 

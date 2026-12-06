@@ -32,6 +32,11 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - He has an Apple Developer account, so iOS builds are uploaded to App Store Connect from Stage 0. His builds don't reach TestFlight yet (FQ26).
 - **FQ6. Who designs.**
     - Decided: the founder's standing rule, as in Tadayo and Yuvli. Claude Design does the UI and UX design, from his brand and the UI/UX specification. Claude Code implements and never designs, and no stock or generated imagery enters the product (ADR-006, T50).
+- **FQ16. The bundle id and the Android package.**
+    - Decided by the founder on 6 December 2026, in the api thread ("yes it is the bundle id i want"), answering his guide's question, which proposed `com.monbro.app` for iOS and Android: `com.monbro.app` is the iOS bundle id and the Android package (ADR-027).
+    - Both are permanent once the app is published.
+    - The founder registers the bundle id and creates the app record "Mon Bro" in App Store Connect before the first upload (`docs/plans/stage-0.md`, section 5, item 6).
+    - Needed by: Stage 0's App Store Connect upload.
 
 ## Open
 
@@ -83,11 +88,6 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The public pages, links that open the app, and the API's and Studio's hosts need one.
     - **Default:** Fly's own `*.fly.dev` hosts until the founder registers a domain of his choice. It must exist before Stage 5's app links, and its name shows in every shared link.
     - Needed by: Stage 5.
-- **FQ16. The bundle id and the Android package.**
-    - Both are permanent once the app is published.
-    - **Default:** `com.monbro.app` for both, unless the domain (FQ15) suggests another reverse-DNS name.
-    - The founder registers the bundle id and creates the app record "Mon Bro" in App Store Connect before the first upload.
-    - Needed by: Stage 0's App Store Connect upload.
 - **FQ17. The oldest phones the app supports.**
     - **Default:** what the pinned Expo SDK supports. For SDK 58, that's Android 7 and later and iOS 16.4 and later.
     - Before the pilot, the founder or the field team checks that the target merchants' and shoppers' phones qualify (spike SP2 measures a 2 GB Android).
