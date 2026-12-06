@@ -257,8 +257,8 @@ Consequences: Android, the primary platform, is what the snapshots show. Maestro
 Links: `docs/TECH-DESIGN.md` sections 2 and 9; T51.
 
 ## ADR-027 · `com.monbro.app` as the bundle id and the Android package · 2026-12-06 · decided
-Context: The iOS bundle id and the Android package can't change once the App Store record exists or the app is published. The handoff proposed `com.monbro.app` for both (FQ16), and the founder had to answer before registering it.
+Context: The iOS bundle id and the Android package can't change once the App Store record exists or the app is published. The founder's guide of 5 December 2026 proposed `com.monbro.app` for both (FQ16), and he had to answer before registering it.
 Decision: `com.monbro.app` for the iOS bundle id and the Android package, decided by the founder on 6 December 2026 in the api thread.
 Alternatives: The reverse form of a domain the founder might register (FQ15); none exists yet.
-Consequences: The founder registers `com.monbro.app` and creates the app record "Mon Bro" in App Store Connect before `app-release`'s first upload (Stage 0, slice 10). The Expo config uses it from the store builds of Stage 5; Expo Go ignores it. Changing it after the App Store record exists means a new app record.
+Consequences: The founder registers `com.monbro.app` and creates the app record "Mon Bro" in App Store Connect before `app-release`'s first upload (Stage 0, slice 10). The Expo config carries it from Stage 0: `app-release`'s iOS archive and Android APK (slice 10) and Stage 5's store builds use it; Expo Go ignores it. Changing it after the App Store record exists means a new app record.
 Links: FQ16, FQ15; ADR-007; `docs/plans/stage-0.md`.

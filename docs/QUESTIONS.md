@@ -32,7 +32,6 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - He has an Apple Developer account, so iOS builds are uploaded to App Store Connect from Stage 0. His builds don't reach TestFlight yet (FQ26).
 - **FQ6. Who designs.**
     - Decided: the founder's standing rule, as in Tadayo and Yuvli. Claude Design does the UI and UX design, from his brand and the UI/UX specification. Claude Code implements and never designs, and no stock or generated imagery enters the product (ADR-006, T50).
-
 - **FQ16. The bundle id and the Android package.**
     - Decided by the founder on 6 December 2026, in the api thread ("yes it is the bundle id i want"), answering his guide's question, which proposed `com.monbro.app` for iOS and Android: `com.monbro.app` is the iOS bundle id and the Android package (ADR-027).
     - Both are permanent once the app is published.

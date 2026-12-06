@@ -194,8 +194,8 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
     - ADR-025: Studio and the public site as two Next.js apps.
     - ADR-026: screens seen through Android's emulator and Maestro.
     - ADR-027: `com.monbro.app` as the bundle id and the Android package (6 December 2026).
-- **The founder's answers,** all on 2 December 2026: FQ1, the spec's stack; FQ2, Fly.io and Supabase in Paris; FQ3, his brand V1 bundle; FQ4, three lanes; FQ5, Expo Go for previews. FQ6, Claude Design designs, is his standing rule. He also reported that his uploaded iOS builds never reach TestFlight (FQ26). On 6 December 2026 he answered FQ16: `com.monbro.app` is the bundle id and the Android package (ADR-027).
-- **Defaults in force until he answers** (`docs/QUESTIONS.md`: FQ7 to FQ26). The ones that shape the build most:
+- **The founder's answers:** on 2 December 2026, FQ1, the spec's stack; FQ2, Fly.io and Supabase in Paris; FQ3, his brand V1 bundle; FQ4, three lanes; FQ5, Expo Go for previews. FQ6, Claude Design designs, is his standing rule. He also reported that his uploaded iOS builds never reach TestFlight (FQ26). On 6 December 2026 he answered FQ16: `com.monbro.app` is the bundle id and the Android package (ADR-027).
+- **Defaults in force until he answers** (`docs/QUESTIONS.md`: FQ7 to FQ15 and FQ17 to FQ26). The ones that shape the build most:
     - "paiements confirmés" on every Plan d'offre (FQ7);
     - Studio's menu from ux §01 (FQ8), and sunshine only for Plans d'offre and provisional prices (FQ9);
     - no paid Pro in the pilot (FQ10);
@@ -223,11 +223,11 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-06 23:50 UTC, api/st0-plan
+**Updated:** 2026-12-06 23:37 UTC, api/st0-plan
 
 - **Stage:** Stage 0. Slice 1 merged (PR #1); the Stage 0 plan (`docs/plans/stage-0.md`) is on `api/st0-plan`, as PR #2 once opened. Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after Stage 0's slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 (`api/st0-unpack`) merged on 2026-12-06 as `a97a346`, approved by the founder in the api thread. PR #2 (`api/st0-plan`, the Stage 0 plan) to open (section 4.1).
+- **PRs:** PR #1 (`api/st0-unpack`) merged on 2026-12-06 at 23:23 UTC as `a97a346`, approved by the founder in the api thread. PR #2 (`api/st0-plan`, the Stage 0 plan) open, reviewed, waiting for the founder's approval (section 4.1).
 - **`main`:** `f7b51ed` (the zip) and `a97a346` (PR #1). The repository is public.
 - **`main`'s protection:** not effective yet. The founder made a ruleset "main" on 2026-12-06 with the right rules (pull request with 0 approvals, no bypass, no force pushes, no deletion), but with no target branch, so `gh api repos/beurni2/Mon-bro/rules/branches/main` answers `[]`. He has been asked to add the default branch as its target (`docs/plans/stage-0.md`, section 5, item 0). The session can read rulesets but not change them (`docs/LIMITATIONS.md`). He adds `ci` as a required check once `ci` has run (slice 2).
 - **Environments:** none yet. `dev` is to be created by the founder in Paris (Supabase `monbro-dev` in `eu-west-3`, Fly `monbro-api-dev`, `monbro-site-dev` and `monbro-studio-dev` in `cdg`; ADR-003). `prod` at Gate D. The session reaches every host on `docs/TECH-DESIGN.md` section 11's list.
@@ -237,20 +237,20 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 **What exists and works (verified).** The starter pack, unpacked on `main` by PR #1: the sources (the manifest check reports all 45 kept files `OK`), the rulebook and the logs, and the journal tools (`journal_check_test.py` 30 tests, `journal_hook_test.py` 6 tests, both OK). Nothing of the product exists yet.
 
-**In progress.** PR #2, the Stage 0 plan: `docs/plans/stage-0.md` (slices, pins, risks, the environment checks, the founder's items, handoff 1's brief), FQ16 recorded as decided with ADR-027, and two `docs/LIMITATIONS.md` rows.
+**In progress.** Nothing: PR #2 (the Stage 0 plan, `docs/plans/stage-0.md`; FQ16 decided with ADR-027; two `docs/LIMITATIONS.md` rows) waits for the founder.
 
 **Next, in order:**
-1. **Finish PR #2.** Open it from `api/st0-plan`, run its independent review (`docs/GITHUB.md`, step 3), record the review in a commit, and tell the founder it's ready. Done when he approves it in the api thread and it's squash-merged at the approved head.
+1. **Merge PR #2** once the founder approves it in the api thread: `gh api -X PUT repos/beurni2/Mon-bro/pulls/2/merge -f merge_method=squash -f sha=<approved head>` with the title `Stage 0: the plan, with handoff 1 (#2)`. If GitHub asks for an approval (the ruleset's `require_extra_approval_for_unattributed_changes`, risk R8), ask him to turn that setting off. Done when `git log --oneline origin/main` shows it.
 2. **Slice 2, `ci`,** on `api/st0-ci` from `main`, under a freeze (only the api thread runs now, so the freeze is a note to the coordinator): `.github/workflows/ci.yml` and `tools/ci/ci_steps.py` adapted from Tadayo's (`beurni2/tadayo`, `tools/ci/`, ADR-018), with the two guards and the journal tools' tests; and the `evidence` branch made as an orphan with a README. Done when `ci` is green on the branch, the PR is merged, `ci` is green on `main`, and the founder has added `ci` as a required check (read back with `gh api repos/beurni2/Mon-bro/rules/branches/main`).
 3. **Slice 3,** once the founder has said which Expo Go his iPhone has (`docs/plans/stage-0.md`, section 5, item 1): the workspace, the design tokens and the copy lint on `api/st0-workspace`, with the SDK pinned to his Expo Go.
 4. Then slices 4 to 8c in `docs/plans/stage-0.md`'s order.
-5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:2x UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
+5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
 
 **Blocked or waiting for the founder:**
 - The ruleset's target branch (`docs/plans/stage-0.md`, section 5, item 0).
 - The Expo Go version on his iPhone (item 1), before slice 3.
 - Sending handoff 0 to Claude Design (`docs/design/handoff-0/brief.md`), with the files of his `mon-bro-claude-design-docs.zip`.
-- The accounts and keys, each before the slice that needs it (items 3 to 6): Expo and `EXPO_TOKEN` (slice 7); Supabase `monbro-dev` and Fly (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
+- The accounts and keys, each before the slice that needs it (items 3 to 6): Expo and `EXPO_TOKEN` (slice 7); Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Fly's three apps, their deploy tokens and secrets (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
 - The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26); their defaults apply until he answers.
 
 **How to run and check everything.**
@@ -276,11 +276,11 @@ Not started. Until the web thread starts in Stage 0, the api thread writes as th
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-05, by the handoff.
+**Updated:** 2026-12-06 23:37 UTC, api/st0-plan (the design line, kept by the one session)
 
 Not started (after Stage 0's slice 7). Until then, the one session keeps the design line here:
 - **Design** (`design/reference/INVENTORY.md`):
-    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`); handoff 1 to write in the Stage 0 plan;
+    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`); handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1) written in `docs/plans/stage-0.md` section 6, to send once handoff 0's sheet is on `main`;
     - states: 283 in 72 families (235 app, 48 web). By status: render 14, render · differs 14, spec only 249, new 5, deferred 1. The 28 renders cover 28 states;
     - frames in `screens/`: 0. Component sheets in `components/`: 0. Built: 0.
 
@@ -464,6 +464,19 @@ Newest first within each section. One entry per commit, written in that commit, 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-06 23:37 UTC · shared · api/st0-plan · PR #2
+**Did:** Recorded PR #2's independent review (a fresh subagent given the diff, the rulebook and the journal, per `docs/GITHUB.md` step 3): 8 should-fix findings and 5 nits, all fixed or answered.
+- Fixed in `docs/plans/stage-0.md`: the SDK pin now names both stores and how they're weighed (1); the Postgres major is pinned in slice 2 from Supabase's documentation and confirmed on `monbro-dev`, now asked before slice 5 (2); a deploy token per app, as `docs/TECH-DESIGN.md` section 11 says, with the apps' creation settled in slice 8b (3); the `dev` environment limited to `main` (4); the Fly secrets named, including `DEV_TEST_CODES`, with the signing and TOTP keys generated inside `ops` (5); risk R8, the ruleset's `require_extra_approval_for_unattributed_changes` (8); the copy lint placed in `packages/domain` (12); "S01 / Connexion / 390" dropped, since the naming rule has only `/ 320` and `/ 200 %` (11a); ux §01 to §05 and §24 to §27 cited (11b); B04's states start from handoff 0's "B04 / Entrée" (11c); the branch `app/st0-handoff-1` named (11d); section 5's heading (13).
+- Fixed elsewhere: ADR-027 now says `app-release` uses the bundle id from Stage 0 (6); section 1.3's design line names handoff 1 as written (7); section 0.7's answers and defaults ranges (9); `docs/QUESTIONS.md`'s blank line and the LIMITATIONS row's status (13).
+- Answered (10): the 23:50 entry's time is later than its commit (23:28), and "23:2x" for PR #1's merge is 23:23; the log is append-only, so this entry records it, and section 1.1 now says 23:23. The 23:50 entry's "exact steps and secret names" overstated section 5, which this commit completes.
+**Why:** `docs/GITHUB.md`, steps 3 to 5.
+**Verified:**
+- A script: all 56 states and 5 narrow or large-text frames in handoff 1 exist in `design/reference/INVENTORY.md`.
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** As in the 23:50 entry: the App Store's Expo Go version, and Fly's steps for creating apps from a phone (slice 8b checks Fly's documentation).
+**Decisions and questions:** Risk R8 added to the plan. No new ADR or FQ.
+**Next:** The founder approves PR #2 in the api thread; then squash-merge it at the approved head (section 1.1, "Next, in order", step 1).
+
 #### 2026-12-06 23:50 UTC · shared · api/st0-plan · PR none
 **Did:** Wrote the Stage 0 plan, `docs/plans/stage-0.md`: the pins read today, the environment checks done and open, the slices in order with their branches, lanes, freezes, needs and "done when", seven risks, the founder's items by slice with exact steps and secret names, and design handoff 1's brief (56 states and 6 narrow or large-text frames for Stage 0 and Stage 1, in one block to paste). It gives SP2 to the app thread. Recorded the founder's answer to FQ16 (`com.monbro.app`, given in the api thread on 6 December 2026) in `docs/QUESTIONS.md` and as ADR-027 in `docs/DECISIONS.md`, with ADR-027 reserved through the coordinator. Added two `docs/LIMITATIONS.md` rows (rulesets readable, a ruleset with no target; the App Store's Expo Go unconfirmed). Updated section 0.7 for ADR-027 and FQ16, and rewrote section 1.1 and `docs/PROGRESS.md`'s shared section.
 **Why:** Section 1.1's "Next, in order", step 2, as PR #1 left it: the Stage 0 plan as PR #2, with handoff 1's brief (`docs/DESIGN-HANDOFF.md`, "When to write a handoff").
@@ -546,7 +559,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | Review pending | None: no `ci` yet; checks in the 2026-12-06 23:50 entry |
+| PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |
 | PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | 1 should-fix (nvm's place in the image), fixed; 3 nits, 2 fixed and 1 answered (the 21:40 entry) | None: no `ci` yet; checks in the 21:20 and 21:40 entries |
 
 ### 4.2 Pull requests: the app lane
