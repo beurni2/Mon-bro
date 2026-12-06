@@ -222,12 +222,12 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-06 21:20 UTC, api/st0-unpack
+**Updated:** 2026-12-06 21:40 UTC, api/st0-unpack
 
 - **Stage:** Stage 0, slice 1 (unpack the starter pack, and the environment checks). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, started on 2026-12-06. The web thread starts after Stage 0's slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 (`api/st0-unpack`, the starter pack unpacked) is open, waiting for its independent review and then the founder's approval (section 4.1).
-- **`main`:** one commit, `mon-bro-starter-pack.zip` alone, pushed by the api thread on 2026-12-06 at the founder's request. The repository is public.
+- **PRs:** PR #1 (`api/st0-unpack`, the starter pack unpacked) is open and reviewed, waiting for the founder's approval in the api thread (section 4.1).
+- **`main`:** one commit, `mon-bro-starter-pack.zip` alone, pushed by the api thread on 2026-12-06 at the founder's request, since the repository was empty and no PR could be opened. The repository is public, as the founder's guide recommends (going private would need GitHub Pro for `main`'s protection).
 - **`main`'s protection:** not set. The session's GitHub access was refused both the branch-protection API and the rulesets API (`docs/LIMITATIONS.md`, 2026-12-06), so the founder sets it by hand (`docs/GITHUB.md`, "What GitHub enforces"). `gh api repos/beurni2/Mon-bro/branches/main --jq .protection` shows `enabled: false` until he does. He adds `ci` as a required check once `ci` has run (slice 2).
 - **Environments:** none yet. `dev` is to be created by the founder in Paris (Supabase `monbro-dev` in `eu-west-3`, Fly `monbro-api-dev`, `monbro-site-dev` and `monbro-studio-dev` in `cdg`; ADR-003). `prod` at Gate D. The session runs in the founder's Mon Bro cloud environment, and reached every host on `docs/TECH-DESIGN.md` section 11's list (`docs/LIMITATIONS.md`, 2026-12-06).
 - **The domain:** none yet (FQ15).
@@ -241,10 +241,10 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 Nothing of the product exists yet.
 
-**In progress.** PR #1's independent review (`docs/GITHUB.md`, step 3).
+**In progress.** Nothing: PR #1 waits for the founder.
 
 **Next, in order:**
-1. **Finish PR #1.** Record its review in a commit (the findings fixed or answered, in a new section 3.1 entry and in PR #1's row of section 4.1), run `python3 tools/ci/journal_check.py --branch` (exit 0), push to `api/st0-unpack`, and fill in the PR's "Ready for the founder" section. Done when the founder approves PR #1 in the api thread and it is squash-merged at the approved head (`docs/GITHUB.md`, step 6).
+1. **Merge PR #1** once the founder approves it in the api thread: `gh api -X PUT repos/beurni2/Mon-bro/pulls/1/merge -f merge_method=squash -f sha=<approved head>` with the title `Stage 0: unpack the starter pack (#1)` (`docs/GITHUB.md`, step 6). Done when `git log --oneline origin/main` shows it.
 2. **Write the Stage 0 plan,** once PR #1 has merged: `docs/plans/stage-0.md` on `api/st0-plan`, from `docs/MILESTONES.md`'s Stage 0. It holds:
     - the slices in order, per lane, with their risks;
     - the environment checks still open: the hook (step 3), workflow dispatch through REST (needs a workflow, so slice 2), and the Expo SDK against the stores' Expo Go on the day (npm's `expo` latest was 58.1.1 on 2026-12-06);
@@ -257,13 +257,13 @@ Nothing of the product exists yet.
 
 **Blocked or waiting for the founder:**
 - Protecting `main` by hand: Settings → Branches → Add branch protection rule for `main`: require a pull request with 0 approvals, don't allow bypassing, no force pushes, no deletion.
-- Two answers: the bundle id (FQ16, default `com.monbro.app`), and whether the repository stays public (it is public now).
+- The bundle id (FQ16, default `com.monbro.app`), before he registers it in App Store Connect.
 - Sending handoff 0 to Claude Design (`docs/design/handoff-0/brief.md`), with the files of his `mon-bro-claude-design-docs.zip`.
 - The accounts for Stage 0 (`docs/TECH-DESIGN.md` section 11): Expo, Supabase on the Pro plan and Fly.io; and in App Store Connect, the API key, the bundle id and the app record "Mon Bro" (FQ16).
 - The open questions in `docs/QUESTIONS.md` (FQ7 to FQ26); their defaults apply until he answers.
 
 **How to run and check everything.**
-- Node 26: `export NVM_DIR=$HOME/.nvm; . $NVM_DIR/nvm.sh && nvm install 26 && nvm use 26` (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@<version> --activate`.
+- Node 26: `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26 && nvm use 26` in each call (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@<version> --activate`.
 - Docker: `sudo dockerd >/tmp/dockerd.log 2>&1 &`, then `docker pull` works.
 - The journal: `python3 tools/ci/journal_check.py --all`, and `--branch` on a branch. The hook's and the check's tests: `python3 tools/ci/journal_hook_test.py` and `python3 tools/ci/journal_check_test.py`.
 - The bundle: `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`.
@@ -478,6 +478,23 @@ Newest first within each section. One entry per commit, written in that commit, 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-06 21:40 UTC · shared · api/st0-unpack · PR #1
+**Did:** Recorded PR #1's independent review (a fresh subagent, given the diff, the rulebook and the journal, per `docs/GITHUB.md` step 3) and fixed its findings:
+1. Should fix, fixed: the 2026-12-06 Node row of `docs/LIMITATIONS.md` and section 1.1's Node command said the image has no nvm. It has nvm 0.39.7 at `/opt/nvm`, behind a lazy stub in `/etc/profile.d/nvm.sh`, and Node 24 at `/opt/node24`; the row now confirms Tadayo's, and the command uses `/opt/nvm`.
+2. Nit, fixed: the PostgreSQL row's evidence named `postgres --version`, which isn't on the path; it now names `psql --version` and `/usr/lib/postgresql/16/bin/postgres --version`.
+3. Nit, answered: the 21:20 entry's heading, section 1.1 and PR #1's row named "PR #1" before GitHub gave the number, where the rules ask for `PR none` and `to open`; and its time was a few minutes later than its commit. The number proved right, and the log is append-only, so this entry records it.
+4. Nit, fixed: section 1.1 and `docs/PROGRESS.md` put "public or private" to the founder as an open question that isn't in `docs/QUESTIONS.md`. The repository is public, the guide's recommendation, so it's now stated as a fact, not a question. `docs/PROGRESS.md` named the bundle id twice; once now. The 21:20 entry didn't verify the Expo version section 1.1 cites; this entry does.
+The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md`'s "Never push to `main`": the repository was empty, so no PR was possible, and the founder asked for it in the api thread.
+**Why:** `docs/GITHUB.md`, steps 3 to 5.
+**Verified:**
+- `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26`: Node 26.14.0 at `/opt/nvm/versions/node/v26.14.0/bin/node`. `/opt/node24/bin/node -v`: v24.22.3.
+- `curl -s https://registry.npmjs.org/expo/latest`: version 58.1.1 on 2026-12-06.
+- The reviewer's own runs: the tree matches the zip in all 151 files and modes apart from `docs/JOURNAL.md`, `docs/LIMITATIONS.md` and `docs/PROGRESS.md`; nothing under `.github/`, `.claude/`, `tools/ci/` or `.yamllint.yaml` differs from the pack.
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** As in the 21:20 entry: workflow dispatch, the hook and CodeRabbit's switch, and the stores' Expo Go SDK.
+**Decisions and questions:** `docs/LIMITATIONS.md`: the 2026-12-06 Node and PostgreSQL rows corrected. None in DECISIONS or QUESTIONS.
+**Next:** The founder approves PR #1 in the api thread; then squash-merge it at the approved head (section 1.1, "Next, in order", step 1).
+
 #### 2026-12-06 21:20 UTC · shared · api/st0-unpack · PR #1
 **Did:** Unpacked the starter pack on `api/st0-unpack` (`unzip -o -q mon-bro-starter-pack.zip && git rm -q mon-bro-starter-pack.zip`), so the branch holds the pack's 151 files and no zip. Before that, at the founder's request in the api thread, committed `mon-bro-starter-pack.zip` alone as `main`'s first commit, since the repository was empty. Ran Stage 0's environment checks (`docs/MILESTONES.md`, Stage 0, "Confirm the environment") and recorded them as 2026-12-06 rows in `docs/LIMITATIONS.md`. Rewrote section 1.1 and `docs/PROGRESS.md`'s shared section; added PR #1's row to section 4.1.
 **Why:** Stage 0's slice 1, step 1 of section 1.1's "Next, in order" as the handoff left it.
@@ -530,7 +547,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | Review pending | None: no `ci` yet; checks in the 2026-12-06 21:20 entry |
+| PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | 1 should-fix (nvm's place in the image), fixed; 3 nits, 2 fixed and 1 answered (the 21:40 entry) | None: no `ci` yet; checks in the 21:20 and 21:40 entries |
 
 ### 4.2 Pull requests: the app lane
 
