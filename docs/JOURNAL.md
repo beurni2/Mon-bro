@@ -324,10 +324,10 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-07 17:42 UTC, web/st0-web-ci
+**Updated:** 2026-12-07 17:48 UTC, web/st0-web-ci
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (`web/st0-studio-frames`: Studio from handoff 1's F46 and F47, PR #9's contract), approved by the founder by decision card and merged at 16:53 UTC as `d4858d3` at the head he approved (`f389eea`); `ci` green on `main` (run on `d4858d3`). This branch, `web/st0-web-ci` (slice 10, a CI-configuration PR), from `main` at `d4858d3`, under the coordinator's freeze (16:57 UTC). The api lane's PR #10 merged at 17:34 UTC as `b0702a3`, and `main` at `b0702a3` is merged into this branch (the journal rebuilt from both sides), so the PR opens next (section 4.3, "to open").
+- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (`web/st0-studio-frames`: Studio from handoff 1's F46 and F47, PR #9's contract), approved by the founder by decision card and merged at 16:53 UTC as `d4858d3` at the head he approved (`f389eea`); `ci` green on `main` (run on `d4858d3`). This branch, `web/st0-web-ci` (slice 10, a CI-configuration PR), from `main` at `d4858d3`, under the coordinator's freeze (16:57 UTC). The api lane's PR #10 merged at 17:34 UTC as `b0702a3`, and `main` at `b0702a3` is merged into this branch (the journal rebuilt from both sides). PR #12 opened at 17:47 UTC at `0d51640` (`ci` run 47882178939 and `web` run 47882178919 green), assigned to the founder; it waits for his approval.
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified in the session):**
@@ -339,14 +339,13 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
     - `tools/ci/web_evidence_test.py`, 40 tests (`Workflow`, `TouchedApps`, `EvidencePath`, `States`, `Base`, `Check`, `Publish`, `Auth`, `Main`, `Shoot`, `Sheets`).
     - Verified on GitHub: GitHub accepted the workflow file from this session; at `e845d9e`, `ci` (run 47875054705) and `web` (run 47875054820) green; at `4059697` (the first review's fixes: the filtered sparse fetch with the token header and no system configuration), `ci` (run 47878607468) and `web` (run 47878607253) green, `publish` in 12 s. `evidence` has `web/st0-web-ci/e845d9e/web/` and `4059697/web/` (127 files each, labelled sheets from `4059697`) and still its root `README.md`.
 
-**In progress:** `ci` and `web` on the merge of `main`.
+**In progress:** PR #12, waiting for the founder's approval.
 
 **Next, in order:**
-1. Check `ci` and `web` on the merge (`gh api "repos/beurni2/Mon-bro/actions/runs?branch=web/st0-web-ci&per_page=2"`). Done when both are green and `evidence` has the merge's folder.
-2. Open the PR from `.github/pull_request_template.md` (the plan in its Plan section, since guard 1 keeps `docs/plans/` out of a CI-configuration branch), its number in section 4.3, and tell the founder, with no other branch meant to merge in any lane.
-3. After the founder's approval at the PR's head, squash-merge it there; then tell the coordinator, so the freeze ends (slice 10b, `REQUIRE_TARGETS`, is the api lane's). In the web lane's next PR, align `docs/TECH-DESIGN.md` section 10's `web` row with the workflow's trigger paths (guard 1 keeps it out of this branch).
+1. When `ci` and `web` are green on this commit, tell the founder PR #12 is ready (no other lane has a branch meant to merge: the freeze).
+2. After the founder's approval at the PR's head (and only at that head: a push after it needs a new approval), squash-merge it through REST (`gh api -X PUT repos/beurni2/Mon-bro/pulls/12/merge -f merge_method=squash -f sha=<head>`), check `ci` on `main`, then tell the coordinator, so the freeze ends (slice 10b, `REQUIRE_TARGETS`, is the api lane's). In the web lane's next PR, align `docs/TECH-DESIGN.md` section 10's `web` row with the workflow's trigger paths (guard 1 keeps it out of this branch).
 
-**Blocked or waiting:** nothing until the PR waits for the founder's approval. Section 1.3's inventory counts are the api lane's to update (287 states, 52 web; 2 built, 4 built from components).
+**Blocked or waiting:** PR #12 waits for the founder's approval. Section 1.3's inventory counts are the api lane's to update (287 states, 52 web; 2 built, 4 built from components).
 
 ---
 
@@ -998,6 +997,14 @@ Also recorded handoff 1's export and its check (section 1.2, step 4; section 1.3
 **Decisions and questions:** None.
 **Next:** push, merge `main`, push, then the PR (section 1.4).
 
+#### 2026-12-07 17:48 UTC · web · web/st0-web-ci · PR #12
+**Did:** Merged `main` at `b0702a3` (the api lane's PR #10) into this branch as `0d51640`, the journal rebuilt from both sides (section 1.1's `web` line kept with `main`'s "to be written" line less the `web` workflow; the T58 row with this branch's additions, T59 and T60 as `main` has them). Opened PR #12 from `.github/pull_request_template.md`, the plan in its Plan section, and assigned it to the founder. Section 1.4 and section 4.3's row.
+**Why:** The coordinator said PR #10 merged at 17:34 UTC; `CLAUDE.md`, "Git": merge `main` and push at once.
+**Verified:** On `0d51640`: `ci` (run 47882178939) and `web` (run 47882178919) green; `checkout` took `filter: blob:none` (its fetch ran with `--filter=blob:none`); `publish` pushed `web/st0-web-ci/0d51640/web/` (127 files, its README written by `publish`). `8d40334`'s runs were cancelled by the merge's push, as the concurrency group says. `journal_check.py --branch` and guard 1 pass.
+**Not verified:** this commit on GitHub (next push).
+**Decisions and questions:** None.
+**Next:** `ci` and `web` green, then tell the founder PR #12 is ready (section 1.4).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -1027,7 +1034,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `web/st0-web-ci` | Slice 10: the `web` workflow (`.github/workflows/web.yml`) and `tools/ci/web_evidence.py` with its tests: the touched apps' smoke-test screenshots pushed to `evidence` | Two reviews: `e845d9e` (0 blockers, 4 should-fix, 6 nits), in the 2026-12-07 17:25 entry; `4059697` (0, 3, 6), in the 2026-12-07 17:42 entry; all fixed or answered | `evidence` under `web/st0-web-ci/e845d9e/web/` and `4059697/web/`; `ci` and `web` runs on `e845d9e` (47875054705, 47875054820) and `4059697` (47878607468, 47878607253), and the last commit's runs linked in the PR |
+| PR #12 | `web/st0-web-ci` | Slice 10: the `web` workflow (`.github/workflows/web.yml`) and `tools/ci/web_evidence.py` with its tests: the touched apps' smoke-test screenshots pushed to `evidence` | Two reviews: `e845d9e` (0 blockers, 4 should-fix, 6 nits), in the 2026-12-07 17:25 entry; `4059697` (0, 3, 6), in the 2026-12-07 17:42 entry; all fixed or answered | `evidence` under `web/st0-web-ci/e845d9e/web/`, `4059697/web/` and `0d51640/web/`; `ci` and `web` runs on `0d51640` (47882178939, 47882178919), `e845d9e` (47875054705, 47875054820) and `4059697` (47878607468, 47878607253), and the last commit's runs linked in the PR |
 | PR #11 | `web/st0-studio-frames` | Studio from handoff 1's F46 and F47 (S01 / Connexion, S01 / Bureau, D5 settled), PR #9's contract (the installation on all four sign-in calls, FORBIDDEN), every way out revoking the session (`/deconnexion` for a refused overview), dates from `@monbro/domain/format`, `Referrer-Policy: same-origin` | Three reviews of `c5a32ff`: general (0 must-fix, 4 should-fix, 7 nits), privacy and security (0, 1, 2), screens (1, 6, 7); all fixed or answered, in the 16:25 entry | `evidence` under `web/st0-studio-frames/d6d9713/web/` (and `c5a32ff/web/` before the reviews); `ci` run 47866592929 on `74a6e34`, and the last commit's run linked in the PR |
 | PR #8 | `web/st0-shells` | Slice 9 (web): `apps/site` (placeholder home, legal pages' places, FQ28), `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), the copy rule `monbro/no-inline-copy`, Next's and React's lint (ADR-029) | Three reviews of `a363ce8`: general (0 must-fix, 7 should-fix, 10 nits), privacy and security (0 must-fix, 2 should-fix, 4 nits), screens (3 must-fix, 6 should-fix, 5 nits); all fixed or answered, in the 13:45 entry | `evidence` under `web/st0-shells/a90d0db/web/`; `ci` run 47832640876 on `a90d0db`, and the last commit's run linked in the PR |
 
