@@ -441,6 +441,29 @@ test("a role revoked since the code is refused at the enrolment", async ({ page,
   await expectRefused(page, context);
 });
 
+test("a sign-in step kept in clear, as before sealing, is no step: the number is asked again", async ({
+  page,
+  context,
+}) => {
+  const step = {
+    challenge_id: "chl_ben_1",
+    phone: "+22600000001",
+    phone_suffix: "01",
+    expires_at: "2026-12-02T08:45:00Z",
+    resend_available_at: "2026-12-02T08:41:00Z",
+    server_time: SERVER_TIME,
+    received_at: Date.now(),
+  };
+  await plant(context, "__Host-mb_signin", step, { inClear: true });
+  await page.goto("/connexion");
+  await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toHaveCount(0);
+  // The same step, sealed with Studio's key, is the SMS code's step: only sealing made the difference.
+  await plant(context, "__Host-mb_signin", step);
+  await page.goto("/connexion");
+  await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toBeVisible();
+});
+
 test("changing the number forgets the steps so far, from the SMS code or the second factor", async ({
   page,
   context,

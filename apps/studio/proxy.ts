@@ -25,10 +25,12 @@ export async function proxy(request: NextRequest) {
     for (const [name, value] of Object.entries(FIXED_HEADERS)) response.headers.set(name, value);
     return response;
   };
-  const toSignIn = (expired: boolean) => {
+  // An expired session says so on /connexion; one that can't be opened (another key, a clear
+  // value, a cut value) is dropped without a notice, as if there were none.
+  const toSignIn = (expired: boolean, forget = expired) => {
     const url = new URL(expired ? "/connexion?motif=session" : "/connexion", request.url);
     const response = NextResponse.redirect(url, 303);
-    if (expired) response.cookies.set(COOKIE.session, "", { ...COOKIE_OPTIONS, maxAge: 0 });
+    if (forget) response.cookies.set(COOKIE.session, "", { ...COOKIE_OPTIONS, maxAge: 0 });
     return finish(response);
   };
 
@@ -38,7 +40,7 @@ export async function proxy(request: NextRequest) {
     const session = readSession(
       (await unseal(COOKIE.session, request.cookies.get(COOKIE.session)?.value)) ?? undefined,
     );
-    if (session === null) return toSignIn(false);
+    if (session === null) return toSignIn(false, request.cookies.has(COOKIE.session));
     if (needsRefresh(session)) {
       // The refresh is bound to the installation that signed in (ADR-008): without its cookie the
       // session can't be refreshed, so it ends now rather than when its access token runs out.

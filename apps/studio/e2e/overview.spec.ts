@@ -228,7 +228,7 @@ test("signing out revokes and forgets the session", async ({ page, context }) =>
 });
 
 // The session is sealed with Studio's key (src/seal.ts): a cookie Studio's server can't open is no
-// session at all, and the browser goes to sign in, with nothing said about why.
+// session at all. The browser goes to sign in with nothing said about why, and the cookie is dropped.
 for (const [label, value] of [
   [
     "sealed with another key",
@@ -255,7 +255,12 @@ for (const [label, value] of [
     ]);
     await resetSeen();
     await page.goto("/");
-    expect(new URL(page.url()).pathname).toBe("/connexion");
-    expect((await seenByApi()).filter((r) => r.path === "/v1/studio/overview")).toEqual([]);
+    const url = new URL(page.url());
+    expect(url.pathname).toBe("/connexion");
+    expect(url.search).toBe("");
+    await expect(page.getByRole("heading", { name: "Connexion à Founder Studio" })).toBeVisible();
+    await expect(page.getByText("La session a expiré. Reconnectez-vous.")).toHaveCount(0);
+    expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
+    expect(await seenByApi()).toEqual([]);
   });
 }
