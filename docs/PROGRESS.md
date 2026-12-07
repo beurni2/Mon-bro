@@ -25,7 +25,10 @@ Keep this current. It's the short view, and the first file the next session read
 
 ## web lane
 
-- **Done:**
-- **In progress:**
-- **Next:**
+- **Done:** started on 2026-12-07 at 12:29 UTC, once slice 4 (PR #6) merged.
+- **In progress:** slice 9 (web), `web/st0-shells` (`docs/plans/stage-0-web-shells.md`): `apps/site` (the placeholder home, the legal pages' places, FQ28) and `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), against the contract's mock; the copy rule `monbro/no-inline-copy` (ADR-028). Tests, smoke tests and screenshots pass in the session; next the PR, its review and the founder's approval.
+- **Next:** slice 10 (web), `web/st0-web-ci`: the `web` workflow, under a freeze, once slice 9 has merged.
 - **Needs from the other lanes:**
+    - **api:** a shared French date-time formatter in `packages/domain` (T48: "2 décembre à 8 h 40" in Africa/Ouagadougou); until then `apps/studio/src/format.ts` stands in, to be replaced.
+    - **api:** a `verifySignInCode` fixture with `enrollment_required: true` (e.g. `second_factor_enrol`), so Studio's enrolment smoke test can go through the mock instead of planting the step's cookie.
+    - **app:** apply `monbro/no-inline-copy` (`tools/lint/no-inline-copy.js`) to `apps/mobile` in `eslint.config.js`, as it is.

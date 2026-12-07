@@ -150,3 +150,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - through 2026, builds that process but can't reach testers, where App Store Connect answers `ENTITY_UNPROCESSABLE.BETA_CONTRACT_MISSING` (HTTP 422) although every agreement is active. Apple's staff ask for a TestFlight report in Feedback Assistant (https://developer.apple.com/forums/thread/826046).
     - `app-release` prints whichever state or error it meets, so the founder can quote it in his report to Apple.
     - Needed by: Stage 5.
+- **FQ28. The public site's legal and support pages.**
+    - The sources ask for "the legal pages' places" on the site (`docs/MILESTONES.md`, Stage 0) and for counsel's texts before the pilot (FQ22), but name no page and no title.
+    - **Default:** three pages, "Conditions d’utilisation" (`/conditions`), "Politique de confidentialité" (`/confidentialite`) and "Aide et contact" (`/aide`), linked from every page's footer, each saying "Texte en préparation. Il sera publié après sa revue juridique." until counsel's text arrives.
+    - The other readings: more pages (a separate notice for shops, cookies, the mobile-money partner's terms), other titles, or the pages in the app only.
+    - Needed by: Gate D, with counsel's texts (FQ22).

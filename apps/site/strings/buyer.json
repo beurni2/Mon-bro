@@ -1,0 +1,35 @@
+{
+  "app": {
+    "brand": "Mon Bro",
+    "title": "Mon Bro",
+    "description": "Cherche mieux. Compare les prix. Paie moins, ensemble.",
+    "skip": "Aller au contenu"
+  },
+  "home": {
+    "tagline": "Cherche mieux. Compare les prix. Paie moins, ensemble.",
+    "place": "Ouagadougou · Burkina Faso"
+  },
+  "footer": {
+    "label": "Informations",
+    "terms": "Conditions d’utilisation",
+    "privacy": "Politique de confidentialité",
+    "help": "Aide et contact"
+  },
+  "legal": {
+    "terms": {
+      "title": "Conditions d’utilisation"
+    },
+    "privacy": {
+      "title": "Politique de confidentialité"
+    },
+    "help": {
+      "title": "Aide et contact"
+    },
+    "pending": "Texte en préparation. Il sera publié après sa revue juridique.",
+    "back": "Retour à l’accueil"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "back": "Retour à l’accueil"
+  }
+}

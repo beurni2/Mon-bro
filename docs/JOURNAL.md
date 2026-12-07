@@ -233,7 +233,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 **Updated:** 2026-12-07 04:25 UTC, api/st0-contract
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4) and FQ27's answer (PR #5) merged. On `api/st0-contract`: slice 4, the contract and its mock (`docs/plans/stage-0-contract.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
-- **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts once slice 4 merges, and the app thread after slice 7 (ADR-014).
+- **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread since 2026-12-07 12:29 UTC, after slice 4 merged (its block is 1.4). The app thread after slice 7 (ADR-014).
 - **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`); PR #5 merged 2026-12-07 03:21 UTC (`31c07eb`), each approved by the founder in the api thread at the merged head. PR #6 (slice 4, `api/st0-contract`) open since 2026-12-07 03:54 UTC, reviewed, its findings fixed or answered in this commit.
 - **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3), `1907ee1` (PR #4), `31c07eb` (PR #5). The repository is public.
 - **`main`'s protection:** the ruleset "main" (id 28895005) on the default branch: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward`, `pull_request` (0 approvals) and, since 2026-12-07 00:27 UTC, `required_status_checks` with `ci` from GitHub Actions (integration 15368, "up to date" off). So no PR merges with `ci` red. Its `require_extra_approval_for_unattributed_changes` blocked none of PR #2's to PR #5's REST merges (`docs/LIMITATIONS.md`).
@@ -270,7 +270,8 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 - Workflow linters: `python3 -m venv /tmp/lintenv && /tmp/lintenv/bin/pip install actionlint-py zizmor yamllint`, then `actionlint`, `yamllint -c .yamllint.yaml` and `zizmor --offline` on the workflow file.
 - The journal: `python3 tools/ci/journal_check.py --all`, and `--branch` on a branch.
 - The bundle: `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`.
-- To be written in Stage 0: the backend tests, the privacy matrix and the leak scanner; the app's Jest tests, bundles and Expo Go check; the web apps' builds and Playwright tests; the `app`, `app-preview` and `web` workflows; the `ops` scripts; how to read the evidence branch.
+- The web apps (on `web/st0-shells` until it merges): `pnpm --filter @monbro/site build` and `pnpm --filter @monbro/studio build`; `pnpm --filter @monbro/studio test` (Vitest); `pnpm --filter @monbro/studio test:smoke` (builds if needed, then Playwright against `next start` and its own Prism mock on port 4110; the site's the same without a mock); screenshots land in `apps/<app>/screens/`. `python3 tools/ci/ci_steps.py web` and `web-smoke` run both apps as `ci` does. To use Studio by hand: `pnpm --filter @monbro/contracts mock`, then `pnpm --filter @monbro/studio dev` and open `http://localhost:3200`: with the mock's default answers the SMS step signs out a non-staff account, so set the `mb_mock` cookie (`{"verifySignInCode":"example=second_factor"}`) with `MONBRO_MOCK=1` (`apps/studio/src/config.ts`).
+- To be written in Stage 0: the backend tests, the privacy matrix and the leak scanner; the app's Jest tests, bundles and Expo Go check; the `app`, `app-preview` and `web` workflows; the `ops` scripts; how to read the evidence branch.
 
 **Known limits and risks.** See `docs/LIMITATIONS.md` and `docs/plans/stage-0.md`, section 4. The ones that shape the work:
 - `ci`'s steps pass empty while their targets are absent, until `REQUIRE_TARGETS` is set (slice 10b); the ratchet keeps any target that has reached `main` from disappearing (T58);
@@ -297,9 +298,28 @@ Not started (after Stage 0's slice 7). Until then, the one session keeps the des
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-05, by the handoff.
+**Updated:** 2026-12-07 13:20 UTC, web/st0-shells
 
-Not started (after Stage 0's slice 4). From then on this block holds the web lane's PRs, what's in progress, what's next and what's blocked.
+- **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
+- **PRs:** slice 9 (web), `web/st0-shells`: to open, after this commit's `ci`.
+- **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
+
+**What exists and works (verified in the session, on `web/st0-shells`):**
+- `apps/site` (`@monbro/site`, Next.js 16.5.0): the placeholder home (wordmark, "Cherche mieux. Compare les prix. Paie moins, ensemble.", "Ouagadougou · Burkina Faso"), the legal and support pages' places at `/conditions`, `/confidentialite`, `/aide` (FQ28) with no text until counsel's (FQ22), a 404 page; a nonce-based content security policy (`proxy.ts`, `src/headers.ts`); copy in `strings/buyer.json`.
+- `apps/studio` (`@monbro/studio`): S01 / Connexion (`app/connexion/`: the number, the SMS code with the masked destination and the server's resend timer, the TOTP second factor, its enrolment with the key's QR code, every refusal the contract names), S01 / Bureau (`app/(studio)/page.tsx`: roles, the market's counts, the queues, "Aucun dossier à traiter", access refused, the API not answering), the rail of FQ8's default, sign-out; tokens only in `__Host-` HttpOnly cookies (`src/session.ts`, `src/cookies.ts`); the refresh in `proxy.ts`; `noindex` and `no-store` on every answer; copy in `strings/studio.json`.
+- `tools/lint/no-inline-copy.js`, the ESLint rule `monbro/no-inline-copy` for `apps/**/*.tsx` (ADR-028).
+- Tests: Studio 24 unit, site 25 unit (the copy rule's 18 cases among them); smoke tests 19 (Studio) and 5 (site) with axe, all green; screenshots of 15 states at 390, 320, 390 with 200 % text and 1280.
+
+**In progress:** the slice's PR: push, `ci`, screenshots to `evidence`, the independent review.
+
+**Next, in order:**
+1. `git push -u origin web/st0-shells`; wait for `ci` (`gh api repos/beurni2/Mon-bro/commits/<sha>/check-runs`). Done when `ci` is green.
+2. Put `apps/site/screens/` and `apps/studio/screens/` on `evidence` under `web/st0-shells/<short-sha>/web/`, with a contact sheet (`montage`, JPEG).
+3. Open the PR from `.github/pull_request_template.md` with the plan; have a fresh subagent review it (`docs/GITHUB.md` step 3); fix or answer every finding in a commit. Done when the PR says it's ready for the founder.
+4. After the founder approves in the web thread, squash-merge at the approved head; check `ci` on `main`; tell the coordinator.
+5. Slice 10, `web/st0-web-ci`: ask the coordinator for a freeze, then the `web` workflow (`docs/TECH-DESIGN.md` section 10) in its own CI-configuration PR.
+
+**Blocked or waiting:** the founder's approval of the slice 9 PR once it's ready. From the api lane: the shared date formatter and the enrolment fixture (`docs/PROGRESS.md`, web lane's needs). Section 1.3's inventory counts predate this branch: `design/reference/INVENTORY.md` now has 2 states built from spec (S01 / Connexion, S01 / Bureau), so 248 spec only and 4 new.
 
 ---
 
@@ -328,7 +348,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T10 Competing shops never see each other | | | planned |  |
 | T11 A private answer stays private | | | planned |  |
 | T12 A buying plan shows aggregates only | | | planned |  |
-| T13 Restricted data stays restricted | Declared in the contract: answers carry a phone's last two digits only (`phone_suffix`) | `contract.test.ts` "carries no phone number but its last two digits", "carries a token, a secret or a code only in the sign-in answers" | planned | The leak scanner's sentinels |
+| T13 Restricted data stays restricted | Declared in the contract: answers carry a phone's last two digits only (`phone_suffix`). Studio (web lane): tokens, the TOTP step and the SMS challenge only in `__Host-` HttpOnly, Secure, SameSite=Strict cookies (`apps/studio/src/session.ts`, `src/cookies.ts`); the masked destination from `phone_suffix` | `contract.test.ts` "carries no phone number but its last two digits", "carries a token, a secret or a code only in the sign-in answers"; `apps/studio/e2e/signin.spec.ts` "staff sign in with the SMS code, then the second factor, and reach the overview" (cookie flags, nothing in `document.cookie`, no token or full number in the page) | planned | The leak scanner's sentinels |
 | T14 Attachments and documents are private, and photos lose their location | Declared in the contract: the only URLs are the uploader's signed upload URL, Studio's short-lived document URL and public photo derivatives | `contract.test.ts` "carries a URL only where the audience is the caller alone or the file is public", "carries no document's contents or storage path" | planned | The worker's checks from Stage 1 |
 | T15 Supabase stays closed | | | planned | The Supabase probe |
 | T16 Public pages and links grant nothing | | | planned |  |
@@ -336,7 +356,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T18 Pickup acceptance is explicit and scoped | | | planned |  |
 | T19 Accounts gate actions, and the destination survives sign-in | | | planned |  |
 | T20 The server decides branch scope | | | planned |  |
-| T21 Sign-in and recovery are bounded | Declared in the contract: the code's answer is the same whether or not an account exists; attempts counted per number and per installation, TOTP per account; an invitation shows an invited person by their number's last two digits only (`packages/contracts/src/operations/identity.ts`, `schemas/pro.ts` `StaffGrant`) | `contract.test.ts` "show an invited person by the last two digits of their number only" | planned | The API enforces the limits from slice 6 |
+| T21 Sign-in and recovery are bounded | Declared in the contract: the code's answer is the same whether or not an account exists; attempts counted per number and per installation, TOTP per account; an invitation shows an invited person by their number's last two digits only (`packages/contracts/src/operations/identity.ts`, `schemas/pro.ts` `StaffGrant`). Studio (web lane): the second factor before any Studio session, a non-staff session signed out at once, the server's resend timer and tries left shown as given (`apps/studio/app/connexion/actions.ts`) | `contract.test.ts` "show an invited person by the last two digits of their number only"; `apps/studio/e2e/signin.spec.ts` (12 tests, against the mock) | planned | The API enforces the limits from slice 6 |
 | T22 One physical ledger | Declared in the contract: every movement carries its four deltas, the line's version after it and who recorded it; a count carries the version it started from; a variant merge records `merge_out` and `merge_in` (`packages/contracts/src/schemas/stock.ts`, `schemas/studio.ts` `VariantMerge`) | `contract.test.ts` "take a count only with the version it started from", "take a stock movement by its reason" | planned | The ledger itself from Stage 1 |
 | T23 Allocation is checked against free stock | | | planned |  |
 | T24 The database decides races, in one lock order | | | planned |  |
@@ -362,11 +382,11 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T44 No real money without a contracted partner | Declared in the contract: turning paid joins on outside `dev` answers STATE_CONFLICT until the partner's evidence is recorded, and the switch is necessary but not sufficient (`packages/contracts/src/schemas/studio.ts` `FeatureKey`, `operations/studio.ts` `applyFeatureSwitch`) | | planned | Paid joins off outside `dev` (FQ21) |
 | T45 Savings need evidence | | | planned |  |
 | T46 Few, deduplicated, private notifications | | | planned | Push from Stage 5 (FQ12) |
-| T47 French copy is exact | The copy lint: `packages/domain/src/copy/rules.ts` `lintEntry` (product names, tu and vous by audience, status words under their keys) over every string file, `packages/domain/src/copy/cli.ts` (`pnpm lint:copy`, `ci` step `copy-lint`); string files per ADR-028 | `packages/domain/src/copy/rules.test.ts`, `strings.test.ts`, `cli.test.ts` | built | The copy lint's part, tested, with the names always capitalised (FQ27, ADR-030); no string file exists until slice 9. The specs' exact strings and templates are checked with each screen |
+| T47 French copy is exact | The copy lint: `packages/domain/src/copy/rules.ts` `lintEntry` (product names, tu and vous by audience, status words under their keys) over every string file, `packages/domain/src/copy/cli.ts` (`pnpm lint:copy`, `ci` step `copy-lint`); string files per ADR-028. Web lane: `apps/site/strings/buyer.json`, `apps/studio/strings/studio.json` through each app's typed `t()`, and the ESLint rule `monbro/no-inline-copy` (`tools/lint/no-inline-copy.js`) against copy written into `apps/**/*.tsx` | `packages/domain/src/copy/rules.test.ts`, `strings.test.ts`, `cli.test.ts`; `apps/site/src/no-inline-copy.test.ts` (18 cases) | built | The copy lint's part, tested, with the names always capitalised (FQ27, ADR-030); no string file exists until slice 9. The specs' exact strings and templates are checked with each screen |
 | T48 Amounts and dates have one format | The copy lint (`rules.ts`): a no-break space before "!", "?", ":" and ";", and no amount or currency typed into a string | `packages/domain/src/copy/rules.test.ts` ("French punctuation", "amounts come from the formatter") | built | The formatters for amounts and dates come with the first screen that shows one |
 | T49 Meaning never rides on colour alone | | | planned |  |
 | T50 Native first; Claude Code never designs | | | planned | Handoff 0 written, not yet sent |
-| T51 Usable by everyone | | | planned |  |
+| T51 Usable by everyone | Web lane: labels tied to fields, errors announced and focused (`apps/studio/app/connexion/forms.tsx`), 48-point targets, a skip link, the type scale in rem (`app/globals.css` in each web app) | axe (WCAG 2.2 A and AA) and the no-sideways-scroll check at 390, 320, 390 with 200 % text and 1280 in every web smoke test (`apps/*/e2e/helpers.ts` `accessible`, `shoot`); `src/type-scale.test.ts` | built | The web apps' part, against the mock; the app's comes with slice 9 (app); screen readers on real devices at each gate |
 | T52 Built for weak networks | | | planned |  |
 | T53 Home leads with the buyer's next action, and empty states are honest | | | planned |  |
 | T54 Every write is one command | Declared in the contract: `Idempotency-Key`, kept per caller, on every operation that creates something, `If-Match` on every change to a versioned record (`src/operation.ts`, `src/document.ts` `parameters`) | `contract.test.ts` "takes an Idempotency-Key when a retry must get the first answer back, and If-Match when it changes a versioned record"; `mock.test.ts` "requires If-Match on a change and an Idempotency-Key on a creation" | planned | The API's command pipeline from slice 5 |
@@ -378,7 +398,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T60 Test data is synthetic | The mock's fixtures: `packages/contracts/src/fixtures/world.ts` (synthetic +226 0000 00xx numbers, fictional addresses, the mock's own tokens, no photographs) | Read in review | built | Slice 4 |
 | T61 Expo Go compatibility until the store switch | | | planned | Until Stage 5 (ADR-007) |
 | T62 What V1 leaves out stays out | The copy lint (`rules.ts`): "Force du Nombre", "Bons plans du jour", "Déstockage" | `packages/domain/src/copy/rules.test.ts` ("nothing outside V1") | built | No feature outside V1 exists to check yet |
-| T63 No third party sees personal data without approval | | | planned |  |
+| T63 No third party sees personal data without approval | Web lane: Next's telemetry off in every script (`apps/*/package.json`), a content security policy allowing this origin only (`apps/*/src/headers.ts`), fonts served by each app, the QR code drawn on Studio's server | `apps/site/e2e/site.spec.ts` "the home … loads nothing from elsewhere"; `apps/*/src/units.test.ts` "headers" | built | The web apps' part |
 
 ### 2.2 Acceptance tests for local shopping (spec §36)
 
@@ -458,6 +478,8 @@ Add a row per section as its code lands: "spec §6 Le Prix du Jour", "spec §12 
 |---|---|---|---|---|
 | ux §23 French copy and status rules; brand p4 | `packages/domain/src/copy/` (the copy lint, ADR-028) | `packages/domain/src/copy/*.test.ts`: the section's own strings pass | built | Slice 3 |
 | spec §28 API contracts for everyday shopping; `docs/TECH-DESIGN.md` sections 6 and 7 | `packages/contracts/` (ADR-031): Stage 0's and Stage 1's 52 operations, `openapi.json`, the Prism mock | `packages/contracts/src/contract.test.ts` (385), `src/mock.test.ts` (31) | tested | Slice 4; the API's routes register them from slice 5 |
+| ux §27 Studio and public screens (S01); spec §19, §32 (Studio's sign-in with a second factor) | `apps/studio/app/connexion/` (`actions.ts`, `forms.tsx`, `page.tsx`), `apps/studio/app/(studio)/page.tsx`, `apps/studio/proxy.ts`, `apps/studio/src/` | `apps/studio/e2e/signin.spec.ts` (12), `e2e/overview.spec.ts` (7), `src/units.test.ts` (22) | tested | Slice 9 (web), against the contract's mock; built from spec until handoff 1's frames; `dev` once slices 6 and 8b land |
+| spec §21 Sharing, notifications and public web (the site's shell) | `apps/site/` (`app/`, `proxy.ts`, `src/headers.ts`) | `apps/site/e2e/site.spec.ts` (5) | built | Slice 9 (web): the placeholder home and the legal pages' places (FQ22, FQ28); W01, W03 and W04 come in Stage 7 |
 | Brand tokens (brand p3; `design/reference/brand/tokens/mon_bro.json`) | `packages/design-tokens/` (`src/render.ts`, `generated/tokens.ts`, `generated/tokens.css`) | `packages/design-tokens/src/tokens.test.ts`: every value equals the JSON and the founder's `mon_bro.css` | tested | Slice 3 |
 
 ---
@@ -690,6 +712,14 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 
 ### 3.4 web lane
 
+#### 2026-12-07 13:20 UTC · web · web/st0-shells · PR none
+**Did:** Stage 0's slice 9 for the web lane (`docs/plans/stage-0-web-shells.md`). `apps/site`: the placeholder home, the legal and support pages' places (`/conditions`, `/confidentialite`, `/aide`, FQ28) without text (FQ22), a 404; `apps/studio`: S01 / Connexion (phone code, TOTP second factor and its enrolment; spec §32, T21) and S01 / Bureau (ux §19, §27), the rail (FQ8's default), sign-out, the session in `__Host-` HttpOnly cookies refreshed by `proxy.ts`; both with nonce-based CSP, the tokens, Source Sans 3 served locally, copy in `strings/` (ADR-028). `tools/lint/no-inline-copy.js` and its wiring in `eslint.config.js` (ADR-028's slice 9 rule). `pnpm-workspace.yaml` lists both apps; `.gitignore` ignores their Playwright output and `next-env.d.ts`. `design/reference/INVENTORY.md`: S01 / Connexion and S01 / Bureau "built from spec". FQ28, five `docs/LIMITATIONS.md` rows, `docs/PROGRESS.md`'s web section.
+**Why:** `docs/plans/stage-0.md` slice 9 (web); `docs/MILESTONES.md`, Stage 0, "The web apps".
+**Verified:** in the session, Node 26.14.0, pnpm 12.26.0: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm lint:copy` (3 string files, 0 findings) all exit 0; `python3 tools/ci/ci_steps.py unit` (Studio 24 tests, site 25, with every other package's), `install`, `audit` (production: 0 advisories), `web` (both builds) and `web-smoke` (Studio 19 passed, site 5 passed, each with axe's WCAG 2.2 A/AA and no sideways scroll at 390, 320, 390 with 200 % text and 1280); `python3 tools/ci/journal_check.py --branch`. I looked at the screenshots: the first run's 6 failures (narrow overflow, a duplicated heading, a non-staff message lost on re-render, invalid `calc()` type sizes) are fixed.
+**Not verified:** `ci` on GitHub (next push), including `playwright install chromium` on the runner. Studio against `dev`: no API exists yet (slices 5, 6, 8b). Real TOTP apps scanning the QR code, and a screen reader: the founder can try them once `dev` exists. The journal hook: it doesn't fire in this session (`docs/LIMITATIONS.md`).
+**Decisions and questions:** FQ28 (reserved through the coordinator), default: three pages. `docs/LIMITATIONS.md`: the hook and CodeRabbit not loaded in this session; Next's telemetry; pnpm's release-age rule; Playwright 1.63.0 pinned to the session's Chromium; nonces need pages rendered per request. No ADR.
+**Next:** `git push -u origin web/st0-shells` and wait for `ci`; done when it's green, then the screenshots go to `evidence` and the PR opens (section 1.4, "Next, in order", steps 2 and 3).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -716,6 +746,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
+| to open | `web/st0-shells` | Slice 9 (web): `apps/site` (placeholder home, legal pages' places, FQ28), `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), the copy rule `monbro/no-inline-copy` | To come | `evidence` under `web/st0-shells/<short-sha>/web/`, and `ci`'s run, linked in the PR |
 
 ### 4.4 Gates
 

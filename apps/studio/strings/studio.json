@@ -1,0 +1,129 @@
+{
+  "app": {
+    "brand": "Mon Bro",
+    "name": "Founder Studio",
+    "title": "Mon Bro · Founder Studio",
+    "skip": "Aller au contenu"
+  },
+  "nav": {
+    "label": "Navigation de Founder Studio",
+    "overview": "Vue d’ensemble",
+    "markets": "Marchés",
+    "catalog": "Catalogue",
+    "shops": "Boutiques",
+    "requests": "Demandes et offres",
+    "finance": "Finances",
+    "disputes": "Litiges",
+    "settings": "Paramètres",
+    "later": "pas encore disponible",
+    "signOut": "Se déconnecter"
+  },
+  "signin": {
+    "title": "Connexion à Founder Studio",
+    "intro": "Accès réservé à l’équipe Mon Bro. Un code reçu par SMS, puis le code de votre application d’authentification.",
+    "steps": {
+      "label": "Étapes de connexion",
+      "phone": "Numéro",
+      "code": "Code SMS",
+      "secondFactor": "Second facteur",
+      "current": "étape en cours",
+      "done": "étape terminée"
+    },
+    "phone": {
+      "label": "Numéro de téléphone",
+      "prefix": "+226",
+      "prefixLabel": "Indicatif du Burkina Faso",
+      "hint": "Les huit chiffres, sans l’indicatif.",
+      "submit": "Recevoir le code",
+      "invalid": "Vérifiez les huit chiffres du numéro."
+    },
+    "code": {
+      "title": "Code reçu par SMS",
+      "sent": "Code envoyé au +226 •• •• •• {suffix}.",
+      "label": "Code à six chiffres",
+      "submit": "Vérifier le code",
+      "invalid": "Saisissez les six chiffres du code.",
+      "wrongOne": "Ce code est incorrect. Il reste 1 essai.",
+      "wrongMany": "Ce code est incorrect. Il reste {attempts} essais.",
+      "wrongNone": "Ce code est incorrect. Demandez un nouveau code.",
+      "expired": "Ce code n’est plus valable. Demandez un nouveau code.",
+      "resend": "Recevoir un nouveau code",
+      "resendIn": "Nouveau code possible dans {time}",
+      "resent": "Nouveau code envoyé au +226 •• •• •• {suffix}.",
+      "changeNumber": "Changer de numéro"
+    },
+    "secondFactor": {
+      "title": "Second facteur",
+      "intro": "Saisissez le code à six chiffres affiché par votre application d’authentification.",
+      "label": "Code de l’application d’authentification",
+      "submit": "Se connecter",
+      "invalid": "Saisissez les six chiffres du code.",
+      "wrongOne": "Ce code ne correspond pas. Il reste 1 essai avant le blocage du compte.",
+      "wrongMany": "Ce code ne correspond pas. Il reste {attempts} essais avant le blocage du compte.",
+      "wrongNone": "Ce code ne correspond pas.",
+      "locked": "Compte bloqué après trop d’essais. Un administrateur doit le débloquer."
+    },
+    "enrol": {
+      "title": "Configurer le second facteur",
+      "intro": "Ce compte n’a pas encore de second facteur. Ajoutez Mon Bro à votre application d’authentification, puis saisissez le premier code qu’elle affiche.",
+      "start": "Afficher la clé à ajouter",
+      "qr": "Code QR de la clé, à scanner avec l’application d’authentification",
+      "manual": "Ou saisissez cette clé dans l’application :",
+      "once": "La clé ne s’affiche qu’une fois. Ne la copiez nulle part ailleurs.",
+      "until": "À ajouter avant {time}.",
+      "closed": "La configuration du second facteur n’est pas ouverte pour ce compte. Un administrateur doit l’ouvrir."
+    },
+    "restart": "Recommencer la connexion",
+    "stepExpired": "Cette étape a expiré. Recommencez la connexion.",
+    "notStaff": "Ce compte n’a pas accès à Founder Studio.",
+    "rateLimited": "Trop de tentatives. Réessayez dans {time}.",
+    "rejected": "La demande n’a pas été acceptée. Vérifiez la saisie.",
+    "unavailable": "Le service ne répond pas. Réessayez dans un instant.",
+    "signedOut": "Session terminée.",
+    "sessionExpired": "La session a expiré. Reconnectez-vous.",
+    "sending": "Envoi…"
+  },
+  "overview": {
+    "section": "Marchés",
+    "title": "Vue d’ensemble",
+    "roles": "Vos rôles : {roles}",
+    "role": {
+      "admin": "Administration",
+      "support": "Support",
+      "finance": "Finances"
+    },
+    "market": "Le marché",
+    "localitiesOpen": "Localités ouvertes",
+    "localitiesClosed": "Localités pas encore ouvertes",
+    "branches": "Boutiques actives",
+    "queues": "Files de travail",
+    "queuesHint": "Dossiers en attente dans chaque file.",
+    "queue": {
+      "catalog_proposals": "Produits proposés",
+      "verifications": "Vérifications de boutiques"
+    },
+    "open": "{count} en attente",
+    "empty": "Aucun dossier à traiter",
+    "refreshed": "Dernière actualisation · {time}",
+    "refresh": "Actualiser",
+    "loading": "Chargement de la vue d’ensemble…",
+    "denied": {
+      "title": "Accès refusé",
+      "body": "Ce compte n’a pas de rôle Studio qui ouvre cette page."
+    },
+    "error": {
+      "title": "Vue d’ensemble indisponible",
+      "body": "Le service ne répond pas. Aucune donnée n’est affichée.",
+      "retry": "Réessayer"
+    }
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "back": "Retour à la vue d’ensemble"
+  },
+  "duration": {
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "minutesOnly": "{m} min"
+  }
+}

@@ -1,0 +1,8 @@
+// The Mon Bro wordmark from the founder's brand files (design/reference/brand/logos/, copied into
+// public/ unchanged): cream on the forest rail, forest on cream (ux §02: the wordmark on Studio).
+import { t } from "../src/strings.ts";
+
+export function Wordmark({ tone = "forest" }: { readonly tone?: "forest" | "cream" }) {
+  const file = tone === "cream" ? "/Mon_Bro_Wordmark_Cream.svg" : "/Mon_Bro_Wordmark_Forest.svg";
+  return <img className="wordmark" src={file} alt={t("app.brand")} width={126} height={25} />;
+}

@@ -3,8 +3,22 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
+import noInlineCopy from "./tools/lint/no-inline-copy.js";
+
 export default tseslint.config(
-  { ignores: ["**/node_modules/", "**/dist/", "design/", "docs/", "tools/ci/"] },
+  {
+    ignores: [
+      "**/node_modules/",
+      "**/dist/",
+      "**/.next/",
+      "**/next-env.d.ts",
+      "**/test-results/",
+      "apps/*/screens/",
+      "design/",
+      "docs/",
+      "tools/ci/",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
@@ -13,4 +27,10 @@ export default tseslint.config(
     },
   },
   { files: ["**/*.js"], ...tseslint.configs.disableTypeChecked },
+  // No copy written straight into the apps' components (ADR-028; tools/lint/no-inline-copy.js).
+  {
+    files: ["apps/**/*.tsx"],
+    plugins: { monbro: { rules: { "no-inline-copy": noInlineCopy } } },
+    rules: { "monbro/no-inline-copy": "error" },
+  },
 );
