@@ -228,11 +228,11 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 01:18 UTC, api/st0-fq27-names
+**Updated:** 2026-12-07 01:21 UTC, api/st0-fq27-names
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3) and 3 (the workspace, the design tokens and the copy lint, PR #4) merged. On `api/st0-fq27-names`: the copy lint capitalises the product names, FQ27's answer (`docs/plans/stage-0-fq27-names.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`), each approved by the founder in the api thread at the merged head. The FQ27 PR (`api/st0-fq27-names`) is to open.
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`), each approved by the founder in the api thread at the merged head. PR #5 (`api/st0-fq27-names`, FQ27's answer) open since 2026-12-07 01:21 UTC: reviewed, findings fixed, waiting for the founder's approval.
 - **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3), `1907ee1` (PR #4). The repository is public.
 - **`main`'s protection:** the ruleset "main" (id 28895005) on the default branch: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward`, `pull_request` (0 approvals) and, since 2026-12-07 00:27 UTC, `required_status_checks` with `ci` from GitHub Actions (integration 15368, "up to date" off). So no PR merges with `ci` red. Its `require_extra_approval_for_unattributed_changes` blocked none of PR #2's, PR #3's and PR #4's REST merges (`docs/LIMITATIONS.md`).
 - **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
@@ -243,10 +243,10 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 **What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), and (PR #4) the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`; ADR-029), `packages/design-tokens` (`src/render.ts`, `scripts/generate.ts`, `generated/tokens.ts` and `tokens.css`, 14 tests) and the copy lint in `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`; ADR-028). On `api/st0-fq27-names`, run in the session: the copy lint accepts only the capitalised "Plan d’achat", "Plan d’offre" and "Prix du Jour" (ADR-030), 196 tests; KD15 and the inventory's statuses; handoff 0's brief asks for the capitals. Nothing of the product's screens or server exists yet.
 
-**In progress.** The FQ27 PR: reviewed, findings fixed; open it once `ci` is green on this commit, then the founder's approval.
+**In progress.** PR #5 waits for the founder's approval.
 
 **Next, in order:**
-1. **Finish the FQ27 PR** (`api/st0-fq27-names`): wait for `ci` on the last push, open the PR from `.github/pull_request_template.md` with the review in its Review section, then tell the founder. When he approves it in the api thread, squash-merge it at the approved head. Done when it's merged and `ci` is green on `main`.
+1. **Finish PR #5** (`api/st0-fq27-names`): when `ci` is green on its last push, tell the founder it's ready, naming the head. When he approves it in the api thread, squash-merge it at the approved head. Done when it's merged and `ci` is green on `main`.
 2. **Slice 4,** on `api/st0-contract` from `main`: `packages/contracts` with `openapi.json` for Stage 0's and Stage 1's endpoints, generated from TypeBox, its `openapi:check` script (`ci`'s `openapi` step), and the Prism mock with the fixtures `docs/MILESTONES.md` names; add `services/api` to `pnpm-workspace.yaml`. Read Fastify's and TypeBox's current documentation first. Done when `ci`'s `openapi` step runs for real and is green; then the coordinator starts the web thread.
 3. Then slices 5 to 8c in `docs/plans/stage-0.md`'s order. In slice 5, write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020). Each new workspace folder is added to `pnpm-workspace.yaml` by the slice that makes it.
 4. **Require every target** (slice 10b in the plan). Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
@@ -474,6 +474,14 @@ Newest first within each section. One entry per commit, written in that commit, 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-07 01:21 UTC · shared · api/st0-fq27-names · PR #5
+**Did:** Opened PR #5 from the template, with its review and checks filled in, and assigned it to the founder. This commit puts its number in the §4.1 row and in §1.1.
+**Why:** `docs/JOURNAL.md` section 4: a PR's row carries its number.
+**Verified:** `ci` run 47728235371 on `6b07edd`: every job green. `journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** `ci` on this commit: quoted in the thread.
+**Decisions and questions:** None.
+**Next:** Tell the founder PR #5 is ready at this commit's head; when he approves it in the api thread, squash-merge it at that head.
+
 #### 2026-12-07 01:18 UTC · shared · api/st0-fq27-names · PR none
 **Did:** Recorded the branch's independent review (a fresh subagent, `docs/GITHUB.md` step 3): the code is right; 3 should-fix and 6 nits, all in the records. Fixed:
 - KD15 named only M04. I opened all 28 renders and both foundation pictures: eleven renders and the cover write the names in lower case. KD15 lists them; each of those states cites KD15; B15 / Plans d'achat, B17 / Acompte / Consentement accepté, B32 / Publier and both M23 states become `render · differs`. The counts are now 9 render, 19 render · differs (`INVENTORY.md`, §1.3). This corrects the previous entry, which said KD15 was the M04 render's.
@@ -668,7 +676,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` linked in the PR |
+| PR #5 | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` run 47728235371, and the last commit's run linked in the PR |
 | PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |
 | PR #3 | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | No must-fix; 5 should-fix and 7 nits, all fixed or answered, in the entry after the 00:02 one | `ci` run 47719794710, and the review commit's run linked in the PR |
 | PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |
