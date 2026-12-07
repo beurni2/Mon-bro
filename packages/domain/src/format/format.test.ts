@@ -1,5 +1,7 @@
 // The formatter's tests (docs/plans/stage-0-format.md, "Tests first"): amounts as T48 writes them,
 // dates in branch time as T4 and ux §23 write them, with the server's clock passed in (T1).
+import { runInNewContext } from "node:vm";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -80,6 +82,9 @@ describe("spokenAmount", () => {
 describe("formatDateTime", () => {
   it("writes the day and the hour in branch time (T4; ux §23)", () => {
     expect(BRANCH_TIME_ZONE).toBe("Africa/Ouagadougou");
+    // One date spelled out character by character, independent of fr().
+    expect(formatDateTime("2026-12-04T18:00:00Z", { now: NOW })).toBe("4\u00A0décembre à 18\u00A0h");
+    expect(formatFullDateTime("2027-01-01T00:05:00Z")).toBe("vendredi 1er\u00A0janvier\u00A02027 à 00:05");
     expect(formatDateTime("2026-12-04T18:00:00Z", { now: NOW })).toBe(fr("4 décembre à 18 h"));
     expect(formatDateTime("2026-12-05T08:00:00Z", { now: NOW })).toBe(fr("5 décembre à 8 h"));
     expect(formatDateTime("2026-12-02T08:40:00Z", { now: NOW })).toBe(fr("2 décembre à 08:40"));
@@ -138,6 +143,16 @@ describe("formatDateTime", () => {
       "4 décembre",
       "2026-13-01T00:00:00Z",
       "2026-02-30T00:00:00Z",
+      "2027-02-29T00:00:00Z",
+      "2026-04-31T00:00:00Z",
+      "2026-12-04T24:00:00Z",
+      "2026-12-04T23:60:00Z",
+      "2026-12-04T23:59:60Z",
+      "2026-12-04T18:60:00Z",
+      "2026-12-04T18:00:60Z",
+      "2026-12-04T18:00:00.1234Z",
+      "2026-12-04T18:00:00z",
+      " 2026-12-04T18:00:00Z",
       "",
     ]) {
       expect(() => formatDateTime(bad, { now: NOW }), bad).toThrow(RangeError);
@@ -145,6 +160,44 @@ describe("formatDateTime", () => {
       expect(() => formatFullDateTime(bad), bad).toThrow(RangeError);
     }
     expect(() => formatDateTime(new Date(Number.NaN), { now: NOW })).toThrow(RangeError);
+    expect(formatDateTime("2028-02-29T12:00:00Z", { now: NOW })).toBe(fr("29 février 2028 à 12 h"));
+  });
+
+  it("takes a Date from another realm too", () => {
+    const foreign = runInNewContext('new Date("2026-12-04T18:00:00Z")') as Date;
+    expect(foreign instanceof Date).toBe(false);
+    expect(formatDateTime(foreign, { now: NOW })).toBe(fr("4 décembre à 18 h"));
+  });
+
+  it("agrees with the time-zone data Node ships for Africa/Ouagadougou, from 1990 to 2040", () => {
+    // An independent check of the day, month, year, weekday, hour and minute: Intl is used here, in
+    // the Node test only, never in the formatter (docs/plans/stage-0-format.md).
+    const parts = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: "Africa/Ouagadougou",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      hourCycle: "h23",
+    });
+    const step = (37 * 60 + 13) * 60 * 1000; // 37 h 13 min, so every hour and weekday comes round.
+    let checked = 0;
+    for (let ms = Date.UTC(1990, 0, 1); ms < Date.UTC(2040, 0, 1); ms += step) {
+      const at = new Date(ms);
+      const p = Object.fromEntries(parts.formatToParts(at).map((x) => [x.type, x.value]));
+      const hour = Number(p.hour);
+      const minute = Number(p.minute);
+      const time =
+        minute === 0 ? `${String(hour)}\u00A0h` : `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const day = p.day === "1" ? "1er" : String(p.day);
+      expect(formatFullDateTime(at)).toBe(
+        `${String(p.weekday)} ${day}\u00A0${String(p.month)}\u00A0${String(p.year)} à ${time}`,
+      );
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(11_000);
   });
 });
 
@@ -159,11 +212,14 @@ describe("formatConfirmedAt", () => {
     );
   });
 
-  it("gives the date for a confirmation made on another day", () => {
+  it('gives the date for a confirmation made on another day, with "le" inside a sentence', () => {
     expect(formatConfirmedAt("2026-12-01T23:59:00Z", { now: "2026-12-02T00:00:00Z", start: true })).toBe(
       fr("1er décembre à 23:59"),
     );
-    expect(formatConfirmedAt("2026-12-01T09:05:00Z", { now: NOW, start: false })).toBe(fr("1er décembre à 09:05"));
+    expect(formatConfirmedAt("2026-12-01T09:05:00Z", { now: NOW, start: false })).toBe(fr("le 1er décembre à 09:05"));
+    expect(formatConfirmedAt("2025-12-31T09:05:00Z", { now: NOW, start: false })).toBe(
+      fr("le 31 décembre 2025 à 09:05"),
+    );
   });
 
   it("uses the specs' apostrophe", () => {

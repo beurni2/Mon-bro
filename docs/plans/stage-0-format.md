@@ -20,25 +20,28 @@ Sources: T1, T4, T48; ux §22 ("read money as an amount plus 'francs CFA'"; "Pri
 - **No `Intl`, no dependency.** Month and weekday names are spelled out in the code, and branch time is computed from the instant.
     - The app runs on Hermes, whose `Intl` support differs from Node's and the browsers'.
     - Pure arithmetic gives the same text on the API, in the app and in the web apps, and in their snapshot tests.
-- **Branch time.** Every branch is in Burkina Faso, whose one zone, `Africa/Ouagadougou`, is UTC+0 with no daylight saving time. Node 26's time-zone data (ICU 78.3, tz 2026e) gives UTC+0 from 1970 to 2027. The formatter names the zone (`BRANCH_TIME_ZONE`) and refuses any other, so a second zone can't arrive silently.
-- **The clock is the server's (T1).** A function that needs today (for "Aujourd'hui" or for the year) takes `now` as an argument, from the answer's `server_time`. Nothing reads the device clock.
-- **Input.** An instant is the contract's UTC form (`2026-12-02T08:40:00Z`, with optional milliseconds) or a `Date`. Anything else throws a `RangeError`. So does an amount that isn't a whole, non-negative, safe number of francs (T38).
+- **Branch time.** Every branch is in Burkina Faso, whose one zone, `Africa/Ouagadougou`, is UTC+0 with no daylight saving time. Node 26's time-zone data (ICU 78.3, tz 2026e) gives UTC+0 from 1970 to 2027. The formatter names the zone (`BRANCH_TIME_ZONE`) and takes no zone argument: a second zone needs this module changed, with its offsets. The tests check every output against Node's own time-zone data for Africa/Ouagadougou from 1990 to 2040, so the UTC+0 claim is checked in `ci`, with `Intl` used only there.
+- **The clock is the server's (T1).** A function that needs today (for "Aujourd'hui" or for the year) takes `now` as an argument. Nothing reads the device clock. `now` is the server's current time as the app keeps it (the last `server_time` plus the time elapsed since), never a cached answer's own `server_time`: a list read offline the next morning would otherwise still say "Aujourd'hui" (T52).
+- **Input.** An instant is the contract's UTC form (`2026-12-02T08:40:00Z`, with one to three digits of milliseconds) or a `Date` from any realm. It's parsed from its parts with `Date.UTC`, never `Date.parse`, whose handling of anything but exactly three digits of milliseconds differs between engines; an impossible day, hour, minute or second is refused. Anything else throws a `RangeError`. So does an amount that isn't a whole, non-negative, safe number of francs (T38).
 
 ## The functions and their text
 
 | Function | Example | Rule |
 |---|---|---|
 | `formatAmount(15000)` | `15 000 F CFA` | Groups of three split by U+202F; U+00A0 before "F" and before "CFA", so the number and its unit stay together (T48; ux §22) |
-| `formatAmountShort(13500)` | `13 500 F` | The renders' form inside cards and actions ("Je participe · 3 000 F"); payment buttons and receipts use `formatAmount` (T48) |
+| `formatAmountShort(13500)` | `13 500 F` | The specs' short form inside cards and actions ("Prix provisoire · 12 000 F", spec §22; "Je participe · 3 000 F", spec §10.3 and ux B16); a payment button that takes the money, and a receipt, use `formatAmount`, which repeats the currency (T48) |
 | `spokenAmount(13500)` | `13500 francs CFA` | For an accessibility label. The figure without separators, which screen readers read as one number ("treize mille cinq cents"), and "francs CFA" in words (ux §22); "franc" for 0 and 1, as French writes it |
-| `formatDateTime(at, { now })` | `4 décembre à 18 h`, `2 décembre à 08:40`, `1er janvier 2027 à 0 h` | The day and the hour in branch time (T4). The year only when it isn't `now`'s year |
-| `formatConfirmedAt(at, { now, start })` | `Aujourd’hui à 09:05`, or `aujourd’hui à 09:05` inside a sentence | Only for a confirmation made on `now`'s branch day (ux §23); another day falls back to `formatDateTime` |
+| `formatDateTime(at, { now })` | `4 décembre à 18 h`, `2 décembre à 08:40`, `1er janvier 2027 à 0 h` | The day and the hour in branch time (T4). The year only when it isn't `now`'s year (FQ29) |
+| `formatConfirmedAt(at, { now, start })` | `Aujourd’hui à 09:05` as a label or at a sentence's start; `aujourd’hui à 09:05` inside a sentence | "Aujourd'hui" only for a confirmation made on `now`'s branch day (ux §23). Another day reads `1er décembre à 09:05` as a label and `le 1er décembre à 09:05` inside a sentence, so "Confirmé {when}" reads right either way |
 | `formatFullDateTime(at)` | `mercredi 2 décembre 2026 à 08:40` | The detail view and assistive technology (T4; ux §23) |
 
-- **The time of day (FQ29).** The specs give two examples only: "4 décembre à 18 h" and "Aujourd'hui à 09:05".
-    - Default: a whole hour reads "18 h" or "8 h", and any other time "08:40", as in the spec's example.
-    - The other reading is "8 h 40" everywhere.
-    - Seconds are dropped, not rounded, so 17:59:59 reads "17:59", never "18 h".
+- **The time of day (FQ29).** The specs give two examples only: "4 décembre à 18 h" and "Aujourd'hui à 09:05". The default, for the founder to confirm:
+    - a whole hour reads "18 h", "8 h" or "0 h", and any other time "08:40", as in the spec's example, so "9 h" and "09:05" differ in their leading zero;
+    - midnight is "0 h", which on a deadline some read as the end of the day; deadlines in the specs fall on the hour in the day ("18 h");
+    - the year shows only when it isn't today's;
+    - seconds are dropped, not rounded, so 17:59:59 reads "17:59", never "18 h".
+
+    The other reading is "8 h 40" everywhere.
 - The first of the month is "1er", as French writes it. The apostrophe in "Aujourd’hui" is U+2019, the specs' own.
 - A no-break space (U+00A0) joins the day and its month, the month and its year, and the hour and its "h", so none of them part at a line end (ux §22: "keep numbers with units").
 
@@ -59,8 +62,10 @@ Sources: T1, T4, T48; ux §22 ("read money as an amount plus 'francs CFA'"; "Pri
     - seconds dropped;
     - an instant with milliseconds;
     - a `Date` argument;
-    - refusals: a non-UTC offset, a date-only string and an invalid date;
-- `formatConfirmedAt`: the same branch day (start and inline), the day before, and the last minute of the day.
+    - refusals: a non-UTC offset, a local time, a date-only string, impossible days, hours, minutes and seconds, four digits of milliseconds, a lower-case "z", and an invalid date;
+    - a `Date` from another realm;
+    - every output from 1990 to 2040, every 37 h 13 min, against Node's own time-zone data for Africa/Ouagadougou (`Intl`, in the test only);
+- `formatConfirmedAt`: the same branch day (start and inline), the day before (as a label, and with "le" inside a sentence), and the last minute of the day.
 - `formatFullDateTime`: each of the seven weekdays across a week.
 
 ## Done when

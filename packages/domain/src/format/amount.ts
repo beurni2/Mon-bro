@@ -21,7 +21,11 @@ export function formatAmount(francs: number): string {
   return `${grouped(francs)}${NBSP}F${NBSP}CFA`;
 }
 
-/** "13 500 F": the renders' short form inside cards and actions ("Je participe · 3 000 F"). */
+/**
+ * "13 500 F": the short form the specs use inside cards and actions ("Prix provisoire · 12 000 F",
+ * spec §22; "Je participe · 3 000 F", spec §10.3 and ux B16). A payment button that takes the
+ * money, and a receipt, use `formatAmount`, which repeats the currency (T48).
+ */
 export function formatAmountShort(francs: number): string {
   return `${grouped(francs)}${NBSP}F`;
 }
