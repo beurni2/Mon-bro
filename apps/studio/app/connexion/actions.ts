@@ -1,9 +1,13 @@
 "use server";
 // Studio's sign-in, one server action per step (spec §32; ADR-008; T21): the phone code, then the
 // TOTP second factor, enrolling it first when the account has none. Each action calls the API from
-// Studio's server and keeps what the next step needs in an HttpOnly cookie (src/session.ts). The
-// answers carry only the step's copy: never a token, a code or the full phone number.
+// Studio's server, with this browser's installation id on every call (the code and the second
+// factor's token are bound to it), and keeps what the next step needs in an HttpOnly cookie
+// (src/session.ts). The answers carry only the step's copy: never a token, a code or the full
+// phone number. A number without Studio's role, or whose role was revoked since its code, ends the
+// sign-in with "Ce compte n'a pas accès à Founder Studio." (FORBIDDEN).
 import { tokens } from "@monbro/design-tokens";
+import { formatDateTime } from "@monbro/domain/format";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
 
@@ -16,7 +20,6 @@ import {
   type SignInStepBody,
 } from "../../src/api.ts";
 import {
-  forgetSignIn,
   installationId,
   keepSecondFactor,
   keepSession,
@@ -25,48 +28,16 @@ import {
   secondFactorState,
   signInState,
 } from "../../src/cookies.ts";
-import { duration, formatDateTime } from "../../src/format.ts";
 import { burkinaNumber, sixDigits } from "../../src/phone.ts";
-import { t, type StringKey } from "../../src/strings.ts";
-
-/** What a step's form shows after its action: a message, which field it belongs to, and what the
- * operator typed there, which the field keeps (ux §03: forms retain input after failure). */
-export interface StepResult {
-  readonly message?: string;
-  readonly field?: "phone" | "code";
-  readonly notice?: string;
-  readonly typed?: string;
-}
+import { endSession, revoke } from "../../src/sign-out.ts";
+import { failure, type StepResult } from "../../src/steps.ts";
+import { t } from "../../src/strings.ts";
 
 /** The enrolment's key, shown once to its owner (the contract's SecondFactorEnrollment). */
 export interface EnrolmentResult extends StepResult {
   readonly qrSvg?: string;
   readonly secret?: string;
   readonly until?: string;
-}
-
-/** The copy for an answer that isn't the step's success. */
-function failure(result: Exclude<ApiResult<unknown>, { ok: true }>, wrong?: Wrong): StepResult {
-  if (result.kind === "unreachable") return { message: t("signin.unavailable") };
-  const { code, attempts_left, retry_after_seconds } = result.error;
-  if (code === "RATE_LIMITED") {
-    if (wrong?.locked) return { message: t(wrong.locked) };
-    return { message: t("signin.rateLimited", { time: duration(retry_after_seconds ?? 60) }) };
-  }
-  if (wrong && (code === "CODE_INVALID" || code === "TOTP_INVALID")) {
-    const field = "code" as const;
-    if (attempts_left === undefined || attempts_left === 0) return { message: t(wrong.none), field };
-    if (attempts_left === 1) return { message: t(wrong.one), field };
-    return { message: t(wrong.many, { attempts: attempts_left }), field };
-  }
-  return { message: t("signin.rejected") };
-}
-
-interface Wrong {
-  readonly one: StringKey;
-  readonly many: StringKey;
-  readonly none: StringKey;
-  readonly locked?: StringKey;
 }
 
 const field = (form: FormData, name: string) => {
@@ -78,7 +49,7 @@ async function sendCode(phone: string): Promise<ApiResult<CodeChallengeBody>> {
   return call<CodeChallengeBody>("requestSignInCode", {
     method: "post",
     path: "/v1/auth/code",
-    body: { phone },
+    body: { phone, installation_id: await installationId() },
     mock: await mockCookie(),
   });
 }
@@ -109,22 +80,23 @@ export async function resendCode(): Promise<StepResult> {
   return { notice: t("signin.code.resent", { suffix: result.data.phone_suffix }) };
 }
 
-/** Step 2: the SMS code. A Studio sign-in by staff goes on to the second factor; anyone else's
- * session is ended at once, since Studio has nothing for them (T21). */
+/** Step 2: the SMS code. Studio staff go on to the second factor; anyone else is refused
+ * (FORBIDDEN), with no account and no session (T21). The contract never answers a session to a
+ * Studio verify: if one came, it is revoked at once and nothing of it is kept. */
 export async function verifyCode(_previous: StepResult, form: FormData): Promise<StepResult> {
   const typed = field(form, "code").slice(0, 12);
   const code = sixDigits(typed);
   if (code === null) return { message: t("signin.code.invalid"), field: "code", typed };
   const state = await signInState();
   if (state === null) return stepExpired();
-  const mock = await mockCookie();
   const result = await call<SignInStepBody>("verifySignInCode", {
     method: "post",
     path: "/v1/auth/verify",
     body: { challenge_id: state.challenge_id, code, installation_id: await installationId(), client: "studio" },
-    mock,
+    mock: await mockCookie(),
   });
   if (!result.ok) {
+    if (result.kind === "error" && result.error.code === "FORBIDDEN") return notStaff();
     if (result.kind === "error" && result.error.code === "CODE_EXPIRED") {
       return { message: t("signin.code.expired"), field: "code", typed };
     }
@@ -135,13 +107,13 @@ export async function verifyCode(_previous: StepResult, form: FormData): Promise
     } as const;
     return { ...failure(result, wrong), typed };
   }
-  if (result.data.step === "signed_in") {
-    await call("signOut", { method: "post", path: "/v1/auth/sign-out", token: result.data.session.access_token, mock });
-    await forgetSignIn();
-    redirect("/connexion?motif=refus");
+  if (result.data.step !== "second_factor") {
+    await revoke(result.data.session.access_token);
+    return notStaff();
   }
   await keepSecondFactor({
     token: result.data.second_factor_token,
+    phone_suffix: state.phone_suffix,
     enrollment_required: result.data.enrollment_required,
     expires_at: result.data.expires_at,
     server_time: result.data.server_time,
@@ -156,12 +128,13 @@ export async function startEnrolment(): Promise<EnrolmentResult> {
   const result = await call<EnrollmentBody>("enrollSecondFactor", {
     method: "post",
     path: "/v1/auth/second-factor/enrollment",
-    body: { second_factor_token: state.token },
+    body: { second_factor_token: state.token, installation_id: await installationId() },
     mock: await mockCookie(),
   });
   if (!result.ok) {
     if (result.kind === "error" && result.error.code === "STATE_CONFLICT") return { message: t("signin.enrol.closed") };
     if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return stepExpired();
+    if (result.kind === "error" && result.error.code === "FORBIDDEN") return notStaff();
     return failure(result);
   }
   const uri = result.data.otpauth_uri;
@@ -194,6 +167,7 @@ export async function verifySecondFactor(_previous: StepResult, form: FormData):
   });
   if (!result.ok) {
     if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return stepExpired();
+    if (result.kind === "error" && result.error.code === "FORBIDDEN") return notStaff();
     const wrong = {
       one: "signin.secondFactor.wrongOne",
       many: "signin.secondFactor.wrongMany",
@@ -202,18 +176,26 @@ export async function verifySecondFactor(_previous: StepResult, form: FormData):
     } as const;
     return { ...failure(result, wrong), typed };
   }
+  // A session this browser already held is revoked, not just overwritten.
+  await endSession();
   await keepSession(result.data.session);
   redirect("/");
 }
 
 /** A step whose cookie has expired: back to the number, saying why. */
 async function stepExpired(): Promise<never> {
-  await forgetSignIn();
+  await endSession();
   redirect("/connexion?motif=etape");
+}
+
+/** A number without Studio's role, at the code or since it: back to the number, saying so. */
+async function notStaff(): Promise<never> {
+  await endSession();
+  redirect("/connexion?motif=refus");
 }
 
 /** Back to the number, forgetting the steps so far. */
 export async function restart(): Promise<void> {
-  await forgetSignIn();
+  await endSession();
   redirect("/connexion");
 }

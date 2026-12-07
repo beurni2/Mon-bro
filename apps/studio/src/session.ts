@@ -10,7 +10,7 @@ export const COOKIE = {
   installation: "__Host-mb_installation",
   /** The SMS step: the challenge, the number it went to, and its times. */
   signIn: "__Host-mb_signin",
-  /** The second factor's step: its token, and whether the account must enrol. */
+  /** The second factor's step: its token, the number's last two digits, and whether the account must enrol. */
   secondFactor: "__Host-mb_second_factor",
   /** The Studio session. */
   session: "__Host-mb_session",
@@ -36,6 +36,8 @@ export interface SignInState extends Received {
 
 export interface SecondFactorState extends Received {
   readonly token: string;
+  /** The number's last two digits, for "Code envoyé au +226 •• •• •• 27" on this step (T13). */
+  readonly phone_suffix: string;
   readonly enrollment_required: boolean;
   readonly expires_at: string;
 }
@@ -78,7 +80,7 @@ export function readSignIn(value: string | undefined): SignInState | null {
 
 export function readSecondFactor(value: string | undefined): SecondFactorState | null {
   const r = parse(value);
-  if (!r || !strings(r, ["token", "expires_at", "server_time"])) return null;
+  if (!r || !strings(r, ["token", "phone_suffix", "expires_at", "server_time"])) return null;
   return typeof r["enrollment_required"] === "boolean" && typeof r["received_at"] === "number"
     ? (r as unknown as SecondFactorState)
     : null;

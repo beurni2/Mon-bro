@@ -7,10 +7,18 @@ export const BASE = "http://localhost:3200";
 /** The test-only front between Studio and Prism (e2e/api-front.ts; playwright.config.ts). */
 export const FRONT = "http://127.0.0.1:4111";
 
-/** What Studio's server sent the API since the last reset: each request's method, path and token. */
-export async function seenByApi(): Promise<{ method: string; path: string; bearer: string | null }[]> {
+interface Seen {
+  readonly method: string;
+  readonly path: string;
+  readonly bearer: string | null;
+  readonly installation: string | null;
+}
+
+/** What Studio's server sent the API since the last reset: each request's method, path, token and
+ * the `installation_id` in its body. */
+export async function seenByApi(): Promise<Seen[]> {
   const answer = await fetch(`${FRONT}/__test/seen`);
-  return (await answer.json()) as { method: string; path: string; bearer: string | null }[];
+  return (await answer.json()) as Seen[];
 }
 
 export async function resetSeen(): Promise<void> {

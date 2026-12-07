@@ -1,6 +1,7 @@
 // The headers every Studio answer carries (docs/TECH-DESIGN.md section 5; spec §32): a strict
 // content security policy with a fresh nonce for Next's own scripts and nothing from another
-// origin, no caching (every page holds staff data), no referrer, no framing, and no indexing.
+// origin, no caching (every page holds staff data), no referrer to any other origin, no framing,
+// and no indexing.
 
 export function contentSecurityPolicy(nonce: string, dev: boolean): string {
   return [
@@ -19,7 +20,10 @@ export function contentSecurityPolicy(nonce: string, dev: boolean): string {
 
 export const FIXED_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "private, no-store",
-  "Referrer-Policy": "no-referrer",
+  // Never a referrer to another origin. Within Studio, `same-origin` lets the browser send the
+  // `Origin` of a form posted before the page's JavaScript runs: under `no-referrer` it sends
+  // "null", and Next refuses the server action as a cross-site request.
+  "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "X-Robots-Tag": "noindex, nofollow",
