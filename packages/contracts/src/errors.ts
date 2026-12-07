@@ -18,7 +18,7 @@ export const ERRORS = {
   UNAUTHENTICATED: [401, "No valid session: sign in again, or refresh the session (ADR-008)."],
   FORBIDDEN: [
     403,
-    "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), or Studio without a Studio session or the Studio role the operation names.",
+    "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a right sign-in code verified with `client: studio`, or a second factor's step, for a number that isn't Studio staff.",
   ],
   NOT_FOUND: [
     404,
@@ -43,11 +43,11 @@ export const ERRORS = {
   MEDIA_NOT_READY: [409, "An upload it names isn't ready: still being checked, or refused. `param` names the field."],
   CODE_INVALID: [
     422,
-    "The sign-in code is wrong. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",
+    "The sign-in code is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",
   ],
   CODE_EXPIRED: [
     422,
-    "The code is no longer valid: it expired, a newer code replaced it, or its tries ran out. Ask for a new code, within the number's limits (T21).",
+    "The code is no longer valid: it expired, a newer code replaced it, it was already used, or its tries ran out. Ask for a new code, within the number's limits (T21).",
   ],
   TOTP_INVALID: [
     422,

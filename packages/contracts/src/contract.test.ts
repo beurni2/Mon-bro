@@ -14,7 +14,7 @@ import { pathParameters, type StudioRoleName } from "./operation.ts";
 import { OPERATIONS } from "./operations/index.ts";
 import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
-import { CodeRequest, MeChange, MyZonesChange } from "./schemas/identity.ts";
+import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
 import { StudioRole } from "./schemas/studio.ts";
@@ -259,6 +259,15 @@ describe("the answers", () => {
     expect(invited.length).toBeGreaterThan(0);
     for (const member of invited) expect(Object.keys(member as JsonObject)).toEqual(["phone_suffix"]);
   });
+  it("show an enrolment secret that never outlasts the second factor's token", () => {
+    const secret = SUCCESS_EXAMPLES.enrollSecondFactor?.secret?.value as JsonObject;
+    expect(secret).toBeDefined();
+    for (const name of ["second_factor", "second_factor_enrollment"]) {
+      const step = SUCCESS_EXAMPLES.verifySignInCode?.[name]?.value as JsonObject;
+      expect(step, name).toBeDefined();
+      expect(Date.parse(secret.expires_at as string), name).toBeLessThanOrEqual(Date.parse(step.expires_at as string));
+    }
+  });
 });
 
 describe("Studio's roles", () => {
@@ -268,6 +277,32 @@ describe("Studio's roles", () => {
     expect(metaOf(StudioRole)?.id).toBe("StudioRole");
     const named = new Set(OPERATIONS.flatMap((op) => op.studioRoles ?? []));
     for (const role of named) expect(roles).toContain(role);
+  });
+
+  it("are promised at sign-in: the code checked first, FORBIDDEN with no account, the role checked again (spec §32; the API from slice 6)", () => {
+    const request = OPERATIONS.find((op) => op.id === "requestSignInCode");
+    const verify = OPERATIONS.find((op) => op.id === "verifySignInCode");
+    expect(request?.description).toContain(
+      "The answer is the same whether or not the number has an account or is Studio staff",
+    );
+    expect(verify && errorsOf(verify)).toContain("FORBIDDEN");
+    expect(verify?.description).toMatch(
+      /^The code is checked first, against the installation that asked for it, before the number's account or Studio role is looked up/u,
+    );
+    expect(verify?.description).toContain(
+      "These answers, and RATE_LIMITED, are the same for every number, staff or not",
+    );
+    expect(verify?.description).toContain("answers FORBIDDEN, with no account and no session");
+    for (const id of ["enrollSecondFactor", "verifySecondFactor"]) {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      expect(op && errorsOf(op), id).toContain("FORBIDDEN");
+      expect(op?.description, id).toContain("only then is the Studio role checked again");
+    }
+    expect(Object.keys(SUCCESS_EXAMPLES.verifySignInCode ?? {})).toEqual([
+      "signed_in",
+      "second_factor",
+      "second_factor_enrollment",
+    ]);
   });
 });
 
@@ -350,11 +385,36 @@ describe("the request schemas", () => {
   const invite = Schema.Compile(StaffGrantCreate);
 
   it("take a Burkina Faso number in E.164 only", () => {
-    expect(code.Check({ phone: "+22600000001" })).toBe(true);
+    const installation_id = "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c";
+    expect(code.Check({ phone: "+22600000001", installation_id })).toBe(true);
     for (const phone of ["22600000001", "+2260000000", "+225000000001", "+226 00 00 00 01", "+226000000011"]) {
-      expect(code.Check({ phone }), phone).toBe(false);
+      expect(code.Check({ phone, installation_id }), phone).toBe(false);
     }
-    expect(code.Check({ phone: "+22600000001", channel: "sms" })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id, channel: "sms" })).toBe(false);
+  });
+
+  it("take a code request with the installation it's bound to, optional until Studio sends it (T21)", () => {
+    expect(code.Check({ phone: "+22600000001" })).toBe(true);
+    expect(code.Check({ phone: "+22600000001", installation_id: "not-a-uuid" })).toBe(false);
+    expect(
+      code.Check({ phone: "+22600000001", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c", client: "studio" }),
+    ).toBe(false);
+    const field = ((schemas.CodeRequest as JsonObject).properties as JsonObject).installation_id as JsonObject;
+    expect(field.description).toContain("required here no later than slice 6's routes");
+    expect(field.description).toContain("A code asked for without it never verifies.");
+  });
+
+  it("take the second factor's token with the installation that verified the code, optional until Studio sends it (T21)", () => {
+    const enrol = Schema.Compile(SecondFactorEnrollmentRequest);
+    expect(enrol.Check({ second_factor_token: "t", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c" })).toBe(
+      true,
+    );
+    expect(enrol.Check({ second_factor_token: "t" })).toBe(true);
+    expect(enrol.Check({ second_factor_token: "t", installation_id: "not-a-uuid" })).toBe(false);
+    const field = ((schemas.SecondFactorEnrollmentRequest as JsonObject).properties as JsonObject)
+      .installation_id as JsonObject;
+    expect(field.description).toContain("required here no later than slice 6's routes");
+    expect(field.description).toContain("A token sent without it never works.");
   });
 
   it("take Mes zones as at least one distinct zone (spec §28)", () => {
