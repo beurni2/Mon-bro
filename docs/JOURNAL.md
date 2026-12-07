@@ -223,49 +223,50 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-06 23:37 UTC, api/st0-plan
+**Updated:** 2026-12-07 00:17 UTC, api/st0-ci
 
-- **Stage:** Stage 0. Slice 1 merged (PR #1); the Stage 0 plan (`docs/plans/stage-0.md`) is on `api/st0-plan`, as PR #2 once opened. Next gate: Gate 0 (`docs/MILESTONES.md`).
-- **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after Stage 0's slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 (`api/st0-unpack`) merged on 2026-12-06 at 23:23 UTC as `a97a346`, approved by the founder in the api thread. PR #2 (`api/st0-plan`, the Stage 0 plan) open, reviewed, waiting for the founder's approval (section 4.1).
-- **`main`:** `f7b51ed` (the zip) and `a97a346` (PR #1). The repository is public.
-- **`main`'s protection:** not effective yet. The founder made a ruleset "main" on 2026-12-06 with the right rules (pull request with 0 approvals, no bypass, no force pushes, no deletion), but with no target branch, so `gh api repos/beurni2/Mon-bro/rules/branches/main` answers `[]`. He has been asked to add the default branch as its target (`docs/plans/stage-0.md`, section 5, item 0). The session can read rulesets but not change them (`docs/LIMITATIONS.md`). He adds `ci` as a required check once `ci` has run (slice 2).
-- **Environments:** none yet. `dev` is to be created by the founder in Paris (Supabase `monbro-dev` in `eu-west-3`, Fly `monbro-api-dev`, `monbro-site-dev` and `monbro-studio-dev` in `cdg`; ADR-003). `prod` at Gate D. The session reaches every host on `docs/TECH-DESIGN.md` section 11's list.
+- **Stage:** Stage 0. Slice 1 (PR #1) and the plan (PR #2, `docs/plans/stage-0.md`) merged; slice 2, `ci`, in PR #3 (`api/st0-ci`). Next gate: Gate 0 (`docs/MILESTONES.md`).
+- **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after slice 4, and the app thread after slice 7 (ADR-014).
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`), both approved by the founder in the api thread. PR #3 (slice 2, `ci`) open since 2026-12-07 00:05 UTC, a CI-configuration PR under a freeze (only the api thread runs): `ci` green, review recorded, waiting for the founder's approval.
+- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2). The repository is public.
+- **`main`'s protection:** the ruleset "main" (id 28895005) targets the default branch since about 23:45 UTC on 2026-12-06: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward` and `pull_request`. PR #2's squash-merge through REST went through with it on, so its `require_extra_approval_for_unattributed_changes` didn't ask for an approval (plan risk R8; `docs/LIMITATIONS.md`). `ci` isn't a required check yet: the founder adds it once `ci` has run (plan, section 5, item 2).
+- **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
+- **Environments:** none yet. `dev` is to be created by the founder in Paris (ADR-003; plan, section 5, items 4 and 5). `prod` at Gate D.
 - **The domain:** none yet (FQ15).
-- **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). The founder's uploaded builds don't reach TestFlight (FQ26). Which SDK the App Store's Expo Go runs is unconfirmed (`docs/plans/stage-0.md`, risk R1).
-- **`ci` on `main`:** not set up yet; slice 2 adds it.
+- **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). The founder's iPhone has Expo Go 58.0.8 from the App Store (his message of 2026-12-06 23:51 UTC), so slice 3 pins Expo SDK 58 (plan risk R1). His uploaded builds don't reach TestFlight (FQ26).
+- **`ci` on `main`:** none yet; PR #3 adds `.github/workflows/ci.yml`, green on the branch (run 47719794710 and the review commit's run).
 
-**What exists and works (verified).** The starter pack, unpacked on `main` by PR #1: the sources (the manifest check reports all 45 kept files `OK`), the rulebook and the logs, and the journal tools (`journal_check_test.py` 30 tests, `journal_hook_test.py` 6 tests, both OK). Nothing of the product exists yet.
+**What exists and works (verified).** The starter pack on `main` (PR #1); the Stage 0 plan (PR #2). On `api/st0-ci`: `ci.yml` and `tools/ci/ci_steps.py`, `tools/ci/ci_config_guard.py`, `tools/ci/toolchain.py` and their tests, adapted from Tadayo's (`beurni2/tadayo` at `9e4fda0`): every `tools/ci/*_test.py` passes in the session and on GitHub, and every `ci` step runs as designed in both (the slice's two log entries). Nothing of the product exists yet.
 
-**In progress.** Nothing: PR #2 (the Stage 0 plan, `docs/plans/stage-0.md`; FQ16 decided with ADR-027; two `docs/LIMITATIONS.md` rows) waits for the founder.
+**In progress.** PR #3 waits for the founder's approval.
 
 **Next, in order:**
-1. **Merge PR #2** once the founder approves it in the api thread: `gh api -X PUT repos/beurni2/Mon-bro/pulls/2/merge -f merge_method=squash -f sha=<approved head>` with the title `Stage 0: the plan, with handoff 1 (#2)`. If GitHub asks for an approval (the ruleset's `require_extra_approval_for_unattributed_changes`, risk R8), ask him to turn that setting off. Done when `git log --oneline origin/main` shows it.
-2. **Slice 2, `ci`,** on `api/st0-ci` from `main`, under a freeze (only the api thread runs now, so the freeze is a note to the coordinator): `.github/workflows/ci.yml` and `tools/ci/ci_steps.py` adapted from Tadayo's (`beurni2/tadayo`, `tools/ci/`, ADR-018), with the two guards and the journal tools' tests; and the `evidence` branch made as an orphan with a README. Done when `ci` is green on the branch, the PR is merged, `ci` is green on `main`, and the founder has added `ci` as a required check (read back with `gh api repos/beurni2/Mon-bro/rules/branches/main`).
-3. **Slice 3,** once the founder has said which Expo Go his iPhone has (`docs/plans/stage-0.md`, section 5, item 1): the workspace, the design tokens and the copy lint on `api/st0-workspace`, with the SDK pinned to his Expo Go.
-4. Then slices 4 to 8c in `docs/plans/stage-0.md`'s order.
+1. **Finish slice 2.** When the founder approves PR #3 in the api thread, squash-merge it at the approved head (`docs/GITHUB.md`, step 6), and record in `docs/LIMITATIONS.md` (in slice 3's PR) whether GitHub accepted the merge of a workflow PR. Then ask him to add `ci` as a required check in the "main" ruleset. Done when it's merged at the approved head, `ci` is green on `main`'s new head, and the founder has added `ci` as a required check (read back with `gh api repos/beurni2/Mon-bro/rules/branches/main`, which then lists `required_status_checks`).
+2. **Slice 3,** on `api/st0-workspace` from `main`: the pnpm workspace with `package.json` (`packageManager: pnpm@12.26.0`, `engines.node` 26), `pnpm-workspace.yaml` in the strict form `tools/ci/ci_steps.py` reads, `pnpm-lock.yaml` pinning pnpm's two tarballs, `.nvmrc` naming 26, the root scripts `lint`, `typecheck`, `format:check` and `lint:copy` (the plan's name, which `ci_steps.py` now runs), `packages/domain` with its `test` script and the copy lint, and `packages/design-tokens` generated from `design/reference/brand/tokens/mon_bro.json` with its equality test. Expo SDK 58 is the pin for later slices. In the same PR (not CI configuration): `docs/PROGRESS.md`'s shared section brought up to date; in `docs/plans/stage-0.md`, a row after slice 10 for step 4 below, and section 2's REST-dispatch check moved to slice 7 (`ci` has no `workflow_dispatch`: `docs/TECH-DESIGN.md` section 10 runs it on pushes only). Done when `ci` runs those steps for real and is green.
+3. Then slices 4 to 8c in `docs/plans/stage-0.md`'s order. In slice 5, write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020).
+4. **Require every target.** Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
 5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
 
 **Blocked or waiting for the founder:**
-- The ruleset's target branch (`docs/plans/stage-0.md`, section 5, item 0).
-- The Expo Go version on his iPhone (item 1), before slice 3.
-- Sending handoff 0 to Claude Design (`docs/design/handoff-0/brief.md`), with the files of his `mon-bro-claude-design-docs.zip`.
-- The accounts and keys, each before the slice that needs it (items 3 to 6): Expo and `EXPO_TOKEN` (slice 7); Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Fly's three apps, their deploy tokens and secrets (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
+- Adding `ci` as a required check, once it has run (plan, section 5, item 2).
+- Sending handoff 0 to Claude Design (its files were handed to him in the api thread on 2026-12-06).
+- The accounts and keys, each before the slice that needs it (plan, section 5, items 3 to 6): Expo and `EXPO_TOKEN` (slice 7); Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Fly (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
 - The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26); their defaults apply until he answers.
 
 **How to run and check everything.**
 - Node 26: `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26 && nvm use 26` in each call (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@12.26.0 --activate`.
-- Docker: `sudo dockerd >/tmp/dockerd.log 2>&1 &`, then `docker pull` works.
-- `main`'s protection: `gh api repos/beurni2/Mon-bro/rules/branches/main` (not empty once the ruleset targets `main`).
-- The journal: `python3 tools/ci/journal_check.py --all`, and `--branch` on a branch. The hook's and the check's tests: `python3 tools/ci/journal_hook_test.py` and `python3 tools/ci/journal_check_test.py`.
+- `ci`'s steps, one at a time: `python3 tools/ci/ci_steps.py <step>` (the steps are listed by `python3 tools/ci/ci_steps.py`). Their tests: `python3 tools/ci/ci_steps_test.py`; every CI tool's tests: `python3 tools/ci/ci_steps.py tools-tests`.
+- A local Postgres made like `ci`'s (the session has 16; `ci` runs 17): `sudo -u postgres /usr/lib/postgresql/16/bin/initdb -D /var/lib/postgresql/ci/data --username=supabase_admin --pwfile=<file holding "postgres"> --auth=scram-sha-256`, then `pg_ctl -D … -o '-p 5432 -k /tmp' start` as `postgres`; `CI_STEPS_LIVE_POSTGRES=1 python3 tools/ci/ci_steps_test.py SupabaseSqlLiveTest` then runs the live tests. `db-check` fails there by design (16, not 17).
+- Docker: `sudo dockerd >/tmp/dockerd.log 2>&1 &`; Docker Hub may answer 429 (`docs/LIMITATIONS.md`).
+- `main`'s protection: `gh api repos/beurni2/Mon-bro/rules/branches/main`.
+- The journal: `python3 tools/ci/journal_check.py --all`, and `--branch` on a branch.
 - The bundle: `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`.
-- To be written in Stage 0: the backend tests, the privacy matrix and the leak scanner; the app's Jest tests, bundles and Expo Go check; the web apps' builds and Playwright tests; the `app`, `app-preview` and `web` workflows and where their screenshots and links land; the `ops` scripts (the dev clock, the simulated partner, the Supabase probe); how to read the evidence branch.
+- To be written in Stage 0: the backend tests, the privacy matrix and the leak scanner; the app's Jest tests, bundles and Expo Go check; the web apps' builds and Playwright tests; the `app`, `app-preview` and `web` workflows; the `ops` scripts; how to read the evidence branch.
 
 **Known limits and risks.** See `docs/LIMITATIONS.md` and `docs/plans/stage-0.md`, section 4. The ones that shape the work:
-- the App Store's Expo Go may not run SDK 58, and `eas go` needs the TestFlight the founder can't use yet (R1, FQ26);
-- `main` isn't protected until the ruleset targets it; the session can read rulesets but not change them;
+- `ci`'s steps pass empty while their targets are absent, until `REQUIRE_TARGETS` is set after slice 9; the ratchet keeps any target that has reached `main` from disappearing (T58);
 - cloud sessions have no emulator or simulator, so screens come back from the `app` and `web` workflows (`docs/TECH-DESIGN.md` section 2);
-- Expo Go has no push and no links, so those wait for Stage 5's store builds (ADR-007);
+- Expo Go has no push and no links, so those wait for Stage 5's store builds (ADR-007), and `eas go` needs the TestFlight the founder can't use yet (FQ26);
 - no payment partner is contracted, so no real money can move before one is (FQ21, T44).
 
 ### 1.2 api lane
@@ -362,7 +363,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T55 Jobs are idempotent and never decide access | | | planned |  |
 | T56 Partner events are kept, checked and replayable | | | planned |  |
 | T57 Secrets stay out | | | planned |  |
-| T58 Checks only get stronger | | | planned | The `ci` guards and the journal tools |
+| T58 Checks only get stronger | `tools/ci/ci_config_guard.py` (guard 1: CI configuration changes alone); `tools/ci/journal_check.py --branch` (guard 2); `tools/ci/ci_steps.py` `Steps.ratchet` (no target that reached `main` disappears), `REQUIRE_TARGETS` and `REQUIRED_IN`; all run by `.github/workflows/ci.yml`'s `guards` job | `tools/ci/ci_config_guard_test.py`; `tools/ci/ci_steps_test.py` (`RatchetTest`, `WorkspaceGateTest`, `TargetsTest`, `RequiredPackagesTest`, `WorkflowTest`); `tools/ci/journal_check_test.py` | tested | Green in the session and on GitHub (PR #3, run 47719794710). `REQUIRE_TARGETS` (with `REQUIRED_IN`) is False until section 1.1's step 4, after both slice 9 PRs |
 | T59 Migrations expand, migrate, contract, and snapshots survive | | | planned |  |
 | T60 Test data is synthetic | | | planned |  |
 | T61 Expo Go compatibility until the store switch | | | planned | Until Stage 5 (ADR-007) |
@@ -464,6 +465,39 @@ Newest first within each section. One entry per commit, written in that commit, 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-07 00:17 UTC · shared · api/st0-ci · PR #3
+**Did:** Opened PR #3 and recorded its independent review (a fresh subagent given the diff, the rulebook, the plan and the journal, per `docs/GITHUB.md` step 3): no must-fix, 5 should-fix and 7 nits, all fixed or answered.
+- `tools/ci/ci_steps.py`: `REQUIRED_IN`, so that once every target is required, `app` needs `apps/mobile`'s script, and `web` and `web-smoke` need both `apps/site`'s and `apps/studio`'s, as `docs/TECH-DESIGN.md` section 10 asks (should-fix 3); a `pnpm-workspace.yaml` matching no package now fails (3); the copy lint runs the root script `lint:copy`, the plan's name (2); Tadayo's reading of pnpm 12.16.1 attributed.
+- Tests: `RequiredPackagesTest`; `WorkflowTest`'s `test_every_step_runs_in_ci_once_and_ratchet_through_guards` and `test_every_action_is_pinned_to_a_commit`; `WorkspaceTest`'s `test_a_workspace_matching_no_package_fails_loudly`; the repository-lockfile test can't skip once targets are required; fixtures at pnpm 12.26.0; branch names `api/st0-*`.
+- Section 1.1's Next: step 4 schedules `REQUIRE_TARGETS = True` (1), with the slice 5 note on `DATABASE_ADMIN_URL` and the REST-dispatch check moved to slice 7 (nits). `docs/LIMITATIONS.md`: the workflow-push row confirmed for a push.
+- Corrected here: the 00:02 entry's "twelve pnpm-backed steps" is fourteen (twelve in `node`, `db-tests` and `privacy` in `postgres`), and its Verified left out the workflow linters (5), listed below.
+**Why:** `docs/GITHUB.md`, steps 2 to 5.
+**Verified:**
+- `ci` run 47719794710 on `b8be154`: every job green; its logs show `node: v26.13.1`, `db-check: Postgres 170011`, guard 1 and the ratchet passing, and the gated steps passing empty.
+- Before the push: `actionlint` 1.7.12, `yamllint` 1.38.0 with `.yamllint.yaml`, and `zizmor` 1.33.1 (offline) on `ci.yml`: no findings.
+- `python3 -I tools/ci/ci_steps_test.py`: 125 tests OK, 5 skipped. With `REQUIRED_IN`'s check and the no-match error taken out, three of the new tests fail. `python3 tools/ci/ci_steps.py tools-tests`: OK.
+- Supabase's Postgres major (4), read today: "Self-hosted Supabase ships with Postgres 17 by default" (supabase.com/docs/guides/self-hosting/postgres-upgrade-17), and the platform's upgrade guide names 15 to 17 as the upgrade. No page states a new hosted project's major, so 17 stands.
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** A new hosted Supabase project's major: `monbro-dev` shows it, before slice 5 (plan, section 5). `ci` on this commit: quoted in PR #3.
+**Decisions and questions:** None in DECISIONS or QUESTIONS. LIMITATIONS: the workflow-push row.
+**Next:** The founder approves PR #3 in the api thread; then squash-merge it at the approved head (section 1.1, step 1).
+
+#### 2026-12-07 00:02 UTC · shared · api/st0-ci · PR none
+**Did:** Stage 0's slice 2, a CI-configuration PR (T58):
+- `.github/workflows/ci.yml`: jobs `node`, `postgres` (a Postgres 17.11 service made like Supabase's), `tools`, `guards` and the final `ci`, each step calling `tools/ci/ci_steps.py`; actions pinned to commit SHAs (checkout v7.0.1, setup-node v7.2.0, both read with `git ls-remote` today); Node 26; least-privilege permissions; no secrets.
+- `tools/ci/ci_steps.py` and `ci_steps_test.py`, `ci_config_guard.py` and its test, and `toolchain.py`, adapted from Tadayo's (`beurni2/tadayo` at `9e4fda0`, ADR-018): Swift removed; Mon Bro's targets (`unit`, `openapi`, `db-bootstrap`, `db-tests`, `privacy`, `app`, `web`, `web-smoke`) and the root `package.json` as `install`'s target, which gates every pnpm step while the workspace is absent; `monbro_app`; a new Node check (`node_problem`: the runner's `node` and `.nvmrc` must be `toolchain.NODE_MAJOR`, 26); `REQUIRE_TARGETS` False until slice 9; new tests `WorkspaceGateTest` and `NodePinTest`.
+- The `evidence` branch, an orphan holding `README.md` (`3decbde`).
+- Audit row T58; section 1.1; two `docs/LIMITATIONS.md` rows.
+**Why:** `docs/plans/stage-0.md`, slice 2; `docs/TECH-DESIGN.md` section 10.
+**Verified:**
+- `python3 -I tools/ci/ci_steps_test.py`: 118 tests, OK, 5 skipped (2 need the pinned pnpm, 1 the workspace, 2 a live Postgres). `CI_STEPS_LIVE_POSTGRES=1 … SupabaseSqlLiveTest` against a local server made like `ci`'s (PostgreSQL 16.15, `initdb --username=supabase_admin`): 2 tests, OK.
+- `python3 tools/ci/ci_steps.py tools-tests`: all four `tools/ci/*_test.py` OK.
+- Each step run in the session on this branch: the twelve pnpm-backed steps pass empty naming "the root workspace (package.json)"; `db-bootstrap` made Supabase's roles and passed empty on `db/bootstrap.sql`; `db-check` failed as designed on 16 ("not 17"); `ratchet` passed (0 targets on `main`).
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** `ci` on GitHub: it runs on this branch's first push, recorded in the review's entry. The Postgres image's digest couldn't be re-read here (Docker Hub answered 429); it is the one Tadayo's `ci` runs green. `ci_steps.py`'s pnpm checks against a real workspace: slice 3.
+**Decisions and questions:** `docs/LIMITATIONS.md`: Docker Hub's 429 here, and the ruleset's extra-approval setting not blocking PR #2's merge. None in DECISIONS or QUESTIONS. `docs/PROGRESS.md` waits for slice 3: guard 1 lets a CI-configuration PR change only the three logs.
+**Next:** Push `api/st0-ci` and read `ci`'s first run; then open the PR and run its review. Done when the PR says it's ready for the founder.
+
 #### 2026-12-06 23:37 UTC · shared · api/st0-plan · PR #2
 **Did:** Recorded PR #2's independent review (a fresh subagent given the diff, the rulebook and the journal, per `docs/GITHUB.md` step 3): 8 should-fix findings and 5 nits, all fixed or answered.
 - Fixed in `docs/plans/stage-0.md`: the SDK pin now names both stores and how they're weighed (1); the Postgres major is pinned in slice 2 from Supabase's documentation and confirmed on `monbro-dev`, now asked before slice 5 (2); a deploy token per app, as `docs/TECH-DESIGN.md` section 11 says, with the apps' creation settled in slice 8b (3); the `dev` environment limited to `main` (4); the Fly secrets named, including `DEV_TEST_CODES`, with the signing and TOTP keys generated inside `ops` (5); risk R8, the ruleset's `require_extra_approval_for_unattributed_changes` (8); the copy lint placed in `packages/domain` (12); "S01 / Connexion / 390" dropped, since the naming rule has only `/ 320` and `/ 200 %` (11a); ux §01 to §05 and §24 to §27 cited (11b); B04's states start from handoff 0's "B04 / Entrée" (11c); the branch `app/st0-handoff-1` named (11d); section 5's heading (13).
@@ -559,6 +593,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
+| PR #3 | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | No must-fix; 5 should-fix and 7 nits, all fixed or answered, in the entry after the 00:02 one | `ci` run 47719794710, and the review commit's run linked in the PR |
 | PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |
 | PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | 1 should-fix (nvm's place in the image), fixed; 3 nits, 2 fixed and 1 answered (the 21:40 entry) | None: no `ci` yet; checks in the 21:20 and 21:40 entries |
 
