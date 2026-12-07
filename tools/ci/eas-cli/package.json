@@ -1,0 +1,8 @@
+{
+  "name": "monbro-ci-eas-cli",
+  "private": true,
+  "description": "EAS CLI for the app-preview workflow, installed by tools/ci/app_steps.py with npm ci from package-lock.json, so its whole tree is pinned by integrity. To move it: change the version here and in app_steps.py's EAS_CLI_VERSION, then run npm install --package-lock-only --ignore-scripts in this folder (a CI-configuration PR, T58).",
+  "dependencies": {
+    "eas-cli": "28.2.0"
+  }
+}

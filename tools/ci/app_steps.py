@@ -85,7 +85,8 @@ MAESTRO_VERSION = "2.13.0"
 MAESTRO_URL = f"https://github.com/mobile-dev-inc/maestro/releases/download/cli-{MAESTRO_VERSION}/maestro.zip"
 MAESTRO_SHA256 = "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff"
 EAS_CLI_VERSION = "28.2.0"
-STATE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+# Letters, digits, "-" and "_": no character Maestro would read as a regular expression in `id:`.
+STATE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 REFERENCE = re.compile(r"design/reference/(?:[A-Za-z0-9][A-Za-z0-9 ._-]*/)*[A-Za-z0-9][A-Za-z0-9 ._-]*\.(png|jpe?g)")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]*")
@@ -94,7 +95,18 @@ SHOT = re.compile(rf"({STATE.pattern})-({'|'.join(re.escape(v) for v in sorted(V
 SHEET = re.compile(rf"contact-({'|'.join(re.escape(v) for v in VARIANTS)})\.jpg")
 BESIDE = re.compile(rf"beside-({STATE.pattern})\.jpg")
 PREVIEW = "expo-go.md"
-MAX_PREVIEW_BYTES = 16 * 1024
+# What the update job hands to the publishing job: ids only; the Markdown is written by publish.
+PREVIEW_DATA = "preview.json"
+MAX_PREVIEW_BYTES = 4 * 1024
+RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
+# A Lab larger than this would push hundreds of megabytes a run to `evidence`.
+MAX_STATES = 400
+# Each display's Maestro flow, and Gradle's build: killed before their steps' timeouts, so the log
+# keeps what they printed and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only).
+MAESTRO_TIMEOUT = 11 * 60
+GRADLE_TIMEOUT = 40 * 60
+# Maestro's and Expo's own analytics, off (T63).
+QUIET = {"MAESTRO_CLI_NO_ANALYTICS": "1", "EXPO_NO_TELEMETRY": "1"}
 
 
 def say(text):
@@ -111,21 +123,29 @@ def has_app(root="."):
     return os.path.isfile(os.path.join(root, APP, "package.json"))
 
 
-def main_has_app(cwd=None):
-    """True when origin/main has the app: the checkout fetched it with full history."""
-    result = evidence.git("cat-file", "-e", f"origin/main:{APP}/package.json", cwd=cwd, check=False)
-    return result.returncode == 0
+def app_history(cwd=None):
+    """Whether the app has ever been on main or on this branch. Path-limited history reads trees
+    only, so the gate's blobless checkout answers without fetching anything; any doubt fails."""
+    if evidence.git("rev-parse", "--verify", "-q", "origin/main^{commit}", cwd=cwd, check=False).returncode != 0:
+        raise StepError("this checkout has no origin/main: the gate needs main's history (fetch-depth 0)")
+    result = evidence.git("log", "-1", "--format=%H", "--no-renames", "HEAD", "origin/main", "--",
+                          f"{APP}/package.json", cwd=cwd, check=False)
+    if result.returncode != 0:
+        raise StepError(f"git couldn't read {APP}'s history: {result.stderr.strip()[:300]}")
+    return bool(result.stdout.strip())
 
 
-def gate(branch, root=".", on_main_has_app=main_has_app):
-    """True to run the app's jobs; False to skip them; StepError once main has the app and this
-    branch doesn't (T58)."""
+def gate(root=".", history=app_history):
+    """True to run the app's jobs. False to skip them while the app has never been on main or on
+    this branch. StepError once it has been and isn't here (T58): a branch behind a main that has
+    it, a branch that deletes it, or main after a merge that did."""
     if has_app(root):
         say(f"{APP} is here: building and shooting it")
         return True
-    if branch != "main" and on_main_has_app(root):
-        raise StepError(f"{APP} is on main but not on this branch: merge main, or bring the app back (T58)")
-    say(f"no {APP} on this branch, nor on main yet: nothing to shoot")
+    if history(root):
+        raise StepError(f"{APP} isn't here, but main or this branch has had it: merge main, or bring the app "
+                        "back (T58)")
+    say(f"no {APP} on this branch, and never on main: nothing to shoot")
     return False
 
 
@@ -167,6 +187,8 @@ def parse_states(text, root="."):
         raise StepError(f"lab:states printed no JSON: {error}") from None
     if not isinstance(items, list) or not items:
         raise StepError("lab:states printed no state")
+    if len(items) > MAX_STATES:
+        raise StepError(f"lab:states printed {len(items)} states, more than {MAX_STATES}")
     states, seen = [], set()
     for item in items:
         if not isinstance(item, dict) or set(item) - {"id", "reference"}:
@@ -266,12 +288,23 @@ DOWNLOAD_FAILED = re.compile(r"could not (resolve|get|head|download)\b|read time
                              r"remote host terminated|status code 5\d\d", re.IGNORECASE)
 
 
-def gradle(run, cwd, env, attempts=2):
-    """Gradle's release build. A build that failed to download a plugin or a dependency is tried
-    once more, with what it did download kept: Gradle's plugin portal sometimes fails a request
-    (run 47919056266). Any other failure stops at once."""
+def text_of(output):
+    return output.decode("utf-8", "replace") if isinstance(output, bytes) else (output or "")
+
+
+def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT):
+    """Gradle's release build, its output printed when it ends. A build that failed to download a
+    plugin or a dependency is tried once more, with what it did download kept: Gradle's plugin
+    portal sometimes fails a request (run 47919056266). A dependency that doesn't exist reads the
+    same and costs one more configuration phase. Any other failure stops at once, and a build
+    still running at `timeout` is stopped with what it printed."""
     for attempt in range(1, attempts + 1):
-        result = run(GRADLE, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            result = run(GRADLE, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         timeout=timeout)
+        except subprocess.TimeoutExpired as expired:
+            sys.stdout.write(text_of(expired.output))
+            raise StepError(f"Gradle's build was still running after {timeout // 60} minutes") from None
         sys.stdout.write(result.stdout or "")
         sys.stdout.flush()
         if result.returncode == 0:
@@ -398,7 +431,13 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
                 f.write(flow(package, scheme, states, variant))
             output = os.path.join(work, f"output-{variant}")
             say(f"{len(states)} states at {variant}")
-            if run([maestro, "test", "--test-output-dir", output, name], cwd=work).returncode != 0:
+            try:
+                passed = run([maestro, "test", "--test-output-dir", output, name], cwd=work,
+                             timeout=MAESTRO_TIMEOUT).returncode == 0
+            except subprocess.TimeoutExpired:
+                say(f"Maestro was still running at {variant} after {MAESTRO_TIMEOUT // 60} minutes")
+                passed = False
+            if not passed:
                 failed.append(variant)
                 diagnose(run, work, variant)
             for item in states:
@@ -416,8 +455,10 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
     missing = [f"{item['id']}-{variant}.png" for variant in VARIANTS for item in states
                if not os.path.isfile(os.path.join(shots, f"{item['id']}-{variant}.png"))]
     if failed or missing:
-        raise StepError(f"Maestro failed at {', '.join(failed) or 'no display'}; "
-                        f"{len(missing)} screenshots missing{': ' + ', '.join(missing[:10]) if missing else ''}")
+        problems = [f"Maestro failed at {', '.join(failed)}"] if failed else []
+        if missing:
+            problems.append(f"screenshots missing ({len(missing)}): {', '.join(missing[:10])}")
+        raise StepError("; ".join(problems))
     say(f"{len(states) * len(VARIANTS)} screenshots")
 
 
@@ -473,6 +514,13 @@ def check(folder):
     if not shots:
         raise ValueError(f"no screenshots in {folder}")
     states = {SHOT.fullmatch(s).group(1) for s in shots}
+    # Every state at every display, and a sheet for each display: a partial run publishes nothing.
+    missing = sorted(f"{state}-{variant}.png" for state in states for variant in VARIANTS
+                     if f"{state}-{variant}.png" not in shots)
+    if missing:
+        raise ValueError(f"screenshots missing: {', '.join(missing[:10])}")
+    if sheet_names != sorted(f"contact-{variant}.jpg" for variant in VARIANTS):
+        raise ValueError(f"not a contact sheet for each display: {', '.join(sheet_names) or 'none'}")
     for name in beside:
         if BESIDE.fullmatch(name).group(1) not in states:
             raise ValueError(f"a side-by-side for a state with no screenshot: {name}")
@@ -504,13 +552,26 @@ def publish(source, remote, branch, sha, run_url, token=None, attempts=5, wait=N
 
 # ---- app-preview ------------------------------------------------------------------------------
 
-def install_eas(dest, run=subprocess.run):
-    run(["npm", "install", "--prefix", dest, "--no-audit", "--no-fund", "--ignore-scripts",
-         f"eas-cli@{EAS_CLI_VERSION}"], check=True)
+EAS_PIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eas-cli")
+
+
+def install_eas(dest, run=subprocess.run, pin=EAS_PIN):
+    """EAS CLI with its whole tree pinned by integrity: `npm ci` from the committed lockfile in
+    tools/ci/eas-cli/, with no install script run. It's installed before the token is in reach,
+    but it then runs with the token, so nothing in it may be resolved afresh."""
+    os.makedirs(dest, exist_ok=True)
+    for name in ("package.json", "package-lock.json"):
+        shutil.copyfile(os.path.join(pin, name), os.path.join(dest, name))
+    run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=dest, check=True)
     binary = os.path.join(dest, "node_modules", ".bin", "eas")
-    if not os.path.exists(binary):
+    installed = os.path.join(dest, "node_modules", "eas-cli", "package.json")
+    if not os.path.exists(binary) or not os.path.isfile(installed):
         raise StepError(f"npm installed no eas in {dest}")
-    say(f"EAS CLI {EAS_CLI_VERSION}")
+    with open(installed, encoding="utf-8") as f:
+        version = json.load(f).get("version")
+    if version != EAS_CLI_VERSION:
+        raise StepError(f"npm installed EAS CLI {version}, not the pinned {EAS_CLI_VERSION}")
+    say(f"EAS CLI {EAS_CLI_VERSION}, from tools/ci/eas-cli/package-lock.json")
     return binary
 
 
@@ -571,9 +632,17 @@ def preview_text(branch, sha, run_url, project, group, runtime):
     ])
 
 
+CODE_CONFIGS = ("app.config.js", "app.config.ts", "app.config.mjs", "app.config.cjs")
+
+
 def preview(eas, out, branch, sha, run_url, run=subprocess.run, env=None, summary=None):
+    """Publishes the branch for Expo Go, with EXPO_TOKEN in this step's environment. The app's
+    config must be the static app.json: a config file that runs code would run with the token."""
     if not has_app():
         raise StepError(f"no {APP} on this branch: nothing to publish")
+    code = [name for name in CODE_CONFIGS if os.path.lexists(os.path.join(APP, name))]
+    if code:
+        raise StepError(f"{APP}/{code[0]} would run with EXPO_TOKEN: keep the app's config in app.json alone")
     env = dict(os.environ if env is None else env)
     if not env.get("EXPO_TOKEN"):
         raise StepError("EXPO_TOKEN is missing: the job runs in the GitHub environment `preview`, which holds it")
@@ -585,13 +654,14 @@ def preview(eas, out, branch, sha, run_url, run=subprocess.run, env=None, summar
     result = run([eas, "update", "--branch", branch, "--message", f"{branch} {sha[:7]}",
                   "--environment", "preview", "--platform", "all", "--non-interactive", "--json"],
                  cwd=APP, env=env, capture_output=True, text=True)
+    sys.stdout.write(result.stderr[-20000:] if result.stderr else "")  # EAS's progress, for the log
     if result.returncode != 0:
-        raise StepError(f"eas update failed: {result.stderr.strip()[-3000:]}")
+        raise StepError(f"eas update failed (exit {result.returncode})")
     group = update_group(result.stdout, runtime)
     text = preview_text(branch, sha, run_url, project, group, runtime)
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, PREVIEW), "w", encoding="utf-8") as f:
-        f.write(text)
+    with open(os.path.join(out, PREVIEW_DATA), "w", encoding="utf-8") as f:
+        json.dump({"project": project, "group": group, "runtime": runtime}, f)
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(text)
@@ -600,22 +670,36 @@ def preview(eas, out, branch, sha, run_url, run=subprocess.run, env=None, summar
 
 
 def check_preview(folder):
+    """The update job's ids, and nothing else: the publishing job writes the Markdown from them."""
     names = sorted(os.listdir(folder))
-    path = os.path.join(folder, PREVIEW)
-    if names != [PREVIEW] or not stat.S_ISREG(os.lstat(path).st_mode) or os.path.getsize(path) > MAX_PREVIEW_BYTES:
-        raise ValueError(f"not the preview's {PREVIEW} alone: {', '.join(names)}")
+    path = os.path.join(folder, PREVIEW_DATA)
+    if names != [PREVIEW_DATA] or not stat.S_ISREG(os.lstat(path).st_mode) or os.path.getsize(path) > MAX_PREVIEW_BYTES:
+        raise ValueError(f"not the update job's {PREVIEW_DATA} alone: {', '.join(names)}")
     with open(path, encoding="utf-8") as f:
-        text = f.read()
-    if not re.search(r"`exp://u\.expo\.dev/[0-9a-f-]{36}/group/[0-9a-f-]{36}`", text):
-        raise ValueError(f"{PREVIEW} holds no Expo Go link")
+        try:
+            data = json.load(f)
+        except ValueError:
+            raise ValueError(f"{PREVIEW_DATA} isn't JSON") from None
+    if (not isinstance(data, dict) or sorted(data) != ["group", "project", "runtime"]
+            or not all(isinstance(v, str) for v in data.values())
+            or not UUID.fullmatch(data["project"]) or not UUID.fullmatch(data["group"])
+            or not RUNTIME.fullmatch(data["runtime"])):
+        raise ValueError(f"{PREVIEW_DATA} holds something other than a project, a group and Expo Go's runtime")
+    return data
 
 
-def publish_preview(source, remote, branch, sha, token=None, attempts=5, wait=None):
-    check_preview(source)
+def publish_preview(source, remote, branch, sha, run_url, token=None, attempts=5, wait=None):
+    data = check_preview(source)
     target = evidence.evidence_path(branch, sha, "app")
-    extra = {} if wait is None else {"wait": wait}
-    return evidence.push(source, remote, target, f"{branch} {sha[:7]}: Expo Go preview", token=token,
-                         attempts=attempts, replace=False, label="Expo Go preview", **extra)
+    page = tempfile.mkdtemp(prefix="app-preview-")
+    try:
+        with open(os.path.join(page, PREVIEW), "w", encoding="utf-8") as f:
+            f.write(preview_text(branch, sha, run_url, data["project"], data["group"], data["runtime"]))
+        extra = {} if wait is None else {"wait": wait}
+        return evidence.push(page, remote, target, f"{branch} {sha[:7]}: Expo Go preview", token=token,
+                             attempts=attempts, replace=False, label="Expo Go preview", **extra)
+    finally:
+        shutil.rmtree(page, ignore_errors=True)
 
 
 # ---- main -------------------------------------------------------------------------------------
@@ -639,6 +723,7 @@ def main(argv, env=None):
     preview_args.add_argument("--out", required=True)
     sub.add_parser("publish-preview").add_argument("--source", required=True)
     args = parser.parse_args(argv)
+    os.environ.update(QUIET)
     if env.get("GITHUB_REF_TYPE") != "branch":
         say(f"runs on a branch only, not a {env.get('GITHUB_REF_TYPE') or 'missing ref type'}")
         return 1
@@ -649,7 +734,7 @@ def main(argv, env=None):
     try:
         evidence.evidence_path(branch, sha, "app")  # a branch with no safe evidence path stops here
         if args.command == "gate":
-            go = gate(branch)
+            go = gate()
             with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
                 f.write(f"run={'true' if go else 'false'}\n")
         elif args.command == "kvm":
@@ -670,8 +755,8 @@ def main(argv, env=None):
             eas = os.path.join(args.eas, "node_modules", ".bin", "eas")
             preview(eas, args.out, branch, sha, run_url, summary=env.get("GITHUB_STEP_SUMMARY"))
         elif args.command == "publish-preview":
-            return publish_preview(args.source, remote, branch, sha, token=env.get("GITHUB_TOKEN"))
-    except (StepError, ValueError, subprocess.CalledProcessError) as error:
+            return publish_preview(args.source, remote, branch, sha, run_url, token=env.get("GITHUB_TOKEN"))
+    except (StepError, ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as error:
         say(f"{args.command}: {error}")
         return 1
     return 0
