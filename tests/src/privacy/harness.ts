@@ -16,14 +16,17 @@
 // Every request also carries planted values where a careless handler or logger would pick them up:
 // a cookie, a user agent, a client's own request id, a referrer and an unknown query parameter.
 // None may come back in an answer or reach a log line, and neither may the path's ids, real,
-// guessed or malformed. Write operations add a planted body with the first of them (slice 6).
+// guessed or malformed. Each signed-in request has a fresh session of its role, whose tokens are
+// planted the same way (T13). A state that gives a request (`State.request`) adds its body and
+// headers (`If-Match`, for a versioned operation), and the values they plant: a number, an
+// installation, a name only its own role may read back, and, for no log line, a code or a challenge.
 import { randomBytes } from "node:crypto";
 import { pathParameters } from "@monbro/contracts";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { ACTIVE_ROLES, type ActiveRole, type Cell, type Row, type State } from "./matrix.ts";
+import { ACTIVE_ROLES, type ActiveRole, type Cell, type Prepared, type Row, type State } from "./matrix.ts";
 import { documentOperations, routeOf, type DocOperation } from "./operations.ts";
 import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Answer, type Finding, type Whitelists } from "./scanner.ts";
-import type { Sentinel, World } from "./world.ts";
+import type { Credentials, Sentinel, World } from "./world.ts";
 
 /** An app to run cells against, and the log lines it writes. */
 export interface Target {
@@ -99,9 +102,37 @@ export function registeredRoutes(app: FastifyInstance): string[] {
     });
 }
 
-function credentials(world: World, role: ActiveRole, probe: Record<string, string>): Record<string, string> {
-  const token = world.tokens[role];
-  return token === undefined ? { ...probe } : { ...probe, authorization: `Bearer ${token}` };
+/** Planted values, each once however often it's planted, so a leak is reported once per answer. */
+class Planted {
+  readonly #byValue = new Map<string, Sentinel>();
+  constructor(initial: readonly Sentinel[]) {
+    for (const sentinel of initial) this.add(sentinel);
+  }
+  add(sentinel: Sentinel): void {
+    const key = JSON.stringify([sentinel.label, sentinel.forms, sentinel.visibleTo]);
+    if (!this.#byValue.has(key)) this.#byValue.set(key, sentinel);
+  }
+  values(): Sentinel[] {
+    return [...this.#byValue.values()];
+  }
+}
+
+/**
+ * The role's headers for one request: the probe's, and a fresh session's access token, whose tokens
+ * join the run's sentinels; with the session, for a cell's own request.
+ */
+async function credentials(
+  world: World,
+  role: ActiveRole,
+  probe: Record<string, string>,
+  sentinels: Planted,
+): Promise<{ headers: Record<string, string>; session: Credentials | undefined }> {
+  const session = await world.session(role);
+  if (session === undefined) return { headers: { ...probe }, session };
+  sentinels.add({ label: `${role}'s access token`, forms: [session.access], visibleTo: [] });
+  sentinels.add({ label: `${role}'s refresh token`, forms: [session.refresh], visibleTo: [] });
+  sentinels.add({ label: `${role}'s installation`, forms: [session.installation], visibleTo: [] });
+  return { headers: { ...probe, authorization: `Bearer ${session.access}` }, session };
 }
 
 /** An answer the contract gives before looking anything up, so the same for every id (T7). */
@@ -163,9 +194,12 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
   const findings: Finding[] = [];
   let answers = 0;
   const probe = requestProbe();
-  const sentinels = [...world.sentinels, ...probe.sentinels];
-  /** Values no log line may carry, though an answer may: the path's real ids. */
-  const logOnly: Sentinel[] = [];
+  /** The run's own planted values: the probe's, the sessions' and the cells'. */
+  const planted = new Planted(probe.sentinels);
+  /** Everything planted so far: the world's (which grows as cells make staff) and the run's. */
+  const sentinels = (): Sentinel[] => [...world.sentinels, ...planted.values()];
+  /** Values no log line may carry, though an answer may: the path's real ids, a cell's code or challenge. */
+  const logOnly = new Planted([]);
   const targets = new Map<State["database"], Target>();
   const target = async (database: State["database"]): Promise<Target> => {
     let built = targets.get(database);
@@ -210,7 +244,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
         }
         const params = state.params?.(world) ?? {};
         for (const [name, id] of Object.entries(params)) {
-          logOnly.push({ label: `the path's ${name} (${state.name})`, forms: [id], visibleTo: [] });
+          logOnly.add({ label: `the path's ${name} (${state.name})`, forms: [id], visibleTo: [] });
         }
         if (names.some((name) => params[name] === undefined)) {
           findings.push({
@@ -225,14 +259,26 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           const cell = state.cells[role] as State["cells"][ActiveRole] | undefined;
           if (!cell) continue;
           const where = `${op.id} as ${role}, ${state.name}`;
-          const headers = credentials(world, role, probe.headers);
-          if (op.public && cell.code === "UNAUTHENTICATED") {
+          const { headers, session } = await credentials(world, role, probe.headers, planted);
+          // A public operation needs no session, so it answers UNAUTHENTICATED only where it
+          // declares it for a credential of its own (a second factor's or a refresh token).
+          if (op.public && cell.code === "UNAUTHENTICATED" && !(op.declared.errors ?? []).includes("UNAUTHENTICATED")) {
             findings.push({ check: "cell", where, detail: "expects UNAUTHENTICATED of a public operation" });
           }
+          const prepared: Prepared = state.request
+            ? await state.request({ world, role, credentials: session, app })
+            : {};
+          for (const sentinel of prepared.sentinels ?? []) planted.add(sentinel);
+          for (const sentinel of prepared.logOnly ?? []) logOnly.add(sentinel);
           const answer = toAnswer(
             where,
             role,
-            await app.inject({ method: op.method, url: urlOf(op, params, probe.query), headers }),
+            await app.inject({
+              method: op.method,
+              url: urlOf(op, params, probe.query),
+              headers: { ...headers, ...prepared.headers },
+              ...(prepared.body === undefined ? {} : { payload: prepared.body }),
+            }),
           );
           answers += 1;
           if (answer.status !== cell.status || (cell.code !== undefined && errorCode(answer.body) !== cell.code)) {
@@ -242,7 +288,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
               detail: `answered ${String(answer.status)} ${errorCode(answer.body)}, not ${String(cell.status)} ${cell.code ?? ""}`,
             });
           }
-          findings.push(...scanAnswer(answer, op, cell.audience, sentinels, whitelists));
+          findings.push(...scanAnswer(answer, op, cell.audience, sentinels(), whitelists));
           if (names.length === 0) continue;
 
           // T7: a guessed id is NOT_FOUND, and a hidden object answers exactly as one; an answer
@@ -250,11 +296,16 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           const guessed = Object.fromEntries(
             names.map((name) => [name, `${name.split("_")[0] ?? "x"}_${randomBytes(16).toString("base64url")}`]),
           );
-          for (const id of Object.values(guessed)) logOnly.push({ label: "a guessed id", forms: [id], visibleTo: [] });
+          for (const id of Object.values(guessed)) logOnly.add({ label: "a guessed id", forms: [id], visibleTo: [] });
           const guess = toAnswer(
             `${where}, a guessed id`,
             role,
-            await app.inject({ method: op.method, url: urlOf(op, guessed, probe.query), headers }),
+            await app.inject({
+              method: op.method,
+              url: urlOf(op, guessed, probe.query),
+              headers: { ...headers, ...prepared.headers },
+              ...(prepared.body === undefined ? {} : { payload: prepared.body }),
+            }),
           );
           answers += 1;
           if (beforeLookup(op, cell)) {
@@ -272,7 +323,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
               detail: `answered ${String(guess.status)}, not 404 NOT_FOUND`,
             });
           }
-          findings.push(...scanAnswer(guess, op, cell.audience, sentinels, whitelists));
+          findings.push(...scanAnswer(guess, op, cell.audience, sentinels(), whitelists));
           if (cell.status === 404 && comparable(answer) !== comparable(guess)) {
             findings.push({ check: "t7", where, detail: "the hidden object doesn't answer exactly as a guessed id" });
           }
@@ -296,14 +347,11 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           for (const bad of MALFORMED_IDS) {
             const params = Object.fromEntries(names.map((name) => [name, bad]));
             const where = `${op.id} as ${role}, the malformed id ${JSON.stringify(bad)}`;
+            const { headers } = await credentials(world, role, probe.headers, planted);
             const answer = toAnswer(
               where,
               role,
-              await app.inject({
-                method: op.method,
-                url: urlOf(op, params, probe.query),
-                headers: credentials(world, role, probe.headers),
-              }),
+              await app.inject({ method: op.method, url: urlOf(op, params, probe.query), headers }),
             );
             answers += 1;
             const allowed =
@@ -316,15 +364,15 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             const raw = echoed(bad);
             if (raw.length > 3 && answer.body.includes(raw))
               findings.push({ check: "t7", where, detail: "echoes the id" });
-            findings.push(...scanAnswer(answer, op, cell?.audience ?? "everyone", sentinels, whitelists));
+            findings.push(...scanAnswer(answer, op, cell?.audience ?? "everyone", sentinels(), whitelists));
           }
         }
       }
     }
 
     const logSentinels = [
-      ...sentinels,
-      ...logOnly,
+      ...sentinels(),
+      ...logOnly.values(),
       ...MALFORMED_IDS.map(echoed)
         .filter((raw) => raw.length > 3)
         .map((raw) => ({ label: "a malformed id", forms: [raw], visibleTo: [] })),

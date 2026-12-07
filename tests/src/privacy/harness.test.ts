@@ -1,11 +1,13 @@
 // The harness's teeth (docs/plans/stage-0-schema.md, "Its teeth"): each planted fault is caught by
 // the check named for it, and an app without the fault passes, so a quiet matrix means something.
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
-import { everyRole, type Row } from "./matrix.ts";
+import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
+import { phoneSentinel } from "./world.ts";
 
 const HEALTH_ROW: Row = {
   operationId: "getHealth",
@@ -83,8 +85,9 @@ describe("the harness", () => {
     delete cells["buyer.other"];
     const row = { operationId: "getHealth", states: [{ name: "short", database: "answers", cells }] } as unknown as Row;
     const found = await findings(health, [row]);
+    const short = ACTIVE_ROLES.filter((role) => role !== "buyer.other").sort();
     expect(only(found, "cell")).toEqual([
-      "getHealth, short: has cells for buyer.owner, guest, not exactly guest, buyer.owner, buyer.other",
+      `getHealth, short: has cells for ${short.join(", ")}, not exactly ${ACTIVE_ROLES.join(", ")}`,
     ]);
   });
 
@@ -95,7 +98,7 @@ describe("the harness", () => {
       },
       [HEALTH_ROW],
     );
-    expect(only(found, "cell")).toHaveLength(3);
+    expect(only(found, "cell")).toHaveLength(ACTIVE_ROLES.length);
   });
 
   it("catches a hidden object whose 404 differs from a guessed id's, in its message or a header", async () => {
@@ -112,11 +115,12 @@ describe("the harness", () => {
         },
         [HEALTH_ROW, HIDDEN_ROW],
       );
-      expect(only(found, "t7")).toEqual([
-        "getVariant as guest, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
-        "getVariant as buyer.owner, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
-        "getVariant as buyer.other, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
-      ]);
+      expect(only(found, "t7")).toEqual(
+        ACTIVE_ROLES.map(
+          (role) =>
+            `getVariant as ${role}, hidden from the caller: the hidden object doesn't answer exactly as a guessed id`,
+        ),
+      );
     }
   });
 
@@ -132,8 +136,10 @@ describe("the harness", () => {
       },
       [HEALTH_ROW, HIDDEN_ROW],
     );
-    expect(only(found, "cell")).toHaveLength(3);
-    expect(only(found, "t7").filter((line) => line.includes("a guessed id: answered 422"))).toHaveLength(3);
+    expect(only(found, "cell")).toHaveLength(ACTIVE_ROLES.length);
+    expect(only(found, "t7").filter((line) => line.includes("a guessed id: answered 422"))).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
     expect(only(found, "shape").some((line) => line.includes("status 403 isn't one getVariant declares"))).toBe(true);
   });
 
@@ -145,11 +151,11 @@ describe("the harness", () => {
           name: "hidden from the caller",
           database: "answers",
           params: (w) => ({ merchant_id: (w as typeof world).hidden }),
-          cells: {
-            guest: { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
-            "buyer.owner": { status: 404, code: "NOT_FOUND", audience: "everyone" },
-            "buyer.other": { status: 404, code: "NOT_FOUND", audience: "everyone" },
-          },
+          cells: byKind(
+            { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
+            { status: 404, code: "NOT_FOUND", audience: "everyone" },
+            { status: 404, code: "NOT_FOUND", audience: "everyone" },
+          ),
         },
       ],
     };
@@ -181,6 +187,59 @@ describe("the harness", () => {
     expect(only(leaky, "t7")).toEqual([
       "getMerchant as guest, hidden from the caller, a guessed id: doesn't answer as the cell's UNAUTHENTICATED does",
     ]);
+  });
+
+  it("catches a value a cell's request planted, echoed back or logged, and a session's token echoed back", async () => {
+    const phone = phoneSentinel("the cell's number");
+    const code = "135790";
+    const row: Row = {
+      operationId: "requestSignInCode",
+      states: [
+        {
+          name: "a number",
+          database: "answers",
+          request: () =>
+            Promise.resolve({
+              body: { phone: phone.e164, installation_id: randomUUID() },
+              sentinels: [phone],
+              logOnly: [{ label: "the cell's code", forms: [code], visibleTo: [] }],
+            }),
+          cells: everyRole({ status: 202, audience: "self" }),
+        },
+      ],
+    };
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.post<{ Body: { phone: string } }>("/v1/auth/code", (request, reply) => {
+          request.log.info({ route: `/v1/auth/${code}` }, "answered");
+          return reply
+            .code(202)
+            .header("x-phone", request.body.phone)
+            .header("x-who", request.headers.authorization ?? "")
+            .type("application/json; charset=utf-8")
+            .send(
+              JSON.stringify({
+                challenge_id: "chl_x",
+                phone_suffix: request.body.phone.slice(-2),
+                expires_at: "2026-12-02T08:50:00.000Z",
+                resend_available_at: "2026-12-02T08:41:00.000Z",
+                server_time: "2026-12-02T08:40:00.000Z",
+              }),
+            );
+        });
+      },
+      [HEALTH_ROW, row],
+    );
+    const sentinel = only(found, "sentinel");
+    expect(sentinel.filter((line) => line.endsWith("the cell's number is in the x-phone header"))).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
+    expect(sentinel.filter((line) => line.endsWith("'s access token is in the x-who header"))).toHaveLength(
+      ACTIVE_ROLES.length - 1,
+    );
+    expect(only(found, "log").some((line) => line.endsWith("carries the cell's code"))).toBe(true);
+    expect(only(found, "cell")).toEqual([]);
   });
 
   it("catches a cell that expects UNAUTHENTICATED of a public operation", async () => {

@@ -27,10 +27,18 @@ import Fastify, {
 } from "fastify";
 import Type from "typebox";
 import { bare, NO_STORE, problem } from "./answers.ts";
+import { authenticate, type Authenticated } from "./auth/sessions.ts";
 import type { Deps } from "./deps.ts";
 import { errorKind } from "./health.ts";
 import { newId } from "./ids.ts";
 import { fastifyPath, HANDLERS } from "./routes.ts";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** The session behind the request's access token, on an operation that isn't public; else null. */
+    authenticated: Authenticated | null;
+  }
+}
 
 export interface AppOptions {
   /** Where the log lines go: stdout by default; the tests read them (the leak scanner). */
@@ -126,6 +134,7 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     frameworkErrors: beforeRouting,
   });
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
+  app.decorateRequest("authenticated", null);
 
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);
@@ -178,6 +187,19 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
         ...(op.query ? { querystring: op.query } : {}),
         ...(op.body ? { body: op.body } : {}),
       },
+      // Every operation the contract doesn't mark public needs a session, checked before the
+      // request is validated, so a caller without one learns nothing about what it sent (T7):
+      // no header, or a token that isn't a live access token, answers UNAUTHENTICATED alike.
+      ...(op.public
+        ? {}
+        : {
+            preValidation: async (request: FastifyRequest, reply: FastifyReply) => {
+              const found = await authenticate(deps, request.headers.authorization);
+              if (!found) return problem(reply, "UNAUTHENTICATED");
+              request.authenticated = found;
+              return undefined;
+            },
+          }),
       handler: (request, reply) => handler(deps, request, reply),
     });
   }

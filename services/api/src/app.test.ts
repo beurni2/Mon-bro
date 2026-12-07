@@ -7,6 +7,7 @@ import type { Sql } from "postgres";
 import { describe, expect, it } from "vitest";
 import { buildApp } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
+import { recordingSms, testAuth } from "./auth/testing.ts";
 import { fakeClock } from "./time/testing.ts";
 
 type Json = Record<string, unknown>;
@@ -27,7 +28,12 @@ function pool(up = true): Sql {
 function app(options: { up?: boolean } = {}) {
   const lines: string[] = [];
   const instance = buildApp(
-    { sql: pool(options.up ?? true), clock: fakeClock("2026-12-02T08:40:00.123456Z") },
+    {
+      sql: pool(options.up ?? true),
+      clock: fakeClock("2026-12-02T08:40:00.123456Z"),
+      auth: testAuth(),
+      sms: recordingSms(),
+    },
     { logStream: { write: (line) => lines.push(line) } },
   );
   return { instance, lines };
@@ -44,7 +50,10 @@ describe("the API's routes", () => {
   });
 
   it("are registered exactly as openapi.json declares the built operations, and nothing else", async () => {
-    const instance = buildApp({ sql: pool(), clock: fakeClock("2026-12-02T08:40:00Z") }, { logLevel: "silent" });
+    const instance = buildApp(
+      { sql: pool(), clock: fakeClock("2026-12-02T08:40:00Z"), auth: testAuth(), sms: recordingSms() },
+      { logLevel: "silent" },
+    );
     await instance.ready();
     const paths = (openapi as { paths: Record<string, Record<string, { operationId: string }>> }).paths;
     const declared = new Map<string, string>();
@@ -100,7 +109,7 @@ describe("GET /v1/health", () => {
 describe("every answer", () => {
   it("answers a path the API doesn't serve with the neutral NOT_FOUND (T7)", async () => {
     const { instance } = app();
-    for (const url of ["/v1/nothing", "/v1/merchants/mer_x", "/v1/me", "/"]) {
+    for (const url of ["/v1/nothing", "/v1/merchants/mer_x", "/v1/me/zones", "/"]) {
       const answer = await instance.inject({ method: "GET", url });
       expect(answer.statusCode, url).toBe(404);
       expect(answer.headers["cache-control"]).toBe("private, no-store");
@@ -121,25 +130,29 @@ describe("every answer", () => {
     );
     const send = (payload: string) =>
       instance.inject({ method: "POST", url: "/test/code", payload, headers: { "content-type": "application/json" } });
+    const installation_id = "6f1c2a4e-9b7d-4c3a-8e2f-1a2b3c4d5e6f";
 
-    expect((await send(JSON.stringify({ phone: "+22600000001" }))).statusCode).toBe(200);
-    const bad = await send(JSON.stringify({ phone: "+22500000001" }));
+    expect((await send(JSON.stringify({ phone: "+22600000001", installation_id }))).statusCode).toBe(200);
+    const bad = await send(JSON.stringify({ phone: "+22500000001", installation_id }));
     expect(bad.statusCode).toBe(422);
     expect(bad.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "phone" });
     expect(bad.body).not.toContain("22500000001");
-    const missing = await send(JSON.stringify({}));
+    const missing = await send(JSON.stringify({ installation_id }));
     expect(missing.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "phone" });
     // An unknown field is refused, not stripped; its name isn't echoed back (it's the caller's text),
     // even when it looks like a name the contract could have, and a percent sign in it is only text.
     for (const key of ["<script>", "p00112233", "awa_ouedraogo", "%zz", "%61wa"]) {
-      const unknown = await send(JSON.stringify({ phone: "+22600000001", [key]: 1 }));
+      const unknown = await send(JSON.stringify({ phone: "+22600000001", installation_id, [key]: 1 }));
       expect(unknown.statusCode, key).toBe(422);
       expect(unknown.json<Json>(), key).not.toHaveProperty("param");
-      expect(unknown.body, key).not.toContain(key.replace("%", ""));
+      // Read without the random request id, which can hold any short run of letters ("zz").
+      const facts = unknown.json<Json>();
+      delete facts["request_id"];
+      expect(JSON.stringify(facts), key).not.toContain(key.replace("%", ""));
     }
     // A body that isn't JSON, a number where a string goes (never coerced), another media type.
     expect((await send("{")).json<Json>()["code"]).toBe("INVALID_REQUEST");
-    expect((await send(JSON.stringify({ phone: 22600000001 }))).statusCode).toBe(422);
+    expect((await send(JSON.stringify({ phone: 22600000001, installation_id }))).statusCode).toBe(422);
     const text = await instance.inject({
       method: "POST",
       url: "/test/code",

@@ -44,11 +44,19 @@ describe("the migrations", () => {
   });
 
   it("refuse a directory with a gap, a repeat or another file", async () => {
-    await expect(readMigrations(await withExtra({ "0005_late.sql": "SELECT 1;" }))).rejects.toThrow(
-      /expected migration 0004/u,
-    );
-    await expect(readMigrations(await withExtra({ "0003_again.sql": "SELECT 1;" }))).rejects.toThrow(
-      /expected migration 0004, found 0003_identity_geography\.sql: number them from 0001 with no gap or repeat/u,
+    const files = (await readdir(MIGRATIONS)).sort();
+    const last = files.at(-1) ?? "";
+    const number = (n: number) => String(n).padStart(4, "0");
+    await expect(
+      readMigrations(await withExtra({ [`${number(files.length + 2)}_late.sql`]: "SELECT 1;" })),
+    ).rejects.toThrow(new RegExp(`expected migration ${number(files.length + 1)}`, "u"));
+    await expect(
+      readMigrations(await withExtra({ [`${number(files.length)}_again.sql`]: "SELECT 1;" })),
+    ).rejects.toThrow(
+      new RegExp(
+        `expected migration ${number(files.length + 1)}, found ${last.replace(".", "\\.")}: number them from 0001 with no gap or repeat`,
+        "u",
+      ),
     );
     await expect(readMigrations(await withExtra({ "notes.txt": "x" }))).rejects.toThrow(/isn't a migration/u);
   });

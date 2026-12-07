@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
-import { everyRole, type Row } from "./matrix.ts";
+import { ACTIVE_ROLES, everyRole, type Row } from "./matrix.ts";
 import { scanLogs, SCANNER_WHITELISTS, type Check, type Finding, type Whitelists } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 
@@ -69,10 +69,9 @@ describe("the leak scanner", () => {
       ),
     );
     const sentinel = found.filter((finding) => finding.check === "sentinel");
-    expect(sentinel.map((finding) => finding.where)).toEqual([
-      "getHealth as guest, the database answers",
-      "getHealth as buyer.other, the database answers",
-    ]);
+    expect(sentinel.map((finding) => finding.where)).toEqual(
+      ACTIVE_ROLES.filter((role) => role !== "buyer.owner").map((role) => `getHealth as ${role}, the database answers`),
+    );
     expect(details(found, "sentinel")).toEqual(["the owning buyer's name is in the body"]);
   });
 
@@ -125,7 +124,7 @@ describe("the leak scanner", () => {
     const found = await findings((app) =>
       app.get("/v1/health", (request, reply) => {
         request.log.info({ caller: "+226 00 11 22 33" }, "a number nobody planted");
-        request.log.info({ authorization: `Bearer ${world.tokens["buyer.owner"] ?? ""}` }, "a header");
+        request.log.info({ authorization: `Bearer ${world.ownerToken}` }, "a header");
         request.log.info({ who: world.ownerName }, "a name");
         request.log.info({ url: request.url, err: { message: "duplicate key" } }, "answered");
         return json(reply, OK);

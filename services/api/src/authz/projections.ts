@@ -4,41 +4,102 @@
 // else, so a field added to a row, or to a value a handler builds, reaches nobody until a whitelist
 // names it. The leak scanner keeps its own copy of these lists (tests/src/privacy/scanner.ts), so a
 // change here alone fails the privacy matrix: never widen a whitelist to make a test pass.
+//
+// A whitelist entry is a field's name for a plain value; `name[]` for a list of plain values;
+// `name:Schema` for an object, projected by the same audience's list for `Schema`; `name:Schema[]`
+// for a list of them. A nested object declared inside its parent in the contract is named
+// `Parent.field`, as the leak scanner names it.
 
 /** The audiences of T9. Each later stage adds its own as its answers arrive. */
 export type Audience =
   /** Anyone, signed in or not: the health check (and, from Stage 7, the public pages). */
-  "everyone";
+  | "everyone"
+  /** The caller about themselves: their sign-in's steps, their session, their profile. */
+  | "self"
+  /** Studio's staff, through a Studio session (spec §19, §32). */
+  | "studio";
 
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
 export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
     Health: ["status", "server_time"],
   },
+  self: {
+    CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
+    SignedIn: ["step", "session:Session"],
+    Session: ["access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "server_time"],
+    SecondFactorNeeded: ["step", "second_factor_token", "enrollment_required", "expires_at", "server_time"],
+    SecondFactorEnrollment: ["otpauth_uri", "expires_at", "server_time"],
+    Me: [
+      "id",
+      "phone_suffix",
+      "display_name",
+      "locality:LocalityRef",
+      "zones:ZoneRef[]",
+      "interest_category_ids[]",
+      "profile_complete",
+      "version",
+      "created_at",
+    ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+  },
+  studio: {
+    StudioOverview: [
+      "viewer_roles[]",
+      "localities:StudioOverview.localities",
+      "active_branches",
+      "queues:StudioQueue[]",
+      "server_time",
+    ],
+    "StudioOverview.localities": ["active", "inactive"],
+    StudioQueue: ["queue", "open"],
+  },
 };
 
+const ENTRY = /^([a-z_]+)(?::([A-Za-z.]+))?(\[\])?$/u;
+
+function plain(value: unknown): boolean {
+  return value === null || typeof value !== "object";
+}
+
 /**
- * The value as `audience` may see it as `schema`: only the fields its whitelist names, each a plain
- * value. A schema the audience has no list for throws, so a new answer can't go out unprojected, and
- * so does a field holding an object or a list.
+ * The value as `audience` may see it as `schema`: only the fields its whitelist names. A schema the
+ * audience has no list for throws, so a new answer can't go out unprojected; so does an object or a
+ * list where the entry names a plain value, so nothing goes out whole.
  */
 export function project(
   audience: Audience,
   schema: string,
   value: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
-  const fields = WHITELISTS[audience][schema];
-  if (fields === undefined) throw new Error(`projections: ${audience} has no whitelist for ${schema} (T9)`);
+  const entries = WHITELISTS[audience][schema];
+  if (entries === undefined) throw new Error(`projections: ${audience} has no whitelist for ${schema} (T9)`);
   const out: Record<string, unknown> = {};
-  for (const field of fields) {
+  for (const entry of entries) {
+    const [, field, nested, list] = ENTRY.exec(entry) ?? [];
+    if (field === undefined) throw new Error(`projections: ${schema}'s entry ${entry} isn't one (T9)`);
     if (!Object.hasOwn(value, field) || value[field] === undefined) continue;
     const kept = value[field];
-    // An object or a list would go out whole, with every field inside it: a nested answer needs its
-    // own whitelist, which comes with the first one.
-    if (kept !== null && typeof kept === "object") {
-      throw new Error(`projections: ${schema}.${field} holds an object, and nested whitelists don't exist yet (T9)`);
+    const inside = (item: unknown): unknown => {
+      if (nested === undefined) {
+        if (!plain(item))
+          throw new Error(`projections: ${schema}.${field} holds an object its whitelist doesn't name (T9)`);
+        return item;
+      }
+      if (item === null || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error(`projections: ${schema}.${field} isn't an object (T9)`);
+      }
+      return project(audience, nested, item as Record<string, unknown>);
+    };
+    if (list !== undefined) {
+      if (!Array.isArray(kept)) throw new Error(`projections: ${schema}.${field} isn't a list (T9)`);
+      out[field] = kept.map(inside);
+    } else {
+      if (Array.isArray(kept))
+        throw new Error(`projections: ${schema}.${field} holds a list its whitelist doesn't name (T9)`);
+      out[field] = kept === null && nested !== undefined ? null : inside(kept);
     }
-    out[field] = kept;
   }
   return out;
 }

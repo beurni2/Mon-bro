@@ -168,21 +168,23 @@ describe("the Prism mock", () => {
     expect(codeOf(answer.json)).toBe("FORBIDDEN");
   });
 
-  it("refuses a code request whose installation id isn't one", async () => {
-    const answer = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001", installation_id: "not-a-uuid" });
-    expect(answer.status).toBe(422);
-    expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
+  it("refuses a code request whose installation id is missing or isn't one", async () => {
+    for (const body of [{ phone: "+22600000001", installation_id: "not-a-uuid" }, { phone: "+22600000001" }]) {
+      const answer = await call("POST", "/v1/auth/code", {}, body);
+      expect(answer.status).toBe(422);
+      expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
+    }
   });
 
-  it("refuses to start an enrolment whose installation id isn't one", async () => {
-    const answer = await call(
-      "POST",
-      "/v1/auth/second-factor/enrollment",
-      {},
+  it("refuses to start an enrolment whose installation id is missing or isn't one", async () => {
+    for (const body of [
       { second_factor_token: "mock-second-factor-token", installation_id: "not-a-uuid" },
-    );
-    expect(answer.status).toBe(422);
-    expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
+      { second_factor_token: "mock-second-factor-token" },
+    ]) {
+      const answer = await call("POST", "/v1/auth/second-factor/enrollment", {}, body);
+      expect(answer.status).toBe(422);
+      expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
+    }
   });
 
   it("answers an error example on request, with Retry-After on a 429", async () => {

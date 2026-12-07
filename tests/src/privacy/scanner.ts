@@ -20,7 +20,7 @@ import type { Role } from "./matrix.ts";
 import type { Sentinel } from "./world.ts";
 
 /** The audiences the API answers for so far (T9). */
-export type ScannerAudience = "everyone";
+export type ScannerAudience = "everyone" | "self" | "studio";
 
 export type Whitelists = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
@@ -41,6 +41,36 @@ const ERROR_FIELDS = [
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
     Health: ["status", "server_time"],
+    Error: ERROR_FIELDS,
+  },
+  // The caller about themselves: their sign-in's steps, their session, their profile. The number
+  // only as its last two digits; no installation, no code, no hash.
+  self: {
+    CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
+    SignedIn: ["step", "session"],
+    Session: ["access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "server_time"],
+    SecondFactorNeeded: ["step", "second_factor_token", "enrollment_required", "expires_at", "server_time"],
+    SecondFactorEnrollment: ["otpauth_uri", "expires_at", "server_time"],
+    Me: [
+      "id",
+      "phone_suffix",
+      "display_name",
+      "locality",
+      "zones",
+      "interest_category_ids",
+      "profile_complete",
+      "version",
+      "created_at",
+    ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+    Error: ERROR_FIELDS,
+  },
+  // Studio's staff, through a Studio session: counts and roles, no buyer and no number.
+  studio: {
+    StudioOverview: ["viewer_roles", "localities", "active_branches", "queues", "server_time"],
+    "StudioOverview.localities": ["active", "inactive"],
+    StudioQueue: ["queue", "open"],
     Error: ERROR_FIELDS,
   },
 };

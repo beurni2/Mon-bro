@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "ops:staff": "node src/ops/staff-main.ts"
   },
   "dependencies": {
     "@fastify/type-provider-typebox": "6.3.0",
