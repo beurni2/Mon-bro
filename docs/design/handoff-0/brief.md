@@ -1,6 +1,6 @@
 # Design handoff 0: the component sheet and the key screens
 
-Written with the starter pack on 5 December 2026 (`docs/DESIGN-HANDOFF.md`, "The handoffs so far"). The founder pastes the block below into a new Claude Design project, with the 24 files of the `attach` folder of `mon-bro-claude-design-docs.zip` attached: the three PDFs and the brand's files. The zip's `handoff-0-paste-this.txt` holds the block alone, and his guide says how.
+Written with the starter pack on 5 December 2026 (`docs/DESIGN-HANDOFF.md`, "The handoffs so far"); its rules and item 3b capitalise the product names since 7 December 2026 (FQ27, ADR-030). The founder pastes the block below into a new Claude Design project, with the 24 files of the `attach` folder of `mon-bro-claude-design-docs.zip` attached: the three PDFs and the brand's files. The zip's `handoff-0-paste-this.txt` holds the block alone, and his guide says how.
 
 ```
 Design handoff 0: Mon Bro's component sheet, and the key screens corrected
@@ -20,7 +20,7 @@ One sheet, or one sheet per group, drawing every component below in each of its 
 2. Buttons and the action dock (§03): primary, secondary and text buttons. States: ready; pressed; submitting, at the same width, busy, "Paiement en cours…"; disabled, with the reason beside the unmet condition. The dock: one action naming its verb and amount ("Je participe · 3 000 F"), with an optional secondary action ("Partager pour payer moins").
 3. Opportunity cards (§03), one per price type. Each shows its type label, the exact product or variant, the branch and zone, the amount with its descriptor, availability and the relevant time:
    a. Offre privée: model, total for the quantity, branch · zone, condition, warranty, expiry.
-   b. Prix du jour: the exact pack with its brand ("Riz parfumé · Marque du Marché · sac de 25 kg"), branch · zone, price, "Confirmé aujourd'hui à 08:40", availability. Also the range card ("14 000–15 000 F · 3 boutiques · même référence").
+   b. Prix du Jour: the exact pack with its brand ("Riz parfumé · Marque du Marché · sac de 25 kg"), branch · zone, price, "Confirmé aujourd'hui à 08:40", availability. Also the range card ("14 000–15 000 F · 3 boutiques · même référence").
    c. Plan d'offre: product photo or the missing-photo state, "Prix collectif provisoire", the accepted maximum, the upfront amount, the objective, "24/30 paiements confirmés", branch · zone, closing time.
    d. Plan d'achat: the "Plan d'achat" badge, product, "Plan lancé par Debby", "47 acheteurs intéressés", "Prix souhaité · 110 000 F", "3 propositions de boutiques".
 4. Amount summary (§03): ordered rows for principal, fees and total; one emphasized amount; whole francs right-aligned; "15 000 F CFA".
@@ -65,7 +65,7 @@ CONTENT
 The specs' fixtures only: Ben, Debby, and the shops the renders name (Boutique A · Gounghin, Wend Électronique · Pissy, Maison Awa · Gounghin, Alimentation Wend · Pissy, Comptoir Issa · Patte d'Oie, Boutique Issa · Ouaga 2000). Today is Wednesday 2 December 2026 in Ouagadougou. The fan campaign closes on 4 décembre à 18 h, with pickup du 5 au 7 décembre. Amounts as the renders give them. No product photograph anywhere: use the missing-photo state. Never a real, stock or generated photograph.
 
 RULES
-Tu with buyers, vous or a neutral verb with shops and Studio (§23). The specifications' exact strings. Amounts as "15 000 F CFA" with narrow no-break spaces. Dates with the day and hour. Touch targets of at least 48 points; text that stacks and wraps at 200%; meaning never by colour alone (§22). Coral #E05C48 is under 4.5:1 contrast on every surface, so it never carries body-size text. No phone status bar.
+Tu with buyers, vous or a neutral verb with shops and Studio (§23). The specifications' exact strings, with one change the founder decided: Plan d'achat, Plan d'offre and Prix du Jour are always capitalised, mid-sentence and in the plural too, where the renders write them in lower case ("Les Plans d'offre", "Créer un Plan d'achat", "Voir le Plan d'offre", "Confirmer mes Prix du Jour"). Amounts as "15 000 F CFA" with narrow no-break spaces. Dates with the day and hour. Touch targets of at least 48 points; text that stacks and wraps at 200%; meaning never by colour alone (§22). Coral #E05C48 is under 4.5:1 contrast on every surface, so it never carries body-size text. No phone status bar.
 
 QUESTIONS TO ANSWER IN THE DESIGN
 1. Sunshine outside Plans d'offre. The renders also use it for a price range (B11), a notice (B34), a refund (B21) and a status badge (S10), but the brand gives sunshine to collective offers and provisional prices. Propose one consistent treatment for notices and money statuses with the existing tokens, and use it in Part 2.
