@@ -170,7 +170,7 @@ test("a code typed before the page's JavaScript runs is still there once it does
   await mock(context, STAFF);
   await toCodeStep(page);
   // A slow phone: the page arrives, its scripts don't yet.
-  let release = () => undefined as void;
+  let release: () => void = () => undefined;
   const scripts = new Promise<void>((resolve) => {
     release = resolve;
   });

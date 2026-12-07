@@ -31,6 +31,7 @@ F46 draws the third step. Its pattern carries to the first two:
 - The current step is bold in the forest panel; F46 sets the three at one weight. Bold says which step is current without colour alone.
 - With the focus on a wrong code's field, as it is once the message arrives, the focus ring is critical rather than forest, so F46's red frame stays.
 - "Besoin d’aide pour votre second facteur ?" has a chevron that turns when the help opens.
+- A field's message is in body text (16 points), as every Studio field's message; F46 sets the wrong code's at 14 points.
 - Spacings and radii taken from F46's and F47's `style.css` that aren't in the brand's tokens (6, 10, 22 and 28 points; radii of 5, 8, 10 and 99 points; the badge's 3 by 10 points) are kept as the frames give them, for Claude Design to settle with the tokens.
 
 ### D5, settled here

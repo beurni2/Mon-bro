@@ -314,7 +314,7 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-07 16:25 UTC, web/st0-studio-frames
+**Updated:** 2026-12-07 16:26 UTC, web/st0-studio-frames
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
 - **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1` at the head the founder approved (`d9fe4d7`); `ci` green on `main` (run 47847389468). This branch, `web/st0-studio-frames`, from `main` at `ae54939` (PR #9 merged): reviewed three times, its PR opens next (section 4.3, "to open").
@@ -882,6 +882,14 @@ Also recorded handoff 1's export and its check (section 1.2, step 4; section 1.3
 **Not verified:** `ci` on GitHub (next push). A real phone's slow load and caret; Studio against `dev`.
 **Decisions and questions:** Answered, not changed: the status panels' pictograms wait for handoff 0's "12 / Retours d'état" in the repository (app lane, slice 12); frame values outside the tokens are kept, listed in the plan for Claude Design; F46 and F47 reach the repository with the app lane's design PR, which the PR says. No ADR, no FQ.
 **Next:** push, evidence and the PR (section 1.4, step 1).
+
+#### 2026-12-07 16:26 UTC · web · web/st0-studio-frames · PR none
+**Did:** Typed the held-scripts smoke test's `release` as `() => void` (`apps/studio/e2e/signin.spec.ts`), which `ci`'s lint refused on `d6d9713` (`@typescript-eslint/no-invalid-void-type`). The plan lists one more difference from F46: a field's message in body text, where F46 sets it at 14 points. Section 1.4's time.
+**Why:** `ci` run 47866218510 failed its `node` job on that line: I had edited the test after my last local lint run.
+**Verified:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`; the edited smoke test passes. `d6d9713`'s screenshots are on `evidence` (`web/st0-studio-frames/d6d9713/web/`, commit `7a8178f`); this commit changes no app code.
+**Not verified:** `ci` on this commit (next push).
+**Decisions and questions:** None.
+**Next:** `ci` green, then the PR (section 1.4, step 1).
 
 ---
 
