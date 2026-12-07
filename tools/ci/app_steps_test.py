@@ -353,12 +353,28 @@ class Kvm(Scratch):
         device = os.path.join(self.root, "kvm")
         write(device, "")
         seen = []
-        app_steps.kvm(device=device, run=lambda args, **kwargs: seen.append((args, kwargs.get("input"))), can_open=lambda p: True)
+        app_steps.kvm(device=device, run=lambda args, **kwargs: seen.append((args, kwargs.get("input"))), can_open=lambda p: True,
+                      wait=lambda s: self.fail("no wait when the device opens at once"))
         self.assertEqual(seen[0], (["sudo", "tee", "/etc/udev/rules.d/99-kvm4all.rules"], app_steps.KVM_RULE))
         self.assertEqual([s[0] for s in seen[1:]], [["sudo", "udevadm", "control", "--reload-rules"],
-                                                    ["sudo", "udevadm", "trigger", "--name-match=kvm"]])
-        with self.assertRaisesRegex(app_steps.StepError, "can't open it"):
-            app_steps.kvm(device=device, run=lambda *a, **k: done(), can_open=lambda p: False)
+                                                    ["sudo", "udevadm", "trigger", "--name-match=kvm"],
+                                                    ["sudo", "udevadm", "settle", "--timeout=30"]])
+
+    def test_waits_for_udev_to_apply_the_rule(self):
+        device = os.path.join(self.root, "kvm")
+        write(device, "")
+        answers, waits = [False, False, True], []
+        app_steps.kvm(device=device, run=lambda *a, **k: done(), can_open=lambda p: answers.pop(0), wait=waits.append)
+        self.assertEqual((answers, waits), ([], [1, 1]))
+
+    def test_gives_up_after_its_attempts(self):
+        device = os.path.join(self.root, "kvm")
+        write(device, "")
+        looks, waits = [], []
+        with self.assertRaisesRegex(app_steps.StepError, "can't open it, 3 s after udev settled"):
+            app_steps.kvm(device=device, run=lambda *a, **k: done(), can_open=lambda p: looks.append(p) or False,
+                          attempts=3, wait=waits.append)
+        self.assertEqual((len(looks), waits), (3, [1, 1]))
 
 
 class Maestro(Scratch):
