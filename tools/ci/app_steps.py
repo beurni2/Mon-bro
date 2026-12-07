@@ -1,0 +1,607 @@
+#!/usr/bin/env python3
+"""The `app` and `app-preview` workflows' logic (docs/TECH-DESIGN.md sections 2 and 10;
+docs/plans/stage-0.md, slice 7): the app's Lab on Android's emulator, screenshotted, on `evidence`;
+and each branch as an EAS Update, with its Expo Go link.
+
+  python3 tools/ci/app_steps.py gate
+  python3 tools/ci/app_steps.py kvm
+  python3 tools/ci/app_steps.py maestro --dest DIR
+  python3 tools/ci/app_steps.py build --out DIR
+  python3 tools/ci/app_steps.py shoot --apk FILE --out DIR
+  python3 tools/ci/app_steps.py sheets --folder DIR
+  python3 tools/ci/app_steps.py publish --source DIR
+  python3 tools/ci/app_steps.py eas-cli --dest DIR
+  python3 tools/ci/app_steps.py preview --eas DIR --out DIR
+  python3 tools/ci/app_steps.py publish-preview --source DIR
+
+`app` (pushes that change the app, `packages/` or `design/reference/`, and by hand):
+- `gate` says whether the branch has the app (apps/mobile/package.json). Without it, the other
+  jobs are skipped while `main` has no app either, and the gate fails once `main` has it (T58).
+- `kvm` fails plainly when the runner has no hardware acceleration for the emulator
+  (docs/LIMITATIONS.md), and lets the runner's user open /dev/kvm.
+- `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256.
+- `build` runs `expo prebuild --platform android` and a Gradle release build of the same code, a
+  standalone APK (signed with the debug key that prebuild's template gives release builds; for
+  the emulator's ABI only).
+- `shoot`, inside the emulator: installs the APK, asks the app for its Lab's states (the mobile
+  package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
+  for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
+  state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
+  a screenshot, `shots/<id>-<variant>.png`.
+- `sheets`: one labelled contact sheet per variant, and each state's 390 screenshot beside its
+  `reference` (a render or final frame under design/reference/), with ImageMagick.
+- `publish`, the one job that may write: checks the folder, writes the README, and puts it under
+  `<branch>/<short-sha>/app/` on `evidence`, keeping an `expo-go.md` that `app-preview` put there.
+
+`app-preview` (by hand, on a branch; GitHub environment `preview`, which holds EXPO_TOKEN):
+- `eas-cli` installs EAS CLI at EAS_CLI_VERSION, without the token and running no install script.
+- `preview` checks that the app's runtime version is Expo Go's (`exposdk:<sdk>`, the runtime
+  version policy `sdkVersion`), links the EAS project (`eas init`, which creates it under the
+  token's account the first time), publishes the branch as an EAS Update for Android and iOS, and
+  writes the Expo Go link, `exp://u.expo.dev/<project-id>/group/<group-id>`, with a link to its QR
+  code, to the run's summary and to `expo-go.md`. Expo Go opens it only for the account that owns
+  the project (docs/LIMITATIONS.md).
+- `publish-preview` adds that `expo-go.md` to `<branch>/<short-sha>/app/` on `evidence`.
+
+The token for `evidence` is the publish jobs' own GITHUB_TOKEN (tools/ci/web_evidence.py `push`).
+
+Tests: python3 tools/ci/app_steps_test.py
+CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+"""
+
+import argparse
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+import web_evidence as evidence
+
+APP = "apps/mobile"
+# A change under these paths can change the app's screenshots; app.yml's trigger lists them.
+TRIGGERS = (f"{APP}/**", "packages/**", "design/reference/**", ".github/workflows/app.yml",
+            "tools/ci/app_steps.py", "tools/ci/web_evidence.py")
+# Each display, as the emulator is told: `wm size`, `wm density` and the system's font scale.
+# At density 480 (3 pixels a point), 1170 pixels are 390 points and 960 are 320.
+VARIANTS = {
+    "390": ("1170x2532", "480", "1.0"),
+    "320": ("960x1704", "480", "1.0"),
+    "390-200": ("1170x2532", "480", "2.0"),
+}
+MAESTRO_VERSION = "2.13.0"
+MAESTRO_URL = f"https://github.com/mobile-dev-inc/maestro/releases/download/cli-{MAESTRO_VERSION}/maestro.zip"
+MAESTRO_SHA256 = "ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff"
+EAS_CLI_VERSION = "28.2.0"
+STATE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+REFERENCE = re.compile(r"design/reference/(?:[A-Za-z0-9][A-Za-z0-9 ._-]*/)*[A-Za-z0-9][A-Za-z0-9 ._-]*\.(png|jpe?g)")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+SCHEME = re.compile(r"[a-z][a-z0-9+.-]*")
+PACKAGE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+")
+SHOT = re.compile(rf"({STATE.pattern})-({'|'.join(re.escape(v) for v in sorted(VARIANTS, key=len, reverse=True))})\.png")
+SHEET = re.compile(rf"contact-({'|'.join(re.escape(v) for v in VARIANTS)})\.jpg")
+BESIDE = re.compile(rf"beside-({STATE.pattern})\.jpg")
+PREVIEW = "expo-go.md"
+MAX_PREVIEW_BYTES = 16 * 1024
+
+
+def say(text):
+    print(f"app-steps: {text}", flush=True)
+
+
+class StepError(Exception):
+    """A step that can't go on, with what to do about it."""
+
+
+# ---- gate -------------------------------------------------------------------------------------
+
+def has_app(root="."):
+    return os.path.isfile(os.path.join(root, APP, "package.json"))
+
+
+def main_has_app(cwd=None):
+    """True when origin/main has the app: the checkout fetched it with full history."""
+    result = evidence.git("cat-file", "-e", f"origin/main:{APP}/package.json", cwd=cwd, check=False)
+    return result.returncode == 0
+
+
+def gate(branch, root=".", on_main_has_app=main_has_app):
+    """True to run the app's jobs; False to skip them; StepError once main has the app and this
+    branch doesn't (T58)."""
+    if has_app(root):
+        say(f"{APP} is here: building and shooting it")
+        return True
+    if branch != "main" and on_main_has_app(root):
+        raise StepError(f"{APP} is on main but not on this branch: merge main, or bring the app back (T58)")
+    say(f"no {APP} on this branch, nor on main yet: nothing to shoot")
+    return False
+
+
+# ---- the app's own facts ----------------------------------------------------------------------
+
+def app_config(run=subprocess.run):
+    """The app's public Expo config, as Expo resolves it (`expo config --json`)."""
+    result = run(["pnpm", "--dir", APP, "exec", "expo", "config", "--json", "--type", "public"],
+                 capture_output=True, text=True)
+    if result.returncode != 0:
+        raise StepError(f"expo config failed: {result.stderr.strip()[-2000:]}")
+    try:
+        config = json.loads(result.stdout)
+    except ValueError as error:
+        raise StepError(f"expo config printed no JSON: {error}") from None
+    if not isinstance(config, dict):
+        raise StepError("expo config printed something other than an object")
+    return config
+
+
+def android_facts(config):
+    """The Android package and the deep-link scheme the Lab opens with."""
+    package = (config.get("android") or {}).get("package")
+    scheme = config.get("scheme")
+    if isinstance(scheme, list):
+        scheme = scheme[0] if scheme else None
+    if not isinstance(package, str) or not PACKAGE.fullmatch(package):
+        raise StepError("the app config has no android.package")
+    if not isinstance(scheme, str) or not SCHEME.fullmatch(scheme):
+        raise StepError("the app config has no scheme for the Lab's links")
+    return package, scheme
+
+
+def parse_states(text, root="."):
+    """The Lab's states from `lab:states`'s output, refusing anything the steps can't use safely."""
+    try:
+        items = json.loads(text)
+    except ValueError as error:
+        raise StepError(f"lab:states printed no JSON: {error}") from None
+    if not isinstance(items, list) or not items:
+        raise StepError("lab:states printed no state")
+    states, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) - {"id", "reference"}:
+            raise StepError(f"a state is an object with an id and, if any, a reference: {item!r}")
+        state, reference = item.get("id"), item.get("reference")
+        if not isinstance(state, str) or not STATE.fullmatch(state):
+            raise StepError(f"not a state id: {state!r}")
+        if state.lower() in seen:
+            raise StepError(f"the state {state} is listed twice")
+        seen.add(state.lower())
+        if reference is not None:
+            if not isinstance(reference, str) or not REFERENCE.fullmatch(reference) or ".." in reference:
+                raise StepError(f"{state}'s reference isn't an image under design/reference/: {reference!r}")
+            path = os.path.join(root, reference)
+            if not os.path.isfile(path) or os.path.islink(path):
+                raise StepError(f"{state}'s reference isn't in the repository: {reference}")
+        states.append({"id": state, "reference": reference})
+    return states
+
+
+def lab_states(run=subprocess.run):
+    result = run(["pnpm", "--dir", APP, "run", "--silent", "lab:states"], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise StepError(f"the app's lab:states script failed: {result.stderr.strip()[-2000:]}")
+    return parse_states(result.stdout)
+
+
+# ---- kvm, maestro, build ----------------------------------------------------------------------
+
+KVM_RULE = 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"\n'
+
+
+def kvm(device="/dev/kvm", run=subprocess.run, can_open=lambda path: os.access(path, os.R_OK | os.W_OK)):
+    if not os.path.exists(device):
+        raise StepError(f"no {device}: this runner has no hardware acceleration for Android's emulator")
+    run(["sudo", "tee", "/etc/udev/rules.d/99-kvm4all.rules"], input=KVM_RULE, text=True,
+        stdout=subprocess.DEVNULL, check=True)
+    run(["sudo", "udevadm", "control", "--reload-rules"], check=True)
+    run(["sudo", "udevadm", "trigger", "--name-match=kvm"], check=True)
+    if not can_open(device):
+        raise StepError(f"{device} is there but this user can't open it")
+    say(f"{device} is ready")
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def safe_extract(archive, dest):
+    """Unzips into dest, refusing any member that would land outside it or is a link."""
+    root = os.path.realpath(dest)
+    with zipfile.ZipFile(archive) as z:
+        for member in z.infolist():
+            target = os.path.realpath(os.path.join(dest, member.filename))
+            if target != root and not target.startswith(root + os.sep):
+                raise StepError(f"the archive's {member.filename!r} would land outside {dest}")
+            if stat.S_ISLNK(member.external_attr >> 16):
+                raise StepError(f"the archive's {member.filename!r} is a link")
+        z.extractall(dest)
+
+
+def install_maestro(dest, fetch=urllib.request.urlretrieve, expected=MAESTRO_SHA256, path_file=None):
+    os.makedirs(dest, exist_ok=True)
+    archive = os.path.join(dest, "maestro.zip")
+    fetch(MAESTRO_URL, archive)
+    found = sha256(archive)
+    if found != expected:
+        raise StepError(f"Maestro {MAESTRO_VERSION}'s archive has SHA-256 {found}, not {expected}")
+    safe_extract(archive, dest)
+    os.remove(archive)
+    binary = os.path.join(dest, "maestro", "bin", "maestro")
+    if not os.path.isfile(binary):
+        raise StepError("Maestro's archive has no maestro/bin/maestro")
+    os.chmod(binary, 0o755)
+    if path_file:
+        with open(path_file, "a", encoding="utf-8") as f:
+            f.write(os.path.dirname(binary) + "\n")
+    say(f"Maestro {MAESTRO_VERSION} in {os.path.dirname(binary)}")
+    return binary
+
+
+def build(out, run=subprocess.run, env=None):
+    """The standalone APK, for the emulator's x86_64 only, copied to out/app.apk."""
+    env = dict(os.environ if env is None else env)
+    if env.get("JAVA_HOME_17_X64"):
+        env["JAVA_HOME"] = env["JAVA_HOME_17_X64"]
+    package, _ = android_facts(app_config(run))
+    run(["pnpm", "--dir", APP, "exec", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"],
+        check=True, env=env)
+    run(["./gradlew", "--no-daemon", "assembleRelease", "-PreactNativeArchitectures=x86_64"],
+        cwd=os.path.join(APP, "android"), check=True, env=env)
+    apk = os.path.join(APP, "android", "app", "build", "outputs", "apk", "release", "app-release.apk")
+    if not os.path.isfile(apk):
+        raise StepError(f"the build made no {apk}")
+    os.makedirs(out, exist_ok=True)
+    shutil.copyfile(apk, os.path.join(out, "app.apk"))
+    say(f"built {package} ({os.path.getsize(apk)} bytes)")
+
+
+# ---- shoot ------------------------------------------------------------------------------------
+
+def flow(package, scheme, states, variant):
+    """One Maestro flow for a display: each state opened by its link, awaited, screenshotted."""
+    lines = [f"appId: {json.dumps(package)}", "---"]
+    for item in states:
+        state = item["id"]
+        lines += [
+            f"- openLink: {json.dumps(f'{scheme}://lab/{state}')}",
+            "- extendedWaitUntil:",
+            "    visible:",
+            f"      id: {json.dumps(f'lab-ready-{state}')}",
+            "    timeout: 30000",
+            "- waitForAnimationToEnd",
+            f"- takeScreenshot: {json.dumps(f'{state}-{variant}')}",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def display(variant):
+    size, density, font = VARIANTS[variant]
+    return [["adb", "shell", "wm", "size", size], ["adb", "shell", "wm", "density", density],
+            ["adb", "shell", "settings", "put", "system", "font_scale", font]]
+
+
+RESET = [["adb", "shell", "wm", "size", "reset"], ["adb", "shell", "wm", "density", "reset"],
+         ["adb", "shell", "settings", "put", "system", "font_scale", "1.0"]]
+
+
+def find_shot(name, places):
+    """Where Maestro put `name`: its working folder, or anywhere under its output folder."""
+    for place in places:
+        direct = os.path.join(place, name)
+        if os.path.isfile(direct):
+            return direct
+        found = sorted(glob.glob(os.path.join(place, "**", name), recursive=True))
+        if found:
+            return found[0]
+    return None
+
+
+def shoot(apk, out, run=subprocess.run, maestro="maestro"):
+    package, scheme = android_facts(app_config(run))
+    states = lab_states(run)
+    shots = os.path.join(out, "shots")
+    os.makedirs(shots, exist_ok=True)
+    with open(os.path.join(out, "states.json"), "w", encoding="utf-8") as f:
+        json.dump(states, f)
+    run(["adb", "install", "-r", apk], check=True)
+    work = tempfile.mkdtemp(prefix="app-shots-")
+    failed = []
+    try:
+        for variant in VARIANTS:
+            for command in display(variant):
+                run(command, check=True)
+            run(["adb", "shell", "am", "force-stop", package], check=True)
+            name = os.path.join(work, f"lab-{variant}.yaml")
+            with open(name, "w", encoding="utf-8") as f:
+                f.write(flow(package, scheme, states, variant))
+            output = os.path.join(work, f"output-{variant}")
+            say(f"{len(states)} states at {variant}")
+            if run([maestro, "test", "--test-output-dir", output, name], cwd=work).returncode != 0:
+                failed.append(variant)
+            for item in states:
+                shot = f"{item['id']}-{variant}.png"
+                found = find_shot(shot, [work, output])
+                if found:
+                    shutil.move(found, os.path.join(shots, shot))
+    finally:
+        for command in RESET:
+            run(command)
+        # Maestro's output (its logs and the screens it saw) stays for the failure artifact.
+        if failed:
+            shutil.copytree(work, os.path.join(out, "maestro"), dirs_exist_ok=True)
+        shutil.rmtree(work, ignore_errors=True)
+    missing = [f"{item['id']}-{variant}.png" for variant in VARIANTS for item in states
+               if not os.path.isfile(os.path.join(shots, f"{item['id']}-{variant}.png"))]
+    if failed or missing:
+        raise StepError(f"Maestro failed at {', '.join(failed) or 'no display'}; "
+                        f"{len(missing)} screenshots missing{': ' + ', '.join(missing[:10]) if missing else ''}")
+    say(f"{len(states) * len(VARIANTS)} screenshots")
+
+
+# ---- sheets -----------------------------------------------------------------------------------
+
+def image(path):
+    """ImageMagick's name for a file, read only as the type its name says."""
+    return ("png:" if path.lower().endswith(".png") else "jpg:") + path
+
+
+def sheets(folder, run=subprocess.run):
+    """A contact sheet per display, and each state's 390 screenshot beside its reference."""
+    with open(os.path.join(folder, "states.json"), encoding="utf-8") as f:
+        states = parse_states(f.read())
+    os.remove(os.path.join(folder, "states.json"))
+    shots = os.path.join(folder, "shots")
+    label = ["-font", "DejaVu-Sans", "-pointsize", "14", "-background", "#FAF8F2", "-quality", "82"]
+    for variant in VARIANTS:
+        files = [os.path.join(shots, f"{item['id']}-{variant}.png") for item in states]
+        # The label settings come before the images they name.
+        run(["montage", "-label", "%t", *label[:4], *(image(p) for p in files),
+             "-tile", "6x", "-geometry", "390x+8+8", *label[4:], f"jpg:{os.path.join(folder, f'contact-{variant}.jpg')}"],
+            check=True)
+    for item in states:
+        if item["reference"]:
+            shot = os.path.join(shots, f"{item['id']}-390.png")
+            run(["montage", "-label", "%t", *label[:4], image(shot), image(item["reference"]),
+                 "-tile", "2x", "-geometry", "390x+8+8", *label[4:],
+                 f"jpg:{os.path.join(folder, 'beside-' + item['id'] + '.jpg')}"], check=True)
+    say("contact sheets made")
+
+
+# ---- publish ----------------------------------------------------------------------------------
+
+def check(folder):
+    """What `shoot` and `sheets` made: the screenshots, the sheets and the side-by-sides. Anything
+    else is refused."""
+    shots, sheet_names, beside = [], [], []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if name == "shots" and stat.S_ISDIR(os.lstat(path).st_mode):
+            for shot in sorted(os.listdir(path)):
+                if not SHOT.fullmatch(shot) or not evidence.is_file(os.path.join(path, shot), evidence.PNG):
+                    raise ValueError(f"not a screenshot: {os.path.join(path, shot)}")
+                shots.append(shot)
+        elif SHEET.fullmatch(name) and evidence.is_file(path, evidence.JPEG):
+            sheet_names.append(name)
+        elif BESIDE.fullmatch(name) and evidence.is_file(path, evidence.JPEG):
+            beside.append(name)
+        else:
+            raise ValueError(f"not evidence: {path}")
+    if not shots:
+        raise ValueError(f"no screenshots in {folder}")
+    states = {SHOT.fullmatch(s).group(1) for s in shots}
+    for name in beside:
+        if BESIDE.fullmatch(name).group(1) not in states:
+            raise ValueError(f"a side-by-side for a state with no screenshot: {name}")
+    return shots, sheet_names, beside
+
+
+def readme(branch, sha, run_url, shots, sheet_names, beside):
+    states = len({SHOT.fullmatch(s).group(1) for s in shots})
+    lines = [f"# {branch} at {sha[:7]}: the app's screenshots", "",
+             f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
+             "(`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the "
+             "Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with "
+             "200 % text.", "",
+             f"- `shots/`: {len(shots)} screenshots of {states} states."]
+    lines += [f"- `{name}`: a contact sheet." for name in sheet_names]
+    lines += [f"- `{name}`: the state at 390 points beside its reference." for name in beside]
+    lines.append(f"- `{PREVIEW}`, when there: the branch's Expo Go link, from the `app-preview` workflow.")
+    return "\n".join(lines) + "\n"
+
+
+def publish(source, remote, branch, sha, run_url, token=None, attempts=5, wait=None):
+    target = evidence.evidence_path(branch, sha, "app")
+    shots, sheet_names, beside = check(source)
+    text = readme(branch, sha, run_url, shots, sheet_names, beside)
+    extra = {} if wait is None else {"wait": wait}
+    return evidence.push(source, remote, target, f"{branch} {sha[:7]}: app screenshots", readme_text=text,
+                         token=token, attempts=attempts, keep=(PREVIEW,), label="app", **extra)
+
+
+# ---- app-preview ------------------------------------------------------------------------------
+
+def install_eas(dest, run=subprocess.run):
+    run(["npm", "install", "--prefix", dest, "--no-audit", "--no-fund", "--ignore-scripts",
+         f"eas-cli@{EAS_CLI_VERSION}"], check=True)
+    binary = os.path.join(dest, "node_modules", ".bin", "eas")
+    if not os.path.exists(binary):
+        raise StepError(f"npm installed no eas in {dest}")
+    say(f"EAS CLI {EAS_CLI_VERSION}")
+    return binary
+
+
+def expo_go_runtime(config):
+    """Expo Go's runtime version for the app's SDK, once the app's own resolves to it."""
+    sdk = config.get("sdkVersion")
+    if not isinstance(sdk, str) or not re.fullmatch(r"[0-9]+\.0\.0", sdk):
+        raise StepError(f"the app config has no SDK version: {sdk!r}")
+    wanted = f"exposdk:{sdk}"
+    runtime = config.get("runtimeVersion")
+    if runtime != {"policy": "sdkVersion"} and runtime != wanted:
+        raise StepError(f"the app's runtimeVersion is {runtime!r}: Expo Go opens only updates for {wanted}, "
+                        'so set it to {"policy": "sdkVersion"} in app.json')
+    return wanted
+
+
+def project_id(config):
+    """The EAS project's id, from the app config `eas init` linked."""
+    found = ((config.get("extra") or {}).get("eas") or {}).get("projectId")
+    if not isinstance(found, str) or not UUID.fullmatch(found):
+        raise StepError("eas init left no project id in the app config (extra.eas.projectId)")
+    return found
+
+
+def update_group(text, runtime):
+    """The one update group `eas update --json` published, for Android and iOS at Expo Go's runtime."""
+    try:
+        updates = json.loads(text)
+    except ValueError as error:
+        raise StepError(f"eas update printed no JSON: {error}") from None
+    if not isinstance(updates, list) or not updates or not all(isinstance(u, dict) for u in updates):
+        raise StepError("eas update published nothing")
+    groups = {u.get("group") for u in updates}
+    if len(groups) != 1:
+        raise StepError(f"eas update published {len(groups)} groups, not one")
+    group = groups.pop()
+    if not isinstance(group, str) or not UUID.fullmatch(group):
+        raise StepError(f"not an update group: {group!r}")
+    platforms = sorted(str(u.get("platform")) for u in updates)
+    if platforms != ["android", "ios"]:
+        raise StepError(f"eas update published for {', '.join(platforms)}, not Android and iOS")
+    runtimes = {u.get("runtimeVersion") for u in updates}
+    if runtimes != {runtime}:
+        raise StepError(f"eas update published for runtime {', '.join(map(str, runtimes))}, not {runtime}")
+    return group
+
+
+def preview_text(branch, sha, run_url, project, group, runtime):
+    link = f"exp://u.expo.dev/{project}/group/{group}"
+    qr = f"https://qr.expo.dev/eas-update?projectId={project}&groupId={group}"
+    return "\n".join([
+        f"# {branch} at {sha[:7]}: the Expo Go preview", "",
+        f"Published by the `app-preview` workflow ({run_url}) at commit `{sha}`, as the EAS Update "
+        f"group `{group}` on the EAS branch `{branch}`, for Android and iOS, at runtime `{runtime}`.", "",
+        f"- Open it in Expo Go, signed in to the account that owns the project: `{link}`",
+        f"- Its QR code, for a phone's camera: {qr}", "",
+        f"![The QR code that opens this update in Expo Go]({qr})", "",
+    ])
+
+
+def preview(eas, out, branch, sha, run_url, run=subprocess.run, env=None, summary=None):
+    if not has_app():
+        raise StepError(f"no {APP} on this branch: nothing to publish")
+    env = dict(os.environ if env is None else env)
+    if not env.get("EXPO_TOKEN"):
+        raise StepError("EXPO_TOKEN is missing: the job runs in the GitHub environment `preview`, which holds it")
+    runtime = expo_go_runtime(app_config(run))
+    # No git for EAS: `eas init` writes the project id to app.json, which a clean tree would refuse.
+    env.update(EAS_NO_VCS="1", EAS_PROJECT_ROOT=os.path.abspath(APP), CI="1")
+    run([eas, "init", "--non-interactive", "--force"], cwd=APP, env=env, check=True)
+    project = project_id(app_config(run))
+    result = run([eas, "update", "--branch", branch, "--message", f"{branch} {sha[:7]}",
+                  "--environment", "preview", "--platform", "all", "--non-interactive", "--json"],
+                 cwd=APP, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise StepError(f"eas update failed: {result.stderr.strip()[-3000:]}")
+    group = update_group(result.stdout, runtime)
+    text = preview_text(branch, sha, run_url, project, group, runtime)
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, PREVIEW), "w", encoding="utf-8") as f:
+        f.write(text)
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(text)
+    say(f"published group {group}: exp://u.expo.dev/{project}/group/{group}")
+    return group
+
+
+def check_preview(folder):
+    names = sorted(os.listdir(folder))
+    path = os.path.join(folder, PREVIEW)
+    if names != [PREVIEW] or not stat.S_ISREG(os.lstat(path).st_mode) or os.path.getsize(path) > MAX_PREVIEW_BYTES:
+        raise ValueError(f"not the preview's {PREVIEW} alone: {', '.join(names)}")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if not re.search(r"`exp://u\.expo\.dev/[0-9a-f-]{36}/group/[0-9a-f-]{36}`", text):
+        raise ValueError(f"{PREVIEW} holds no Expo Go link")
+
+
+def publish_preview(source, remote, branch, sha, token=None, attempts=5, wait=None):
+    check_preview(source)
+    target = evidence.evidence_path(branch, sha, "app")
+    extra = {} if wait is None else {"wait": wait}
+    return evidence.push(source, remote, target, f"{branch} {sha[:7]}: Expo Go preview", token=token,
+                         attempts=attempts, replace=False, label="Expo Go preview", **extra)
+
+
+# ---- main -------------------------------------------------------------------------------------
+
+def main(argv, env=None):
+    env = os.environ if env is None else env
+    parser = argparse.ArgumentParser(prog="app_steps.py")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("gate")
+    sub.add_parser("kvm")
+    sub.add_parser("maestro").add_argument("--dest", required=True)
+    sub.add_parser("build").add_argument("--out", required=True)
+    shoot_args = sub.add_parser("shoot")
+    shoot_args.add_argument("--apk", required=True)
+    shoot_args.add_argument("--out", required=True)
+    sub.add_parser("sheets").add_argument("--folder", required=True)
+    sub.add_parser("publish").add_argument("--source", required=True)
+    sub.add_parser("eas-cli").add_argument("--dest", required=True)
+    preview_args = sub.add_parser("preview")
+    preview_args.add_argument("--eas", required=True)
+    preview_args.add_argument("--out", required=True)
+    sub.add_parser("publish-preview").add_argument("--source", required=True)
+    args = parser.parse_args(argv)
+    if env.get("GITHUB_REF_TYPE") != "branch":
+        say(f"runs on a branch only, not a {env.get('GITHUB_REF_TYPE') or 'missing ref type'}")
+        return 1
+    branch, sha = env["GITHUB_REF_NAME"], env["GITHUB_SHA"]
+    server, repository = env["GITHUB_SERVER_URL"], env["GITHUB_REPOSITORY"]
+    run_url = f"{server}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
+    remote = f"{server}/{repository}.git"
+    try:
+        evidence.evidence_path(branch, sha, "app")  # a branch with no safe evidence path stops here
+        if args.command == "gate":
+            go = gate(branch)
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write(f"run={'true' if go else 'false'}\n")
+        elif args.command == "kvm":
+            kvm()
+        elif args.command == "maestro":
+            install_maestro(args.dest, path_file=env.get("GITHUB_PATH"))
+        elif args.command == "build":
+            build(args.out)
+        elif args.command == "shoot":
+            shoot(args.apk, args.out)
+        elif args.command == "sheets":
+            sheets(args.folder)
+        elif args.command == "publish":
+            return publish(args.source, remote, branch, sha, run_url, token=env.get("GITHUB_TOKEN"))
+        elif args.command == "eas-cli":
+            install_eas(args.dest)
+        elif args.command == "preview":
+            eas = os.path.join(args.eas, "node_modules", ".bin", "eas")
+            preview(eas, args.out, branch, sha, run_url, summary=env.get("GITHUB_STEP_SUMMARY"))
+        elif args.command == "publish-preview":
+            return publish_preview(args.source, remote, branch, sha, token=env.get("GITHUB_TOKEN"))
+    except (StepError, ValueError, subprocess.CalledProcessError) as error:
+        say(f"{args.command}: {error}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

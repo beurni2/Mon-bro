@@ -19,7 +19,8 @@ moved, it starts again from the new tip, never forcing (docs/LIMITATIONS.md: a c
 drop a pending run, so the push retries on its own).
 
 The token reaches git through GIT_CONFIG_* variables, never a command line or a URL, and git reads
-no global or system configuration.
+no global or system configuration. `push` and `evidence_path` also serve the `app` and
+`app-preview` workflows (tools/ci/app_steps.py), under `<branch>/<short-sha>/app/`.
 
 Tests: python3 tools/ci/web_evidence_test.py
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
@@ -97,16 +98,18 @@ def apps_for_run(event, branch, before, sha, cwd=None):
     return touched_apps(p for p in out.split("\0") if p)
 
 
-def evidence_path(branch, sha):
-    """`<branch>/<short-sha>/web`, for a branch name made only of safe path segments, none
-    starting with a dot or a dash."""
+def evidence_path(branch, sha, kind="web"):
+    """`<branch>/<short-sha>/<kind>` (`web`, or the `app` workflows' `app`), for a branch name made
+    only of safe path segments, none starting with a dot or a dash."""
     segment = r"[A-Za-z0-9][A-Za-z0-9._-]*"
     if (not re.fullmatch(rf"{segment}(/{segment})*", branch) or branch == EVIDENCE
             or branch.split("/")[0] in RESERVED):
         raise ValueError(f"no evidence path for the branch {branch!r}")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError(f"not a commit: {sha!r}")
-    return f"{branch}/{sha[:7]}/web"
+    if kind not in ("web", "app"):
+        raise ValueError(f"no evidence folder of the kind {kind!r}")
+    return f"{branch}/{sha[:7]}/{kind}"
 
 
 def is_file(path, magic):
@@ -214,9 +217,20 @@ def publish(source, remote, branch, sha, run_url, token=None, attempts=5, wait=t
     apps = sorted(shots)
     counts = {app: (len(names), len(states(names))) for app, names in shots.items()}
     text = readme(branch, sha, run_url, counts, sheets)
+    return push(source, remote, target, f"{branch} {sha[:7]}: web screenshots ({', '.join(apps)})",
+                readme_text=text, token=token, attempts=attempts, wait=wait, label=", ".join(apps))
+
+
+def push(source, remote, target, message, readme_text=None, token=None, attempts=5, wait=time.sleep,
+         replace=True, keep=(), label=""):
+    """Puts the files of `source` under `target` on `evidence` as one commit, with `readme_text` as
+    its README.md if given, and pushes it; 0 once it's there, 1 if every attempt failed. With
+    `replace`, whatever `target` held before goes, except the top-level names in `keep`; without
+    it, the files are added beside what's there. Used by the `web` and `app` workflows."""
     env = auth_env(token)
     bot = {**env, "GIT_AUTHOR_NAME": BOT[0], "GIT_AUTHOR_EMAIL": BOT[1],
            "GIT_COMMITTER_NAME": BOT[0], "GIT_COMMITTER_EMAIL": BOT[1]}
+    done = f"{target} ({label})" if label else target
     with tempfile.TemporaryDirectory() as work:
         repo = os.path.join(work, "evidence")
         git("init", "-q", repo, env=env)
@@ -233,18 +247,27 @@ def publish(source, remote, branch, sha, run_url, token=None, attempts=5, wait=t
                 continue
             git("checkout", "-q", "-B", EVIDENCE, "FETCH_HEAD", cwd=repo, env=env)
             here = os.path.join(repo, target)
-            shutil.rmtree(here, ignore_errors=True)
-            shutil.copytree(source, here)
-            with open(os.path.join(here, "README.md"), "w", encoding="utf-8") as f:
-                f.write(text)
+            if replace and os.path.isdir(here):
+                for name in os.listdir(here):
+                    if name in keep:
+                        continue
+                    path = os.path.join(here, name)
+                    if os.path.isdir(path) and not os.path.islink(path):
+                        shutil.rmtree(path)
+                    else:
+                        os.remove(path)
+            shutil.copytree(source, here, dirs_exist_ok=True)
+            if readme_text is not None:
+                with open(os.path.join(here, "README.md"), "w", encoding="utf-8") as f:
+                    f.write(readme_text)
             git("add", "-A", "--", target, cwd=repo, env=env)
             if git("diff", "--cached", "--quiet", cwd=repo, env=env, check=False).returncode == 0:
                 say(f"{target} is already on {EVIDENCE}")
                 return 0
-            git("commit", "-q", "-m", f"{branch} {sha[:7]}: web screenshots ({', '.join(apps)})", cwd=repo, env=bot)
+            git("commit", "-q", "-m", message, cwd=repo, env=bot)
             pushed = git("push", "-q", "origin", f"HEAD:refs/heads/{EVIDENCE}", cwd=repo, env=env, check=False)
             if pushed.returncode == 0:
-                say(f"pushed {target} ({', '.join(apps)})")
+                say(f"pushed {done}")
                 return 0
             say(f"attempt {attempt + 1} of {attempts}: push refused ({pushed.stderr.strip()}); "
                 f"starting again from {EVIDENCE}'s tip")
