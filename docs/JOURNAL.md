@@ -223,28 +223,29 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 00:02 UTC, api/st0-ci
+**Updated:** 2026-12-07 00:17 UTC, api/st0-ci
 
-- **Stage:** Stage 0. Slice 1 (PR #1) and the plan (PR #2, `docs/plans/stage-0.md`) merged; slice 2, `ci`, on `api/st0-ci`. Next gate: Gate 0 (`docs/MILESTONES.md`).
+- **Stage:** Stage 0. Slice 1 (PR #1) and the plan (PR #2, `docs/plans/stage-0.md`) merged; slice 2, `ci`, in PR #3 (`api/st0-ci`). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`), both approved by the founder in the api thread. Slice 2's PR to open (section 4.1), a CI-configuration PR under a freeze (only the api thread runs).
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`), both approved by the founder in the api thread. PR #3 (slice 2, `ci`) open since 2026-12-07 00:05 UTC, a CI-configuration PR under a freeze (only the api thread runs): `ci` green, review recorded, waiting for the founder's approval.
 - **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2). The repository is public.
 - **`main`'s protection:** the ruleset "main" (id 28895005) targets the default branch since about 23:45 UTC on 2026-12-06: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward` and `pull_request`. PR #2's squash-merge through REST went through with it on, so its `require_extra_approval_for_unattributed_changes` didn't ask for an approval (plan risk R8; `docs/LIMITATIONS.md`). `ci` isn't a required check yet: the founder adds it once `ci` has run (plan, section 5, item 2).
 - **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
 - **Environments:** none yet. `dev` is to be created by the founder in Paris (ADR-003; plan, section 5, items 4 and 5). `prod` at Gate D.
 - **The domain:** none yet (FQ15).
 - **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). The founder's iPhone has Expo Go 58.0.8 from the App Store (his message of 2026-12-06 23:51 UTC), so slice 3 pins Expo SDK 58 (plan risk R1). His uploaded builds don't reach TestFlight (FQ26).
-- **`ci` on `main`:** none yet; slice 2 adds `.github/workflows/ci.yml`.
+- **`ci` on `main`:** none yet; PR #3 adds `.github/workflows/ci.yml`, green on the branch (run 47719794710 and the review commit's run).
 
-**What exists and works (verified).** The starter pack on `main` (PR #1); the Stage 0 plan (PR #2). On `api/st0-ci`: `ci.yml` and `tools/ci/ci_steps.py`, `tools/ci/ci_config_guard.py`, `tools/ci/toolchain.py` and their tests, adapted from Tadayo's (`beurni2/tadayo` at `9e4fda0`): every `tools/ci/*_test.py` passes in the session, and every `ci` step runs as designed there (the slice's log entry). Nothing of the product exists yet.
+**What exists and works (verified).** The starter pack on `main` (PR #1); the Stage 0 plan (PR #2). On `api/st0-ci`: `ci.yml` and `tools/ci/ci_steps.py`, `tools/ci/ci_config_guard.py`, `tools/ci/toolchain.py` and their tests, adapted from Tadayo's (`beurni2/tadayo` at `9e4fda0`): every `tools/ci/*_test.py` passes in the session and on GitHub, and every `ci` step runs as designed in both (the slice's two log entries). Nothing of the product exists yet.
 
-**In progress.** Slice 2's PR: push, `ci`'s first run on GitHub, the independent review, the founder's approval.
+**In progress.** PR #3 waits for the founder's approval.
 
 **Next, in order:**
-1. **Finish slice 2.** Push `api/st0-ci`, read `ci`'s run (`gh api "repos/beurni2/Mon-bro/commits/<sha>/check-runs"`), open the PR, run its independent review, record it, and tell the founder it's ready. If GitHub refuses the workflow push, follow `docs/GITHUB.md`, "Workflow files". Done when it's merged at the approved head, `ci` is green on `main`'s new head, and the founder has added `ci` as a required check (read back with `gh api repos/beurni2/Mon-bro/rules/branches/main`, which then lists `required_status_checks`).
-2. **Slice 3,** on `api/st0-workspace` from `main`: the pnpm workspace with `package.json` (`packageManager: pnpm@12.26.0`, `engines.node` 26), `pnpm-workspace.yaml` in the strict form `tools/ci/ci_steps.py` reads, `pnpm-lock.yaml` pinning pnpm's two tarballs, `.nvmrc` naming 26, the root scripts `lint`, `typecheck`, `format:check` and `copy-lint`, `packages/domain` with its `test` script and the copy lint, and `packages/design-tokens` generated from `design/reference/brand/tokens/mon_bro.json` with its equality test. Expo SDK 58 is the pin for later slices. Done when `ci` runs those steps for real and is green.
-3. Then slices 4 to 8c in `docs/plans/stage-0.md`'s order.
-4. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
+1. **Finish slice 2.** When the founder approves PR #3 in the api thread, squash-merge it at the approved head (`docs/GITHUB.md`, step 6), and record in `docs/LIMITATIONS.md` (in slice 3's PR) whether GitHub accepted the merge of a workflow PR. Then ask him to add `ci` as a required check in the "main" ruleset. Done when it's merged at the approved head, `ci` is green on `main`'s new head, and the founder has added `ci` as a required check (read back with `gh api repos/beurni2/Mon-bro/rules/branches/main`, which then lists `required_status_checks`).
+2. **Slice 3,** on `api/st0-workspace` from `main`: the pnpm workspace with `package.json` (`packageManager: pnpm@12.26.0`, `engines.node` 26), `pnpm-workspace.yaml` in the strict form `tools/ci/ci_steps.py` reads, `pnpm-lock.yaml` pinning pnpm's two tarballs, `.nvmrc` naming 26, the root scripts `lint`, `typecheck`, `format:check` and `lint:copy` (the plan's name, which `ci_steps.py` now runs), `packages/domain` with its `test` script and the copy lint, and `packages/design-tokens` generated from `design/reference/brand/tokens/mon_bro.json` with its equality test. Expo SDK 58 is the pin for later slices. In the same PR (not CI configuration): `docs/PROGRESS.md`'s shared section brought up to date; in `docs/plans/stage-0.md`, a row after slice 10 for step 4 below, and section 2's REST-dispatch check moved to slice 7 (`ci` has no `workflow_dispatch`: `docs/TECH-DESIGN.md` section 10 runs it on pushes only). Done when `ci` runs those steps for real and is green.
+3. Then slices 4 to 8c in `docs/plans/stage-0.md`'s order. In slice 5, write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020).
+4. **Require every target.** Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
+5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
 
 **Blocked or waiting for the founder:**
 - Adding `ci` as a required check, once it has run (plan, section 5, item 2).
@@ -362,7 +363,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T55 Jobs are idempotent and never decide access | | | planned |  |
 | T56 Partner events are kept, checked and replayable | | | planned |  |
 | T57 Secrets stay out | | | planned |  |
-| T58 Checks only get stronger | `tools/ci/ci_config_guard.py` (guard 1: CI configuration changes alone); `tools/ci/journal_check.py --branch` (guard 2); `tools/ci/ci_steps.py` `Steps.ratchet` (no target that reached `main` disappears) and `REQUIRE_TARGETS`; all run by `.github/workflows/ci.yml`'s `guards` job | `tools/ci/ci_config_guard_test.py`; `tools/ci/ci_steps_test.py` (`RatchetTest`, `WorkspaceGateTest`, `TargetsTest`); `tools/ci/journal_check_test.py` | built | Tested in the session; `ci` on GitHub from slice 2's PR. `REQUIRE_TARGETS` is False until slice 9 |
+| T58 Checks only get stronger | `tools/ci/ci_config_guard.py` (guard 1: CI configuration changes alone); `tools/ci/journal_check.py --branch` (guard 2); `tools/ci/ci_steps.py` `Steps.ratchet` (no target that reached `main` disappears), `REQUIRE_TARGETS` and `REQUIRED_IN`; all run by `.github/workflows/ci.yml`'s `guards` job | `tools/ci/ci_config_guard_test.py`; `tools/ci/ci_steps_test.py` (`RatchetTest`, `WorkspaceGateTest`, `TargetsTest`, `RequiredPackagesTest`, `WorkflowTest`); `tools/ci/journal_check_test.py` | tested | Green in the session and on GitHub (PR #3, run 47719794710). `REQUIRE_TARGETS` (with `REQUIRED_IN`) is False until section 1.1's step 4, after both slice 9 PRs |
 | T59 Migrations expand, migrate, contract, and snapshots survive | | | planned |  |
 | T60 Test data is synthetic | | | planned |  |
 | T61 Expo Go compatibility until the store switch | | | planned | Until Stage 5 (ADR-007) |
@@ -463,6 +464,23 @@ Newest first within each section. One entry per commit, written in that commit, 
 ```
 
 ### 3.1 Shared and Stage 0
+
+#### 2026-12-07 00:17 UTC · shared · api/st0-ci · PR #3
+**Did:** Opened PR #3 and recorded its independent review (a fresh subagent given the diff, the rulebook, the plan and the journal, per `docs/GITHUB.md` step 3): no must-fix, 5 should-fix and 7 nits, all fixed or answered.
+- `tools/ci/ci_steps.py`: `REQUIRED_IN`, so that once every target is required, `app` needs `apps/mobile`'s script, and `web` and `web-smoke` need both `apps/site`'s and `apps/studio`'s, as `docs/TECH-DESIGN.md` section 10 asks (should-fix 3); a `pnpm-workspace.yaml` matching no package now fails (3); the copy lint runs the root script `lint:copy`, the plan's name (2); Tadayo's reading of pnpm 12.16.1 attributed.
+- Tests: `RequiredPackagesTest`; `WorkflowTest`'s `test_every_step_runs_in_ci_once_and_ratchet_through_guards` and `test_every_action_is_pinned_to_a_commit`; `WorkspaceTest`'s `test_a_workspace_matching_no_package_fails_loudly`; the repository-lockfile test can't skip once targets are required; fixtures at pnpm 12.26.0; branch names `api/st0-*`.
+- Section 1.1's Next: step 4 schedules `REQUIRE_TARGETS = True` (1), with the slice 5 note on `DATABASE_ADMIN_URL` and the REST-dispatch check moved to slice 7 (nits). `docs/LIMITATIONS.md`: the workflow-push row confirmed for a push.
+- Corrected here: the 00:02 entry's "twelve pnpm-backed steps" is fourteen (twelve in `node`, `db-tests` and `privacy` in `postgres`), and its Verified left out the workflow linters (5), listed below.
+**Why:** `docs/GITHUB.md`, steps 2 to 5.
+**Verified:**
+- `ci` run 47719794710 on `b8be154`: every job green; its logs show `node: v26.13.1`, `db-check: Postgres 170011`, guard 1 and the ratchet passing, and the gated steps passing empty.
+- Before the push: `actionlint` 1.7.12, `yamllint` 1.38.0 with `.yamllint.yaml`, and `zizmor` 1.33.1 (offline) on `ci.yml`: no findings.
+- `python3 -I tools/ci/ci_steps_test.py`: 125 tests OK, 5 skipped. With `REQUIRED_IN`'s check and the no-match error taken out, three of the new tests fail. `python3 tools/ci/ci_steps.py tools-tests`: OK.
+- Supabase's Postgres major (4), read today: "Self-hosted Supabase ships with Postgres 17 by default" (supabase.com/docs/guides/self-hosting/postgres-upgrade-17), and the platform's upgrade guide names 15 to 17 as the upgrade. No page states a new hosted project's major, so 17 stands.
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** A new hosted Supabase project's major: `monbro-dev` shows it, before slice 5 (plan, section 5). `ci` on this commit: quoted in PR #3.
+**Decisions and questions:** None in DECISIONS or QUESTIONS. LIMITATIONS: the workflow-push row.
+**Next:** The founder approves PR #3 in the api thread; then squash-merge it at the approved head (section 1.1, step 1).
 
 #### 2026-12-07 00:02 UTC · shared · api/st0-ci · PR none
 **Did:** Stage 0's slice 2, a CI-configuration PR (T58):
@@ -575,7 +593,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | Review pending | `ci`'s first runs on the branch |
+| PR #3 | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | No must-fix; 5 should-fix and 7 nits, all fixed or answered, in the entry after the 00:02 one | `ci` run 47719794710, and the review commit's run linked in the PR |
 | PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |
 | PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | 1 should-fix (nvm's place in the image), fixed; 3 nits, 2 fixed and 1 answered (the 21:40 entry) | None: no `ci` yet; checks in the 21:20 and 21:40 entries |
 

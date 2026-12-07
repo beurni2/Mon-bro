@@ -25,11 +25,14 @@ the one list of them, and each step reads its own target from it:
 
 The root workspace (`install`'s target) gates the steps that need it: setup-pnpm, install, lint,
 typecheck, format, copy-lint and audit pass empty while package.json is absent, and once it is
-there, each runs, and the root scripts `lint`, `typecheck`, `format:check` and `copy-lint` must
-exist (pnpm fails on a missing one).
+there, each runs, and the root scripts `lint`, `typecheck`, `format:check` and `lint:copy` must
+exist (pnpm fails on a missing one). Once package.json is there, a pnpm-workspace.yaml that lists
+no package, or whose patterns match none, fails every package step.
 
 REQUIRE_TARGETS is False until every target has arrived (Stage 0's slice 9). The CI-configuration
-PR that sets it True makes every step fail when its target is missing (T58). Until then, the
+PR that sets it True makes every step fail when its target is missing (T58), and makes `app`,
+`web` and `web-smoke` fail unless each package REQUIRED_IN names has the step's script: one web
+app's build isn't both (docs/TECH-DESIGN.md section 10). Until then, the
 ratchet keeps a target from going away once it has arrived: a branch fails when a target present
 where it left main (`git merge-base origin/main HEAD`) is missing from it. A file counts by its
 path, and a script once per package that has it, by the package's `name`, so no package can lose a
@@ -44,7 +47,8 @@ CI-configuration PR of its own (T58). The other steps always have their targets:
   audit         pnpm audit --prod: fails on a high or critical advisory in a production
                 dependency; the whole tree's advisories, dev tools' included, are printed, not
                 failed on
-  lint, typecheck, format, copy-lint   the root scripts of the same names (format: format:check)
+  lint, typecheck, format, copy-lint   the root scripts `lint`, `typecheck`, `format:check` and
+                                      `lint:copy` (docs/plans/stage-0.md, slice 3)
   db-check      the Postgres service answers, at toolchain.POSTGRES_MAJOR
   tools-tests   every tools/ci/*_test.py, each through `python3 -I -m unittest discover` with
                 only tools/ci on the path, which fails when a file runs no test
@@ -147,6 +151,14 @@ TARGETS = [
     ("web", "script", "build", "slice 9 (web)"),
     ("web-smoke", "script", "test:smoke", "slice 9 (web)"),
 ]
+# The packages that must each have a step's script once REQUIRE_TARGETS is True, where one
+# package having it isn't enough (docs/TECH-DESIGN.md section 10: the app's checks, and both web
+# apps' builds and smoke tests). The ratchet keeps each one's script once it has arrived.
+REQUIRED_IN = {
+    "app": ("apps/mobile",),
+    "web": ("apps/site", "apps/studio"),
+    "web-smoke": ("apps/site", "apps/studio"),
+}
 # Targets the ratchet lets go, each retired on purpose in a CI-configuration PR of its own (T58):
 # (step, package name, script) for a script, (step, "", path) for a file.
 RETIRED_TARGETS = set()
@@ -361,6 +373,9 @@ class Steps:
                     raise ValueError(f"{directory}: only package.json manifests are supported here")
                 if os.path.isfile(self.path(directory, "package.json")):
                     found.add(os.path.normpath(directory))
+        if not found:
+            # Else every package step would pass empty, green, over a workspace that runs nothing.
+            raise ValueError("pnpm-workspace.yaml's patterns match no package")
         return sorted(found)
 
     def manifests(self):
@@ -404,8 +419,15 @@ class Steps:
             print(f"ci: {step}: {problem}")
             return 1
         packages = self.packages_with_script(script)
+        lacking = [d for d in REQUIRED_IN.get(step, ()) if d not in packages]
+        if lacking and self.require_targets:
+            print(f"ci: {step}: `{script}` is missing from " + ", ".join(lacking)
+                  + " (every step needs its target, T58)")
+            return 1
         if not packages:
             return self.absent(step, f"a workspace package's `{script}` script", slice_name)
+        if lacking:
+            print(f"ci: {step}: not yet in " + ", ".join(lacking) + f" ({slice_name})")
         print(f"ci: {step}: `{script}` in " + ", ".join(packages))
         # No --if-present: if pnpm finds no package with the script, it fails instead of passing.
         # pnpm's settings were checked above.
@@ -615,7 +637,8 @@ class Steps:
             return None, f"`{' '.join(cmd)}` gave no answer in {AUDIT_SECONDS} seconds"
         if not out.strip():
             # pnpm 12.16.1 says a registry's bad answer (ERR_PNPM_AUDIT_BAD_RESPONSE) on standard
-            # error alone, which the log shows just above, and prints no report.
+            # error alone, which the log shows just above, and prints no report (Tadayo's reading,
+            # 2026-11-28; Mon Bro pins 12.26.0, and slice 3's audit runs it for real).
             return None, (f"`{' '.join(cmd)}` printed no report (exit {code}): pnpm's own error, "
                           "if it gave one, is just above")
         try:
@@ -700,7 +723,7 @@ class Steps:
         return self.root_script("format:check")
 
     def copy_lint(self):
-        return self.root_script("copy-lint")
+        return self.root_script("lint:copy")
 
     def openapi(self):
         return self.package_step("openapi")

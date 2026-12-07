@@ -182,7 +182,7 @@ class GuardTest(unittest.TestCase):
         code, out = self.clone.guard({"GITHUB_REF_NAME": "main"})
         self.assertEqual(code, 0, out)
         self.assertIn("skipped on main", out)
-        code, out = self.clone.guard({"GITHUB_REF_NAME": "api/b0-ci"})
+        code, out = self.clone.guard({"GITHUB_REF_NAME": "api/st0-ci"})
         self.assertEqual(code, 1, out)
 
     def test_missing_origin_main_fails(self):

@@ -44,9 +44,9 @@ WORKSPACE_READING = {"packages": ["apps/web", "packages/*", "services/api", "tes
 
 
 def audit_json(counts=None, advisories=()):
-    """A report shaped as pnpm 12.16.1's `pnpm audit --json` printed it on 2026-11-28: each
-    advisory (severity, GitHub's id, package) keyed by the registry's number, and the counts by
-    severity in metadata."""
+    """A report shaped as pnpm 12.16.1's `pnpm audit --json` printed it on 2026-11-28 (Tadayo's
+    reading): each advisory (severity, GitHub's id, package) keyed by the registry's number, and
+    the counts by severity in metadata."""
     vulnerabilities = {"info": 0, "low": 0, "moderate": 0, "high": 0, "critical": 0, **(counts or {})}
     return json.dumps({
         "advisories": {str(1115806 + n): {
@@ -114,21 +114,21 @@ def tgz(files):
 # placeholder that its install script replaces with the binary's `package/pnpm`.
 PLACEHOLDER = b"# pnpm's native binary replaces this file during installation\n"
 BINARY = b"the binary\n"
-TARBALLS = {"pnpm-12.16.1.tgz": tgz({"package/pnpm": PLACEHOLDER}),
-            "pnpm-exe.linux-x64-12.16.1.tgz": tgz({"package/pnpm": BINARY})}
+TARBALLS = {"pnpm-12.26.0.tgz": tgz({"package/pnpm": PLACEHOLDER}),
+            "pnpm-exe.linux-x64-12.26.0.tgz": tgz({"package/pnpm": BINARY})}
 
 
 def sri(data):
     return "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
 
 
-def lockfile(wrapper=TARBALLS["pnpm-12.16.1.tgz"], binary=TARBALLS["pnpm-exe.linux-x64-12.16.1.tgz"]):
+def lockfile(wrapper=TARBALLS["pnpm-12.26.0.tgz"], binary=TARBALLS["pnpm-exe.linux-x64-12.26.0.tgz"]):
     return ("---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    packageManagerDependencies:\n"
-            "      pnpm:\n        specifier: 12.16.1\n        version: 12.16.1\n\npackages:\n\n"
-            f"  '@pnpm/exe.linux-x64@12.16.1':\n    resolution: {{integrity: {sri(binary)}}}\n"
+            "      pnpm:\n        specifier: 12.26.0\n        version: 12.26.0\n\npackages:\n\n"
+            f"  '@pnpm/exe.linux-x64@12.26.0':\n    resolution: {{integrity: {sri(binary)}}}\n"
             "    cpu: [x64]\n    os: [linux]\n\n"
-            f"  pnpm@12.16.1:\n    resolution: {{integrity: {sri(wrapper)}}}\n    hasBin: true\n\n"
-            "snapshots:\n\n  '@pnpm/exe.linux-x64@12.16.1': {}\n\n  pnpm@12.16.1: {}\n\n"
+            f"  pnpm@12.26.0:\n    resolution: {{integrity: {sri(wrapper)}}}\n    hasBin: true\n\n"
+            "snapshots:\n\n  '@pnpm/exe.linux-x64@12.26.0': {}\n\n  pnpm@12.26.0: {}\n\n"
             "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n")
 
 
@@ -173,7 +173,7 @@ class Repo:
     def __init__(self, parent=None):
         self.top = tempfile.mkdtemp(prefix="ci-steps-")
         self.root = os.path.join(self.top, parent) if parent else self.top
-        self.write("package.json", json.dumps({"packageManager": "pnpm@12.16.1"}))
+        self.write("package.json", json.dumps({"packageManager": "pnpm@12.26.0"}))
         self.write("pnpm-lock.yaml", lockfile())
         self.write("pnpm-workspace.yaml", WORKSPACE)
         for directory in ["apps/web", "packages/domain", "packages/contracts", "services/api",
@@ -234,6 +234,13 @@ class WorkspaceTest(StepsTest):
 
     def test_an_empty_workspace_fails_loudly(self):
         self.repo.write("pnpm-workspace.yaml", "packages:\n")
+        steps = ci_steps.Steps(self.repo.root, self.shell, environ={})
+        with self.assertRaises(ValueError):
+            steps.workspace_packages()
+
+    def test_a_workspace_matching_no_package_fails_loudly(self):
+        # Else every package step would pass empty over a workspace that runs nothing.
+        self.repo.write("pnpm-workspace.yaml", "packages:\n  - nothing/*\n")
         steps = ci_steps.Steps(self.repo.root, self.shell, environ={})
         with self.assertRaises(ValueError):
             steps.workspace_packages()
@@ -577,10 +584,65 @@ class PackageScriptStepsTest(StepsTest):
                 self.assertIn("monbro_app:", ci_steps.APP_URL)
 
 
+class RequiredPackagesTest(StepsTest):
+    """docs/TECH-DESIGN.md section 10 asks for the app's checks and both web apps' builds and smoke
+    tests: once every target is required, one package's script isn't enough."""
+
+    PACKAGES = ["apps/*", "packages/*", "services/api"]
+
+    def setUp(self):
+        super().setUp()
+        self.repo.write("pnpm-workspace.yaml",
+                        "packages:\n" + "".join(f"  - {p}\n" for p in self.PACKAGES))
+
+    def fake(self):
+        return FakeShell(pnpm_reading={"packages": self.PACKAGES})
+
+    def test_the_required_packages_are_mon_bro_s_apps(self):
+        self.assertEqual(ci_steps.REQUIRED_IN, {"app": ("apps/mobile",),
+                                                "web": ("apps/site", "apps/studio"),
+                                                "web-smoke": ("apps/site", "apps/studio")})
+        for step in ci_steps.REQUIRED_IN:
+            (kind, _, _), = ci_steps.targets_of(step)
+            self.assertEqual(kind, "script")
+
+    def test_a_missing_web_app_fails_once_targets_are_required(self):
+        # A build in packages/design-tokens and apps/site isn't apps/studio's.
+        self.repo.package("packages/design-tokens", build="x")
+        self.repo.package("apps/site", build="x", **{"test:smoke": "x"})
+        for step, script in [("web", "build"), ("web-smoke", "test:smoke")]:
+            with self.subTest(step=step):
+                shell = self.fake()
+                code, out = self.step(step, require=True, shell=shell)
+                self.assertEqual(code, 1)
+                self.assertIn(f"`{script}` is missing from apps/studio", out)
+                self.assertEqual(shell.commands, [])
+
+    def test_a_missing_web_app_is_named_but_passes_until_targets_are_required(self):
+        self.repo.package("apps/site", build="x")
+        shell = self.fake()
+        code, out = self.step("web", shell=shell)
+        self.assertEqual(code, 0)
+        self.assertIn("not yet in apps/studio", out)
+        self.assertEqual(shell.commands, [["pnpm", "-r", "run", "build"]])
+
+    def test_every_required_package_with_its_script_runs(self):
+        self.repo.package("apps/mobile", **{"test:app": "x"})
+        self.repo.package("apps/site", build="x", **{"test:smoke": "x"})
+        self.repo.package("apps/studio", build="x", **{"test:smoke": "x"})
+        for step, script in [("app", "test:app"), ("web", "build"), ("web-smoke", "test:smoke")]:
+            with self.subTest(step=step):
+                shell = self.fake()
+                code, out = self.step(step, require=True, shell=shell)
+                self.assertEqual(code, 0)
+                self.assertNotIn("not yet", out)
+                self.assertEqual(shell.commands, [["pnpm", "-r", "run", script]])
+
+
 class RootStepsTest(StepsTest):
     def test_root_scripts(self):
         for step, script in [("lint", "lint"), ("typecheck", "typecheck"),
-                             ("format", "format:check"), ("copy-lint", "copy-lint")]:
+                             ("format", "format:check"), ("copy-lint", "lint:copy")]:
             with self.subTest(step=step):
                 shell = FakeShell()
                 self.assertEqual(self.step(step, shell=shell)[0], 0)
@@ -602,7 +664,7 @@ class RootStepsTest(StepsTest):
 
     def assertPacked(self, shell):
         self.assertEqual(shell.commands[0], ["npm", "pack", "--loglevel=error", "--pack-destination",
-                                             shell.folder, "pnpm@12.16.1", "@pnpm/exe.linux-x64@12.16.1"])
+                                             shell.folder, "pnpm@12.26.0", "@pnpm/exe.linux-x64@12.26.0"])
 
     def test_setup_pnpm_installs_both_tarballs_offline_once_checked(self):
         code, out, shell = self.setup_pnpm()
@@ -611,12 +673,12 @@ class RootStepsTest(StepsTest):
         self.assertPacked(shell)
         self.assertEqual(shell.commands[1], [
             "npm", "install", "--global", "--offline",
-            os.path.join(shell.folder, "pnpm-12.16.1.tgz"),
-            os.path.join(shell.folder, "pnpm-exe.linux-x64-12.16.1.tgz")])
+            os.path.join(shell.folder, "pnpm-12.26.0.tgz"),
+            os.path.join(shell.folder, "pnpm-exe.linux-x64-12.26.0.tgz")])
         self.assertFalse(os.path.exists(shell.folder))  # removed after the install
 
     def test_setup_pnpm_accepts_a_hash(self):
-        self.repo.write("package.json", json.dumps({"packageManager": "pnpm@12.16.1+sha512.abc123"}))
+        self.repo.write("package.json", json.dumps({"packageManager": "pnpm@12.26.0+sha512.abc123"}))
         code, out, shell = self.setup_pnpm()
         self.assertEqual(code, 0, out)
         self.assertPacked(shell)
@@ -649,7 +711,7 @@ class RootStepsTest(StepsTest):
                 self.assertEqual(len(shell.commands), 1)
 
     def test_setup_pnpm_stops_when_npm_pack_fails(self):
-        code, _, shell = self.setup_pnpm(PackingShell(codes={"@pnpm/exe.linux-x64@12.16.1": 3}))
+        code, _, shell = self.setup_pnpm(PackingShell(codes={"@pnpm/exe.linux-x64@12.26.0": 3}))
         self.assertEqual(code, 3)
         self.assertEqual(len(shell.commands), 1)
 
@@ -657,16 +719,16 @@ class RootStepsTest(StepsTest):
         whole = lockfile()
         pnpm_document, rest = whole.split("\n---\n")
         cases = {
-            "no wrapper": whole.replace("  pnpm@12.16.1:\n    resolution", "  pnpm@12.16.0:\n    resolution"),
-            "no binary": whole.replace("'@pnpm/exe.linux-x64@12.16.1':\n    resolution",
-                                       "'@pnpm/exe.linux-arm64@12.16.1':\n    resolution"),
-            "a sha1 integrity": whole.replace(sri(TARBALLS["pnpm-12.16.1.tgz"]), "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA="),
-            "recorded twice": whole.replace("snapshots:", "  pnpm@12.16.1:\n    resolution: {integrity: "
-                                            + sri(TARBALLS["pnpm-12.16.1.tgz"]) + "}\n\nsnapshots:"),
-            "only in the project's document": pnpm_document.replace("  pnpm@12.16.1:\n    resolution",
-                                                                    "  pnpm@12.16.0:\n    resolution")
-            + "\n---\n" + rest + "\npackages:\n\n  pnpm@12.16.1:\n    resolution: {integrity: "
-            + sri(TARBALLS["pnpm-12.16.1.tgz"]) + "}\n",
+            "no wrapper": whole.replace("  pnpm@12.26.0:\n    resolution", "  pnpm@12.25.0:\n    resolution"),
+            "no binary": whole.replace("'@pnpm/exe.linux-x64@12.26.0':\n    resolution",
+                                       "'@pnpm/exe.linux-arm64@12.26.0':\n    resolution"),
+            "a sha1 integrity": whole.replace(sri(TARBALLS["pnpm-12.26.0.tgz"]), "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+            "recorded twice": whole.replace("snapshots:", "  pnpm@12.26.0:\n    resolution: {integrity: "
+                                            + sri(TARBALLS["pnpm-12.26.0.tgz"]) + "}\n\nsnapshots:"),
+            "only in the project's document": pnpm_document.replace("  pnpm@12.26.0:\n    resolution",
+                                                                    "  pnpm@12.25.0:\n    resolution")
+            + "\n---\n" + rest + "\npackages:\n\n  pnpm@12.26.0:\n    resolution: {integrity: "
+            + sri(TARBALLS["pnpm-12.26.0.tgz"]) + "}\n",
         }
         for name, text in cases.items():
             with self.subTest(case=name):
@@ -679,6 +741,8 @@ class RootStepsTest(StepsTest):
     def test_the_repository_s_lockfile_pins_both_tarballs_of_its_pnpm(self):
         root = os.path.join(HERE, "..", "..")
         if not os.path.isfile(os.path.join(root, "package.json")):
+            # Never once every target is required: the workspace is there by then.
+            self.assertFalse(ci_steps.REQUIRE_TARGETS, "package.json is missing")
             self.skipTest("the workspace arrives in Stage 0's slice 3")
         with open(os.path.join(root, "package.json"), encoding="utf-8") as f:
             version = ci_steps.PACKAGE_MANAGER.match(json.load(f)["packageManager"]).group(1)
@@ -704,7 +768,7 @@ class RootStepsTest(StepsTest):
     def test_setup_pnpm_refuses_the_wrapper_s_placeholder_as_pnpm(self):
         code, out, shell = self.setup_pnpm(PackingShell(installs=PLACEHOLDER))
         self.assertEqual(code, 1, out)
-        self.assertIn("isn't the binary in @pnpm/exe.linux-x64@12.16.1's checked tarball", out)
+        self.assertIn("isn't the binary in @pnpm/exe.linux-x64@12.26.0's checked tarball", out)
         self.assertIn(f"({os.path.join(shell.bin, 'pnpm')}, which is "
                       f"{os.path.realpath(os.path.join(shell.prefix, 'lib', 'node_modules', 'pnpm', 'pnpm'))})", out)
         self.assertIn("install script", out)
@@ -732,8 +796,8 @@ class RootStepsTest(StepsTest):
     def test_setup_pnpm_refuses_a_pnpm_that_differs_only_past_its_first_megabytes(self):
         # The real binary is about 59 MB, read a megabyte at a time (round 1 of Tadayo PR #168's review, R1-2).
         big = bytes(range(256)) * (3 * 4096 + 7)  # just over 3 MiB
-        tarballs = dict(TARBALLS, **{"pnpm-exe.linux-x64-12.16.1.tgz": tgz({"package/pnpm": big})})
-        self.repo.write("pnpm-lock.yaml", lockfile(binary=tarballs["pnpm-exe.linux-x64-12.16.1.tgz"]))
+        tarballs = dict(TARBALLS, **{"pnpm-exe.linux-x64-12.26.0.tgz": tgz({"package/pnpm": big})})
+        self.repo.write("pnpm-lock.yaml", lockfile(binary=tarballs["pnpm-exe.linux-x64-12.26.0.tgz"]))
         code, out, _ = self.setup_pnpm(PackingShell(tarballs, installs=big))
         self.assertEqual(code, 0, out)
         code, out, _ = self.setup_pnpm(PackingShell(tarballs, installs=big[:-1] + b"\0"))
@@ -759,15 +823,15 @@ class RootStepsTest(StepsTest):
                 self.assertIn("PATH is empty or unset", out)
 
     def test_setup_pnpm_says_why_it_couldn_t_read_the_binary_tarball(self):
-        tarballs = dict(TARBALLS, **{"pnpm-exe.linux-x64-12.16.1.tgz": b"not a tarball\n"})
-        self.repo.write("pnpm-lock.yaml", lockfile(binary=tarballs["pnpm-exe.linux-x64-12.16.1.tgz"]))
+        tarballs = dict(TARBALLS, **{"pnpm-exe.linux-x64-12.26.0.tgz": b"not a tarball\n"})
+        self.repo.write("pnpm-lock.yaml", lockfile(binary=tarballs["pnpm-exe.linux-x64-12.26.0.tgz"]))
         code, out, _ = self.setup_pnpm(PackingShell(tarballs))
         self.assertEqual(code, 1, out)
-        self.assertIn("@pnpm/exe.linux-x64@12.16.1's checked tarball can't be read", out)
+        self.assertIn("@pnpm/exe.linux-x64@12.26.0's checked tarball can't be read", out)
 
     def test_setup_pnpm_refuses_a_binary_tarball_with_no_pnpm_in_it(self):
-        tarballs = dict(TARBALLS, **{"pnpm-exe.linux-x64-12.16.1.tgz": tgz({"package/README.md": BINARY})})
-        self.repo.write("pnpm-lock.yaml", lockfile(binary=tarballs["pnpm-exe.linux-x64-12.16.1.tgz"]))
+        tarballs = dict(TARBALLS, **{"pnpm-exe.linux-x64-12.26.0.tgz": tgz({"package/README.md": BINARY})})
+        self.repo.write("pnpm-lock.yaml", lockfile(binary=tarballs["pnpm-exe.linux-x64-12.26.0.tgz"]))
         code, out, _ = self.setup_pnpm(PackingShell(tarballs))
         self.assertEqual(code, 1, out)
         self.assertIn("holds no package/pnpm", out)
@@ -907,7 +971,8 @@ class AuditStepTest(StepsTest):
 
     def test_no_report_at_all_fails_and_points_at_pnpm_s_own_error(self):
         # pnpm 12.16.1 says a registry's bad answer (ERR_PNPM_AUDIT_BAD_RESPONSE) on standard error
-        # alone and prints nothing on standard output, which is all the step reads.
+        # alone and prints nothing on standard output, which is all the step reads (Tadayo's
+        # reading, 2026-11-28).
         for answer in [(1, ""), (0, ""), (1, "  \n")]:
             with self.subTest(answer=answer):
                 code, out, shell = self.audit(production=answer)
@@ -1129,7 +1194,7 @@ class WorkspaceGateTest(StepsTest):
         self.assertEqual(steps.present_targets(), set())
 
     def test_a_package_json_without_pnpm_workspace_yaml_fails_the_pnpm_steps(self):
-        self.repo.write("package.json", json.dumps({"packageManager": "pnpm@12.16.1"}))
+        self.repo.write("package.json", json.dumps({"packageManager": "pnpm@12.26.0"}))
         os.remove(os.path.join(self.repo.root, "pnpm-workspace.yaml"))
         for step in ["install", "lint", "unit"]:
             with self.subTest(step=step):
@@ -1176,7 +1241,7 @@ class NodePinTest(StepsTest):
                 os.remove(os.path.join(self.repo.root, "package.json"))
                 code, out = self.step("setup-pnpm")
                 self.assertEqual(code, 0, out)
-                self.repo.write("package.json", json.dumps({"packageManager": "pnpm@12.16.1"}))
+                self.repo.write("package.json", json.dumps({"packageManager": "pnpm@12.26.0"}))
 
 
 class ToolsTestsStepTest(StepsTest):
@@ -1230,7 +1295,7 @@ class GuardsStepTest(StepsTest):
               ["tools/ci/ci_steps.py", "ratchet"]]
 
     def test_all_three_run_off_main(self):
-        for branch in ["api/b0-ci", "api/b0-main"]:
+        for branch in ["api/st0-ci", "api/st0-main"]:
             with self.subTest(branch=branch):
                 shell = FakeShell()
                 code, _ = self.step("guards", environ={"GITHUB_REF_NAME": branch}, shell=shell)
@@ -1501,6 +1566,25 @@ class WorkflowTest(unittest.TestCase):
         minutes = re.findall(r"^    timeout-minutes: (\d+)$", node, re.M)
         self.assertEqual(len(minutes), 1, node)
         self.assertLessEqual(2 * ci_steps.AUDIT_SECONDS, int(minutes[0]) * 60 // 2)
+
+    def test_every_step_runs_in_ci_once_and_ratchet_through_guards(self):
+        # A step that ci.yml forgets would never run; the ratchet runs inside `guards`.
+        text = self.ci_yml()
+        run = re.findall(r"^\s+(?:- )?run: python3 tools/ci/ci_steps.py (\S+)$", text, re.M)
+        self.assertEqual(sorted(set(run) | {"ratchet"}), sorted(ci_steps.STEPS))
+        once = [s for s in run if s not in {"setup-pnpm", "install"}]
+        self.assertEqual(len(once), len(set(once)), run)
+        self.assertEqual(run.count("setup-pnpm"), 2)  # the node and postgres jobs
+        self.assertEqual(run.count("install"), 2)
+
+    def test_every_action_is_pinned_to_a_commit(self):
+        # docs/TECH-DESIGN.md section 10: actions pinned to commit SHAs, with the tag beside.
+        text = self.ci_yml()
+        uses = re.findall(r"^\s+(?:- )?uses: (.+)$", text, re.M)
+        self.assertTrue(uses)
+        for use in uses:
+            with self.subTest(use=use):
+                self.assertRegex(use, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}  # v\d+\.\d+\.\d+$")
 
     def test_the_postgres_service_is_made_like_supabase_s(self):
         # ADR-020: the service's first role is supabase_admin, ADMIN_URL's user.
