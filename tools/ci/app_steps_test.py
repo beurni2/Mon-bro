@@ -569,6 +569,8 @@ class Sheets(Scratch):
             images = [a for a in args if a.startswith(("png:", "jpg:"))]
             self.assertTrue(images[-1].startswith("jpg:") and images[-1].endswith(".jpg"))
             self.assertLess(args.index("-label"), args.index(images[0]))
+        # Up to six screenshots a row, and no wider than the states need.
+        self.assertEqual([args[args.index("-tile") + 1] for args in seen], ["2x"] * 4)
         self.assertIn("png:design/reference/ux-v1/B01.png", seen[3])
         self.assertTrue(seen[3][-1].endswith("beside-B01-home.jpg"))
         self.assertFalse(os.path.exists(os.path.join(self.folder, "states.json")))
@@ -582,6 +584,19 @@ class Sheets(Scratch):
         shots, sheet_names, beside = app_steps.check(self.folder)
         self.assertEqual(sheet_names, ["contact-320.jpg", "contact-390-200.jpg", "contact-390.jpg"])
         self.assertEqual(beside, ["beside-B01-home.jpg"])
+        width = subprocess.run(["identify", "-format", "%w", "jpg:" + os.path.join(self.folder, "contact-390.jpg")],
+                               capture_output=True, text=True, check=True).stdout
+        self.assertEqual(width, str(2 * (390 + 16)))
+
+    def test_a_sheet_is_six_screenshots_wide_at_most(self):
+        states = [{"id": f"S{i}"} for i in range(8)]
+        for item in states:
+            for variant in app_steps.VARIANTS:
+                write(os.path.join(self.folder, "shots", f"{item['id']}-{variant}.png"), PNG)
+        write(os.path.join(self.folder, "states.json"), json.dumps(states))
+        seen = []
+        app_steps.sheets(self.folder, run=lambda args, **kwargs: seen.append(args))
+        self.assertEqual([args[args.index("-tile") + 1] for args in seen], ["6x"] * 3)
 
 
 class Check(Scratch):
