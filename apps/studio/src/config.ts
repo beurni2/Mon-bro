@@ -29,3 +29,15 @@ export function mockMode(env: NodeJS.ProcessEnv = process.env): boolean {
   }
   return host === "127.0.0.1" || host === "localhost" || host === "[::1]";
 }
+
+/** True when Studio's data come from the contract's mock: in mock mode, or when it falls back to
+ * the mock for want of MONBRO_API_URL. The overview then says "Démonstration" (F47's badge), so
+ * the specs' fixtures never pass for the market's figures. */
+export function showsFixtures(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (mockMode(env)) return true;
+  try {
+    return apiUrl(env) === MOCK_API_URL;
+  } catch {
+    return false;
+  }
+}

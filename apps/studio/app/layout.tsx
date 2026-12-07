@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { default: t("app.title"), template: `%s · ${t("app.title")}` },
   robots: { index: false, follow: false },
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 
 export const viewport: Viewport = { themeColor: tokens.color.forest, width: "device-width", initialScale: 1 };
