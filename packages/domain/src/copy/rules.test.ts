@@ -110,9 +110,28 @@ describe("product names (T47)", () => {
     ["Trouves-moi ça", "Trouves-moi ça"],
     ["Espace Pros", "Espace Pros"],
     ["plan D’achat", "plan D’achat"],
+    ["Trouve-moi-ça", "Trouve-moi-ça"],
+    ["Trouve-moiça", "Trouve-moiça"],
+    ["Trouve moi-ça", "Trouve moi-ça"],
+    ["Mon\u2013Bro", "Mon\u2013Bro"],
+    ["Espace\u2014Pro", "Espace\u2014Pro"],
+    ["Founder\u2212Studio", "Founder\u2212Studio"],
+    // FQ27: lower case only mid-sentence.
+    ["plan d’offre publié.", "plan d’offre"],
+    ["Merci. prix du jour mis à jour", "prix du jour"],
+    ["Prêt\u00A0? plans d’achat ouverts", "plans d’achat"],
+    ["Titre\nbons plans", "bons plans"],
+    ["« plan d’achat » publié", "plan d’achat"],
   ])("%s", (text, match) => {
     expect(rules(text)).toEqual(["product-name"]);
     expect(matches(text)).toEqual([match]);
+  });
+
+  it("lets the lower-case forms pass mid-sentence, after a colon or a placeholder", () => {
+    expect(rules("Crée ton plan d’achat. Les plans d’offre arrivent.")).toEqual([]);
+    expect(rules("Nouveau\u00A0: plan d’offre de {shop}")).toEqual([]);
+    expect(rules("{count} plans d’achat ouverts")).toEqual([]);
+    expect(rules("Plan d’achat publié. Prix du Jour mis à jour.")).toEqual([]);
   });
 
   it("leaves other words alone", () => {
@@ -139,7 +158,10 @@ describe("register (T47)", () => {
         "toi",
       ]);
       expect(matches("On te prévient s’il t’intéresse.", audience)).toEqual(["te", "t’"]);
-      expect(matches("La boutique est la tienne, et les prix les tiens.", audience)).toEqual(["tienne", "tiens"]);
+      expect(matches("La boutique est la tienne, et les prix les tiens.", audience)).toEqual([
+        "la tienne",
+        "les tiens",
+      ]);
     }
   });
 
@@ -152,6 +174,11 @@ describe("register (T47)", () => {
   it("reads vous in a compound, which is the vous form", () => {
     // "Rends-toi sur", for a buyer.
     expect(matches("Rendez-vous sur la page")).toEqual(["vous"]);
+  });
+
+  it("leaves the verb tenir, which looks like the possessive", () => {
+    expect(rules("Il faut que votre prix tienne jusqu’à {date}.", "pro")).toEqual([]);
+    expect(rules("Nous tenons à vous remercier, et je tiens à le dire.", "pro")).toEqual([]);
   });
 
   it("reads whole words only", () => {
@@ -184,6 +211,16 @@ describe("status words only under their keys (T34, T37, T41)", () => {
     ["Ton remboursement a été confirmé.", "refund.status"],
     // A decomposed "é" (e and U+0301) is the same word.
     ["Rembourse\u0301", "refund.label"],
+    // The confirmation, however it's put.
+    ["Toi aussi tu participes.", "campaign.join.title"],
+    ["Ainsi tu participes au plan.", "campaign.join.title"],
+    ["Puisque tu participes, partage le plan.", "campaign.join.title"],
+    ["Maintenant que tu participes, partage le plan.", "campaign.join.title"],
+    ["Ta place est confirmée.", "campaign.status"],
+    ["Ton acompte a été confirmé.", "checkout.pending"],
+    ["Ta participation a été confirmée.", "participation.status"],
+    ["Remboursement effectué", "refund.status"],
+    ["Remboursements effectués", "refund.status"],
   ])("%s under %s", (text, key) => {
     expect(rules(text, "buyer", key)).toEqual(["status-key"]);
   });
@@ -198,6 +235,8 @@ describe("status words only under their keys (T34, T37, T41)", () => {
 
   it("leaves the words that only look alike", () => {
     expect(rules("Si tu participes, tu paies un acompte.")).toEqual([]);
+    expect(rules("Quand tu participes, ta place est gardée.")).toEqual([]);
+    expect(rules("Lorsque tu participes, tu choisis ta zone.")).toEqual([]);
     expect(rules("Remboursement en cours")).toEqual([]);
     expect(rules("{amount} à rembourser")).toEqual([]);
   });
@@ -226,6 +265,8 @@ describe("French punctuation (T48)", () => {
     expect(rules("Aujourd’hui à 09:05")).toEqual([]);
     expect(rules("Voir https://monbro.example/p?id=1&a=b")).toEqual([]);
     expect(rules("Ouvre whatsapp://send?text=x")).toEqual([]);
+    expect(rules("Écris à mailto:aide@monbro.example?subject=Aide")).toEqual([]);
+    expect(rules("Appelle tel:+22670000000")).toEqual([]);
     expect(rules(`Vraiment${NNBSP}?!`)).toEqual([]);
   });
 });

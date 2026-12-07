@@ -15,10 +15,10 @@ export interface StringEntry {
 /** A string file the copy lint can't read: it fails the lint rather than be skipped. */
 export class StringFileError extends Error {}
 
-/** True for any file in a `strings/` folder, at any depth: the copy lint reads it or fails on it,
- * so no copy sits there unread. */
+/** True for any file in a `strings/` folder, at any depth and in any case (`Strings/` too): the
+ * copy lint reads it or fails on it, so no copy sits there unread. */
 export function isStringFile(path: string): boolean {
-  return /(?:^|\/)strings\//u.test(path);
+  return /(?:^|\/)strings\//iu.test(path);
 }
 
 /** The audience of `strings/<audience>.json` or `strings/<audience>.<part>.json`, directly in its

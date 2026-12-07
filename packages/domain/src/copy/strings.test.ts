@@ -12,6 +12,7 @@ describe("which files are string files (ADR-028)", () => {
     "apps/mobile/src/strings/buyer.ts",
     "apps/mobile/src/strings/fr/buyer.json",
     "apps/mobile/src/strings/buyer.json5",
+    "apps/mobile/src/Strings/buyer.json",
   ])("%s is one", (path) => {
     expect(isStringFile(path)).toBe(true);
   });
@@ -35,6 +36,7 @@ describe("the audience a file's name gives", () => {
   it.each([
     "a/strings/notes.json",
     "a/strings/Buyer.json",
+    "a/Strings/buyer.json",
     "a/strings/buyer.a.b.json",
     "a/strings/.json",
     "a/strings/fr/buyer.json",

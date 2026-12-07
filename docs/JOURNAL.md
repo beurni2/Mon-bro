@@ -227,11 +227,11 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 00:53 UTC, api/st0-workspace
+**Updated:** 2026-12-07 01:03 UTC, api/st0-workspace
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2) and 2 (`ci`, PR #3) merged; slice 3, the workspace, the design tokens and the copy lint, on `api/st0-workspace` (`docs/plans/stage-0-workspace.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`), each approved by the founder in the api thread at the merged head. PR #4 (slice 3) open since 2026-12-07 00:39 UTC: `ci` green, review recorded, waiting for the founder's approval.
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`), each approved by the founder in the api thread at the merged head. PR #4 (slice 3) open since 2026-12-07 00:39 UTC: `ci` green, two reviews recorded (the second of the first's fixes), waiting for the founder's approval.
 - **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3). The repository is public.
 - **`main`'s protection:** the ruleset "main" (id 28895005) on the default branch: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward`, `pull_request` (0 approvals) and, since 2026-12-07 00:27 UTC, `required_status_checks` with `ci` from GitHub Actions (integration 15368, "up to date" off). So no PR merges with `ci` red. Its `require_extra_approval_for_unattributed_changes` blocked neither PR #2's nor PR #3's REST merge (`docs/LIMITATIONS.md`).
 - **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
@@ -240,7 +240,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 - **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). Expo SDK 58: the founder's App Store Expo Go is 58.0.8; Google Play's listing can't be read from the session (`docs/plans/stage-0-workspace.md`). His uploaded builds don't reach TestFlight (FQ26).
 - **`ci` on `main`:** green at `f1a4c4e` (run 47721763116), with every target-gated step passing empty. On this branch its workspace steps run for real.
 
-**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), and `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3). On `api/st0-workspace`, run in the session: the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`; ADR-029); `packages/design-tokens` (`src/render.ts`, `scripts/generate.ts`, `generated/tokens.ts` and `tokens.css`, 14 tests); the copy lint in `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`, 166 tests; ADR-028, FQ27's default). Nothing of the product's screens or server exists yet.
+**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), and `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3). On `api/st0-workspace`, run in the session: the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`; ADR-029); `packages/design-tokens` (`src/render.ts`, `scripts/generate.ts`, `generated/tokens.ts` and `tokens.css`, 14 tests); the copy lint in `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`, 190 tests; ADR-028, FQ27's default). Nothing of the product's screens or server exists yet.
 
 **In progress.** PR #4 waits for the founder's approval.
 
@@ -473,6 +473,20 @@ Newest first within each section. One entry per commit, written in that commit, 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-07 01:03 UTC · shared · api/st0-workspace · PR #4
+**Did:** Recorded PR #4's second review, a fresh subagent's read of the first review's fixes (`a6d6027`): 1 must-fix, 2 should-fix and 6 nits. Fixed in `packages/domain/src/copy/rules.ts`:
+- Must-fix: "tu participes" was exempt after any word ending in "si" or "que" ("Ainsi tu participes", "Puisque tu participes"). Now only after the whole words "si", "quand" or "lorsque".
+- "Trouve-moi ça" is found with any join between "moi" and "ça" ("Trouve-moi-ça", "Trouve-moiça").
+- FQ27's lower-case names pass only mid-sentence: at the start of a string, a line or a sentence they take their capital (`productNames`, `SENTENCE_START`).
+- Nits fixed: the possessive "tien(ne)(s)" is read only after "le", "la" or "les", so the verb tenir passes in pro copy; names joined by an en dash, em dash or minus sign are found; `mailto:` and `tel:` links are set aside; "Ta place a été confirmée" and "Remboursement effectué" are status words; a `Strings/` folder is read (`strings.ts` `isStringFile`) and fails as an unknown audience.
+- Answered: "francs" alone, not "franc", is flagged, on purpose ("Un accueil franc"); a figure or placeholder followed by "franc" still fails. Other rewordings of a status remain possible; the status keys and review catch those.
+- ADR-028, FQ27 and `docs/plans/stage-0-workspace.md` say what changed.
+**Why:** `docs/GITHUB.md`, steps 4 and 5.
+**Verified:** `pnpm -r run test`: 190 and 14 tests pass (24 new in `rules.test.ts` and `strings.test.ts`); `pnpm lint`, `typecheck`, `format:check` and `lint:copy` clean. `ci` run 47725360928 on `a6d6027`: every job green. `journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** `ci` on this commit: quoted in PR #4.
+**Decisions and questions:** ADR-028 and FQ27's default amended (lower case mid-sentence only; links with `mailto:` and `tel:`).
+**Next:** The founder approves PR #4 in the api thread; then squash-merge it at the approved head.
+
 #### 2026-12-07 00:53 UTC · shared · api/st0-workspace · PR #4
 **Did:** Opened PR #4 and recorded its independent review (a fresh subagent, per `docs/GITHUB.md` step 3): 1 must-fix, 7 should-fix and 6 nits.
 - Fixed (must-fix): the product-name rule refused the UI/UX spec's own lower-case strings ("Créer un plan d’offre", "Confirmer mes prix du jour"). The sources disagree, so FQ27 asks the founder (reserved through the coordinator); its default accepts those forms. The strings are in `rules.test.ts`.
@@ -630,7 +644,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | 1 must-fix, 7 should-fix and 6 nits: all fixed, or answered (the slice 9 lint, the long entry), in the entry after the 00:37 one | `ci` run 47723602249, and the review commit's run linked in the PR |
+| PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |
 | PR #3 | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | No must-fix; 5 should-fix and 7 nits, all fixed or answered, in the entry after the 00:02 one | `ci` run 47719794710, and the review commit's run linked in the PR |
 | PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |
 | PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | 1 should-fix (nvm's place in the image), fixed; 3 nits, 2 fixed and 1 answered (the 21:40 entry) | None: no `ci` yet; checks in the 21:20 and 21:40 entries |
