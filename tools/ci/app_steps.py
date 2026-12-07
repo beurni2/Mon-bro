@@ -257,6 +257,28 @@ def install_maestro(dest, fetch=urllib.request.urlretrieve, expected=MAESTRO_SHA
     return binary
 
 
+GRADLE = ["./gradlew", "--no-daemon", "assembleRelease", "-PreactNativeArchitectures=x86_64"]
+# What Gradle says when a plugin or dependency couldn't be downloaded, rather than a build error.
+DOWNLOAD_FAILED = re.compile(r"could not (resolve|get|head|download)\b|read timed out|connection reset|"
+                             r"remote host terminated|status code 5\d\d", re.IGNORECASE)
+
+
+def gradle(run, cwd, env, attempts=2):
+    """Gradle's release build. A build that failed to download a plugin or a dependency is tried
+    once more, with what it did download kept: Gradle's plugin portal sometimes fails a request
+    (run 47919056266). Any other failure stops at once."""
+    for attempt in range(1, attempts + 1):
+        result = run(GRADLE, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        sys.stdout.write(result.stdout or "")
+        sys.stdout.flush()
+        if result.returncode == 0:
+            return
+        if attempt < attempts and DOWNLOAD_FAILED.search(result.stdout or ""):
+            say(f"build: Gradle couldn't download something; trying again ({attempt + 1} of {attempts})")
+            continue
+        raise StepError(f"Gradle's build failed (exit {result.returncode}, attempt {attempt} of {attempts})")
+
+
 def build(out, run=subprocess.run, env=None):
     """The standalone APK, for the emulator's x86_64 only, copied to out/app.apk."""
     env = dict(os.environ if env is None else env)
@@ -265,8 +287,7 @@ def build(out, run=subprocess.run, env=None):
     package, _ = android_facts(app_config(run))
     run(["pnpm", "--dir", APP, "exec", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"],
         check=True, env=env)
-    run(["./gradlew", "--no-daemon", "assembleRelease", "-PreactNativeArchitectures=x86_64"],
-        cwd=os.path.join(APP, "android"), check=True, env=env)
+    gradle(run, os.path.join(APP, "android"), env)
     apk = os.path.join(APP, "android", "app", "build", "outputs", "apk", "release", "app-release.apk")
     if not os.path.isfile(apk):
         raise StepError(f"the build made no {apk}")
