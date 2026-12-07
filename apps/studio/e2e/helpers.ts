@@ -2,6 +2,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 
+import { seal, unseal } from "../src/seal.ts";
+import { COOKIE_KEY } from "./key.ts";
+
 export const BASE = "http://localhost:3200";
 
 /** The test-only front between Studio and Prism (e2e/api-front.ts; playwright.config.ts). */
@@ -30,12 +33,27 @@ export async function mock(context: BrowserContext, choices: Readonly<Record<str
   await context.addCookies([{ name: "mb_mock", value: JSON.stringify(choices), url: BASE }]);
 }
 
-/** Plants one of Studio's own cookies, as its server would have set it (src/session.ts). */
-export async function plant(context: BrowserContext, name: string, value: object | string): Promise<void> {
+/** The cookies Studio seals (src/cookies.ts); the installation id isn't. */
+const SEALED = new Set(["__Host-mb_signin", "__Host-mb_second_factor", "__Host-mb_session"]);
+
+/** Studio's environment in the smoke tests, for sealing and opening its cookies here. */
+export const STUDIO_ENV = { NODE_ENV: "production", MONBRO_STUDIO_COOKIE_KEY: COOKIE_KEY } as const;
+
+/** Plants one of Studio's own cookies, as its server would have set it (src/session.ts), sealed
+ * with the test key when Studio seals it. `inClear` plants the value as it is, for the tests of
+ * what Studio refuses. */
+export async function plant(
+  context: BrowserContext,
+  name: string,
+  value: object | string,
+  { inClear = false } = {},
+): Promise<void> {
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  const stored = SEALED.has(name) && !inClear ? await seal(name, text, STUDIO_ENV) : encodeURIComponent(text);
   await context.addCookies([
     {
       name,
-      value: encodeURIComponent(typeof value === "string" ? value : JSON.stringify(value)),
+      value: stored,
       domain: "localhost",
       path: "/",
       httpOnly: true,
@@ -43,6 +61,12 @@ export async function plant(context: BrowserContext, name: string, value: object
       sameSite: "Strict",
     },
   ]);
+}
+
+/** What one of Studio's sealed cookies holds, opened with the test key; null when it has none. */
+export async function opened(context: BrowserContext, name: string): Promise<string | null> {
+  const value = (await context.cookies()).find((c) => c.name === name)?.value;
+  return unseal(name, value, STUDIO_ENV);
 }
 
 /** The mock's clock: Wednesday 2 December 2026, 08:40 UTC (packages/contracts fixtures). */

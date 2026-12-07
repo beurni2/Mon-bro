@@ -3,7 +3,7 @@
 // spec §32; ADR-008; T13, T21). Built from handoff 1's F46.
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
+import { accessible, mock, opened, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
 
 const STAFF = { verifySignInCode: "example=second_factor" };
 const ENROL = { verifySignInCode: "example=second_factor_enrollment" };
@@ -103,8 +103,12 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   expect(signIn?.httpOnly).toBe(true);
   expect(signIn?.secure).toBe(true);
   expect(signIn?.sameSite).toBe("Strict");
-  // Nothing of the sign-in reaches the page's own JavaScript.
+  // Nothing of the sign-in reaches the page's own JavaScript, and the cookie, sealed, shows neither
+  // the number nor its digits (src/seal.ts); Studio's server opens it.
   expect(await page.evaluate(() => document.cookie)).not.toContain("mb_signin");
+  // Only strings long enough that a random sealed value can't hold them by chance.
+  for (const shown of ["+22600000001", "00000001", "chl_ben_1"]) expect(signIn?.value).not.toContain(shown);
+  expect(await opened(context, "__Host-mb_signin")).toContain("+22600000001");
 
   await page.getByLabel("Code à six chiffres").fill("123456");
   await page.getByRole("button", { name: "Vérifier le code" }).click();
@@ -435,6 +439,29 @@ test("a role revoked since the code is refused at the enrolment", async ({ page,
   await page.getByRole("button", { name: "Vérifier le code" }).click();
   await page.getByRole("button", { name: "Afficher la clé à ajouter" }).click();
   await expectRefused(page, context);
+});
+
+test("a sign-in step kept in clear, as before sealing, is no step: the number is asked again", async ({
+  page,
+  context,
+}) => {
+  const step = {
+    challenge_id: "chl_ben_1",
+    phone: "+22600000001",
+    phone_suffix: "01",
+    expires_at: "2026-12-02T08:45:00Z",
+    resend_available_at: "2026-12-02T08:41:00Z",
+    server_time: SERVER_TIME,
+    received_at: Date.now(),
+  };
+  await plant(context, "__Host-mb_signin", step, { inClear: true });
+  await page.goto("/connexion");
+  await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toHaveCount(0);
+  // The same step, sealed with Studio's key, is the SMS code's step: only sealing made the difference.
+  await plant(context, "__Host-mb_signin", step);
+  await page.goto("/connexion");
+  await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toBeVisible();
 });
 
 test("changing the number forgets the steps so far, from the SMS code or the second factor", async ({

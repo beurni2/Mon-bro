@@ -1,10 +1,12 @@
 // Reading and writing Studio's cookies from server actions and server components (src/session.ts
-// says what each holds).
+// says what each holds). The sign-in steps and the session are sealed (src/seal.ts); the
+// installation id, an opaque random id, isn't.
 import { randomUUID } from "node:crypto";
 
 import { cookies } from "next/headers";
 
 import type { CodeChallengeBody, SessionBody } from "./api.ts";
+import { seal, unseal } from "./seal.ts";
 import {
   COOKIE,
   COOKIE_OPTIONS,
@@ -41,16 +43,21 @@ export async function mockCookie(): Promise<string | undefined> {
   return (await cookies()).get(COOKIE.mock)?.value;
 }
 
+/** A sealed cookie's content, or undefined when it has none this server can open. */
+async function opened(name: string): Promise<string | undefined> {
+  return (await unseal(name, (await cookies()).get(name)?.value)) ?? undefined;
+}
+
 export async function signInState(): Promise<SignInState | null> {
-  return readSignIn((await cookies()).get(COOKIE.signIn)?.value);
+  return readSignIn(await opened(COOKIE.signIn));
 }
 
 export async function secondFactorState(): Promise<SecondFactorState | null> {
-  return readSecondFactor((await cookies()).get(COOKIE.secondFactor)?.value);
+  return readSecondFactor(await opened(COOKIE.secondFactor));
 }
 
 export async function sessionState(): Promise<SessionState | null> {
-  return readSession((await cookies()).get(COOKIE.session)?.value);
+  return readSession(await opened(COOKIE.session));
 }
 
 export async function keepSignIn(phone: string, challenge: CodeChallengeBody): Promise<void> {
@@ -63,16 +70,18 @@ export async function keepSignIn(phone: string, challenge: CodeChallengeBody): P
     server_time: challenge.server_time,
     received_at: Date.now(),
   };
+  const sealed = await seal(COOKIE.signIn, JSON.stringify(state));
   const jar = await cookies();
   drop(jar, COOKIE.secondFactor);
-  jar.set(COOKIE.signIn, JSON.stringify(state), { ...COOKIE_OPTIONS, maxAge: maxAgeUntil(state.expires_at, state) });
+  jar.set(COOKIE.signIn, sealed, { ...COOKIE_OPTIONS, maxAge: maxAgeUntil(state.expires_at, state) });
 }
 
 export async function keepSecondFactor(step: Omit<SecondFactorState, "received_at">): Promise<void> {
   const state: SecondFactorState = { ...step, received_at: Date.now() };
+  const sealed = await seal(COOKIE.secondFactor, JSON.stringify(state));
   const jar = await cookies();
   drop(jar, COOKIE.signIn);
-  jar.set(COOKIE.secondFactor, JSON.stringify(state), {
+  jar.set(COOKIE.secondFactor, sealed, {
     ...COOKIE_OPTIONS,
     maxAge: maxAgeUntil(state.expires_at, state),
   });
@@ -81,10 +90,11 @@ export async function keepSecondFactor(step: Omit<SecondFactorState, "received_a
 /** Keeps a session until its refresh token expires; the sign-in steps' cookies go. */
 export async function keepSession(session: SessionBody): Promise<void> {
   const state: SessionState = { ...session, received_at: Date.now() };
+  const sealed = await seal(COOKIE.session, JSON.stringify(state));
   const jar = await cookies();
   drop(jar, COOKIE.signIn);
   drop(jar, COOKIE.secondFactor);
-  jar.set(COOKIE.session, JSON.stringify(state), {
+  jar.set(COOKIE.session, sealed, {
     ...COOKIE_OPTIONS,
     maxAge: maxAgeUntil(state.refresh_expires_at, state),
   });
