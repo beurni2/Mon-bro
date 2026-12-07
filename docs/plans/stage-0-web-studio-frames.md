@@ -20,7 +20,18 @@ F46 draws the third step. Its pattern carries to the first two:
     - Step 1: "Connexion à Founder Studio"; the number, with "+226" labelled for screen readers as now.
     - Step 2: "Vérifier votre identité"; "Code reçu par SMS", the masked destination, the code, "Vérifier le code", the resend and its wait, "Modifier le numéro".
     - Step 3: "Vérifier votre identité"; the card "Code du téléphone vérifié" with "Code envoyé au +226 •• •• •• 27" and "Modifier le numéro"; the card "Application d’authentification" with "Saisissez le code actuel à six chiffres de votre application.", the code, "Vérifier et ouvrir Studio" and "Besoin d’aide pour votre second facteur ?"; below, "Terminez la vérification avec votre application d’authentification." The enrolment is the same step, titled "Configurer le second facteur", with the key inside the second card.
-- **The code** is one input over six cells, as F46's HTML builds it: it takes the six digits pasted at once (`autocomplete="one-time-code"`), keeps only digits, and the cells show what's typed. Until the page's JavaScript runs, the input itself shows, so the form works without it.
+- **The code** is one input over six cells, as F46's HTML builds it: it takes the six digits pasted at once (`autocomplete="one-time-code"`), keeps only digits, and the cells show what's typed. Until the page's JavaScript runs, the input itself shows, so the form works without it. After the reviews:
+    - the input holds its own value (it isn't a controlled input), so digits typed before the scripts load stay when they do;
+    - its caret stays at the end, since the cells hide where it is, and digits typed or pasted into a full field start a new code (`src/steps.ts`, `nextCode`), so after a wrong or expired code the next one goes straight in;
+    - a locked account (TOTP_INVALID with no try left, or RATE_LIMITED) disables the field and the button, with "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.";
+    - the waiting resend is disabled as F07 draws it: dashed, with its clock.
+
+### Differences from F46 that aren't in D5
+
+- The current step is bold in the forest panel; F46 sets the three at one weight. Bold says which step is current without colour alone.
+- With the focus on a wrong code's field, as it is once the message arrives, the focus ring is critical rather than forest, so F46's red frame stays.
+- "Besoin d’aide pour votre second facteur ?" has a chevron that turns when the help opens.
+- Spacings and radii taken from F46's and F47's `style.css` that aren't in the brand's tokens (6, 10, 22 and 28 points; radii of 5, 8, 10 and 99 points; the badge's 3 by 10 points) are kept as the frames give them, for Claude Design to settle with the tokens.
 
 ### D5, settled here
 
@@ -32,9 +43,10 @@ F46 draws the third step. Its pattern carries to the first two:
 
 What Stage 0's contract gives (`getStudioOverview`: roles, the market's counts, two queues' counts, `server_time`) is built in F47's layout:
 - the rail with handoff 1's pictograms (from F47's HTML) beside each destination; the destinations not yet built stay under "Pas encore disponibles", never as links (T49);
-- the head: "Founder Studio · Marchés", "Vue d’ensemble", "Dernière actualisation · 2 décembre à 08:40", and a "Démonstration" badge when Studio runs on the contract's mock (`MONBRO_MOCK=1`), whose data are the specs' fixtures; `dev` and `prod` settle theirs with slice 8b;
+- the head: "Founder Studio · Marchés", "Vue d’ensemble", "Dernière actualisation · 2 décembre à 08:40", and a "Démonstration" badge whenever Studio's data come from the contract's mock (`MONBRO_MOCK=1`, or no `MONBRO_API_URL` outside production; `src/config.ts`, `showsFixtures`), whose data are the specs' fixtures; `dev` and `prod` settle theirs with slice 8b;
 - one tile per queue, as F47 draws them: "Boutiques à examiner" (verifications) and "Catalogue à compléter" (proposed products), each with its count, and "Aucun dossier à traiter" under a zero (ux §19);
-- the market's card ("Le marché": open localities, localities not yet open, active branches) and the operator's roles.
+- the market's card ("Le marché": open localities, localities not yet open, active branches) and the operator's roles;
+- a session the overview refuses, UNAUTHENTICATED or FORBIDDEN (no Studio role left: the overview opens to any of the three), goes to `/deconnexion` (`app/deconnexion/route.ts`), which revokes it at the API, forgets its cookies and shows the sign-in with why. A server component can't change cookies, and the session must not stay in the browser. Pages that need one role, from Stage 1, will have their own "Accès refusé".
 
 ### Differences from F47, each waiting on a later contract or stage
 
@@ -51,7 +63,8 @@ What Stage 0's contract gives (`getStudioOverview`: roles, the market's counts, 
 
 The states of PR #8 stay (`apps/studio/e2e/signin.spec.ts` and `overview.spec.ts`), each at 390, 320, 390 at 200 % and 1280 points, with axe (WCAG 2.2 A and AA) and no sideways scroll. New or changed:
 - S01 / Connexion: the second factor with the verified number's card; a wrong code with tries left, with one, and with none; the help opened; the code pasted as "123 456"; a non-staff number (FORBIDDEN at verify); the role revoked at the enrolment and at the second factor (FORBIDDEN); the step's form without JavaScript.
-- S01 / Bureau: the overview with the pilot's queues and empty, with the badge; the denied, error, loading and narrow-menu states in the new head.
+- S01 / Bureau: the overview with the pilot's queues and empty, with the badge; the error, loading and narrow-menu states in the new head; a refused session (401, 403) signed out and revoked.
+- After the reviews: a code typed before the scripts load, kept; a new code typed and pasted over a wrong or expired one; a click on a cell leaving the caret at the end; the locked account's disabled form.
 - `installation_id` sent on each of the four calls, seen by the test front (`e2e/api-front.ts`), and the same id on all four.
 
 Each 1280 snapshot goes beside F46 or F47 on the evidence branch (ImageMagick), under `web/st0-studio-frames/<short-sha>/`.
@@ -60,3 +73,18 @@ Each 1280 snapshot goes beside F46 or F47 on the evidence branch (ImageMagick), 
 
 - `apps/studio/src/units.test.ts`: the second factor's cookie needs the masked suffix; the code input's digits-only rule.
 - The smoke tests above, against the mock (the fixtures `second_factor`, `second_factor_enrollment`, and the error examples). The enrolment test's planted step now outlasts the key's validity (8:50), as PR #9's review asked.
+
+## For the next handoff
+
+F46 draws S01 / Connexion's third step at 1280 points, and F47 the overview at 1280 points. These are built from their pattern meanwhile (`design/reference/INVENTORY.md`, "built from components"), and belong in the next handoff's list of frames:
+
+```
+- S01 / Connexion / Numéro: the first step, the phone number with "+226", F46's panel and head. UI/UX spec §27; build spec §32.
+- S01 / Connexion / Code: the second step, "Code reçu par SMS", the masked destination, the six cells, "Recevoir un nouveau code" waiting with its time, "Modifier le numéro".
+- S01 / Connexion / Enrôlement: the third step for an account without a second factor, titled "Configurer le second facteur": the QR code, the key in groups of four, "À ajouter avant le 2 décembre à 08:50.", "La clé ne s’affiche qu’une fois. Ne la copiez nulle part ailleurs."
+- S01 / Connexion / Compte bloqué: "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.", nothing left to send.
+- S01 / Connexion / Accès refusé: the first step with "Ce compte n’a pas accès à Founder Studio."
+- S01 / Connexion / 320 and S01 / Connexion / 200 %: the third step, narrow and in large text.
+- S01 / Bureau / 320 and S01 / Bureau / 200 %: the overview with the rail folded behind "Menu".
+Question: should the six cells show the digits or dots (D5 chose digits)?
+```

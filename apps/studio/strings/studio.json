@@ -47,7 +47,7 @@
     },
     "code": {
       "title": "Code reçu par SMS",
-      "sent": "Code envoyé au +226 •• •• •• {suffix}.",
+      "sent": "Code envoyé au +226 •• •• •• {suffix}",
       "label": "Code à six chiffres",
       "submit": "Vérifier le code",
       "invalid": "Saisissez les six chiffres du code.",
@@ -57,7 +57,7 @@
       "expired": "Ce code n’est plus valable. Demandez un nouveau code.",
       "resend": "Recevoir un nouveau code",
       "resendIn": "Nouveau code possible dans {time}",
-      "resent": "Nouveau code envoyé au +226 •• •• •• {suffix}.",
+      "resent": "Nouveau code envoyé au +226 •• •• •• {suffix}",
       "changeNumber": "Modifier le numéro",
       "hint": "Vous pouvez coller les six chiffres en une fois.",
       "verified": "Code du téléphone vérifié"
@@ -117,12 +117,6 @@
     "localitiesClosed": "Localités pas encore ouvertes",
     "branches": "Boutiques actives",
     "loading": "Chargement de la vue d’ensemble…",
-    "denied": {
-      "title": "Accès refusé",
-      "body": "Ce compte n’a pas de rôle Studio qui ouvre cette page.",
-      "help": "Un administrateur peut vous attribuer un rôle.",
-      "back": "Revenir à la connexion"
-    },
     "error": {
       "title": "Vue d’ensemble indisponible",
       "body": "Le service ne répond pas. Aucune donnée n’est affichée.",

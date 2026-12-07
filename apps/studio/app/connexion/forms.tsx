@@ -2,10 +2,10 @@
 // The sign-in steps' cards and forms (handoff 1's F46). Each form posts to its server action
 // (./actions.ts) and shows what comes back: an inline message tied to its field
 // (aria-describedby), focus moved to the field at fault.
-import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useActionState, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { duration } from "../../src/format.ts";
-import { codeDigits, type StepResult } from "../../src/steps.ts";
+import { codeDigits, nextCode, type StepResult } from "../../src/steps.ts";
 import { t } from "../../src/strings.ts";
 import { Icon } from "../icons.tsx";
 import {
@@ -22,10 +22,14 @@ export type Step = "phone" | "code" | "secondFactor";
 
 const NOTHING: StepResult = {};
 
-/** Focuses the field a message belongs to, once the message arrives. */
+/** Focuses the field a message belongs to, once the message arrives, its caret after what it holds. */
 function useFocusOnError(result: StepResult, ref: React.RefObject<HTMLInputElement | null>) {
   useEffect(() => {
-    if (result.field !== undefined) ref.current?.focus();
+    const element = ref.current;
+    if (result.field === undefined || element === null) return;
+    element.focus();
+    const end = element.value.length;
+    element.setSelectionRange(end, end);
   }, [result, ref]);
 }
 
@@ -90,31 +94,60 @@ export function PhoneStep() {
   );
 }
 
+/** Keeps the caret at the end of the code, so that a click on a cell can't edit a digit in the
+ * middle while the cells show another (the input lies unseen over them). */
+function caretToEnd(element: HTMLInputElement) {
+  const end = element.value.length;
+  if (element.selectionStart !== end || element.selectionEnd !== end) element.setSelectionRange(end, end);
+}
+
+/** Writes the field's new digits back into it and gives them to the cells. */
+function keepDigits(element: HTMLInputElement, previous: string): string {
+  const next = nextCode(previous, element.value);
+  if (element.value !== next) element.value = next;
+  return next;
+}
+
 /**
  * The six-digit code: one input, which takes the six digits typed or pasted at once ("123 456"
  * included) and keeps only digits, over six cells that show them (F46; B02's "une seule saisie
  * logique"). The digits show, not dots: a code lasts seconds and works only with the step's token,
  * which Studio's server holds, and seeing them lets the operator check a try that counts towards
  * the lock (docs/plans/stage-0-web-studio-frames.md, D5).
+ * - The input holds its own value and the cells follow it, so digits typed before the page's
+ *   JavaScript ran stay when it does.
+ * - The caret stays at the end, and digits typed or pasted into a full field start a new code
+ *   (src/steps.ts, nextCode): after a wrong code, the next one goes straight in.
+ * - A locked account's field is disabled, as its button is.
  */
 function CodeField({
   label,
   hint,
   instruction = false,
+  disabled = false,
   result,
 }: {
   readonly label: string;
   readonly hint?: string;
   /** The label is a sentence that says what to type (F46), set as body text rather than a field name. */
   readonly instruction?: boolean;
+  readonly disabled?: boolean;
   readonly result: StepResult;
 }) {
   const input = useRef<HTMLInputElement>(null);
   useFocusOnError(result, input);
   const hydrated = useHydrated();
   const [value, setValue] = useState(() => codeDigits(result.typed ?? ""));
+  // Once the page's JavaScript runs, the cells show what the field already holds.
+  const attach = useCallback((element: HTMLInputElement | null) => {
+    input.current = element;
+    if (element !== null) setValue(keepDigits(element, ""));
+  }, []);
   const invalid = result.field === "code";
   const described = hint === undefined ? "code-error" : "code-hint code-error";
+  let cells = "digits";
+  if (invalid) cells += " invalid";
+  if (disabled) cells += " inactive";
   return (
     <div className="code-field">
       <label htmlFor="code" className={instruction ? undefined : "label"}>
@@ -125,24 +158,29 @@ function CodeField({
           {hint}
         </p>
       )}
-      <div className={invalid ? "digits invalid" : "digits"} data-cells={hydrated}>
+      <div className={cells} data-cells={hydrated}>
         <input
-          ref={input}
+          ref={attach}
           id="code"
           name="code"
           className="code-input"
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={12}
-          value={value}
+          maxLength={64}
+          defaultValue={codeDigits(result.typed ?? "")}
           onChange={(event) => {
-            setValue(codeDigits(event.target.value));
+            setValue(keepDigits(event.currentTarget, value));
+            caretToEnd(event.currentTarget);
           }}
+          onSelect={(event) => {
+            caretToEnd(event.currentTarget);
+          }}
+          disabled={disabled}
           required
           aria-invalid={invalid}
           aria-describedby={described}
-          autoFocus
+          autoFocus={!disabled}
         />
         {hydrated
           ? [0, 1, 2, 3, 4, 5].map((index) => (
@@ -167,7 +205,7 @@ export function CodeStep({ suffix, resendInSeconds }: { readonly suffix: string;
   return (
     <section className="card step" aria-labelledby="code-title">
       <h2 id="code-title">{t("signin.code.title")}</h2>
-      <p className="destination" role="status">
+      <p className="secondary" role="status">
         {t("signin.code.sent", { suffix })}
       </p>
       <form action={action} className="step" noValidate>
@@ -218,7 +256,8 @@ function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
 }
 
 /** The count starts from the wait the server gave (T1); the browser's clock only measures the
- * seconds since. A new wait or a new answer mounts a new count (Resend's key). */
+ * seconds since. A new wait or a new answer mounts a new count (Resend's key). While it runs the
+ * button is disabled as F07 draws a waiting resend: dashed, with its clock. */
 function ResendButton({ seconds, pending }: { readonly seconds: number; readonly pending: boolean }) {
   const [left, setLeft] = useState(seconds);
   useEffect(() => {
@@ -236,6 +275,7 @@ function ResendButton({ seconds, pending }: { readonly seconds: number; readonly
   return (
     <>
       <button type="submit" className="secondary-button" disabled={pending || left > 0}>
+        {left > 0 ? <Icon name="clock" /> : null}
         {t("signin.code.resend")}
       </button>
       {left > 0 ? (
@@ -260,6 +300,7 @@ function ChangeNumber() {
 
 export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; readonly enrol: boolean }) {
   const [result, action, pending] = useActionState(verifySecondFactor, NOTHING);
+  const locked = result.locked === true;
   return (
     <>
       <section className="card verified" aria-labelledby="verified-title">
@@ -274,8 +315,8 @@ export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; r
         <h2 id="second-factor-title">{t("signin.secondFactor.card")}</h2>
         {enrol ? <Enrolment /> : null}
         <form action={action} className="step" noValidate>
-          <CodeField label={t("signin.secondFactor.label")} instruction result={result} />
-          <button type="submit" className="primary" disabled={pending}>
+          <CodeField label={t("signin.secondFactor.label")} instruction disabled={locked} result={result} />
+          <button type="submit" className="primary" disabled={pending || locked}>
             {pending ? t("signin.checking") : t("signin.secondFactor.submit")}
           </button>
         </form>
@@ -306,7 +347,14 @@ function Enrolment() {
           />
           <p>{t("signin.enrol.manual")}</p>
           <p className="secret">
-            <code>{result.secret}</code>
+            <code>
+              {result.secret.split(" ").map((group, index) => (
+                <Fragment key={index}>
+                  {index > 0 ? " " : null}
+                  <span>{group}</span>
+                </Fragment>
+              ))}
+            </code>
           </p>
           {result.until !== undefined ? (
             <p className="secondary">{t("signin.enrol.until", { time: result.until })}</p>

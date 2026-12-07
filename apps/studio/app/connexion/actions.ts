@@ -20,7 +20,6 @@ import {
   type SignInStepBody,
 } from "../../src/api.ts";
 import {
-  forgetSignIn,
   installationId,
   keepSecondFactor,
   keepSession,
@@ -30,6 +29,7 @@ import {
   signInState,
 } from "../../src/cookies.ts";
 import { burkinaNumber, sixDigits } from "../../src/phone.ts";
+import { endSession, revoke } from "../../src/sign-out.ts";
 import { failure, type StepResult } from "../../src/steps.ts";
 import { t } from "../../src/strings.ts";
 
@@ -82,7 +82,7 @@ export async function resendCode(): Promise<StepResult> {
 
 /** Step 2: the SMS code. Studio staff go on to the second factor; anyone else is refused
  * (FORBIDDEN), with no account and no session (T21). The contract never answers a session to a
- * Studio verify: if one came, nothing of it is kept. */
+ * Studio verify: if one came, it is revoked at once and nothing of it is kept. */
 export async function verifyCode(_previous: StepResult, form: FormData): Promise<StepResult> {
   const typed = field(form, "code").slice(0, 12);
   const code = sixDigits(typed);
@@ -107,7 +107,10 @@ export async function verifyCode(_previous: StepResult, form: FormData): Promise
     } as const;
     return { ...failure(result, wrong), typed };
   }
-  if (result.data.step !== "second_factor") return notStaff();
+  if (result.data.step !== "second_factor") {
+    await revoke(result.data.session.access_token);
+    return notStaff();
+  }
   await keepSecondFactor({
     token: result.data.second_factor_token,
     phone_suffix: state.phone_suffix,
@@ -173,24 +176,26 @@ export async function verifySecondFactor(_previous: StepResult, form: FormData):
     } as const;
     return { ...failure(result, wrong), typed };
   }
+  // A session this browser already held is revoked, not just overwritten.
+  await endSession();
   await keepSession(result.data.session);
   redirect("/");
 }
 
 /** A step whose cookie has expired: back to the number, saying why. */
 async function stepExpired(): Promise<never> {
-  await forgetSignIn();
+  await endSession();
   redirect("/connexion?motif=etape");
 }
 
 /** A number without Studio's role, at the code or since it: back to the number, saying so. */
 async function notStaff(): Promise<never> {
-  await forgetSignIn();
+  await endSession();
   redirect("/connexion?motif=refus");
 }
 
 /** Back to the number, forgetting the steps so far. */
 export async function restart(): Promise<void> {
-  await forgetSignIn();
+  await endSession();
   redirect("/connexion");
 }

@@ -114,9 +114,10 @@ h2 {
   outline-offset: 2px;
 }
 
-/* On the forest rail, the ring is sunshine (6.9:1 against forest), so it shows on every rail item. */
+/* On the forest rail, the ring is cream (8.48:1 against forest), so it shows on every rail item.
+   Sunshine stays for Plans d'offre (T49, FQ9). */
 .rail :focus-visible {
-  outline-color: var(--mon_bro-sunshine);
+  outline-color: var(--mon_bro-cream);
 }
 
 a {
@@ -134,15 +135,22 @@ button:disabled {
   cursor: not-allowed;
 }
 
+/* Handoff 1's buttons: bold, a 1-point forest edge on the secondary one; a text button is
+   semibold. */
 .primary,
 .secondary-button,
 .text-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--mon_bro-space-2);
   min-height: var(--mon_bro-touch-target);
   padding: 0 var(--mon_bro-space-5);
   border-radius: var(--mon_bro-radius-control);
+  font-weight: 700;
+}
+
+.text-button {
   font-weight: 600;
 }
 
@@ -162,9 +170,17 @@ button:disabled {
 }
 
 .secondary-button {
-  border: 2px solid var(--mon_bro-forest);
+  border: 1px solid var(--mon_bro-forest);
   background: var(--mon_bro-surface);
   color: var(--mon_bro-forest);
+}
+
+/* Disabled as handoff 1's F07 draws a waiting resend, and as the primary button: cream, secondary
+   text, a dashed edge. */
+.secondary-button:disabled {
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-secondary);
+  border: 1px dashed var(--mon_bro-control);
 }
 
 .text-button {
@@ -224,8 +240,7 @@ button:disabled {
   align-self: stretch;
 }
 
-h3,
-.card h2.small {
+h3 {
   font-size: var(--type-body-size);
   line-height: var(--type-body-line-height);
   font-weight: 700;
@@ -288,8 +303,7 @@ h3,
 
 .signin-head {
   display: grid;
-  gap: 6px;
-  margin-bottom: var(--mon_bro-space-2);
+  gap: var(--mon_bro-space-3);
 }
 
 .with-icon {
@@ -309,8 +323,17 @@ h3,
   border-radius: 10px;
 }
 
+/* Without the page's JavaScript, the plain input carries its own ring and error edge. */
 .digits[data-cells="false"] {
   display: block;
+}
+
+.digits[data-cells="false"]:focus-within {
+  outline: none;
+}
+
+.digits[data-cells="false"].invalid .code-input {
+  border: 2px solid var(--mon_bro-critical);
 }
 
 .digits[data-cells="true"] .code-input {
@@ -345,13 +368,27 @@ h3,
   border: 2px solid var(--mon_bro-forest);
 }
 
+/* F46's wrong code: a critical edge round critical cells. Focused, as it is once the message
+   arrives, the ring itself is critical. */
 .digits.invalid .digit {
   border-color: var(--mon_bro-critical);
 }
 
-.digits.invalid:not(:focus-within) {
+.digits[data-cells="true"].invalid {
   outline: 2px solid var(--mon_bro-critical);
   outline-offset: 0;
+}
+
+.digits[data-cells="true"].invalid:focus-within {
+  outline: 3px solid var(--mon_bro-critical);
+  outline-offset: 2px;
+}
+
+/* A locked account's field, as handoff 1's inactive cells: dashed, on cream. */
+.digits.inactive .digit {
+  border-style: dashed;
+  color: var(--mon_bro-secondary);
+  background: var(--mon_bro-cream);
 }
 
 .code-field {
@@ -363,6 +400,7 @@ h3,
 .help summary {
   display: flex;
   align-items: center;
+  gap: var(--mon_bro-space-3);
   min-height: var(--mon_bro-touch-target);
   list-style: none;
   color: var(--mon_bro-forest);
@@ -372,6 +410,24 @@ h3,
 
 .help summary::-webkit-details-marker {
   display: none;
+}
+
+/* A chevron that turns when the help opens, so its state shows (the summary tells assistive
+   technology itself). */
+.help summary::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: var(--mon_bro-space-1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.help[open] summary::before {
+  transform: rotate(45deg);
 }
 
 .help summary:hover {
@@ -458,8 +514,7 @@ h3,
   color: var(--mon_bro-ink);
 }
 
-.invalid,
-.code-input.invalid {
+.phone-field.invalid {
   border: 2px solid var(--mon_bro-critical);
 }
 
@@ -523,7 +578,11 @@ h3,
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
-  word-break: break-all;
+}
+
+/* The key wraps between its groups of four, never inside one (T51: it's typed by hand). */
+.secret code span {
+  white-space: nowrap;
 }
 
 /* A page Studio doesn't have. */
@@ -598,8 +657,8 @@ h3,
   margin: var(--mon_bro-space-4) var(--mon_bro-space-3) var(--mon_bro-space-1);
   font-size: var(--type-secondary-size);
   line-height: var(--type-secondary-line-height);
-  font-weight: 700;
-  color: var(--mon_bro-sunshine-soft);
+  font-weight: 600;
+  color: var(--mon_bro-cream);
 }
 
 .rail-item {
@@ -710,8 +769,11 @@ h3,
   gap: var(--mon_bro-space-4);
 }
 
+/* Each figure's number sits at the foot of its column, so the three line up when a label wraps. */
 .figures div {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   gap: var(--mon_bro-space-1);
 }
 

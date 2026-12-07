@@ -1,5 +1,6 @@
-// S01 / Bureau against the contract's mock: the empty overview, the pilot's queues, access
-// refused, the API not answering, the session's refresh and sign-out (ux §19, §27; ADR-008).
+// S01 / Bureau against the contract's mock: the empty overview, the pilot's queues, a session the
+// API refuses (signed out at /deconnexion), the API not answering, the session's refresh and
+// sign-out (ux §19, §27; ADR-008).
 // Built from handoff 1's F47.
 import { expect, test } from "@playwright/test";
 
@@ -45,15 +46,36 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
   await shoot(page, "S01-bureau");
 });
 
-test("a session without the Studio role sees access refused", async ({ page, context }) => {
-  await plant(context, "__Host-mb_session", studioSession());
-  await mock(context, { getStudioOverview: "code=403, example=FORBIDDEN" });
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Accès refusé" })).toBeVisible();
-  await expect(page.getByText("Un administrateur peut vous attribuer un rôle.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Revenir à la connexion" })).toBeVisible();
-  await accessible(page);
-  await shoot(page, "S01-bureau-refuse");
+for (const [answer, notice] of [
+  ["code=403, example=FORBIDDEN", "Ce compte n’a pas accès à Founder Studio."],
+  ["code=401, example=UNAUTHENTICATED", "La session a expiré. Reconnectez-vous."],
+] as const) {
+  test(`a session the overview refuses (${answer.slice(5, 8)}) is revoked and forgotten, and the sign-in says why`, async ({
+    page,
+    context,
+  }) => {
+    await plant(context, "__Host-mb_session", studioSession());
+    await mock(context, { getStudioOverview: answer });
+    await resetSeen();
+    await page.goto("/");
+    // The overview streams behind its skeleton, so the redirect comes in the page (Next's
+    // in-page redirect), then through /deconnexion.
+    await page.waitForURL((url) => url.pathname === "/connexion");
+    await expect(page.getByRole("status").filter({ hasText: notice })).toBeVisible();
+    expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
+    // Revoked at the API, not only dropped from the browser.
+    const signOut = (await seenByApi()).filter((r) => r.path === "/v1/auth/sign-out");
+    expect(signOut.map((r) => r.bearer)).toEqual(["mock-access-token-studio"]);
+    await page.goto("/");
+    expect(new URL(page.url()).pathname).toBe("/connexion");
+  });
+}
+
+test("the way out signs no one out from a request without the session's cookie", async ({ request }) => {
+  const response = await request.get("/deconnexion?motif=refus", { maxRedirects: 0 });
+  expect(response.status()).toBe(303);
+  expect(response.headers()["location"]).toBe("/connexion");
+  expect(response.headers()["set-cookie"] ?? "").not.toContain("mb_session");
 });
 
 test("when the API doesn't answer, the overview says so and shows no figures", async ({ page, context }) => {
@@ -124,8 +146,9 @@ test("the keyboard's focus ring shows on the forest rail", async ({ page, contex
   await page.keyboard.press("Tab");
   const link = page.getByRole("link", { name: "Marchés" });
   await expect(link).toBeFocused();
-  // Sunshine, #FFD447, against the forest rail (6.9:1), not forest on forest.
-  expect(await link.evaluate((e) => getComputedStyle(e).outlineColor)).toBe("rgb(255, 212, 71)");
+  // Cream, #FAF8F2, against the forest rail (8.48:1), not forest on forest; sunshine stays for
+  // Plans d'offre (T49).
+  expect(await link.evaluate((e) => getComputedStyle(e).outlineColor)).toBe("rgb(250, 248, 242)");
   await shoot(page, "S01-bureau-focus-rail", ["1280"]);
 });
 
@@ -189,12 +212,15 @@ test("a refused refresh ends the session", async ({ page, context }) => {
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
 });
 
-test("signing out forgets the session", async ({ page, context }) => {
+test("signing out revokes and forgets the session", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await page.goto("/");
+  await resetSeen();
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByText("Session terminée.")).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
+  const signOut = (await seenByApi()).filter((r) => r.path === "/v1/auth/sign-out");
+  expect(signOut.map((r) => r.bearer)).toEqual(["mock-access-token-studio"]);
   await page.goto("/");
   expect(new URL(page.url()).pathname).toBe("/connexion");
 });

@@ -4,12 +4,12 @@ import { formatDateTime } from "@monbro/domain/format";
 import { describe, expect, it } from "vitest";
 
 import { call, mockPrefer, type ApiErrorBody } from "./api.ts";
-import { apiUrl, ConfigError, mockMode, MOCK_API_URL } from "./config.ts";
+import { apiUrl, ConfigError, mockMode, MOCK_API_URL, showsFixtures } from "./config.ts";
 import { duration } from "./format.ts";
 import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
 import { burkinaNumber, sixDigits } from "./phone.ts";
 import { maxAgeUntil, needsRefresh, readSecondFactor, readSession, readSignIn, secondsUntil } from "./session.ts";
-import { codeDigits, failure } from "./steps.ts";
+import { codeDigits, failure, nextCode } from "./steps.ts";
 import { t } from "./strings.ts";
 
 const vars = (values: Record<string, string>): NodeJS.ProcessEnv => values as NodeJS.ProcessEnv;
@@ -105,6 +105,12 @@ describe("the API's address and the mock's gate", () => {
     expect(mockMode({ MONBRO_MOCK: "1", NODE_ENV: "production" })).toBe(true);
     expect(mockMode({ NODE_ENV: "development" })).toBe(false);
     expect(mockMode(vars({ MONBRO_MOCK: "1", MONBRO_API_URL: "https://monbro-api-dev.fly.dev" }))).toBe(false);
+  });
+  it("says the data are the mock's fixtures whenever they are, mock mode or not", () => {
+    expect(showsFixtures({ MONBRO_MOCK: "1", NODE_ENV: "production" })).toBe(true);
+    expect(showsFixtures({ NODE_ENV: "development" })).toBe(true);
+    expect(showsFixtures(vars({ MONBRO_API_URL: "https://monbro-api-dev.fly.dev" }))).toBe(false);
+    expect(showsFixtures({ NODE_ENV: "production" })).toBe(false);
   });
   it("reads a Prefer value per operation, and nothing that could carry another header", () => {
     const cookie = JSON.stringify({ verifySignInCode: "code=422, example=CODE_INVALID", signOut: "a\r\nX: y" });
@@ -203,13 +209,21 @@ describe("a step's copy for a refusal", () => {
     expect(failure(refused("TOTP_INVALID", { attempts_left: 1 }), wrong).message).toBe(
       `${CURRENT} Il reste 1 essai avant le blocage du compte.`,
     );
-    expect(failure(refused("TOTP_INVALID", { attempts_left: 0 }), wrong).message).toBe(CURRENT);
     expect(failure(refused("TOTP_INVALID"), wrong).message).toBe(CURRENT);
   });
-  it("says a locked account must be unlocked, and gives the server's wait otherwise", () => {
-    expect(failure(refused("RATE_LIMITED"), wrong).message).toBe(
-      "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.",
-    );
+  it("says a locked account must be unlocked, with no try left or past the limit, and locks the form", () => {
+    const LOCKED = { message: "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.", locked: true };
+    // The contract's attempts_left counts the tries before the lock: none left is the lock.
+    expect(failure(refused("TOTP_INVALID", { attempts_left: 0 }), wrong)).toEqual(LOCKED);
+    expect(failure(refused("RATE_LIMITED"), wrong)).toEqual(LOCKED);
+    // A step without a lock (the SMS code) asks for a new code instead.
+    const sms = { one: "signin.code.wrongOne", many: "signin.code.wrongMany", none: "signin.code.wrongNone" } as const;
+    expect(failure(refused("CODE_INVALID", { attempts_left: 0 }), sms)).toEqual({
+      message: "Ce code est incorrect. Demandez un nouveau code.",
+      field: "code",
+    });
+  });
+  it("gives the server's wait for a rate limit on a step without a lock", () => {
     expect(failure(refused("RATE_LIMITED", { retry_after_seconds: 30 })).message).toBe(
       "Trop de tentatives. Réessayez dans 30\u00a0s.",
     );
@@ -230,5 +244,24 @@ describe("codeDigits", () => {
     expect(codeDigits("12-34-56-78")).toBe("123456");
     expect(codeDigits("abc")).toBe("");
     expect(codeDigits("\u00a012\u202f34")).toBe("1234");
+  });
+});
+
+describe("nextCode", () => {
+  it("adds what's typed to a code that isn't full", () => {
+    expect(nextCode("", "1")).toBe("1");
+    expect(nextCode("123", "1234")).toBe("1234");
+    expect(nextCode("12345", "123456")).toBe("123456");
+    expect(nextCode("123456", "12345")).toBe("12345");
+  });
+  it("starts a new code with what's typed or pasted into a full one", () => {
+    expect(nextCode("000000", "0000006")).toBe("6");
+    expect(nextCode("000000", "000000654321")).toBe("654321");
+    expect(nextCode("000000", "000000Votre code : 654 321")).toBe("654321");
+  });
+  it("keeps a pasted message's first six digits, and a value that replaced the whole field", () => {
+    expect(nextCode("", "Votre code : 123 456, valable 10 min")).toBe("123456");
+    expect(nextCode("000000", "7")).toBe("7");
+    expect(nextCode("000000", "1234567")).toBe("123456");
   });
 });

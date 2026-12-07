@@ -1,7 +1,7 @@
 // S01 / Connexion against the contract's mock: the phone code, the second factor and its
 // enrolment, each refusal, the installation every call names, and what Studio keeps (ux §27;
 // spec §32; ADR-008; T13, T21). Built from handoff 1's F46.
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
 
@@ -88,9 +88,12 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   await resetSeen();
   await toCodeStep(page);
   // The masked destination: only the number's last two digits (T13).
-  await expect(page.getByText("Code envoyé au +226 •• •• •• 01.")).toBeVisible();
+  await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
   // The resend waits for the server's time (resend_available_at, 60 s after server_time).
-  await expect(page.getByRole("button", { name: "Recevoir un nouveau code" })).toBeDisabled();
+  const resend = page.getByRole("button", { name: "Recevoir un nouveau code" });
+  await expect(resend).toBeDisabled();
+  // Disabled as F07 draws a waiting resend: a dashed edge, not only a colour.
+  expect(await resend.evaluate((e) => getComputedStyle(e).borderStyle)).toBe("dashed");
   await expect(page.getByText(/Nouveau code possible dans \d+\u00a0s/u)).toBeVisible();
   await accessible(page);
   await shoot(page, "S01-connexion-code");
@@ -109,7 +112,7 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   await expect(page.getByRole("heading", { level: 1, name: "Vérifier votre identité" })).toBeVisible();
   await expect(page.getByText("Étape 3 sur 3 · second facteur")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Code du téléphone vérifié" })).toBeVisible();
-  await expect(page.getByText("Code envoyé au +226 •• •• •• 01.")).toBeVisible();
+  await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
   await expect(page.getByRole("list", { name: "Étapes de connexion" }).locator("[aria-current=step]")).toHaveText(
     "3 · Code de l’application d’authentification",
   );
@@ -155,6 +158,36 @@ test("an expired SMS code asks for a new one", async ({ page, context }) => {
   await expect(page.getByText("Ce code n’est plus valable. Demandez un nouveau code.")).toBeVisible();
   await accessible(page);
   await shoot(page, "S01-connexion-code-expire");
+  // The new SMS, pasted whole over the old code, is the new code.
+  const field = page.getByLabel("Code à six chiffres");
+  await expect(field).toBeFocused();
+  await page.keyboard.insertText("Votre code Mon Bro : 123 456");
+  await expect(field).toHaveValue("123456");
+  await expect(page.locator(".digit")).toHaveText(["1", "2", "3", "4", "5", "6"]);
+});
+
+test("a code typed before the page's JavaScript runs is still there once it does", async ({ page, context }) => {
+  await mock(context, STAFF);
+  await toCodeStep(page);
+  // A slow phone: the page arrives, its scripts don't yet.
+  let release = () => undefined as void;
+  const scripts = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/_next/static/**/*.js", async (route: Route) => {
+    await scripts;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const field = page.getByLabel("Code à six chiffres");
+  await field.pressSequentially("123 456");
+  await expect(page.locator(".digit")).toHaveCount(0);
+  release();
+  await expect(page.locator(".digit")).toHaveCount(6);
+  await expect(field).toHaveValue("123456");
+  await expect(page.locator(".digit")).toHaveText(["1", "2", "3", "4", "5", "6"]);
+  await page.getByRole("button", { name: "Vérifier le code" }).click();
+  await expect(page.getByRole("heading", { name: "Application d’authentification" })).toBeVisible();
 });
 
 test("a pasted code with a space in it is one code, its digits in the six cells", async ({ page, context }) => {
@@ -262,8 +295,9 @@ test("a session answered to a Studio code, which the contract never gives, is re
   await page.getByLabel("Code à six chiffres").fill("123456");
   await page.getByRole("button", { name: "Vérifier le code" }).click();
   await expectRefused(page, context);
-  // Nothing of it was used: no sign-out with its token, no call with it at all.
-  expect((await seenByApi()).filter((r) => r.bearer !== null)).toEqual([]);
+  // It was revoked at once, and used for nothing else.
+  const withToken = (await seenByApi()).filter((r) => r.bearer !== null);
+  expect(withToken.map((r) => [r.path, r.bearer])).toEqual([["/v1/auth/sign-out", "mock-access-token-ben"]]);
 });
 
 test("a wrong authenticator code reads as handoff 1 writes it, with the tries left before the lock", async ({
@@ -287,6 +321,32 @@ test("a wrong authenticator code reads as handoff 1 writes it, with the tries le
   await shoot(page, "S01-connexion-second-facteur-invalide");
 });
 
+test("after a wrong code the next one types straight in, the caret kept after the last digit", async ({
+  page,
+  context,
+}) => {
+  await toSecondFactor(page, context, { verifySecondFactor: "code=422, example=TOTP_INVALID" });
+  const field = page.getByLabel(TOTP_LABEL);
+  await field.pressSequentially("000000");
+  await page.getByRole("button", { name: "Vérifier et ouvrir Studio" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Il reste 4 essais" })).toBeVisible();
+  await expect(field).toBeFocused();
+  // Typed over the wrong code, a new code: not the old one kept.
+  await page.keyboard.type("654321");
+  await expect(field).toHaveValue("654321");
+  await expect(page.locator(".digit")).toHaveText(["6", "5", "4", "3", "2", "1"]);
+  // A click on the first cell leaves the caret at the end: Backspace takes the last digit, and a
+  // digit typed goes after the others.
+  const box = await field.boundingBox();
+  if (box === null) throw new Error("the code field has no box");
+  await page.mouse.click(box.x + 12, box.y + box.height / 2);
+  await page.keyboard.press("Backspace");
+  await expect(field).toHaveValue("65432");
+  await page.mouse.click(box.x + 12, box.y + box.height / 2);
+  await page.keyboard.type("9");
+  await expect(field).toHaveValue("654329");
+});
+
 test("help for the second factor opens in place, and says who can reopen it", async ({ page, context }) => {
   await toSecondFactor(page, context);
   await page.getByText("Besoin d’aide pour votre second facteur\u00a0?").click();
@@ -304,6 +364,9 @@ test("a locked account is told an administrator must unlock it", async ({ page, 
   await page.getByLabel(TOTP_LABEL).fill("000000");
   await page.getByRole("button", { name: "Vérifier et ouvrir Studio" }).click();
   await expect(page.getByText("Compte bloqué après trop d’essais. Un administrateur doit le débloquer.")).toBeVisible();
+  // Nothing more to try: the field and its button are disabled (ux §03).
+  await expect(page.getByLabel(TOTP_LABEL)).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Vérifier et ouvrir Studio" })).toBeDisabled();
   await accessible(page);
   await shoot(page, "S01-connexion-compte-bloque");
 });
@@ -322,7 +385,7 @@ test("an account without a second factor enrols, with its key shown once", async
   await page.getByLabel("Code à six chiffres").fill("123456");
   await page.getByRole("button", { name: "Vérifier le code" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Configurer le second facteur" })).toBeVisible();
-  await expect(page.getByText("Code envoyé au +226 •• •• •• 01.")).toBeVisible();
+  await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
   await accessible(page);
   await shoot(page, "S01-connexion-enrolement-debut");
   await page.getByRole("button", { name: "Afficher la clé à ajouter" }).click();

@@ -1,8 +1,9 @@
 // S01 / Bureau: Studio's overview in Stage 0 (ux §19, §27; spec §19), built from handoff 1's frame
 // F47 with what Stage 0's contract gives: the queues' open cases as F47's tiles, the market's
 // shape, the operator's roles, and the time of the API's answer. Every state the page can be in is
-// here: the overview, its empty queues ("Aucun dossier à traiter", ux §19), access refused (403)
-// and the API not answering. F47's case table, zones and paid-joins panel wait for Stage 1's
+// here: the overview, its empty queues ("Aucun dossier à traiter", ux §19), and the API not
+// answering. A session the API no longer takes (401), or one with no Studio role left (403: the
+// overview opens to any of the three), is signed out at /deconnexion, and the sign-in says why. F47's case table, zones and paid-joins panel wait for Stage 1's
 // queues, geography and switches (docs/plans/stage-0-web-studio-frames.md).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
@@ -10,10 +11,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type OverviewBody } from "../../src/api.ts";
-import { mockMode } from "../../src/config.ts";
+import { showsFixtures } from "../../src/config.ts";
 import { mockCookie, sessionState } from "../../src/cookies.ts";
 import { t } from "../../src/strings.ts";
-import { signOut } from "./actions.ts";
 import { StatusPanel } from "./status.tsx";
 
 export const metadata: Metadata = { title: t("overview.title") };
@@ -30,7 +30,7 @@ function Head({ children }: { readonly children?: React.ReactNode }) {
     <div className="page-head">
       <div className="crumb-row">
         <p className="crumb">{t("overview.section")}</p>
-        {mockMode() ? <p className="badge">{t("overview.demo")}</p> : null}
+        {showsFixtures() ? <p className="badge">{t("overview.demo")}</p> : null}
       </div>
       <h1>{t("overview.title")}</h1>
       {children}
@@ -49,23 +49,10 @@ export default async function OverviewPage() {
   });
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
-    redirect("/connexion?motif=session");
+    redirect("/deconnexion?motif=session");
   }
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
-    return (
-      <>
-        <Head />
-        <StatusPanel tone="neutral" title={t("overview.denied.title")} role="alert">
-          <p>{t("overview.denied.body")}</p>
-          <p className="secondary">{t("overview.denied.help")}</p>
-          <form action={signOut}>
-            <button type="submit" className="link-button">
-              {t("overview.denied.back")}
-            </button>
-          </form>
-        </StatusPanel>
-      </>
-    );
+    redirect("/deconnexion?motif=refus");
   }
   if (!result.ok) {
     return (
