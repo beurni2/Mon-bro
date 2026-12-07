@@ -137,6 +137,89 @@ describe("the harness", () => {
     expect(only(found, "shape").some((line) => line.includes("status 403 isn't one getVariant declares"))).toBe(true);
   });
 
+  it("lets a route answer UNAUTHENTICATED before any lookup, the same for every id, and catches one that doesn't", async () => {
+    const SIGNED_IN: Row = {
+      operationId: "getMerchant",
+      states: [
+        {
+          name: "hidden from the caller",
+          database: "answers",
+          params: (w) => ({ merchant_id: (w as typeof world).hidden }),
+          cells: {
+            guest: { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
+            "buyer.owner": { status: 404, code: "NOT_FOUND", audience: "everyone" },
+            "buyer.other": { status: 404, code: "NOT_FOUND", audience: "everyone" },
+          },
+        },
+      ],
+    };
+    const honest = await findings(
+      (app) => {
+        health(app);
+        app.get("/v1/merchants/:merchant_id", (request, reply) =>
+          request.headers.authorization === undefined
+            ? errorAnswer(reply, 401, "UNAUTHENTICATED")
+            : errorAnswer(reply, 404, "NOT_FOUND"),
+        );
+      },
+      [HEALTH_ROW, SIGNED_IN],
+    );
+    expect(honest).toEqual([]);
+
+    // Asked to sign in only for the hidden merchant: a guest learns that it exists.
+    const leaky = await findings(
+      (app) => {
+        health(app);
+        app.get<{ Params: { merchant_id: string } }>("/v1/merchants/:merchant_id", (request, reply) =>
+          request.headers.authorization === undefined && request.params.merchant_id === world.hidden
+            ? errorAnswer(reply, 401, "UNAUTHENTICATED")
+            : errorAnswer(reply, 404, "NOT_FOUND"),
+        );
+      },
+      [HEALTH_ROW, SIGNED_IN],
+    );
+    expect(only(leaky, "t7")).toEqual([
+      "getMerchant as guest, hidden from the caller, a guessed id: doesn't answer as the cell's UNAUTHENTICATED does",
+    ]);
+  });
+
+  it("catches a cell that expects UNAUTHENTICATED of a public operation", async () => {
+    const row: Row = {
+      operationId: "getHealth",
+      states: [
+        {
+          name: "the database answers",
+          database: "answers",
+          cells: {
+            ...everyRole({ status: 200, audience: "everyone" }),
+            guest: { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
+          },
+        },
+      ],
+    };
+    const found = await findings(health, [row]);
+    expect(only(found, "cell")).toContain(
+      "getHealth as guest, the database answers: expects UNAUTHENTICATED of a public operation",
+    );
+  });
+
+  it("catches a path id in a log line", async () => {
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get<{ Params: { variant_id: string } }>("/v1/catalog/variants/:variant_id", (request, reply) => {
+          request.log.info({ route: `/v1/catalog/variants/${request.params.variant_id}` }, "answered");
+          return errorAnswer(reply, 404, "NOT_FOUND");
+        });
+      },
+      [HEALTH_ROW, HIDDEN_ROW],
+    );
+    const logged = only(found, "log");
+    expect(logged.some((line) => line.endsWith("carries the path's variant_id (hidden from the caller)"))).toBe(true);
+    expect(logged.some((line) => line.endsWith("carries a guessed id"))).toBe(true);
+    expect(logged.some((line) => line.endsWith("carries a malformed id"))).toBe(true);
+  });
+
   it("catches a malformed id that's echoed back", async () => {
     const found = await findings(
       (app) => {

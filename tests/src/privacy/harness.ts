@@ -7,15 +7,23 @@
 //   status or error code isn't the cell's;
 // - t7: on a route with ids, a guessed id that doesn't answer NOT_FOUND, a hidden object that
 //   answers in any way unlike a guessed id (status, headers or body, all but the request's own id),
-//   or a malformed id that answers anything but 404 or 422, or echoes the id;
+//   or a malformed id that answers anything but 404 or 422, or echoes the id. An answer the
+//   contract gives before any lookup (UNAUTHENTICATED without a session; FORBIDDEN on Studio's
+//   routes without its session) is the same for any id, so there the guessed and malformed ids
+//   must answer exactly as the cell does;
 // - shape, whitelist, sentinel and log: the leak scanner's, on every answer and log line of the run.
+//
+// Every request also carries planted values where a careless handler or logger would pick them up:
+// a cookie, a user agent, a client's own request id, a referrer and an unknown query parameter.
+// None may come back in an answer or reach a log line, and neither may the path's ids, real,
+// guessed or malformed. Write operations add a planted body with the first of them (slice 6).
 import { randomBytes } from "node:crypto";
 import { pathParameters } from "@monbro/contracts";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { ACTIVE_ROLES, type ActiveRole, type Row, type State } from "./matrix.ts";
+import { ACTIVE_ROLES, type ActiveRole, type Cell, type Row, type State } from "./matrix.ts";
 import { documentOperations, routeOf, type DocOperation } from "./operations.ts";
 import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Answer, type Finding, type Whitelists } from "./scanner.ts";
-import type { World } from "./world.ts";
+import type { Sentinel, World } from "./world.ts";
 
 /** An app to run cells against, and the log lines it writes. */
 export interface Target {
@@ -38,9 +46,44 @@ export interface Report {
 }
 
 /** Ids that the contract's pattern refuses, or that try to step out of the path. */
-export const MALFORMED_IDS = ["a b", "x".repeat(65), "..%2F..%2Fv1%2Fhealth", "é", "%00"];
+export const MALFORMED_IDS = [
+  "a b",
+  "x".repeat(65),
+  "..%2F..%2Fv1%2Fhealth",
+  "é",
+  "%00",
+  "%zz",
+  "%E0%A4%A",
+  "y".repeat(120),
+];
 
 /** The routes an app registers, as `METHOD /route`, without HEAD (from printRoutes, as app.test.ts reads them). */
+/** The planted values every request carries, beside the role's credentials. */
+export function requestProbe(): { headers: Record<string, string>; query: string; sentinels: Sentinel[] } {
+  const value = (what: string) => `probe${what}${randomBytes(8).toString("hex")}`;
+  const cookie = value("cookie");
+  const agent = value("agent");
+  const requestId = value("requestid");
+  const referrer = value("referrer");
+  const query = value("query");
+  return {
+    headers: {
+      cookie: `mb_session=${cookie}`,
+      "user-agent": `MonBroProbe/${agent}`,
+      "x-request-id": requestId,
+      referer: `https://probe.invalid/${referrer}`,
+    },
+    query: `mb_probe=${query}`,
+    sentinels: [
+      { label: "the request's cookie", forms: [cookie], visibleTo: [] },
+      { label: "the request's user agent", forms: [agent], visibleTo: [] },
+      { label: "the client's own request id", forms: [requestId], visibleTo: [] },
+      { label: "the request's referrer", forms: [referrer], visibleTo: [] },
+      { label: "the request's query", forms: [query], visibleTo: [] },
+    ],
+  };
+}
+
 export function registeredRoutes(app: FastifyInstance): string[] {
   return app
     .printRoutes({ commonPrefix: false })
@@ -56,9 +99,23 @@ export function registeredRoutes(app: FastifyInstance): string[] {
     });
 }
 
-function credentials(world: World, role: ActiveRole): Record<string, string> {
+function credentials(world: World, role: ActiveRole, probe: Record<string, string>): Record<string, string> {
   const token = world.tokens[role];
-  return token === undefined ? {} : { authorization: `Bearer ${token}` };
+  return token === undefined ? { ...probe } : { ...probe, authorization: `Bearer ${token}` };
+}
+
+/** An answer the contract gives before looking anything up, so the same for every id (T7). */
+function beforeLookup(op: DocOperation, cell: Cell): boolean {
+  return cell.code === "UNAUTHENTICATED" || (cell.code === "FORBIDDEN" && op.path.startsWith("/v1/studio/"));
+}
+
+/** The text of a malformed id as a handler might echo it, decoded where it decodes. */
+function echoed(bad: string): string {
+  try {
+    return decodeURIComponent(bad.replace(/%00/gu, ""));
+  } catch {
+    return bad;
+  }
 }
 
 function toAnswer(where: string, role: ActiveRole, response: LightMyRequestResponse): Answer {
@@ -94,8 +151,8 @@ function errorCode(body: string): string {
   }
 }
 
-function urlOf(op: DocOperation, params: Readonly<Record<string, string>>): string {
-  return op.path.replace(/\{([a-z_]+)\}/gu, (_whole, name: string) => params[name] ?? `{${name}}`);
+function urlOf(op: DocOperation, params: Readonly<Record<string, string>>, query: string): string {
+  return `${op.path.replace(/\{([a-z_]+)\}/gu, (_whole, name: string) => params[name] ?? `{${name}}`)}?${query}`;
 }
 
 export async function runMatrix(options: RunOptions): Promise<Report> {
@@ -105,6 +162,10 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
   const byId = new Map(operations.map((op) => [op.id, op]));
   const findings: Finding[] = [];
   let answers = 0;
+  const probe = requestProbe();
+  const sentinels = [...world.sentinels, ...probe.sentinels];
+  /** Values no log line may carry, though an answer may: the path's real ids. */
+  const logOnly: Sentinel[] = [];
   const targets = new Map<State["database"], Target>();
   const target = async (database: State["database"]): Promise<Target> => {
     let built = targets.get(database);
@@ -148,6 +209,9 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           });
         }
         const params = state.params?.(world) ?? {};
+        for (const [name, id] of Object.entries(params)) {
+          logOnly.push({ label: `the path's ${name} (${state.name})`, forms: [id], visibleTo: [] });
+        }
         if (names.some((name) => params[name] === undefined)) {
           findings.push({
             check: "cell",
@@ -161,11 +225,14 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           const cell = state.cells[role] as State["cells"][ActiveRole] | undefined;
           if (!cell) continue;
           const where = `${op.id} as ${role}, ${state.name}`;
-          const headers = credentials(world, role);
+          const headers = credentials(world, role, probe.headers);
+          if (op.public && cell.code === "UNAUTHENTICATED") {
+            findings.push({ check: "cell", where, detail: "expects UNAUTHENTICATED of a public operation" });
+          }
           const answer = toAnswer(
             where,
             role,
-            await app.inject({ method: op.method, url: urlOf(op, params), headers }),
+            await app.inject({ method: op.method, url: urlOf(op, params, probe.query), headers }),
           );
           answers += 1;
           if (answer.status !== cell.status || (cell.code !== undefined && errorCode(answer.body) !== cell.code)) {
@@ -175,59 +242,87 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
               detail: `answered ${String(answer.status)} ${errorCode(answer.body)}, not ${String(cell.status)} ${cell.code ?? ""}`,
             });
           }
-          findings.push(...scanAnswer(answer, op, cell.audience, world.sentinels, whitelists));
+          findings.push(...scanAnswer(answer, op, cell.audience, sentinels, whitelists));
           if (names.length === 0) continue;
 
-          // T7: a guessed id is NOT_FOUND, and a hidden object answers exactly as one.
+          // T7: a guessed id is NOT_FOUND, and a hidden object answers exactly as one; an answer
+          // given before any lookup is the same for the guessed id.
           const guessed = Object.fromEntries(
             names.map((name) => [name, `${name.split("_")[0] ?? "x"}_${randomBytes(16).toString("base64url")}`]),
           );
+          for (const id of Object.values(guessed)) logOnly.push({ label: "a guessed id", forms: [id], visibleTo: [] });
           const guess = toAnswer(
             `${where}, a guessed id`,
             role,
-            await app.inject({ method: op.method, url: urlOf(op, guessed), headers }),
+            await app.inject({ method: op.method, url: urlOf(op, guessed, probe.query), headers }),
           );
           answers += 1;
-          if (guess.status !== 404 || errorCode(guess.body) !== "NOT_FOUND") {
+          if (beforeLookup(op, cell)) {
+            if (comparable(answer) !== comparable(guess)) {
+              findings.push({
+                check: "t7",
+                where: guess.where,
+                detail: `doesn't answer as the cell's ${cell.code ?? ""} does`,
+              });
+            }
+          } else if (guess.status !== 404 || errorCode(guess.body) !== "NOT_FOUND") {
             findings.push({
               check: "t7",
               where: guess.where,
               detail: `answered ${String(guess.status)}, not 404 NOT_FOUND`,
             });
           }
-          findings.push(...scanAnswer(guess, op, cell.audience, world.sentinels, whitelists));
+          findings.push(...scanAnswer(guess, op, cell.audience, sentinels, whitelists));
           if (cell.status === 404 && comparable(answer) !== comparable(guess)) {
             findings.push({ check: "t7", where, detail: "the hidden object doesn't answer exactly as a guessed id" });
           }
         }
       }
 
-      // Malformed ids: refused without echoing them, whoever asks.
-      if (names.length > 0) {
+      // Malformed ids: refused without echoing them, whoever asks, or answered as the cell is where
+      // the contract answers before any lookup.
+      const first = row.states.find((state) => state.database === "answers");
+      if (names.length > 0 && first) {
         const { app } = await target("answers");
         for (const role of ACTIVE_ROLES) {
+          const cell = first.cells[role] as Cell | undefined;
           for (const bad of MALFORMED_IDS) {
             const params = Object.fromEntries(names.map((name) => [name, bad]));
             const where = `${op.id} as ${role}, the malformed id ${JSON.stringify(bad)}`;
             const answer = toAnswer(
               where,
               role,
-              await app.inject({ method: op.method, url: urlOf(op, params), headers: credentials(world, role) }),
+              await app.inject({
+                method: op.method,
+                url: urlOf(op, params, probe.query),
+                headers: credentials(world, role, probe.headers),
+              }),
             );
             answers += 1;
-            if (answer.status !== 404 && answer.status !== 422) {
+            const allowed =
+              answer.status === 404 ||
+              answer.status === 422 ||
+              (cell !== undefined && beforeLookup(op, cell) && answer.status === cell.status);
+            if (!allowed) {
               findings.push({ check: "t7", where, detail: `answered ${String(answer.status)}, not 404 or 422` });
             }
-            const raw = decodeURIComponent(bad.replace(/%00/gu, ""));
+            const raw = echoed(bad);
             if (raw.length > 3 && answer.body.includes(raw))
               findings.push({ check: "t7", where, detail: "echoes the id" });
-            findings.push(...scanAnswer(answer, op, "everyone", world.sentinels, whitelists));
+            findings.push(...scanAnswer(answer, op, cell?.audience ?? "everyone", sentinels, whitelists));
           }
         }
       }
     }
 
-    for (const built of targets.values()) findings.push(...scanLogs(built.logs, world.sentinels));
+    const logSentinels = [
+      ...sentinels,
+      ...logOnly,
+      ...MALFORMED_IDS.map(echoed)
+        .filter((raw) => raw.length > 3)
+        .map((raw) => ({ label: "a malformed id", forms: [raw], visibleTo: [] })),
+    ];
+    for (const built of targets.values()) findings.push(...scanLogs(built.logs, logSentinels));
   } finally {
     for (const built of targets.values()) await built.app.close();
   }

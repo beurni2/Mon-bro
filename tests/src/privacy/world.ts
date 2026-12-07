@@ -32,15 +32,21 @@ function random(prefix: string): string {
   return `${prefix}_${randomBytes(12).toString("hex")}`;
 }
 
-/** A Burkina Faso mobile number nobody has (the 7x range), in its three written forms. */
+/**
+ * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
+ * operator assigns; T60, the contract's fixtures), in its three written forms. The scanner also
+ * finds it written with spaces, dots or dashes between its digits.
+ */
 export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): Sentinel & { e164: string } {
-  const local = `7${String(randomInt(0, 10_000_000)).padStart(7, "0")}`;
+  const local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
   return { label, e164: `+226${local}`, forms: [`+226${local}`, `226${local}`, local], visibleTo };
 }
 
+/** A name, found whole or by its random core alone, in any case, and percent-encoded too. */
 export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { name: string } {
-  const name = `Sentinelle ${randomBytes(5).toString("hex")}`;
-  return { label, name, forms: [name], visibleTo };
+  const core = randomBytes(5).toString("hex");
+  const name = `Sentinelle ${core}`;
+  return { label, name, forms: [name, core], visibleTo };
 }
 
 export async function plantWorld(sql: Sql): Promise<World> {

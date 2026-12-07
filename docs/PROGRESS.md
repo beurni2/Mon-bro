@@ -12,8 +12,8 @@ Keep this current. It's the short view, and the first file the next session read
 ## api lane
 
 - **Done:** the shared slices above, as the one session; PR #7 (2026-12-07), the French formatter for amounts and dates, `packages/domain/src/format/` (FQ29), for the web lane; PR #9 (2026-12-07), Studio's sign-in rules in the contract (`docs/plans/stage-0-signin-contract.md`).
-- **In progress:** slice 5 on `api/st0-schema` (`docs/plans/stage-0-schema.md`): the bootstrap and migrations (the closed schema, geography and identity), the dev clock and the time module, the authorization module and projections, the API with the health check, the privacy matrix and the leak scanner. Verified in the session against Postgres 17.11; PR to open.
-- **Next:** slice 5's PR, reviews and the founder's approval; then slice 6 (`api/st0-identity`), which builds PR #9's sign-in rules and makes `installation_id` required no later than its routes.
+- **In progress:** slice 5 on `api/st0-schema` (`docs/plans/stage-0-schema.md`): the bootstrap and migrations (the closed schema, geography and identity), the dev clock and the time module, the authorization module and projections, the API with the health check, the privacy matrix and the leak scanner. Verified in the session against Postgres 17.11. PR #10, opened 7 Dec; its two reviews' findings fixed or answered; waiting for `ci`, then the founder's approval.
+- **Next:** PR #10's approval and merge; then slice 6 (`api/st0-identity`), which builds PR #9's sign-in rules and makes `installation_id` required no later than its routes.
 - **Needs from the other lanes:** web lane: send `installation_id` on Studio's code request, verify, enrolment and second-factor verify (asked through the coordinator after PR #9 merged).
 
 ## app lane

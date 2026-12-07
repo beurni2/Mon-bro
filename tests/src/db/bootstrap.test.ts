@@ -62,8 +62,14 @@ describe("the bootstrap", () => {
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
     expect(out).not.toMatch(/ERROR/u);
-    // The password is set again to ci's own, so monbro_app still signs in.
-    const [again] = await sql<{ one: number }[]>`SELECT 1 AS one`;
-    expect(again?.one).toBe(1);
+    // The password is set again to ci's own, so monbro_app still signs in: on a new connection, since
+    // the pool's would stay open whatever the password became.
+    const fresh = appSql(1);
+    try {
+      const [again] = await fresh<{ me: string }[]>`SELECT current_user AS me`;
+      expect(again?.me).toBe("monbro_app");
+    } finally {
+      await fresh.end({ timeout: 5 });
+    }
   });
 });

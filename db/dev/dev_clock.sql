@@ -7,7 +7,8 @@
 -- owns it, and moves it; the tests make it the same way. `dev`'s API refuses to start without it,
 -- and `prod`'s refuses to start with it (prepareClock).
 --
--- One row at most; no row is no offset. Microseconds, Postgres's precision, never an interval: an
+-- One row, made here at offset 0 and never deleted: dev's clock refuses to sample without it, so a
+-- row lost by hand can't quietly take the clock back by its whole offset. Microseconds, Postgres's precision, never an interval: an
 -- interval's days follow the session's time zone. It only moves forward: a clock moved back would
 -- reopen windows that have closed (T3) and stamp rows earlier than rows already written.
 -- Closed like every table in the schema (migration 0001; T15): row-level security on, no policy,
@@ -50,5 +51,6 @@ BEGIN
     FOR EACH ROW EXECUTE FUNCTION app.refuse_change('the dev clock never moves back (T3)');
   CREATE TRIGGER dev_clock_no_truncate BEFORE TRUNCATE ON app.dev_clock
     FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('the dev clock never moves back (T3)');
+  INSERT INTO app.dev_clock (offset_microseconds) VALUES (0);
 END
 $file$;

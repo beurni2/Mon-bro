@@ -1,14 +1,17 @@
 // The authorization module over spec §32's principals and spec §18's branch roles (T6, T7, T20).
 import { describe, expect, it } from "vitest";
 import { GUEST, STAFF_ROLES, type Person, type StaffGrant, type StaffRole, type StudioStaff } from "./actor.ts";
+import { serverNow } from "../time/clock.ts";
 import { decide, isActive, rolesAt, type Decision, type Request } from "./decide.ts";
 
-const NOW = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
+const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
+const NOW = serverNow(NOW_US);
+const nowAt = (us: bigint) => serverNow(us);
 const HOUR = 3_600_000_000n;
 
 const grant = (over: Partial<StaffGrant> & Pick<StaffGrant, "merchantId" | "roles">): StaffGrant => ({
   branchId: null,
-  startsAt: NOW - HOUR,
+  startsAt: NOW_US - HOUR,
   endsAt: null,
   revokedAt: null,
   ...over,
@@ -48,7 +51,7 @@ describe("the authorization module", () => {
       const requests: Request[] = [
         { action: "account.own", ownerId: "usr_ben" },
         { action: "merchant.read", merchantId: BOUTIQUE },
-        { action: "branch.read", merchantId: BOUTIQUE, branchId: GOUNGHIN },
+        { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } },
         { action: "studio.call", roles: ["admin"] },
       ];
       for (const request of requests) expect(decide(GUEST, request, NOW), request.action).toEqual(UNAUTHENTICATED);
@@ -69,49 +72,52 @@ describe("the authorization module", () => {
 
   describe("a merchant's roles (spec §18; T20)", () => {
     it("give the owner the merchant's full record, its changes and its staff", () => {
-      for (const action of ["merchant.read", "merchant.manage", "staff.manage"] as const) {
+      for (const action of ["merchant.read", "merchant.manage", "staff.manage", "grant.revoke"] as const) {
         expect(decide(owner, { action, merchantId: BOUTIQUE }, NOW), action).toEqual(ALLOW);
       }
     });
 
-    it("refuse the merchant's record and changes to its other staff, who can see it, and hide its grants from them", () => {
+    it("refuse the merchant's record, changes and staff to its other staff, who can see it, and hide a grant from them", () => {
       for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {
         const staff = at(role);
         expect(decide(staff, { action: "merchant.read", merchantId: BOUTIQUE }, NOW), role).toEqual(FORBIDDEN);
         expect(decide(staff, { action: "merchant.manage", merchantId: BOUTIQUE }, NOW), role).toEqual(FORBIDDEN);
-        expect(decide(staff, { action: "staff.manage", merchantId: BOUTIQUE }, NOW), role).toEqual(NOT_FOUND);
+        // listStaffGrants and inviteStaff list FORBIDDEN; revokeStaffGrant, named by the grant, doesn't.
+        expect(decide(staff, { action: "staff.manage", merchantId: BOUTIQUE }, NOW), role).toEqual(FORBIDDEN);
+        expect(decide(staff, { action: "grant.revoke", merchantId: BOUTIQUE }, NOW), role).toEqual(NOT_FOUND);
       }
     });
 
     it("hide a merchant from a competitor, its staff and a buyer (T7, T10)", () => {
       for (const actor of [competitor, competitorStaff, ben]) {
-        for (const action of ["merchant.read", "merchant.manage", "staff.manage"] as const) {
+        for (const action of ["merchant.read", "merchant.manage", "staff.manage", "grant.revoke"] as const) {
           expect(decide(actor, { action, merchantId: BOUTIQUE }, NOW), `${actor.userId} ${action}`).toEqual(NOT_FOUND);
         }
-        expect(decide(actor, { action: "branch.read", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW)).toEqual(
+        expect(decide(actor, { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
           NOT_FOUND,
         );
-        expect(decide(actor, { action: "branch.manage", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW)).toEqual(
+        expect(decide(actor, { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
           NOT_FOUND,
         );
       }
     });
 
     it("show a branch to the owner and to that branch's own staff, and hide it from another branch's (T7)", () => {
-      expect(decide(owner, { action: "branch.read", merchantId: BOUTIQUE, branchId: PISSY }, NOW)).toEqual(ALLOW);
+      expect(decide(owner, { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW)).toEqual(ALLOW);
       for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {
         expect(
-          decide(at(role), { action: "branch.read", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW),
+          decide(at(role), { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW),
           role,
         ).toEqual(ALLOW);
-        expect(decide(at(role), { action: "branch.read", merchantId: BOUTIQUE, branchId: PISSY }, NOW), role).toEqual(
-          NOT_FOUND,
-        );
+        expect(
+          decide(at(role), { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW),
+          role,
+        ).toEqual(NOT_FOUND);
       }
     });
 
     it("let the owner or a manager there change a branch and its stock; refuse its other staff; hide it from other branches'", () => {
-      const branch = { action: "branch.manage", merchantId: BOUTIQUE, branchId: GOUNGHIN } as const;
+      const branch = { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } } as const;
       expect(decide(owner, branch, NOW)).toEqual(ALLOW);
       expect(decide(at("manager"), branch, NOW)).toEqual(ALLOW);
       for (const role of ["sales_clerk", "cashier", "finance"] as const)
@@ -121,15 +127,17 @@ describe("the authorization module", () => {
 
     it("never take a merchant-wide grant from anyone but the owner", () => {
       const wide = at("manager", GOUNGHIN, { branchId: null });
-      expect(rolesAt(wide.grants, BOUTIQUE, GOUNGHIN, NOW).size).toBe(0);
-      expect(decide(wide, { action: "branch.read", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW)).toEqual(NOT_FOUND);
+      expect(rolesAt(wide.grants, { id: GOUNGHIN, merchantId: BOUTIQUE }, NOW).size).toBe(0);
+      expect(decide(wide, { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+        NOT_FOUND,
+      );
     });
 
     it("never let a grant at one merchant reach another's branch with the same id", () => {
       const elsewhere = person("usr_x", [grant({ merchantId: WEND, branchId: GOUNGHIN, roles: ["manager"] })]);
-      expect(decide(elsewhere, { action: "branch.manage", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW)).toEqual(
-        NOT_FOUND,
-      );
+      expect(
+        decide(elsewhere, { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW),
+      ).toEqual(NOT_FOUND);
     });
 
     it("combine the roles of several grants at one branch", () => {
@@ -137,33 +145,39 @@ describe("the authorization module", () => {
         grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["cashier"] }),
         grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["manager"] }),
       ]);
-      expect([...rolesAt(both.grants, BOUTIQUE, GOUNGHIN, NOW)].sort()).toEqual(["cashier", "manager"]);
-      expect(decide(both, { action: "branch.manage", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW)).toEqual(ALLOW);
+      expect([...rolesAt(both.grants, { id: GOUNGHIN, merchantId: BOUTIQUE }, NOW)].sort()).toEqual([
+        "cashier",
+        "manager",
+      ]);
+      expect(decide(both, { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+        ALLOW,
+      );
     });
   });
 
   describe("a grant's validity, by the server's clock (spec §26; T1)", () => {
     it("counts from its start until it ends or is revoked, the end itself excluded", () => {
-      const g = grant({ merchantId: BOUTIQUE, roles: ["owner"], startsAt: NOW, endsAt: NOW + HOUR });
-      expect(isActive(g, NOW - 1n)).toBe(false);
+      const g = grant({ merchantId: BOUTIQUE, roles: ["owner"], startsAt: NOW_US, endsAt: NOW_US + HOUR });
+      expect(isActive(g, nowAt(NOW_US - 1n))).toBe(false);
       expect(isActive(g, NOW)).toBe(true);
-      expect(isActive(g, NOW + HOUR - 1n)).toBe(true);
-      expect(isActive(g, NOW + HOUR)).toBe(false);
-      expect(isActive({ ...g, endsAt: null, revokedAt: NOW + 10n }, NOW + 10n)).toBe(false);
+      expect(isActive(g, nowAt(NOW_US + HOUR - 1n))).toBe(true);
+      expect(isActive(g, nowAt(NOW_US + HOUR))).toBe(false);
+      expect(isActive({ ...g, endsAt: null, revokedAt: NOW_US + 10n }, nowAt(NOW_US + 10n))).toBe(false);
     });
 
     it("gives nothing once revoked or expired: a revoked manager is hidden, as anyone outside", () => {
-      const revoked = at("manager", GOUNGHIN, { revokedAt: NOW - 1n });
-      const expired = at("manager", GOUNGHIN, { endsAt: NOW });
-      const pending = at("manager", GOUNGHIN, { startsAt: NOW + 1n });
+      const revoked = at("manager", GOUNGHIN, { revokedAt: NOW_US - 1n });
+      const expired = at("manager", GOUNGHIN, { endsAt: NOW_US });
+      const pending = at("manager", GOUNGHIN, { startsAt: NOW_US + 1n });
       for (const actor of [revoked, expired, pending]) {
-        expect(decide(actor, { action: "branch.read", merchantId: BOUTIQUE, branchId: GOUNGHIN }, NOW)).toEqual(
+        expect(decide(actor, { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
           NOT_FOUND,
         );
         expect(decide(actor, { action: "merchant.read", merchantId: BOUTIQUE }, NOW)).toEqual(NOT_FOUND);
       }
-      const revokedOwner = person("usr_awa", [grant({ merchantId: BOUTIQUE, roles: ["owner"], revokedAt: NOW })]);
+      const revokedOwner = person("usr_awa", [grant({ merchantId: BOUTIQUE, roles: ["owner"], revokedAt: NOW_US })]);
       expect(decide(revokedOwner, { action: "staff.manage", merchantId: BOUTIQUE }, NOW)).toEqual(NOT_FOUND);
+      expect(decide(revokedOwner, { action: "grant.revoke", merchantId: BOUTIQUE }, NOW)).toEqual(NOT_FOUND);
     });
   });
 
@@ -173,7 +187,9 @@ describe("the authorization module", () => {
       // names the object's own branch, from the database.
       const cashier = at("cashier", GOUNGHIN);
       expect(Object.keys(cashier).sort()).toEqual(["grants", "kind", "userId"]);
-      expect(decide(cashier, { action: "branch.read", merchantId: BOUTIQUE, branchId: PISSY }, NOW)).toEqual(NOT_FOUND);
+      expect(decide(cashier, { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW)).toEqual(
+        NOT_FOUND,
+      );
     });
   });
 

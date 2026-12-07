@@ -57,6 +57,17 @@ BEGIN
   IF EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member = 'monbro_app'::regrole) THEN
     RAISE EXCEPTION 'bootstrap: monbro_app must belong to no role (ADR-012)';
   END IF;
+  -- And none of Supabase's API roles, where they exist, may belong to monbro_app, directly or through
+  -- another role: it would hold every right monbro_app has (T15). The admin running this file
+  -- belongs to it without inheriting (above); on Supabase its other grant depends on the server's
+  -- `createrole_self_grant`, so this names the roles that must never reach it.
+  IF EXISTS (
+    SELECT FROM pg_catalog.pg_roles r
+     WHERE r.rolname IN ('anon', 'authenticated', 'service_role', 'authenticator')
+       AND pg_catalog.pg_has_role(r.oid, 'monbro_app'::regrole, 'MEMBER')
+  ) THEN
+    RAISE EXCEPTION 'bootstrap: anon, authenticated, service_role and authenticator may not belong to monbro_app (T15)';
+  END IF;
   IF (SELECT nspowner FROM pg_catalog.pg_namespace WHERE nspname = 'app') <> 'monbro_app'::regrole THEN
     RAISE EXCEPTION 'bootstrap: the schema app must belong to monbro_app (ADR-012)';
   END IF;

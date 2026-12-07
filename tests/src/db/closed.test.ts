@@ -3,7 +3,8 @@
 // monbro_app through the catalog's own privilege functions, so no test needs Supabase's roles' power.
 import { closedProblems } from "@monbro/api";
 import { afterAll, describe, expect, it } from "vitest";
-import { appSql } from "../database.ts";
+import postgres from "postgres";
+import { adminUrl, appSql, rolledBack } from "../database.ts";
 
 const sql = appSql(1);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -62,5 +63,26 @@ describe("the schema app", () => {
         expect(row?.run, `${role} runs ${fn.signature}`).toBe(false);
       }
     }
+  });
+
+  it("is open to an API role that becomes a member of monbro_app, and the runner's check says so", async () => {
+    // Only the admin can grant monbro_app, so the admin plants the fault, in a transaction rolled
+    // back; the check itself runs as `postgres`, with Supabase's privileges (ADR-020).
+    const admin = postgres(adminUrl(), { max: 1, onnotice: () => undefined });
+    try {
+      await rolledBack(admin, async (tx) => {
+        await tx`SET LOCAL ROLE postgres`;
+        await tx`GRANT monbro_app TO anon`;
+        const [row] = await tx<{ any: boolean }[]>`
+          SELECT pg_catalog.has_table_privilege('anon', 'app.user_phone', 'SELECT') AS any`;
+        expect(row?.any).toBe(true);
+        expect(await closedProblems(tx)).toContain(
+          "the role anon is a member of the owner of app, and so holds its rights",
+        );
+      });
+    } finally {
+      await admin.end({ timeout: 5 });
+    }
+    expect(await closedProblems(sql)).toEqual([]);
   });
 });

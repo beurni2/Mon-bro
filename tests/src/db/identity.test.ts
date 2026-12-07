@@ -3,6 +3,8 @@
 // writes its own rows, with random ids, in a transaction that is rolled back, so the tests leave
 // nothing behind and don't depend on each other's rows.
 import { randomUUID } from "node:crypto";
+import { displayText } from "@monbro/contracts";
+import Schema from "typebox/schema";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -84,17 +86,66 @@ describe("geography (spec §26; T17)", () => {
 });
 
 describe("an account (spec §26; T13)", () => {
-  it("takes a name as people type it, in one line, up to 60 characters", async () => {
+  it("takes a name as people type it, in one line, up to 60 characters, with no control or bidi character", async () => {
     await rolledBack(sql, async (tx) => {
       const loc = await locality(tx);
-      for (const good of ["Ben Ouédraogo", "Awa", "A".repeat(60), "Salif K."]) {
+      for (const good of ["Ben Ouédraogo", "Awa", "A".repeat(60), "Salif K.", "Ben\u00a0Ouédraogo"]) {
         expect(await sqlState(tx, (sp) => user(sp, loc, good)), good).toBe("none");
       }
-      for (const bad of ["", " Ben", "Ben ", "Ben\nOuédraogo", "Ben\tO", "Ben O", "Ben\u007fO", "A".repeat(61)]) {
+      for (const bad of [
+        "",
+        " Ben",
+        "Ben ",
+        "Ben\nOuédraogo",
+        "Ben\tO",
+        "Ben\u2028O",
+        "Ben\u007fO",
+        "\u0001",
+        "\u0001Ben",
+        "Ben\u007f",
+        "Ben\u0085",
+        "\u00a0Ben",
+        "Ben\u202f",
+        "Ben\u202eO",
+        "\u2066Ben",
+        "Ben\ufeff",
+        "A".repeat(61),
+      ]) {
         expect(await sqlState(tx, (sp) => user(sp, loc, bad)), JSON.stringify(bad)).toBe(CHECK);
       }
       expect(await sqlState(tx, (sp) => user(sp, null, null)), "no name and no city yet").toBe("none");
     });
+  });
+
+  it("agrees with the contract's displayText on every name, the database being the backstop", async () => {
+    const check = Schema.Compile(displayText(60, "A name."));
+    for (const value of [
+      "Ben Ouédraogo",
+      "Awa",
+      "A",
+      "Salif K.",
+      "Ben\u00a0O",
+      "Ben\u202fO",
+      " Ben",
+      "Ben ",
+      "Ben\tO",
+      "Ben\nO",
+      "\u0001Ben",
+      "Ben\u007f",
+      "Ben\u0085O",
+      "\u00a0Ben",
+      "Ben\u2007",
+      "Ben\u3000",
+      "Ben\u2028O",
+      "Ben\u202eO",
+      "Ben\u2069",
+      "\ufeffBen",
+      "A".repeat(60),
+      "A".repeat(61),
+    ]) {
+      const [row] = await sql<{ ok: boolean }[]>`SELECT app.is_display_text(${value}, 60) AS ok`;
+      expect(row?.ok, JSON.stringify(value)).toBe(check.Check(value));
+    }
   });
 
   it("starts its version at 1", async () => {
@@ -113,20 +164,21 @@ describe("an account (spec §26; T13)", () => {
       const [first, second] = [await user(tx, null), await user(tx, null)];
       const phone = (userId: string, number: string) => (sp: TransactionSql) =>
         sp`INSERT INTO app.user_phone (user_id, phone_e164, verified_at) VALUES (${userId}, ${number}, ${AT})`;
+      // Synthetic numbers only, in the +226 00 range no subscriber holds (T60).
       for (const bad of [
-        "70123456",
-        "+2267012345",
-        "+226701234567",
-        "+226 70 12 34 56",
-        "+33612345678",
-        "00226701234",
+        "00123456",
+        "+2260012345",
+        "+226001234567",
+        "+226 00 12 34 56",
+        "+33000000001",
+        "00226001234",
       ]) {
         expect(await sqlState(tx, phone(first, bad)), bad).toBe(CHECK);
       }
-      expect(await sqlState(tx, phone(first, "+22670123456"))).toBe("none");
-      expect(await sqlState(tx, phone(second, "+22670123456")), "the same number twice").toBe(UNIQUE);
-      expect(await sqlState(tx, phone(first, "+22676543210")), "a second number").toBe(UNIQUE);
-      expect(await sqlState(tx, phone(id("usr"), "+22671111111")), "no such account").toBe(FOREIGN_KEY);
+      expect(await sqlState(tx, phone(first, "+22600123456"))).toBe("none");
+      expect(await sqlState(tx, phone(second, "+22600123456")), "the same number twice").toBe(UNIQUE);
+      expect(await sqlState(tx, phone(first, "+22600543210")), "a second number").toBe(UNIQUE);
+      expect(await sqlState(tx, phone(id("usr"), "+22600111111")), "no such account").toBe(FOREIGN_KEY);
     });
   });
 

@@ -5,32 +5,81 @@
 // Until slice 8b connects `dev` through Supabase's session pooler, with TLS that checks Supabase's
 // own root certificate (as Tadayo's packages/domain/src/db/ssl.ts does, beurni2/tadayo at 9e4fda0,
 // ADR-018), this refuses any host but a plainly written loopback one: a connection that isn't
-// local would otherwise go out without TLS that checks its server. A notice Postgres sends is
-// dropped: the driver would print it whole, and a notice can quote a row's values (T13).
+// local would otherwise go out without TLS that checks its server.
+//
+// The URL is read here and only its parts are handed to postgres.js, as options, which beat its
+// query string and the PG* environment variables. A URL with a query string or a fragment is
+// refused: postgres.js would take `?host=` over the URL's host, `?sslmode=` and `?debug=` over its
+// defaults, and any other parameter as a server setting (`?options=`, a transaction isolation). The
+// options pin TLS off on the loopback, debugging off (it would attach a query's values to its
+// errors), and SCRAM as the only way to sign in, so the password never crosses as cleartext. A
+// notice Postgres sends is dropped: the driver would print it whole, and a notice can quote a
+// row's values (T13). No error here quotes the URL, which holds the password.
 
 import postgres, { type Sql } from "postgres";
 
 /** The most connections the API opens; postgres.js queues the rest. Slice 8b sizes it for Supabase's pooler. */
 export const API_POOL = 6;
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** The URL's host, or throws if it isn't a loopback one (until slice 8b's pinned TLS). */
-export function requireLoopback(url: string): void {
-  let host: string;
+/** Where the API connects, read from its database URL. */
+export interface DatabaseTarget {
+  readonly host: string;
+  readonly port: number;
+  readonly database: string;
+  readonly username: string;
+  readonly password: string;
+}
+
+/**
+ * The URL's parts, or throws if it isn't a plain `postgresql://user:password@host:port/database` on a
+ * loopback host (until slice 8b's pinned TLS), with no query string or fragment.
+ */
+export function databaseTarget(url: string): DatabaseTarget {
+  let parsed: URL;
   try {
-    host = new URL(url).hostname;
+    parsed = new URL(url);
   } catch {
     throw new Error("connection: the database URL isn't a URL");
   }
-  if (!LOOPBACK.has(host)) {
+  if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
+    throw new Error("connection: the database URL isn't a postgresql:// URL");
+  }
+  if (parsed.search !== "" || parsed.hash !== "") {
+    throw new Error(
+      "connection: the database URL takes no query string or fragment: they could change its host, TLS or settings",
+    );
+  }
+  if (!LOOPBACK.has(parsed.hostname)) {
     throw new Error("connection: only a loopback database for now; slice 8b adds the pooler's pinned TLS (T57)");
   }
+  const database = decodeURIComponent(parsed.pathname.slice(1));
+  const username = decodeURIComponent(parsed.username);
+  if (database === "" || database.includes("/") || username === "") {
+    throw new Error("connection: the database URL names no database or no user");
+  }
+  const port = parsed.port === "" ? 5432 : Number(parsed.port);
+  return {
+    host: parsed.hostname === "[::1]" ? "::1" : parsed.hostname,
+    port,
+    database,
+    username,
+    password: decodeURIComponent(parsed.password),
+  };
 }
 
 export function connect(url: string): Sql {
-  requireLoopback(url);
-  return postgres(url, {
+  const target = databaseTarget(url);
+  return postgres({
+    host: target.host,
+    port: target.port,
+    database: target.database,
+    username: target.username,
+    password: target.password,
+    ssl: false,
+    debug: false,
+    require_auth: "scram-sha-256",
     max: API_POOL,
     connect_timeout: 5,
     onnotice: () => undefined,

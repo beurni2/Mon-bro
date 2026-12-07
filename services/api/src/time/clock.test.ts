@@ -59,10 +59,17 @@ describe("the time module", () => {
     await expect(prepareClock("dev", stub([[{ present: false }]]))).rejects.toThrow(/dev's clock reads app.dev_clock/u);
     await expect(prepareClock("dev", stub([[{ present: true }], [{ sound: false }]]))).rejects.toThrow(/as db\/dev/u);
     await expect(prepareClock("dev", stub([[{ present: true }], [{ sound: true }]]))).rejects.toThrow(/can't read/u);
-    const dev = await prepareClock("dev", stub([[{ present: true }], [{ sound: true }], []]));
+    await expect(prepareClock("dev", stub([[{ present: true }], [{ sound: true }], []]))).rejects.toThrow(/one row/u);
+    const dev = await prepareClock(
+      "dev",
+      stub([[{ present: true }], [{ sound: true }], [{ offset_microseconds: "0" }]]),
+    );
     const sample = stub([[{ now_us: "1796200800000001", isolation: "read committed" }]]);
     expect((await dev.sample(sample)).epochMicroseconds).toBe(1_796_200_800_000_001n);
     expect(sample.texts.join("")).toMatch(/app\.dev_clock/u);
+    // Without its row the sample has no time: it fails rather than drop the offset.
+    expect(sample.texts.join("")).not.toMatch(/coalesce/iu);
+    await expect(dev.sample(stub([[{ now_us: null, isolation: "read committed" }]]))).rejects.toThrow(/microseconds/u);
   });
 
   it("gives the tests a fake clock that refuses another isolation too", async () => {

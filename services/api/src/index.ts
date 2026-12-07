@@ -4,9 +4,17 @@ export { buildApp, BODY_LIMIT, type AppOptions } from "./app.ts";
 export { NO_STORE } from "./answers.ts";
 export { GUEST, STAFF_ROLES, STUDIO_ROLES } from "./authz/actor.ts";
 export type { Actor, Guest, Person, StaffGrant, StaffRole, StudioRole, StudioStaff } from "./authz/actor.ts";
-export { decide, isActive, rolesAt, type Decision, type Refusal, type Request } from "./authz/decide.ts";
+export {
+  decide,
+  isActive,
+  rolesAt,
+  type BranchFacts,
+  type Decision,
+  type Refusal,
+  type Request,
+} from "./authz/decide.ts";
 export { project, WHITELISTS, type Audience } from "./authz/projections.ts";
-export { API_POOL, connect, requireLoopback } from "./db/connection.ts";
+export { API_POOL, connect, databaseTarget, type DatabaseTarget } from "./db/connection.ts";
 export { applyMigration, closedProblems, migrate, pendingMigrations, readMigrations } from "./db/migrate.ts";
 export type { AppliedMigration, MigrationFile } from "./db/migrate.ts";
 export type { Deps } from "./deps.ts";

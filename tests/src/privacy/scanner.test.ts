@@ -15,6 +15,7 @@ const ROW: Row = {
 };
 const OK = { status: "ok", server_time: "2026-12-02T08:40:00.000Z" };
 const world = fakeWorld();
+const NNBSP = "\u202f";
 
 function json(reply: FastifyReply, body: unknown): FastifyReply {
   return reply.type("application/json; charset=utf-8").send(JSON.stringify(body));
@@ -119,13 +120,13 @@ describe("the leak scanner", () => {
     }
   });
 
-  it("catches a phone number, a token, a sentinel and a credential's field in a log line", async () => {
+  it("catches a phone number, a token, a sentinel and a field the API's lines don't have, in a log line", async () => {
     const found = await findings((app) =>
       app.get("/v1/health", (request, reply) => {
-        request.log.info({ caller: "+226 70 11 22 33" }, "a number nobody planted");
-        request.log.info({ sent: "70112233" }, "the same, written locally");
+        request.log.info({ caller: "+226 00 11 22 33" }, "a number nobody planted");
         request.log.info({ authorization: `Bearer ${world.tokens["buyer.owner"] ?? ""}` }, "a header");
         request.log.info({ who: world.ownerName }, "a name");
+        request.log.info({ url: request.url, err: { message: "duplicate key" } }, "answered");
         return json(reply, OK);
       }),
     );
@@ -135,16 +136,79 @@ describe("the leak scanner", () => {
     expect(logged).toContain("carries a bearer token");
     expect(logged).toContain("carries the owning buyer's token");
     expect(logged).toContain("carries the owning buyer's name");
-    expect(logged).toContain("has a field authorization");
+    expect(logged).toContain("carries the request's query");
+    for (const field of ["caller", "authorization", "who", "url", "err"]) {
+      expect(logged).toContain(`has a field ${field}, which the API's log lines don't have`);
+    }
+    expect(logged).toContain("has msg not as the API writes it");
+  });
+
+  it("finds a number however it's written, each form on its own", () => {
+    const line = (value: string) =>
+      JSON.stringify({ level: 30, reqId: "req_AbCdEfGhIjKlMnOpQrStUv", msg: "answered", route: value });
+    for (const written of [
+      "+22600112233",
+      "+226 00 11 22 33",
+      "+226-00-11-22-33",
+      "0022600112233",
+      "00112233",
+      "00 11 22 33",
+      "00.11.22.33",
+      "00-11-22-33",
+    ]) {
+      const found = scanLogs([line(written)], []);
+      expect(
+        found.some((finding) => finding.detail.startsWith("carries a phone number")),
+        written,
+      ).toBe(true);
+    }
+  });
+
+  it("finds a sentinel spaced as French copy writes it, or percent-encoded, in a body or a header", async () => {
+    const local = world.ownerPhone.slice(4);
+    const spaced = `+226${NNBSP}${local.slice(0, 2)}${NNBSP}${local.slice(2, 4)}${NNBSP}${local.slice(4, 6)}${NNBSP}${local.slice(6)}`;
+    const found = await findings((app) =>
+      app.get("/v1/health", (_request, reply) =>
+        errorAnswer(
+          reply.header("x-who", encodeURIComponent(world.ownerName.toUpperCase())),
+          422,
+          "INVALID_REQUEST",
+          `Appel au ${spaced}`,
+        ),
+      ),
+    );
+    expect(details(found, "sentinel")).toEqual([
+      "the owning buyer's name is in the x-who header",
+      "the owning buyer's number is in the body",
+    ]);
+  });
+
+  it("catches an answer that echoes what the request carried: a cookie, a user agent, a client's request id", async () => {
+    const found = await findings((app) =>
+      app.get("/v1/health", (request, reply) =>
+        json(
+          reply.header(
+            "x-echo",
+            `${request.headers.cookie ?? ""} ${request.headers["user-agent"] ?? ""} ${String(request.headers["x-request-id"])}`,
+          ),
+          OK,
+        ),
+      ),
+    );
+    expect(details(found, "sentinel")).toEqual([
+      "the request's cookie is in the x-echo header",
+      "the request's user agent is in the x-echo header",
+      "the client's own request id is in the x-echo header",
+    ]);
   });
 
   it("doesn't take pino's time, an id's digits or a duration for a phone number", () => {
     const line = JSON.stringify({
       level: 30,
       time: 1_796_200_800_123,
-      pid: 70_123_456,
-      hostname: "runner-70123456",
-      reqId: "req_70123456AbCdEfGhIjKlMn",
+      pid: 123_456,
+      hostname: "runner-00123456",
+      reqId: "req_00123456AbCdEfGhIjKlMn",
       route: "/v1/health",
       status: 200,
       ms: 12,

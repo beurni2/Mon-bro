@@ -5,17 +5,26 @@
 // path are converted from text first.
 //
 // Every answer says `Cache-Control: private, no-store` and carries `X-Request-Id`. A request that
-// doesn't match the contract answers 422 INVALID_REQUEST; a path the API doesn't serve, the neutral
-// 404 NOT_FOUND (T7); an unexpected failure, a bare 500 that says nothing.
+// doesn't match the contract answers 422 INVALID_REQUEST; a path the API doesn't serve, or one it
+// can't even read (a broken percent-escape, an over-long segment), the neutral 404 NOT_FOUND (T7);
+// an unexpected failure, a bare 500 that says nothing. Only the methods the contract declares are
+// served: no HEAD. While the server closes, it finishes what it has and serves until it stops: a 503
+// is the health check's alone in the contract.
 //
-// Logs (T13; ADR-022): one line per answer, with the method, the route as the contract writes it
-// (never the path's ids, the query or a body), the status and the time taken, and the request's own
-// id. No header's value is logged, and an error is logged by its kind only, since a driver's
-// message can quote the values of a row.
+// Logs (T13; ADR-022): one line per answer, with the method, the route as Fastify writes it
+// (`/v1/branches/:branch_id`: never the path's ids, the query or a body), the status and the time
+// taken, and the request's own id. No header's value is logged, and an error is logged by its kind
+// only, since a driver's message can quote the values of a row.
 
 import { TypeBoxValidatorCompiler } from "@fastify/type-provider-typebox";
 import { ID_PATTERN, OPERATIONS, pathParameters } from "@monbro/contracts";
-import Fastify, { LogController, type FastifyError, type FastifyInstance } from "fastify";
+import Fastify, {
+  LogController,
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify";
 import Type from "typebox";
 import { bare, NO_STORE, problem } from "./answers.ts";
 import type { Deps } from "./deps.ts";
@@ -32,21 +41,71 @@ export interface AppOptions {
 /** The largest body the API reads (the contract's largest request is a few kilobytes). */
 export const BODY_LIMIT = 64 * 1024;
 
-/** The first field at fault in a validation error, by name: never its value. */
-function paramOf(error: FastifyError): string | undefined {
+/** The names a route's schemas declare: its path's, its query's and its body's properties. */
+function declaredNames(request: FastifyRequest): Set<string> {
+  const names = new Set<string>();
+  const schema = request.routeOptions.schema as Record<string, unknown> | undefined;
+  const collect = (part: unknown): void => {
+    if (part === null || typeof part !== "object") return;
+    const properties = (part as { properties?: unknown }).properties;
+    if (properties !== null && typeof properties === "object") {
+      for (const name of Object.keys(properties)) names.add(name);
+    }
+    for (const key of ["anyOf", "oneOf", "allOf"]) {
+      const members = (part as Record<string, unknown>)[key];
+      if (Array.isArray(members)) members.forEach(collect);
+    }
+  };
+  for (const key of ["params", "querystring", "body"]) collect(schema?.[key]);
+  return names;
+}
+
+/**
+ * The first field at fault in a validation error, by name, if the route declares that name: never its
+ * value, and never a name only the caller wrote (an unknown field is the caller's own text). The
+ * error's path is a JSON pointer, unescaped as one (RFC 6901), never percent-decoded.
+ */
+function paramOf(error: FastifyError, request: FastifyRequest): string | undefined {
   const first = error.validation?.[0] as { instancePath?: unknown; params?: Record<string, unknown> } | undefined;
   if (!first) return undefined;
   const path = typeof first.instancePath === "string" ? first.instancePath : "";
   const segment = path.split("/")[1];
-  if (segment !== undefined && segment !== "")
-    return decodeURIComponent(segment.replace(/~1/gu, "/").replace(/~0/gu, "~"));
   const required = first.params?.["requiredProperties"];
-  if (Array.isArray(required) && typeof required[0] === "string") return required[0];
-  return undefined;
+  const name =
+    segment !== undefined && segment !== ""
+      ? segment.replace(/~1/gu, "/").replace(/~0/gu, "~")
+      : Array.isArray(required) && typeof required[0] === "string"
+        ? required[0]
+        : undefined;
+  return name !== undefined && declaredNames(request).has(name) ? name : undefined;
 }
 
-/** A parameter name the contract could have declared: anything else isn't echoed back. */
-const PARAM_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
+/**
+ * Fastify's own refusals of what a request carries, before its handler runs: a body that isn't JSON,
+ * too large or empty, or of another media type (its content-type parser's errors). Every operation
+ * declares INVALID_REQUEST for these (the contract's standardErrors). Any other error, whatever its
+ * status, is unexpected.
+ */
+function refusedContent(error: FastifyError): boolean {
+  return (
+    typeof error.code === "string" &&
+    error.code.startsWith("FST_ERR_CTP_") &&
+    (error.statusCode === 400 || error.statusCode === 413 || error.statusCode === 415)
+  );
+}
+
+/**
+ * The answer to a request Fastify refuses before routing it (its `frameworkErrors`): a path it can't
+ * read is a path the API doesn't serve. No hook runs for these, so this writes every answer's headers
+ * and its log line itself.
+ */
+function beforeRouting(error: FastifyError, request: FastifyRequest, reply: FastifyReply): void {
+  reply.header("x-request-id", request.id);
+  const unreadable = error.code === "FST_ERR_BAD_URL" || error.code === "FST_ERR_MAX_PARAM_LENGTH";
+  if (!unreadable) request.log.error({ event: "unexpected_failure", kind: errorKind(error) }, "failed");
+  void (unreadable ? problem(reply, "NOT_FOUND") : bare(reply, 500));
+  request.log.info({ method: request.method, route: "(none)", status: reply.statusCode, ms: 0 }, "answered");
+}
 
 export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance {
   const app = Fastify({
@@ -62,7 +121,9 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     requestIdHeader: false,
     genReqId: () => newId("req"),
     bodyLimit: BODY_LIMIT,
-    return503OnClosing: true,
+    exposeHeadRoutes: false,
+    return503OnClosing: false,
+    frameworkErrors: beforeRouting,
   });
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
@@ -83,17 +144,17 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
-    if (error.validation) {
-      const param = paramOf(error);
-      return problem(reply, "INVALID_REQUEST", param !== undefined && PARAM_NAME.test(param) ? { param } : {});
+    // Nothing here may throw: Fastify's fallback would answer with the error's own message.
+    try {
+      if (error.validation) {
+        const param = paramOf(error, request);
+        return problem(reply, "INVALID_REQUEST", param !== undefined ? { param } : {});
+      }
+      if (refusedContent(error)) return problem(reply, "INVALID_REQUEST");
+      request.log.error({ event: "unexpected_failure", kind: errorKind(error) }, "failed");
+    } catch (failure) {
+      request.log.error({ event: "unexpected_failure", kind: errorKind(failure) }, "failed");
     }
-    // Fastify's own refusals of what the request carries (a body that isn't JSON, too large, of
-    // another media type) are INVALID_REQUEST too: every operation declares it (the contract's
-    // standardErrors).
-    if (typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500) {
-      return problem(reply, "INVALID_REQUEST");
-    }
-    request.log.error({ event: "unexpected_failure", kind: errorKind(error) }, "failed");
     return bare(reply, 500);
   });
   app.setNotFoundHandler((_request, reply) => problem(reply, "NOT_FOUND"));

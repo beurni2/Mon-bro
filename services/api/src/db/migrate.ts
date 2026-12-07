@@ -24,6 +24,11 @@
 // deferred trigger that defers itself again), so after each commit the runner checks the schema
 // again and, if it is open, stops and says so: a commit can't be undone (`migrate`). The check
 // guards against mistakes in files the project writes and reviews; it isn't a sandbox.
+//
+// A failure is reported by the file's name and the database's error code, constraint, table and
+// column, and the position in the file: never the driver's message or detail, which quote the
+// values of a row ("Key (phone_e164)=(…) already exists"), and which the `ops` workflow's log would
+// keep (T13). Run the file against a local database to read the rest.
 
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
@@ -117,8 +122,12 @@ export function pendingMigrations(
  * row-level security, or with it forced, or with a policy; a relation, a column, a function or
  * procedure, or a type or domain that another role, PUBLIC included, has any privilege on;
  * anything in it owned by another role; a privilege on the schema itself; a default privilege
- * that would give another role what the owner makes later; or a trigger or rule on the ledger,
- * which would run a file's code when the runner records the next one. Empty when it's closed.
+ * that would give another role what the owner makes later; a trigger or rule on the ledger,
+ * which would run a file's code when the runner records the next one; a function that runs with
+ * its owner's rights (SECURITY DEFINER) or without its own search path; anything the owner holds
+ * outside `app` (a relation, a routine, a type or a large object), where none of these checks
+ * reach; or one of Supabase's API roles that is a member of the owner, directly or through
+ * another role, and so holds all its rights. Empty when it's closed.
  * Every type it names carries its schema, since the session's temporary schema comes first for
  * type names even with the search path empty.
  */
@@ -133,7 +142,7 @@ export async function closedProblems(sql: postgres.Sql | postgres.TransactionSql
         FROM pg_catalog.pg_class c, app
        WHERE c.relnamespace = app.oid AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
     ), routines AS (
-      SELECT p.oid, p.proname, p.proowner,
+      SELECT p.oid, p.proname, p.proowner, p.prosecdef, p.prokind, p.proconfig,
              COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner)) AS acl
         FROM pg_catalog.pg_proc p, app
        WHERE p.pronamespace = app.oid
@@ -208,6 +217,40 @@ export async function closedProblems(sql: postgres.Sql | postgres.TransactionSql
       FROM pg_catalog.pg_rewrite w JOIN relations r ON r.oid = w.ev_class
      WHERE r.relname = 'schema_migrations'
     UNION ALL
+    SELECT 'app.' || proname || ' runs with its owner''s rights (SECURITY DEFINER)'
+      FROM routines WHERE prosecdef
+    UNION ALL
+    SELECT 'app.' || proname || ' sets no search_path of its own'
+      FROM routines
+     WHERE prokind IN ('f', 'p')
+       AND NOT EXISTS (SELECT FROM pg_catalog.unnest(proconfig) c WHERE c LIKE 'search_path=%')
+    UNION ALL
+    SELECT 'the owner of app holds ' || n.nspname || '.' || c.relname || ', outside app'
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace, app
+     WHERE c.relowner = app.nspowner AND n.oid <> app.oid
+       AND n.nspname !~ '^pg_(temp|toast_temp)_[0-9]+$' AND n.nspname <> 'pg_toast'
+    UNION ALL
+    SELECT 'the owner of app holds the routine ' || n.nspname || '.' || p.proname || ', outside app'
+      FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace, app
+     WHERE p.proowner = app.nspowner AND n.oid <> app.oid AND n.nspname !~ '^pg_temp_[0-9]+$'
+    UNION ALL
+    SELECT 'the owner of app holds the type ' || n.nspname || '.' || t.typname || ', outside app'
+      FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace, app
+     WHERE t.typowner = app.nspowner AND n.oid <> app.oid
+       AND n.nspname !~ '^pg_(temp|toast_temp)_[0-9]+$' AND n.nspname <> 'pg_toast'
+    UNION ALL
+    SELECT 'the owner of app holds the schema ' || n.nspname
+      FROM pg_catalog.pg_namespace n, app
+     WHERE n.nspowner = app.nspowner AND n.oid <> app.oid AND n.nspname !~ '^pg_(temp|toast_temp)_[0-9]+$'
+    UNION ALL
+    SELECT 'the owner of app holds the large object ' || l.oid::pg_catalog.text
+      FROM pg_catalog.pg_largeobject_metadata l, app WHERE l.lomowner = app.nspowner
+    UNION ALL
+    SELECT 'the role ' || r.rolname || ' is a member of the owner of app, and so holds its rights'
+      FROM pg_catalog.pg_roles r, app
+     WHERE r.rolname IN ('anon', 'authenticated', 'service_role', 'authenticator')
+       AND pg_catalog.pg_has_role(r.oid, app.nspowner, 'MEMBER')
+    UNION ALL
     SELECT 'there is no schema app; run db/bootstrap.sql first' WHERE NOT EXISTS (SELECT FROM app)
     ORDER BY 1
   `;
@@ -223,6 +266,30 @@ const LEDGER = `
   );
   ALTER TABLE app.schema_migrations ENABLE ROW LEVEL SECURITY;
 `;
+
+/**
+ * A database error by its code and the names it gives (constraint, table, column) and its position
+ * in the file; never its message, detail, hint or query, which can quote a row's values (T13).
+ */
+export function describe(error: unknown): string {
+  if (!(error instanceof Error)) return "an error that isn't one";
+  const fields = error as unknown as Record<string, unknown>;
+  const code = fields["code"];
+  if (typeof code !== "string" || !/^[0-9A-Z]{5}$/u.test(code)) return error.name;
+  const parts = [`SQLSTATE ${code}`];
+  for (const [key, label] of [
+    ["constraint_name", "constraint"],
+    ["schema_name", "schema"],
+    ["table_name", "table"],
+    ["column_name", "column"],
+    ["internal_position", "at character"],
+    ["position", "at character"],
+  ] as const) {
+    const value = fields[key];
+    if (typeof value === "string" && /^[A-Za-z0-9_]{1,63}$/u.test(value)) parts.push(`${label} ${value}`);
+  }
+  return parts.join(", ");
+}
 
 function fileName(file: MigrationFile): string {
   return `${String(file.version).padStart(4, "0")}_${file.name}.sql`;
@@ -240,6 +307,9 @@ function fileName(file: MigrationFile): string {
  */
 export async function applyMigration(tx: postgres.TransactionSql, file: MigrationFile): Promise<void> {
   await tx`SELECT pg_catalog.set_config('search_path', '', true)`;
+  // Read in the catch and thrown after it, without the driver's error as its cause: that error's
+  // message can quote a row's values (T13).
+  let failure: string | undefined;
   try {
     await tx`
       INSERT INTO app.schema_migrations (version, name, sha256)
@@ -253,16 +323,13 @@ export async function applyMigration(tx: postgres.TransactionSql, file: Migratio
     // ahead of pg_catalog's would run inside the check.
     await tx`SELECT pg_catalog.set_config('search_path', '', true)`;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/EXECUTE of transaction commands is not implemented|invalid transaction termination/.test(message)) {
-      throw new Error(
-        `migrate: ${fileName(file)} begins, ends or splits its transaction (${message}); the runner runs each ` +
-          "file in one transaction of its own, and keeps nothing of this one (T15)",
-        { cause: error },
-      );
-    }
-    throw new Error(`migrate: ${fileName(file)} failed: ${message}`, { cause: error });
+    const message = error instanceof Error ? error.message : "";
+    failure = /EXECUTE of transaction commands is not implemented|invalid transaction termination/.test(message)
+      ? `migrate: ${fileName(file)} begins, ends or splits its transaction (${describe(error)}); the runner runs ` +
+        "each file in one transaction of its own, and keeps nothing of this one (T15)"
+      : `migrate: ${fileName(file)} failed: ${describe(error)}`;
   }
+  if (failure !== undefined) throw new Error(failure);
   const problems = await closedProblems(tx);
   if (problems.length > 0) {
     throw new Error(`migrate: ${fileName(file)} would leave the schema app open (T15): ` + problems.join("; "));

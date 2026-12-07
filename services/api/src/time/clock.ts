@@ -8,7 +8,8 @@
 //
 // `dev` adds the offset in `app.dev_clock`, so a gate can show a price expiring or a campaign
 // closing on demand. That table exists only on `dev` (db/dev/dev_clock.sql, outside the numbered
-// migrations, which run everywhere), and its offset only grows. `prod`'s clock has no offset in
+// migrations, which run everywhere), and its offset only grows. Its one row is made with it: without
+// that row the sample has no time and fails, rather than read the clock without its offset. `prod`'s clock has no offset in
 // its query at all, and refuses to start on a database that has the table (T5).
 //
 // Every sample is taken under READ COMMITTED, the commands' isolation (T24: row locks, in a fixed
@@ -98,7 +99,7 @@ const DEV_CLOCK: Clock = {
     return sampled(
       await tx`
         SELECT ((extract(epoch FROM pg_catalog.clock_timestamp()) OPERATOR(pg_catalog.*) 1000000)::pg_catalog.int8
-                OPERATOR(pg_catalog.+) coalesce((SELECT offset_microseconds FROM app.dev_clock), 0))
+                OPERATOR(pg_catalog.+) (SELECT offset_microseconds FROM app.dev_clock))
                  ::pg_catalog.text AS now_us,
                pg_catalog.current_setting('transaction_isolation') AS isolation`,
     );
@@ -150,12 +151,16 @@ export async function prepareClock(environment: string, sql: ClockSql): Promise<
         "row-level security on and not forced, its three triggers enabled (ADR-011, T15)",
     );
   }
+  let offsets: readonly Record<string, unknown>[];
   try {
-    await sql`SELECT offset_microseconds FROM app.dev_clock`;
+    offsets = await sql`SELECT offset_microseconds FROM app.dev_clock`;
   } catch (error) {
     throw new Error("time: dev's clock can't read app.dev_clock, which monbro_app owns (ADR-011, T15)", {
       cause: error,
     });
+  }
+  if (offsets.length !== 1) {
+    throw new Error("time: dev's clock needs app.dev_clock's one row, which db/dev/dev_clock.sql makes (ADR-011)");
   }
   return DEV_CLOCK;
 }

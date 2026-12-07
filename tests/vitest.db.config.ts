@@ -7,5 +7,7 @@ export default defineConfig({
     include: ["src/db/**/*.test.ts"],
     globalSetup: ["src/global-setup.ts"],
     testTimeout: 20_000,
+    // One file at a time: migrations.test.ts commits a file on purpose, then takes it away.
+    fileParallelism: false,
   },
 });

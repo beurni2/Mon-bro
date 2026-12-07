@@ -90,7 +90,7 @@ describe("dev's clock", () => {
       const before = await prod.sample(tx);
       expect(without.epochMicroseconds - before.epochMicroseconds).toBeLessThanOrEqual(0n);
 
-      await tx`INSERT INTO app.dev_clock (offset_microseconds) VALUES (${HOUR_US.toString()}::int8)`;
+      await tx`UPDATE app.dev_clock SET offset_microseconds = ${HOUR_US.toString()}::int8`;
       const ahead = await dev.sample(tx);
       const after = await prod.sample(tx);
       expect(ahead.epochMicroseconds - after.epochMicroseconds).toBeGreaterThanOrEqual(HOUR_US - 1_000_000n);
@@ -114,6 +114,22 @@ describe("dev's clock", () => {
       ).toBe("none");
       const later = await dev.sample(tx);
       expect(later.epochMicroseconds - ahead.epochMicroseconds).toBeGreaterThanOrEqual(HOUR_US);
+    });
+  });
+
+  it("starts at offset 0 with its one row, and samples nothing without it", async () => {
+    await rolledBack(sql, async (tx) => {
+      await makeDevClock(tx);
+      expect(await tx`SELECT offset_microseconds::text AS us FROM app.dev_clock`).toEqual([{ us: "0" }]);
+      const dev = await prepareClock("dev", tx);
+      // A row lost by hand (its trigger disabled) stops the clock rather than take it back by its offset.
+      await tx`ALTER TABLE app.dev_clock DISABLE TRIGGER dev_clock_kept`;
+      await tx`DELETE FROM app.dev_clock`;
+      await tx`ALTER TABLE app.dev_clock ENABLE TRIGGER dev_clock_kept`;
+      expect(await sqlState(tx, (sp) => dev.sample(sp))).toMatch(
+        /not a database error: Error: time: the clock answered null/u,
+      );
+      await expect(prepareClock("dev", tx)).rejects.toThrow(/one row/u);
     });
   });
 

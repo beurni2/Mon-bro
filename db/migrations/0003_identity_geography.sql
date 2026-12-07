@@ -8,12 +8,15 @@
 -- (spec §26: "Restrict phone access"; T13).
 
 -- A name as people type it, shown in one line: the contract's displayText (common.ts), at most
--- `max` characters, no space at either end, no control character or line separator. The API
--- checks it first; this is the backstop.
+-- `max` characters; no control character (C0 or C1), line or paragraph separator, or bidirectional
+-- embedding, override or isolate anywhere, which could break a push's title or reorder what's shown
+-- around it; and no space at either end, the Unicode ones named since `\s` follows the server's
+-- locale. The API checks it first; this is the backstop.
 CREATE FUNCTION app.is_display_text(value text, max integer) RETURNS boolean
   LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
   SELECT pg_catalog.char_length(value) BETWEEN 1 AND max
-     AND value OPERATOR(pg_catalog.~) '^\S(?:[^\u0001-\u001f\u007f\u2028\u2029]*\S)?$'
+     AND value OPERATOR(pg_catalog.~)
+         '^[^\s\u0001-\u001f\u007f-\u009f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202a-\u202f\u205f\u2066-\u2069\u3000\ufeff](?:[^\u0001-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]*[^\s\u0001-\u001f\u007f-\u009f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202a-\u202f\u205f\u2066-\u2069\u3000\ufeff])?$'
 $$;
 
 CREATE TABLE app.locality (

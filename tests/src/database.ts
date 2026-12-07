@@ -1,8 +1,10 @@
 // The tests' database (ADR-020; docs/plans/stage-0-schema.md, "Tests first"). Every test connects
 // as `monbro_app` through DATABASE_URL, as the API does. DATABASE_ADMIN_URL, the superuser that
-// tools/ci/ci_steps.py also gives, is only for setting up the test database: here, running
-// db/bootstrap.sql again as `postgres`, as `ops` does on `dev` (bootstrap.test.ts). Nothing else
-// uses it, so no test proves a rule with a superuser's power.
+// tools/ci/ci_steps.py also gives, is only for setting up the test database and planting what only
+// an admin can: running db/bootstrap.sql again as `postgres`, as `ops` does on `dev`
+// (bootstrap.test.ts), and granting monbro_app to an API role in a transaction rolled back, for the
+// runner's check to find (closed.test.ts). Both take on `postgres`, which isn't a superuser, so no
+// test proves a rule with a superuser's power.
 
 import { join } from "node:path";
 import postgres, { type Sql, type TransactionSql } from "postgres";

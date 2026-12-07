@@ -6,9 +6,12 @@
 // - whitelist: every object in the body is of a schema the audience's whitelist lists, with only
 //   the fields it lists. The list is the scanner's own, so widening the API's serializer
 //   (services/api/src/authz/projections.ts) alone fails here: never widen this one to pass;
-// - sentinel: no planted value in a body or a header value, unless the role may see it;
-// - log: every line is JSON, and none carries a planted value, a phone number, a bearer token, or an
-//   `authorization` or `cookie` field (T13; ADR-022).
+// - sentinel: no planted value in a body or a header value, unless the role may see it. A value is
+//   found however it's written: in any case, percent-encoded, or with spaces (the narrow no-break
+//   space of French copy included), dots, dashes or underscores between its characters;
+// - log: every line is JSON with only the fields the API's lines have, each as the API writes it
+//   (an allowlist: a new field or message is added here on purpose), and none carries a planted
+//   value, a phone number or a bearer token (T13; ADR-022).
 import { ApiError } from "@monbro/contracts";
 import Schema from "typebox/schema";
 import { DOCUMENT, isObject, type DocOperation, type Json, type JsonObject } from "./operations.ts";
@@ -196,42 +199,71 @@ export function scanAnswer(
   }
 
   // Sentinels, in the body and every header's value.
+  const bodyText = normalized(answer.body);
+  const headerTexts = Object.entries(answer.headers).map(
+    ([header, value]) => [header, normalized(headerText(value))] as const,
+  );
   for (const sentinel of sentinels) {
     if (sentinel.visibleTo.includes(answer.role)) continue;
-    for (const form of sentinel.forms) {
-      if (answer.body.includes(form)) add("sentinel", `${sentinel.label} is in the body`);
-      for (const [header, value] of Object.entries(answer.headers)) {
-        if (headerText(value).includes(form)) add("sentinel", `${sentinel.label} is in the ${header} header`);
-      }
+    const forms = sentinel.forms.map(normalized);
+    if (forms.some((form) => bodyText.includes(form))) add("sentinel", `${sentinel.label} is in the body`);
+    for (const [header, text] of headerTexts) {
+      if (forms.some((form) => text.includes(form))) add("sentinel", `${sentinel.label} is in the ${header} header`);
     }
   }
   return findings;
 }
 
-/** Keys pino adds to every line, which say nothing of a request. */
-const LOGGER_KEYS = new Set(["level", "time", "pid", "hostname"]);
+/**
+ * Text as the sentinel checks compare it: percent-decoded where it decodes, in lower case, without
+ * whitespace (Unicode's, so the no-break spaces too), dots, dashes, underscores or brackets.
+ */
+export function normalized(text: string): string {
+  // Each run of escapes on its own, so one broken escape doesn't keep the rest from decoding.
+  const decoded = text.replace(/(?:%[0-9a-f]{2})+/giu, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+  });
+  return decoded.toLowerCase().replace(/[\s.\-_()]/gu, "");
+}
+
+/**
+ * The API's log lines, field by field (services/api/src/app.ts, health.ts): pino's own, the request's
+ * id, and the few the API writes. `hostname` and `pid` are the machine's; `time` is pino's clock.
+ */
+const LOG_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  level: (value) => Number.isInteger(value),
+  time: (value) => Number.isInteger(value),
+  pid: (value) => Number.isInteger(value),
+  hostname: (value) => typeof value === "string",
+  reqId: (value) => typeof value === "string" && /^req_[A-Za-z0-9_-]{22}$/u.test(value),
+  msg: (value) => typeof value === "string" && ["answered", "database unavailable", "failed"].includes(value),
+  method: (value) => typeof value === "string" && /^[A-Z]{3,7}$/u.test(value),
+  route: (value) => typeof value === "string" && (value === "(none)" || /^\/[A-Za-z0-9_/:.-]*$/u.test(value)),
+  status: (value) => Number.isInteger(value),
+  ms: (value) => Number.isInteger(value),
+  event: (value) => typeof value === "string" && ["health_database_unavailable", "unexpected_failure"].includes(value),
+  kind: (value) => typeof value === "string" && /^[A-Za-z]{1,40}(?::[A-Z0-9_]{1,40})?$/u.test(value),
+};
+
+/** Keys whose values are the machine's or pino's, not a request's: not searched for numbers. */
+const MACHINE_KEYS = new Set(["level", "time", "pid", "hostname"]);
 
 /** A run of characters an id or a token can be made of: a match inside one isn't a number. */
 const PHONE_PATTERNS = [
   /\+226[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}/u,
   /(?<![\w-])(?:00)?226\d{8}(?![\w-])/u,
-  /(?<![\w-])[025-7]\d(?:[\s.]?\d{2}){3}(?![\w-])/u,
+  /(?<![\w-])[025-7]\d(?:[\s.-]?\d{2}){3}(?![\w-])/u,
 ];
 const BEARER = /bearer\s+[\w.~+/-]+/iu;
-const FORBIDDEN_KEYS = /^(?:authorization|cookie|set-cookie|phone|phone_e164|token|access_token|refresh_token)$/iu;
 
-function keysOf(value: unknown, out: string[] = []): string[] {
-  if (Array.isArray(value)) for (const item of value) keysOf(item, out);
-  else if (isObject(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      out.push(key);
-      keysOf(child, out);
-    }
-  }
-  return out;
-}
-
-/** The findings on a run's log lines: none may carry a sentinel, a number, a token or a credential's field. */
+/**
+ * The findings on a run's log lines: each a JSON object with only the API's fields, each as the API
+ * writes it, and none carrying a sentinel, a phone number or a bearer token.
+ */
 export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[]): Finding[] {
   const findings: Finding[] = [];
   lines.forEach((line, index) => {
@@ -247,14 +279,19 @@ export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[
       add("isn't a JSON object");
       return;
     }
-    const kept = Object.fromEntries(Object.entries(parsed).filter(([key]) => !LOGGER_KEYS.has(key)));
+    for (const [key, value] of Object.entries(parsed)) {
+      const valid = LOG_FIELDS[key];
+      if (valid === undefined) add(`has a field ${key}, which the API's log lines don't have`);
+      else if (!valid(value)) add(`has ${key} not as the API writes it`);
+    }
+    const kept = Object.fromEntries(Object.entries(parsed).filter(([key]) => !MACHINE_KEYS.has(key)));
     const text = JSON.stringify(kept);
+    const flat = normalized(text);
     for (const sentinel of sentinels) {
-      if (sentinel.forms.some((form) => text.includes(form))) add(`carries ${sentinel.label}`);
+      if (sentinel.forms.some((form) => flat.includes(normalized(form)))) add(`carries ${sentinel.label}`);
     }
     for (const pattern of PHONE_PATTERNS) if (pattern.test(text)) add(`carries a phone number (${pattern.source})`);
     if (BEARER.test(text)) add("carries a bearer token");
-    for (const key of keysOf(kept)) if (FORBIDDEN_KEYS.test(key)) add(`has a field ${key}`);
   });
   return findings;
 }

@@ -18,8 +18,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
 };
 
 /**
- * The value as `audience` may see it as `schema`: only the fields its whitelist names. A schema the
- * audience has no list for throws, so a new answer can't go out unprojected.
+ * The value as `audience` may see it as `schema`: only the fields its whitelist names, each a plain
+ * value. A schema the audience has no list for throws, so a new answer can't go out unprojected, and
+ * so does a field holding an object or a list.
  */
 export function project(
   audience: Audience,
@@ -30,7 +31,14 @@ export function project(
   if (fields === undefined) throw new Error(`projections: ${audience} has no whitelist for ${schema} (T9)`);
   const out: Record<string, unknown> = {};
   for (const field of fields) {
-    if (Object.hasOwn(value, field) && value[field] !== undefined) out[field] = value[field];
+    if (!Object.hasOwn(value, field) || value[field] === undefined) continue;
+    const kept = value[field];
+    // An object or a list would go out whole, with every field inside it: a nested answer needs its
+    // own whitelist, which comes with the first one.
+    if (kept !== null && typeof kept === "object") {
+      throw new Error(`projections: ${schema}.${field} holds an object, and nested whitelists don't exist yet (T9)`);
+    }
+    out[field] = kept;
   }
   return out;
 }

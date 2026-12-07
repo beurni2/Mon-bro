@@ -34,6 +34,11 @@ export function syntheticApp(plant: (app: FastifyInstance) => void): Target {
     logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
     genReqId: () => `req_${randomBytes(16).toString("base64url")}`,
+    // A path Fastify can't read answers as one the app doesn't serve, as the API's does.
+    frameworkErrors: (_error, request, reply) => {
+      reply.header("x-request-id", request.id).header("cache-control", NO_STORE);
+      void errorAnswer(reply, 404, "NOT_FOUND");
+    },
   });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);

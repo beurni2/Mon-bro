@@ -47,13 +47,20 @@ export function phoneSuffix(
   return Type.String({ pattern: "^[0-9]{2}$", description });
 }
 
+/** The characters a one-line text never holds: controls (C0 and C1), line and paragraph separators,
+ * and bidirectional embeddings, overrides and isolates, which could reorder what's shown around it. */
+const NOT_IN_A_LINE = "\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069";
+/** Nor at either end: any space, the Unicode ones named (db/migrations/0003's `\\s` follows its locale). */
+const NOT_AT_AN_END = `\\s${NOT_IN_A_LINE}\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000\\ufeff`;
+
 /** A name or a label as typed, on one line: no space at either end and no control character
- * (a tab or a line break would break "<name> · <zone>" and a push's title). */
+ * (a tab or a line break would break "<name> · <zone>" and a push's title), as
+ * db/migrations/0003_identity_geography.sql's `app.is_display_text` checks again. */
 export function displayText(maxLength: number, description: string) {
   return Type.String({
     minLength: 1,
     maxLength,
-    pattern: "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+    pattern: `^[^${NOT_AT_AN_END}](?:[^${NOT_IN_A_LINE}]*[^${NOT_AT_AN_END}])?$`,
     description,
   });
 }
