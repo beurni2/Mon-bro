@@ -2,12 +2,15 @@
 # 10; docs/plans/stage-0.md, slice 7). Run by hand on a branch, from the Actions tab or through
 # REST. Thin on purpose: every step calls tools/ci/app_steps.py, where the logic and its tests live.
 # - update, read-only, in the GitHub environment `preview`, which holds EXPO_TOKEN: EAS CLI installed
-#   before the token is in reach; then, with the token in that one step's environment, the app's
-#   runtime version checked against Expo Go's, the EAS project linked, the branch published for
-#   Android and iOS, and the Expo Go link written to the run's summary and to expo-go.md, uploaded as
-#   an artifact.
-# - publish, the one job that may write, with no secret: adds that expo-go.md under
-#   <branch>/<short-sha>/app/ on `evidence`.
+#   from its committed lockfile (tools/ci/eas-cli/, every package pinned by integrity, no install
+#   script) before the token is in reach; then, with the token in that one step's environment, the
+#   app's config refused unless it's the static app.json, its runtime version checked against Expo
+#   Go's, the EAS project linked, the branch published for Android and iOS, the Expo Go link written
+#   to the run's summary, and the project's and update group's ids uploaded as an artifact.
+#   That step runs the branch's code and its locked dependencies with the token: run this workflow
+#   only on a branch you trust.
+# - publish, the one job that may write, with no secret: checks those ids and writes expo-go.md from
+#   them under <branch>/<short-sha>/app/ on `evidence`.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: app-preview
 

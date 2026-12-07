@@ -164,34 +164,81 @@ class Workflows(unittest.TestCase):
 
 
 class Gate(Scratch):
-    def test_a_branch_with_the_app_runs(self):
-        write(os.path.join(self.work, "apps/mobile/package.json"), "{}")
-        self.assertTrue(app_steps.gate("api/x", root=self.work, on_main_has_app=lambda root: True))
+    """The gate against real repositories: a bare origin with main, and branches."""
 
-    def test_without_the_app_it_skips_while_main_has_none(self):
-        self.assertFalse(app_steps.gate("api/x", root=self.work, on_main_has_app=lambda root: False))
-        self.assertFalse(app_steps.gate("main", root=self.work, on_main_has_app=lambda root: True))
-
-    def test_without_the_app_it_fails_once_main_has_it(self):
-        with self.assertRaisesRegex(app_steps.StepError, "on main but not on this branch"):
-            app_steps.gate("api/x", root=self.work, on_main_has_app=lambda root: True)
-
-    def test_main_has_app_reads_origin_main(self):
-        remote = os.path.join(self.root, "remote.git")
-        self.sh("git", "init", "-q", "--bare", remote)
+    def repo_with_main(self):
+        self.remote = os.path.join(self.root, "remote.git")
+        self.sh("git", "init", "-q", "--bare", "-b", "main", self.remote)
         self.sh("git", "init", "-q", "-b", "main", self.work)
         self.commit(self.work, "README.md")
-        self.sh("git", "remote", "add", "origin", remote, cwd=self.work)
-        self.sh("git", "push", "-q", "origin", "main", cwd=self.work)
+        self.sh("git", "remote", "add", "origin", self.remote, cwd=self.work)
+        self.push("main")
+
+    def push(self, branch):
+        self.sh("git", "push", "-q", "origin", branch, cwd=self.work)
         self.sh("git", "fetch", "-q", "origin", cwd=self.work)
-        self.assertFalse(app_steps.main_has_app(cwd=self.work))
+
+    def app_on_main(self):
+        self.sh("git", "switch", "-q", "main", cwd=self.work)
         self.commit(self.work, "apps/mobile/package.json", "{}")
-        self.sh("git", "push", "-q", "origin", "main", cwd=self.work)
-        self.sh("git", "fetch", "-q", "origin", cwd=self.work)
-        self.assertTrue(app_steps.main_has_app(cwd=self.work))
-        self.sh("git", "switch", "-q", "-c", "api/x", "HEAD~1", cwd=self.work)
-        with self.assertRaises(app_steps.StepError):
-            app_steps.gate("api/x", root=self.work)
+        self.push("main")
+
+    def test_a_branch_with_the_app_runs(self):
+        write(os.path.join(self.work, "apps/mobile/package.json"), "{}")
+        self.assertTrue(app_steps.gate(root=self.work, history=lambda root: self.fail("no history needed")))
+
+    def test_it_skips_while_the_app_has_never_been_on_main_or_here(self):
+        self.repo_with_main()
+        self.sh("git", "switch", "-q", "-c", "api/x", cwd=self.work)
+        self.commit(self.work, "docs/x.md")
+        self.assertFalse(app_steps.app_history(self.work))
+        self.assertFalse(app_steps.gate(root=self.work))
+
+    def test_it_fails_on_a_branch_behind_a_main_that_has_the_app(self):
+        self.repo_with_main()
+        self.sh("git", "branch", "api/x", cwd=self.work)
+        self.app_on_main()
+        self.sh("git", "switch", "-q", "api/x", cwd=self.work)
+        with self.assertRaisesRegex(app_steps.StepError, "has had it"):
+            app_steps.gate(root=self.work)
+
+    def test_it_fails_on_a_branch_that_deletes_the_app_and_on_main_once_that_merges(self):
+        self.repo_with_main()
+        self.app_on_main()
+        self.sh("git", "switch", "-q", "-c", "api/x", cwd=self.work)
+        self.sh("git", "rm", "-q", "-r", "apps", cwd=self.work)
+        self.sh("git", "commit", "-q", "-m", "no app", cwd=self.work)
+        with self.assertRaisesRegex(app_steps.StepError, "has had it"):
+            app_steps.gate(root=self.work)
+        self.sh("git", "switch", "-q", "main", cwd=self.work)
+        self.sh("git", "merge", "-q", "--ff-only", "api/x", cwd=self.work)
+        self.push("main")
+        self.commit(self.work, "docs/later.md")
+        with self.assertRaisesRegex(app_steps.StepError, "has had it"):
+            app_steps.gate(root=self.work)
+
+    def test_it_fails_closed_without_main(self):
+        self.sh("git", "init", "-q", "-b", "main", self.work)
+        self.commit(self.work, "README.md")
+        with self.assertRaisesRegex(app_steps.StepError, "no origin/main"):
+            app_steps.gate(root=self.work)
+
+    def test_a_blobless_clone_answers_without_the_network(self):
+        # As the gate's checkout: `filter: blob:none`, full history. Its origin then goes away, and
+        # the history still answers: only trees are read.
+        self.repo_with_main()
+        self.sh("git", "branch", "api/x", cwd=self.work)
+        self.push("api/x")
+        self.app_on_main()
+        self.sh("git", "config", "uploadpack.allowFilter", "true", cwd=self.remote)
+        clone = os.path.join(self.root, "clone")
+        self.sh("git", "clone", "-q", "--filter=blob:none", "-b", "api/x", "file://" + self.remote, clone)
+        os.rename(self.remote, self.remote + ".gone")
+        self.assertNotEqual(subprocess.run(["git", "cat-file", "-e", "origin/main:apps/mobile/package.json"],
+                                           cwd=clone, capture_output=True).returncode, 0)
+        self.assertTrue(app_steps.app_history(clone))
+        with self.assertRaisesRegex(app_steps.StepError, "has had it"):
+            app_steps.gate(root=clone)
 
 
 class Facts(Scratch):
@@ -233,6 +280,7 @@ class States(Scratch):
         os.symlink(os.path.join(self.work, "design/reference/ux-v1/B01.png"),
                    os.path.join(self.work, "design/reference/ux-v1/link.png"))
         for bad in ([], {"id": "a"}, ["a"], [{"id": "-a"}], [{"id": "a/b"}], [{"id": "a b"}], [{"id": "x" * 101}],
+                    [{"id": "S01.x"}], [{"id": "a+"}], [{"id": f"s{i}"} for i in range(app_steps.MAX_STATES + 1)],
                     [{"id": "a"}, {"id": "A"}], [{"id": "a", "extra": 1}],
                     [{"id": "a", "reference": "docs/B01.png"}],
                     [{"id": "a", "reference": "design/reference/../../etc/passwd.png"}],
@@ -297,8 +345,8 @@ class FakeDevice:
     """adb, Maestro and the app's scripts: Maestro writes each screenshot where 2.13 does, under its
     output folder's takeScreenshot/, or in its working folder."""
 
-    def __init__(self, states, fail_at=None, in_cwd=False):
-        self.states, self.fail_at, self.in_cwd = states, fail_at, in_cwd
+    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None):
+        self.states, self.fail_at, self.in_cwd, self.skip, self.hang_at = states, fail_at, in_cwd, skip, hang_at
         self.commands = []
 
     def __call__(self, args, **kwargs):
@@ -316,6 +364,9 @@ class FakeDevice:
         if args[0] == "maestro":
             output, flow_file = args[3], args[4]
             variant = re.search(r"lab-(.+)\.yaml$", flow_file).group(1)
+            self.timeouts = getattr(self, "timeouts", []) + [kwargs.get("timeout")]
+            if variant == self.hang_at:
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
             with open(flow_file, encoding="utf-8") as f:
                 names = re.findall(r'takeScreenshot: "([^"]+)"', f.read())
             for name in names:
@@ -323,7 +374,8 @@ class FakeDevice:
                     write(os.path.join(output, "logs", "maestro.log"), "failed")
                     return done(1)
                 place = kwargs["cwd"] if self.in_cwd else os.path.join(output, "takeScreenshot")
-                write(os.path.join(place, name + ".png"), PNG)
+                if name != self.skip:
+                    write(os.path.join(place, name + ".png"), PNG)
             return done()
         return done()
 
@@ -352,7 +404,7 @@ class Shoot(Scratch):
     def test_a_failure_resets_the_display_keeps_maestros_output_and_names_whats_missing(self):
         out = os.path.join(self.root, "out")
         device = FakeDevice(self.STATES, fail_at="320")
-        with self.assertRaisesRegex(app_steps.StepError, r"Maestro failed at 320; 1 screenshots missing: B01-empty-320\.png"):
+        with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 320; screenshots missing \(1\): B01-empty-320\.png$"):
             app_steps.shoot("/tmp/app.apk", out, run=device)
         self.assertEqual(device.commands[-3:], app_steps.RESET)
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "output-320", "logs", "maestro.log")))
@@ -365,6 +417,21 @@ class Shoot(Scratch):
                                     "android.widget.TextView text='Mon Bro' [72,192][400,276]"])
         self.assertEqual((seen[3], seen[-1], len(seen)), ("log line 150", "log line 299", 153))
         self.assertIn(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"], device.commands)
+
+    def test_maestro_passing_without_a_screenshot_still_fails(self):
+        device = FakeDevice(self.STATES, skip="B01-home-390")
+        with self.assertRaisesRegex(app_steps.StepError, r"^screenshots missing \(1\): B01-home-390\.png$"):
+            app_steps.shoot("/tmp/app.apk", os.path.join(self.root, "out"), run=device)
+
+    def test_a_display_that_hangs_is_stopped_and_diagnosed(self):
+        out = os.path.join(self.root, "out")
+        device = FakeDevice(self.STATES, hang_at="390")
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            with self.assertRaisesRegex(app_steps.StepError, "Maestro failed at 390;"):
+                app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(device.timeouts, [app_steps.MAESTRO_TIMEOUT] * 3)
+        self.assertIn("still running at 390", printed.getvalue())
+        self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-390.txt")))
 
     def test_a_diagnosis_never_hides_the_failure(self):
         folder = os.path.join(self.root, "d")
@@ -472,19 +539,38 @@ class Maestro(Scratch):
 
 
 class EasCli(Scratch):
-    def test_installs_the_pinned_cli_running_no_install_script(self):
+    def fake_npm(self, version):
         seen = []
 
         def run(args, **kwargs):
-            seen.append(args)
-            write(os.path.join(self.root, "eas", "node_modules", ".bin", "eas"), "#!/bin/sh\n")
+            seen.append((args, kwargs["cwd"], sorted(os.listdir(kwargs["cwd"]))))
+            write(os.path.join(kwargs["cwd"], "node_modules", ".bin", "eas"), "#!/bin/sh\n")
+            write(os.path.join(kwargs["cwd"], "node_modules", "eas-cli", "package.json"), json.dumps({"version": version}))
             return done()
-        binary = app_steps.install_eas(os.path.join(self.root, "eas"), run=run)
-        self.assertEqual(binary, os.path.join(self.root, "eas", "node_modules", ".bin", "eas"))
-        self.assertEqual(seen, [["npm", "install", "--prefix", os.path.join(self.root, "eas"), "--no-audit", "--no-fund",
-                                 "--ignore-scripts", f"eas-cli@{app_steps.EAS_CLI_VERSION}"]])
+        return seen, run
+
+    def test_installs_the_locked_tree_running_no_install_script(self):
+        dest = os.path.join(self.root, "eas")
+        seen, run = self.fake_npm(app_steps.EAS_CLI_VERSION)
+        binary = app_steps.install_eas(dest, run=run)
+        self.assertEqual(binary, os.path.join(dest, "node_modules", ".bin", "eas"))
+        self.assertEqual(seen, [(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], dest,
+                                 ["package-lock.json", "package.json"])])
         with self.assertRaisesRegex(app_steps.StepError, "installed no eas"):
             app_steps.install_eas(os.path.join(self.root, "none"), run=lambda args, **kwargs: done())
+        with self.assertRaisesRegex(app_steps.StepError, "not the pinned"):
+            app_steps.install_eas(os.path.join(self.root, "other"), run=self.fake_npm("28.3.0")[1])
+
+    def test_the_pins_agree_and_every_package_is_locked_by_integrity(self):
+        with open(os.path.join(app_steps.EAS_PIN, "package.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["dependencies"], {"eas-cli": app_steps.EAS_CLI_VERSION})
+        with open(os.path.join(app_steps.EAS_PIN, "package-lock.json"), encoding="utf-8") as f:
+            lock = json.load(f)
+        packages = {name: entry for name, entry in lock["packages"].items() if name}
+        self.assertEqual(packages["node_modules/eas-cli"]["version"], app_steps.EAS_CLI_VERSION)
+        for name, entry in packages.items():
+            self.assertTrue(entry.get("integrity", "").startswith("sha512-"), name)
+            self.assertTrue(entry.get("resolved", "").startswith("https://registry.npmjs.org/"), name)
 
 
 class Build(Scratch):
@@ -527,6 +613,14 @@ class Build(Scratch):
             with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 2 of 2"):
                 app_steps.gradle(run, "apps/mobile/android", {})
         self.assertEqual(len(calls), 2)
+
+    def test_a_build_still_running_is_stopped_with_what_it_printed(self):
+        def run(args, **kwargs):
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"], output=b"> Task :app:compileReleaseKotlin\n")
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            with self.assertRaisesRegex(app_steps.StepError, "still running after 40 minutes"):
+                app_steps.gradle(run, "apps/mobile/android", {})
+        self.assertIn("compileReleaseKotlin", printed.getvalue())
 
     def test_any_other_failure_stops_at_once(self):
         calls, run = self.gradle_runs([(1, "e: file.kt:3:1 Unresolved reference: foo\nBUILD FAILED")])
@@ -620,6 +714,33 @@ class Check(Scratch):
         with self.assertRaises(ValueError):
             app_steps.check(self.empty())
 
+    def test_a_partial_run_is_refused(self):
+        folder = evidence_folder(os.path.join(self.root, "a"))
+        os.remove(os.path.join(folder, "shots", "B01-empty-320.png"))
+        with self.assertRaisesRegex(ValueError, "screenshots missing: B01-empty-320.png"):
+            app_steps.check(folder)
+        folder = evidence_folder(os.path.join(self.root, "b"))
+        os.remove(os.path.join(folder, "contact-390-200.jpg"))
+        with self.assertRaisesRegex(ValueError, "a contact sheet for each display"):
+            app_steps.check(folder)
+
+    def test_links_are_refused(self):
+        real = evidence_folder(os.path.join(self.root, "real"))
+        folder = os.path.join(self.root, "linked")
+        os.makedirs(folder)
+        for name in os.listdir(real):
+            if name != "shots":
+                shutil.copy(os.path.join(real, name), folder)
+        os.symlink(os.path.join(real, "shots"), os.path.join(folder, "shots"))
+        with self.assertRaisesRegex(ValueError, "not evidence"):
+            app_steps.check(folder)
+        folder = evidence_folder(os.path.join(self.root, "c"))
+        shot = os.path.join(folder, "shots", "B01-home-390.png")
+        os.remove(shot)
+        os.symlink(os.path.join(real, "shots", "B01-home-390.png"), shot)
+        with self.assertRaisesRegex(ValueError, "not a screenshot"):
+            app_steps.check(folder)
+
     def empty(self):
         folder = os.path.join(self.root, "empty")
         os.makedirs(os.path.join(folder, "shots"))
@@ -664,23 +785,40 @@ class Publish(Scratch):
 
     def test_the_preview_is_added_beside_the_screenshots(self):
         source = os.path.join(self.root, "preview")
-        write(os.path.join(source, "expo-go.md"),
-              app_steps.preview_text("api/st0-app-check", SHA, "https://example.invalid/run/3", PROJECT, GROUP, "exposdk:58.0.0"))
-        self.assertEqual(app_steps.publish_preview(source, self.remote, "api/st0-app-check", SHA, wait=lambda s: None), 0)
+        write(os.path.join(source, "preview.json"), json.dumps({"project": PROJECT, "group": GROUP, "runtime": "exposdk:58.0.0"}))
+        run_url = "https://example.invalid/run/3"
+        self.assertEqual(app_steps.publish_preview(source, self.remote, "api/st0-app-check", SHA, run_url,
+                                                   wait=lambda s: None), 0)
         folder = os.path.join(self.evidence(), "api/st0-app-check/0123456/app")
         self.assertEqual(sorted(os.listdir(folder)), ["expo-go.md", "shots"])
         with open(os.path.join(folder, "expo-go.md"), encoding="utf-8") as f:
-            self.assertIn(f"exp://u.expo.dev/{PROJECT}/group/{GROUP}", f.read())
+            self.assertEqual(f.read(), app_steps.preview_text("api/st0-app-check", SHA, run_url, PROJECT, GROUP,
+                                                              "exposdk:58.0.0"))
 
-    def test_the_preview_folder_holds_its_note_alone(self):
+    def test_the_preview_folder_holds_its_ids_alone(self):
         source = os.path.join(self.root, "preview")
-        write(os.path.join(source, "expo-go.md"), "no link here\n")
-        with self.assertRaisesRegex(ValueError, "no Expo Go link"):
+        good = {"project": PROJECT, "group": GROUP, "runtime": "exposdk:58.0.0"}
+        bad = ["not json", json.dumps([]), json.dumps({**good, "note": "x"}), json.dumps({**good, "group": "g"}),
+               json.dumps({**good, "project": GROUP.upper()}), json.dumps({**good, "runtime": "1.0.0"}),
+               json.dumps({**good, "runtime": 58})]
+        for text in bad:
+            write(os.path.join(source, "preview.json"), text)
+            with self.assertRaises(ValueError, msg=text):
+                app_steps.check_preview(source)
+        write(os.path.join(source, "preview.json"), json.dumps(good))
+        self.assertEqual(app_steps.check_preview(source), good)
+        write(os.path.join(source, "preview.json"), json.dumps(good) + " " * 5000)
+        with self.assertRaisesRegex(ValueError, "alone"):
             app_steps.check_preview(source)
-        write(os.path.join(source, "expo-go.md"),
-              app_steps.preview_text("b", SHA, "https://example.invalid/run/3", PROJECT, GROUP, "exposdk:58.0.0"))
-        app_steps.check_preview(source)
-        write(os.path.join(source, "other.png"), PNG)
+        os.remove(os.path.join(source, "preview.json"))
+        elsewhere = os.path.join(self.root, "elsewhere.json")
+        write(elsewhere, json.dumps(good))
+        os.symlink(elsewhere, os.path.join(source, "preview.json"))
+        with self.assertRaisesRegex(ValueError, "alone"):
+            app_steps.check_preview(source)
+        os.remove(os.path.join(source, "preview.json"))
+        write(os.path.join(source, "preview.json"), json.dumps(good))
+        write(os.path.join(source, "expo-go.md"), "a page from the job with the token\n")
         with self.assertRaisesRegex(ValueError, "alone"):
             app_steps.check_preview(source)
 
@@ -725,7 +863,7 @@ class Preview(Scratch):
                     config["extra"] = {"eas": {"projectId": PROJECT}}
                 return done(out=json.dumps(config))
             if args[1] == "update":
-                return update or done(out=json.dumps(self.updates()))
+                return update or done(out=json.dumps(self.updates()), err="Published to the branch api/x\n")
             return done()
         return run, seen
 
@@ -733,9 +871,11 @@ class Preview(Scratch):
         write(os.path.join(self.work, "apps/mobile/package.json"), "{}")
         run, seen = self.fake_eas()
         out, summary = os.path.join(self.root, "out"), os.path.join(self.root, "summary.md")
-        group = app_steps.preview("/eas/bin/eas", out, "api/x", SHA, "https://example.invalid/run/4", run=run,
-                                  env={"EXPO_TOKEN": "t0ken", "PATH": "/bin"}, summary=summary)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            group = app_steps.preview("/eas/bin/eas", out, "api/x", SHA, "https://example.invalid/run/4", run=run,
+                                      env={"EXPO_TOKEN": "t0ken", "PATH": "/bin"}, summary=summary)
         self.assertEqual(group, GROUP)
+        self.assertIn("Published to the branch", printed.getvalue())  # EAS's progress reaches the log
         commands = [args for args, _ in seen if args[0] == "/eas/bin/eas"]
         self.assertEqual(commands, [
             ["/eas/bin/eas", "init", "--non-interactive", "--force"],
@@ -746,13 +886,15 @@ class Preview(Scratch):
                 self.assertEqual(kwargs["cwd"], "apps/mobile")
                 self.assertEqual(kwargs["env"]["EAS_NO_VCS"], "1")
                 self.assertEqual(kwargs["env"]["EXPO_TOKEN"], "t0ken")
-        with open(os.path.join(out, "expo-go.md"), encoding="utf-8") as f:
+        # The publishing job gets ids only; the run's summary gets the link.
+        self.assertEqual(os.listdir(out), ["preview.json"])
+        with open(os.path.join(out, "preview.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"project": PROJECT, "group": GROUP, "runtime": "exposdk:58.0.0"})
+        with open(summary, encoding="utf-8") as f:
             text = f.read()
         self.assertIn(f"`exp://u.expo.dev/{PROJECT}/group/{GROUP}`", text)
         self.assertIn(f"https://qr.expo.dev/eas-update?projectId={PROJECT}&groupId={GROUP}", text)
         self.assertNotIn("t0ken", text)
-        with open(summary, encoding="utf-8") as f:
-            self.assertEqual(f.read(), text)
 
     def test_refuses_without_the_app_the_token_or_a_linked_project(self):
         with self.assertRaisesRegex(app_steps.StepError, "no apps/mobile"):
@@ -762,9 +904,21 @@ class Preview(Scratch):
             app_steps.preview("eas", self.root, "api/x", SHA, "u", run=self.fake_eas()[0], env={})
         with self.assertRaisesRegex(app_steps.StepError, "no project id"):
             app_steps.preview("eas", self.root, "api/x", SHA, "u", run=self.fake_eas(linked=False)[0], env={"EXPO_TOKEN": "t"})
-        with self.assertRaisesRegex(app_steps.StepError, "eas update failed: quota"):
-            app_steps.preview("eas", self.root, "api/x", SHA, "u", run=self.fake_eas(update=done(1, err="quota"))[0],
-                              env={"EXPO_TOKEN": "t"})
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            with self.assertRaisesRegex(app_steps.StepError, r"eas update failed \(exit 1\)"):
+                app_steps.preview("eas", self.root, "api/x", SHA, "u", run=self.fake_eas(update=done(1, err="quota"))[0],
+                                  env={"EXPO_TOKEN": "t"})
+        self.assertIn("quota", printed.getvalue())
+
+    def test_refuses_a_config_that_runs_code_with_the_token(self):
+        write(os.path.join(self.work, "apps/mobile/package.json"), "{}")
+        for name in app_steps.CODE_CONFIGS:
+            write(os.path.join(self.work, "apps/mobile", name), "module.exports = {}")
+            run, seen = self.fake_eas()
+            with self.assertRaisesRegex(app_steps.StepError, f"apps/mobile/{re.escape(name)} would run with EXPO_TOKEN"):
+                app_steps.preview("eas", self.root, "api/x", SHA, "u", run=run, env={"EXPO_TOKEN": "t"})
+            self.assertEqual(seen, [])  # nothing ran
+            os.remove(os.path.join(self.work, "apps/mobile", name))
 
 
 class Main(Scratch):
@@ -789,8 +943,33 @@ class Main(Scratch):
         self.assertEqual(code, 1)
         self.assertIn("no evidence path", out)
 
+    def test_analytics_are_off(self):
+        for name in app_steps.QUIET:
+            os.environ.pop(name, None)
+        self.quiet(["gate"], self.env(GITHUB_REF_TYPE="tag"))
+        self.assertEqual({name: os.environ.get(name) for name in app_steps.QUIET},
+                         {"MAESTRO_CLI_NO_ANALYTICS": "1", "EXPO_NO_TELEMETRY": "1"})
+
+    def test_a_git_failure_ends_in_a_line_not_a_traceback(self):
+        def broken():
+            raise RuntimeError("git fetch failed: network")
+        saved = app_steps.gate
+        app_steps.gate = broken
+        try:
+            code, out = self.quiet(["gate"], self.env())
+        finally:
+            app_steps.gate = saved
+        self.assertEqual(code, 1)
+        self.assertIn("app-steps: gate: git fetch failed: network", out)
+
     def test_the_gate_writes_its_answer(self):
+        remote = os.path.join(self.root, "remote.git")
+        self.sh("git", "init", "-q", "--bare", "-b", "main", remote)
         self.sh("git", "init", "-q", "-b", "main", self.work)
+        self.commit(self.work, "README.md")
+        self.sh("git", "remote", "add", "origin", remote, cwd=self.work)
+        self.sh("git", "push", "-q", "origin", "main", cwd=self.work)
+        self.sh("git", "fetch", "-q", "origin", cwd=self.work)
         self.assertEqual(self.quiet(["gate"], self.env(GITHUB_REF_NAME="main"))[0], 0)
         write(os.path.join(self.work, "apps/mobile/package.json"), "{}")
         self.assertEqual(self.quiet(["gate"], self.env())[0], 0)
