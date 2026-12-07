@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { call, mockPrefer } from "./api.ts";
 import { apiUrl, ConfigError, mockMode, MOCK_API_URL } from "./config.ts";
-import { dayAndHour, duration } from "./format.ts";
+import { duration, formatDateTime } from "./format.ts";
 import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
 import { burkinaNumber, sixDigits } from "./phone.ts";
 import { maxAgeUntil, needsRefresh, readSecondFactor, readSession, readSignIn, secondsUntil } from "./session.ts";
@@ -12,14 +12,15 @@ import { t } from "./strings.ts";
 
 const vars = (values: Record<string, string>): NodeJS.ProcessEnv => values as NodeJS.ProcessEnv;
 
+// Synthetic numbers only, as the fixtures' +226 00 00 00 0x (T60): never one that could be someone's.
 describe("burkinaNumber", () => {
   it("takes eight digits, with spaces, dots or dashes between them", () => {
-    expect(burkinaNumber("70 00 00 01")).toBe("+22670000001");
-    expect(burkinaNumber("70.00-00.01")).toBe("+22670000001");
-    expect(burkinaNumber("70 00 0001")).toBe("+22670000001");
+    expect(burkinaNumber("00 00 00 01")).toBe("+22600000001");
+    expect(burkinaNumber("00.00-00.01")).toBe("+22600000001");
+    expect(burkinaNumber("00 00 0001")).toBe("+22600000001");
   });
   it("refuses anything else, the prefix included", () => {
-    for (const typed of ["", "7000000", "700000011", "+22670000001", "7000000a"]) {
+    for (const typed of ["", "0000000", "000000011", "+22600000001", "0000000a"]) {
       expect(burkinaNumber(typed)).toBeNull();
     }
   });
@@ -34,19 +35,25 @@ describe("sixDigits", () => {
 });
 
 describe("dates and waits (T48)", () => {
-  it("writes the day and the hour in Ouagadougou's time", () => {
-    expect(dayAndHour("2026-12-02T08:40:00Z")).toBe("2 décembre à 8 h 40");
-    expect(dayAndHour("2026-12-04T18:00:00Z")).toBe("4 décembre à 18 h");
-    expect(dayAndHour("2026-12-31T23:59:00Z")).toBe("31 décembre à 23 h 59");
+  const now = "2026-12-07T13:00:00Z";
+  it("writes the day and the hour in Ouagadougou's time, as FQ29's default and PR #7 write them", () => {
+    expect(formatDateTime("2026-12-02T08:40:00Z", { now })).toBe("2\u00a0décembre à 08:40");
+    expect(formatDateTime("2026-12-04T18:00:00Z", { now })).toBe("4\u00a0décembre à 18\u00a0h");
+    expect(formatDateTime("2026-12-31T23:59:59Z", { now })).toBe("31\u00a0décembre à 23:59");
+    expect(formatDateTime("2026-12-01T09:05:00Z", { now })).toBe("1er\u00a0décembre à 09:05");
+  });
+  it("shows the year only when it isn't the server's current year", () => {
+    expect(formatDateTime("2027-01-01T00:00:00Z", { now })).toBe("1er\u00a0janvier\u00a02027 à 0\u00a0h");
+    expect(formatDateTime("2027-01-01T00:00:00Z", { now: "2027-01-01T00:00:00Z" })).toBe("1er\u00a0janvier à 0\u00a0h");
   });
   it("refuses what isn't an instant", () => {
-    expect(() => dayAndHour("hier")).toThrow();
+    expect(() => formatDateTime("hier", { now })).toThrow();
   });
-  it("writes a wait in seconds and minutes", () => {
-    expect(duration(30)).toBe("30 s");
-    expect(duration(59.2)).toBe("1 min");
-    expect(duration(125)).toBe("2 min 05 s");
-    expect(duration(-3)).toBe("0 s");
+  it("writes a wait in seconds and minutes, each number held to its unit", () => {
+    expect(duration(30)).toBe("30\u00a0s");
+    expect(duration(59.2)).toBe("1\u00a0min");
+    expect(duration(125)).toBe("2\u00a0min 05\u00a0s");
+    expect(duration(-3)).toBe("0\u00a0s");
   });
 });
 
@@ -169,6 +176,7 @@ describe("headers", () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(FIXED_HEADERS["X-Robots-Tag"]).toBe("noindex, nofollow");
     expect(FIXED_HEADERS["Cache-Control"]).toBe("private, no-store");
+    expect(FIXED_HEADERS["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
   });
 });
 

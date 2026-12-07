@@ -15,8 +15,9 @@
     "finance": "Finances",
     "disputes": "Litiges",
     "settings": "Paramètres",
-    "later": "pas encore disponible",
-    "signOut": "Se déconnecter"
+    "signOut": "Se déconnecter",
+    "laterTitle": "Pas encore disponibles",
+    "menu": "Menu"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -32,7 +33,7 @@
     "phone": {
       "label": "Numéro de téléphone",
       "prefix": "+226",
-      "prefixLabel": "Indicatif du Burkina Faso",
+      "prefixLabel": "Indicatif du Burkina Faso : +226",
       "hint": "Les huit chiffres, sans l’indicatif.",
       "submit": "Recevoir le code",
       "invalid": "Vérifiez les huit chiffres du numéro."
@@ -70,7 +71,7 @@
       "qr": "Code QR de la clé, à scanner avec l’application d’authentification",
       "manual": "Ou saisissez cette clé dans l’application :",
       "once": "La clé ne s’affiche qu’une fois. Ne la copiez nulle part ailleurs.",
-      "until": "À ajouter avant {time}.",
+      "until": "À ajouter avant le {time}.",
       "closed": "La configuration du second facteur n’est pas ouverte pour ce compte. Un administrateur doit l’ouvrir."
     },
     "restart": "Recommencer la connexion",
@@ -81,7 +82,8 @@
     "unavailable": "Le service ne répond pas. Réessayez dans un instant.",
     "signedOut": "Session terminée.",
     "sessionExpired": "La session a expiré. Reconnectez-vous.",
-    "sending": "Envoi…"
+    "sending": "Envoi…",
+    "checking": "Vérification…"
   },
   "overview": {
     "section": "Marchés",
@@ -103,18 +105,26 @@
       "verifications": "Vérifications de boutiques"
     },
     "open": "{count} en attente",
-    "empty": "Aucun dossier à traiter",
     "refreshed": "Dernière actualisation · {time}",
     "refresh": "Actualiser",
     "loading": "Chargement de la vue d’ensemble…",
     "denied": {
       "title": "Accès refusé",
-      "body": "Ce compte n’a pas de rôle Studio qui ouvre cette page."
+      "body": "Ce compte n’a pas de rôle Studio qui ouvre cette page.",
+      "help": "Un administrateur peut vous attribuer un rôle.",
+      "back": "Revenir à la connexion"
     },
     "error": {
       "title": "Vue d’ensemble indisponible",
       "body": "Le service ne répond pas. Aucune donnée n’est affichée.",
+      "refused": "La demande n’a pas abouti. Aucune donnée n’est affichée.",
+      "reference": "Référence {reference}",
+      "help": "Si le problème continue, prévenez un administrateur.",
       "retry": "Réessayer"
+    },
+    "empty": {
+      "title": "Aucun dossier à traiter",
+      "body": "Les nouveaux dossiers apparaîtront ici."
     }
   },
   "notFound": {
@@ -122,8 +132,8 @@
     "back": "Retour à la vue d’ensemble"
   },
   "duration": {
-    "seconds": "{s} s",
-    "minutes": "{m} min {s} s",
-    "minutesOnly": "{m} min"
+    "seconds": "{s} s",
+    "minutes": "{m} min {s} s",
+    "minutesOnly": "{m} min"
   }
 }

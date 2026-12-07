@@ -162,7 +162,7 @@ a {
 .site-foot {
   padding-top: var(--mon_bro-space-4);
   padding-bottom: var(--mon_bro-space-6);
-  border-top: 1px solid color-mix(in srgb, var(--mon_bro-control) 35%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--mon_bro-forest) 19%, transparent); /* handoff 0 style.css: #14533C30 */
 }
 
 .site-foot ul {

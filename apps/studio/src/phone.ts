@@ -7,8 +7,8 @@ export function burkinaNumber(typed: string): string | null {
   return /^[0-9]{8}$/u.test(digits) ? `+226${digits}` : null;
 }
 
-/** The six digits of a code, or null. */
+/** The six digits of a code, or null. A pasted "123 456" or "123-456" is one code (ux §22). */
 export function sixDigits(typed: string): string | null {
-  const digits = typed.replace(/[\s\u00a0\u202f]/gu, "");
+  const digits = typed.replace(/[\s.\-\u00a0\u202f]/gu, "");
   return /^[0-9]{6}$/u.test(digits) ? digits : null;
 }

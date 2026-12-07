@@ -660,8 +660,8 @@ ux §27, §19 · web lane · Stage 1. The spec's variants: Activate/deactivate l
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) |  | | built from spec | Stage 0, `web/st0-shells` (`apps/studio/app/connexion/`): the phone code, then the TOTP code, with the enrolment; handoff 1 asks for its frame (question 1) |
-| S01 / Bureau | `S01-bureau` | Overview |  | | built from spec | Stage 0's overview, `web/st0-shells` (`apps/studio/app/(studio)/page.tsx`): roles, the market's counts, the queues, "Aucun dossier à traiter" |
+| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) |  | | built from spec | Stage 0, `web/st0-shells` (`apps/studio/app/connexion/`): the phone code, then the TOTP code, with the enrolment; each refusal, the API not answering and the reasons it starts again, from handoff 0's "10b" and "12" sheets; handoff 1 asks for its frame (question 1) |
+| S01 / Bureau | `S01-bureau` | Overview |  | | built from spec | Stage 0's overview, `web/st0-shells` (`apps/studio/app/(studio)/page.tsx`): roles, the market's counts, the queues, "Aucun dossier à traiter", loading, access refused, the API not answering; the rail and the narrow "Menu" from handoff 0's "13a" and "13b" sheets, without their pictograms until handoff 0's delivery is in `claude-design/` |
 | S01 / Activer une zone | `S01-activer-une-zone` | Activate, after a preview |  | | spec only |  |
 | S01 / Désactiver | `S01-desactiver` | Deactivate, after a preview |  | | spec only |  |
 

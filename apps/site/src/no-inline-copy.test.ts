@@ -34,5 +34,12 @@ tester.run("no-inline-copy", rule, {
     { code: `<nav aria-label="Navigation" />`, errors: [{ messageId: "attribute", data: { name: "aria-label" } }] },
     { code: `<Field label={\`Code \${n}\`} />`, errors: [{ messageId: "attribute", data: { name: "label" } }] },
     { code: `<p title="Été">x</p>`, errors: [{ messageId: "attribute" }, { messageId: "text" }] },
+    {
+      code: `<Pressable accessibilityLabel="Fermer" accessibilityHint={"Ferme la fiche"} />`,
+      errors: [
+        { messageId: "attribute", data: { name: "accessibilityLabel" } },
+        { messageId: "attribute", data: { name: "accessibilityHint" } },
+      ],
+    },
   ],
 });

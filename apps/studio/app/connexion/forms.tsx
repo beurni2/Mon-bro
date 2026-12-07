@@ -4,7 +4,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 
 import { t } from "../../src/strings.ts";
-import { dayAndHour, duration } from "../../src/format.ts";
+import { duration } from "../../src/format.ts";
 import {
   requestCode,
   resendCode,
@@ -26,7 +26,7 @@ export function Steps({ current }: { readonly current: "phone" | "code" | "secon
       {order.map((step, index) => (
         <li key={step} className={index === at ? "current" : index < at ? "done" : undefined}>
           <span aria-hidden="true" className="step-mark">
-            {index + 1}
+            {index < at ? "\u2713" : index + 1}
           </span>
           <span>{t(`signin.steps.${step}`)}</span>
           <span className="visually-hidden">
@@ -67,8 +67,9 @@ export function PhoneStep() {
         {t("signin.phone.hint")}
       </p>
       <div className={invalid ? "phone-field invalid" : "phone-field"}>
-        <span className="prefix" aria-label={t("signin.phone.prefixLabel")}>
-          {t("signin.phone.prefix")}
+        <span id="phone-prefix" className="prefix">
+          <span aria-hidden="true">{t("signin.phone.prefix")}</span>
+          <span className="visually-hidden">{t("signin.phone.prefixLabel")}</span>
         </span>
         <input
           ref={input}
@@ -78,9 +79,10 @@ export function PhoneStep() {
           inputMode="numeric"
           autoComplete="tel-national"
           maxLength={14}
+          defaultValue={result.typed}
           required
           aria-invalid={invalid}
-          aria-describedby="phone-hint phone-error"
+          aria-describedby="phone-prefix phone-hint phone-error"
           autoFocus
         />
       </div>
@@ -109,8 +111,8 @@ function CodeField({ label, result }: { readonly label: string; readonly result:
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
-        pattern="[0-9]*"
-        maxLength={6}
+        maxLength={12}
+        defaultValue={result.typed}
         required
         aria-invalid={invalid}
         aria-describedby="code-error"
@@ -132,7 +134,7 @@ export function CodeStep({ suffix, resendInSeconds }: { readonly suffix: string;
         </p>
         <CodeField label={t("signin.code.label")} result={result} />
         <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("signin.sending") : t("signin.code.submit")}
+          {pending ? t("signin.checking") : t("signin.code.submit")}
         </button>
       </form>
       <Resend initialSeconds={resendInSeconds} />
@@ -140,24 +142,20 @@ export function CodeStep({ suffix, resendInSeconds }: { readonly suffix: string;
   );
 }
 
-/** "Recevoir un nouveau code", unlocked when the server's resend time comes: the count starts from
- * the time the server gave (T1); the browser's clock only measures the seconds since. */
+/** Each resend's answer, numbered so that its countdown starts again. */
+interface Round extends StepResult {
+  readonly round: number;
+}
+
+const FIRST: Round = { round: 0 };
+
+async function resendAgain(previous: Round): Promise<Round> {
+  return { ...(await resendCode()), round: previous.round + 1 };
+}
+
+/** "Recevoir un nouveau code", unlocked when the server's resend time comes. */
 function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
-  const [result, action, pending] = useActionState(resendCode, NOTHING);
-  const [left, setLeft] = useState(initialSeconds);
-  useEffect(() => {
-    setLeft(initialSeconds);
-    if (initialSeconds <= 0) return;
-    const start = performance.now();
-    const timer = setInterval(() => {
-      const remaining = Math.ceil(initialSeconds - (performance.now() - start) / 1000);
-      setLeft(Math.max(0, remaining));
-      if (remaining <= 0) clearInterval(timer);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [initialSeconds, result]);
+  const [result, action, pending] = useActionState(resendAgain, FIRST);
   return (
     <form action={action} className="resend">
       {result.notice !== undefined ? (
@@ -170,6 +168,33 @@ function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
           {result.message}
         </p>
       ) : null}
+      <ResendButton
+        key={`${String(initialSeconds)}:${String(result.round)}`}
+        seconds={initialSeconds}
+        pending={pending}
+      />
+    </form>
+  );
+}
+
+/** The count starts from the wait the server gave (T1); the browser's clock only measures the
+ * seconds since. A new wait or a new answer mounts a new count (Resend's key). */
+function ResendButton({ seconds, pending }: { readonly seconds: number; readonly pending: boolean }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const start = performance.now();
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil(seconds - (performance.now() - start) / 1000));
+      setLeft(remaining);
+      if (remaining === 0) clearInterval(timer);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [seconds]);
+  return (
+    <>
       <button type="submit" className="text-button" disabled={pending || left > 0}>
         {t("signin.code.resend")}
       </button>
@@ -178,7 +203,7 @@ function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
           {t("signin.code.resendIn", { time: duration(left) })}
         </p>
       ) : null}
-    </form>
+    </>
   );
 }
 
@@ -192,7 +217,7 @@ export function SecondFactorStep({ enrol }: { readonly enrol: boolean }) {
         {enrol ? null : <p className="secondary">{t("signin.secondFactor.intro")}</p>}
         <CodeField label={t("signin.secondFactor.label")} result={result} />
         <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("signin.sending") : t("signin.secondFactor.submit")}
+          {pending ? t("signin.checking") : t("signin.secondFactor.submit")}
         </button>
       </form>
     </>
@@ -219,7 +244,7 @@ function Enrolment() {
             <code>{result.secret}</code>
           </p>
           {result.until !== undefined ? (
-            <p className="secondary">{t("signin.enrol.until", { time: dayAndHour(result.until) })}</p>
+            <p className="secondary">{t("signin.enrol.until", { time: result.until })}</p>
           ) : null}
           <p className="secondary">{t("signin.enrol.once")}</p>
         </div>

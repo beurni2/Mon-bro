@@ -1,6 +1,7 @@
 // `pnpm test:smoke`: builds Studio if it hasn't been built, then runs the Playwright smoke tests.
-// On CI the runner downloads Playwright's Chromium first; a session uses its own (CLAUDE.md,
-// "Pre-installed browser"), so nothing is installed outside CI.
+// On CI the runner downloads Playwright's Chromium first; a cloud session uses the Chromium it comes
+// with, Playwright 1.63.0's (docs/LIMITATIONS.md, the row of 2026-12-07 on Playwright 1.63.0), so
+// nothing is installed outside CI.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 

@@ -3,6 +3,7 @@
 // TOTP second factor, enrolling it first when the account has none. Each action calls the API from
 // Studio's server and keeps what the next step needs in an HttpOnly cookie (src/session.ts). The
 // answers carry only the step's copy: never a token, a code or the full phone number.
+import { tokens } from "@monbro/design-tokens";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
 
@@ -24,15 +25,17 @@ import {
   secondFactorState,
   signInState,
 } from "../../src/cookies.ts";
-import { duration } from "../../src/format.ts";
+import { duration, formatDateTime } from "../../src/format.ts";
 import { burkinaNumber, sixDigits } from "../../src/phone.ts";
 import { t, type StringKey } from "../../src/strings.ts";
 
-/** What a step's form shows after its action: a message, and which field it belongs to. */
+/** What a step's form shows after its action: a message, which field it belongs to, and what the
+ * operator typed there, which the field keeps (ux §03: forms retain input after failure). */
 export interface StepResult {
   readonly message?: string;
   readonly field?: "phone" | "code";
   readonly notice?: string;
+  readonly typed?: string;
 }
 
 /** The enrolment's key, shown once to its owner (the contract's SecondFactorEnrollment). */
@@ -82,14 +85,15 @@ async function sendCode(phone: string): Promise<ApiResult<CodeChallengeBody>> {
 
 /** Step 1: the number, then the SMS code is sent. */
 export async function requestCode(_previous: StepResult, form: FormData): Promise<StepResult> {
-  const phone = burkinaNumber(field(form, "phone"));
-  if (phone === null) return { message: t("signin.phone.invalid"), field: "phone" };
+  const typed = field(form, "phone").slice(0, 14);
+  const phone = burkinaNumber(typed);
+  if (phone === null) return { message: t("signin.phone.invalid"), field: "phone", typed };
   const result = await sendCode(phone);
   if (!result.ok) {
     if (result.kind === "error" && result.error.param === "phone") {
-      return { message: t("signin.phone.invalid"), field: "phone" };
+      return { message: t("signin.phone.invalid"), field: "phone", typed };
     }
-    return failure(result);
+    return { ...failure(result), typed };
   }
   await keepSignIn(phone, result.data);
   redirect("/connexion");
@@ -108,8 +112,9 @@ export async function resendCode(): Promise<StepResult> {
 /** Step 2: the SMS code. A Studio sign-in by staff goes on to the second factor; anyone else's
  * session is ended at once, since Studio has nothing for them (T21). */
 export async function verifyCode(_previous: StepResult, form: FormData): Promise<StepResult> {
-  const code = sixDigits(field(form, "code"));
-  if (code === null) return { message: t("signin.code.invalid"), field: "code" };
+  const typed = field(form, "code").slice(0, 12);
+  const code = sixDigits(typed);
+  if (code === null) return { message: t("signin.code.invalid"), field: "code", typed };
   const state = await signInState();
   if (state === null) return stepExpired();
   const mock = await mockCookie();
@@ -121,13 +126,14 @@ export async function verifyCode(_previous: StepResult, form: FormData): Promise
   });
   if (!result.ok) {
     if (result.kind === "error" && result.error.code === "CODE_EXPIRED") {
-      return { message: t("signin.code.expired"), field: "code" };
+      return { message: t("signin.code.expired"), field: "code", typed };
     }
-    return failure(result, {
+    const wrong = {
       one: "signin.code.wrongOne",
       many: "signin.code.wrongMany",
       none: "signin.code.wrongNone",
-    });
+    } as const;
+    return { ...failure(result, wrong), typed };
   }
   if (result.data.step === "signed_in") {
     await call("signOut", { method: "post", path: "/v1/auth/sign-out", token: result.data.session.access_token, mock });
@@ -160,14 +166,24 @@ export async function startEnrolment(): Promise<EnrolmentResult> {
   }
   const uri = result.data.otpauth_uri;
   const secret = new URL(uri).searchParams.get("secret") ?? "";
-  const qrSvg = await QRCode.toString(uri, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
-  return { qrSvg, secret: secret.replace(/(.{4})/gu, "$1 ").trim(), until: result.data.expires_at };
+  const qrSvg = await QRCode.toString(uri, {
+    type: "svg",
+    errorCorrectionLevel: "M",
+    margin: 2,
+    color: { dark: tokens.color.ink, light: tokens.color.surface },
+  });
+  return {
+    qrSvg,
+    secret: secret.replace(/(.{4})/gu, "$1 ").trim(),
+    until: formatDateTime(result.data.expires_at, { now: result.data.server_time }),
+  };
 }
 
 /** Step 3: the authenticator's code, which also finishes an enrolment. */
 export async function verifySecondFactor(_previous: StepResult, form: FormData): Promise<StepResult> {
-  const code = sixDigits(field(form, "code"));
-  if (code === null) return { message: t("signin.secondFactor.invalid"), field: "code" };
+  const typed = field(form, "code").slice(0, 12);
+  const code = sixDigits(typed);
+  if (code === null) return { message: t("signin.secondFactor.invalid"), field: "code", typed };
   const state = await secondFactorState();
   if (state === null) return stepExpired();
   const result = await call<SignedInBody>("verifySecondFactor", {
@@ -178,12 +194,13 @@ export async function verifySecondFactor(_previous: StepResult, form: FormData):
   });
   if (!result.ok) {
     if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return stepExpired();
-    return failure(result, {
+    const wrong = {
       one: "signin.secondFactor.wrongOne",
       many: "signin.secondFactor.wrongMany",
       none: "signin.secondFactor.wrongNone",
       locked: "signin.secondFactor.locked",
-    });
+    } as const;
+    return { ...failure(result, wrong), typed };
   }
   await keepSession(result.data.session);
   redirect("/");

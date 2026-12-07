@@ -12,13 +12,13 @@ import { CodeStep, PhoneStep, RestartButton, SecondFactorStep, Steps } from "./f
 export const metadata: Metadata = { title: t("signin.title") };
 
 /** Why the sign-in starts again (`?motif=`): signed out, the session ended, an account without
- * Studio's access, or a step that expired. */
-const NOTICES: Readonly<Record<string, string | undefined>> = {
-  fin: t("signin.signedOut"),
-  session: t("signin.sessionExpired"),
-  refus: t("signin.notStaff"),
-  etape: t("signin.stepExpired"),
-};
+ * Studio's access, or a step that expired. A Map, so that "constructor" or "__proto__" is nothing. */
+const NOTICES: ReadonlyMap<string, string> = new Map([
+  ["fin", t("signin.signedOut")],
+  ["session", t("signin.sessionExpired")],
+  ["refus", t("signin.notStaff")],
+  ["etape", t("signin.stepExpired")],
+]);
 
 interface Props {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -27,7 +27,8 @@ interface Props {
 export default async function SignInPage({ searchParams }: Props) {
   const query = await searchParams;
   const [signIn, secondFactor] = await Promise.all([signInState(), secondFactorState()]);
-  const notice = NOTICES[String(query["motif"])];
+  const motif = query["motif"];
+  const notice = typeof motif === "string" ? NOTICES.get(motif) : undefined;
 
   let step: "phone" | "code" | "secondFactor" = "phone";
   if (secondFactor !== null && secondsUntil(secondFactor.expires_at, secondFactor) > 0) step = "secondFactor";

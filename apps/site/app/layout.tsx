@@ -9,6 +9,7 @@ import "@monbro/design-tokens/tokens.css";
 import "./globals.css";
 
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { tokens } from "@monbro/design-tokens";
@@ -33,22 +34,24 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
           {t("app.skip")}
         </a>
         <header className="site-head">
-          <a href="/" className="home-link">
+          <Link href="/" className="home-link">
+            {/* The founder's SVG as it is: next/image doesn't optimise SVGs, so it would add nothing. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="wordmark" src="/Mon_Bro_Wordmark_Forest.svg" alt={t("app.brand")} width={126} height={25} />
-          </a>
+          </Link>
         </header>
         {children}
         <footer className="site-foot">
           <nav aria-label={t("footer.label")}>
             <ul>
               <li>
-                <a href="/conditions">{t("footer.terms")}</a>
+                <Link href="/conditions">{t("footer.terms")}</Link>
               </li>
               <li>
-                <a href="/confidentialite">{t("footer.privacy")}</a>
+                <Link href="/confidentialite">{t("footer.privacy")}</Link>
               </li>
               <li>
-                <a href="/aide">{t("footer.help")}</a>
+                <Link href="/aide">{t("footer.help")}</Link>
               </li>
             </ul>
           </nav>

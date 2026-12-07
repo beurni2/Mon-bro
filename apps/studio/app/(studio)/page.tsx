@@ -3,20 +3,36 @@
 // page can be in is here: the overview, its empty queues ("Aucun dossier à traiter", ux §19),
 // access refused (403) and the API not answering. Built from spec (design/reference/INVENTORY.md).
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type OverviewBody } from "../../src/api.ts";
 import { mockCookie, sessionState } from "../../src/cookies.ts";
-import { dayAndHour } from "../../src/format.ts";
+import { formatDateTime } from "../../src/format.ts";
 import { t } from "../../src/strings.ts";
+import { signOut } from "./actions.ts";
+import { StatusPanel } from "./status.tsx";
 
 export const metadata: Metadata = { title: t("overview.title") };
+
+const ROLES = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
 
 function Head() {
   return (
     <div className="page-head">
       <p className="crumb">{t("overview.section")}</p>
       <h1>{t("overview.title")}</h1>
+    </div>
+  );
+}
+
+function Refreshed({ at }: { readonly at: string }) {
+  return (
+    <div className="refresh">
+      <p className="secondary">{t("overview.refreshed", { time: formatDateTime(at, { now: at }) })}</p>
+      <Link className="text-button" href="/" prefetch={false}>
+        {t("overview.refresh")}
+      </Link>
     </div>
   );
 }
@@ -38,10 +54,15 @@ export default async function OverviewPage() {
     return (
       <>
         <Head />
-        <section className="panel state" role="alert">
-          <h2>{t("overview.denied.title")}</h2>
+        <StatusPanel tone="neutral" title={t("overview.denied.title")} role="alert">
           <p>{t("overview.denied.body")}</p>
-        </section>
+          <p className="secondary">{t("overview.denied.help")}</p>
+          <form action={signOut}>
+            <button type="submit" className="text-button">
+              {t("overview.denied.back")}
+            </button>
+          </form>
+        </StatusPanel>
       </>
     );
   }
@@ -49,13 +70,20 @@ export default async function OverviewPage() {
     return (
       <>
         <Head />
-        <section className="panel state" role="alert">
-          <h2>{t("overview.error.title")}</h2>
-          <p>{t("overview.error.body")}</p>
-          <a className="secondary-button" href="/">
+        <StatusPanel tone="critical" title={t("overview.error.title")} role="alert">
+          {result.kind === "error" ? (
+            <>
+              <p>{t("overview.error.refused")}</p>
+              <p className="secondary">{t("overview.error.reference", { reference: result.error.request_id })}</p>
+            </>
+          ) : (
+            <p>{t("overview.error.body")}</p>
+          )}
+          <p className="secondary">{t("overview.error.help")}</p>
+          <Link className="text-button" href="/" prefetch={false}>
             {t("overview.error.retry")}
-          </a>
-        </section>
+          </Link>
+        </StatusPanel>
       </>
     );
   }
@@ -66,7 +94,7 @@ export default async function OverviewPage() {
     <>
       <Head />
       <p className="secondary">
-        {t("overview.roles", { roles: overview.viewer_roles.map((role) => t(`overview.role.${role}`)).join(", ") })}
+        {t("overview.roles", { roles: ROLES.format(overview.viewer_roles.map((role) => t(`overview.role.${role}`))) })}
       </p>
       <section className="panel" aria-labelledby="market">
         <h2 id="market">{t("overview.market")}</h2>
@@ -90,22 +118,23 @@ export default async function OverviewPage() {
           <h2 id="queues">{t("overview.queues")}</h2>
           <p className="secondary">{t("overview.queuesHint")}</p>
         </div>
-        {waiting === 0 ? <p className="empty">{t("overview.empty")}</p> : null}
-        <ul className="queues">
-          {overview.queues.map((queue) => (
-            <li key={queue.queue}>
-              <span>{t(`overview.queue.${queue.queue}`)}</span>
-              <span className="count">{t("overview.open", { count: queue.open })}</span>
-            </li>
-          ))}
-        </ul>
+        {waiting === 0 ? (
+          <div className="status neutral empty-queue">
+            <h3>{t("overview.empty.title")}</h3>
+            <p>{t("overview.empty.body")}</p>
+          </div>
+        ) : (
+          <ul className="queues">
+            {overview.queues.map((queue) => (
+              <li key={queue.queue}>
+                <span>{t(`overview.queue.${queue.queue}`)}</span>
+                <span className="count">{t("overview.open", { count: queue.open })}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
-      <div className="refresh">
-        <p className="secondary">{t("overview.refreshed", { time: dayAndHour(overview.server_time) })}</p>
-        <a className="text-button" href="/">
-          {t("overview.refresh")}
-        </a>
-      </div>
+      <Refreshed at={overview.server_time} />
     </>
   );
 }

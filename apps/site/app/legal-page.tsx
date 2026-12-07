@@ -1,13 +1,22 @@
 // The legal and support pages' places (docs/MILESTONES.md, Stage 0): each page's title, and no text
-// until counsel's (FQ22; which pages, FQ28).
+// until counsel's (FQ22), or for the support page until the founder names the ways to reach Mon Bro
+// (which pages, and what the support page lists: FQ28).
+import Link from "next/link";
+
 import { t, type StringKey } from "../src/strings.ts";
 
-export function LegalPage({ titleKey }: { readonly titleKey: StringKey }) {
+export function LegalPage({
+  titleKey,
+  pendingKey = "legal.pending",
+}: {
+  readonly titleKey: StringKey;
+  readonly pendingKey?: StringKey;
+}) {
   return (
     <main id="contenu" className="legal">
       <h1>{t(titleKey)}</h1>
-      <p className="pending">{t("legal.pending")}</p>
-      <a href="/">{t("legal.back")}</a>
+      <p className="pending">{t(pendingKey)}</p>
+      <Link href="/">{t("legal.back")}</Link>
     </main>
   );
 }

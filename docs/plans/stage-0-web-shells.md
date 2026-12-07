@@ -44,22 +44,24 @@ No final frame exists for any of them (`design/reference/INVENTORY.md`): S01 / C
 
 | App | State | Smoke test |
 |---|---|---|
-| Studio | S01 / Connexion: the number; the number refused; the SMS code with the masked destination and the resend timer; a wrong code; the second factor; a wrong authenticator code; the enrolment with its key | `apps/studio/e2e/signin.spec.ts` |
-| Studio | S01 / Bureau: empty ("Aucun dossier à traiter"), with the pilot's queues, access refused, the API not answering | `apps/studio/e2e/overview.spec.ts` |
+| Studio | S01 / Connexion: the number; the number refused (and kept); the API not answering (the number kept); too many attempts; the SMS code with the masked destination and the resend timer; a wrong code (kept); an expired code; the second factor; a wrong authenticator code; a locked account; the enrolment before and with its key, and when it isn't open; the four reasons the sign-in starts again (`?motif=fin`, `session`, `refus`, `etape`) | `apps/studio/e2e/signin.spec.ts` |
+| Studio | S01 / Bureau: loading (a skeleton); empty ("Aucun dossier à traiter"), with the pilot's queues, access refused, the API not answering, a refusal with its reference; the menu open below 960 points; the keyboard's focus on the rail; a missing page | `apps/studio/e2e/overview.spec.ts` |
 | Site | The home; Conditions d’utilisation, Politique de confidentialité, Aide et contact; a missing page | `apps/site/e2e/site.spec.ts` |
 
 ## Tests first
 
-- `apps/studio/src/units.test.ts`: the number and code checks; dates in Ouagadougou's time ("2 décembre à 8 h 40", "4 décembre à 18 h") and waits; the cookies' clock from `server_time` (T1); the cookies' readers refusing anything partial; `MONBRO_API_URL` required in production; the mock's gate; the API client's results (success, the contract's error body, anything else "unreachable", 204); the headers.
-- `apps/site/src/no-inline-copy.test.ts`: ESLint's RuleTester over the copy rule, 9 valid and 9 invalid cases.
+- `apps/studio/src/units.test.ts`: the number and code checks, with synthetic numbers only (T60); dates in Ouagadougou's time as FQ29's default writes them ("2 décembre à 08:40", "4 décembre à 18 h", "1er", the year only when it isn't the current one) and waits; the cookies' clock from `server_time` (T1); the cookies' readers refusing anything partial; `MONBRO_API_URL` required in production; the mock's gate; the API client's results (success, the contract's error body, anything else "unreachable", 204); the headers.
+- `apps/site/src/no-inline-copy.test.ts`: ESLint's RuleTester over the copy rule, 9 valid and 10 invalid cases (React Native's `accessibilityLabel` and `accessibilityHint` among them).
 - `src/type-scale.test.ts` in both apps; `apps/site/src/units.test.ts`.
-- The smoke tests above, against the mock, including: what Studio keeps is HttpOnly, Secure and SameSite=Strict and never in `document.cookie`; no token or full phone number in the page; a non-staff account signed out; the session refreshed before it expires, and ended when the refresh is refused; sign-out forgets the session.
+- The smoke tests above, against the mock through a test-only front (`apps/studio/e2e/api-front.ts`) that records the bearer tokens Studio sends and can hold an answer, including: what Studio keeps is HttpOnly, Secure and SameSite=Strict and never in `document.cookie`; no token or full phone number in the page; a non-staff account signed out; the session refreshed before it expires and the page calling the API with the new token; a session ended when the refresh answers UNAUTHENTICATED or its installation is gone, and kept when the refresh is rate-limited; a prefetch header still meets the sign-in and the headers; an unknown or inherited `?motif=` ("constructor", "__proto__") shows nothing and answers 200; sign-out forgets the session.
 
 ## Choices made here, each reversible
 
 - FQ28 (reserved through the coordinator): which legal and support pages the site lists, and their titles. Default: Conditions d’utilisation, Politique de confidentialité, Aide et contact, at `/conditions`, `/confidentialite` and `/aide`, each without its text.
 - The site's `robots.txt` disallows everything while it's a placeholder on `dev`.
-- Dates are formatted by `apps/studio/src/format.ts` until `packages/domain` has the shared formatter T48 asks for (asked of the api lane through the coordinator, and in `docs/PROGRESS.md`).
+- Dates are formatted by `apps/studio/src/format.ts` until the api lane's PR #7 puts the shared formatter T48 asks for in `packages/domain`; it writes the same text as that PR's `formatDateTime`, FQ29's default ("2 décembre à 08:40", "4 décembre à 18 h").
+- `Strict-Transport-Security` for two years on both apps, with `includeSubDomains` on Studio only: the site may sit on the founder's domain's apex (FQ15).
+- "Aide et contact" says the ways to reach Mon Bro will be published there (FQ28): a support page needs no legal review, but its contacts are the founder's to give.
 - The mock has no `verifySignInCode` fixture with `enrollment_required: true`, so the enrolment's smoke test plants the step's cookie; asked of the api lane in `docs/PROGRESS.md`.
 
 ## Done when

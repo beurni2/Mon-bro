@@ -23,6 +23,10 @@ export const FIXED_HEADERS: Readonly<Record<string, string>> = {
   "X-Frame-Options": "DENY",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
   "Cross-Origin-Opener-Policy": "same-origin",
+  // HTTPS only, for two years, before the founder's own domain replaces fly.dev (FQ15), whose .dev
+  // is HTTPS-only in every browser already. Browsers ignore it over plain HTTP (RFC 6797 §8.1). Not
+  // includeSubDomains: the site may sit on the domain's apex, and its subdomains aren't the site's.
+  "Strict-Transport-Security": "max-age=63072000",
 };
 
 export function nonce(): string {

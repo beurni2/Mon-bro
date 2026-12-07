@@ -1,6 +1,8 @@
 // ESLint for the TypeScript workspace: typed linting, strict (ADR-029). Taken unchanged but for this
 // comment from Tadayo's eslint.config.js (beurni2/tadayo at 9e4fda0, ADR-018).
 import js from "@eslint/js";
+import nextPlugin from "@next/eslint-plugin-next";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 import noInlineCopy from "./tools/lint/no-inline-copy.js";
@@ -27,6 +29,18 @@ export default tseslint.config(
     },
   },
   { files: ["**/*.js"], ...tseslint.configs.disableTypeChecked },
+  // The web apps' framework settings (ADR-029): Next's own rules, with its Core Web Vitals set, and
+  // React's rules of hooks, over apps/site and apps/studio.
+  {
+    files: ["apps/site/**/*.{ts,tsx}", "apps/studio/**/*.{ts,tsx}"],
+    plugins: { "@next/next": nextPlugin, "react-hooks": reactHooks },
+    settings: { next: { rootDir: ["apps/site/", "apps/studio/"] } },
+    rules: {
+      ...nextPlugin.configs.recommended.rules,
+      ...nextPlugin.configs["core-web-vitals"].rules,
+      ...reactHooks.configs.flat["recommended-latest"].rules,
+    },
+  },
   // No copy written straight into the apps' components (ADR-028; tools/lint/no-inline-copy.js).
   {
     files: ["apps/**/*.tsx"],

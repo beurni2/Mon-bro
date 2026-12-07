@@ -4,6 +4,19 @@ import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 export const BASE = "http://localhost:3200";
 
+/** The test-only front between Studio and Prism (e2e/api-front.ts; playwright.config.ts). */
+export const FRONT = "http://127.0.0.1:4111";
+
+/** What Studio's server sent the API since the last reset: each request's method, path and token. */
+export async function seenByApi(): Promise<{ method: string; path: string; bearer: string | null }[]> {
+  const answer = await fetch(`${FRONT}/__test/seen`);
+  return (await answer.json()) as { method: string; path: string; bearer: string | null }[];
+}
+
+export async function resetSeen(): Promise<void> {
+  await fetch(`${FRONT}/__test/reset`);
+}
+
 /** Chooses the mock's fixture per operation (Prism's `Prefer` header, through `mb_mock`). */
 export async function mock(context: BrowserContext, choices: Readonly<Record<string, string>>): Promise<void> {
   await context.addCookies([{ name: "mb_mock", value: JSON.stringify(choices), url: BASE }]);
@@ -54,9 +67,10 @@ const WIDTHS = [
 ] as const;
 
 /** Screenshots a state at 390 and 320 points, at 200 % text, and at 1280 (CLAUDE.md, "Snapshot
- * every state"), into screens/ for the evidence branch, checking nothing overflows sideways. */
-export async function shoot(page: Page, state: string): Promise<void> {
-  for (const { suffix, width, height, text } of WIDTHS) {
+ * every state"), or at the sizes given, into screens/ for the evidence branch, checking nothing
+ * overflows sideways. */
+export async function shoot(page: Page, state: string, only?: readonly string[]): Promise<void> {
+  for (const { suffix, width, height, text } of WIDTHS.filter((w) => only === undefined || only.includes(w.suffix))) {
     await page.setViewportSize({ width, height });
     await page.evaluate((scale) => {
       document.documentElement.style.fontSize = `${String(scale * 100)}%`;

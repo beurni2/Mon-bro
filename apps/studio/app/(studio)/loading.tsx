@@ -1,9 +1,23 @@
+// While the overview loads: a skeleton of its panels that nothing can be pressed in (ux §22;
+// handoff 0's "12 / Retours d'état" sheet, "Chargement · squelette de liste"), and the state in words
+// for assistive technology.
 import { t } from "../../src/strings.ts";
 
 export default function Loading() {
   return (
-    <p className="secondary" role="status">
-      {t("overview.loading")}
-    </p>
+    <div className="loading" role="status">
+      <p className="visually-hidden">{t("overview.loading")}</p>
+      <div className="page-head" aria-hidden="true">
+        <span className="bone short" />
+        <span className="bone title" />
+      </div>
+      {[0, 1].map((panel) => (
+        <div key={panel} className="panel" aria-hidden="true">
+          <span className="bone wide" />
+          <span className="bone half" />
+          <span className="bone third" />
+        </div>
+      ))}
+    </div>
   );
 }

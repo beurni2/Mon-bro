@@ -1,12 +1,18 @@
 /* Founder Studio's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css),
    laid out as ux §19 asks: a rail, then the record, at 960 points and wider; the rail becomes
-   labelled navigation above the content when narrower (ux §02, "Layout across devices"). Built from
-   handoff 0's "13a / Studio · 1280" and "13b / Studio · 390" sheets until handoff 1's frames. */
+   a bar with the wordmark and "Menu" above the content when narrower (ux §02, "Layout across
+   devices"). Built from handoff 0's "13a / Studio · 1280", "13b / Studio · 390" and "12 / Retours
+   d'état" sheets until handoff 1's frames. Colours are the tokens; the only mixes are the sheets'
+   own hairlines and skeleton, forest at 22 %, 19 % and 10 % (handoff 0's style.css: #14533C38,
+   #14533C30, #14533C1A), on surfaces that aren't controls. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
    value is the token's pixels over 16 (packages/design-tokens/generated/tokens.css); the test in
    src/type-scale.test.ts fails if one drifts from the founder's tokens. */
 :root {
+  --hairline: color-mix(in srgb, var(--mon_bro-forest) 22%, transparent);
+  --hairline-light: color-mix(in srgb, var(--mon_bro-forest) 19%, transparent);
+  --bone: color-mix(in srgb, var(--mon_bro-forest) 10%, transparent);
   --type-amount-size: 2rem;
   --type-amount-line-height: 2.375rem;
   --type-title-size: 1.75rem;
@@ -42,6 +48,7 @@ body {
 
 h1,
 h2,
+h3,
 p,
 ol,
 ul,
@@ -105,6 +112,11 @@ h2 {
   outline-offset: 2px;
 }
 
+/* On the forest rail, the ring is sunshine (6.9:1 against forest), so it shows on every rail item. */
+.rail :focus-visible {
+  outline-color: var(--mon_bro-sunshine);
+}
+
 a {
   color: var(--mon_bro-forest);
   font-weight: 600;
@@ -123,6 +135,9 @@ button:disabled {
 .primary,
 .secondary-button,
 .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: var(--mon_bro-touch-target);
   padding: 0 var(--mon_bro-space-5);
   border-radius: var(--mon_bro-radius-control);
@@ -136,8 +151,12 @@ button:disabled {
   color: var(--mon_bro-cream);
 }
 
+/* Disabled as handoff 0's "02a / Bouton principal" sheet draws it: cream, secondary text, a dashed
+   edge, so it reads as disabled by its shape and not only its colour. */
 .primary:disabled {
-  opacity: 0.6;
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-secondary);
+  border: 1px dashed var(--mon_bro-control);
 }
 
 .secondary-button {
@@ -147,6 +166,7 @@ button:disabled {
 }
 
 .text-button {
+  justify-content: flex-start;
   border: 0;
   background: none;
   color: var(--mon_bro-forest);
@@ -176,7 +196,7 @@ button:disabled {
   gap: var(--mon_bro-space-4);
   padding: var(--mon_bro-space-7) var(--mon_bro-space-6);
   background: var(--mon_bro-surface);
-  border: 1px solid color-mix(in srgb, var(--mon_bro-control) 40%, transparent);
+  border: 1px solid var(--hairline);
   border-radius: var(--mon_bro-radius-card);
 }
 
@@ -227,6 +247,10 @@ button:disabled {
   border-color: var(--mon_bro-forest);
   background: var(--mon_bro-forest);
   color: var(--mon_bro-cream);
+}
+
+.steps .done {
+  color: var(--mon_bro-ink);
 }
 
 .steps .done .step-mark {
@@ -357,7 +381,10 @@ button:disabled {
 }
 
 .secret code {
+  font-family: var(--mon_bro-font-ui);
   font-size: var(--type-section-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
   word-break: break-all;
 }
@@ -367,6 +394,20 @@ button:disabled {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 15rem 1fr;
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.frame .rail {
+  flex: 1;
+}
+
+.topbar {
+  display: none;
 }
 
 .rail {
@@ -396,6 +437,14 @@ button:disabled {
   gap: var(--mon_bro-space-1);
 }
 
+.rail-later {
+  margin: var(--mon_bro-space-4) var(--mon_bro-space-4) var(--mon_bro-space-1);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 700;
+  color: var(--mon_bro-sunshine-soft);
+}
+
 .rail a,
 .rail .later {
   display: flex;
@@ -412,10 +461,6 @@ button:disabled {
   background: var(--mon_bro-surface);
   color: var(--mon_bro-forest);
   font-weight: 700;
-}
-
-.rail .later {
-  opacity: 0.72;
 }
 
 .rail-foot {
@@ -449,7 +494,7 @@ button:disabled {
 
 .panel {
   background: var(--mon_bro-surface);
-  border: 1px solid color-mix(in srgb, var(--mon_bro-control) 40%, transparent);
+  border: 1px solid var(--hairline);
   border-radius: var(--mon_bro-radius-card);
   padding: var(--mon_bro-space-5) var(--mon_bro-space-6);
   display: grid;
@@ -491,7 +536,7 @@ button:disabled {
   gap: var(--mon_bro-space-4);
   flex-wrap: wrap;
   padding: var(--mon_bro-space-3) 0;
-  border-top: 1px solid color-mix(in srgb, var(--mon_bro-control) 35%, transparent);
+  border-top: 1px solid var(--hairline-light);
 }
 
 .queues .count {
@@ -499,11 +544,72 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.empty {
+/* States (ux §03; handoff 0's "12 / Retours d'état"): a left edge, control grey for a neutral state
+   and critical for a failure, with the state, its consequence, a reference and the next action. */
+.status {
+  border-left: 3px solid var(--mon_bro-control);
+  justify-items: start;
+  gap: var(--mon_bro-space-2);
+}
+
+.status.critical {
+  border-left-color: var(--mon_bro-critical);
+}
+
+.status .text-button {
+  padding: 0;
+}
+
+.status h3 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: 700;
+}
+
+.empty-queue {
+  display: grid;
   padding: var(--mon_bro-space-4);
   border-radius: var(--mon_bro-radius-control);
-  background: var(--mon_bro-cream);
-  font-weight: 600;
+  border-top: 1px solid var(--hairline);
+  border-right: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--mon_bro-surface);
+}
+
+/* The skeleton while the overview loads: shapes only, nothing to press (ux §22). */
+.loading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-6);
+}
+
+.bone {
+  display: block;
+  height: 0.75rem;
+  border-radius: 5px;
+  background: var(--bone);
+}
+
+.bone.short {
+  width: 6rem;
+}
+
+.bone.title {
+  width: 14rem;
+  max-width: 100%;
+  height: 1.75rem;
+}
+
+.bone.wide {
+  width: 100%;
+}
+
+.bone.half {
+  width: 58%;
+}
+
+.bone.third {
+  width: 40%;
 }
 
 .refresh {
@@ -511,18 +617,6 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mon_bro-space-3);
-}
-
-.state {
-  display: grid;
-  gap: var(--mon_bro-space-3);
-  justify-items: start;
-}
-
-.state .secondary-button {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
 }
 
 @media (max-width: 959px) {
@@ -538,14 +632,54 @@ button:disabled {
     padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
   }
 
+  /* The bar of handoff 0's "13b" sheet: the wordmark and "Menu"; the rail opens below it. */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mon_bro-space-2);
+    min-height: 3.5rem;
+    padding: var(--mon_bro-space-1) var(--mon_bro-space-4);
+    background: var(--mon_bro-surface);
+    border-bottom: 1px solid var(--hairline-light);
+  }
+
+  .topbar .wordmark {
+    height: 1.4rem;
+    width: auto;
+  }
+
+  .menu-button {
+    min-height: var(--mon_bro-touch-target);
+    min-width: var(--mon_bro-touch-target);
+    padding: 0 var(--mon_bro-space-3);
+    border: 0;
+    border-radius: var(--mon_bro-radius-control);
+    background: none;
+    color: var(--mon_bro-forest);
+    font-weight: 600;
+  }
+
+  .menu-button[aria-expanded="true"] {
+    background: var(--mon_bro-cream);
+  }
+
   .rail {
     gap: var(--mon_bro-space-3);
     padding: var(--mon_bro-space-4);
   }
 
-  .rail ul {
-    display: flex;
-    flex-wrap: wrap;
+  .rail[data-open="false"] {
+    display: none;
+  }
+
+  .rail-brand .wordmark {
+    display: none;
+  }
+
+  .rail-product {
+    margin: 0;
+    font-weight: 700;
   }
 
   .rail-foot {

@@ -2,8 +2,11 @@
 // - Sets the headers of src/headers.ts, with a fresh nonce Next puts on its scripts.
 // - Sends anyone without a Studio session to /connexion.
 // - Refreshes the session when its access token has under a minute left, so pages always call the
-//   API with a live token; a refused refresh ends the session (ADR-008). A Studio session can't be
-//   refreshed past its 12 hours, so the API sends the operator back through the second factor.
+//   API with a live token. Only the API's UNAUTHENTICATED ends the session (ADR-008): a Studio session
+//   can't be refreshed past its 12 hours, so the API sends the operator back through the second
+//   factor. Any other refusal (a rate limit, a bad request) or no answer leaves the session as it is,
+//   and the page goes on with the token it has.
+// It runs on every request, prefetches included: each page still checks the session itself.
 import { NextResponse, type NextRequest } from "next/server";
 
 import { call, type SessionBody } from "./src/api.ts";
@@ -33,7 +36,10 @@ export async function proxy(request: NextRequest) {
     const session = readSession(request.cookies.get(COOKIE.session)?.value);
     if (session === null) return toSignIn(false);
     if (needsRefresh(session)) {
+      // The refresh is bound to the installation that signed in (ADR-008): without its cookie the
+      // session can't be refreshed, so it ends now rather than when its access token runs out.
       const installation = request.cookies.get(COOKIE.installation)?.value;
+      if (installation === undefined) return toSignIn(true);
       const result = await call<SessionBody>("refreshSession", {
         method: "post",
         path: "/v1/auth/refresh",
@@ -41,8 +47,7 @@ export async function proxy(request: NextRequest) {
         mock: request.cookies.get(COOKIE.mock)?.value,
       });
       if (result.ok) refreshed = result.data;
-      else if (result.kind === "error") return toSignIn(true);
-      // Unreachable: the page goes on with the token it has, and shows the API's answer.
+      else if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return toSignIn(true);
     }
   }
 
@@ -65,14 +70,4 @@ export async function proxy(request: NextRequest) {
   return finish(response);
 }
 
-export const config = {
-  matcher: [
-    {
-      source: "/((?!_next/static|_next/image).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
-    },
-  ],
-};
+export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };

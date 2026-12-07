@@ -152,6 +152,6 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 5.
 - **FQ28. The public site's legal and support pages.**
     - The sources ask for "the legal pages' places" on the site (`docs/MILESTONES.md`, Stage 0) and for counsel's texts before the pilot (FQ22), but name no page and no title.
-    - **Default:** three pages, "Conditions d’utilisation" (`/conditions`), "Politique de confidentialité" (`/confidentialite`) and "Aide et contact" (`/aide`), linked from every page's footer, each saying "Texte en préparation. Il sera publié après sa revue juridique." until counsel's text arrives.
+    - **Default:** three pages, "Conditions d’utilisation" (`/conditions`), "Politique de confidentialité" (`/confidentialite`) and "Aide et contact" (`/aide`), linked from every page's footer. The two legal pages say "Texte en préparation. Il sera publié après sa revue juridique." until counsel's text arrives. "Aide et contact" needs no legal review but needs the ways to reach Mon Bro (a WhatsApp number, a phone, an email, hours), which are the founder's to give: until then it says "Les moyens de nous contacter seront publiés ici avant l’ouverture du pilote."
     - The other readings: more pages (a separate notice for shops, cookies, the mobile-money partner's terms), other titles, or the pages in the app only.
     - Needed by: Gate D, with counsel's texts (FQ22).

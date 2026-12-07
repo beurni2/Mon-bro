@@ -12,6 +12,7 @@ test("the home shows the wordmark and Mon Bro's line, and loads nothing from els
   expect(headers["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/u);
   expect(headers["content-security-policy"]).not.toContain("unsafe-inline");
   expect(headers["referrer-policy"]).toBe("no-referrer");
+  expect(headers["strict-transport-security"]).toBe("max-age=63072000");
   await expect(page.getByRole("img", { name: "Mon Bro" })).toBeVisible();
   await expect(page.getByText("Cherche mieux. Compare les prix. Paie moins, ensemble.")).toBeVisible();
   await page.waitForLoadState("networkidle");
@@ -20,19 +21,25 @@ test("the home shows the wordmark and Mon Bro's line, and loads nothing from els
   await shoot(page, "site-accueil");
 });
 
+const LEGAL = "Texte en préparation. Il sera publié après sa revue juridique.";
 const PAGES = [
-  { path: "/conditions", title: "Conditions d’utilisation", state: "site-conditions" },
-  { path: "/confidentialite", title: "Politique de confidentialité", state: "site-confidentialite" },
-  { path: "/aide", title: "Aide et contact", state: "site-aide" },
+  { path: "/conditions", title: "Conditions d’utilisation", state: "site-conditions", pending: LEGAL },
+  { path: "/confidentialite", title: "Politique de confidentialité", state: "site-confidentialite", pending: LEGAL },
+  {
+    path: "/aide",
+    title: "Aide et contact",
+    state: "site-aide",
+    pending: "Les moyens de nous contacter seront publiés ici avant l’ouverture du pilote.",
+  },
 ] as const;
 
-for (const { path, title, state } of PAGES) {
-  test(`${path} holds its place, without its text until counsel's`, async ({ page }) => {
+for (const { path, title, state, pending } of PAGES) {
+  test(`${path} holds its place, without its text until counsel's or the founder's`, async ({ page }) => {
     await page.goto("/");
     await page.getByRole("navigation", { name: "Informations" }).getByRole("link", { name: title }).click();
-    expect(new URL(page.url()).pathname).toBe(path);
+    await expect(page).toHaveURL(path);
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(page.getByText("Texte en préparation. Il sera publié après sa revue juridique.")).toBeVisible();
+    await expect(page.getByText(pending)).toBeVisible();
     await expect(page).toHaveTitle(`${title} · Mon Bro`);
     await accessible(page);
     await shoot(page, state);
