@@ -230,7 +230,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 13:59 UTC, api/st0-signin-contract
+**Updated:** 2026-12-07 14:07 UTC, api/st0-signin-contract
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5) and 4 (the contract and its mock, PR #6) merged. For the web lane, the api lane has the formatter in PR #7 (`api/st0-format`) and Studio's sign-in in the contract in PR #9 (`api/st0-signin-contract`) (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (on `web/st0-shells`; it keeps section 1.4 on its own branch until its first PR merges). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
@@ -281,18 +281,18 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-07 13:59 UTC, api/st0-signin-contract
+**Updated:** 2026-12-07 14:07 UTC, api/st0-signin-contract
 
 - **PRs:**
     - [PR #7](https://github.com/beurni2/Mon-bro/pull/7) (`api/st0-format`), the formatter: ready at `c937622`, waiting for the founder's approval.
-    - [PR #9](https://github.com/beurni2/Mon-bro/pull/9) (`api/st0-signin-contract`), Studio's sign-in in the contract: open since 2026-12-07; three reviews, every finding fixed or answered by this commit; then one last review of this commit, `ci`, and the founder.
+    - [PR #9](https://github.com/beurni2/Mon-bro/pull/9) (`api/st0-signin-contract`), Studio's sign-in in the contract: open since 2026-12-07; four reviews, every finding fixed or answered by this commit; `ci` on it, then the founder.
     - The shared slices before them are in section 1.1.
 - **What exists and works (verified):**
     - on `api/st0-format` (PR #7): `packages/domain/src/format/`, exported as `@monbro/domain/format`: amounts ("15 000 F CFA", "13 500 F", "13500 francs CFA") and dates in branch time ("4 décembre à 18 h", "Aujourd’hui à 09:05", "mercredi 2 décembre 2026 à 08:40"), with no `Intl` and today passed in as `now`; 18 tests (`docs/plans/stage-0-format.md`);
-    - on `api/st0-signin-contract` (PR #9): the sign-in contract (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`). Codes are bound to the installation that asked, and checked before anything about the number is looked up, with the same answers for every number. A `studio` sign-in never answers a session; a right `studio` code for a number that isn't staff answers FORBIDDEN, with no account and no session. Second-factor tokens are bound to their installation, the Studio role is checked again at each second-factor step, and the `ops` staff-grant script opens enrolment, resets and unlocks. The fixture `second_factor_enrollment`. Contract tests 388 and mock tests 35, all passing (`docs/plans/stage-0-signin-contract.md`).
+    - on `api/st0-signin-contract` (PR #9): the sign-in contract (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`). Codes are bound to the installation that asked, and checked before anything about the number is looked up, with the same answers for every number. A `studio` sign-in never answers a session; a right `studio` code for a number that isn't staff answers FORBIDDEN, with no account and no session. Second-factor tokens are secrets bound to their installation, the Studio role is checked again at each second-factor step after the token, and the `ops` staff-grant script opens enrolment, resets and unlocks. The fixture `second_factor_enrollment`. Contract tests 388 and mock tests 35, all passing (`docs/plans/stage-0-signin-contract.md`).
 - **In progress:** both PRs.
 - **Next, in order:**
-    1. Have a fresh subagent review PR #9 once more at this commit; fix or answer its findings; when `ci` is green, rewrite PR #9's Plan and Review sections from the plan and the entries, tell the founder it's ready, naming the head, and tell the coordinator what Studio's calls must change (the plan's last section).
+    1. When `ci` is green on this commit, rewrite PR #9's Plan and Review sections from the plan and the entries, tell the founder it's ready, naming the head, and tell the coordinator what Studio's calls must change (the plan's last section).
     2. When the founder approves either PR in the api thread, squash-merge it at the head he approved (`gh api -X PUT repos/beurni2/Mon-bro/pulls/<n>/merge -f merge_method=squash -f sha=<head>`), check `ci` on `main`, and tell the coordinator, for the web lane. Whichever merges second first merges `main` in (both change `docs/JOURNAL.md`'s state, section 3.2 and `docs/PROGRESS.md`: keep both entries, rewrite this block). Done when both are merged and `ci` is green on `main`.
     3. Slice 5, as section 1.1's "Next, in order" says, once Supabase `monbro-dev` exists. Slice 6 (`api/st0-identity`) builds PR #9's rules with the tests its plan lists ("For slice 6"), the staff-grant `ops` script (by phone number, creating the account if there is none), the limits' values and the guard on SMS costs.
     4. When the founder attaches handoff 1's export in the api thread: check it against `docs/plans/stage-0.md` section 6 as handoff 0's was (`/mnt/project-files/design/handoff-0/check-draft.md` is the model), keep it in the project's files for the app lane, and tell him what's missing.
@@ -735,6 +735,18 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 **Decisions and questions:** As in the 13:50 entry. No ADR, no FQ.
 **Next:** One last fresh review of this commit; then the PR's description, and the founder.
 
+#### 2026-12-07 14:07 UTC · api · api/st0-signin-contract · PR #9
+**Did:** Fixed PR #9's fourth review, of `d9bd094` (no must-fix; 3 should-fix, 3 nits):
+- The plan says Studio must limit its sign-in calls per address and per number if slice 6 leaves its server out of an address limit, or else pass the caller's address on with a credential (finding 1).
+- `second_factor_token` is a secret, never logged, kept by Studio in an HttpOnly cookie; the installation id is never logged beside a token (finding 2).
+- Slice 6's notes ask how the per-number limits recover and how staff still sign in while someone spends their number's tries, with a test (finding 3; older than this PR).
+- "A right code verified with `client: studio`" (finding 4); "before the number's account or Studio role is looked up", RATE_LIMITED among the same answers, and what happens when the number's tries run out (finding 5); the enrolment's secret never outlasts the token, the fixture aligned at 08:45, and the token checked before the role at both second-factor steps (finding 6).
+**Why:** The last review, before the founder sees the PR (`docs/GITHUB.md`). Small wording fixes: no further review.
+**Verified:** contracts 423 tests (contract 388, Prism mock 35), `openapi:check`, `pnpm lint`, `typecheck`, `format:check`, `lint:copy`: all pass.
+**Not verified:** The API's behaviour: slice 6. `ci` on this commit: in the PR.
+**Decisions and questions:** None new.
+**Next:** When `ci` is green, rewrite the PR's description and tell the founder it's ready, naming the head.
+
 ### 3.3 app lane
 
 ### 3.4 web lane
@@ -749,7 +761,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| PR #9 | `api/st0-signin-contract` | Studio's sign-in in the contract: the code checked before the number, against the installation that asked; no account or session for a non-staff Studio sign-in (FORBIDDEN); second-factor tokens bound to their installation and the role checked again; the enrolment fixture | Three reviews: privacy and security (4 should-fix, 2 nits), general (5 should-fix, 6 nits), then a review of those fixes (1 must-fix, 4 should-fix, 5 nits); all fixed or answered, in the 13:50 and 13:59 entries | `ci` runs 47832988800 and the last commit's, linked in the PR |
+| PR #9 | `api/st0-signin-contract` | Studio's sign-in in the contract: the code checked before the number, against the installation that asked; no account or session for a non-staff Studio sign-in (FORBIDDEN); second-factor tokens bound to their installation and the role checked again; the enrolment fixture | Three reviews: privacy and security (4 should-fix, 2 nits), general (5 should-fix, 6 nits), then a review of those fixes (1 must-fix, 4 should-fix, 5 nits), then a last review (3 should-fix, 3 nits); all fixed or answered, in the 13:50, 13:59 and 14:07 entries | `ci` runs 47832988800 and the last commit's, linked in the PR |
 | PR #6 | `api/st0-contract` | Slice 4: `packages/contracts` (ADR-031), the v1 contract's 52 Stage 0 and Stage 1 operations as TypeBox data, `openapi.json`, the errors' messages, the specs' fixtures and the Prism mock | Three reviews: general (1 must-fix, 6 should-fix, 7 nits), privacy and security (1 must-fix, 10 should-fix, 5 nits), stock (2 must-fix, 5 should-fix, 8 nits); all fixed or answered, in the 04:25 entry | `ci` run 47745281234, and the last commit's run linked in the PR |
 | PR #5 | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` run 47728235371, and the last commit's run linked in the PR |
 | PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |

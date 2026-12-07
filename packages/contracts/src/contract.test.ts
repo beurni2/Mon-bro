@@ -278,14 +278,16 @@ describe("Studio's roles", () => {
     );
     expect(verify && errorsOf(verify)).toContain("FORBIDDEN");
     expect(verify?.description).toMatch(
-      /^The code is checked first, against the installation that asked for it, before anything about the number/u,
+      /^The code is checked first, against the installation that asked for it, before the number's account or Studio role is looked up/u,
     );
-    expect(verify?.description).toContain("These answers are the same for every number, staff or not");
+    expect(verify?.description).toContain(
+      "These answers, and RATE_LIMITED, are the same for every number, staff or not",
+    );
     expect(verify?.description).toContain("answers FORBIDDEN, with no account and no session");
     for (const id of ["enrollSecondFactor", "verifySecondFactor"]) {
       const op = OPERATIONS.find((candidate) => candidate.id === id);
       expect(op && errorsOf(op), id).toContain("FORBIDDEN");
-      expect(op?.description, id).toContain("The Studio role is checked again");
+      expect(op?.description, id).toContain("only then is the Studio role checked again");
     }
     expect(Object.keys(SUCCESS_EXAMPLES.verifySignInCode ?? {})).toEqual([
       "signed_in",

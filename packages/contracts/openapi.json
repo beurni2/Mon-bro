@@ -227,7 +227,7 @@
       "post": {
         "operationId": "enrollSecondFactor",
         "summary": "Start enrolling the TOTP second factor",
-        "description": "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window that the `ops` staff-grant script opens when it grants the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT. A reset goes through that script, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it (`second_factor_enrolled`). The Studio role is checked again: revoked since the code, FORBIDDEN. An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED.",
+        "description": "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window that the `ops` staff-grant script opens when it grants the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT. A reset goes through that script, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it (`second_factor_enrolled`). An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED; only then is the Studio role checked again: revoked since the code, FORBIDDEN.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -258,7 +258,7 @@
                     "summary": "A synthetic TOTP secret",
                     "value": {
                       "otpauth_uri": "otpauth://totp/Mon%20Bro%20Studio?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Bro&digits=6&period=30",
-                      "expires_at": "2026-12-02T08:50:00Z",
+                      "expires_at": "2026-12-02T08:45:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -376,7 +376,7 @@
       "post": {
         "operationId": "verifySecondFactor",
         "summary": "Verify the second factor and sign in to Studio",
-        "description": "Answers a Studio session, which lasts 12 hours from this step. A wrong code, or one already used in its time step, answers TOTP_INVALID with the tries the account has left; failures are counted per account across sign-ins, and past the limit the account is locked until the `ops` staff-grant script unlocks it (RATE_LIMITED). The Studio role is checked again: revoked since the code, FORBIDDEN. An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED (T21).",
+        "description": "Answers a Studio session, which lasts 12 hours from this step. A wrong code, or one already used in its time step, answers TOTP_INVALID with the tries the account has left; failures are counted per account across sign-ins, and past the limit the account is locked until the `ops` staff-grant script unlocks it (RATE_LIMITED). An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED; only then is the Studio role checked again: revoked since the code, FORBIDDEN (T21).",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -594,7 +594,7 @@
       "post": {
         "operationId": "verifySignInCode",
         "summary": "Verify the code: sign in, or go on to the second factor",
-        "description": "The code is checked first, against the installation that asked for it, before anything about the number is looked up. A wrong code, or one sent from another installation, answers CODE_INVALID with the tries left for the number, and counts as a try; a code that's expired, replaced, already used or out of tries answers CODE_EXPIRED. These answers are the same for every number, staff or not, with an account or without (T21; spec §32). After a right code: with `client: app`, a session, and the account on first sign-in; with `client: studio`, the second factor's step for Studio staff, never a session, its token bound to this installation (T21). For a number that isn't Studio staff, a right `studio` code is spent and answers FORBIDDEN, with no account and no session, the same whether or not the number has a marketplace account (spec §32).",
+        "description": "The code is checked first, against the installation that asked for it, before the number's account or Studio role is looked up. A wrong code, or one sent from another installation, answers CODE_INVALID with the tries left for the number, and counts as a try; a code that's expired, replaced or already used answers CODE_EXPIRED. When the number's tries run out, its code stops working (CODE_EXPIRED) and it can't ask for a new one until its limit's window has passed (RATE_LIMITED at `POST /v1/auth/code`). These answers, and RATE_LIMITED, are the same for every number, staff or not, with an account or without (T21; spec §32). After a right code: with `client: app`, a session, and the account on first sign-in; with `client: studio`, the second factor's step for Studio staff, never a session, its token bound to this installation (T21). For a number that isn't Studio staff, a right code verified with `client: studio` is spent and answers FORBIDDEN, with no account and no session, the same whether or not the number has a marketplace account (spec §32).",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -9560,7 +9560,7 @@
         }
       },
       "Client": {
-        "description": "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A right `studio` code goes on to the second factor for Studio staff, never straight to a session, and answers FORBIDDEN for anyone else; only a Studio session reaches `/v1/studio/` (T21).",
+        "description": "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A right code verified with `client: studio` goes on to the second factor for Studio staff, never straight to a session, and answers FORBIDDEN for anyone else; only a Studio session reaches `/v1/studio/` (T21).",
         "type": "string",
         "enum": [
           "app",
@@ -9624,7 +9624,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. The code is bound to it: verify from the same installation."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The code is bound to it: verify from the same installation."
           }
         },
         "additionalProperties": false
@@ -9652,7 +9652,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. The installation that asked for the code. The session, or the second factor's token, is bound to it."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that asked for the code. The session, or the second factor's token, is bound to it."
           },
           "client": {
             "$ref": "#/components/schemas/Client"
@@ -10981,7 +10981,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. The installation the session is bound to."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation the session is bound to."
           }
         },
         "additionalProperties": false
@@ -11004,7 +11004,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Verify a first code before this, or enrol again."
+            "description": "Verify a first code before this, or enrol again. Never later than the second factor's token."
           },
           "server_time": {
             "type": "string",
@@ -11029,7 +11029,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. The installation that verified the code."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code."
           }
         },
         "additionalProperties": false
@@ -11052,7 +11052,7 @@
           "second_factor_token": {
             "type": "string",
             "minLength": 1,
-            "description": "Proves the code was right, for the second factor's calls only, from the installation that verified it."
+            "description": "Proves the code was right, for the second factor's calls only, from the installation that verified it. A secret, never logged (T13): Studio's web server keeps it in an HttpOnly cookie, never in the page's JavaScript."
           },
           "enrollment_required": {
             "type": "boolean",
@@ -11093,7 +11093,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. The installation that verified the code. The Studio session is bound to it."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code. The Studio session is bound to it."
           }
         },
         "additionalProperties": false
@@ -13132,7 +13132,7 @@
         }
       },
       "FORBIDDEN": {
-        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a right Studio sign-in code, or a second factor's step, for a number that isn't Studio staff.",
+        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a right sign-in code verified with `client: studio`, or a second factor's step, for a number that isn't Studio staff.",
         "value": {
           "code": "FORBIDDEN",
           "message": "Ce compte n’a pas le droit de faire cette action.",

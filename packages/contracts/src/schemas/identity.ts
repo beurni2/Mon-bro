@@ -21,14 +21,14 @@ import { named, opt, tagged } from "../registry.ts";
 const installationId = (use: string) =>
   Type.String({
     format: "uuid",
-    description: `The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. ${use}`,
+    description: `The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. ${use}`,
   });
 
 const sixDigits = (description: string) => Type.String({ pattern: "^[0-9]{6}$", description });
 
 export const Client = named(
   "Client",
-  "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A right `studio` code goes on to the second factor for Studio staff, never straight to a session, and answers FORBIDDEN for anyone else; only a Studio session reaches `/v1/studio/` (T21).",
+  "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A right code verified with `client: studio` goes on to the second factor for Studio staff, never straight to a session, and answers FORBIDDEN for anyone else; only a Studio session reaches `/v1/studio/` (T21).",
   Type.Enum(["app", "studio"]),
 );
 
@@ -97,7 +97,7 @@ export const SecondFactorNeeded = named(
     second_factor_token: Type.String({
       minLength: 1,
       description:
-        "Proves the code was right, for the second factor's calls only, from the installation that verified it.",
+        "Proves the code was right, for the second factor's calls only, from the installation that verified it. A secret, never logged (T13): Studio's web server keeps it in an HttpOnly cookie, never in the page's JavaScript.",
     }),
     enrollment_required: Type.Boolean({
       description: "True until the account has a second factor: enrol at `POST /v1/auth/second-factor/enrollment`.",
@@ -131,7 +131,7 @@ export const SecondFactorEnrollment = named(
       pattern: "^otpauth://totp/",
       description: "An `otpauth://totp/` link: SHA-1, six digits, 30 seconds.",
     }),
-    expires_at: instant("Verify a first code before this, or enrol again."),
+    expires_at: instant("Verify a first code before this, or enrol again. Never later than the second factor's token."),
     server_time: serverTime(),
   }),
 );

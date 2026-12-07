@@ -259,7 +259,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       summary: "A synthetic TOTP secret",
       value: {
         otpauth_uri: "otpauth://totp/Mon%20Bro%20Studio?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Bro&digits=6&period=30",
-        expires_at: "2026-12-02T08:50:00Z",
+        expires_at: "2026-12-02T08:45:00Z",
         server_time: SERVER_TIME,
       },
     },
