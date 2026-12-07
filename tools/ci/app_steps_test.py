@@ -335,16 +335,27 @@ class States(Scratch):
 
 class Flow(unittest.TestCase):
     def test_each_state_opened_by_its_link_awaited_and_screenshotted(self):
-        text = app_steps.flow("com.monbro.app", "monbro", [{"id": "B01-home", "reference": None},
-                                                          {"id": "S01_x", "reference": None}], "390-200")
+        text = app_steps.flow("com.monbro.app", "monbro", "Mon Bro", [{"id": "B01-home", "reference": None},
+                                                                     {"id": "S01_x", "reference": None}], "390-200")
         self.assertEqual(text, "\n".join([
             'appId: "com.monbro.app"', "---",
+            # Another app's "isn't responding" dialog closed first (checked with `maestro check-syntax`
+            # 2.13.0, and the pattern with Java's regex: it matches Pixel Launcher's title, not the app's).
+            "- runFlow:", "    when:", "      visible:",
+            '        text: "(?!\\\\QMon Bro\\\\E isn\'t).* isn\'t responding"',
+            "    commands:", "      - tapOn:", '          id: "android:id/aerr_close"',
             '- openLink: "monbro://lab/B01-home"', "- extendedWaitUntil:", "    visible:",
             '      id: "lab-ready-B01-home"', "    timeout: 30000", "- waitForAnimationToEnd",
             '- takeScreenshot: "B01-home-390-200"',
             '- openLink: "monbro://lab/S01_x"', "- extendedWaitUntil:", "    visible:",
             '      id: "lab-ready-S01_x"', "    timeout: 30000", "- waitForAnimationToEnd",
             '- takeScreenshot: "S01_x-390-200"', ""]))
+
+    def test_the_apps_name_quoted_safely(self):
+        self.assertEqual(app_steps.app_name(CONFIG), "Mon Bro")
+        for bad in (None, "", "Mon\\Bro", 'Mon "Bro"', "Mon\nBro", "x" * 61, " Mon"):
+            with self.assertRaises(app_steps.StepError, msg=repr(bad)):
+                app_steps.app_name({**CONFIG, "name": bad})
 
     def test_the_displays_are_390_and_320_points_and_200_percent_text(self):
         self.assertEqual(list(app_steps.VARIANTS), ["390", "320", "390-200"])
@@ -420,7 +431,8 @@ class Shoot(Scratch):
                              sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
             with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
                 self.assertEqual([s["id"] for s in json.load(f)], ["B01-home", "B01-empty"])
-            self.assertIn(["adb", "install", "-r", "/tmp/app.apk"], device.commands)
+            install = device.commands.index(["adb", "install", "-r", "/tmp/app.apk"])
+            self.assertEqual(device.commands[install - 1], app_steps.HIDE_ERROR_DIALOGS)
             maestro = [c for c in device.commands if c[0] == "maestro"]
             self.assertEqual(len(maestro), 3)
             self.assertEqual(device.commands[-3:], app_steps.RESET)

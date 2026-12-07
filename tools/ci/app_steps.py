@@ -97,6 +97,8 @@ REFERENCE = re.compile(r"design/reference/(?:[A-Za-z0-9][A-Za-z0-9 ._-]*/)*[A-Za
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]*")
 PACKAGE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+")
+# The app's name as Android shows it, quoted into a Maestro pattern: no backslash or quote.
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 '.-]{0,59}")
 SHOT = re.compile(rf"({STATE.pattern})-({'|'.join(re.escape(v) for v in sorted(VARIANTS, key=len, reverse=True))})\.png")
 SHEET = re.compile(rf"contact-({'|'.join(re.escape(v) for v in VARIANTS)})\.jpg")
 BESIDE = re.compile(rf"beside-({STATE.pattern})\.jpg")
@@ -180,6 +182,13 @@ def app_config(run=subprocess.run):
     if not isinstance(config, dict):
         raise StepError("expo config printed something other than an object")
     return config
+
+
+def app_name(config):
+    name = config.get("name")
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise StepError(f"the app config's name isn't one the steps can quote: {name!r}")
+    return name
 
 
 def android_facts(config):
@@ -353,9 +362,25 @@ def build(out, run=subprocess.run, env=None):
 
 # ---- shoot ------------------------------------------------------------------------------------
 
-def flow(package, scheme, states, variant):
-    """One Maestro flow for a display: each state opened by its link, awaited, screenshotted."""
-    lines = [f"appId: {json.dumps(package)}", "---"]
+# Android's "<app> isn't responding" dialog for another app (on the emulator, Pixel Launcher's,
+# runs 47913080157 and 47937174821) covers the app, and Maestro sees only the dialog. `shoot` stops
+# new ones (`hide_error_dialogs`), and each flow first closes one already up. The app's own dialog
+# is left alone: the app then fails, as it would on a phone.
+OTHERS_NOT_RESPONDING = "(?!\\Q{name}\\E isn't).* isn't responding"
+HIDE_ERROR_DIALOGS = ["adb", "shell", "settings", "put", "global", "hide_error_dialogs", "1"]
+
+
+def flow(package, scheme, name, states, variant):
+    """One Maestro flow for a display: another app's not-responding dialog closed, then each state
+    opened by its link, awaited, screenshotted."""
+    lines = [f"appId: {json.dumps(package)}", "---",
+             "- runFlow:",
+             "    when:",
+             "      visible:",
+             f"        text: {json.dumps(OTHERS_NOT_RESPONDING.format(name=name))}",
+             "    commands:",
+             "      - tapOn:",
+             '          id: "android:id/aerr_close"']
     for item in states:
         state = item["id"]
         lines += [
@@ -431,12 +456,15 @@ def diagnose(run, folder, variant, lines=150):
 
 
 def shoot(apk, out, run=subprocess.run, maestro="maestro"):
-    package, scheme = android_facts(app_config(run))
+    config = app_config(run)
+    package, scheme = android_facts(config)
+    name = app_name(config)
     states = lab_states(run)
     shots = os.path.join(out, "shots")
     os.makedirs(shots, exist_ok=True)
     with open(os.path.join(out, "states.json"), "w", encoding="utf-8") as f:
         json.dump(states, f)
+    run(HIDE_ERROR_DIALOGS, check=True, timeout=ADB_TIMEOUT)
     run(["adb", "install", "-r", apk], check=True, timeout=INSTALL_TIMEOUT)
     work = tempfile.mkdtemp(prefix="app-shots-")
     failed = []
@@ -447,7 +475,7 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
             run(["adb", "shell", "am", "force-stop", package], check=True, timeout=ADB_TIMEOUT)
             name = os.path.join(work, f"lab-{variant}.yaml")
             with open(name, "w", encoding="utf-8") as f:
-                f.write(flow(package, scheme, states, variant))
+                f.write(flow(package, scheme, name, states, variant))
             output = os.path.join(work, f"output-{variant}")
             say(f"{len(states)} states at {variant}")
             limit = display_timeout(len(states))
