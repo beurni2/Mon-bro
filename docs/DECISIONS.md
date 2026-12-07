@@ -262,3 +262,30 @@ Decision: `com.monbro.app` for the iOS bundle id and the Android package, decide
 Alternatives: The reverse form of a domain the founder might register (FQ15); none exists yet.
 Consequences: The founder registers `com.monbro.app` and creates the app record "Mon Bro" in App Store Connect before `app-release`'s first upload (Stage 0, slice 10). The Expo config carries it from Stage 0: `app-release`'s iOS archive and Android APK (slice 10) and Stage 5's store builds use it; Expo Go ignores it. Changing it after the App Store record exists means a new app record.
 Links: FQ16, FQ15; ADR-007; `docs/plans/stage-0.md`.
+
+## ADR-028 · String files: where system copy lives, its audiences and its status keys · 2026-12-07 · decided
+Context: The copy lint runs "over every string file" (T47; `docs/MILESTONES.md`, Stage 0), and must know whose copy a string is (tu for buyers, vous for shops and Studio) and which status it belongs to ("Tu participes !" only for a confirmed place). The sources don't say what a string file is. The app (Expo) and the web apps (Next.js) can all import JSON.
+Decision:
+- Every piece of system copy the app, Founder Studio, the public pages, pushes and share cards show lives in a JSON file in a `strings/` folder, named for its audience: `buyer.json` (the buyer app and the public pages), `pro.json` (Espace Pro), `studio.json` (Founder Studio) or `shared.json` (copy more than one audience shows, in neither tu nor vous). A large file may be split as `<audience>.<part>.json`.
+- A string file is an object of plain-identifier keys whose leaves are templates with `{name}` placeholders; amounts and dates are placeholders filled by `packages/domain`'s formatters (T48). Nested keys read as dotted paths.
+- A status's words go only under keys whose path holds its segments: `participation.confirmed` ("Tu participes !", "Ton acompte est confirmé", "Ta place a été confirmée"), `refund.confirmed` ("Remboursé", "remboursés", "Remboursement confirmé", "Remboursement effectué") and `price.final` ("Prix final"). A condition ("Si tu participes, …", after "si", "quand" or "lorsque") isn't the status.
+- `pnpm lint:copy` (`packages/domain/src/copy/`) reads every file git tracks or would track in a `strings/` folder, skipping `design/reference/` and `node_modules`. It fails on any file there, at any depth, that isn't `strings/<audience>.json` or `strings/<audience>.<part>.json`, on a file it can't read, and on each rule's finding, so no copy sits in a `strings/` folder unread. The folder's name is read in any case (`Strings/` too).
+- A link with its scheme (`https://`, `whatsapp://`, `monbro://`, `mailto:`, `tel:`) isn't copy, so the rules set it aside. A bare domain ("monbro.bf/plans") is read as copy: strings write links with their scheme.
+- The product names are checked in their exact forms, with FQ27's default: Plan d’achat, Plan d’offre and Prix du Jour may also be all lower case mid-sentence, as the UI/UX spec's own strings write them. At the start of a string, a line or a sentence, every name takes its capital.
+- When the app and the web apps arrive (slice 9), their lint forbids copy written straight into components, so no copy escapes the string files.
+Alternatives: TypeScript string modules (typed keys, but the copy lint would have to parse TypeScript); one file per app with the audience in each key (easy to get wrong silently); an i18n library's catalog format (a dependency for a French-only pilot).
+Consequences: The app and web lanes put their copy in these files from their first screen. Adding an audience, a status key or another string-file kind is a change to the copy lint and this ADR, in its own commit with tests.
+Links: T34, T37, T41, T47, T48, T62; FQ27; `docs/plans/stage-0-workspace.md`; ux §23. The command line's file listing and skipped folders are adapted from Tadayo's `packages/domain/src/copy/cli.ts` (`beurni2/tadayo` at `9e4fda0`, ADR-018).
+
+## ADR-029 · The workspace's tools · 2026-12-07 · decided
+Context: Stage 0 asks for TypeScript strict, lint and format across a pnpm workspace (`docs/TECH-DESIGN.md` section 3; `docs/MILESTONES.md`, Stage 0), without naming the tools.
+Decision:
+- pnpm 12.26.0 (`packageManager`, its tarballs pinned in `pnpm-lock.yaml`), Node 26 (`.nvmrc`, `engines`).
+- TypeScript 6.0 with `tsconfig.base.json`'s strict settings, as Tadayo's (`beurni2/tadayo` at `9e4fda0`, ADR-018). TypeScript 7 is out, but typescript-eslint 8.74 accepts only TypeScript below 6.1, so 6.0 stays until it does.
+- ESLint 10 with typescript-eslint's `strictTypeChecked`, and Prettier 3 (`printWidth` 120), over the TypeScript workspace; documents, design references, CI configuration and generated files keep their own form. `eslint.config.js` is Tadayo's, unchanged but for its first comment, and `.prettierignore` is adapted from Tadayo's (both at `9e4fda0`).
+- Vitest for tests. Scripts and command lines run as TypeScript through Node's own type stripping (`node file.ts`), with no build step.
+- `packages/design-tokens` writes `generated/tokens.ts` and `generated/tokens.css` from the founder's JSON with `tokens:generate`, commits them, and its test fails when they differ from the JSON or from what the generator writes now. The CSS variables keep the names of the founder's `mon_bro.css`.
+- The app and the web apps add their frameworks' own lint settings to the root config when they arrive.
+Alternatives: Biome for lint and format in one tool (Expo and Next.js document ESLint); generating the tokens at build time (the app and the web apps would each need the generator).
+Consequences: Upgrading a tool is a dependency change in its own commit. TypeScript moves to 7 when typescript-eslint supports it.
+Links: `docs/plans/stage-0-workspace.md`; ADR-001, ADR-018.

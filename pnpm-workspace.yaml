@@ -1,0 +1,5 @@
+# The TypeScript workspace (docs/TECH-DESIGN.md section 3). Each lane adds its folders as they
+# arrive: services/api, tests, apps/mobile, apps/site, apps/studio. This file holds only
+# `packages` and `allowBuilds`, in the strict form tools/ci/ci_steps.py reads (T58).
+packages:
+  - packages/*

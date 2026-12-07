@@ -1,0 +1,13 @@
+# Prettier formats the TypeScript workspace's code and settings only. The documents, the design
+# references, the CI configuration and the lockfile keep their own form. Adapted from Tadayo's
+# .prettierignore (beurni2/tadayo at 9e4fda0, ADR-018).
+docs/
+design/
+tools/ci/
+.github/
+.claude/
+*.md
+pnpm-lock.yaml
+.yamllint.yaml
+# Written by packages/design-tokens/scripts/generate.ts, and checked by its test.
+packages/design-tokens/generated/
