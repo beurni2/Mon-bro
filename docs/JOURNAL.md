@@ -299,10 +299,10 @@ Not started (after Stage 0's slice 7). Until then, the one session keeps the des
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-07 13:45 UTC, web/st0-shells
+**Updated:** 2026-12-07 13:40 UTC, web/st0-shells
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), `web/st0-shells`: to open once `ci` is green on this commit. `ci` was green on its first commit, `a363ce8`.
+- **PRs:** slice 9 (web), `web/st0-shells`: PR #8, opened at 13:39 UTC with the reviews' answers; `ci` green on `a363ce8`, then checked on each push; waiting for `ci` on this commit, then the founder.
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified in the session, on `web/st0-shells`):**
@@ -311,16 +311,15 @@ Not started (after Stage 0's slice 7). Until then, the one session keeps the des
 - `tools/lint/no-inline-copy.js`, the ESLint rule `monbro/no-inline-copy` for `apps/**/*.tsx` (ADR-028), and Next's and React's hooks rules for both web apps (ADR-029) in `eslint.config.js`.
 - Tests: Studio 25 unit, site 26 unit (the copy rule's 19 cases among them); smoke tests 35 (Studio) and 5 (site) with axe, all green; screenshots of 26 Studio states and 5 site states at 390, 320, 390 with 200 % text and 1280 (`apps/*/screens/`).
 
-**In progress:** the slice's PR: this commit records the three independent reviews of `a363ce8` and their fixes.
+**In progress:** PR #8: its row's number, and `ci` on this commit; the reviews of `a363ce8` and their fixes are in the 13:45 entry (made at 13:37 UTC).
 
 **Next, in order:**
-1. `git push origin web/st0-shells`; wait for `ci` (`gh api repos/beurni2/Mon-bro/commits/<sha>/check-runs`). Done when `ci` is green.
-2. Put `apps/site/screens/` and `apps/studio/screens/` on `evidence` under `web/st0-shells/<short-sha>/web/`, with contact sheets (`montage`, JPEG).
-3. Open the PR from `.github/pull_request_template.md` with the plan and the review's answers; tell the founder it's ready, naming the head. Done when the PR is open and the founder has the links.
-4. After the founder approves in the web thread, squash-merge at the approved head; check `ci` on `main`; tell the coordinator.
-5. When PR #7 merges: delete `apps/studio/src/format.ts`'s `formatDateTime` and import it from `@monbro/domain/format` (merge `main` first). Done when Studio's unit tests and smoke tests pass with it.
-6. When the api lane's `api/st0-signin-contract` merges (the coordinator says when): merge `main`; in `apps/studio/app/connexion/actions.ts` `verifyCode`, map FORBIDDEN to `/connexion?motif=refus` and drop the sign-out of a `signed_in` answer; send `installation_id` in `sendCode`; switch the enrolment smoke test from planting the step's cookie to the `second_factor_enrollment` fixture. Done when `e2e/signin.spec.ts` passes against the new mock.
-7. Slice 10, `web/st0-web-ci`: ask the coordinator for a freeze, then the `web` workflow (`docs/TECH-DESIGN.md` section 10) in its own CI-configuration PR, running each app's smoke tests as its own step, and checking `playwright install chromium` on ubuntu-24.04.
+1. Wait for `ci` on this commit (`gh api repos/beurni2/Mon-bro/commits/<sha>/check-runs`). Done when it's green.
+2. Fill PR #8's "Ready for the founder" with the head and the run, tick its `ci` box, and tell the founder in the web thread, with the evidence links (`evidence`, `web/st0-shells/a90d0db/web/`: this commit changes only the journal). Done when the founder has them.
+3. After the founder approves in the web thread, squash-merge at the approved head; check `ci` on `main`; tell the coordinator.
+4. When PR #7 merges: delete `apps/studio/src/format.ts`'s `formatDateTime` and import it from `@monbro/domain/format` (merge `main` first). Done when Studio's unit tests and smoke tests pass with it.
+5. When the api lane's `api/st0-signin-contract` merges (the coordinator says when): merge `main`; in `apps/studio/app/connexion/actions.ts` `verifyCode`, map FORBIDDEN to `/connexion?motif=refus` and drop the sign-out of a `signed_in` answer; send `installation_id` in `sendCode`; switch the enrolment smoke test from planting the step's cookie to the `second_factor_enrollment` fixture. Done when `e2e/signin.spec.ts` passes against the new mock.
+6. Slice 10, `web/st0-web-ci`: ask the coordinator for a freeze, then the `web` workflow (`docs/TECH-DESIGN.md` section 10) in its own CI-configuration PR, running each app's smoke tests as its own step, and checking `playwright install chromium` on ubuntu-24.04.
 
 **Blocked or waiting:** the founder's approval of the slice 9 PR once it's open. From the api lane: PR #7's formatter and the enrolment fixture; two questions passed through the coordinator (`docs/PROGRESS.md`, web lane's needs). Section 1.3's inventory counts predate this branch: `design/reference/INVENTORY.md` now has 2 states built from spec (S01 / Connexion, S01 / Bureau), so 248 spec only and 4 new.
 
@@ -735,6 +734,15 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 **Decisions and questions:** FQ28 amended (the support page's text). HSTS: `includeSubDomains` on Studio only. No ADR.
 **Next:** push, `ci`, the screenshots to `evidence`, then the PR (section 1.4, steps 1 to 3).
 
+
+#### 2026-12-07 13:40 UTC · web · web/st0-shells · PR #8
+**Did:** Opened PR #8 from `.github/pull_request_template.md`, with the plan, the reviews' answers and the evidence links, assigned to the founder. Its row in section 4.3 now has its number and evidence; section 1.4 rewritten.
+**Why:** CLAUDE.md, "The journal", step 5: the PR's number in its row.
+**Verified:** `python3 tools/ci/journal_check.py --branch`. The screenshots of `a90d0db` are on `evidence` (`web/st0-shells/a90d0db/web/`, commit `8edc05f`); this commit changes only the journal.
+**Not verified:** `ci` on this commit (next push).
+**Decisions and questions:** A correction: the previous entry's heading says 13:45 UTC, but its commit (`a90d0db`) was made at 13:37 UTC.
+**Next:** `ci` green, then tell the founder PR #8 is ready (section 1.4, steps 1 and 2).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -761,7 +769,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `web/st0-shells` | Slice 9 (web): `apps/site` (placeholder home, legal pages' places, FQ28), `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), the copy rule `monbro/no-inline-copy`, Next's and React's lint (ADR-029) | Three reviews of `a363ce8`: general (0 must-fix, 7 should-fix, 10 nits), privacy and security (0 must-fix, 2 should-fix, 4 nits), screens (3 must-fix, 6 should-fix, 5 nits); all fixed or answered, in the 13:45 entry | `evidence` under `web/st0-shells/<short-sha>/web/`, and `ci`'s run, linked in the PR |
+| PR #8 | `web/st0-shells` | Slice 9 (web): `apps/site` (placeholder home, legal pages' places, FQ28), `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), the copy rule `monbro/no-inline-copy`, Next's and React's lint (ADR-029) | Three reviews of `a363ce8`: general (0 must-fix, 7 should-fix, 10 nits), privacy and security (0 must-fix, 2 should-fix, 4 nits), screens (3 must-fix, 6 should-fix, 5 nits); all fixed or answered, in the 13:45 entry | `evidence` under `web/st0-shells/a90d0db/web/`; `ci` run 47832640876 on `a90d0db`, and the last commit's run linked in the PR |
 
 ### 4.4 Gates
 
