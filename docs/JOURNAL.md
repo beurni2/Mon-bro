@@ -230,34 +230,34 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 04:25 UTC, api/st0-contract
+**Updated:** 2026-12-07 12:45 UTC, api/st0-format
 
-- **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4) and FQ27's answer (PR #5) merged. On `api/st0-contract`: slice 4, the contract and its mock (`docs/plans/stage-0-contract.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
-- **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts once slice 4 merges, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`); PR #5 merged 2026-12-07 03:21 UTC (`31c07eb`), each approved by the founder in the api thread at the merged head. PR #6 (slice 4, `api/st0-contract`) open since 2026-12-07 03:54 UTC, reviewed, its findings fixed or answered in this commit.
-- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3), `1907ee1` (PR #4), `31c07eb` (PR #5). The repository is public.
+- **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5) and 4 (the contract and its mock, PR #6) merged. The api lane's formatter for the web lane is on `api/st0-format` (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
+- **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (on `web/st0-shells`; section 1.4). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`); PR #5 merged 2026-12-07 03:21 UTC (`31c07eb`), PR #6 merged 2026-12-07 12:26 UTC (`f21a3b6`), each approved by the founder in the api thread at the merged head.
+- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3), `1907ee1` (PR #4), `31c07eb` (PR #5), `f21a3b6` (PR #6). The repository is public.
 - **`main`'s protection:** the ruleset "main" (id 28895005) on the default branch: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward`, `pull_request` (0 approvals) and, since 2026-12-07 00:27 UTC, `required_status_checks` with `ci` from GitHub Actions (integration 15368, "up to date" off). So no PR merges with `ci` red. Its `require_extra_approval_for_unattributed_changes` blocked none of PR #2's to PR #5's REST merges (`docs/LIMITATIONS.md`).
 - **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
 - **Environments:** none yet. `dev` is to be created by the founder in Paris (ADR-003; plan, section 5, items 4 and 5). `prod` at Gate D.
 - **The domain:** none yet (FQ15). The contract lists `dev` at Fly's own hostname, `https://monbro-api-dev.fly.dev`.
 - **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). Expo SDK 58: the founder's App Store Expo Go is 58.0.8; Google Play's listing can't be read from the session (`docs/plans/stage-0-workspace.md`). His uploaded builds don't reach TestFlight (FQ26).
-- **`ci` on `main`:** green at `31c07eb` (run 47741802564), with the workspace steps (`install`, `lint`, `typecheck`, `format`, `copy-lint`, `unit`, `audit`) running for real and the other target-gated steps passing empty. Slice 4 makes the `openapi` step run for real.
+- **`ci` on `main`:** green at `f21a3b6` (run 47820039808), with the workspace steps (`install`, `lint`, `typecheck`, `format`, `copy-lint`, `unit`, `audit`) running for real and the other target-gated steps passing empty. The `openapi` step runs `openapi:check` for real since PR #6.
 
-**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), the pnpm workspace (ADR-029), `packages/design-tokens` and the copy lint in `packages/domain/src/copy/` (ADR-028; PR #4), and the capitalised product names in the copy lint (ADR-030; PR #5). On `api/st0-contract` (PR #6), run in the session: `packages/contracts` (ADR-031) with 52 operations (Stage 0's identity and Studio overview; Stage 1's geography, Espace Pro, uploads, catalog, stock, and Studio's queues and change histories, each Studio operation naming its roles), 134 named schemas, `openapi.json` written by `openapi:write` and checked by `openapi:check`, the errors' messages in `strings/shared.errors.json`, the specs' fixtures, 385 contract tests and 31 tests against the running Prism mock. Nothing of the product's screens or server exists yet.
+**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), the pnpm workspace (ADR-029), `packages/design-tokens` and the copy lint in `packages/domain/src/copy/` (ADR-028; PR #4), and the capitalised product names in the copy lint (ADR-030; PR #5), and `packages/contracts` (ADR-031; PR #6): 52 operations (Stage 0's identity and Studio overview; Stage 1's geography, Espace Pro, uploads, catalog, stock, and Studio's queues and change histories, each Studio operation naming its roles), 134 named schemas, `openapi.json` written by `openapi:write` and checked by `openapi:check`, the errors' messages in `strings/shared.errors.json`, the specs' fixtures, 385 contract tests and 31 tests against the running Prism mock. Nothing of the product's screens or server exists yet.
 
-**In progress.** Slice 4: PR #6's three reviews are fixed or answered; `ci` on this commit, then the founder's approval.
+**In progress.** The api lane's formatter (section 1.2). Handoff 1 is with Claude Design.
 
 **Next, in order:**
-1. **Finish slice 4** (PR #6, `api/st0-contract`): when `ci` is green on this commit, fill PR #6's Review section with each finding's answer (the 04:25 entry lists them) and tell the founder it's ready, naming the head. When he approves it in the api thread, squash-merge it at that head (`docs/GITHUB.md` step 6). Done when it's merged and `ci` is green on `main`; then the coordinator starts the web thread, which builds against `pnpm --filter @monbro/contracts mock`.
+1. **The formatter** (`api/st0-format`, section 1.2), then tell the coordinator, so the web lane replaces its local date helper.
 2. **Slice 5,** on `api/st0-schema` from `main` (`docs/plans/stage-0.md`): `services/api` (Fastify 5, with `@fastify/type-provider-typebox` and the contract's operations registered as routes, a test failing when a route and `openapi.json` disagree), `db/` and its bootstrap, added to `pnpm-workspace.yaml`. Fastify's validation errors answer 422 `INVALID_REQUEST`, as the contract says. Write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020). Read Fastify's and Supabase's current documentation first.
 3. Then slices 6 to 8c in `docs/plans/stage-0.md`'s order. Each new workspace folder is added to `pnpm-workspace.yaml` by the slice that makes it.
 4. **Require every target** (slice 10b in the plan). Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
 5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
 
 **Blocked or waiting for the founder:**
-- Sending handoff 0 to Claude Design (its files were handed to him in the api thread on 2026-12-06).
+- Handoff 1's export. Handoff 0's came back on 2026-12-07 and passed the api thread's check, with five differences for the build (D1 to D5). The check and the export are kept in the project's files for the app lane, which brings handoff 0 in at slice 12. The founder chose in the api thread, at 12:34 UTC, to send handoff 1 at once, in the same Claude Design project, instead of waiting for handoff 0's sheet on `main` as the plan's section 6 says.
 - The accounts and keys, each before the slice that needs it (plan, section 5, items 3 to 6): Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Expo and `EXPO_TOKEN` (slice 7); Fly (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
-- The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26); their defaults apply until he answers.
+- The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26, FQ29; FQ28 is the web lane's); their defaults apply until he answers. Handoff 0's answers support FQ7's, FQ8's and FQ9's defaults.
 
 **How to run and check everything.**
 - Node 26: `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26 && nvm use 26` in each call (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@12.26.0 --activate`, then `pnpm install`.
@@ -281,9 +281,16 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-05, by the handoff.
+**Updated:** 2026-12-07 12:45 UTC, api/st0-format
 
-Not started. Until the web thread starts in Stage 0, the api thread writes as the one session, in section 1.1 and the log's section 3.1. From then on this block holds the api lane's PRs, what's in progress, what's next and what's blocked.
+- **PRs:** the formatter's (`api/st0-format`), to open. The shared slices before it are in section 1.1.
+- **What exists and works (verified), on `api/st0-format`:** `packages/domain/src/format/` (`amount.ts`, `date.ts`, `index.ts`), exported as `@monbro/domain/format`: `formatAmount` ("15 000 F CFA"), `formatAmountShort` ("13 500 F"), `spokenAmount` ("13500 francs CFA"), `formatDateTime` ("4 décembre à 18 h", "2 décembre à 08:40"), `formatConfirmedAt` ("Aujourd’hui à 09:05") and `formatFullDateTime` ("mercredi 2 décembre 2026 à 08:40"), with no `Intl` and today passed in from `server_time` (T1, T4, T48; `docs/plans/stage-0-format.md`). 16 tests in `packages/domain/src/format/format.test.ts`.
+- **In progress:** the formatter's PR.
+- **Next, in order:**
+    1. Push `api/st0-format`; when `ci` is green, open the PR with `docs/plans/stage-0-format.md` as its plan, assign it, have a fresh subagent review it, fix or answer every finding, and tell the founder it's ready, naming the head. When he approves it in the api thread, squash-merge it at that head and tell the coordinator, for the web lane. Done when it's merged and `ci` is green on `main`.
+    2. Slice 5, as section 1.1's "Next, in order" says, once Supabase `monbro-dev` exists.
+    3. When the founder attaches handoff 1's export in the api thread: check it against `docs/plans/stage-0.md` section 6 as handoff 0's was, keep it in the project's files for the app lane, and tell him what's missing.
+- **Blocked or waiting:** slice 5 on the founder's Supabase `monbro-dev` project (plan, section 5, item 4).
 
 ### 1.3 app lane
 
@@ -316,10 +323,10 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 
 | Rule | Enforced in | Tested by | Status | Notes |
 |---|---|---|---|---|
-| T1 Server time decides | | | planned |  |
+| T1 Server time decides | The formatter reads no clock: `packages/domain/src/format/date.ts` `formatDateTime` and `formatConfirmedAt` take today as `now`, from `server_time` | `packages/domain/src/format/format.test.ts` (every date test passes `now`) | planned | The time module and the database clock from slice 5 |
 | T2 A retail price lasts 24 hours, checked at read time | | | planned |  |
 | T3 Windows are half-open, and the server enforces every cutoff | | | planned |  |
-| T4 Instants are stored in UTC and shown in branch time | | | planned |  |
+| T4 Instants are stored in UTC and shown in branch time | Shown: `packages/domain/src/format/date.ts` (`formatDateTime`, `formatConfirmedAt`, `formatFullDateTime`) in `BRANCH_TIME_ZONE`, Africa/Ouagadougou, UTC+0; the day and the hour, the full date for detail and assistive technology; FQ29's default for the time of day | `packages/domain/src/format/format.test.ts` ("writes the day and the hour in branch time", "writes the weekday, the date with its year and the time") | built | Stored in UTC from slice 5; on screens from Stage 1 |
 | T5 Only `dev` has a clock that can move | | | planned | The dev clock (ADR-011) |
 | T6 One authorization module | | | planned | The privacy matrix |
 | T7 Not found means not found | Declared in the contract: `packages/contracts/src/operation.ts` `standardErrors` gives NOT_FOUND to every operation naming something in its path or its body, and FORBIDDEN to Studio's before any lookup; each Studio operation names its roles (`studioRoles`, `x-studio-roles`) | `packages/contracts/src/contract.test.ts` "lists every error it can return under its status", "names its Studio roles if it's Studio's, and only then" | planned | The privacy matrix; the API enforces it from slice 5 |
@@ -363,7 +370,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T45 Savings need evidence | | | planned |  |
 | T46 Few, deduplicated, private notifications | | | planned | Push from Stage 5 (FQ12) |
 | T47 French copy is exact | The copy lint: `packages/domain/src/copy/rules.ts` `lintEntry` (product names, tu and vous by audience, status words under their keys) over every string file, `packages/domain/src/copy/cli.ts` (`pnpm lint:copy`, `ci` step `copy-lint`); string files per ADR-028 | `packages/domain/src/copy/rules.test.ts`, `strings.test.ts`, `cli.test.ts` | built | The copy lint's part, tested, with the names always capitalised (FQ27, ADR-030); no string file exists until slice 9. The specs' exact strings and templates are checked with each screen |
-| T48 Amounts and dates have one format | The copy lint (`rules.ts`): a no-break space before "!", "?", ":" and ";", and no amount or currency typed into a string | `packages/domain/src/copy/rules.test.ts` ("French punctuation", "amounts come from the formatter") | built | The formatters for amounts and dates come with the first screen that shows one |
+| T48 Amounts and dates have one format | The copy lint (`rules.ts`): a no-break space before "!", "?", ":" and ";", and no amount or currency typed into a string. The formatter: `packages/domain/src/format/amount.ts` (`formatAmount`, `formatAmountShort`, `spokenAmount`) and `date.ts` | `packages/domain/src/copy/rules.test.ts` ("French punctuation", "amounts come from the formatter"); `packages/domain/src/format/format.test.ts` ("writes whole francs in groups of three", "reads back to the same number") | built | The screens use it from Stage 1 |
 | T49 Meaning never rides on colour alone | | | planned |  |
 | T50 Native first; Claude Code never designs | | | planned | Handoff 0 written, not yet sent |
 | T51 Usable by everyone | | | planned |  |
@@ -686,6 +693,22 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 
 ### 3.2 api lane
 
+#### 2026-12-07 12:45 UTC · api · api/st0-format · PR none
+**Did:** The French formatter the web lane asked for (`docs/plans/stage-0-format.md`):
+- `packages/domain/src/format/amount.ts`: `formatAmount` ("15 000 F CFA"), `formatAmountShort` ("13 500 F") and `spokenAmount` ("13500 francs CFA"). Whole, non-negative, safe francs only (T38).
+- `packages/domain/src/format/date.ts`: `formatDateTime`, `formatConfirmedAt` and `formatFullDateTime` in branch time, Africa/Ouagadougou. No `Intl`, and no clock read: today comes in as `now` (T1).
+- `index.ts`, exported as `@monbro/domain/format` in `packages/domain/package.json`.
+- Also: FQ29, the plan, the audit rows for T1, T4 and T48, and sections 1.1 and 1.2. Section 1.1 now records PR #6's merge, the web thread's start and handoff 0's check.
+**Why:** The web lane needs it, through the coordinator: Studio uses a local helper until it lands. Slice 5 waits on Supabase `monbro-dev`.
+**Verified:**
+- `pnpm -r run test`: domain 212 (16 new), contracts 416, design-tokens 14, all pass.
+- `pnpm lint`, `typecheck`, `format:check` and `lint:copy`: clean.
+- Mutations: dropping "1er", always printing the year, a one-hour offset, rounding the seconds, and plain spaces in amounts each fail the tests.
+- Node 26's time-zone data gives Africa/Ouagadougou UTC+0 from 1970 to 2027.
+**Not verified:** `ci` on this commit: quoted in the PR. Hermes on a phone: the code uses no `Intl`, so nothing differs there.
+**Decisions and questions:** FQ29 (the time of day in dates), default "18 h" on the hour and "08:40" otherwise. No ADR.
+**Next:** Push `api/st0-format`; when `ci` is green, open the PR and run the fresh-subagent review.
+
 ### 3.3 app lane
 
 ### 3.4 web lane
@@ -700,6 +723,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
+| to open | `api/st0-format` | The French formatter for amounts and dates, `packages/domain/src/format/` (T4, T48), for the web lane; FQ29 | To come | `ci` on the last commit, linked in the PR |
 | PR #6 | `api/st0-contract` | Slice 4: `packages/contracts` (ADR-031), the v1 contract's 52 Stage 0 and Stage 1 operations as TypeBox data, `openapi.json`, the errors' messages, the specs' fixtures and the Prism mock | Three reviews: general (1 must-fix, 6 should-fix, 7 nits), privacy and security (1 must-fix, 10 should-fix, 5 nits), stock (2 must-fix, 5 should-fix, 8 nits); all fixed or answered, in the 04:25 entry | `ci` run 47745281234, and the last commit's run linked in the PR |
 | PR #5 | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` run 47728235371, and the last commit's run linked in the PR |
 | PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |

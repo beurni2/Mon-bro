@@ -150,3 +150,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - through 2026, builds that process but can't reach testers, where App Store Connect answers `ENTITY_UNPROCESSABLE.BETA_CONTRACT_MISSING` (HTTP 422) although every agreement is active. Apple's staff ask for a TestFlight report in Feedback Assistant (https://developer.apple.com/forums/thread/826046).
     - `app-release` prints whichever state or error it meets, so the founder can quote it in his report to Apple.
     - Needed by: Stage 5.
+- **FQ29. The time of day in dates.**
+    - T4 and ux §23 ask for "an explicit day and hour" in branch time, and give two examples only: "4 décembre à 18 h" and, for a confirmation made that day, "Aujourd'hui à 09:05". Neither says how a time that isn't on the hour reads beside a date.
+    - **Default:** a whole hour reads "18 h" (or "8 h", "0 h"); any other time reads "08:40", as in the spec's "09:05". So "4 décembre à 18 h", "2 décembre à 08:40" and "Aujourd’hui à 09:05". Seconds are dropped, never rounded up. `packages/domain/src/format/date.ts` holds the rule in one function (`timeOfDay`).
+    - The other reading would write every time in the "h" form: "2 décembre à 8 h 40", "Aujourd’hui à 9 h 05".
+    - Needed by: Stage 1, when the first dates reach a screen.
