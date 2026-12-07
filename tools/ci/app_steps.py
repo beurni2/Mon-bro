@@ -63,6 +63,7 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+from xml.etree import ElementTree
 
 import web_evidence as evidence
 
@@ -315,6 +316,44 @@ def find_shot(name, places):
     return None
 
 
+def screen_text(xml_text, limit=60):
+    """The elements on the emulator's screen that Maestro could find: each one's class, id, text,
+    description and bounds."""
+    try:
+        root = ElementTree.fromstring(xml_text)
+    except ElementTree.ParseError:
+        return [f"no window hierarchy: {xml_text.strip()[:160] or 'empty'}"]
+    found = []
+    for node in root.iter("node"):
+        named = [f"{key}={node.get(key)!r}" for key in ("resource-id", "text", "content-desc") if node.get(key)]
+        if named:
+            found.append(" ".join([node.get("class", "?"), *named, node.get("bounds", "")]))
+    return found[:limit] or ["the window hierarchy names no element"]
+
+
+def diagnose(run, folder, variant, lines=150):
+    """What the emulator showed when a display's flow failed: the activity on top, the elements on
+    the screen and the last of the log's errors and JavaScript lines. Written to the job's log as
+    well as the failure artifact, because the session can't download artifacts (their storage
+    host isn't reachable from it). The emulator holds only the Lab's fixtures, so the log can show
+    it."""
+    def output(args):
+        try:
+            return run(args, capture_output=True, text=True, check=False, timeout=90).stdout or ""
+        except (OSError, subprocess.SubprocessError) as error:
+            return f"{args[1:4]}: {error}"
+    found = [line.strip() for line in output(["adb", "shell", "dumpsys", "activity", "activities"]).splitlines()
+             if "ResumedActivity" in line][:2]
+    output(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"])
+    found += screen_text(output(["adb", "exec-out", "cat", "/sdcard/window.xml"]))
+    found += output(["adb", "logcat", "-d", "-t", "1000", "ReactNativeJS:V", "ReactNative:V", "Expo:V",
+                     "AndroidRuntime:V", "*:E"]).splitlines()[-lines:]
+    with open(os.path.join(folder, f"diagnosis-{variant}.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(found) + "\n")
+    for line in found:
+        say(f"{variant}: {line}")
+
+
 def shoot(apk, out, run=subprocess.run, maestro="maestro"):
     package, scheme = android_facts(app_config(run))
     states = lab_states(run)
@@ -337,6 +376,7 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
             say(f"{len(states)} states at {variant}")
             if run([maestro, "test", "--test-output-dir", output, name], cwd=work).returncode != 0:
                 failed.append(variant)
+                diagnose(run, work, variant)
             for item in states:
                 shot = f"{item['id']}-{variant}.png"
                 found = find_shot(shot, [work, output])

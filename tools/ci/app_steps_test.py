@@ -285,6 +285,13 @@ class Flow(unittest.TestCase):
         self.assertIsNone(app_steps.SHOT.fullmatch("B01-home-1280.png"))
 
 
+WINDOW = ("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">"
+          "<node class=\"android.widget.FrameLayout\" bounds=\"[0,0][1170,2532]\">"
+          "<node class=\"android.view.ViewGroup\" resource-id=\"lab-ready-B01-home\" text=\"\" bounds=\"[0,0][1170,2532]\"/>"
+          "<node class=\"android.widget.TextView\" text=\"Mon Bro\" content-desc=\"\" bounds=\"[72,192][400,276]\"/>"
+          "</node></hierarchy>")
+
+
 class FakeDevice:
     """adb, Maestro and the app's scripts: Maestro writes each screenshot where 2.13 does, under its
     output folder's takeScreenshot/, or in its working folder."""
@@ -299,6 +306,12 @@ class FakeDevice:
             return done(out=json.dumps(CONFIG))
         if args[-1] == "lab:states":
             return done(out=json.dumps(self.states))
+        if args[:3] == ["adb", "exec-out", "cat"]:
+            return done(out=WINDOW)
+        if args[:2] == ["adb", "logcat"]:
+            return done(out="\n".join(f"log line {i}" for i in range(300)))
+        if args[:4] == ["adb", "shell", "dumpsys", "activity"]:
+            return done(out="  mFocusedApp=x\n  topResumedActivity=ActivityRecord{1 u0 com.monbro.app/.MainActivity t5}\n")
         if args[0] == "maestro":
             output, flow_file = args[3], args[4]
             variant = re.search(r"lab-(.+)\.yaml$", flow_file).group(1)
@@ -342,6 +355,36 @@ class Shoot(Scratch):
             app_steps.shoot("/tmp/app.apk", out, run=device)
         self.assertEqual(device.commands[-3:], app_steps.RESET)
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "output-320", "logs", "maestro.log")))
+        # What the emulator showed, for the failed display only.
+        self.assertFalse(os.path.exists(os.path.join(out, "maestro", "diagnosis-390.txt")))
+        with open(os.path.join(out, "maestro", "diagnosis-320.txt"), encoding="utf-8") as f:
+            seen = f.read().splitlines()
+        self.assertEqual(seen[:3], ["topResumedActivity=ActivityRecord{1 u0 com.monbro.app/.MainActivity t5}",
+                                    "android.view.ViewGroup resource-id='lab-ready-B01-home' [0,0][1170,2532]",
+                                    "android.widget.TextView text='Mon Bro' [72,192][400,276]"])
+        self.assertEqual((seen[3], seen[-1], len(seen)), ("log line 150", "log line 299", 153))
+        self.assertIn(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"], device.commands)
+
+    def test_a_diagnosis_never_hides_the_failure(self):
+        folder = os.path.join(self.root, "d")
+        os.makedirs(folder)
+
+        def broken(args, **kwargs):
+            if args[0] == "adb":
+                raise subprocess.TimeoutExpired(args, 90)
+            return done()
+        app_steps.diagnose(broken, folder, "390")
+        with open(os.path.join(folder, "diagnosis-390.txt"), encoding="utf-8") as f:
+            self.assertIn("no window hierarchy", f.read())
+
+    def test_screen_text_names_what_maestro_could_find(self):
+        self.assertEqual(app_steps.screen_text(""), ["no window hierarchy: empty"])
+        self.assertEqual(app_steps.screen_text("ERROR: null root node returned by UiTestAutomationBridge."),
+                         ["no window hierarchy: ERROR: null root node returned by UiTestAutomationBridge."])
+        self.assertEqual(app_steps.screen_text("<hierarchy><node class='a' bounds='[0,0][1,1]'/></hierarchy>"),
+                         ["the window hierarchy names no element"])
+        many = "<hierarchy>" + "".join(f"<node class='t' text='{i}'/>" for i in range(80)) + "</hierarchy>"
+        self.assertEqual(len(app_steps.screen_text(many)), 60)
 
 
 class Kvm(Scratch):
