@@ -1,0 +1,22 @@
+{
+  "name": "@monbro/contracts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "openapi:write": "node scripts/openapi.ts write",
+    "openapi:check": "node scripts/openapi.ts check",
+    "mock": "prism mock --host 127.0.0.1 --port 4010 openapi.json"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./openapi.json": "./openapi.json"
+  },
+  "dependencies": {
+    "typebox": "1.4.8"
+  },
+  "devDependencies": {
+    "@stoplight/prism-cli": "5.16.0"
+  }
+}

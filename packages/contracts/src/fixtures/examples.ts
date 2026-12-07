@@ -1,0 +1,786 @@
+// The mock's named examples: each operation's answers in the specs' world (world.ts), picked with
+// Prism's `Prefer: example=<name>` header (the first is the default), and one example for each error
+// code. contract.test.ts checks every one against its schema and against the document's names, so
+// an example can't drift from the contract. Adapted from Tadayo's
+// packages/contracts/src/fixtures/examples.ts (beurni2/tadayo at 9e4fda0, ADR-018).
+import { messageOf, type ErrorCodeName } from "../errors.ts";
+import {
+  branches,
+  categories,
+  hours,
+  localities,
+  merchants,
+  people,
+  SERVER_TIME,
+  variantRef,
+  variants,
+  zones,
+} from "./world.ts";
+
+export interface Example {
+  summary: string;
+  value: unknown;
+}
+export type Examples = Record<string, Example>;
+
+const ouaga = localities.ouagadougou;
+const awaOwnerCaps = [
+  "answer_requests",
+  "confirm_prices",
+  "publish_offers",
+  "adjust_stock",
+  "confirm_pickups",
+  "view_settlements",
+  "manage_branches",
+  "manage_staff",
+];
+
+const branchDetail = (
+  b: (typeof branches)[keyof typeof branches],
+  address: string,
+  extra: Record<string, unknown> = {},
+) => ({
+  id: b.id,
+  merchant_id: b.merchant_id,
+  name: b.name,
+  locality: ouaga,
+  zone: b.zone,
+  address,
+  hours,
+  photos: [],
+  version: 2,
+  ...extra,
+});
+
+const maisonAwaGounghin = branchDetail(branches.maisonAwaGounghin, "Adresse fictive, Gounghin", {
+  landmark: "Repère fictif",
+});
+const boutiqueAwaPissy = branchDetail(branches.boutiqueAwaPissy, "Adresse fictive, Pissy");
+
+const approved = {
+  id: "ver_maison_awa",
+  status: "approved",
+  permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"],
+  requested_items: [],
+  submitted_at: "2026-11-18T09:12:00Z",
+  decided_at: "2026-11-19T15:30:00Z",
+  version: 3,
+};
+
+const maisonAwa = {
+  id: merchants.maisonAwa.id,
+  business_name: merchants.maisonAwa.business_name,
+  business_phone_suffix: "03",
+  category_ids: [categories.vetements.id, categories.alimentation.id],
+  branches: [branches.maisonAwaGounghin, branches.boutiqueAwaPissy],
+  verification: approved,
+  campaign_eligibility: { status: "pending", missing: ["settlement_identity", "paid_feature"] },
+  version: 4,
+  created_at: "2026-11-17T08:00:00Z",
+};
+
+const ben = {
+  id: people.ben.id,
+  phone_suffix: people.ben.phone_suffix,
+  display_name: people.ben.display_name,
+  locality: ouaga,
+  zones: [zones.gounghin, zones.pissy, zones.patteDoie],
+  interest_category_ids: [categories.electronique.id],
+  profile_complete: true,
+  version: 3,
+  created_at: "2026-11-20T10:00:00Z",
+};
+
+const session = (who: string) => ({
+  access_token: `mock-access-token-${who}`,
+  access_expires_at: "2026-12-02T08:55:00Z",
+  refresh_token: `mock-refresh-token-${who}`,
+  refresh_expires_at: who === "studio" ? "2026-12-02T20:40:00Z" : "2027-01-01T08:40:00Z",
+  server_time: SERVER_TIME,
+});
+
+const ownerGrant = {
+  id: "grt_maison_awa_owner",
+  merchant_id: merchants.maisonAwa.id,
+  role: "owner",
+  capabilities: awaOwnerCaps,
+  status: "active",
+  member: { phone_suffix: people.awaOwner.phone_suffix },
+  invited_at: "2026-11-17T08:00:00Z",
+  accepted_at: "2026-11-17T08:00:00Z",
+};
+
+const cashierGrant = {
+  id: "grt_boutique_awa_cashier",
+  merchant_id: merchants.maisonAwa.id,
+  branch: branches.boutiqueAwaPissy,
+  role: "cashier",
+  capabilities: ["confirm_pickups"],
+  status: "active",
+  member: { phone_suffix: people.awaCashier.phone_suffix },
+  invited_at: "2026-11-21T10:00:00Z",
+  accepted_at: "2026-11-21T11:20:00Z",
+};
+
+const invitedGrant = {
+  id: "grt_maison_awa_sales_clerk",
+  merchant_id: merchants.maisonAwa.id,
+  branch: branches.maisonAwaGounghin,
+  role: "sales_clerk",
+  capabilities: ["answer_requests", "confirm_prices"],
+  status: "invited",
+  member: { phone_suffix: people.awaInvitee.phone_suffix },
+  invited_at: SERVER_TIME,
+};
+
+const tvCounts = { on_hand: 50, free: 15, reserved: 5, pooled: 30 };
+
+// A pack the catalog doesn't have yet: the specs' rice in a 5 kg sack.
+const proposal = {
+  id: "cpr_riz_5kg",
+  branch: branches.alimentationWendPissy,
+  proposed: {
+    category_id: categories.alimentation.id,
+    product_name: "Riz parfumé",
+    brand: "Marque du Marché",
+    pack: { count: 1, size: { value: 5, unit: "kg" }, container: "sac" },
+    specs: [],
+  },
+  photos: [],
+  status: "submitted",
+  created_at: "2026-12-01T16:05:00Z",
+};
+
+const pendingVerification = {
+  id: "ver_comptoir_issa",
+  status: "submitted",
+  merchant: {
+    id: merchants.comptoirIssa.id,
+    business_name: merchants.comptoirIssa.business_name,
+    business_phone_suffix: "07",
+    category_ids: [categories.alimentation.id],
+    created_at: "2026-11-30T09:00:00Z",
+  },
+  branches: [branchDetail(branches.comptoirIssaPatteDoie, "Adresse fictive, Patte d’Oie", { version: 1 })],
+  documents: [
+    {
+      id: "doc_comptoir_issa_1",
+      kind: "identity_document",
+      content_type: "application/pdf",
+      byte_size: 482_113,
+      uploaded_at: "2026-12-01T10:02:00Z",
+    },
+  ],
+  permitted_activities: [],
+  requested_items: [],
+  campaign_eligibility: {
+    status: "not_started",
+    missing: ["settlement_identity", "operational_readiness", "paid_feature"],
+  },
+  history: [
+    { status: "draft", at: "2026-11-30T09:00:00Z", by: "merchant" },
+    { status: "submitted", at: "2026-12-01T10:05:00Z", by: "merchant" },
+  ],
+  version: 2,
+};
+
+const founderOperator = { user_id: people.founder.id };
+
+const ouagaSwitch = (key: string, enabled: boolean) => ({
+  key,
+  scope: "locality",
+  scope_id: ouaga.id,
+  enabled,
+  version: 1,
+  changed_at: "2026-11-15T09:00:00Z",
+});
+
+const archivePissy = {
+  id: "geo_archive_pissy",
+  action: "archive_zone",
+  target_id: zones.pissy.id,
+  reason: "Démonstration du retrait d’une zone",
+  by: founderOperator,
+  geography_version: 2,
+  effective_at: SERVER_TIME,
+};
+
+const buyingPlansOff = {
+  id: "fsc_buying_plans_off",
+  key: "buying_plans",
+  scope: "locality",
+  scope_id: ouaga.id,
+  enabled: false,
+  reason: "Pause pendant la mise à jour",
+  by: founderOperator,
+  version: 2,
+  effective_at: SERVER_TIME,
+};
+
+export const SUCCESS_EXAMPLES: Record<string, Examples> = {
+  getHealth: { ok: { summary: "The API and its database answer", value: { status: "ok", server_time: SERVER_TIME } } },
+  requestSignInCode: {
+    sent: {
+      summary: "A code is on its way to the number ending 01",
+      value: {
+        challenge_id: "chl_ben_1",
+        phone_suffix: "01",
+        expires_at: "2026-12-02T08:50:00Z",
+        resend_available_at: "2026-12-02T08:41:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  verifySignInCode: {
+    signed_in: { summary: "Ben is signed in", value: { step: "signed_in", session: session("ben") } },
+    second_factor: {
+      summary: "A Studio operator goes on to the second factor",
+      value: {
+        step: "second_factor",
+        second_factor_token: "mock-second-factor-token",
+        enrollment_required: false,
+        expires_at: "2026-12-02T08:45:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  enrollSecondFactor: {
+    secret: {
+      summary: "A synthetic TOTP secret",
+      value: {
+        otpauth_uri: "otpauth://totp/Mon%20Bro%20Studio?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Bro&digits=6&period=30",
+        expires_at: "2026-12-02T08:50:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  verifySecondFactor: {
+    signed_in: { summary: "Signed in to Studio", value: { step: "signed_in", session: session("studio") } },
+  },
+  refreshSession: { refreshed: { summary: "A new session", value: session("ben-2") } },
+  getMe: {
+    ben: { summary: "Ben, in Gounghin, Pissy and Patte d’Oie", value: ben },
+    new_account: {
+      summary: "A new account, before its name and zones (B03)",
+      value: {
+        id: "usr_new",
+        phone_suffix: "06",
+        zones: [],
+        interest_category_ids: [],
+        profile_complete: false,
+        version: 1,
+        created_at: SERVER_TIME,
+      },
+    },
+  },
+  updateMe: { ben: { summary: "Ben's profile after the change", value: { ...ben, version: 4 } } },
+  replaceMyZones: {
+    debby: {
+      summary: "Debby's zones: Gounghin and Pissy",
+      value: {
+        id: people.debby.id,
+        phone_suffix: people.debby.phone_suffix,
+        display_name: people.debby.display_name,
+        locality: ouaga,
+        zones: [zones.gounghin, zones.pissy],
+        interest_category_ids: [],
+        profile_complete: true,
+        version: 5,
+        created_at: "2026-11-22T18:30:00Z",
+      },
+    },
+  },
+  listLocalities: {
+    pilot: {
+      summary: "Ouagadougou is open; Bobo-Dioulasso isn't yet",
+      value: {
+        items: [
+          { ...ouaga, country_code: "BF", time_zone: "Africa/Ouagadougou", active: true },
+          { ...localities.bobo, country_code: "BF", time_zone: "Africa/Ouagadougou", active: false },
+        ],
+      },
+    },
+  },
+  listZones: {
+    ouagadougou: {
+      summary: "Ouagadougou's four zones",
+      value: {
+        locality_id: ouaga.id,
+        geography_version: 1,
+        items: [zones.gounghin, zones.ouaga2000, zones.patteDoie, zones.pissy].map((z) => ({
+          ...z,
+          locality_id: ouaga.id,
+        })),
+      },
+    },
+  },
+  getMyPro: {
+    owner: {
+      summary: "Maison Awa's owner, with two branches",
+      value: {
+        merchants: [merchants.maisonAwa],
+        branches: [
+          { branch: branches.maisonAwaGounghin, roles: ["owner"], capabilities: awaOwnerCaps },
+          { branch: branches.boutiqueAwaPissy, roles: ["owner"], capabilities: awaOwnerCaps },
+        ],
+        invitations: [],
+      },
+    },
+    cashier: {
+      summary: "A cashier at Boutique Awa · Pissy",
+      value: {
+        merchants: [merchants.maisonAwa],
+        branches: [{ branch: branches.boutiqueAwaPissy, roles: ["cashier"], capabilities: ["confirm_pickups"] }],
+        invitations: [],
+      },
+    },
+    invited: {
+      summary: "Someone invited to Maison Awa · Gounghin, not yet in Espace Pro",
+      value: {
+        merchants: [],
+        branches: [],
+        invitations: [
+          {
+            grant_id: invitedGrant.id,
+            merchant: merchants.maisonAwa,
+            branch: branches.maisonAwaGounghin,
+            role: "sales_clerk",
+            invited_at: SERVER_TIME,
+          },
+        ],
+      },
+    },
+    none: { summary: "Not in Espace Pro yet (M01)", value: { merchants: [], branches: [], invitations: [] } },
+  },
+  createMerchant: {
+    draft: {
+      summary: "A new merchant, saved as a draft",
+      value: {
+        id: merchants.boutiqueIssa.id,
+        business_name: merchants.boutiqueIssa.business_name,
+        business_phone_suffix: "08",
+        category_ids: [categories.electronique.id],
+        branches: [branches.boutiqueIssaOuaga2000],
+        verification: {
+          id: "ver_boutique_issa",
+          status: "draft",
+          permitted_activities: [],
+          requested_items: [],
+          version: 1,
+        },
+        campaign_eligibility: {
+          status: "not_started",
+          missing: ["settlement_identity", "operational_readiness", "paid_feature"],
+        },
+        version: 1,
+        created_at: SERVER_TIME,
+      },
+    },
+  },
+  getMerchant: {
+    maison_awa: { summary: "Maison Awa, approved, campaigns pending", value: maisonAwa },
+    needs_information: {
+      summary: "Maison Awa, asked for a branch document",
+      value: {
+        ...maisonAwa,
+        verification: {
+          ...approved,
+          status: "needs_information",
+          permitted_activities: [],
+          requested_items: ["branch_document"],
+          reason: "Le document de la boutique de Pissy est illisible.",
+        },
+      },
+    },
+  },
+  updateMerchant: { maison_awa: { summary: "Maison Awa after the change", value: { ...maisonAwa, version: 5 } } },
+  submitVerification: {
+    submitted: {
+      summary: "Submitted for review",
+      value: {
+        id: "ver_boutique_issa",
+        status: "submitted",
+        permitted_activities: [],
+        requested_items: [],
+        submitted_at: SERVER_TIME,
+        version: 2,
+      },
+    },
+  },
+  createBranch: { boutique_awa: { summary: "Boutique Awa · Pissy", value: { ...boutiqueAwaPissy, version: 1 } } },
+  getBranch: { maison_awa: { summary: "Maison Awa · Gounghin", value: maisonAwaGounghin } },
+  updateBranch: {
+    maison_awa: { summary: "Maison Awa · Gounghin after the change", value: { ...maisonAwaGounghin, version: 3 } },
+  },
+  listStaffGrants: {
+    maison_awa: { summary: "Maison Awa's staff", value: { items: [ownerGrant, cashierGrant, invitedGrant] } },
+  },
+  inviteStaff: { sales_clerk: { summary: "A sales clerk invited at Maison Awa · Gounghin", value: invitedGrant } },
+  acceptStaffGrant: {
+    accepted: {
+      summary: "The invitation accepted",
+      value: { ...invitedGrant, status: "active", accepted_at: SERVER_TIME },
+    },
+  },
+  revokeStaffGrant: {
+    revoked: {
+      summary: "The cashier's grant revoked",
+      value: { ...cashierGrant, capabilities: [], status: "revoked", revoked_at: SERVER_TIME },
+    },
+  },
+  createUpload: {
+    document: {
+      summary: "Where to put a verification document",
+      value: {
+        upload_id: "upl_comptoir_issa_1",
+        upload_url: "https://storage.example.invalid/upload/sign/pending/upl_comptoir_issa_1?token=mock",
+        headers: [
+          { name: "Content-Type", value: "application/pdf" },
+          { name: "Cache-Control", value: "no-store" },
+        ],
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getUpload: {
+    ready: {
+      summary: "Checked and ready",
+      value: {
+        id: "upl_comptoir_issa_1",
+        purpose: "verification_document",
+        content_type: "application/pdf",
+        status: "ready",
+        created_at: "2026-12-02T08:40:00Z",
+        ready_at: "2026-12-02T08:40:20Z",
+      },
+    },
+    rejected: {
+      summary: "Refused: not the type it said",
+      value: {
+        id: "upl_comptoir_issa_2",
+        purpose: "branch_photo",
+        content_type: "image/jpeg",
+        status: "rejected",
+        rejection: "type",
+        created_at: "2026-12-02T08:40:00Z",
+      },
+    },
+  },
+  listCategories: {
+    all: {
+      summary: "The fixtures' categories",
+      value: { items: Object.values(categories) },
+    },
+  },
+  searchVariants: {
+    all: { summary: "The specs' products", value: { items: Object.values(variants) } },
+    rice: { summary: '"riz 25 kg"', value: { items: [variants.riz] } },
+    nothing: { summary: "No match", value: { items: [] } },
+  },
+  getVariant: { rice: { summary: "Riz parfumé · Marque du Marché · sac de 25 kg", value: variants.riz } },
+  proposeVariant: {
+    submitted: { summary: "A missing product proposed by Alimentation Wend · Pissy", value: proposal },
+  },
+  listCatalogProposals: {
+    alimentation_wend: { summary: "Alimentation Wend's proposals", value: { items: [proposal] } },
+  },
+  listBranchStock: {
+    televisions: {
+      summary: "Spec §9's worked reconciliation at Wend Électronique · Pissy",
+      value: {
+        items: [
+          { variant: variantRef(variants.tv), counts: tvCounts, version: 12, updated_at: "2026-12-02T07:58:00Z" },
+        ],
+      },
+    },
+    empty: { summary: "No stock recorded yet", value: { items: [] } },
+  },
+  recordStockMovement: {
+    received: {
+      summary: "Ten televisions received",
+      value: {
+        id: "mov_wend_tv_2",
+        branch_id: branches.wendElectroniquePissy.id,
+        variant: variantRef(variants.tv),
+        reason: "received",
+        on_hand_delta: 10,
+        free_delta: 10,
+        reserved_delta: 0,
+        pooled_delta: 0,
+        counts_after: { on_hand: 60, free: 25, reserved: 5, pooled: 30 },
+        version_after: 13,
+        recorded_by: { source: "branch", grant_id: "grt_wend_manager" },
+        recorded_at: SERVER_TIME,
+      },
+    },
+  },
+  listStockMovements: {
+    televisions: {
+      summary: "The televisions' last movement",
+      value: {
+        items: [
+          {
+            id: "mov_wend_tv_1",
+            branch_id: branches.wendElectroniquePissy.id,
+            variant: variantRef(variants.tv),
+            reason: "count",
+            on_hand_delta: -1,
+            free_delta: -1,
+            reserved_delta: 0,
+            pooled_delta: 0,
+            counts_after: tvCounts,
+            version_after: 12,
+            note: "Inventaire du mercredi",
+            recorded_by: { source: "branch", grant_id: "grt_wend_manager" },
+            recorded_at: "2026-12-02T07:58:00Z",
+          },
+        ],
+      },
+    },
+  },
+  getStudioOverview: {
+    empty: {
+      summary: "Stage 0's empty overview",
+      value: {
+        viewer_roles: ["admin"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 0,
+        queues: [
+          { queue: "catalog_proposals", open: 0 },
+          { queue: "verifications", open: 0 },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    pilot: {
+      summary: "With the fixtures' branches and queues",
+      value: {
+        viewer_roles: ["admin", "finance"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 7,
+        queues: [
+          { queue: "catalog_proposals", open: 1 },
+          { queue: "verifications", open: 1 },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  listStudioLocalities: {
+    pilot: {
+      summary: "Ouagadougou and its zones; Bobo-Dioulasso closed",
+      value: {
+        geography_version: 1,
+        items: [
+          {
+            ...ouaga,
+            active: true,
+            zones: [
+              { ...zones.gounghin, active: true, branch_count: 2 },
+              { ...zones.ouaga2000, active: true, branch_count: 1 },
+              { ...zones.patteDoie, active: true, branch_count: 1 },
+              { ...zones.pissy, active: true, branch_count: 3 },
+            ],
+          },
+          { ...localities.bobo, active: false, zones: [] },
+        ],
+      },
+    },
+  },
+  previewGeographyChange: {
+    archive_pissy: {
+      summary: "Archiving Pissy would affect three branches",
+      value: {
+        preview_id: "gpv_archive_pissy",
+        action: "archive_zone",
+        target_id: zones.pissy.id,
+        impact: { branches: 3, buyers: 2, open_requests: 0 },
+        affected_branches: [branches.alimentationWendPissy, branches.boutiqueAwaPissy, branches.wendElectroniquePissy],
+        geography_version: 1,
+        expires_at: "2026-12-02T09:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  applyGeographyChange: {
+    archived: {
+      summary: "Pissy archived, as previewed",
+      value: archivePissy,
+    },
+  },
+  listGeographyChanges: {
+    history: { summary: "The geography's history", value: { items: [archivePissy] } },
+    empty: { summary: "No change yet", value: { items: [] } },
+  },
+  listStudioCatalogProposals: {
+    waiting: {
+      summary: "One proposal waiting",
+      value: {
+        items: [
+          {
+            id: proposal.id,
+            merchant: merchants.alimentationWend,
+            branch: proposal.branch,
+            proposed: proposal.proposed,
+            photos: [],
+            status: "submitted",
+            possible_duplicates: [variantRef(variants.riz)],
+            created_at: proposal.created_at,
+          },
+        ],
+      },
+    },
+    empty: { summary: "Aucun dossier à traiter", value: { items: [] } },
+  },
+  decideCatalogProposal: {
+    accepted: {
+      summary: "Accepted as a new variant",
+      value: {
+        ...proposal,
+        status: "accepted",
+        variant: { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz parfumé · Marque du Marché · sac de 5 kg" },
+        decided_at: SERVER_TIME,
+      },
+    },
+  },
+  previewVariantMerge: {
+    tv: {
+      summary: "Merging a duplicate television",
+      value: {
+        preview_id: "vmp_tv_duplicate",
+        source: { id: "var_smart_tv_43_doublon", label: "TV intelligente 43 pouces" },
+        target: variantRef(variants.tv),
+        affected: { branches: 1, stock_lines: 1, units: 2 },
+        expires_at: "2026-12-02T09:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  mergeVariants: {
+    merged: {
+      summary: "The duplicate television merged",
+      value: {
+        id: "vmg_tv_duplicate",
+        source: { id: "var_smart_tv_43_doublon", label: "TV intelligente 43 pouces" },
+        target: variantRef(variants.tv),
+        reason: "Même téléviseur, même emballage",
+        by: founderOperator,
+        movements: 2,
+        merged_at: SERVER_TIME,
+      },
+    },
+  },
+  listStudioVerifications: {
+    waiting: {
+      summary: "Comptoir Issa waiting",
+      value: {
+        items: [
+          {
+            id: pendingVerification.id,
+            merchant: merchants.comptoirIssa,
+            status: "submitted",
+            branch_count: 1,
+            document_count: 1,
+            submitted_at: "2026-12-01T10:05:00Z",
+          },
+        ],
+      },
+    },
+    empty: { summary: "Aucun dossier à traiter", value: { items: [] } },
+  },
+  getStudioVerification: { comptoir_issa: { summary: "Comptoir Issa's application", value: pendingVerification } },
+  createDocumentReadUrl: {
+    url: {
+      summary: "A five-minute URL",
+      value: {
+        url: "https://storage.example.invalid/object/sign/private/doc_comptoir_issa_1?token=mock",
+        expires_at: "2026-12-02T08:45:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  decideVerification: {
+    approved: {
+      summary: "Comptoir Issa approved for requests and daily prices",
+      value: {
+        ...pendingVerification,
+        status: "approved",
+        permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        history: [...pendingVerification.history, { status: "approved", at: SERVER_TIME, by: "studio" }],
+        version: 3,
+      },
+    },
+  },
+  listFeatureSwitches: {
+    pilot: {
+      summary: "Ouagadougou's features; paid joins off",
+      value: {
+        items: [
+          ouagaSwitch("requests", true),
+          ouagaSwitch("daily_prices", true),
+          ouagaSwitch("buying_plans", true),
+          ouagaSwitch("offer_plans", true),
+          ouagaSwitch("paid_joins", false),
+        ],
+      },
+    },
+  },
+  previewFeatureSwitch: {
+    buying_plans_off: {
+      summary: "Turning buying plans off in Ouagadougou",
+      value: {
+        preview_id: "fsp_buying_plans_off",
+        key: "buying_plans",
+        scope: "locality",
+        scope_id: ouaga.id,
+        enabled: false,
+        impact: { branches: 7, buyers: 2, open_requests: 0 },
+        expires_at: "2026-12-02T09:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  applyFeatureSwitch: {
+    switched: {
+      summary: "Buying plans turned off in Ouagadougou",
+      value: buyingPlansOff,
+    },
+  },
+  listFeatureSwitchChanges: {
+    history: { summary: "The switches' history", value: { items: [buyingPlansOff] } },
+    empty: { summary: "No change yet", value: { items: [] } },
+  },
+  listStudioStaff: {
+    founder: {
+      summary: "The founder, as admin and finance",
+      value: {
+        items: [
+          {
+            user_id: people.founder.id,
+            phone_suffix: people.founder.phone_suffix,
+            roles: ["admin", "finance"],
+            second_factor_enrolled: true,
+            last_signed_in_at: SERVER_TIME,
+          },
+        ],
+      },
+    },
+  },
+};
+
+const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
+  VERSION_CONFLICT: { current_version: 4 },
+  MEDIA_NOT_READY: { param: "photo_upload_ids" },
+  CODE_INVALID: { attempts_left: 2 },
+  TOTP_INVALID: { attempts_left: 4 },
+  LOCALITY_NOT_ACTIVE: { param: "locality_id" },
+  ZONE_NOT_ACTIVE: { param: "zone_ids" },
+  VERIFICATION_INCOMPLETE: { missing: ["identity_document", "branch_photo"] },
+  RATE_LIMITED: { retry_after_seconds: 30 },
+};
+
+/** The error body the mock answers for a code. */
+export function errorExample(code: ErrorCodeName): Record<string, unknown> {
+  return { code, message: messageOf(code), request_id: "req_mock_0001", ...ERROR_EXTRAS[code] };
+}
