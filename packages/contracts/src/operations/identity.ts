@@ -21,7 +21,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/code",
     summary: "Send a sign-in code by SMS",
     description:
-      "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash. The answer is the same whether or not the number has an account (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number and per installation, across codes, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
+      "Sends a six-digit code through the SMS adapter (ADR-008), stored only as a hash and bound to the installation and the client that asked. With `client: studio`, the code goes only to a number that is Studio staff: for any other number nothing is sent. The answer, and the time it takes, are the same whether or not the number has an account or is staff: the SMS goes out through the outbox (T21; ux §04). A new code replaces the number's last one, and the resend timer is the server's. Codes, resends and wrong tries are limited per number, across codes, counted alike for every number (spec §32). An `app` request is also limited per installation, and counts against an overall hourly cap on the codes sent, which bounds SMS costs. A `studio` request texts only staff, so it's limited per number only, and never by Studio's server's address, which every Studio call shares. Past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
     public: true,
     body: s.CodeRequest,
     ok: { status: 202, json: s.CodeChallenge },
@@ -32,7 +32,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/verify",
     summary: "Verify the code: sign in, or go on to the second factor",
     description:
-      "With `client: app`, a right code answers a session, and creates the account on first sign-in. With `client: studio`, a right code answers the second factor's step for Studio staff (T21); for any other number it spends the code, creates no account and no session, and answers FORBIDDEN, the same whether or not the number has a marketplace account (spec §32). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
+      "The code is checked first, against the installation and the client that asked for it. A wrong code, or one sent from another installation or client, answers CODE_INVALID with the tries left for the number, and counts as a try; a code that's expired, replaced, already used or out of tries answers CODE_EXPIRED. These answers are the same for every number, staff or not, with an account or without (T21; spec §32). Only after a right code is the number looked up. With `client: app`: a session, and the account on first sign-in. With `client: studio`: the second factor's step for Studio staff, never a session, its token bound to this installation (T21). A `studio` code goes only to staff, but if the number's Studio role was revoked since, the right code is spent and answers FORBIDDEN, with no account and no session, the same whether or not the number has a marketplace account (spec §32).",
     public: true,
     body: s.CodeVerification,
     ok: { status: 200, json: s.SignInStep },
@@ -44,7 +44,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/second-factor/enrollment",
     summary: "Start enrolling the TOTP second factor",
     description:
-      "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window an admin opens when granting the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT, and a reset goes through another admin, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; the enrolment finishes when its first code is verified. An expired or spent token answers UNAUTHENTICATED.",
+      "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window an admin opens when granting the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT, and a reset goes through another admin, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it to the admin (`second_factor_enrolled`). An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED.",
     public: true,
     body: s.SecondFactorEnrollmentRequest,
     ok: { status: 200, json: s.SecondFactorEnrollment },
@@ -56,7 +56,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/second-factor/verify",
     summary: "Verify the second factor and sign in to Studio",
     description:
-      "Answers a Studio session, which lasts 12 hours from this step. A wrong code, or one already used in its time step, answers TOTP_INVALID with the tries the account has left; failures are counted per account across sign-ins, and past the limit the account is locked until an admin unlocks it (RATE_LIMITED). An expired or spent token answers UNAUTHENTICATED (T21).",
+      "Answers a Studio session, which lasts 12 hours from this step. A wrong code, or one already used in its time step, answers TOTP_INVALID with the tries the account has left; failures are counted per account across sign-ins, and past the limit the account is locked until an admin unlocks it (RATE_LIMITED). An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED (T21).",
     public: true,
     body: s.SecondFactorVerification,
     ok: { status: 200, json: s.SignedIn },

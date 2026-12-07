@@ -14,7 +14,7 @@ import { pathParameters, type StudioRoleName } from "./operation.ts";
 import { OPERATIONS } from "./operations/index.ts";
 import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
-import { CodeRequest, MeChange, MyZonesChange } from "./schemas/identity.ts";
+import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
 import { StudioRole } from "./schemas/studio.ts";
@@ -270,10 +270,16 @@ describe("Studio's roles", () => {
     for (const role of named) expect(roles).toContain(role);
   });
 
-  it("keep a number that isn't Studio staff out at sign-in, with no account and no session (spec §32)", () => {
+  it("are promised at sign-in: staff-only codes, the code checked first, FORBIDDEN with no account (spec §32; the API from slice 6)", () => {
+    const request = OPERATIONS.find((op) => op.id === "requestSignInCode");
     const verify = OPERATIONS.find((op) => op.id === "verifySignInCode");
+    expect(request?.description).toContain(
+      "With `client: studio`, the code goes only to a number that is Studio staff",
+    );
     expect(verify && errorsOf(verify)).toContain("FORBIDDEN");
-    expect(verify?.description).toContain("creates no account and no session, and answers FORBIDDEN");
+    expect(verify?.description).toMatch(/^The code is checked first, against the installation and the client/u);
+    expect(verify?.description).toContain("These answers are the same for every number, staff or not");
+    expect(verify?.description).toContain("answers FORBIDDEN, with no account and no session");
     expect(Object.keys(SUCCESS_EXAMPLES.verifySignInCode ?? {})).toEqual([
       "signed_in",
       "second_factor",
@@ -362,16 +368,28 @@ describe("the request schemas", () => {
 
   it("take a Burkina Faso number in E.164 only", () => {
     const installation_id = "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c";
-    expect(code.Check({ phone: "+22600000001", installation_id })).toBe(true);
+    expect(code.Check({ phone: "+22600000001", installation_id, client: "app" })).toBe(true);
     for (const phone of ["22600000001", "+2260000000", "+225000000001", "+226 00 00 00 01", "+226000000011"]) {
-      expect(code.Check({ phone, installation_id }), phone).toBe(false);
+      expect(code.Check({ phone, installation_id, client: "app" }), phone).toBe(false);
     }
-    expect(code.Check({ phone: "+22600000001", installation_id, channel: "sms" })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id, client: "app", channel: "sms" })).toBe(false);
   });
 
-  it("take a code request only with the installation's id, so it can be limited per installation (T21)", () => {
-    expect(code.Check({ phone: "+22600000001" })).toBe(false);
-    expect(code.Check({ phone: "+22600000001", installation_id: "not-a-uuid" })).toBe(false);
+  it("take a code request only with the installation and the client it's bound to (T21)", () => {
+    const installation_id = "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c";
+    expect(code.Check({ phone: "+22600000001", installation_id, client: "studio" })).toBe(true);
+    expect(code.Check({ phone: "+22600000001", client: "app" })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id: "not-a-uuid", client: "app" })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id, client: "web" })).toBe(false);
+  });
+
+  it("take the second factor's token only with the installation that verified the code (T21)", () => {
+    const enrol = Schema.Compile(SecondFactorEnrollmentRequest);
+    expect(enrol.Check({ second_factor_token: "t", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c" })).toBe(
+      true,
+    );
+    expect(enrol.Check({ second_factor_token: "t" })).toBe(false);
   });
 
   it("take Mes zones as at least one distinct zone (spec §28)", () => {

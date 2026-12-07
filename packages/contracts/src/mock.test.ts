@@ -111,20 +111,30 @@ describe("the Prism mock", () => {
   });
 
   it("answers a public sign-in step without a session, with the masked number", async () => {
-    const answer = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001", installation_id: randomUUID() });
+    const answer = await call(
+      "POST",
+      "/v1/auth/code",
+      {},
+      { phone: "+22600000001", installation_id: randomUUID(), client: "app" },
+    );
     expect(answer.status).toBe(202);
     expect(answer.json).toMatchObject({ challenge_id: "chl_ben_1", phone_suffix: "01" });
   });
 
   it("refuses a number outside Burkina Faso, and an unknown field, with INVALID_REQUEST", async () => {
-    const foreign = await call("POST", "/v1/auth/code", {}, { phone: "+22500000001", installation_id: randomUUID() });
+    const foreign = await call(
+      "POST",
+      "/v1/auth/code",
+      {},
+      { phone: "+22500000001", installation_id: randomUUID(), client: "app" },
+    );
     expect(foreign.status).toBe(422);
     expect(codeOf(foreign.json)).toBe("INVALID_REQUEST");
     const unknown = await call(
       "POST",
       "/v1/auth/code",
       {},
-      { phone: "+22600000001", installation_id: randomUUID(), channel: "sms" },
+      { phone: "+22600000001", installation_id: randomUUID(), client: "app", channel: "sms" },
     );
     expect(unknown.status).toBe(422);
     expect(codeOf(unknown.json)).toBe("INVALID_REQUEST");
@@ -168,8 +178,24 @@ describe("the Prism mock", () => {
     expect(codeOf(answer.json)).toBe("FORBIDDEN");
   });
 
-  it("refuses a code request without the installation's id", async () => {
-    const answer = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001" });
+  it("refuses a code request without the installation's id or the client", async () => {
+    for (const body of [
+      { phone: "+22600000001", client: "studio" },
+      { phone: "+22600000001", installation_id: randomUUID() },
+    ]) {
+      const answer = await call("POST", "/v1/auth/code", {}, body);
+      expect(answer.status, JSON.stringify(body)).toBe(422);
+      expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
+    }
+  });
+
+  it("refuses to start an enrolment without the installation's id", async () => {
+    const answer = await call(
+      "POST",
+      "/v1/auth/second-factor/enrollment",
+      {},
+      { second_factor_token: "mock-second-factor-token" },
+    );
     expect(answer.status).toBe(422);
     expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
   });
@@ -192,7 +218,7 @@ describe("the Prism mock", () => {
       "POST",
       "/v1/auth/code",
       { prefer: "code=429" },
-      { phone: "+22600000001", installation_id: randomUUID() },
+      { phone: "+22600000001", installation_id: randomUUID(), client: "app" },
     );
     expect(throttled.status).toBe(429);
     expect(codeOf(throttled.json)).toBe("RATE_LIMITED");

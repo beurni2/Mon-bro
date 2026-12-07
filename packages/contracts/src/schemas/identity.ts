@@ -1,6 +1,7 @@
 // Signing in and the buyer's own profile (spec §2, §32; ux §04; B02, B03, B29; ADR-008; T19, T21).
 // The API is its own identity provider: a code by SMS, then a short-lived access token and a
-// refresh token bound to the app's installation; Studio staff add a TOTP second factor.
+// refresh token bound to the installation (the app's, or a Studio browser's); Studio staff add a
+// TOTP second factor.
 import Type from "typebox";
 
 import {
@@ -17,25 +18,28 @@ import {
 } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 
-const installationId = () =>
+const installationId = (use: string) =>
   Type.String({
     format: "uuid",
-    description:
-      "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The refresh token is bound to it, and codes, resends and wrong tries are limited per installation as well as per number (ADR-008; T21).",
+    description: `The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint that no limit rests on alone. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. ${use}`,
   });
 
 const sixDigits = (description: string) => Type.String({ pattern: "^[0-9]{6}$", description });
 
 export const Client = named(
   "Client",
-  "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. Only a `studio` sign-in by Studio staff asks for the second factor, and only its session reaches `/v1/studio/` (T21).",
+  "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A `studio` code goes only to Studio staff; a `studio` sign-in always goes on to the second factor, never straight to a session; and only a Studio session reaches `/v1/studio/` (T21).",
   Type.Enum(["app", "studio"]),
 );
 
 export const CodeRequest = named(
   "CodeRequest",
   "Ask for a sign-in code by SMS.",
-  input({ phone: phoneNumber(), installation_id: installationId() }),
+  input({
+    phone: phoneNumber(),
+    installation_id: installationId("The code is bound to it: verify from the same installation."),
+    client: Client,
+  }),
 );
 
 export const CodeChallenge = named(
@@ -58,7 +62,9 @@ export const CodeVerification = named(
   input({
     challenge_id: id("From the code's answer."),
     code: sixDigits("The six digits the SMS gave."),
-    installation_id: installationId(),
+    installation_id: installationId(
+      "The installation that asked for the code. The session, or the second factor's token, is bound to it.",
+    ),
     client: Client,
   }),
 );
@@ -91,7 +97,8 @@ export const SecondFactorNeeded = named(
     step: Type.Literal("second_factor"),
     second_factor_token: Type.String({
       minLength: 1,
-      description: "Proves the code was right, for the second factor's calls only.",
+      description:
+        "Proves the code was right, for the second factor's calls only, from the installation that verified it.",
     }),
     enrollment_required: Type.Boolean({
       description: "True until the account has a second factor: enrol at `POST /v1/auth/second-factor/enrollment`.",
@@ -101,15 +108,20 @@ export const SecondFactorNeeded = named(
   }),
 );
 
-export const SignInStep = tagged("SignInStep", "What follows a right code: a session, or the second factor.", "step", [
-  SignedIn,
-  SecondFactorNeeded,
-]);
+export const SignInStep = tagged(
+  "SignInStep",
+  "What follows a right code: a session for `client: app`, the second factor for `client: studio`.",
+  "step",
+  [SignedIn, SecondFactorNeeded],
+);
 
 export const SecondFactorEnrollmentRequest = named(
   "SecondFactorEnrollmentRequest",
   "Start enrolling a TOTP second factor.",
-  input({ second_factor_token: Type.String({ minLength: 1 }) }),
+  input({
+    second_factor_token: Type.String({ minLength: 1 }),
+    installation_id: installationId("The installation that verified the code."),
+  }),
 );
 
 export const SecondFactorEnrollment = named(
@@ -131,14 +143,17 @@ export const SecondFactorVerification = named(
   input({
     second_factor_token: Type.String({ minLength: 1 }),
     totp_code: sixDigits("The authenticator app's six digits."),
-    installation_id: installationId(),
+    installation_id: installationId("The installation that verified the code. The Studio session is bound to it."),
   }),
 );
 
 export const RefreshRequest = named(
   "RefreshRequest",
   "Refresh a session.",
-  input({ refresh_token: Type.String({ minLength: 1 }), installation_id: installationId() }),
+  input({
+    refresh_token: Type.String({ minLength: 1 }),
+    installation_id: installationId("The installation the session is bound to."),
+  }),
 );
 
 export const Me = named(
