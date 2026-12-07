@@ -269,6 +269,17 @@ describe("Studio's roles", () => {
     const named = new Set(OPERATIONS.flatMap((op) => op.studioRoles ?? []));
     for (const role of named) expect(roles).toContain(role);
   });
+
+  it("keep a number that isn't Studio staff out at sign-in, with no account and no session (spec §32)", () => {
+    const verify = OPERATIONS.find((op) => op.id === "verifySignInCode");
+    expect(verify && errorsOf(verify)).toContain("FORBIDDEN");
+    expect(verify?.description).toContain("creates no account and no session, and answers FORBIDDEN");
+    expect(Object.keys(SUCCESS_EXAMPLES.verifySignInCode ?? {})).toEqual([
+      "signed_in",
+      "second_factor",
+      "second_factor_enrollment",
+    ]);
+  });
 });
 
 describe("the errors", () => {
@@ -350,11 +361,17 @@ describe("the request schemas", () => {
   const invite = Schema.Compile(StaffGrantCreate);
 
   it("take a Burkina Faso number in E.164 only", () => {
-    expect(code.Check({ phone: "+22600000001" })).toBe(true);
+    const installation_id = "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c";
+    expect(code.Check({ phone: "+22600000001", installation_id })).toBe(true);
     for (const phone of ["22600000001", "+2260000000", "+225000000001", "+226 00 00 00 01", "+226000000011"]) {
-      expect(code.Check({ phone }), phone).toBe(false);
+      expect(code.Check({ phone, installation_id }), phone).toBe(false);
     }
-    expect(code.Check({ phone: "+22600000001", channel: "sms" })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id, channel: "sms" })).toBe(false);
+  });
+
+  it("take a code request only with the installation's id, so it can be limited per installation (T21)", () => {
+    expect(code.Check({ phone: "+22600000001" })).toBe(false);
+    expect(code.Check({ phone: "+22600000001", installation_id: "not-a-uuid" })).toBe(false);
   });
 
   it("take Mes zones as at least one distinct zone (spec §28)", () => {

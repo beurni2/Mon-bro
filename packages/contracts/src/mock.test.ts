@@ -111,16 +111,21 @@ describe("the Prism mock", () => {
   });
 
   it("answers a public sign-in step without a session, with the masked number", async () => {
-    const answer = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001" });
+    const answer = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001", installation_id: randomUUID() });
     expect(answer.status).toBe(202);
     expect(answer.json).toMatchObject({ challenge_id: "chl_ben_1", phone_suffix: "01" });
   });
 
   it("refuses a number outside Burkina Faso, and an unknown field, with INVALID_REQUEST", async () => {
-    const foreign = await call("POST", "/v1/auth/code", {}, { phone: "+22500000001" });
+    const foreign = await call("POST", "/v1/auth/code", {}, { phone: "+22500000001", installation_id: randomUUID() });
     expect(foreign.status).toBe(422);
     expect(codeOf(foreign.json)).toBe("INVALID_REQUEST");
-    const unknown = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001", channel: "sms" });
+    const unknown = await call(
+      "POST",
+      "/v1/auth/code",
+      {},
+      { phone: "+22600000001", installation_id: randomUUID(), channel: "sms" },
+    );
     expect(unknown.status).toBe(422);
     expect(codeOf(unknown.json)).toBe("INVALID_REQUEST");
   });
@@ -141,6 +146,34 @@ describe("the Prism mock", () => {
     expect(answer.json).toMatchObject({ step: "second_factor", enrollment_required: false });
   });
 
+  it("answers a Studio sign-in that must enrol the second factor first, on request", async () => {
+    const answer = await call(
+      "POST",
+      "/v1/auth/verify",
+      { prefer: "example=second_factor_enrollment" },
+      { challenge_id: "chl_ben_1", code: "123456", installation_id: randomUUID(), client: "studio" },
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.json).toMatchObject({ step: "second_factor", enrollment_required: true });
+  });
+
+  it("answers FORBIDDEN to a Studio sign-in by a number that isn't staff, on request", async () => {
+    const answer = await call(
+      "POST",
+      "/v1/auth/verify",
+      { prefer: "code=403, example=FORBIDDEN" },
+      { challenge_id: "chl_ben_1", code: "123456", installation_id: randomUUID(), client: "studio" },
+    );
+    expect(answer.status).toBe(403);
+    expect(codeOf(answer.json)).toBe("FORBIDDEN");
+  });
+
+  it("refuses a code request without the installation's id", async () => {
+    const answer = await call("POST", "/v1/auth/code", {}, { phone: "+22600000001" });
+    expect(answer.status).toBe(422);
+    expect(codeOf(answer.json)).toBe("INVALID_REQUEST");
+  });
+
   it("answers an error example on request, with Retry-After on a 429", async () => {
     const wrong = await call(
       "POST",
@@ -155,7 +188,12 @@ describe("the Prism mock", () => {
     );
     expect(wrong.status).toBe(422);
     expect(wrong.json).toMatchObject({ code: "CODE_INVALID", attempts_left: 2 });
-    const throttled = await call("POST", "/v1/auth/code", { prefer: "code=429" }, { phone: "+22600000001" });
+    const throttled = await call(
+      "POST",
+      "/v1/auth/code",
+      { prefer: "code=429" },
+      { phone: "+22600000001", installation_id: randomUUID() },
+    );
     expect(throttled.status).toBe(429);
     expect(codeOf(throttled.json)).toBe("RATE_LIMITED");
     expect(throttled.headers.get("retry-after")).toBe("30");

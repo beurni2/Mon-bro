@@ -32,11 +32,11 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/verify",
     summary: "Verify the code: sign in, or go on to the second factor",
     description:
-      "Creates the account on first sign-in. A right code answers a session, or, for Studio staff signing in to Studio, the second factor's step (T21). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
+      "With `client: app`, a right code answers a session, and creates the account on first sign-in. With `client: studio`, a right code answers the second factor's step for Studio staff (T21); for any other number it spends the code, creates no account and no session, and answers FORBIDDEN, the same whether or not the number has a marketplace account (spec §32). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
     public: true,
     body: s.CodeVerification,
     ok: { status: 200, json: s.SignInStep },
-    errors: ["CODE_INVALID", "CODE_EXPIRED"],
+    errors: ["FORBIDDEN", "CODE_INVALID", "CODE_EXPIRED"],
   },
   {
     id: "enrollSecondFactor",

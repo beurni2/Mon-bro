@@ -554,7 +554,7 @@
       "post": {
         "operationId": "verifySignInCode",
         "summary": "Verify the code: sign in, or go on to the second factor",
-        "description": "Creates the account on first sign-in. A right code answers a session, or, for Studio staff signing in to Studio, the second factor's step (T21). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
+        "description": "With `client: app`, a right code answers a session, and creates the account on first sign-in. With `client: studio`, a right code answers the second factor's step for Studio staff (T21); for any other number it spends the code, creates no account and no session, and answers FORBIDDEN, the same whether or not the number has a marketplace account (spec §32). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -603,6 +603,36 @@
                       "expires_at": "2026-12-02T08:45:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
+                  },
+                  "second_factor_enrollment": {
+                    "summary": "A Studio operator just granted the role enrols the second factor first",
+                    "value": {
+                      "step": "second_factor",
+                      "second_factor_token": "mock-second-factor-token",
+                      "enrollment_required": true,
+                      "expires_at": "2026-12-02T08:45:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -9542,13 +9572,19 @@
         "description": "Ask for a sign-in code by SMS.",
         "type": "object",
         "required": [
-          "phone"
+          "phone",
+          "installation_id"
         ],
         "properties": {
           "phone": {
             "type": "string",
             "pattern": "^\\+226[0-9]{8}$",
             "description": "A Burkina Faso number in E.164 form: +226 and eight digits."
+          },
+          "installation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The refresh token is bound to it, and codes, resends and wrong tries are limited per installation as well as per number (ADR-008; T21)."
           }
         },
         "additionalProperties": false
@@ -9576,7 +9612,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The app installation's own id, made once when it's installed: the refresh token is bound to it (ADR-008)."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The refresh token is bound to it, and codes, resends and wrong tries are limited per installation as well as per number (ADR-008; T21)."
           },
           "client": {
             "$ref": "#/components/schemas/Client"
@@ -10905,7 +10941,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The app installation's own id, made once when it's installed: the refresh token is bound to it (ADR-008)."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The refresh token is bound to it, and codes, resends and wrong tries are limited per installation as well as per number (ADR-008; T21)."
           }
         },
         "additionalProperties": false
@@ -11011,7 +11047,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The app installation's own id, made once when it's installed: the refresh token is bound to it (ADR-008)."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The refresh token is bound to it, and codes, resends and wrong tries are limited per installation as well as per number (ADR-008; T21)."
           }
         },
         "additionalProperties": false
@@ -13050,7 +13086,7 @@
         }
       },
       "FORBIDDEN": {
-        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), or Studio without a Studio session or the Studio role the operation names.",
+        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a Studio sign-in by a number that isn't Studio staff.",
         "value": {
           "code": "FORBIDDEN",
           "message": "Ce compte n’a pas le droit de faire cette action.",

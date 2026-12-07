@@ -243,6 +243,16 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    second_factor_enrollment: {
+      summary: "A Studio operator just granted the role enrols the second factor first",
+      value: {
+        step: "second_factor",
+        second_factor_token: "mock-second-factor-token",
+        enrollment_required: true,
+        expires_at: "2026-12-02T08:45:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
   },
   enrollSecondFactor: {
     secret: {

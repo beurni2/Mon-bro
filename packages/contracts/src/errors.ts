@@ -18,7 +18,7 @@ export const ERRORS = {
   UNAUTHENTICATED: [401, "No valid session: sign in again, or refresh the session (ADR-008)."],
   FORBIDDEN: [
     403,
-    "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), or Studio without a Studio session or the Studio role the operation names.",
+    "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), Studio without a Studio session or the Studio role the operation names, or a Studio sign-in by a number that isn't Studio staff.",
   ],
   NOT_FOUND: [
     404,

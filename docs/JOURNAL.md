@@ -230,34 +230,34 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 04:25 UTC, api/st0-contract
+**Updated:** 2026-12-07 13:39 UTC, api/st0-signin-contract
 
-- **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4) and FQ27's answer (PR #5) merged. On `api/st0-contract`: slice 4, the contract and its mock (`docs/plans/stage-0-contract.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
-- **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts once slice 4 merges, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`); PR #5 merged 2026-12-07 03:21 UTC (`31c07eb`), each approved by the founder in the api thread at the merged head. PR #6 (slice 4, `api/st0-contract`) open since 2026-12-07 03:54 UTC, reviewed, its findings fixed or answered in this commit.
-- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3), `1907ee1` (PR #4), `31c07eb` (PR #5). The repository is public.
+- **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5) and 4 (the contract and its mock, PR #6) merged. For the web lane, the api lane has the formatter in PR #7 (`api/st0-format`) and Studio's sign-in fixes to the contract on `api/st0-signin-contract` (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
+- **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (on `web/st0-shells`; it keeps section 1.4 on its own branch until its first PR merges). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`); PR #4 merged 2026-12-07 01:07 UTC (`1907ee1`); PR #5 merged 2026-12-07 03:21 UTC (`31c07eb`), PR #6 merged 2026-12-07 12:26 UTC (`f21a3b6`), each approved by the founder in the api thread at the merged head.
+- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3), `1907ee1` (PR #4), `31c07eb` (PR #5), `f21a3b6` (PR #6). The repository is public.
 - **`main`'s protection:** the ruleset "main" (id 28895005) on the default branch: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward`, `pull_request` (0 approvals) and, since 2026-12-07 00:27 UTC, `required_status_checks` with `ci` from GitHub Actions (integration 15368, "up to date" off). So no PR merges with `ci` red. Its `require_extra_approval_for_unattributed_changes` blocked none of PR #2's to PR #5's REST merges (`docs/LIMITATIONS.md`).
 - **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
 - **Environments:** none yet. `dev` is to be created by the founder in Paris (ADR-003; plan, section 5, items 4 and 5). `prod` at Gate D.
 - **The domain:** none yet (FQ15). The contract lists `dev` at Fly's own hostname, `https://monbro-api-dev.fly.dev`.
 - **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). Expo SDK 58: the founder's App Store Expo Go is 58.0.8; Google Play's listing can't be read from the session (`docs/plans/stage-0-workspace.md`). His uploaded builds don't reach TestFlight (FQ26).
-- **`ci` on `main`:** green at `31c07eb` (run 47741802564), with the workspace steps (`install`, `lint`, `typecheck`, `format`, `copy-lint`, `unit`, `audit`) running for real and the other target-gated steps passing empty. Slice 4 makes the `openapi` step run for real.
+- **`ci` on `main`:** green at `f21a3b6` (run 47820039808), with the workspace steps (`install`, `lint`, `typecheck`, `format`, `copy-lint`, `unit`, `audit`) running for real and the other target-gated steps passing empty. The `openapi` step runs `openapi:check` for real since PR #6.
 
-**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), the pnpm workspace (ADR-029), `packages/design-tokens` and the copy lint in `packages/domain/src/copy/` (ADR-028; PR #4), and the capitalised product names in the copy lint (ADR-030; PR #5). On `api/st0-contract` (PR #6), run in the session: `packages/contracts` (ADR-031) with 52 operations (Stage 0's identity and Studio overview; Stage 1's geography, Espace Pro, uploads, catalog, stock, and Studio's queues and change histories, each Studio operation naming its roles), 134 named schemas, `openapi.json` written by `openapi:write` and checked by `openapi:check`, the errors' messages in `strings/shared.errors.json`, the specs' fixtures, 385 contract tests and 31 tests against the running Prism mock. Nothing of the product's screens or server exists yet.
+**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), the pnpm workspace (ADR-029), `packages/design-tokens` and the copy lint in `packages/domain/src/copy/` (ADR-028; PR #4), and the capitalised product names in the copy lint (ADR-030; PR #5), and `packages/contracts` (ADR-031; PR #6): 52 operations (Stage 0's identity and Studio overview; Stage 1's geography, Espace Pro, uploads, catalog, stock, and Studio's queues and change histories, each Studio operation naming its roles), 134 named schemas, `openapi.json` written by `openapi:write` and checked by `openapi:check`, the errors' messages in `strings/shared.errors.json`, the specs' fixtures, 385 contract tests and 31 tests against the running Prism mock. Nothing of the product's screens or server exists yet.
 
-**In progress.** Slice 4: PR #6's three reviews are fixed or answered; `ci` on this commit, then the founder's approval.
+**In progress.** The api lane's formatter, PR #7, and Studio's sign-in in the contract, `api/st0-signin-contract` (section 1.2). Handoff 1 is with Claude Design.
 
 **Next, in order:**
-1. **Finish slice 4** (PR #6, `api/st0-contract`): when `ci` is green on this commit, fill PR #6's Review section with each finding's answer (the 04:25 entry lists them) and tell the founder it's ready, naming the head. When he approves it in the api thread, squash-merge it at that head (`docs/GITHUB.md` step 6). Done when it's merged and `ci` is green on `main`; then the coordinator starts the web thread, which builds against `pnpm --filter @monbro/contracts mock`.
+1. **The formatter** (PR #7, `api/st0-format`) and **Studio's sign-in in the contract** (`api/st0-signin-contract`), section 1.2: merge each once the founder approves it, then tell the coordinator, so the web lane replaces its local date helper and sends `installation_id` with its code requests.
 2. **Slice 5,** on `api/st0-schema` from `main` (`docs/plans/stage-0.md`): `services/api` (Fastify 5, with `@fastify/type-provider-typebox` and the contract's operations registered as routes, a test failing when a route and `openapi.json` disagree), `db/` and its bootstrap, added to `pnpm-workspace.yaml`. Fastify's validation errors answer 422 `INVALID_REQUEST`, as the contract says. Write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020). Read Fastify's and Supabase's current documentation first.
 3. Then slices 6 to 8c in `docs/plans/stage-0.md`'s order. Each new workspace folder is added to `pnpm-workspace.yaml` by the slice that makes it.
 4. **Require every target** (slice 10b in the plan). Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
 5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
 
 **Blocked or waiting for the founder:**
-- Sending handoff 0 to Claude Design (its files were handed to him in the api thread on 2026-12-06).
+- Handoff 1's export. Handoff 0's came back on 2026-12-07 and passed the api thread's check, with five differences for the build (D1 to D5). The check and the export are kept in the project's files for the app lane, which brings handoff 0 in at slice 12. The founder chose in the api thread, at 12:34 UTC, to send handoff 1 at once, in the same Claude Design project, instead of waiting for handoff 0's sheet on `main` as the plan's section 6 says.
 - The accounts and keys, each before the slice that needs it (plan, section 5, items 3 to 6): Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Expo and `EXPO_TOKEN` (slice 7); Fly (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
-- The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26); their defaults apply until he answers.
+- The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26, FQ29; FQ28 is reserved by the web lane, on its branch, not yet on `main`); their defaults apply until he answers. Handoff 0's answers support FQ7's, FQ8's and FQ9's defaults.
 
 **How to run and check everything.**
 - Node 26: `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26 && nvm use 26` in each call (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@12.26.0 --activate`, then `pnpm install`.
@@ -281,17 +281,28 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-05, by the handoff.
+**Updated:** 2026-12-07 13:39 UTC, api/st0-signin-contract
 
-Not started. Until the web thread starts in Stage 0, the api thread writes as the one session, in section 1.1 and the log's section 3.1. From then on this block holds the api lane's PRs, what's in progress, what's next and what's blocked.
+- **PRs:** [PR #7](https://github.com/beurni2/Mon-bro/pull/7) (`api/st0-format`), the formatter: ready at `c937622`, waiting for the founder's approval. Studio's sign-in in the contract (`api/st0-signin-contract`): to open. The shared slices before them are in section 1.1.
+- **What exists and works (verified):**
+    - on `api/st0-format` (PR #7): `packages/domain/src/format/`, exported as `@monbro/domain/format`: amounts ("15 000 F CFA", "13 500 F", "13500 francs CFA") and dates in branch time ("4 décembre à 18 h", "Aujourd’hui à 09:05", "mercredi 2 décembre 2026 à 08:40"), with no `Intl` and today passed in as `now`; 18 tests (`docs/plans/stage-0-format.md`);
+    - on `api/st0-signin-contract`: `verifySignInCode` with `client: studio` gives a number that isn't Studio staff no account and no session, only FORBIDDEN; `requestSignInCode` takes `installation_id`; the fixture `second_factor_enrollment`. Contract tests 387 and mock tests 34, all passing (`docs/plans/stage-0-signin-contract.md`).
+- **In progress:** both PRs.
+- **Next, in order:**
+    1. Push `api/st0-signin-contract`; when `ci` is green, open its PR with `docs/plans/stage-0-signin-contract.md` as its plan, assign it, have a fresh subagent review it (privacy and security: it touches identity), fix or answer every finding, and tell the founder it's ready, naming the head.
+    2. When the founder approves either PR in the api thread, squash-merge it at the head he approved (`gh api -X PUT repos/beurni2/Mon-bro/pulls/<n>/merge -f merge_method=squash -f sha=<head>`), check `ci` on `main`, and tell the coordinator, for the web lane. Whichever merges second first merges `main` in (both change `docs/JOURNAL.md`'s state and section 3.2: keep both entries, rewrite this block). Done when both are merged and `ci` is green on `main`.
+    3. Slice 5, as section 1.1's "Next, in order" says, once Supabase `monbro-dev` exists. Slice 6 (`api/st0-identity`) enforces the Studio rule (tests: a buyer, a new number and staff signing in to Studio; no account or session row for the first two) and decides whether a per-address limit is needed beside the per-number and per-installation ones, given that Studio's server makes every call.
+    4. When the founder attaches handoff 1's export in the api thread: check it against `docs/plans/stage-0.md` section 6 as handoff 0's was (`/mnt/project-files/design/handoff-0/check-draft.md` is the model), keep it in the project's files for the app lane, and tell him what's missing.
+    5. Stage 1's Studio geography slice: S01 names the open localities and zones, not only their counts (the web lane's note, 2026-12-07).
+- **Blocked or waiting:** PR #7 on the founder's approval; slice 5 on the founder's Supabase `monbro-dev` project (plan, section 5, item 4).
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-07 01:18 UTC, api/st0-fq27-names (the design line, kept by the one session)
+**Updated:** 2026-12-07 13:39 UTC, api/st0-signin-contract (the design line, kept by the api lane until the app thread starts)
 
-Not started (after Stage 0's slice 7). Until then, the one session keeps the design line here:
+Not started (after Stage 0's slice 7). Until then, the api lane keeps the design line here:
 - **Design** (`design/reference/INVENTORY.md`):
-    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`; its rules ask for the capitalised names since FQ27's answer); handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1) written in `docs/plans/stage-0.md` section 6, to send once handoff 0's sheet is on `main`;
+    - handoffs: 0 (the component sheet and 23 key screens, `docs/design/handoff-0/brief.md`) sent, and its export delivered by the founder on 2026-12-07 at 12:26 UTC: 45 artboards (F01 to F23, C01 to C22). The api thread checked it against the brief: it passes, with five differences for the build, D1 to D5, none blocking. The export and the check are kept in the project's files (`/mnt/project-files/design/handoff-0/`) until the app lane brings them in at slice 12 (`app/st0-handoff-0`), writing `docs/design/handoff-0/check.md` from the check. Handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1, `docs/plans/stage-0.md` section 6, with notes from handoff 0's check) sent on 2026-12-07 at the founder's choice (12:34 UTC), before handoff 0's sheet is on `main`, which departs from the plan's section 6; the app lane's handoff PRs record it;
     - states: 283 in 72 families (235 app, 48 web). By status: render 9, render · differs 19, spec only 249, new 5, deferred 1. The 28 renders cover 28 states; KD1 to KD15 list their known differences (KD15, the product names in lower case, since FQ27's answer);
     - frames in `screens/`: 0. Component sheets in `components/`: 0. Built: 0.
 
@@ -336,7 +347,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T18 Pickup acceptance is explicit and scoped | | | planned |  |
 | T19 Accounts gate actions, and the destination survives sign-in | | | planned |  |
 | T20 The server decides branch scope | | | planned |  |
-| T21 Sign-in and recovery are bounded | Declared in the contract: the code's answer is the same whether or not an account exists; attempts counted per number and per installation, TOTP per account; an invitation shows an invited person by their number's last two digits only (`packages/contracts/src/operations/identity.ts`, `schemas/pro.ts` `StaffGrant`) | `contract.test.ts` "show an invited person by the last two digits of their number only" | planned | The API enforces the limits from slice 6 |
+| T21 Sign-in and recovery are bounded | Declared in the contract: the code's answer is the same whether or not an account exists; codes, resends and tries counted per number and per installation (`CodeRequest` and `CodeVerification` carry `installation_id`), TOTP per account; a Studio sign-in by a number that isn't staff gets no account and no session, only FORBIDDEN; an invitation shows an invited person by their number's last two digits only (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`, `schemas/pro.ts` `StaffGrant`) | `contract.test.ts` "show an invited person by the last two digits of their number only", "take a code request only with the installation's id", "keep a number that isn't Studio staff out at sign-in"; `mock.test.ts` "answers FORBIDDEN to a Studio sign-in by a number that isn't staff" | planned | The API enforces the limits and the Studio rule from slice 6 |
 | T22 One physical ledger | Declared in the contract: every movement carries its four deltas, the line's version after it and who recorded it; a count carries the version it started from; a variant merge records `merge_out` and `merge_in` (`packages/contracts/src/schemas/stock.ts`, `schemas/studio.ts` `VariantMerge`) | `contract.test.ts` "take a count only with the version it started from", "take a stock movement by its reason" | planned | The ledger itself from Stage 1 |
 | T23 Allocation is checked against free stock | | | planned |  |
 | T24 The database decides races, in one lock order | | | planned |  |
@@ -365,7 +376,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T47 French copy is exact | The copy lint: `packages/domain/src/copy/rules.ts` `lintEntry` (product names, tu and vous by audience, status words under their keys) over every string file, `packages/domain/src/copy/cli.ts` (`pnpm lint:copy`, `ci` step `copy-lint`); string files per ADR-028 | `packages/domain/src/copy/rules.test.ts`, `strings.test.ts`, `cli.test.ts` | built | The copy lint's part, tested, with the names always capitalised (FQ27, ADR-030); no string file exists until slice 9. The specs' exact strings and templates are checked with each screen |
 | T48 Amounts and dates have one format | The copy lint (`rules.ts`): a no-break space before "!", "?", ":" and ";", and no amount or currency typed into a string | `packages/domain/src/copy/rules.test.ts` ("French punctuation", "amounts come from the formatter") | built | The formatters for amounts and dates come with the first screen that shows one |
 | T49 Meaning never rides on colour alone | | | planned |  |
-| T50 Native first; Claude Code never designs | | | planned | Handoff 0 written, not yet sent |
+| T50 Native first; Claude Code never designs | | | planned | Handoff 0 delivered and checked on 2026-12-07, kept in the project's files for the app lane's slice 12; handoff 1 sent the same day |
 | T51 Usable by everyone | | | planned |  |
 | T52 Built for weak networks | | | planned |  |
 | T53 Home leads with the buyer's next action, and empty states are honest | | | planned |  |
@@ -457,7 +468,7 @@ Add a row per section as its code lands: "spec §6 Le Prix du Jour", "spec §12 
 | Section | Code | Tests | Status | Notes |
 |---|---|---|---|---|
 | ux §23 French copy and status rules; brand p4 | `packages/domain/src/copy/` (the copy lint, ADR-028) | `packages/domain/src/copy/*.test.ts`: the section's own strings pass | built | Slice 3 |
-| spec §28 API contracts for everyday shopping; `docs/TECH-DESIGN.md` sections 6 and 7 | `packages/contracts/` (ADR-031): Stage 0's and Stage 1's 52 operations, `openapi.json`, the Prism mock | `packages/contracts/src/contract.test.ts` (385), `src/mock.test.ts` (31) | tested | Slice 4; the API's routes register them from slice 5 |
+| spec §28 API contracts for everyday shopping; `docs/TECH-DESIGN.md` sections 6 and 7 | `packages/contracts/` (ADR-031): Stage 0's and Stage 1's 52 operations, `openapi.json`, the Prism mock | `packages/contracts/src/contract.test.ts` (387), `src/mock.test.ts` (34) | tested | Slice 4, and Studio's sign-in (`api/st0-signin-contract`); the API's routes register them from slice 5 |
 | Brand tokens (brand p3; `design/reference/brand/tokens/mon_bro.json`) | `packages/design-tokens/` (`src/render.ts`, `generated/tokens.ts`, `generated/tokens.css`) | `packages/design-tokens/src/tokens.test.ts`: every value equals the JSON and the founder's `mon_bro.css` | tested | Slice 3 |
 
 ---
@@ -686,6 +697,18 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 
 ### 3.2 api lane
 
+#### 2026-12-07 13:39 UTC · api · api/st0-signin-contract · PR none
+**Did:** Studio's sign-in in the contract, from the web lane's slice 9 reviews relayed by the coordinator (`docs/plans/stage-0-signin-contract.md`):
+- `verifySignInCode`: with `client: studio`, a right code for a number that isn't Studio staff spends the code, creates no account and no session, and answers FORBIDDEN, the same whether or not the number has a marketplace account. FORBIDDEN joins its errors and its description in `errors.ts`.
+- `CodeRequest` requires `installation_id`, so code requests can be limited per installation as `requestSignInCode` promised; Studio sends a per-browser id.
+- The fixture `second_factor_enrollment` (`enrollment_required: true`).
+- `openapi.json` rewritten. Also sections 1.1 to 1.3 (brought to the state on `api/st0-format`, then this branch), the T21 and T50 rows, and the spec §28 row.
+**Why:** The contract made a marketplace account and a session for anyone signing in to Studio, which Studio had to sign out, and a failed sign-out left the session live. Least privilege (spec §32). The installation id was promised but missing.
+**Verified:** `pnpm -r run test` (contracts 421: contract 387 and Prism mock 34; domain 196; design-tokens 14), `pnpm lint`, `typecheck`, `format:check`, `lint:copy`, `pnpm -r run openapi:check`: all pass.
+**Not verified:** The API's enforcement: slice 6. `ci` on this commit: quoted in the PR.
+**Decisions and questions:** The Studio rule is access control within spec §32, decided here and flagged in the PR, not a product question. A per-address limit: slice 6 decides. S01's localities by name: Stage 1. No ADR, no FQ.
+**Next:** Push; when `ci` is green, open the PR and have it reviewed for privacy and security.
+
 ### 3.3 app lane
 
 ### 3.4 web lane
@@ -700,6 +723,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
+| to open | `api/st0-signin-contract` | Studio's sign-in in the contract: no account and no session for a number that isn't Studio staff (FORBIDDEN); `installation_id` on code requests; the enrolment fixture | To come | `ci` on the last commit, linked in the PR |
 | PR #6 | `api/st0-contract` | Slice 4: `packages/contracts` (ADR-031), the v1 contract's 52 Stage 0 and Stage 1 operations as TypeBox data, `openapi.json`, the errors' messages, the specs' fixtures and the Prism mock | Three reviews: general (1 must-fix, 6 should-fix, 7 nits), privacy and security (1 must-fix, 10 should-fix, 5 nits), stock (2 must-fix, 5 should-fix, 8 nits); all fixed or answered, in the 04:25 entry | `ci` run 47745281234, and the last commit's run linked in the PR |
 | PR #5 | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` run 47728235371, and the last commit's run linked in the PR |
 | PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |

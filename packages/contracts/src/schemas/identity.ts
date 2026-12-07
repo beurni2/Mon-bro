@@ -21,7 +21,7 @@ const installationId = () =>
   Type.String({
     format: "uuid",
     description:
-      "The app installation's own id, made once when it's installed: the refresh token is bound to it (ADR-008).",
+      "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The refresh token is bound to it, and codes, resends and wrong tries are limited per installation as well as per number (ADR-008; T21).",
   });
 
 const sixDigits = (description: string) => Type.String({ pattern: "^[0-9]{6}$", description });
@@ -32,7 +32,11 @@ export const Client = named(
   Type.Enum(["app", "studio"]),
 );
 
-export const CodeRequest = named("CodeRequest", "Ask for a sign-in code by SMS.", input({ phone: phoneNumber() }));
+export const CodeRequest = named(
+  "CodeRequest",
+  "Ask for a sign-in code by SMS.",
+  input({ phone: phoneNumber(), installation_id: installationId() }),
+);
 
 export const CodeChallenge = named(
   "CodeChallenge",
