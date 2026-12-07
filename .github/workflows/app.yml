@@ -30,6 +30,7 @@ on:
       - .nvmrc
       - .github/workflows/app.yml
       - tools/ci/app_steps.py
+      - tools/ci/gradle-mirror.init.gradle
       - tools/ci/web_evidence.py
       - tools/ci/ci_steps.py
       - tools/ci/toolchain.py
