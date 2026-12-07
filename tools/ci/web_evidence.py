@@ -8,13 +8,13 @@ the web apps' screenshots, taken by their own smoke tests, pushed to the `eviden
 `shoot` runs on a read-only token. It finds the web apps the branch touched since it left main (on
 main, the push; both apps when it touches a shared path, when it can't tell, or when the workflow is
 run by hand), runs each one's `pnpm test:smoke`, whose tests write `screens/<state>-<width>.png`, and
-fails if any failed. Then it builds the run's whole evidence folder in DIR: each app's screenshots in
-DIR/<app>/, one contact sheet per app and width (ImageMagick's `montage`) and a README.
+fails if any failed. Then it puts each app's screenshots in DIR/<app>/ and one contact sheet per
+app and width (ImageMagick's `montage`) in DIR.
 
 `publish` runs on a token that may write, in a job that installs nothing from the workspace and
-reads no image: it checks that DIR holds only what `shoot` makes (PNG screenshots, JPEG sheets and
-the README, regular files with safe names), then puts it under `<branch>/<short-sha>/web/` on
-`evidence` as one commit, fetching only that folder. If the push is refused because `evidence`
+reads no image: it checks that DIR holds only what `shoot` makes (PNG screenshots and JPEG sheets,
+regular files with safe names and sizes), writes the README itself, and puts the folder under
+`<branch>/<short-sha>/web/` on `evidence` as one commit, fetching only that folder. If the push is refused because `evidence`
 moved, it starts again from the new tip, never forcing (docs/LIMITATIONS.md: a concurrency group can
 drop a pending run, so the push retries on its own).
 
@@ -48,10 +48,11 @@ EVIDENCE = "evidence"
 RESERVED = ("gates",)
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 ZERO = "0" * 40
-SHOT = re.compile(r"[A-Za-z0-9._-]+\.png")
+SHOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.png")
 SHEET = re.compile(rf"contact-({'|'.join(APPS)})-({'|'.join(WIDTHS)})\.jpg")
 PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
+MAX_BYTES = 20 * 1024 * 1024  # far above a full-page screenshot or a sheet
 
 
 def say(text):
@@ -97,20 +98,21 @@ def apps_for_run(event, branch, before, sha, cwd=None):
 
 
 def evidence_path(branch, sha):
-    """`<branch>/<short-sha>/web`, for a branch name made only of safe path segments."""
-    segment = r"[A-Za-z0-9._-]+"
-    parts = branch.split("/")
+    """`<branch>/<short-sha>/web`, for a branch name made only of safe path segments, none
+    starting with a dot or a dash."""
+    segment = r"[A-Za-z0-9][A-Za-z0-9._-]*"
     if (not re.fullmatch(rf"{segment}(/{segment})*", branch) or branch == EVIDENCE
-            or parts[0] in RESERVED or any(part in (".", "..") for part in parts)):
+            or branch.split("/")[0] in RESERVED):
         raise ValueError(f"no evidence path for the branch {branch!r}")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError(f"not a commit: {sha!r}")
     return f"{branch}/{sha[:7]}/web"
 
 
-def is_file(path, magic=b""):
-    """A regular file, not a link, that starts with these bytes."""
-    if not stat.S_ISREG(os.lstat(path).st_mode):
+def is_file(path, magic):
+    """A regular file, not a link, of a sane size, that starts with these bytes."""
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_BYTES:
         return False
     with open(path, "rb") as f:
         return f.read(len(magic)) == magic
@@ -169,21 +171,25 @@ def readme(branch, sha, run_url, counts, sheets):
 
 
 def check(folder):
-    """The apps in a folder `shoot` made, refusing anything else in it."""
-    apps, readme_seen = [], False
+    """What a folder `shoot` made holds: each app's screenshots, and the contact sheets. Anything
+    else in it is refused."""
+    shots, sheets = {}, []
     for name in sorted(os.listdir(folder)):
         path = os.path.join(folder, name)
         if name in APPS and stat.S_ISDIR(os.lstat(path).st_mode):
-            if not screenshots(path):
+            shots[name] = screenshots(path)
+            if not shots[name]:
                 raise ValueError(f"no screenshots in {path}")
-            apps.append(name)
-        elif name == "README.md" and is_file(path):
-            readme_seen = True
-        elif not (SHEET.fullmatch(name) and is_file(path, JPEG)):
+        elif SHEET.fullmatch(name) and is_file(path, JPEG):
+            sheets.append(name)
+        else:
             raise ValueError(f"not evidence: {path}")
-    if not apps or not readme_seen:
-        raise ValueError(f"no app's screenshots and README in {folder}")
-    return apps
+    if not shots:
+        raise ValueError(f"no app's screenshots in {folder}")
+    for sheet in sheets:
+        if SHEET.fullmatch(sheet).group(1) not in shots:
+            raise ValueError(f"a contact sheet for an app with no screenshots: {sheet}")
+    return shots, sheets
 
 
 def auth_env(token, base=None):
@@ -200,11 +206,14 @@ def auth_env(token, base=None):
     return env
 
 
-def publish(source, remote, branch, sha, token=None, attempts=5, wait=time.sleep):
-    """Commits the run's folder to `evidence` and pushes it; 0 once it's there, 1 if every attempt
-    failed."""
+def publish(source, remote, branch, sha, run_url, token=None, attempts=5, wait=time.sleep):
+    """Commits the run's folder, with its README, to `evidence` and pushes it; 0 once it's there,
+    1 if every attempt failed."""
     target = evidence_path(branch, sha)
-    apps = check(source)
+    shots, sheets = check(source)
+    apps = sorted(shots)
+    counts = {app: (len(names), len(states(names))) for app, names in shots.items()}
+    text = readme(branch, sha, run_url, counts, sheets)
     env = auth_env(token)
     bot = {**env, "GIT_AUTHOR_NAME": BOT[0], "GIT_AUTHOR_EMAIL": BOT[1],
            "GIT_COMMITTER_NAME": BOT[0], "GIT_COMMITTER_EMAIL": BOT[1]}
@@ -226,21 +235,24 @@ def publish(source, remote, branch, sha, token=None, attempts=5, wait=time.sleep
             here = os.path.join(repo, target)
             shutil.rmtree(here, ignore_errors=True)
             shutil.copytree(source, here)
+            with open(os.path.join(here, "README.md"), "w", encoding="utf-8") as f:
+                f.write(text)
             git("add", "-A", "--", target, cwd=repo, env=env)
             if git("diff", "--cached", "--quiet", cwd=repo, env=env, check=False).returncode == 0:
                 say(f"{target} is already on {EVIDENCE}")
                 return 0
             git("commit", "-q", "-m", f"{branch} {sha[:7]}: web screenshots ({', '.join(apps)})", cwd=repo, env=bot)
-            if git("push", "-q", "origin", f"HEAD:refs/heads/{EVIDENCE}", cwd=repo, env=env,
-                   check=False).returncode == 0:
+            pushed = git("push", "-q", "origin", f"HEAD:refs/heads/{EVIDENCE}", cwd=repo, env=env, check=False)
+            if pushed.returncode == 0:
                 say(f"pushed {target} ({', '.join(apps)})")
                 return 0
-            say(f"attempt {attempt + 1} of {attempts}: push refused; starting again from {EVIDENCE}'s tip")
+            say(f"attempt {attempt + 1} of {attempts}: push refused ({pushed.stderr.strip()}); "
+                f"starting again from {EVIDENCE}'s tip")
     return 1
 
 
-def shoot(out, event, branch, before, sha, run_url, run=subprocess.run, sheets=contact_sheets):
-    """Runs every touched app's smoke tests, then builds the evidence folder in `out`."""
+def shoot(out, event, branch, before, sha, run=subprocess.run, sheets=contact_sheets):
+    """Runs every touched app's smoke tests, then puts their screenshots and sheets in `out`."""
     apps = apps_for_run(event, branch, before, sha)
     say("shooting " + ", ".join(apps))
     failed = [app for app in apps
@@ -248,7 +260,6 @@ def shoot(out, event, branch, before, sha, run_url, run=subprocess.run, sheets=c
     if failed:
         say("smoke tests failed: " + ", ".join(failed))
         return 1
-    counts, made = {}, []
     for app in apps:
         screens = os.path.join(APPS[app], "screens")
         shots = screenshots(screens) if os.path.isdir(screens) else []
@@ -258,10 +269,7 @@ def shoot(out, event, branch, before, sha, run_url, run=subprocess.run, sheets=c
         os.makedirs(os.path.join(out, app))
         for name in shots:
             shutil.copyfile(os.path.join(screens, name), os.path.join(out, app, name))
-        counts[app] = (len(shots), len(states(shots)))
-        made += sheets(out, app)
-    with open(os.path.join(out, "README.md"), "w", encoding="utf-8") as f:
-        f.write(readme(branch, sha, run_url, counts, made))
+        sheets(out, app)
     return 0
 
 
@@ -272,12 +280,15 @@ def main(argv):
     sub.add_parser("publish").add_argument("--source", required=True)
     args = parser.parse_args(argv)
     env = os.environ
+    if env.get("GITHUB_REF_TYPE") != "branch":
+        say(f"runs on a branch only, not a {env.get('GITHUB_REF_TYPE') or 'missing ref type'}")
+        return 1
     server, repository = env["GITHUB_SERVER_URL"], env["GITHUB_REPOSITORY"]
     branch, sha = env["GITHUB_REF_NAME"], env["GITHUB_SHA"]
     if args.command == "shoot":
-        run_url = f"{server}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
-        return shoot(args.out, env.get("GITHUB_EVENT_NAME", ""), branch, env.get("BEFORE", ""), sha, run_url)
-    return publish(args.source, f"{server}/{repository}.git", branch, sha, token=env.get("GITHUB_TOKEN"))
+        return shoot(args.out, env.get("GITHUB_EVENT_NAME", ""), branch, env.get("BEFORE", ""), sha)
+    run_url = f"{server}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
+    return publish(args.source, f"{server}/{repository}.git", branch, sha, run_url, token=env.get("GITHUB_TOKEN"))
 
 
 if __name__ == "__main__":

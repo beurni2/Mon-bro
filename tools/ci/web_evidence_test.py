@@ -10,6 +10,8 @@ shots job: docs/LIMITATIONS.md).
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -86,8 +88,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual(text.count("contents: write"), 1)
         self.assertGreater(text.index("contents: write"), text.index("\n  publish:\n"))
         self.assertIn("permissions: {}", text)
-        shots = text[text.index("\n  shots:\n"):text.index("\n  publish:\n")]
-        self.assertIn("contents: read", shots)
+        before_publish = text[:text.index("\n  publish:\n")]
+        self.assertIn("contents: read", before_publish)
+        self.assertNotIn(": write", before_publish)
         self.assertNotIn("secrets.", text)
 
     def test_the_publish_job_installs_and_reads_nothing_from_the_workspace(self):
@@ -125,7 +128,7 @@ class EvidencePath(unittest.TestCase):
 
     def test_refuses_what_could_leave_its_folder(self):
         for branch in ("../main", "web/../x", "/abs", "a//b", "a b", "evidence", "x/", ".", "a/./b", "ü",
-                       "gates", "gates/x"):
+                       "gates", "gates/x", "a/.git", ".hidden", "-rf", "web/-x"):
             with self.assertRaises(ValueError, msg=branch):
                 web_evidence.evidence_path(branch, SHA)
         with self.assertRaises(ValueError):
@@ -200,7 +203,6 @@ def run_folder(root):
         for name in names:
             write(os.path.join(source, app, name), PNG)
         write(os.path.join(source, f"contact-{app}-390.jpg"), JPEG)
-    write(os.path.join(source, "README.md"), b"# web/st0-web-ci at 0123456\n")
     return source
 
 
@@ -210,17 +212,25 @@ class Check(Scratch):
         self.source = run_folder(self.root)
 
     def test_what_shoot_makes_passes(self):
-        self.assertEqual(web_evidence.check(self.source), ["site", "studio"])
+        shots, sheets = web_evidence.check(self.source)
+        self.assertEqual(shots, {"site": ["site-accueil-390.png"],
+                                 "studio": ["S01-bureau-1280.png", "S01-bureau-390.png"]})
+        self.assertEqual(sheets, ["contact-site-390.jpg", "contact-studio-390.jpg"])
 
     def test_refuses_anything_else(self):
         cases = {
             "an image that is not a PNG": ("studio/S01-x-390.png", b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
             "an odd name": ("studio/S01 x;390.png", PNG),
+            "a hidden name": ("studio/.x-390.png", PNG),
+            "a dash-led name": ("studio/-rf.png", PNG),
             "another kind of file": ("studio/notes.txt", b"x"),
+            "a folder in an app's folder": ("studio/d.png/a-390.png", PNG),
+            "a README": ("README.md", b"# free text"),
             "a sheet that is not a JPEG": ("contact-site-1280.jpg", PNG),
             "a sheet for no app": ("contact-other-390.jpg", JPEG),
             "another folder": ("other/a-390.png", PNG),
             "a stray file": ("index.html", b"x"),
+            "a file too big": ("studio/S01-big-390.png", PNG + b"0" * web_evidence.MAX_BYTES),
         }
         for label, (path, data) in cases.items():
             with self.subTest(label):
@@ -230,19 +240,26 @@ class Check(Scratch):
                 with self.assertRaises(ValueError):
                     web_evidence.check(source)
 
-    def test_refuses_a_link(self):
-        os.symlink("/etc/hostname", os.path.join(self.source, "studio", "S01-lien-390.png"))
-        with self.assertRaises(ValueError):
-            web_evidence.check(self.source)
-        os.remove(os.path.join(self.source, "studio", "S01-lien-390.png"))
-        os.symlink(os.path.join(self.source, "site"), os.path.join(self.source, "studio-link"))
+    def test_refuses_a_sheet_for_an_app_without_screenshots(self):
+        shutil.rmtree(os.path.join(self.source, "studio"))
         with self.assertRaises(ValueError):
             web_evidence.check(self.source)
 
-    def test_refuses_no_readme_or_no_app(self):
-        os.remove(os.path.join(self.source, "README.md"))
+    def test_refuses_a_link_to_a_real_png(self):
+        outside = os.path.join(self.root, "outside")
+        write(os.path.join(outside, "S01-lien-390.png"), PNG)
+        os.symlink(os.path.join(outside, "S01-lien-390.png"), os.path.join(self.source, "studio", "S01-lien-390.png"))
         with self.assertRaises(ValueError):
             web_evidence.check(self.source)
+
+    def test_refuses_an_app_folder_that_is_a_link(self):
+        moved = os.path.join(self.root, "elsewhere")
+        shutil.move(os.path.join(self.source, "studio"), moved)
+        os.symlink(moved, os.path.join(self.source, "studio"))
+        with self.assertRaises(ValueError):
+            web_evidence.check(self.source)
+
+    def test_refuses_no_app(self):
         empty = os.path.join(self.root, "empty")
         os.makedirs(empty)
         with self.assertRaises(ValueError):
@@ -269,7 +286,8 @@ class Publish(Scratch):
         super().tearDown()
 
     def run_publish(self, **kwargs):
-        return web_evidence.publish(self.source, self.remote, "web/st0-web-ci", SHA, wait=self.waits.append, **kwargs)
+        return web_evidence.publish(self.source, self.remote, "web/st0-web-ci", SHA, "https://example.invalid/run/1",
+                                    wait=self.waits.append, **kwargs)
 
     def evidence(self):
         clone = os.path.join(self.root, f"clone{len(os.listdir(self.root))}")
@@ -290,8 +308,14 @@ class Publish(Scratch):
         self.assertEqual(sorted(os.listdir(folder)),
                          ["README.md", "contact-site-390.jpg", "contact-studio-390.jpg", "site", "studio"])
         self.assertEqual(sorted(os.listdir(os.path.join(folder, "studio"))), ["S01-bureau-1280.png", "S01-bureau-390.png"])
-        log = self.sh("git", "log", "--format=%an|%s", "-2", cwd=clone).splitlines()
-        self.assertEqual(log[0], "github-actions[bot]|web/st0-web-ci 0123456: web screenshots (site, studio)")
+        with open(os.path.join(folder, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("`studio/`: 2 screenshots of 1 states.", text)
+        self.assertIn("https://example.invalid/run/1", text)
+        self.assertIn("`contact-site-390.jpg`: a contact sheet.", text)
+        log = self.sh("git", "log", "--format=%an|%s", "-3", cwd=clone).splitlines()
+        self.assertEqual(log, ["github-actions[bot]|web/st0-web-ci 0123456: web screenshots (site, studio)",
+                               "Test|main/abcdef0/app/shot.png", "Test|README.md"])
         self.assertTrue(os.path.isfile(os.path.join(clone, "README.md")), "the branch's own files stay")
         self.assertTrue(os.path.isfile(os.path.join(clone, "main/abcdef0/app/shot.png")), "older evidence stays")
 
@@ -302,10 +326,13 @@ class Publish(Scratch):
             if args[0] == "commit":
                 seen["files"] = sorted(os.listdir(cwd))
                 seen["index"] = self.real_git("ls-files", cwd=cwd).stdout.split()
+                seen["shallow"] = self.real_git("rev-parse", "--is-shallow-repository", cwd=cwd).stdout.strip()
+                seen["filter"] = self.real_git("config", "remote.origin.partialclonefilter", cwd=cwd).stdout.strip()
         self.spy(before)
         self.assertEqual(self.run_publish(), 0)
         self.assertEqual(seen["files"], [".git", "web"])
         self.assertIn("main/abcdef0/app/shot.png", seen["index"])
+        self.assertEqual((seen["shallow"], seen["filter"]), ("true", "blob:none"))
 
     def test_the_same_run_again_changes_nothing(self):
         self.assertEqual(self.run_publish(), 0)
@@ -353,10 +380,13 @@ class Publish(Scratch):
     def test_every_push_refused_fails_without_waiting_at_the_end(self):
         hook = os.path.join(self.remote, "hooks", "pre-receive")
         with open(hook, "w", encoding="utf-8") as out:
-            out.write("#!/bin/sh\nexit 1\n")
+            out.write("#!/bin/sh\necho 'refused by the rules' >&2\nexit 1\n")
         os.chmod(hook, 0o755)
-        self.assertEqual(self.run_publish(attempts=3), 1)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(self.run_publish(attempts=3), 1)
         self.assertEqual(self.waits, [1, 2])
+        self.assertIn("refused by the rules", printed.getvalue(), "the reason is printed")
 
     def test_a_folder_shoot_did_not_make_is_refused_before_any_git(self):
         write(os.path.join(self.source, "studio", "S01-x-390.png"), b"GIF89a")
@@ -381,6 +411,42 @@ class Auth(unittest.TestCase):
         self.assertEqual((env["GIT_CONFIG_COUNT"], env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]),
                          ("2", "url.x.insteadOf", "y"))
         self.assertEqual(env["GIT_CONFIG_KEY_1"], "http.https://github.com/.extraheader")
+
+
+class Main(unittest.TestCase):
+    ENV = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r", "GITHUB_REF_NAME": "web/x",
+           "GITHUB_REF": "refs/heads/web/x", "GITHUB_REF_TYPE": "branch", "GITHUB_SHA": SHA,
+           "GITHUB_RUN_ID": "7", "GITHUB_TOKEN": "t", "GITHUB_EVENT_NAME": "push", "BEFORE": web_evidence.ZERO}
+
+    def setUp(self):
+        self.saved = (dict(os.environ), web_evidence.publish, web_evidence.shoot)
+        self.calls = []
+        web_evidence.publish = lambda *a, **k: self.calls.append(("publish", a, k)) or 0
+        web_evidence.shoot = lambda *a, **k: self.calls.append(("shoot", a, k)) or 0
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.saved[0])
+        web_evidence.publish, web_evidence.shoot = self.saved[1], self.saved[2]
+
+    def main(self, argv, **env):
+        os.environ.clear()
+        os.environ.update({**self.ENV, **env})
+        return web_evidence.main(argv)
+
+    def test_publish_takes_the_branch_name_the_commit_and_the_run(self):
+        self.assertEqual(self.main(["publish", "--source", "/s"]), 0)
+        self.assertEqual(self.calls, [("publish", ("/s", "https://github.com/o/r.git", "web/x", SHA,
+                                                   "https://github.com/o/r/actions/runs/7"), {"token": "t"})])
+
+    def test_shoot_takes_the_event_the_branch_and_the_push(self):
+        self.assertEqual(self.main(["shoot", "--out", "/o"]), 0)
+        self.assertEqual(self.calls, [("shoot", ("/o", "push", "web/x", web_evidence.ZERO, SHA), {})])
+
+    def test_a_tag_is_refused(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.main(["publish", "--source", "/s"], GITHUB_REF_TYPE="tag", GITHUB_REF_NAME="main"), 1)
+        self.assertEqual(self.calls, [])
 
 
 def stub_sheets(folder, app):
@@ -415,19 +481,14 @@ class Shoot(Scratch):
         return run
 
     def shoot(self, event, head, run):
-        return web_evidence.shoot(self.out, event, "web/x", web_evidence.ZERO, head, "https://example.invalid/run/1",
-                                  run=run, sheets=stub_sheets)
+        return web_evidence.shoot(self.out, event, "web/x", web_evidence.ZERO, head, run=run, sheets=stub_sheets)
 
     def test_builds_the_run_folder_publish_accepts(self):
         head = self.commit(self.repo, "apps/studio/app/page.tsx")
         self.assertEqual(self.shoot("push", head, self.runner()), 0)
         self.assertEqual(self.calls, [["pnpm", "--filter", "./apps/studio", "run", "test:smoke"]])
-        self.assertEqual(sorted(os.listdir(self.out)), ["README.md", "contact-studio-390.jpg", "studio"])
-        with open(os.path.join(self.out, "README.md"), encoding="utf-8") as f:
-            text = f.read()
-        self.assertIn("`studio/`: 1 screenshots of 1 states.", text)
-        self.assertIn("https://example.invalid/run/1", text)
-        self.assertEqual(web_evidence.check(self.out), ["studio"])
+        self.assertEqual(sorted(os.listdir(self.out)), ["contact-studio-390.jpg", "studio"])
+        self.assertEqual(web_evidence.check(self.out), ({"studio": ["studio-state-390.png"]}, ["contact-studio-390.jpg"]))
 
     def test_every_app_runs_before_a_failure_fails(self):
         head = self.commit(self.repo, "packages/domain/x.ts")
@@ -460,6 +521,14 @@ class Sheets(Scratch):
         # The labels add a row under each tile: the sheet is taller than its tallest image plus margins.
         height = int(self.sh("identify", "-format", "%h", os.path.join(folder, "contact-site-390.jpg")))
         self.assertGreater(height, 500 + 16)
+
+    def test_reads_each_screenshot_as_a_png_only(self):
+        # A GIF named like a screenshot: ImageMagick would read it by its content without `png:`.
+        folder = os.path.join(self.root, "run")
+        os.makedirs(os.path.join(folder, "site"))
+        self.sh("convert", "-size", "10x10", "xc:red", "gif:" + os.path.join(folder, "site", "a-390.png"))
+        with self.assertRaises(subprocess.CalledProcessError):
+            web_evidence.contact_sheets(folder, "site")
 
 
 if __name__ == "__main__":

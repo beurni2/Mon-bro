@@ -2,10 +2,11 @@
 # slice 10). Not a required check. Thin on purpose: every step calls tools/ci/, where the logic and
 # its tests live (tools/ci/web_evidence.py and web_evidence_test.py).
 # - shots, read-only: the smoke tests of each web app the branch touched (both when run by hand),
-#   which write a screenshot of every state; their contact sheets and a README; all uploaded as an
+#   which write a screenshot of every state, and their contact sheets; all uploaded as an
 #   artifact. On a failure, the tests' output is uploaded instead, and nothing reaches `evidence`.
 # - publish, the one job that may write: no workspace install and no image tool, only that artifact
-#   and the script, which checks it and puts it under <branch>/<short-sha>/web/ on `evidence`.
+#   and the script, which checks it and puts it, with a README, under <branch>/<short-sha>/web/ on
+#   `evidence`.
 # No secret: the publish job's own GITHUB_TOKEN pushes to `evidence`.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: web
@@ -51,6 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # to compare the branch with origin/main, or a push to main with the commit before it
+          filter: blob:none  # the history without other commits' files (evidence's screenshots among them)
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
