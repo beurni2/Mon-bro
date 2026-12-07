@@ -1,0 +1,62 @@
+// The privacy matrix over the API's own routes (docs/TECH-DESIGN.md section 9; T6, T7, T9, T13):
+// every registered route has a row, every row's cells are the roles the world can make now, and
+// every answer and log line of the run passes the leak scanner.
+import { buildApp, connect, HANDLERS, prepareClock } from "@monbro/api";
+import type { Sql } from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appSql } from "../database.ts";
+import { runMatrix, type Target } from "./harness.ts";
+import { ACTIVE_ROLES, MATRIX, PENDING, ROLES } from "./matrix.ts";
+import { documentOperations } from "./operations.ts";
+import { plantWorld, type World } from "./world.ts";
+
+const sql = appSql(4);
+let world: World;
+const pools: Sql[] = [];
+
+beforeAll(async () => {
+  world = await plantWorld(sql);
+});
+afterAll(async () => {
+  await world.remove();
+  for (const pool of pools) await pool.end({ timeout: 5 });
+  await sql.end({ timeout: 5 });
+});
+
+async function build(database: "answers" | "unreachable"): Promise<Target> {
+  const logs: string[] = [];
+  // Unreachable: a real connection refused, on a loopback port nothing listens on.
+  const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
+  if (pool !== sql) pools.push(pool);
+  const app = buildApp(
+    { sql: pool, clock: await prepareClock("prod", sql) },
+    { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
+  );
+  return { app, logs };
+}
+
+describe("the privacy matrix", () => {
+  it("lists section 9's roles, each either in the world now or pending with the slice that makes it", () => {
+    expect(ROLES).toHaveLength(18);
+    expect([...ACTIVE_ROLES]).toEqual(["guest", "buyer.owner", "buyer.other"]);
+    for (const [role, slice] of Object.entries(PENDING)) {
+      expect(ROLES, role).toContain(role);
+      expect(slice, role).toMatch(/^Stage \d/u);
+    }
+    expect(Object.keys(world.tokens).sort()).toEqual([...ACTIVE_ROLES].sort());
+  });
+
+  it("has one row for each operation the API builds, and none for any other", () => {
+    expect(MATRIX.map((row) => row.operationId).sort()).toEqual(Object.keys(HANDLERS).sort());
+    const ids = new Set(documentOperations().map((op) => op.id));
+    for (const row of MATRIX) expect(ids, row.operationId).toContain(row.operationId);
+  });
+
+  it("finds nothing wrong in any cell, answer or log line", async () => {
+    const report = await runMatrix({ matrix: MATRIX, world, build });
+    expect(report.findings).toEqual([]);
+    // Each row, each state, each role at least once.
+    const cells = MATRIX.reduce((sum, row) => sum + row.states.length * ACTIVE_ROLES.length, 0);
+    expect(report.answers).toBeGreaterThanOrEqual(cells);
+  });
+});

@@ -1,0 +1,222 @@
+// The API's routes against the contract (ADR-031), its answers' common form, and its logs (T7, T13).
+// No database: the health check runs on a stubbed pool and the tests' fake clock.
+import { CodeRequest, OPERATIONS } from "@monbro/contracts";
+import Type from "typebox";
+import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
+import type { Sql } from "postgres";
+import { describe, expect, it } from "vitest";
+import { buildApp } from "./app.ts";
+import { HANDLERS, PLANNED } from "./routes.ts";
+import { fakeClock } from "./time/testing.ts";
+
+type Json = Record<string, unknown>;
+
+/** A pool whose transactions answer the isolation the clocks check, or fail as a database that's down. */
+function pool(up = true): Sql {
+  const tx = (() => Promise.resolve([{ isolation: "read committed" }])) as unknown;
+  return {
+    begin: (body: (tx: unknown) => unknown) =>
+      up
+        ? Promise.resolve(body(tx))
+        : Promise.reject(
+            Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432 user=monbro_app"), { code: "ECONNREFUSED" }),
+          ),
+  } as unknown as Sql;
+}
+
+function app(options: { up?: boolean } = {}) {
+  const lines: string[] = [];
+  const instance = buildApp(
+    { sql: pool(options.up ?? true), clock: fakeClock("2026-12-02T08:40:00.123456Z") },
+    { logStream: { write: (line) => lines.push(line) } },
+  );
+  return { instance, lines };
+}
+
+describe("the API's routes", () => {
+  it("cover every operation of the contract: each built, or planned with the slice that builds it", () => {
+    const ids = OPERATIONS.map((op) => op.id);
+    for (const id of ids) {
+      expect(Object.hasOwn(HANDLERS, id) !== Object.hasOwn(PLANNED, id), `${id}: built xor planned`).toBe(true);
+    }
+    expect(Object.keys(HANDLERS).filter((id) => !ids.includes(id))).toEqual([]);
+    expect(Object.keys(PLANNED).filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
+  it("are registered exactly as openapi.json declares the built operations, and nothing else", async () => {
+    const instance = buildApp({ sql: pool(), clock: fakeClock("2026-12-02T08:40:00Z") }, { logLevel: "silent" });
+    await instance.ready();
+    const paths = (openapi as { paths: Record<string, Record<string, { operationId: string }>> }).paths;
+    const declared = new Map<string, string>();
+    for (const [path, methods] of Object.entries(paths)) {
+      for (const [method, operation] of Object.entries(methods)) {
+        declared.set(operation.operationId, `${method.toUpperCase()} ${path.replace(/\{([a-z_]+)\}/gu, ":$1")}`);
+      }
+    }
+    const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
+    // Every route Fastify holds, from its own listing (HEAD comes with each GET).
+    const registered = instance
+      .printRoutes({ commonPrefix: false })
+      .split("\n")
+      .flatMap((line) => {
+        const match = /(\/\S*) \(([A-Z, ]+)\)/u.exec(line);
+        return match?.[1] && match[2]
+          ? match[2]
+              .split(", ")
+              .filter((method) => method !== "HEAD")
+              .map((method) => `${method} ${match[1] ?? ""}`)
+          : [];
+      });
+    expect(registered.sort()).toEqual(want.sort());
+    // An operation that isn't built answers as a path the API doesn't serve: the neutral 404.
+    for (const id of Object.keys(PLANNED)) expect(registered, id).not.toContain(declared.get(id));
+  });
+});
+
+describe("GET /v1/health", () => {
+  it("answers the database's clock, to the millisecond, and nothing else (T1)", async () => {
+    const { instance } = app();
+    const answer = await instance.inject({ method: "GET", url: "/v1/health" });
+    expect(answer.statusCode).toBe(200);
+    expect(answer.headers["cache-control"]).toBe("private, no-store");
+    expect(answer.headers["content-type"]).toBe("application/json; charset=utf-8");
+    expect(answer.headers["x-request-id"]).toMatch(/^req_[A-Za-z0-9_-]{22}$/u);
+    expect(answer.json()).toEqual({ status: "ok", server_time: "2026-12-02T08:40:00.123Z" });
+  });
+
+  it("answers 503 with no body when the database doesn't, and logs only the failure's kind (T13)", async () => {
+    const { instance, lines } = app({ up: false });
+    const answer = await instance.inject({ method: "GET", url: "/v1/health" });
+    expect(answer.statusCode).toBe(503);
+    expect(answer.body).toBe("");
+    expect(answer.headers["cache-control"]).toBe("private, no-store");
+    const log = lines.join("");
+    expect(log).toMatch(/health_database_unavailable/u);
+    expect(log).toMatch(/Error:ECONNREFUSED/u);
+    expect(log).not.toMatch(/monbro_app|127\.0\.0\.1|5432/u);
+  });
+});
+
+describe("every answer", () => {
+  it("answers a path the API doesn't serve with the neutral NOT_FOUND (T7)", async () => {
+    const { instance } = app();
+    for (const url of ["/v1/nothing", "/v1/merchants/mer_x", "/v1/me", "/"]) {
+      const answer = await instance.inject({ method: "GET", url });
+      expect(answer.statusCode, url).toBe(404);
+      expect(answer.headers["cache-control"]).toBe("private, no-store");
+      const body = answer.json<Json>();
+      expect(Object.keys(body).sort()).toEqual(["code", "message", "request_id"]);
+      expect(body["code"]).toBe("NOT_FOUND");
+      expect(body["request_id"]).toBe(answer.headers["x-request-id"]);
+    }
+  });
+
+  it("refuses a body or a query that doesn't match the contract with INVALID_REQUEST, naming the field, never its value", async () => {
+    const { instance } = app();
+    instance.post("/test/code", { schema: { body: CodeRequest } }, (_request, reply) => reply.send({ ok: true }));
+    instance.get(
+      "/test/list",
+      { schema: { querystring: Type.Object({ limit: Type.Integer({ minimum: 1 }) }) } },
+      (request, reply) => reply.send(request.query),
+    );
+    const send = (payload: string) =>
+      instance.inject({ method: "POST", url: "/test/code", payload, headers: { "content-type": "application/json" } });
+
+    expect((await send(JSON.stringify({ phone: "+22600000001" }))).statusCode).toBe(200);
+    const bad = await send(JSON.stringify({ phone: "+22500000001" }));
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "phone" });
+    expect(bad.body).not.toContain("22500000001");
+    const missing = await send(JSON.stringify({}));
+    expect(missing.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "phone" });
+    // An unknown field is refused, not stripped; its name isn't echoed back (it's the caller's text),
+    // even when it looks like a name the contract could have, and a percent sign in it is only text.
+    for (const key of ["<script>", "p00112233", "awa_ouedraogo", "%zz", "%61wa"]) {
+      const unknown = await send(JSON.stringify({ phone: "+22600000001", [key]: 1 }));
+      expect(unknown.statusCode, key).toBe(422);
+      expect(unknown.json<Json>(), key).not.toHaveProperty("param");
+      expect(unknown.body, key).not.toContain(key.replace("%", ""));
+    }
+    // A body that isn't JSON, a number where a string goes (never coerced), another media type.
+    expect((await send("{")).json<Json>()["code"]).toBe("INVALID_REQUEST");
+    expect((await send(JSON.stringify({ phone: 22600000001 }))).statusCode).toBe(422);
+    const text = await instance.inject({
+      method: "POST",
+      url: "/test/code",
+      payload: "x",
+      headers: { "content-type": "text/plain" },
+    });
+    expect(text.statusCode).toBe(422);
+    const empty = await send("");
+    expect(empty.statusCode).toBe(422);
+    const large = await send(JSON.stringify({ phone: "+22600000001", pad: "x".repeat(70_000) }));
+    expect(large.statusCode).toBe(422);
+
+    // The query: converted from text, then checked; its declared name is given, never its value.
+    const list = (query: string) => instance.inject({ method: "GET", url: `/test/list${query}` });
+    expect((await list("?limit=5")).json<Json>()).toEqual({ limit: 5 });
+    const notNumber = await list("?limit=cinq7011");
+    expect(notNumber.statusCode).toBe(422);
+    expect(notNumber.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "limit" });
+    expect(notNumber.body).not.toContain("cinq7011");
+    expect((await list("")).json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "limit" });
+  });
+
+  it("answers a path it can't even read with the neutral NOT_FOUND, its headers and its log line, never echoing it", async () => {
+    const { instance, lines } = app();
+    // A route with an id, as the later slices' are, so an over-long one reaches Fastify's own refusal
+    // (414 without the API's handler), not only the not-found handler.
+    instance.get("/test/:id", (_request, reply) => reply.send({ ok: true }));
+    for (const url of ["/v1/%E0%A4%A", "/v1/health/%zz00112233", `/test/${"y".repeat(120)}`, `/test/%zz00112233`]) {
+      const answer = await instance.inject({ method: "GET", url });
+      expect(answer.statusCode, url).toBe(404);
+      expect(answer.headers["cache-control"], url).toBe("private, no-store");
+      expect(answer.headers["x-request-id"], url).toMatch(/^req_/u);
+      expect(answer.json<Json>(), url).toEqual({
+        code: "NOT_FOUND",
+        message: expect.any(String) as unknown,
+        request_id: answer.headers["x-request-id"],
+      });
+      expect(answer.body, url).not.toContain("00112233");
+      expect(answer.body, url).not.toContain("yyyy");
+    }
+    const answered = lines.map((line) => JSON.parse(line) as Json).filter((line) => line["msg"] === "answered");
+    expect(answered.map((line) => [line["status"], line["route"]])).toEqual([
+      [404, "(none)"],
+      [404, "(none)"],
+      [404, "(none)"],
+      [404, "(none)"],
+    ]);
+    expect(lines.join("")).not.toMatch(/00112233|yyyy|unexpected_failure/u);
+  });
+
+  it("serves only the methods the contract declares: no HEAD", async () => {
+    const { instance } = app();
+    const head = await instance.inject({ method: "HEAD", url: "/v1/health" });
+    expect(head.statusCode).toBe(404);
+    expect(head.headers["cache-control"]).toBe("private, no-store");
+  });
+
+  it("logs one line per answer: the route as declared, never a header's value, the query or the path's ids (T13)", async () => {
+    const { instance, lines } = app();
+    await instance.inject({
+      method: "GET",
+      url: "/v1/health?phone=%2B22600000001",
+      headers: {
+        authorization: "Bearer tok_secret_value",
+        cookie: "mb_session=cookie_secret",
+        "x-request-id": "client-chosen",
+      },
+    });
+    await instance.inject({ method: "GET", url: "/v1/branches/br_secret_id" });
+    const log = lines.join("");
+    for (const secret of ["tok_secret_value", "cookie_secret", "22600000001", "client-chosen", "br_secret_id"]) {
+      expect(log, secret).not.toContain(secret);
+    }
+    const answered = lines.map((line) => JSON.parse(line) as Json).filter((line) => line["msg"] === "answered");
+    expect(answered.map((line) => [line["route"], line["status"]])).toEqual([
+      ["/v1/health", 200],
+      ["(none)", 404],
+    ]);
+  });
+});

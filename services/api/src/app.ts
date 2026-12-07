@@ -1,0 +1,185 @@
+// The API's Fastify app (docs/TECH-DESIGN.md section 6; ADR-005, ADR-031). Each built operation is
+// registered from its contract declaration (packages/contracts/src/operations/), with the same
+// schemas, checked by TypeBox itself (`TypeBoxValidatorCompiler`), so the server validates exactly
+// as the contract's tests do: a body isn't coerced and refuses unknown fields; the query and the
+// path are converted from text first.
+//
+// Every answer says `Cache-Control: private, no-store` and carries `X-Request-Id`. A request that
+// doesn't match the contract answers 422 INVALID_REQUEST; a path the API doesn't serve, or one it
+// can't even read (a broken percent-escape, an over-long segment), the neutral 404 NOT_FOUND (T7);
+// an unexpected failure, a bare 500 that says nothing. Only the methods the contract declares are
+// served: no HEAD. While the server closes, it finishes what it has and serves until it stops: a 503
+// is the health check's alone in the contract.
+//
+// Logs (T13; ADR-022): one line per answer, with the method, the route as Fastify writes it
+// (`/v1/branches/:branch_id`: never the path's ids, the query or a body), the status and the time
+// taken, and the request's own id. No header's value is logged, and an error is logged by its kind
+// only, since a driver's message can quote the values of a row.
+
+import { TypeBoxValidatorCompiler } from "@fastify/type-provider-typebox";
+import { ID_PATTERN, OPERATIONS, pathParameters } from "@monbro/contracts";
+import Fastify, {
+  LogController,
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify";
+import Type from "typebox";
+import { bare, NO_STORE, problem } from "./answers.ts";
+import type { Deps } from "./deps.ts";
+import { errorKind } from "./health.ts";
+import { newId } from "./ids.ts";
+import { fastifyPath, HANDLERS } from "./routes.ts";
+
+export interface AppOptions {
+  /** Where the log lines go: stdout by default; the tests read them (the leak scanner). */
+  readonly logStream?: { write(line: string): void };
+  readonly logLevel?: "info" | "warn" | "error" | "silent";
+}
+
+/** The largest body the API reads (the contract's largest request is a few kilobytes). */
+export const BODY_LIMIT = 64 * 1024;
+
+/** The names a route's schemas declare: its path's, its query's and its body's properties. */
+function declaredNames(request: FastifyRequest): Set<string> {
+  const names = new Set<string>();
+  const schema = request.routeOptions.schema as Record<string, unknown> | undefined;
+  const collect = (part: unknown): void => {
+    if (part === null || typeof part !== "object") return;
+    const properties = (part as { properties?: unknown }).properties;
+    if (properties !== null && typeof properties === "object") {
+      for (const name of Object.keys(properties)) names.add(name);
+    }
+    for (const key of ["anyOf", "oneOf", "allOf"]) {
+      const members = (part as Record<string, unknown>)[key];
+      if (Array.isArray(members)) members.forEach(collect);
+    }
+  };
+  for (const key of ["params", "querystring", "body"]) collect(schema?.[key]);
+  return names;
+}
+
+/**
+ * The first field at fault in a validation error, by name, if the route declares that name: never its
+ * value, and never a name only the caller wrote (an unknown field is the caller's own text). The
+ * error's path is a JSON pointer, unescaped as one (RFC 6901), never percent-decoded.
+ */
+function paramOf(error: FastifyError, request: FastifyRequest): string | undefined {
+  const first = error.validation?.[0] as { instancePath?: unknown; params?: Record<string, unknown> } | undefined;
+  if (!first) return undefined;
+  const path = typeof first.instancePath === "string" ? first.instancePath : "";
+  const segment = path.split("/")[1];
+  const required = first.params?.["requiredProperties"];
+  const name =
+    segment !== undefined && segment !== ""
+      ? segment.replace(/~1/gu, "/").replace(/~0/gu, "~")
+      : Array.isArray(required) && typeof required[0] === "string"
+        ? required[0]
+        : undefined;
+  return name !== undefined && declaredNames(request).has(name) ? name : undefined;
+}
+
+/**
+ * Fastify's own refusals of what a request carries, before its handler runs: a body that isn't JSON,
+ * too large or empty, or of another media type (its content-type parser's errors). Every operation
+ * declares INVALID_REQUEST for these (the contract's standardErrors). Any other error, whatever its
+ * status, is unexpected.
+ */
+function refusedContent(error: FastifyError): boolean {
+  return (
+    typeof error.code === "string" &&
+    error.code.startsWith("FST_ERR_CTP_") &&
+    (error.statusCode === 400 || error.statusCode === 413 || error.statusCode === 415)
+  );
+}
+
+/**
+ * The answer to a request Fastify refuses before routing it (its `frameworkErrors`): a path it can't
+ * read is a path the API doesn't serve. No hook runs for these, so this writes every answer's headers
+ * and its log line itself.
+ */
+function beforeRouting(error: FastifyError, request: FastifyRequest, reply: FastifyReply): void {
+  reply.header("x-request-id", request.id);
+  const unreadable = error.code === "FST_ERR_BAD_URL" || error.code === "FST_ERR_MAX_PARAM_LENGTH";
+  if (!unreadable) request.log.error({ event: "unexpected_failure", kind: errorKind(error) }, "failed");
+  void (unreadable ? problem(reply, "NOT_FOUND") : bare(reply, 500));
+  request.log.info({ method: request.method, route: "(none)", status: reply.statusCode, ms: 0 }, "answered");
+}
+
+export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance {
+  const app = Fastify({
+    logger: {
+      level: options.logLevel ?? "info",
+      ...(options.logStream ? { stream: options.logStream } : {}),
+      // Nothing of the request or the answer is logged through pino's own serializers: the one line
+      // per answer below names what it keeps.
+      serializers: { req: () => ({}), res: () => ({}) },
+    },
+    logController: new LogController({ disableRequestLogging: true }),
+    // The request id is the server's own: a client's header is never taken, nor echoed.
+    requestIdHeader: false,
+    genReqId: () => newId("req"),
+    bodyLimit: BODY_LIMIT,
+    exposeHeadRoutes: false,
+    return503OnClosing: false,
+    frameworkErrors: beforeRouting,
+  });
+  app.setValidatorCompiler(TypeBoxValidatorCompiler);
+
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header("x-request-id", request.id);
+    reply.header("cache-control", NO_STORE);
+  });
+  app.addHook("onResponse", async (request, reply) => {
+    request.log.info(
+      {
+        method: request.method,
+        route: request.routeOptions.url ?? "(none)",
+        status: reply.statusCode,
+        ms: Math.round(reply.elapsedTime),
+      },
+      "answered",
+    );
+  });
+
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    // Nothing here may throw: Fastify's fallback would answer with the error's own message.
+    try {
+      if (error.validation) {
+        const param = paramOf(error, request);
+        return problem(reply, "INVALID_REQUEST", param !== undefined ? { param } : {});
+      }
+      if (refusedContent(error)) return problem(reply, "INVALID_REQUEST");
+      request.log.error({ event: "unexpected_failure", kind: errorKind(error) }, "failed");
+    } catch (failure) {
+      request.log.error({ event: "unexpected_failure", kind: errorKind(failure) }, "failed");
+    }
+    return bare(reply, 500);
+  });
+  app.setNotFoundHandler((_request, reply) => problem(reply, "NOT_FOUND"));
+
+  for (const op of OPERATIONS) {
+    const handler = HANDLERS[op.id];
+    if (!handler) continue;
+    // Each path parameter is an id, as the contract declares it (packages/contracts/src/document.ts).
+    const params = pathParameters(op.path);
+    app.route({
+      method: op.method.toUpperCase(),
+      url: fastifyPath(op),
+      schema: {
+        ...(params.length > 0
+          ? {
+              params: Type.Object(
+                Object.fromEntries(params.map((name) => [name, Type.String({ pattern: ID_PATTERN })])),
+              ),
+            }
+          : {}),
+        ...(op.query ? { querystring: op.query } : {}),
+        ...(op.body ? { body: op.body } : {}),
+      },
+      handler: (request, reply) => handler(deps, request, reply),
+    });
+  }
+  return app;
+}

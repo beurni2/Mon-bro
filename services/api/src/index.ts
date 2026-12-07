@@ -1,0 +1,24 @@
+// @monbro/api: the API (docs/TECH-DESIGN.md section 6). The worker joins it in a later slice
+// (ADR-024).
+export { buildApp, BODY_LIMIT, type AppOptions } from "./app.ts";
+export { NO_STORE } from "./answers.ts";
+export { GUEST, STAFF_ROLES, STUDIO_ROLES } from "./authz/actor.ts";
+export type { Actor, Guest, Person, StaffGrant, StaffRole, StudioRole, StudioStaff } from "./authz/actor.ts";
+export {
+  decide,
+  isActive,
+  rolesAt,
+  type BranchFacts,
+  type Decision,
+  type Refusal,
+  type Request,
+} from "./authz/decide.ts";
+export { project, WHITELISTS, type Audience } from "./authz/projections.ts";
+export { API_POOL, connect, databaseTarget, type DatabaseTarget } from "./db/connection.ts";
+export { applyMigration, closedProblems, migrate, pendingMigrations, readMigrations } from "./db/migrate.ts";
+export type { AppliedMigration, MigrationFile } from "./db/migrate.ts";
+export type { Deps } from "./deps.ts";
+export { newId } from "./ids.ts";
+export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
+export { prepareClock, requireReadCommitted, sampled, toDate, toInstant } from "./time/clock.ts";
+export type { Clock, ClockSql, Environment, ServerNow } from "./time/clock.ts";

@@ -1,0 +1,259 @@
+// The harness's teeth (docs/plans/stage-0-schema.md, "Its teeth"): each planted fault is caught by
+// the check named for it, and an app without the fault passes, so a quiet matrix means something.
+import type { FastifyInstance } from "fastify";
+import { describe, expect, it } from "vitest";
+import { runMatrix } from "./harness.ts";
+import { everyRole, type Row } from "./matrix.ts";
+import type { Check, Finding } from "./scanner.ts";
+import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
+
+const HEALTH_ROW: Row = {
+  operationId: "getHealth",
+  states: [
+    { name: "the database answers", database: "answers", cells: everyRole({ status: 200, audience: "everyone" }) },
+  ],
+};
+
+function health(app: FastifyInstance): void {
+  app.get("/v1/health", (_request, reply) =>
+    reply
+      .type("application/json; charset=utf-8")
+      .send(JSON.stringify({ status: "ok", server_time: "2026-12-02T08:40:00.000Z" })),
+  );
+}
+
+const world = fakeWorld();
+
+/** A row for getVariant whose object is hidden from every role: each must answer as a guessed id would. */
+const HIDDEN_ROW: Row = {
+  operationId: "getVariant",
+  states: [
+    {
+      name: "hidden from the caller",
+      database: "answers",
+      params: (w) => ({ variant_id: (w as typeof world).hidden }),
+      cells: everyRole({ status: 404, code: "NOT_FOUND", audience: "everyone" }),
+    },
+  ],
+};
+
+async function findings(plant: (app: FastifyInstance) => void, matrix: readonly Row[]): Promise<Finding[]> {
+  const report = await runMatrix({ matrix, world, build: () => Promise.resolve(syntheticApp(plant)) });
+  return [...report.findings];
+}
+
+function only(found: readonly Finding[], check: Check): string[] {
+  return found.filter((finding) => finding.check === check).map((finding) => `${finding.where}: ${finding.detail}`);
+}
+
+describe("the harness", () => {
+  it("passes an app without faults, hidden objects included", async () => {
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get("/v1/catalog/variants/:variant_id", (_request, reply) => errorAnswer(reply, 404, "NOT_FOUND"));
+      },
+      [HEALTH_ROW, HIDDEN_ROW],
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("catches a registered route with no row, and one that isn't in the contract", async () => {
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get("/v1/me", (_request, reply) => errorAnswer(reply, 401, "UNAUTHENTICATED"));
+        app.get("/v1/debug", (_request, reply) => reply.send({}));
+      },
+      [HEALTH_ROW],
+    );
+    expect(only(found, "coverage")).toEqual([
+      "GET /v1/me: getMe has no row",
+      "GET /v1/debug: is registered but isn't in the contract",
+    ]);
+  });
+
+  it("catches a row for a route that isn't registered", async () => {
+    const found = await findings(health, [HEALTH_ROW, HIDDEN_ROW]);
+    expect(only(found, "coverage")).toEqual(["getVariant: has a row but isn't registered"]);
+  });
+
+  it("catches a row whose cells aren't exactly the world's roles", async () => {
+    const cells: Partial<ReturnType<typeof everyRole>> = everyRole({ status: 200, audience: "everyone" });
+    delete cells["buyer.other"];
+    const row = { operationId: "getHealth", states: [{ name: "short", database: "answers", cells }] } as unknown as Row;
+    const found = await findings(health, [row]);
+    expect(only(found, "cell")).toEqual([
+      "getHealth, short: has cells for buyer.owner, guest, not exactly guest, buyer.owner, buyer.other",
+    ]);
+  });
+
+  it("catches an answer that isn't the cell's", async () => {
+    const found = await findings(
+      (app) => {
+        app.get("/v1/health", (_request, reply) => reply.code(503).send());
+      },
+      [HEALTH_ROW],
+    );
+    expect(only(found, "cell")).toHaveLength(3);
+  });
+
+  it("catches a hidden object whose 404 differs from a guessed id's, in its message or a header", async () => {
+    for (const differ of [
+      (reply: Parameters<typeof errorAnswer>[0]) => errorAnswer(reply, 404, "NOT_FOUND", "Ce produit est masqué."),
+      (reply: Parameters<typeof errorAnswer>[0]) => errorAnswer(reply.header("x-hidden", "1"), 404, "NOT_FOUND"),
+    ]) {
+      const found = await findings(
+        (app) => {
+          health(app);
+          app.get<{ Params: { variant_id: string } }>("/v1/catalog/variants/:variant_id", (request, reply) =>
+            request.params.variant_id === world.hidden ? differ(reply) : errorAnswer(reply, 404, "NOT_FOUND"),
+          );
+        },
+        [HEALTH_ROW, HIDDEN_ROW],
+      );
+      expect(only(found, "t7")).toEqual([
+        "getVariant as guest, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
+        "getVariant as buyer.owner, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
+        "getVariant as buyer.other, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
+      ]);
+    }
+  });
+
+  it("catches a hidden object that answers FORBIDDEN, and a guessed id that isn't NOT_FOUND", async () => {
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get<{ Params: { variant_id: string } }>("/v1/catalog/variants/:variant_id", (request, reply) =>
+          request.params.variant_id === world.hidden
+            ? errorAnswer(reply, 403, "FORBIDDEN")
+            : errorAnswer(reply, 422, "INVALID_REQUEST"),
+        );
+      },
+      [HEALTH_ROW, HIDDEN_ROW],
+    );
+    expect(only(found, "cell")).toHaveLength(3);
+    expect(only(found, "t7").filter((line) => line.includes("a guessed id: answered 422"))).toHaveLength(3);
+    expect(only(found, "shape").some((line) => line.includes("status 403 isn't one getVariant declares"))).toBe(true);
+  });
+
+  it("lets a route answer UNAUTHENTICATED before any lookup, the same for every id, and catches one that doesn't", async () => {
+    const SIGNED_IN: Row = {
+      operationId: "getMerchant",
+      states: [
+        {
+          name: "hidden from the caller",
+          database: "answers",
+          params: (w) => ({ merchant_id: (w as typeof world).hidden }),
+          cells: {
+            guest: { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
+            "buyer.owner": { status: 404, code: "NOT_FOUND", audience: "everyone" },
+            "buyer.other": { status: 404, code: "NOT_FOUND", audience: "everyone" },
+          },
+        },
+      ],
+    };
+    const honest = await findings(
+      (app) => {
+        health(app);
+        app.get("/v1/merchants/:merchant_id", (request, reply) =>
+          request.headers.authorization === undefined
+            ? errorAnswer(reply, 401, "UNAUTHENTICATED")
+            : errorAnswer(reply, 404, "NOT_FOUND"),
+        );
+      },
+      [HEALTH_ROW, SIGNED_IN],
+    );
+    expect(honest).toEqual([]);
+
+    // Asked to sign in only for the hidden merchant: a guest learns that it exists.
+    const leaky = await findings(
+      (app) => {
+        health(app);
+        app.get<{ Params: { merchant_id: string } }>("/v1/merchants/:merchant_id", (request, reply) =>
+          request.headers.authorization === undefined && request.params.merchant_id === world.hidden
+            ? errorAnswer(reply, 401, "UNAUTHENTICATED")
+            : errorAnswer(reply, 404, "NOT_FOUND"),
+        );
+      },
+      [HEALTH_ROW, SIGNED_IN],
+    );
+    expect(only(leaky, "t7")).toEqual([
+      "getMerchant as guest, hidden from the caller, a guessed id: doesn't answer as the cell's UNAUTHENTICATED does",
+    ]);
+  });
+
+  it("catches a cell that expects UNAUTHENTICATED of a public operation", async () => {
+    const row: Row = {
+      operationId: "getHealth",
+      states: [
+        {
+          name: "the database answers",
+          database: "answers",
+          cells: {
+            ...everyRole({ status: 200, audience: "everyone" }),
+            guest: { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
+          },
+        },
+      ],
+    };
+    const found = await findings(health, [row]);
+    expect(only(found, "cell")).toContain(
+      "getHealth as guest, the database answers: expects UNAUTHENTICATED of a public operation",
+    );
+  });
+
+  it("catches a path id in a log line", async () => {
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get<{ Params: { variant_id: string } }>("/v1/catalog/variants/:variant_id", (request, reply) => {
+          request.log.info({ route: `/v1/catalog/variants/${request.params.variant_id}` }, "answered");
+          return errorAnswer(reply, 404, "NOT_FOUND");
+        });
+      },
+      [HEALTH_ROW, HIDDEN_ROW],
+    );
+    const logged = only(found, "log");
+    expect(logged.some((line) => line.endsWith("carries the path's variant_id (hidden from the caller)"))).toBe(true);
+    expect(logged.some((line) => line.endsWith("carries a guessed id"))).toBe(true);
+    expect(logged.some((line) => line.endsWith("carries a malformed id"))).toBe(true);
+  });
+
+  it("catches a row with ids whose malformed ids would go unprobed: no state where the database answers", async () => {
+    const unprobed: Row = {
+      operationId: "getVariant",
+      states: [
+        {
+          name: "the database is down",
+          database: "unreachable",
+          params: (w) => ({ variant_id: (w as typeof world).hidden }),
+          cells: everyRole({ status: 404, code: "NOT_FOUND", audience: "everyone" }),
+        },
+      ],
+    };
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get("/v1/catalog/variants/:variant_id", (_request, reply) => errorAnswer(reply, 404, "NOT_FOUND"));
+      },
+      [HEALTH_ROW, unprobed],
+    );
+    expect(only(found, "cell")).toContain(
+      "getVariant: has ids in its path but no state where the database answers, so its malformed ids go unprobed",
+    );
+  });
+
+  it("catches a malformed id that's echoed back", async () => {
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get<{ Params: { variant_id: string } }>("/v1/catalog/variants/:variant_id", (request, reply) =>
+          errorAnswer(reply, 404, "NOT_FOUND", `Aucun produit ${request.params.variant_id}.`),
+        );
+      },
+      [HEALTH_ROW, HIDDEN_ROW],
+    );
+    expect(only(found, "t7").filter((line) => line.endsWith("echoes the id")).length).toBeGreaterThan(0);
+  });
+});
