@@ -69,8 +69,11 @@ import web_evidence as evidence
 
 APP = "apps/mobile"
 # A change under these paths can change the app's screenshots; app.yml's trigger lists them.
-TRIGGERS = (f"{APP}/**", "packages/**", "design/reference/**", ".github/workflows/app.yml",
-            "tools/ci/app_steps.py", "tools/ci/web_evidence.py")
+# What the app's build reads: its folder, the shared packages and references, the workspace's
+# root files and lockfile, and the scripts the workflow runs (as web.yml lists its own).
+TRIGGERS = (f"{APP}/**", "packages/**", "design/reference/**", "package.json", "pnpm-lock.yaml",
+            "pnpm-workspace.yaml", "tsconfig.base.json", ".nvmrc", ".github/workflows/app.yml",
+            "tools/ci/app_steps.py", "tools/ci/web_evidence.py", "tools/ci/ci_steps.py", "tools/ci/toolchain.py")
 # Each display, as the emulator is told: `wm size`, `wm density` and the system's font scale.
 # At density 480 (3 pixels a point), 1170 pixels are 390 points and 960 are 320.
 VARIANTS = {
