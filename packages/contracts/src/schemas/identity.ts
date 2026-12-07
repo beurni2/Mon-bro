@@ -39,7 +39,7 @@ export const CodeRequest = named(
     phone: phoneNumber(),
     installation_id: opt(
       installationId(
-        "The code is bound to it: verify from the same installation. Optional in the contract only until Studio sends it (the web lane's next PR); the API requires it from slice 6, and the api lane then makes it required here.",
+        "The code is bound to it: verify from the same installation. Optional in the contract only until Studio sends it (the web lane's next PR), and required here no later than slice 6's routes. A code asked for without it never verifies.",
       ),
     ),
   }),
@@ -125,7 +125,7 @@ export const SecondFactorEnrollmentRequest = named(
     second_factor_token: Type.String({ minLength: 1 }),
     installation_id: opt(
       installationId(
-        "The installation that verified the code. Optional in the contract only until Studio sends it (the web lane's next PR); the API requires it from slice 6, and the api lane then makes it required here.",
+        "The installation that verified the code. Optional in the contract only until Studio sends it (the web lane's next PR), and required here no later than slice 6's routes. A token sent without it never works.",
       ),
     ),
   }),

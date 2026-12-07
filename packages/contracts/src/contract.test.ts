@@ -259,6 +259,15 @@ describe("the answers", () => {
     expect(invited.length).toBeGreaterThan(0);
     for (const member of invited) expect(Object.keys(member as JsonObject)).toEqual(["phone_suffix"]);
   });
+  it("show an enrolment secret that never outlasts the second factor's token", () => {
+    const secret = SUCCESS_EXAMPLES.enrollSecondFactor?.secret?.value as JsonObject;
+    expect(secret).toBeDefined();
+    for (const name of ["second_factor", "second_factor_enrollment"]) {
+      const step = SUCCESS_EXAMPLES.verifySignInCode?.[name]?.value as JsonObject;
+      expect(step, name).toBeDefined();
+      expect(Date.parse(secret.expires_at as string), name).toBeLessThanOrEqual(Date.parse(step.expires_at as string));
+    }
+  });
 });
 
 describe("Studio's roles", () => {
@@ -391,9 +400,8 @@ describe("the request schemas", () => {
       code.Check({ phone: "+22600000001", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c", client: "studio" }),
     ).toBe(false);
     const field = ((schemas.CodeRequest as JsonObject).properties as JsonObject).installation_id as JsonObject;
-    expect(field.description).toContain(
-      "the API requires it from slice 6, and the api lane then makes it required here",
-    );
+    expect(field.description).toContain("required here no later than slice 6's routes");
+    expect(field.description).toContain("A code asked for without it never verifies.");
   });
 
   it("take the second factor's token with the installation that verified the code, optional until Studio sends it (T21)", () => {
@@ -403,6 +411,10 @@ describe("the request schemas", () => {
     );
     expect(enrol.Check({ second_factor_token: "t" })).toBe(true);
     expect(enrol.Check({ second_factor_token: "t", installation_id: "not-a-uuid" })).toBe(false);
+    const field = ((schemas.SecondFactorEnrollmentRequest as JsonObject).properties as JsonObject)
+      .installation_id as JsonObject;
+    expect(field.description).toContain("required here no later than slice 6's routes");
+    expect(field.description).toContain("A token sent without it never works.");
   });
 
   it("take Mes zones as at least one distinct zone (spec §28)", () => {

@@ -25,7 +25,7 @@
       "post": {
         "operationId": "requestSignInCode",
         "summary": "Send a sign-in code by SMS",
-        "description": "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash and bound to the installation that asked. The answer is the same whether or not the number has an account or is Studio staff (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number, across codes, and per installation, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
+        "description": "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash and bound to the installation that asked (a code asked for without one never verifies). The answer is the same whether or not the number has an account or is Studio staff (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number, across codes, and per installation, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -227,7 +227,7 @@
       "post": {
         "operationId": "enrollSecondFactor",
         "summary": "Start enrolling the TOTP second factor",
-        "description": "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window that the `ops` staff-grant script opens when it grants the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT. A reset goes through that script, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it (`second_factor_enrolled`). An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED; only then is the Studio role checked again: revoked since the code, FORBIDDEN.",
+        "description": "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window that the `ops` staff-grant script opens when it grants the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT. A reset goes through that script, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it (`second_factor_enrolled`). An expired or spent token, or one sent from another installation than the one that verified the code, or without one, answers UNAUTHENTICATED; only then is the Studio role checked again: revoked since the code, FORBIDDEN.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -9623,7 +9623,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The code is bound to it: verify from the same installation. Optional in the contract only until Studio sends it (the web lane's next PR); the API requires it from slice 6, and the api lane then makes it required here."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The code is bound to it: verify from the same installation. Optional in the contract only until Studio sends it (the web lane's next PR), and required here no later than slice 6's routes. A code asked for without it never verifies."
           }
         },
         "additionalProperties": false
@@ -11027,7 +11027,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code. Optional in the contract only until Studio sends it (the web lane's next PR); the API requires it from slice 6, and the api lane then makes it required here."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code. Optional in the contract only until Studio sends it (the web lane's next PR), and required here no later than slice 6's routes. A token sent without it never works."
           }
         },
         "additionalProperties": false

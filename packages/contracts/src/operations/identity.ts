@@ -21,7 +21,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/code",
     summary: "Send a sign-in code by SMS",
     description:
-      "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash and bound to the installation that asked. The answer is the same whether or not the number has an account or is Studio staff (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number, across codes, and per installation, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
+      "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash and bound to the installation that asked (a code asked for without one never verifies). The answer is the same whether or not the number has an account or is Studio staff (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number, across codes, and per installation, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
     public: true,
     body: s.CodeRequest,
     ok: { status: 202, json: s.CodeChallenge },
@@ -44,7 +44,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/second-factor/enrollment",
     summary: "Start enrolling the TOTP second factor",
     description:
-      "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window that the `ops` staff-grant script opens when it grants the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT. A reset goes through that script, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it (`second_factor_enrolled`). An expired or spent token, or one sent from another installation than the one that verified the code, answers UNAUTHENTICATED; only then is the Studio role checked again: revoked since the code, FORBIDDEN.",
+      "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window that the `ops` staff-grant script opens when it grants the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT. A reset goes through that script, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; each call answers a new secret, and an earlier one not yet verified stops working. The enrolment finishes when its first code is verified, and Studio's staff list shows it (`second_factor_enrolled`). An expired or spent token, or one sent from another installation than the one that verified the code, or without one, answers UNAUTHENTICATED; only then is the Studio role checked again: revoked since the code, FORBIDDEN.",
     public: true,
     body: s.SecondFactorEnrollmentRequest,
     ok: { status: 200, json: s.SecondFactorEnrollment },
