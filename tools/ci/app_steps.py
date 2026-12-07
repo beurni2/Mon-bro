@@ -14,9 +14,11 @@ and each branch as an EAS Update, with its Expo Go link.
   python3 tools/ci/app_steps.py preview --eas DIR --out DIR
   python3 tools/ci/app_steps.py publish-preview --source DIR
 
-`app` (pushes that change the app, `packages/` or `design/reference/`, and by hand):
+`app` (pushes that change the app, `packages/`, `design/reference/`, the workspace's root files or
+the scripts it runs, and by hand):
 - `gate` says whether the branch has the app (apps/mobile/package.json). Without it, the other
-  jobs are skipped while `main` has no app either, and the gate fails once `main` has it (T58).
+  jobs are skipped while neither `main` nor this branch has ever had it, and the gate fails once
+  either has (T58).
 - `kvm` fails plainly when the runner has no hardware acceleration for the emulator
   (docs/LIMITATIONS.md), and lets the runner's user open /dev/kvm.
 - `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256.
@@ -34,14 +36,18 @@ and each branch as an EAS Update, with its Expo Go link.
   `<branch>/<short-sha>/app/` on `evidence`, keeping an `expo-go.md` that `app-preview` put there.
 
 `app-preview` (by hand, on a branch; GitHub environment `preview`, which holds EXPO_TOKEN):
-- `eas-cli` installs EAS CLI at EAS_CLI_VERSION, without the token and running no install script.
-- `preview` checks that the app's runtime version is Expo Go's (`exposdk:<sdk>`, the runtime
-  version policy `sdkVersion`), links the EAS project (`eas init`, which creates it under the
-  token's account the first time), publishes the branch as an EAS Update for Android and iOS, and
-  writes the Expo Go link, `exp://u.expo.dev/<project-id>/group/<group-id>`, with a link to its QR
-  code, to the run's summary and to `expo-go.md`. Expo Go opens it only for the account that owns
-  the project (docs/LIMITATIONS.md).
-- `publish-preview` adds that `expo-go.md` to `<branch>/<short-sha>/app/` on `evidence`.
+- `eas-cli` installs EAS CLI from tools/ci/eas-cli/'s lockfile, every package pinned by integrity,
+  without the token and running no install script.
+- `preview` refuses a dynamic app config (`app.config*`), checks that the app's runtime version is
+  Expo Go's (`exposdk:<sdk>`, the runtime version policy `sdkVersion`), links the EAS project (`eas
+  init`, which creates it under the token's account the first time), publishes the branch as an
+  EAS Update for Android and iOS, writes the Expo Go link,
+  `exp://u.expo.dev/<project-id>/group/<group-id>`, with a link to its QR code, to the run's
+  summary, and hands the ids to the next job in `preview.json`. Expo Go opens it only for the
+  account that owns the project (docs/LIMITATIONS.md). This step runs the branch's code (its
+  config plugins, Metro and Babel) with the token: run the workflow only on a branch you trust.
+- `publish-preview` checks those ids and writes `expo-go.md` from them under
+  `<branch>/<short-sha>/app/` on `evidence`.
 
 The token for `evidence` is the publish jobs' own GITHUB_TOKEN (tools/ci/web_evidence.py `push`).
 
@@ -99,14 +105,24 @@ PREVIEW = "expo-go.md"
 PREVIEW_DATA = "preview.json"
 MAX_PREVIEW_BYTES = 4 * 1024
 RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
-# A Lab larger than this would push hundreds of megabytes a run to `evidence`.
-MAX_STATES = 400
-# Each display's Maestro flow, and Gradle's build: killed before their steps' timeouts, so the log
-# keeps what they printed and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only).
-MAESTRO_TIMEOUT = 11 * 60
+# Time limits, each below its step's, so a command that hangs is stopped with its output in the
+# log and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only). On GitHub's runners
+# (run 47933369346) Maestro takes 12 to 22 s to start and 5 to 7 s a state; a display gets 60 s
+# and 10 s a state. MAX_STATES keeps the three displays, one after another, inside the emulator
+# step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab needs the
+# displays split across jobs, in a CI-configuration PR. 150 states make about 450 screenshots of
+# 50 to 150 KB, 25 to 70 MB a run on `evidence`.
+MAX_STATES = 150
+DISPLAY_START, PER_STATE = 60, 10
+ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
-# Maestro's and Expo's own analytics, off (T63).
-QUIET = {"MAESTRO_CLI_NO_ANALYTICS": "1", "EXPO_NO_TELEMETRY": "1"}
+RETRY_ROOM = 15 * 60  # a whole build took 10 to 14 minutes on GitHub's runners
+# Maestro's, Expo CLI's and EAS CLI's own analytics, off (T63).
+QUIET = {"MAESTRO_CLI_NO_ANALYTICS": "1", "EXPO_NO_TELEMETRY": "1", "DISABLE_EAS_ANALYTICS": "1"}
+
+
+def display_timeout(states):
+    return DISPLAY_START + PER_STATE * states
 
 
 def say(text):
@@ -123,13 +139,13 @@ def has_app(root="."):
     return os.path.isfile(os.path.join(root, APP, "package.json"))
 
 
-def app_history(cwd=None):
+def app_history(cwd=None, git=evidence.git):
     """Whether the app has ever been on main or on this branch. Path-limited history reads trees
     only, so the gate's blobless checkout answers without fetching anything; any doubt fails."""
-    if evidence.git("rev-parse", "--verify", "-q", "origin/main^{commit}", cwd=cwd, check=False).returncode != 0:
+    if git("rev-parse", "--verify", "-q", "origin/main^{commit}", cwd=cwd, check=False).returncode != 0:
         raise StepError("this checkout has no origin/main: the gate needs main's history (fetch-depth 0)")
-    result = evidence.git("log", "-1", "--format=%H", "--no-renames", "HEAD", "origin/main", "--",
-                          f"{APP}/package.json", cwd=cwd, check=False)
+    result = git("log", "-1", "--format=%H", "--no-renames", "HEAD", "origin/main", "--",
+                 f"{APP}/package.json", cwd=cwd, check=False)
     if result.returncode != 0:
         raise StepError(f"git couldn't read {APP}'s history: {result.stderr.strip()[:300]}")
     return bool(result.stdout.strip())
@@ -154,7 +170,7 @@ def gate(root=".", history=app_history):
 def app_config(run=subprocess.run):
     """The app's public Expo config, as Expo resolves it (`expo config --json`)."""
     result = run(["pnpm", "--dir", APP, "exec", "expo", "config", "--json", "--type", "public"],
-                 capture_output=True, text=True)
+                 capture_output=True, text=True, timeout=TOOL_TIMEOUT)
     if result.returncode != 0:
         raise StepError(f"expo config failed: {result.stderr.strip()[-2000:]}")
     try:
@@ -210,7 +226,8 @@ def parse_states(text, root="."):
 
 
 def lab_states(run=subprocess.run):
-    result = run(["pnpm", "--dir", APP, "run", "--silent", "lab:states"], capture_output=True, text=True)
+    result = run(["pnpm", "--dir", APP, "run", "--silent", "lab:states"], capture_output=True, text=True,
+                 timeout=TOOL_TIMEOUT)
     if result.returncode != 0:
         raise StepError(f"the app's lab:states script failed: {result.stderr.strip()[-2000:]}")
     return parse_states(result.stdout)
@@ -292,16 +309,18 @@ def text_of(output):
     return output.decode("utf-8", "replace") if isinstance(output, bytes) else (output or "")
 
 
-def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT):
+def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT, now=time.monotonic):
     """Gradle's release build, its output printed when it ends. A build that failed to download a
     plugin or a dependency is tried once more, with what it did download kept: Gradle's plugin
     portal sometimes fails a request (run 47919056266). A dependency that doesn't exist reads the
-    same and costs one more configuration phase. Any other failure stops at once, and a build
-    still running at `timeout` is stopped with what it printed."""
+    same and costs one more configuration phase. Any other failure stops at once. Every attempt
+    shares one deadline, `timeout` from the first, and a build still running then is stopped with
+    what it printed."""
+    deadline = now() + timeout
     for attempt in range(1, attempts + 1):
         try:
             result = run(GRADLE, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         timeout=timeout)
+                         timeout=max(1, deadline - now()))
         except subprocess.TimeoutExpired as expired:
             sys.stdout.write(text_of(expired.output))
             raise StepError(f"Gradle's build was still running after {timeout // 60} minutes") from None
@@ -309,7 +328,7 @@ def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT):
         sys.stdout.flush()
         if result.returncode == 0:
             return
-        if attempt < attempts and DOWNLOAD_FAILED.search(result.stdout or ""):
+        if attempt < attempts and DOWNLOAD_FAILED.search(result.stdout or "") and deadline - now() > RETRY_ROOM:
             say(f"build: Gradle couldn't download something; trying again ({attempt + 1} of {attempts})")
             continue
         raise StepError(f"Gradle's build failed (exit {result.returncode}, attempt {attempt} of {attempts})")
@@ -317,7 +336,7 @@ def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT):
 
 def build(out, run=subprocess.run, env=None):
     """The standalone APK, for the emulator's x86_64 only, copied to out/app.apk."""
-    env = dict(os.environ if env is None else env)
+    env = {**(os.environ if env is None else env), **QUIET}
     if env.get("JAVA_HOME_17_X64"):
         env["JAVA_HOME"] = env["JAVA_HOME_17_X64"]
     package, _ = android_facts(app_config(run))
@@ -396,7 +415,7 @@ def diagnose(run, folder, variant, lines=150):
     it."""
     def output(args):
         try:
-            return run(args, capture_output=True, text=True, check=False, timeout=90).stdout or ""
+            return run(args, capture_output=True, text=True, check=False, timeout=DIAGNOSE_TIMEOUT).stdout or ""
         except (OSError, subprocess.SubprocessError) as error:
             return f"{args[1:4]}: {error}"
     found = [line.strip() for line in output(["adb", "shell", "dumpsys", "activity", "activities"]).splitlines()
@@ -418,24 +437,25 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
     os.makedirs(shots, exist_ok=True)
     with open(os.path.join(out, "states.json"), "w", encoding="utf-8") as f:
         json.dump(states, f)
-    run(["adb", "install", "-r", apk], check=True)
+    run(["adb", "install", "-r", apk], check=True, timeout=INSTALL_TIMEOUT)
     work = tempfile.mkdtemp(prefix="app-shots-")
     failed = []
     try:
         for variant in VARIANTS:
             for command in display(variant):
-                run(command, check=True)
-            run(["adb", "shell", "am", "force-stop", package], check=True)
+                run(command, check=True, timeout=ADB_TIMEOUT)
+            run(["adb", "shell", "am", "force-stop", package], check=True, timeout=ADB_TIMEOUT)
             name = os.path.join(work, f"lab-{variant}.yaml")
             with open(name, "w", encoding="utf-8") as f:
                 f.write(flow(package, scheme, states, variant))
             output = os.path.join(work, f"output-{variant}")
             say(f"{len(states)} states at {variant}")
+            limit = display_timeout(len(states))
             try:
                 passed = run([maestro, "test", "--test-output-dir", output, name], cwd=work,
-                             timeout=MAESTRO_TIMEOUT).returncode == 0
+                             timeout=limit).returncode == 0
             except subprocess.TimeoutExpired:
-                say(f"Maestro was still running at {variant} after {MAESTRO_TIMEOUT // 60} minutes")
+                say(f"Maestro was still running at {variant} after {limit} s")
                 passed = False
             if not passed:
                 failed.append(variant)
@@ -447,7 +467,10 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
                     shutil.move(found, os.path.join(shots, shot))
     finally:
         for command in RESET:
-            run(command)
+            try:
+                run(command, timeout=ADB_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                say(f"{' '.join(command)}: no answer in {ADB_TIMEOUT} s")
         # Maestro's output (its logs and the screens it saw) stays for the failure artifact.
         if failed:
             shutil.copytree(work, os.path.join(out, "maestro"), dirs_exist_ok=True)
@@ -568,7 +591,8 @@ def install_eas(dest, run=subprocess.run, pin=EAS_PIN):
     if not os.path.exists(binary) or not os.path.isfile(installed):
         raise StepError(f"npm installed no eas in {dest}")
     with open(installed, encoding="utf-8") as f:
-        version = json.load(f).get("version")
+        manifest = json.load(f)
+    version = manifest.get("version") if isinstance(manifest, dict) else None
     if version != EAS_CLI_VERSION:
         raise StepError(f"npm installed EAS CLI {version}, not the pinned {EAS_CLI_VERSION}")
     say(f"EAS CLI {EAS_CLI_VERSION}, from tools/ci/eas-cli/package-lock.json")
@@ -632,23 +656,22 @@ def preview_text(branch, sha, run_url, project, group, runtime):
     ])
 
 
-CODE_CONFIGS = ("app.config.js", "app.config.ts", "app.config.mjs", "app.config.cjs")
-
-
 def preview(eas, out, branch, sha, run_url, run=subprocess.run, env=None, summary=None):
-    """Publishes the branch for Expo Go, with EXPO_TOKEN in this step's environment. The app's
-    config must be the static app.json: a config file that runs code would run with the token."""
+    """Publishes the branch for Expo Go, with EXPO_TOKEN in this step's environment. A dynamic app
+    config (`app.config` with any extension, or a folder of that name, as Expo resolves it) is
+    refused, as the contract asks for the static app.json. That doesn't make the step safe for
+    code no one trusts: the app's config plugins, Metro and Babel still run with the token."""
     if not has_app():
         raise StepError(f"no {APP} on this branch: nothing to publish")
-    code = [name for name in CODE_CONFIGS if os.path.lexists(os.path.join(APP, name))]
-    if code:
-        raise StepError(f"{APP}/{code[0]} would run with EXPO_TOKEN: keep the app's config in app.json alone")
+    dynamic = sorted(name for name in os.listdir(APP) if name == "app.config" or name.startswith("app.config."))
+    if dynamic:
+        raise StepError(f"{APP}/{dynamic[0]} is a dynamic app config: keep the app's config in app.json alone")
     env = dict(os.environ if env is None else env)
     if not env.get("EXPO_TOKEN"):
         raise StepError("EXPO_TOKEN is missing: the job runs in the GitHub environment `preview`, which holds it")
     runtime = expo_go_runtime(app_config(run))
     # No git for EAS: `eas init` writes the project id to app.json, which a clean tree would refuse.
-    env.update(EAS_NO_VCS="1", EAS_PROJECT_ROOT=os.path.abspath(APP), CI="1")
+    env.update(QUIET, EAS_NO_VCS="1", EAS_PROJECT_ROOT=os.path.abspath(APP), CI="1")
     run([eas, "init", "--non-interactive", "--force"], cwd=APP, env=env, check=True)
     project = project_id(app_config(run))
     result = run([eas, "update", "--branch", branch, "--message", f"{branch} {sha[:7]}",
@@ -756,8 +779,8 @@ def main(argv, env=None):
             preview(eas, args.out, branch, sha, run_url, summary=env.get("GITHUB_STEP_SUMMARY"))
         elif args.command == "publish-preview":
             return publish_preview(args.source, remote, branch, sha, run_url, token=env.get("GITHUB_TOKEN"))
-    except (StepError, ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as error:
-        say(f"{args.command}: {error}")
+    except (StepError, ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+        say(f"{args.command}: {' '.join(str(error).split())}")
         return 1
     return 0
 
