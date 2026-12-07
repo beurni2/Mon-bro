@@ -384,19 +384,25 @@ describe("the request schemas", () => {
     expect(code.Check({ phone: "+22600000001", installation_id, channel: "sms" })).toBe(false);
   });
 
-  it("take a code request only with the installation it's bound to (T21)", () => {
-    const installation_id = "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c";
-    expect(code.Check({ phone: "+22600000001" })).toBe(false);
+  it("take a code request with the installation it's bound to, optional until Studio sends it (T21)", () => {
+    expect(code.Check({ phone: "+22600000001" })).toBe(true);
     expect(code.Check({ phone: "+22600000001", installation_id: "not-a-uuid" })).toBe(false);
-    expect(code.Check({ phone: "+22600000001", installation_id, client: "studio" })).toBe(false);
+    expect(
+      code.Check({ phone: "+22600000001", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c", client: "studio" }),
+    ).toBe(false);
+    const field = ((schemas.CodeRequest as JsonObject).properties as JsonObject).installation_id as JsonObject;
+    expect(field.description).toContain(
+      "the API requires it from slice 6, and the api lane then makes it required here",
+    );
   });
 
-  it("take the second factor's token only with the installation that verified the code (T21)", () => {
+  it("take the second factor's token with the installation that verified the code, optional until Studio sends it (T21)", () => {
     const enrol = Schema.Compile(SecondFactorEnrollmentRequest);
     expect(enrol.Check({ second_factor_token: "t", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c" })).toBe(
       true,
     );
-    expect(enrol.Check({ second_factor_token: "t" })).toBe(false);
+    expect(enrol.Check({ second_factor_token: "t" })).toBe(true);
+    expect(enrol.Check({ second_factor_token: "t", installation_id: "not-a-uuid" })).toBe(false);
   });
 
   it("take Mes zones as at least one distinct zone (spec §28)", () => {

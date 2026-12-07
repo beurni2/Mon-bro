@@ -258,7 +258,7 @@
                     "summary": "A synthetic TOTP secret",
                     "value": {
                       "otpauth_uri": "otpauth://totp/Mon%20Bro%20Studio?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Bro&digits=6&period=30",
-                      "expires_at": "2026-12-02T08:45:00Z",
+                      "expires_at": "2026-12-02T08:50:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -640,7 +640,7 @@
                       "step": "second_factor",
                       "second_factor_token": "mock-second-factor-token",
                       "enrollment_required": false,
-                      "expires_at": "2026-12-02T08:45:00Z",
+                      "expires_at": "2026-12-02T08:50:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
@@ -650,7 +650,7 @@
                       "step": "second_factor",
                       "second_factor_token": "mock-second-factor-token",
                       "enrollment_required": true,
-                      "expires_at": "2026-12-02T08:45:00Z",
+                      "expires_at": "2026-12-02T08:50:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -9612,8 +9612,7 @@
         "description": "Ask for a sign-in code by SMS.",
         "type": "object",
         "required": [
-          "phone",
-          "installation_id"
+          "phone"
         ],
         "properties": {
           "phone": {
@@ -9624,7 +9623,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The code is bound to it: verify from the same installation."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The code is bound to it: verify from the same installation. Optional in the contract only until Studio sends it (the web lane's next PR); the API requires it from slice 6, and the api lane then makes it required here."
           }
         },
         "additionalProperties": false
@@ -11018,8 +11017,7 @@
         "description": "Start enrolling a TOTP second factor.",
         "type": "object",
         "required": [
-          "second_factor_token",
-          "installation_id"
+          "second_factor_token"
         ],
         "properties": {
           "second_factor_token": {
@@ -11029,7 +11027,7 @@
           "installation_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code."
+            "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code. Optional in the contract only until Studio sends it (the web lane's next PR); the API requires it from slice 6, and the api lane then makes it required here."
           }
         },
         "additionalProperties": false
