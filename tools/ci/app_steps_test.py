@@ -9,6 +9,7 @@ ImageMagick when the machine has it (GitHub's runner has none outside the `app` 
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
+import contextlib
 import io
 import json
 import os
@@ -501,6 +502,38 @@ class Build(Scratch):
         self.assertEqual(seen[2], (["./gradlew", "--no-daemon", "assembleRelease", "-PreactNativeArchitectures=x86_64"],
                                    os.path.join("apps/mobile", "android"), "/jdk17"))
         self.assertTrue(os.path.isfile(os.path.join(self.root, "out", "app.apk")))
+
+    def gradle_runs(self, answers):
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(kwargs)
+            code, text = answers.pop(0)
+            return done(code, out=text)
+        return calls, run
+
+    def test_a_failed_download_is_tried_once_more(self):
+        portal = ("Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found\n"
+                  "- Plugin Repositories (could not resolve plugin artifact 'org.gradle.toolchains…:1.0.0')")
+        calls, run = self.gradle_runs([(1, portal), (0, "BUILD SUCCESSFUL")])
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            app_steps.gradle(run, "apps/mobile/android", {})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((calls[0]["stdout"], calls[0]["stderr"]), (subprocess.PIPE, subprocess.STDOUT))
+        self.assertIn("BUILD SUCCESSFUL", printed.getvalue())
+        self.assertIn("trying again (2 of 2)", printed.getvalue())
+        calls, run = self.gradle_runs([(1, "Could not GET 'https://repo.maven.apache.org/x.pom'"), (1, "Read timed out")])
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 2 of 2"):
+                app_steps.gradle(run, "apps/mobile/android", {})
+        self.assertEqual(len(calls), 2)
+
+    def test_any_other_failure_stops_at_once(self):
+        calls, run = self.gradle_runs([(1, "e: file.kt:3:1 Unresolved reference: foo\nBUILD FAILED")])
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 1 of 2"):
+                app_steps.gradle(run, "apps/mobile/android", {})
+        self.assertEqual(len(calls), 1)
 
     def test_no_apk_fails(self):
         with self.assertRaisesRegex(app_steps.StepError, "made no"):
