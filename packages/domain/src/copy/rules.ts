@@ -32,28 +32,28 @@ function words(body: string, flags = "giu"): RegExp {
 // T47: the product names exactly. Each loose pattern finds the name however it's spelled; a match
 // that isn't one of its exact forms is a finding. "Plan d’achat" and "Plan d’offre" may be plural
 // and take either apostrophe (the UI/UX spec writes ’); "Mon Bro" may hold a no-break space.
-// FQ27's default: the UI/UX spec's own strings write "plan d’offre", "plans d’achat" and "prix du
-// jour" in lower case mid-sentence ("Créer un plan d’offre", B15's "Les plans d’offre", M04's
-// "Confirmer mes prix du jour"), so those names may also be all lower case, but only mid-sentence:
-// at the start of a string, a line or a sentence, a name takes its capital. Any other form fails.
+// FQ27, answered by the founder (ADR-030): "Plan d’achat", "Plan d’offre" and "Prix du Jour" are
+// always capitalised, even where the UI/UX spec's strings write them in lower case ("Créer un plan
+// d’offre", M04). "bons plans" is written in sentence case: lower case mid-sentence ("Les bons
+// plans"), and capitalised at the start of a string, a line or a sentence ("Bons plans").
 const PRODUCT_NAMES: readonly { name: string; loose: RegExp; exact: RegExp }[] = [
   {
     name: "Trouve-moi ça",
     loose: words(`trouves?${JOIN}*moi${JOIN}*[cç]a`),
     exact: /^Trouve-moi ça$/u,
   },
-  { name: "Le Prix du Jour", loose: words(`prix${JOIN}+du${JOIN}+jour`), exact: /^(?:Prix du Jour|prix du jour)$/u },
+  { name: "Le Prix du Jour", loose: words(`prix${JOIN}+du${JOIN}+jour`), exact: /^Prix du Jour$/u },
   // The singular, "un bon plan", is plain French for a good deal, not the name.
   { name: "Les bons plans", loose: words(`bons${JOIN}+plans`), exact: /^[Bb]ons plans$/u },
   {
     name: "Plan d’achat",
     loose: words(`plans?${JOIN}*d${GAP}*${APOSTROPHE}?${GAP}*achats?`),
-    exact: /^(?:Plans? d['’]achat|plans? d['’]achat)$/u,
+    exact: /^Plans? d['’]achat$/u,
   },
   {
     name: "Plan d’offre",
     loose: words(`plans?${JOIN}*d${GAP}*${APOSTROPHE}?${GAP}*offres?`),
-    exact: /^(?:Plans? d['’]offre|plans? d['’]offre)$/u,
+    exact: /^Plans? d['’]offre$/u,
   },
   { name: "Espace Pro", loose: words(`espaces?${JOIN}*pros?`), exact: /^Espace Pro$/u },
   { name: "Founder Studio", loose: words(`founders?${JOIN}*studios?`), exact: /^Founder Studio$/u },
@@ -151,7 +151,7 @@ function productNames(text: string): CopyFinding[] {
         out.push({
           rule: "product-name",
           match: m[0],
-          message: `"${m[0]}" starts a sentence, so it takes its capital: "${name}" (T47, FQ27)`,
+          message: `"${m[0]}" starts a sentence, so it takes its capital: "${name}" (T47)`,
         });
       }
     }

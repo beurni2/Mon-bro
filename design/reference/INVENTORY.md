@@ -26,6 +26,7 @@ Where a render breaks a rule, the build follows the rule until the founder decid
 | KD12 | S10 / Remboursement / Bureau | The rail differs from ux §01's Studio destinations, and the existing instruction carries the case's own reference, RF-1028 | ux §01, §20 | FQ8's default rail; a distinct instruction reference |
 | KD13 | The two share templates | Their live text names Open Sans, while the brand's interface face is Source Sans 3 | brand p3 | The share images are set in Source Sans 3 unless the founder says otherwise |
 | KD14 | The tokens | No 12/16 size for the compact tab label that ux §02 allows | ux §02; brand/tokens/mon_bro.json | Handoff 0's component sheet settles the tab bar's type |
+| KD15 | M04 / Tableau de bord, and the UI/UX spec's strings for B15, B32 and ux §15 | "Créer un plan d’offre", "Confirmer mes prix du jour", "répondre à un plan d’achat": the product names in lower case mid-sentence | T47; FQ27, answered by the founder on 7 December 2026 (ADR-030) | "Plan d’achat", "Plan d’offre" and "Prix du Jour" always capitalised; the copy lint fails the lower-case forms |
 
 ## Retired ids
 

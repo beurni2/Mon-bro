@@ -271,11 +271,11 @@ Decision:
 - A status's words go only under keys whose path holds its segments: `participation.confirmed` ("Tu participes !", "Ton acompte est confirmé", "Ta place a été confirmée"), `refund.confirmed` ("Remboursé", "remboursés", "Remboursement confirmé", "Remboursement effectué") and `price.final` ("Prix final"). A condition ("Si tu participes, …", after "si", "quand" or "lorsque") isn't the status.
 - `pnpm lint:copy` (`packages/domain/src/copy/`) reads every file git tracks or would track in a `strings/` folder, skipping `design/reference/` and `node_modules`. It fails on any file there, at any depth, that isn't `strings/<audience>.json` or `strings/<audience>.<part>.json`, on a file it can't read, and on each rule's finding, so no copy sits in a `strings/` folder unread. The folder's name is read in any case (`Strings/` too).
 - A link with its scheme (`https://`, `whatsapp://`, `monbro://`, `mailto:`, `tel:`) isn't copy, so the rules set it aside. A bare domain ("monbro.bf/plans") is read as copy: strings write links with their scheme.
-- The product names are checked in their exact forms, with FQ27's default: Plan d’achat, Plan d’offre and Prix du Jour may also be all lower case mid-sentence, as the UI/UX spec's own strings write them. At the start of a string, a line or a sentence, every name takes its capital.
+- The product names are checked in their exact forms. Plan d’achat, Plan d’offre and Prix du Jour are always capitalised (FQ27, answered by the founder; ADR-030); "bons plans" takes its capital at the start of a string, a line or a sentence.
 - When the app and the web apps arrive (slice 9), their lint forbids copy written straight into components, so no copy escapes the string files.
 Alternatives: TypeScript string modules (typed keys, but the copy lint would have to parse TypeScript); one file per app with the audience in each key (easy to get wrong silently); an i18n library's catalog format (a dependency for a French-only pilot).
 Consequences: The app and web lanes put their copy in these files from their first screen. Adding an audience, a status key or another string-file kind is a change to the copy lint and this ADR, in its own commit with tests.
-Links: T34, T37, T41, T47, T48, T62; FQ27; `docs/plans/stage-0-workspace.md`; ux §23. The command line's file listing and skipped folders are adapted from Tadayo's `packages/domain/src/copy/cli.ts` (`beurni2/tadayo` at `9e4fda0`, ADR-018).
+Links: T34, T37, T41, T47, T48, T62; FQ27, ADR-030; `docs/plans/stage-0-workspace.md`; ux §23. The command line's file listing and skipped folders are adapted from Tadayo's `packages/domain/src/copy/cli.ts` (`beurni2/tadayo` at `9e4fda0`, ADR-018).
 
 ## ADR-029 · The workspace's tools · 2026-12-07 · decided
 Context: Stage 0 asks for TypeScript strict, lint and format across a pnpm workspace (`docs/TECH-DESIGN.md` section 3; `docs/MILESTONES.md`, Stage 0), without naming the tools.
@@ -289,3 +289,10 @@ Decision:
 Alternatives: Biome for lint and format in one tool (Expo and Next.js document ESLint); generating the tokens at build time (the app and the web apps would each need the generator).
 Consequences: Upgrading a tool is a dependency change in its own commit. TypeScript moves to 7 when typescript-eslint supports it.
 Links: `docs/plans/stage-0-workspace.md`; ADR-001, ADR-018.
+
+## ADR-030 · The product names always capitalised (FQ27) · 2026-12-07 · decided
+Context: T47 lists the product names capitalised ("Plan d'achat", "Plan d'offre", "Le Prix du Jour") and also asks for the UI/UX spec's exact strings, which write three of them in lower case mid-sentence: "Créer un plan d’offre" and "Confirmer mes prix du jour" (M04), "Publier le plan d’achat" (B32), "Les plans d’offre" and "Les plans d’achat" (B15), "Une boutique a proposé un plan d’offre" (ux §15). FQ27 asked the founder which to follow; its default followed the UI/UX spec.
+Decision: The founder answered on 7 December 2026, in the api thread ("capitalise it"): "Plan d’achat", "Plan d’offre" and "Prix du Jour" are always capitalised, plural included ("Les Plans d’offre"), wherever they stand in a sentence. The copy lint (`packages/domain/src/copy/rules.ts`) accepts only those forms. "bons plans" keeps sentence case ("Les bons plans", "Bons plans"), and the other names keep their one form.
+Alternatives: The UI/UX spec's lower case mid-sentence (FQ27's default, now replaced).
+Consequences: The strings for M04, B15, B32 and the notifications write the names capitalised, where the UI/UX spec's text and renders show them in lower case; the journal's §0.8 lists the departure. Going back would loosen the copy lint, in its own commit with tests.
+Links: FQ27; T47; ADR-017, ADR-028; ux §15, §16; B15, B32, M04; `docs/plans/stage-0-fq27-names.md`.

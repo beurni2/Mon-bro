@@ -37,6 +37,10 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Both are permanent once the app is published.
     - The founder registers the bundle id and creates the app record "Mon Bro" in App Store Connect before the first upload (`docs/plans/stage-0.md`, section 5, item 6).
     - Needed by: Stage 0's App Store Connect upload.
+- **FQ27. Product names in running text.**
+    - Decided by the founder on 7 December 2026, in the api thread ("capitalise it"): "Plan d’achat", "Plan d’offre" and "Prix du Jour" are always capitalised, wherever they stand in a sentence, even where the UI/UX spec's strings write them in lower case (ADR-030).
+    - The question was: T47 lists the names capitalised, and the UI/UX spec's own strings write some in lower case mid-sentence: "Créer un plan d’offre" and "Confirmer mes prix du jour" (M04), "Publier le plan d’achat" (B32), "Les plans d’offre" and "Les plans d’achat" (B15), "Une boutique a proposé un plan d’offre" (ux §15). The default had followed the UI/UX spec.
+    - The copy lint accepts only the capitalised forms. "bons plans" keeps sentence case, and the other names (Trouve-moi ça, Espace Pro, Founder Studio, Mon Bro) keep their one form.
 
 ## Open
 
@@ -146,8 +150,3 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - through 2026, builds that process but can't reach testers, where App Store Connect answers `ENTITY_UNPROCESSABLE.BETA_CONTRACT_MISSING` (HTTP 422) although every agreement is active. Apple's staff ask for a TestFlight report in Feedback Assistant (https://developer.apple.com/forums/thread/826046).
     - `app-release` prints whichever state or error it meets, so the founder can quote it in his report to Apple.
     - Needed by: Stage 5.
-- **FQ27. Product names in running text.**
-    - The question: T47 lists the names capitalised ("Plan d'achat", "Plan d'offre", "Le Prix du Jour"), and also asks for the UI/UX spec's own strings, which write some of them in lower case mid-sentence: "Créer un plan d’offre" and "Confirmer mes prix du jour" (M04), "Publier le plan d’achat" (B32), "Les plans d’offre" and "Les plans d’achat" (B15), "Une boutique a proposé un plan d’offre" (ux §15). Should the names always be capitalised, or written as the UI/UX spec writes them?
-    - **Default:** as the UI/UX spec writes them. The copy lint accepts the capitalised name for Plan d’achat, Plan d’offre and Prix du Jour, and the all-lower-case form mid-sentence only (at the start of a string, a line or a sentence the name takes its capital), and fails on every other form ("Plan d'Achat", "Prix du jour", "plan dachat"). The other names (Trouve-moi ça, Espace Pro, Founder Studio, Mon Bro, bons plans) keep their one form.
-    - If the founder chooses "always capitalised", the copy lint drops the lower-case forms, a stricter rule (T58), and the strings follow.
-    - Needed by: Stage 0's slice 9, when the first screens' copy arrives.

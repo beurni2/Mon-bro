@@ -54,12 +54,12 @@ describe("the UI/UX spec's own strings pass", () => {
     ["plans.line", "Ensemble, payons moins."],
     ["plan.addZone", `Ajouter {zone} à ce plan${NNBSP}?`],
     ["checkout.pay", "Payer {amount}"],
-    // FQ27's default: the names as the UI/UX spec writes them mid-sentence.
-    ["plans.create", "Créer un plan d’achat"],
-    ["plan.publish", "Publier le plan d’achat"],
-    ["plans.offeringTab", "Les plans d’offre"],
-    ["plans.buyingTab", "Les plans d’achat"],
-    ["notification.proposal", "Une boutique a proposé un plan d’offre"],
+    // FQ27 (ADR-030): the UI/UX spec's lower-case names, capitalised.
+    ["plans.create", "Créer un Plan d’achat"],
+    ["plan.publish", "Publier le Plan d’achat"],
+    ["plans.offeringTab", "Les Plans d’offre"],
+    ["plans.buyingTab", "Les Plans d’achat"],
+    ["notification.proposal", "Une boutique a proposé un Plan d’offre"],
     // ux line 490: not a confirmation, so it needs no status key.
     ["participation.unconfirmed", "Ta participation n’est pas confirmée"],
   ];
@@ -73,9 +73,9 @@ describe("the UI/UX spec's own strings pass", () => {
     ["pickup.unconfirmed", "Remise non confirmée."],
     ["mode", "Espace Pro"],
     ["offer.send", `Envoyez votre offre${NBSP}: elle reste privée.`],
-    // M04's commercial actions (ux §16).
-    ["dashboard.createOffer", "Créer un plan d’offre"],
-    ["dashboard.confirmPrices", "Confirmer mes prix du jour"],
+    // M04's commercial actions (ux §16), capitalised (FQ27, ADR-030).
+    ["dashboard.createOffer", "Créer un Plan d’offre"],
+    ["dashboard.confirmPrices", "Confirmer mes Prix du Jour"],
   ];
   it.each(pro)("%s (pro)", (key, text) => {
     expect(lintEntry("pro", { key, text })).toEqual([]);
@@ -116,7 +116,12 @@ describe("product names (T47)", () => {
     ["Mon\u2013Bro", "Mon\u2013Bro"],
     ["Espace\u2014Pro", "Espace\u2014Pro"],
     ["Founder\u2212Studio", "Founder\u2212Studio"],
-    // FQ27: lower case only mid-sentence.
+    // FQ27 (ADR-030): always capitalised, so the UI/UX spec's lower-case strings fail.
+    ["Créer un plan d’offre", "plan d’offre"],
+    ["Confirmer mes prix du jour", "prix du jour"],
+    ["Publier le plan d’achat", "plan d’achat"],
+    ["Les plans d’offre", "plans d’offre"],
+    ["Une boutique a proposé un plan d’offre", "plan d’offre"],
     ["plan d’offre publié.", "plan d’offre"],
     ["Merci. prix du jour mis à jour", "prix du jour"],
     ["Prêt\u00A0? plans d’achat ouverts", "plans d’achat"],
@@ -127,11 +132,16 @@ describe("product names (T47)", () => {
     expect(matches(text)).toEqual([match]);
   });
 
-  it("lets the lower-case forms pass mid-sentence, after a colon or a placeholder", () => {
-    expect(rules("Crée ton plan d’achat. Les plans d’offre arrivent.")).toEqual([]);
-    expect(rules("Nouveau\u00A0: plan d’offre de {shop}")).toEqual([]);
-    expect(rules("{count} plans d’achat ouverts")).toEqual([]);
+  it("takes the capitalised names anywhere in a sentence", () => {
+    expect(rules("Crée ton Plan d’achat. Les Plans d’offre arrivent.")).toEqual([]);
+    expect(rules("Nouveau\u00A0: Plan d’offre de {shop}")).toEqual([]);
+    expect(rules("{count} Plans d’achat ouverts")).toEqual([]);
     expect(rules("Plan d’achat publié. Prix du Jour mis à jour.")).toEqual([]);
+  });
+
+  it("writes bons plans in sentence case", () => {
+    expect(rules("Les bons plans de tes zones. Bons plans du quartier\u00A0!")).toEqual([]);
+    expect(rules("Merci. bons plans à venir")).toEqual(["product-name"]);
   });
 
   it("leaves other words alone", () => {
