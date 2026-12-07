@@ -1,0 +1,105 @@
+# web: the web apps' screenshots on `evidence` (docs/TECH-DESIGN.md section 10; docs/plans/stage-0.md,
+# slice 10). Not a required check. Thin on purpose: every step calls tools/ci/, where the logic and
+# its tests live (tools/ci/web_evidence.py and web_evidence_test.py).
+# - shots, read-only: the smoke tests of each web app the branch touched (both when run by hand),
+#   which write a screenshot of every state, and their contact sheets; all uploaded as an
+#   artifact. On a failure, the tests' output is uploaded instead, and nothing reaches `evidence`.
+# - publish, the one job that may write: no workspace install and no image tool, only that artifact
+#   and the script, which checks it and puts it, with a README, under <branch>/<short-sha>/web/ on
+#   `evidence`.
+# No secret: the publish job's own GITHUB_TOKEN pushes to `evidence`.
+# CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+name: web
+
+on:
+  push:
+    branches-ignore:
+      - evidence
+    paths:
+      - apps/site/**
+      - apps/studio/**
+      - packages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - .nvmrc
+      - .github/workflows/web.yml
+      - tools/ci/web_evidence.py
+      - tools/ci/ci_steps.py
+      - tools/ci/toolchain.py
+  workflow_dispatch:
+
+permissions: {}
+
+# As ci: a branch keeps only its newest run; each commit on main gets its own group.
+concurrency:
+  group: web-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  shots:
+    name: shots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # to compare the branch with origin/main, or a push to main with the commit before it
+          filter: blob:none  # the history without other commits' files (evidence's screenshots among them)
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      # GitHub's runner has no ImageMagick (docs/LIMITATIONS.md); the contact sheets need it.
+      - run: sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends imagemagick fonts-dejavu-core
+      - name: the touched apps' smoke tests, their screenshots and contact sheets
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 tools/ci/web_evidence.py shoot --out "$RUNNER_TEMP/web"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: web-shots
+          path: ${{ runner.temp }}/web
+          if-no-files-found: error
+          retention-days: 7
+      - name: the tests' output, when they failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: web-failure
+          path: |
+            apps/*/test-results/
+            apps/*/screens/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: shots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write  # the push to `evidence`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: web-shots
+          path: ${{ runner.temp }}/web
+      - name: push to evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/web_evidence.py publish --source "$RUNNER_TEMP/web"
