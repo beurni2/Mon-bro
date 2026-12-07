@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Mon Bro",
+    "slug": "mon-bro",
+    "scheme": "monbro",
+    "version": "0.0.0",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "runtimeVersion": { "policy": "sdkVersion" },
+    "ios": { "bundleIdentifier": "com.monbro.app" },
+    "android": { "package": "com.monbro.app" },
+    "plugins": ["expo-router"]
+  }
+}

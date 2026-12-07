@@ -931,6 +931,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Decisions and questions:** The EAS project is made by the workflow's `eas init` under the founder's account, as plan risk R4 says; the project's owner isn't written in the repository or on `evidence`. `app-preview` can be dispatched only once it's on `main` or has run once, so the check branch alone adds a push trigger to prove it. No ADR: the workflows follow `docs/TECH-DESIGN.md`.
 **Next:** Push; then the check branch (section 1.2).
 
+#### 2026-12-07 20:29 UTC · api · api/st0-app-check · PR none
+**Did:** The check branch for slice 7, from `api/st0-app-ci`; it never merges. `apps/mobile/`: a minimal Expo app at SDK 58 (`expo` 58.1.1, `expo-router`, `expo-updates`, React Native 0.88.1), `scheme` `monbro`, `com.monbro.app`, runtime version policy `sdkVersion`, two Lab states (`scripts/lab-states.json`, one beside the render B04-entree); `pnpm-workspace.yaml` lists it; `app-preview.yml` gets a push trigger for this branch alone.
+**Why:** `docs/plans/stage-0.md` slice 7: both workflows proved green on a check branch before the PR.
+**Verified:** in the session: `expo export --platform android` bundles; `expo prebuild --platform android` makes the native project; `app_steps.py`'s `app_config`, `lab_states` and `expo_go_runtime` read the app; lint, format and typecheck clean.
+**Not verified:** the runs on GitHub (this push). `ci` fails guard 1 here by design: this branch mixes CI configuration with the app.
+**Decisions and questions:** None.
+**Next:** Read the `app` and `app-preview` runs (section 1.2).
+
 ### 3.3 app lane
 
 ### 3.4 web lane

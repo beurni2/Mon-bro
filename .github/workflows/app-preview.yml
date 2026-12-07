@@ -13,6 +13,11 @@ name: app-preview
 
 on:
   workflow_dispatch:
+  # The check branch alone, which never merges (slice 7): GitHub dispatches a workflow by hand
+  # only once it's on main or has run once, so this proves it before the PR.
+  push:
+    branches:
+      - api/st0-app-check
 
 permissions: {}
 

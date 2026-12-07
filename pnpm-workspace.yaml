@@ -5,6 +5,7 @@ packages:
   - packages/*
   - services/api
   - tests
+  - apps/mobile
   - apps/site
   - apps/studio
 # Dependencies' build scripts that never run (pnpm 12 refuses to install while one is unruled).
