@@ -1,8 +1,8 @@
 # app: the app's Lab on Android's emulator, screenshotted, on `evidence` (docs/TECH-DESIGN.md
 # sections 2 and 10; docs/plans/stage-0.md, slice 7). Not a required check. Thin on purpose: every
 # step calls tools/ci/app_steps.py, where the logic and its tests live (app_steps_test.py).
-# - gate, read-only: whether the branch has the app. Without it, the rest is skipped while main has
-#   no app, and the gate fails once main has it (T58).
+# - gate, read-only: whether the branch has the app. Without it, the rest is skipped while neither
+#   main nor this branch has ever had it, and the gate fails once either has (T58).
 # - shots, read-only: a standalone Android build (expo prebuild and Gradle), Android's emulator with
 #   hardware acceleration, and Maestro opening each of the Lab's states by its link, at 390 and 320
 #   points and at 390 with 200 % text; contact sheets and side-by-sides with ImageMagick; all
@@ -69,7 +69,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 100  # a backstop: the steps that can hang have their own (docs/LIMITATIONS.md)
+    timeout-minutes: 180  # a backstop above the sum of the steps' own (10, 45 and 105 minutes)
     permissions:
       contents: read
     steps:
@@ -93,7 +93,7 @@ jobs:
         timeout-minutes: 45
         run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app"
       - name: the Lab's states on the emulator
-        timeout-minutes: 40
+        timeout-minutes: 105  # the three displays for app_steps.py's MAX_STATES, and the emulator's start
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
         with:
           api-level: 35

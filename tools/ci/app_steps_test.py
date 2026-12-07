@@ -104,6 +104,19 @@ class Workflows(unittest.TestCase):
         self.assertEqual(sorted(line.strip()[2:] for line in block.splitlines()), sorted(app_steps.TRIGGERS))
         self.assertIn("    branches-ignore:\n      - evidence\n", text)
 
+    def test_the_emulator_step_has_time_for_the_largest_lab(self):
+        text = self.read("app.yml")
+        step = text[text.index("      - name: the Lab's states on the emulator\n"):]
+        minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
+        n, variants = app_steps.MAX_STATES, app_steps.VARIANTS
+        worst = (2 * app_steps.TOOL_TIMEOUT + app_steps.INSTALL_TIMEOUT
+                 + sum((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.display_timeout(n)
+                       + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
+                 + len(app_steps.RESET) * app_steps.ADB_TIMEOUT)
+        boot = 5 * 60  # the emulator ready in about 1.3 minutes on GitHub (run 47933369346)
+        self.assertLessEqual(worst + boot, minutes * 60)
+        self.assertGreater(worst + boot, (minutes - 10) * 60)  # and not much more than it needs
+
     def test_app_preview_runs_only_by_hand(self):
         text = self.read("app-preview.yml")
         on = text[text.index("\non:\n"):text.index("\npermissions:")]
@@ -217,6 +230,21 @@ class Gate(Scratch):
         with self.assertRaisesRegex(app_steps.StepError, "has had it"):
             app_steps.gate(root=self.work)
 
+    def test_it_fails_on_a_branch_that_had_the_app_main_never_had(self):
+        self.repo_with_main()
+        self.sh("git", "switch", "-q", "-c", "api/x", cwd=self.work)
+        self.commit(self.work, "apps/mobile/package.json", "{}")
+        self.sh("git", "rm", "-q", "-r", "apps", cwd=self.work)
+        self.sh("git", "commit", "-q", "-m", "no app", cwd=self.work)
+        with self.assertRaisesRegex(app_steps.StepError, "has had it"):
+            app_steps.gate(root=self.work)
+
+    def test_a_history_git_cant_read_fails(self):
+        def git(*args, cwd=None, check=True):
+            return done(0) if args[0] == "rev-parse" else done(128, err="fatal: missing tree 1234")
+        with self.assertRaisesRegex(app_steps.StepError, "couldn't read apps/mobile's history: fatal: missing tree"):
+            app_steps.app_history(self.work, git=git)
+
     def test_it_fails_closed_without_main(self):
         self.sh("git", "init", "-q", "-b", "main", self.work)
         self.commit(self.work, "README.md")
@@ -308,15 +336,15 @@ class States(Scratch):
 class Flow(unittest.TestCase):
     def test_each_state_opened_by_its_link_awaited_and_screenshotted(self):
         text = app_steps.flow("com.monbro.app", "monbro", [{"id": "B01-home", "reference": None},
-                                                          {"id": "S01.x", "reference": None}], "390-200")
+                                                          {"id": "S01_x", "reference": None}], "390-200")
         self.assertEqual(text, "\n".join([
             'appId: "com.monbro.app"', "---",
             '- openLink: "monbro://lab/B01-home"', "- extendedWaitUntil:", "    visible:",
             '      id: "lab-ready-B01-home"', "    timeout: 30000", "- waitForAnimationToEnd",
             '- takeScreenshot: "B01-home-390-200"',
-            '- openLink: "monbro://lab/S01.x"', "- extendedWaitUntil:", "    visible:",
-            '      id: "lab-ready-S01.x"', "    timeout: 30000", "- waitForAnimationToEnd",
-            '- takeScreenshot: "S01.x-390-200"', ""]))
+            '- openLink: "monbro://lab/S01_x"', "- extendedWaitUntil:", "    visible:",
+            '      id: "lab-ready-S01_x"', "    timeout: 30000", "- waitForAnimationToEnd",
+            '- takeScreenshot: "S01_x-390-200"', ""]))
 
     def test_the_displays_are_390_and_320_points_and_200_percent_text(self):
         self.assertEqual(list(app_steps.VARIANTS), ["390", "320", "390-200"])
@@ -429,8 +457,9 @@ class Shoot(Scratch):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             with self.assertRaisesRegex(app_steps.StepError, "Maestro failed at 390;"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
-        self.assertEqual(device.timeouts, [app_steps.MAESTRO_TIMEOUT] * 3)
-        self.assertIn("still running at 390", printed.getvalue())
+        self.assertEqual(device.timeouts, [app_steps.display_timeout(2)] * 3)
+        self.assertEqual(app_steps.display_timeout(2), 80)
+        self.assertIn("still running at 390 after 80 s", printed.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-390.txt")))
 
     def test_a_diagnosis_never_hides_the_failure(self):
@@ -614,6 +643,27 @@ class Build(Scratch):
                 app_steps.gradle(run, "apps/mobile/android", {})
         self.assertEqual(len(calls), 2)
 
+    def test_the_attempts_share_one_deadline(self):
+        clock, timeouts = [0.0], []
+
+        def run(args, **kwargs):
+            timeouts.append(kwargs["timeout"])
+            clock[0] += 30 * 60  # each attempt takes 30 minutes, then fails a download
+            return done(1, out="Could not GET 'https://plugins.gradle.org/x'")
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(app_steps.StepError, "attempt 1 of 2"):
+                app_steps.gradle(run, "apps/mobile/android", {}, now=lambda: clock[0])
+        self.assertEqual(timeouts, [40 * 60])  # 10 minutes left: less than a whole build takes
+        clock[0], timeouts[:] = 0.0, []
+
+        def quick(args, **kwargs):
+            timeouts.append(kwargs["timeout"])
+            clock[0] += 60
+            return done(1 if len(timeouts) == 1 else 0, out="Could not GET 'https://plugins.gradle.org/x'")
+        with contextlib.redirect_stdout(io.StringIO()):
+            app_steps.gradle(quick, "apps/mobile/android", {}, now=lambda: clock[0])
+        self.assertEqual(timeouts, [40 * 60, 39 * 60])
+
     def test_a_build_still_running_is_stopped_with_what_it_printed(self):
         def run(args, **kwargs):
             raise subprocess.TimeoutExpired(args, kwargs["timeout"], output=b"> Task :app:compileReleaseKotlin\n")
@@ -795,6 +845,16 @@ class Publish(Scratch):
             self.assertEqual(f.read(), app_steps.preview_text("api/st0-app-check", SHA, run_url, PROJECT, GROUP,
                                                               "exposdk:58.0.0"))
 
+    def test_the_preview_is_checked_before_anything_is_pushed(self):
+        source = os.path.join(self.root, "preview")
+        write(os.path.join(source, "preview.json"),
+              json.dumps({"project": PROJECT, "group": GROUP, "runtime": "exposdk:58.0.0` ![x](https://e.invalid/x.png)"}))
+        before = self.sh("git", "ls-remote", self.remote, "refs/heads/evidence")
+        with self.assertRaises(ValueError):
+            app_steps.publish_preview(source, self.remote, "api/st0-app-check", SHA, "https://example.invalid/run/3",
+                                      wait=lambda s: None)
+        self.assertEqual(self.sh("git", "ls-remote", self.remote, "refs/heads/evidence"), before)
+
     def test_the_preview_folder_holds_its_ids_alone(self):
         source = os.path.join(self.root, "preview")
         good = {"project": PROJECT, "group": GROUP, "runtime": "exposdk:58.0.0"}
@@ -910,15 +970,34 @@ class Preview(Scratch):
                                   env={"EXPO_TOKEN": "t"})
         self.assertIn("quota", printed.getvalue())
 
-    def test_refuses_a_config_that_runs_code_with_the_token(self):
-        write(os.path.join(self.work, "apps/mobile/package.json"), "{}")
-        for name in app_steps.CODE_CONFIGS:
-            write(os.path.join(self.work, "apps/mobile", name), "module.exports = {}")
+    def test_refuses_a_dynamic_config(self):
+        # Every name Expo's config loader resolves for `./app.config` (@expo/config 58: .ts .mts
+        # .cts .mjs .cjs .js, no extension, or a folder with an index), and a link to nowhere.
+        app = os.path.join(self.work, "apps/mobile")
+        write(os.path.join(app, "package.json"), "{}")
+        names = ["app.config.js", "app.config.ts", "app.config.mts", "app.config.cts", "app.config.mjs",
+                 "app.config.cjs", "app.config", "app.config/index.js", "app.config.json"]
+        for name in names + ["dangling"]:
+            if name == "dangling":
+                os.symlink(os.path.join(self.root, "nowhere.js"), os.path.join(app, "app.config.js"))
+                name = "app.config.js"
+            else:
+                write(os.path.join(app, name), "module.exports = {}")
             run, seen = self.fake_eas()
-            with self.assertRaisesRegex(app_steps.StepError, f"apps/mobile/{re.escape(name)} would run with EXPO_TOKEN"):
+            top = name.split("/")[0]
+            with self.assertRaisesRegex(app_steps.StepError, f"apps/mobile/{re.escape(top)} is a dynamic app config"):
                 app_steps.preview("eas", self.root, "api/x", SHA, "u", run=run, env={"EXPO_TOKEN": "t"})
             self.assertEqual(seen, [])  # nothing ran
-            os.remove(os.path.join(self.work, "apps/mobile", name))
+            path = os.path.join(app, top)
+            shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+        write(os.path.join(app, "app.configuration.md"), "notes")  # a name that only starts alike
+        run, seen = self.fake_eas()
+        with contextlib.redirect_stdout(io.StringIO()):
+            app_steps.preview("eas", os.path.join(self.root, "o"), "api/x", SHA, "u", run=run, env={"EXPO_TOKEN": "t"})
+        eas_envs = [kwargs["env"] for args, kwargs in seen if args[0] == "eas"]
+        self.assertEqual(len(eas_envs), 2)
+        for env in eas_envs:
+            self.assertEqual({k: env.get(k) for k in app_steps.QUIET}, app_steps.QUIET)
 
 
 class Main(Scratch):
@@ -948,11 +1027,11 @@ class Main(Scratch):
             os.environ.pop(name, None)
         self.quiet(["gate"], self.env(GITHUB_REF_TYPE="tag"))
         self.assertEqual({name: os.environ.get(name) for name in app_steps.QUIET},
-                         {"MAESTRO_CLI_NO_ANALYTICS": "1", "EXPO_NO_TELEMETRY": "1"})
+                         {"MAESTRO_CLI_NO_ANALYTICS": "1", "EXPO_NO_TELEMETRY": "1", "DISABLE_EAS_ANALYTICS": "1"})
 
     def test_a_git_failure_ends_in_a_line_not_a_traceback(self):
         def broken():
-            raise RuntimeError("git fetch failed: network")
+            raise RuntimeError("git fetch failed: network\nhint: try again")
         saved = app_steps.gate
         app_steps.gate = broken
         try:
@@ -960,7 +1039,14 @@ class Main(Scratch):
         finally:
             app_steps.gate = saved
         self.assertEqual(code, 1)
-        self.assertIn("app-steps: gate: git fetch failed: network", out)
+        self.assertIn("app-steps: gate: git fetch failed: network hint: try again\n", out)
+        app_steps.gate = lambda: (_ for _ in ()).throw(subprocess.TimeoutExpired(["pnpm"], 120))
+        try:
+            code, out = self.quiet(["gate"], self.env())
+        finally:
+            app_steps.gate = saved
+        self.assertEqual(code, 1)
+        self.assertIn("timed out after 120 seconds", out)
 
     def test_the_gate_writes_its_answer(self):
         remote = os.path.join(self.root, "remote.git")
