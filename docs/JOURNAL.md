@@ -232,7 +232,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 21:54 UTC, api/st0-app-ci
+**Updated:** 2026-12-07 21:56 UTC, api/st0-app-ci
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5), 4 (the contract and its mock, PR #6), the api lane's formatter for the web lane (PR #7), Studio's sign-in in the contract (PR #9) and 5 (the schema, the time and authorization modules, the API's first route and the privacy matrix, PR #10) merged, and the web lane's slices 9 (PR #8) and 10 (the `web` workflow, PR #12), Studio from handoff 1's F46 and F47 (PR #11) `docs/TECH-DESIGN.md`'s web row with ADR-032 (PR #13) and Studio's sealed cookies with ADR-033 (PR #14; section 1.4), and slice 6, the phone sign-in (PR #15). Slice 7, the `app` and `app-preview` workflows, is on `api/st0-app-ci` under a freeze the coordinator declared at 20:04 UTC (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (its slice 9 merged as PR #8; it keeps section 1.4). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
@@ -287,7 +287,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-07 21:54 UTC, api/st0-app-ci
+**Updated:** 2026-12-07 21:56 UTC, api/st0-app-ci
 
 - **PRs:**
     - Slice 7 (`api/st0-app-ci`, a CI-configuration PR under the coordinator's freeze of 20:04 UTC): the `app` and `app-preview` workflows (`.github/workflows/app.yml`, `app-preview.yml`) with their logic in `tools/ci/app_steps.py` and its tests, and `tools/ci/web_evidence.py`'s push shared with them. Proved on `api/st0-app-check`, which adds a minimal Expo app at SDK 58 and never merges. No PR yet.
@@ -968,6 +968,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Why:** the first green run's sheets (`evidence:api/st0-app-check/9f84d04/app/`) were four blank columns wide with the check branch's two states.
 **Verified:** on GitHub at `9f84d04` (the check branch): `app` green in all three jobs (run 47923416978), `app-preview` green (run 47923416999); `ci` there fails as designed (guard 1, and `test_app_preview_runs_only_by_hand` against the check branch's push trigger). On this branch at `ae52933`: `ci` and `app` green (runs 47923412866, 47923413121). I looked at the sheets and the side-by-side with B04: each state, at each display, text wrapping at 320 and with 200 % text. In the session: `tools/ci/app_steps_test.py` 49 tests, every `tools/ci/*_test.py` through `ci_steps.py tools-tests`.
 **Not verified:** why `fcbf418`'s run (47913080157) found no Lab state at any display; no rerun has failed since, and a failure now logs the screen.
+**Decisions and questions:** None.
+**Next:** Push, merge into the check branch for one more full run, and open slice 7's PR (section 1.2).
+
+#### 2026-12-07 21:56 UTC · api · api/st0-app-ci · PR none
+**Did:** `app.yml`'s push paths and `tools/ci/app_steps.py` `TRIGGERS` (which `test_triggers_match_the_workflow` holds equal) add the workspace's root files and lockfile (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.nvmrc`) and the scripts the workflow runs (`tools/ci/ci_steps.py`, `toolchain.py`), as `web.yml` lists its own.
+**Why:** a lockfile-only change moves the app's dependencies without touching `apps/mobile/`, and a change to `ci_steps.py`'s install changes how `app` installs; either must run `app`.
+**Verified:** in the session: `tools/ci/app_steps_test.py` 49 tests, every `tools/ci/*_test.py` through `ci_steps.py tools-tests`; `actionlint`, `yamllint -c .yamllint.yaml` and `zizmor --offline --persona pedantic` on `app.yml`: no findings.
+**Not verified:** the next runs on GitHub.
 **Decisions and questions:** None.
 **Next:** Push, merge into the check branch for one more full run, and open slice 7's PR (section 1.2).
 

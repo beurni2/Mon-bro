@@ -23,9 +23,16 @@ on:
       - apps/mobile/**
       - packages/**
       - design/reference/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - .nvmrc
       - .github/workflows/app.yml
       - tools/ci/app_steps.py
       - tools/ci/web_evidence.py
+      - tools/ci/ci_steps.py
+      - tools/ci/toolchain.py
   workflow_dispatch:
 
 permissions: {}
