@@ -60,6 +60,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -194,16 +195,24 @@ def lab_states(run=subprocess.run):
 KVM_RULE = 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"\n'
 
 
-def kvm(device="/dev/kvm", run=subprocess.run, can_open=lambda path: os.access(path, os.R_OK | os.W_OK)):
+def kvm(device="/dev/kvm", run=subprocess.run, can_open=lambda path: os.access(path, os.R_OK | os.W_OK),
+        attempts=10, wait=time.sleep):
+    """Lets the runner's user open the emulator's hardware acceleration. udev applies the rule
+    after `trigger` returns, so the step waits for its queue, then looks again for a few seconds."""
     if not os.path.exists(device):
         raise StepError(f"no {device}: this runner has no hardware acceleration for Android's emulator")
     run(["sudo", "tee", "/etc/udev/rules.d/99-kvm4all.rules"], input=KVM_RULE, text=True,
         stdout=subprocess.DEVNULL, check=True)
     run(["sudo", "udevadm", "control", "--reload-rules"], check=True)
     run(["sudo", "udevadm", "trigger", "--name-match=kvm"], check=True)
-    if not can_open(device):
-        raise StepError(f"{device} is there but this user can't open it")
-    say(f"{device} is ready")
+    run(["sudo", "udevadm", "settle", "--timeout=30"], check=True)
+    for attempt in range(attempts):
+        if can_open(device):
+            say(f"{device} is ready")
+            return
+        if attempt + 1 < attempts:
+            wait(1)
+    raise StepError(f"{device} is there but this user can't open it, {attempts} s after udev settled")
 
 
 def sha256(path):

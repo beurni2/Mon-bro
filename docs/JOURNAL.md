@@ -232,7 +232,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 20:26 UTC, api/st0-app-ci
+**Updated:** 2026-12-07 20:34 UTC, api/st0-app-ci
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5), 4 (the contract and its mock, PR #6), the api lane's formatter for the web lane (PR #7), Studio's sign-in in the contract (PR #9) and 5 (the schema, the time and authorization modules, the API's first route and the privacy matrix, PR #10) merged, and the web lane's slices 9 (PR #8) and 10 (the `web` workflow, PR #12), Studio from handoff 1's F46 and F47 (PR #11) `docs/TECH-DESIGN.md`'s web row with ADR-032 (PR #13) and Studio's sealed cookies with ADR-033 (PR #14; section 1.4), and slice 6, the phone sign-in (PR #15). Slice 7, the `app` and `app-preview` workflows, is on `api/st0-app-ci` under a freeze the coordinator declared at 20:04 UTC (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (its slice 9 merged as PR #8; it keeps section 1.4). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
@@ -287,7 +287,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-07 20:26 UTC, api/st0-app-ci
+**Updated:** 2026-12-07 20:34 UTC, api/st0-app-ci
 
 - **PRs:**
     - Slice 7 (`api/st0-app-ci`, a CI-configuration PR under the coordinator's freeze of 20:04 UTC): the `app` and `app-preview` workflows (`.github/workflows/app.yml`, `app-preview.yml`) with their logic in `tools/ci/app_steps.py` and its tests, and `tools/ci/web_evidence.py`'s push shared with them. Proved on `api/st0-app-check`, which adds a minimal Expo app at SDK 58 and never merges. No PR yet.
@@ -305,10 +305,10 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
         - the privacy matrix with real accounts and a fresh session per request, the three Studio roles live, rows for the nine new operations, each sign-in number's code fixed beforehand and planted, the scanner's header allowlist, and handed-out secrets kept out of the logs;
         - a right `studio` code and a second factor's token go on only on `decide`'s `studio.sign_in` (T6); the matrix scans the steps a cell takes before its request, and every RATE_LIMITED's `Retry-After`;
         - tests: `services/api` 60 (Vitest), `test:db` 103 (65 in `tests/src/identity/`), `test:privacy` 33, contracts 424 (unchanged); lint, format and typecheck clean.
-    - on `api/st0-app-ci` (slice 7), in the session: `tools/ci/app_steps_test.py` (42 tests, with planted mutations caught), every `tools/ci/*_test.py`, `actionlint`, `yamllint` and `zizmor --offline --persona pedantic` on both workflows: clean. Not yet run on GitHub.
-- **In progress:** slice 7: push `api/st0-app-ci` (where `app`'s gate skips, as there's no app), then `api/st0-app-check` with the minimal app, where `app` runs whole and `app-preview` runs once through a push trigger that only the check branch has (GitHub dispatches a workflow by hand only once it's on `main` or has run once).
+    - on `api/st0-app-ci` (slice 7), in the session: `tools/ci/app_steps_test.py` (44 tests, with planted mutations caught), every `tools/ci/*_test.py`, `actionlint`, `yamllint` and `zizmor --offline --persona pedantic` on both workflows: clean. On GitHub at `2a201f4`: `ci`, `web` and `app` (its gate skips the rest, as there's no app) green. On `api/st0-app-check` at `0486cc7`: `app-preview` green (run 47912003189, both jobs); `app` failed at its KVM step (run 47912003150: `/dev/kvm` there, not yet open to the runner's user when looked at), fixed at the next commit.
+- **In progress:** slice 7: `app` on `api/st0-app-check` (the minimal app, where `app` runs whole and `app-preview` ran once through a push trigger that only the check branch has; GitHub dispatches a workflow by hand only once it's on `main` or has run once).
 - **Next, in order:**
-    1. Slice 7: push `api/st0-app-check` (`git switch -c api/st0-app-check api/st0-app-ci`, then the app in `apps/mobile/`, `pnpm-workspace.yaml` and the temporary push trigger) and read the runs: `app` green in every job, its folder on `evidence` under `api/st0-app-check/<short-sha>/app/`, and `app-preview` green with `expo-go.md` there. Ask the founder to open the Expo Go link on his iPhone, signed in to Expo Go as the project's owner. Then try dispatching `app-preview` through REST (`gh api -X POST repos/beurni2/Mon-bro/actions/workflows/app-preview.yml/dispatches -f ref=api/st0-app-check`) and record the answer (`docs/plans/stage-0.md` section 2). Done when both are green on the check branch and he has opened the preview.
+    1. Slice 7: merge `api/st0-app-ci` into `api/st0-app-check`, push both, and read the runs: `app` green in every job, its folder on `evidence` under `api/st0-app-check/<short-sha>/app/`, and `app-preview` green with `expo-go.md` there. Ask the founder to open the Expo Go link on their iPhone, signed in to Expo Go as the project's owner. Then try dispatching `app-preview` through REST (`gh api -X POST repos/beurni2/Mon-bro/actions/workflows/app-preview.yml/dispatches -f ref=api/st0-app-check`) and record the answer (`docs/plans/stage-0.md` section 2). Done when both are green on the check branch and the founder has opened the preview.
     2. Open slice 7's PR from `api/st0-app-ci` with ci green, have a fresh subagent review it, fix or answer every finding, check the freeze still holds, ask the founder to approve the head, and merge it. Then tell the coordinator: the merge (it lifts the freeze) and that `app` is green (it asks the founder about starting the app thread), with the app's side of the contract (section 0.2).
     3. Slices 8a to 8c in `docs/plans/stage-0.md`'s order. Slice 8b's `ops` migrates `monbro-dev` after checking the API roles' membership there (`docs/plans/stage-0-schema.md`, "For slice 8b"), sets `SESSION_KEY`, `TOTP_KEY` and `DEV_TEST_CODES` (the founder's numbers) as Fly secrets without printing them, and wraps the staff-grant script; it also generates the web lane's `MONBRO_STUDIO_COOKIE_KEY` (32 random bytes) on `monbro-studio-dev` without printing it, and sets `MONBRO_API_URL` there (ADR-033; re-running that step signs every Studio user out). Its PR names the founder's Fly and Supabase steps; tell the coordinator when it does.
     4. Slice 10b (`REQUIRE_TARGETS`, section 1.1) once the app lane's slice 9 merges; the next CI-configuration PR also gives `ci.yml`'s `guards` checkout `filter: blob:none`, so it stops fetching the `evidence` branch's files.
@@ -938,6 +938,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Not verified:** the runs on GitHub (this push). `ci` fails guard 1 here by design: this branch mixes CI configuration with the app.
 **Decisions and questions:** None.
 **Next:** Read the `app` and `app-preview` runs (section 1.2).
+
+#### 2026-12-07 20:34 UTC · api · api/st0-app-ci · PR none
+**Did:** `tools/ci/app_steps.py` `kvm`: after `udevadm trigger`, `udevadm settle --timeout=30`, then up to 10 looks a second apart before it fails; two tests for the wait and the give-up.
+**Why:** on `api/st0-app-check` at `0486cc7`, `app`'s `shots` job (run 47912003150) stopped at "hardware acceleration for the emulator": `/dev/kvm` was there but not yet open to the runner's user. `trigger` returns before udev applies the rule.
+**Verified:** in the session: `tools/ci/app_steps_test.py` 44 tests, `web_evidence_test.py` 40, every `tools/ci/*_test.py`; the linters on both workflows (unchanged). On GitHub at `0486cc7`: `app-preview` green in both jobs (run 47912003189).
+**Not verified:** `kvm` on a runner, the build, the emulator and Maestro: the next push of the check branch.
+**Decisions and questions:** None.
+**Next:** Merge this branch into `api/st0-app-check`, push both and read `app`'s run (section 1.2).
 
 ### 3.3 app lane
 
