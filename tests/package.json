@@ -1,0 +1,17 @@
+{
+  "name": "@monbro/tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "test:privacy": "vitest run --config vitest.privacy.config.ts"
+  },
+  "dependencies": {
+    "@monbro/api": "workspace:*",
+    "@monbro/contracts": "workspace:*",
+    "fastify": "5.12.8",
+    "postgres": "4.2.0",
+    "typebox": "1.4.8"
+  }
+}

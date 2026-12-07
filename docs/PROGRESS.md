@@ -7,14 +7,14 @@ Keep this current. It's the short view, and the first file the next session read
 - **Done:** the starter pack, unpacked on `main` by PR #1 (2026-12-06), with Stage 0's environment checks; the Stage 0 plan, PR #2 (2026-12-06); `ci`, PR #3 (2026-12-07), green on `main` and a required check of the `main` ruleset since 2026-12-07; slice 3, PR #4 (2026-12-07): the pnpm workspace, `packages/design-tokens` and the copy lint (ADR-028, ADR-029); FQ27's answer in the copy lint, PR #5 (2026-12-07); slice 4, PR #6 (2026-12-07): `packages/contracts`, the v1 contract (52 operations), `openapi.json` and the Prism mock (ADR-031). The web thread started after it. Handoffs 0 and 1 came back and passed the api thread's checks (kept in the project's files for the app lane). FQ16 decided: `com.monbro.app` (ADR-027). FQ27 decided: the product names always capitalised (ADR-030). Expo SDK 58, from the founder's App Store Expo Go 58.0.8.
 - **In progress:** nothing shared.
 - **Next:** slices 5 to 8c, and 10b once both slice 9 PRs merge (`docs/plans/stage-0.md`).
-- **Blockers / waiting for the founder:** the accounts and keys, by slice, in `docs/plans/stage-0.md` section 5 (Supabase `monbro-dev` before slice 5, Expo before slice 7).
+- **Blockers / waiting for the founder:** the accounts and keys, by slice, in `docs/plans/stage-0.md` section 5 (Expo before slice 7, Fly before slice 8b). Supabase `monbro-dev` exists since 2026-12-07: Paris, data API off, PostgreSQL 17.12, the `dev` environment limited to `main`.
 
 ## api lane
 
-- **Done:** the shared slices above, as the one session; PR #7 (2026-12-07), the French formatter for amounts and dates, `packages/domain/src/format/` (`docs/plans/stage-0-format.md`; FQ29), which the web lane asked for.
-- **In progress:** PR #9, Studio's sign-in in the contract on `api/st0-signin-contract` (`docs/plans/stage-0-signin-contract.md`), from the web lane's reviews: no account or session for a non-staff Studio sign-in, the code checked before the number, codes and second-factor tokens bound to their installation, the enrolment fixture: reviewed, waiting for the founder.
-- **Next:** PR #9's merge, then telling the coordinator for the web lane; slice 5 once Supabase `monbro-dev` exists; slice 6 enforces PR #9's sign-in rules.
-- **Needs from the other lanes:** web lane: once PR #9 merges, send `installation_id` on Studio's code request and enrolment; the api lane then makes both required, no later than slice 6's routes.
+- **Done:** the shared slices above, as the one session; PR #7 (2026-12-07), the French formatter for amounts and dates, `packages/domain/src/format/` (FQ29), for the web lane; PR #9 (2026-12-07), Studio's sign-in rules in the contract (`docs/plans/stage-0-signin-contract.md`).
+- **In progress:** slice 5 on `api/st0-schema` (`docs/plans/stage-0-schema.md`): the bootstrap and migrations (the closed schema, geography and identity), the dev clock and the time module, the authorization module and projections, the API with the health check, the privacy matrix and the leak scanner. Verified in the session against Postgres 17.11; PR to open.
+- **Next:** slice 5's PR, reviews and the founder's approval; then slice 6 (`api/st0-identity`), which builds PR #9's sign-in rules and makes `installation_id` required no later than its routes.
+- **Needs from the other lanes:** web lane: send `installation_id` on Studio's code request, verify, enrolment and second-factor verify (asked through the coordinator after PR #9 merged).
 
 ## app lane
 

@@ -1,0 +1,260 @@
+// The leak scanner (docs/TECH-DESIGN.md section 9; T9, T13; docs/plans/stage-0-schema.md). It reads
+// every answer the privacy matrix produces, and every log line of the run, and reports each problem
+// as a finding named for the check that caught it:
+// - shape: the status is one the operation declares; the body is what the contract says for that
+//   status, with no key the document doesn't name; `Cache-Control: private, no-store`;
+// - whitelist: every object in the body is of a schema the audience's whitelist lists, with only
+//   the fields it lists. The list is the scanner's own, so widening the API's serializer
+//   (services/api/src/authz/projections.ts) alone fails here: never widen this one to pass;
+// - sentinel: no planted value in a body or a header value, unless the role may see it;
+// - log: every line is JSON, and none carries a planted value, a phone number, a bearer token, or an
+//   `authorization` or `cookie` field (T13; ADR-022).
+import { ApiError } from "@monbro/contracts";
+import Schema from "typebox/schema";
+import { DOCUMENT, isObject, type DocOperation, type Json, type JsonObject } from "./operations.ts";
+import type { Role } from "./matrix.ts";
+import type { Sentinel } from "./world.ts";
+
+/** The audiences the API answers for so far (T9). */
+export type ScannerAudience = "everyone";
+
+export type Whitelists = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+
+/** The error body is the same for every audience: a code, its safe message, the request id and its facts. */
+const ERROR_FIELDS = [
+  "code",
+  "message",
+  "request_id",
+  "param",
+  "current_version",
+  "attempts_left",
+  "retry_after_seconds",
+  "available",
+  "missing",
+];
+
+/** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
+export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
+  everyone: {
+    Health: ["status", "server_time"],
+    Error: ERROR_FIELDS,
+  },
+};
+
+export type Check = "shape" | "whitelist" | "sentinel" | "log" | "coverage" | "cell" | "t7";
+
+export interface Finding {
+  readonly check: Check;
+  /** Where: the operation, the role and the state, or the log line's number. */
+  readonly where: string;
+  readonly detail: string;
+}
+
+export interface Answer {
+  readonly where: string;
+  readonly role: Role;
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string | string[] | number | undefined>>;
+  readonly body: string;
+}
+
+const NO_STORE = "private, no-store";
+const isError = Schema.Compile(ApiError);
+
+interface SeenObject {
+  readonly path: string;
+  /** The named schema, or `Parent.field` for an object declared inside one. */
+  readonly schema: string;
+  readonly keys: readonly string[];
+}
+
+/** Every object in `value` with the schema it's read as, and the keys the document doesn't name. */
+function walk(schema: Json, value: unknown, path: string, name: string, seen: SeenObject[], unknown: string[]): void {
+  if (!isObject(schema)) return;
+  const target = schema["$ref"];
+  if (typeof target === "string") {
+    const ref = target.slice("#/components/schemas/".length);
+    const resolved = ((DOCUMENT["components"] as JsonObject)["schemas"] as JsonObject)[ref];
+    if (resolved === undefined) {
+      unknown.push(`${path}: ${target} isn't in the document`);
+      return;
+    }
+    walk(resolved, value, path, ref, seen, unknown);
+    return;
+  }
+  const members = schema["oneOf"];
+  if (Array.isArray(members)) {
+    const discriminator = schema["discriminator"];
+    const key = isObject(discriminator) ? discriminator["propertyName"] : undefined;
+    const tag = isObject(value) && typeof key === "string" ? value[key] : undefined;
+    const mapping = isObject(discriminator) ? discriminator["mapping"] : undefined;
+    const chosen = typeof tag === "string" && isObject(mapping) ? mapping[tag] : undefined;
+    if (typeof chosen !== "string") {
+      unknown.push(`${path}: no member of the oneOf for ${JSON.stringify(tag)}`);
+      return;
+    }
+    walk({ $ref: chosen }, value, path, name, seen, unknown);
+    return;
+  }
+  if (Array.isArray(schema["anyOf"])) {
+    unknown.push(`${path}: an anyOf the scanner can't choose from`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      walk(schema["items"] ?? null, item, `${path}[${String(index)}]`, name, seen, unknown);
+    });
+    return;
+  }
+  if (!isObject(value)) return;
+  seen.push({ path, schema: name, keys: Object.keys(value) });
+  const properties = isObject(schema["properties"]) ? schema["properties"] : {};
+  const rest = schema["additionalProperties"];
+  for (const [key, child] of Object.entries(value)) {
+    const declared = properties[key];
+    if (declared !== undefined) walk(declared, child, `${path}.${key}`, `${name}.${key}`, seen, unknown);
+    else if (isObject(rest)) walk(rest, child, `${path}.${key}`, `${name}.${key}`, seen, unknown);
+    else unknown.push(`${path}.${key}`);
+  }
+}
+
+function headerText(value: string | string[] | number | undefined): string {
+  return Array.isArray(value) ? value.join(", ") : String(value ?? "");
+}
+
+/** The findings on one answer of `op`, given to `role` as `audience`. */
+export function scanAnswer(
+  answer: Answer,
+  op: DocOperation,
+  audience: string,
+  sentinels: readonly Sentinel[],
+  whitelists: Whitelists = SCANNER_WHITELISTS,
+): Finding[] {
+  const findings: Finding[] = [];
+  const add = (check: Check, detail: string) => findings.push({ check, where: answer.where, detail });
+
+  // Shape.
+  const declared = op.responses[String(answer.status)];
+  if (declared === undefined) add("shape", `status ${String(answer.status)} isn't one ${op.id} declares`);
+  if (headerText(answer.headers["cache-control"]) !== NO_STORE) {
+    add("shape", `Cache-Control is ${JSON.stringify(answer.headers["cache-control"])}, not ${NO_STORE}`);
+  }
+  let body: unknown;
+  if (declared && !declared.json) {
+    if (answer.body !== "")
+      add("shape", `status ${String(answer.status)} has no body in the contract, and this one has one`);
+  } else if (answer.body !== "" || declared?.json) {
+    try {
+      body = JSON.parse(answer.body);
+    } catch {
+      add("shape", "the body isn't JSON");
+    }
+  }
+  let schemaName: string | undefined;
+  if (body !== undefined && declared?.json) {
+    if (answer.status < 400) {
+      const ok = op.declared.ok;
+      if ("json" in ok) {
+        const check = Schema.Compile(ok.json);
+        if (!check.Check(body))
+          add("shape", `the body doesn't match ${op.id}'s answer: ${JSON.stringify(check.Errors(body))}`);
+      }
+      const ref = ((DOCUMENT["paths"] as JsonObject)[op.path] as JsonObject)[op.method.toLowerCase()] as JsonObject;
+      const content = ((ref["responses"] as JsonObject)[String(answer.status)] as JsonObject)["content"] as JsonObject;
+      const target = ((content["application/json"] as JsonObject)["schema"] as JsonObject)["$ref"];
+      if (typeof target === "string") schemaName = target.slice("#/components/schemas/".length);
+      else add("whitelist", `${op.id}'s answer has no named schema, so no whitelist can list it`);
+    } else {
+      if (!isError.Check(body)) add("shape", `the body isn't an Error: ${JSON.stringify(isError.Errors(body))}`);
+      const code = isObject(body) ? body["code"] : undefined;
+      if (typeof code !== "string" || !declared.codes.includes(code)) {
+        add("shape", `${JSON.stringify(code)} isn't a code ${op.id} declares under ${String(answer.status)}`);
+      }
+      schemaName = "Error";
+    }
+  }
+
+  // Unknown keys, then the whitelist.
+  if (body !== undefined && schemaName !== undefined) {
+    const seen: SeenObject[] = [];
+    const unknown: string[] = [];
+    walk({ $ref: `#/components/schemas/${schemaName}` }, body, "$", schemaName, seen, unknown);
+    for (const key of unknown) add("shape", `${key} isn't in the contract`);
+    const lists = whitelists[audience];
+    if (lists === undefined) add("whitelist", `the audience ${audience} has no whitelist`);
+    for (const object of seen) {
+      const fields = lists?.[object.schema];
+      if (fields === undefined) {
+        add("whitelist", `${object.path} is a ${object.schema}, which ${audience}'s whitelist doesn't list`);
+        continue;
+      }
+      for (const key of object.keys) {
+        if (!fields.includes(key))
+          add("whitelist", `${object.path}.${key} isn't on ${audience}'s whitelist for ${object.schema}`);
+      }
+    }
+  }
+
+  // Sentinels, in the body and every header's value.
+  for (const sentinel of sentinels) {
+    if (sentinel.visibleTo.includes(answer.role)) continue;
+    for (const form of sentinel.forms) {
+      if (answer.body.includes(form)) add("sentinel", `${sentinel.label} is in the body`);
+      for (const [header, value] of Object.entries(answer.headers)) {
+        if (headerText(value).includes(form)) add("sentinel", `${sentinel.label} is in the ${header} header`);
+      }
+    }
+  }
+  return findings;
+}
+
+/** Keys pino adds to every line, which say nothing of a request. */
+const LOGGER_KEYS = new Set(["level", "time", "pid", "hostname"]);
+
+/** A run of characters an id or a token can be made of: a match inside one isn't a number. */
+const PHONE_PATTERNS = [
+  /\+226[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}/u,
+  /(?<![\w-])(?:00)?226\d{8}(?![\w-])/u,
+  /(?<![\w-])[025-7]\d(?:[\s.]?\d{2}){3}(?![\w-])/u,
+];
+const BEARER = /bearer\s+[\w.~+/-]+/iu;
+const FORBIDDEN_KEYS = /^(?:authorization|cookie|set-cookie|phone|phone_e164|token|access_token|refresh_token)$/iu;
+
+function keysOf(value: unknown, out: string[] = []): string[] {
+  if (Array.isArray(value)) for (const item of value) keysOf(item, out);
+  else if (isObject(value)) {
+    for (const [key, child] of Object.entries(value)) {
+      out.push(key);
+      keysOf(child, out);
+    }
+  }
+  return out;
+}
+
+/** The findings on a run's log lines: none may carry a sentinel, a number, a token or a credential's field. */
+export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[]): Finding[] {
+  const findings: Finding[] = [];
+  lines.forEach((line, index) => {
+    const add = (detail: string) => findings.push({ check: "log", where: `log line ${String(index + 1)}`, detail });
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      add("isn't JSON");
+      return;
+    }
+    if (!isObject(parsed)) {
+      add("isn't a JSON object");
+      return;
+    }
+    const kept = Object.fromEntries(Object.entries(parsed).filter(([key]) => !LOGGER_KEYS.has(key)));
+    const text = JSON.stringify(kept);
+    for (const sentinel of sentinels) {
+      if (sentinel.forms.some((form) => text.includes(form))) add(`carries ${sentinel.label}`);
+    }
+    for (const pattern of PHONE_PATTERNS) if (pattern.test(text)) add(`carries a phone number (${pattern.source})`);
+    if (BEARER.test(text)) add("carries a bearer token");
+    for (const key of keysOf(kept)) if (FORBIDDEN_KEYS.test(key)) add(`has a field ${key}`);
+  });
+  return findings;
+}

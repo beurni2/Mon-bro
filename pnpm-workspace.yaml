@@ -3,6 +3,8 @@
 # `packages` and `allowBuilds`, in the strict form tools/ci/ci_steps.py reads (T58).
 packages:
   - packages/*
+  - services/api
+  - tests
   - apps/site
   - apps/studio
 # Dependencies' build scripts that never run (pnpm 12 refuses to install while one is unruled).

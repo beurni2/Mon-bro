@@ -1,0 +1,79 @@
+// Which of the contract's operations the API builds, and which slice builds each of the others
+// (ADR-031: the routes register the contract's own declarations). `app.test.ts` fails when an
+// operation is in neither list, or in both, or when a route and openapi.json disagree, so the
+// contract and the server can't drift apart unseen.
+
+import type { Operation } from "@monbro/contracts";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { Deps } from "./deps.ts";
+import { health } from "./health.ts";
+
+export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
+
+/** The operations built, by operationId. */
+export const HANDLERS: Readonly<Record<string, Handler>> = {
+  getHealth: health,
+};
+
+const SLICE_6 = "Stage 0, slice 6 (api/st0-identity)";
+const STAGE_1 = "Stage 1";
+
+/** The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The operations"). */
+export const PLANNED: Readonly<Record<string, string>> = {
+  requestSignInCode: SLICE_6,
+  verifySignInCode: SLICE_6,
+  enrollSecondFactor: SLICE_6,
+  verifySecondFactor: SLICE_6,
+  refreshSession: SLICE_6,
+  signOut: SLICE_6,
+  getMe: SLICE_6,
+  updateMe: SLICE_6,
+  getStudioOverview: SLICE_6,
+  replaceMyZones: STAGE_1,
+  listLocalities: STAGE_1,
+  listZones: STAGE_1,
+  listCategories: STAGE_1,
+  searchVariants: STAGE_1,
+  getVariant: STAGE_1,
+  proposeVariant: STAGE_1,
+  listCatalogProposals: STAGE_1,
+  listBranchStock: STAGE_1,
+  recordStockMovement: STAGE_1,
+  listStockMovements: STAGE_1,
+  getMyPro: STAGE_1,
+  createMerchant: STAGE_1,
+  getMerchant: STAGE_1,
+  updateMerchant: STAGE_1,
+  submitVerification: STAGE_1,
+  createBranch: STAGE_1,
+  getBranch: STAGE_1,
+  updateBranch: STAGE_1,
+  listStaffGrants: STAGE_1,
+  inviteStaff: STAGE_1,
+  acceptStaffGrant: STAGE_1,
+  revokeStaffGrant: STAGE_1,
+  createUpload: STAGE_1,
+  getUpload: STAGE_1,
+  listStudioLocalities: STAGE_1,
+  previewGeographyChange: STAGE_1,
+  applyGeographyChange: STAGE_1,
+  listGeographyChanges: STAGE_1,
+  listStudioCatalogProposals: STAGE_1,
+  decideCatalogProposal: STAGE_1,
+  previewVariantMerge: STAGE_1,
+  mergeVariants: STAGE_1,
+  listStudioVerifications: STAGE_1,
+  getStudioVerification: STAGE_1,
+  createDocumentReadUrl: STAGE_1,
+  decideVerification: STAGE_1,
+  listFeatureSwitches: STAGE_1,
+  previewFeatureSwitch: STAGE_1,
+  applyFeatureSwitch: STAGE_1,
+  listFeatureSwitchChanges: STAGE_1,
+  listStudioStaff: STAGE_1,
+};
+
+/** Fastify's form of a contract path: `{name}` becomes `:name`. */
+export function fastifyPath(op: Operation): string {
+  return op.path.replace(/\{([a-z_]+)\}/gu, ":$1");
+}
