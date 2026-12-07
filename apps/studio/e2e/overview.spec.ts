@@ -1,5 +1,6 @@
 // S01 / Bureau against the contract's mock: the empty overview, the pilot's queues, access
 // refused, the API not answering, the session's refresh and sign-out (ux §19, §27; ADR-008).
+// Built from handoff 1's F47.
 import { expect, test } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
@@ -8,9 +9,15 @@ test("the empty overview says there is nothing to handle, with the time of the d
   await plant(context, "__Host-mb_session", studioSession());
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+  await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
+  // The mock's data are the specs' fixtures, and the page says so (F47's badge).
+  await expect(page.getByText("Démonstration", { exact: true })).toBeVisible();
   await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
-  await expect(page.getByText("Les nouveaux dossiers apparaîtront ici.")).toBeVisible();
+  // One tile per queue, each saying there's nothing to handle (ux §19).
+  const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
+  await expect(tiles.getByRole("listitem")).toHaveCount(2);
+  await expect(tiles.getByRole("listitem").nth(0)).toHaveText(/Boutiques à examiner\s*0\s*Aucun dossier à traiter/u);
+  await expect(tiles.getByRole("listitem").nth(1)).toHaveText(/Catalogue à compléter\s*0\s*Aucun dossier à traiter/u);
   await expect(page.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeVisible();
   await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("aria-current", "page");
   // Destinations Stage 0 doesn't build are listed under words that say so, never as links (T49).
@@ -27,7 +34,13 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
   await page.goto("/");
   await expect(page.getByText("Vos rôles : Administration et Finances")).toBeVisible();
   await expect(page.getByText("Aucun dossier à traiter")).toHaveCount(0);
-  await expect(page.getByRole("listitem").filter({ hasText: "Produits proposés" })).toContainText("1 en attente");
+  await expect(page.getByRole("listitem").filter({ hasText: "Boutiques à examiner" })).toHaveText(
+    /Boutiques à examiner\s*1$/u,
+  );
+  await expect(page.getByRole("listitem").filter({ hasText: "Catalogue à compléter" })).toHaveText(
+    /Catalogue à compléter\s*1$/u,
+  );
+  await expect(page.getByRole("region", { name: "Le marché" })).toContainText(/Boutiques actives\s*7/u);
   await accessible(page);
   await shoot(page, "S01-bureau");
 });
@@ -81,7 +94,7 @@ test("while the overview loads, a skeleton stands in, with nothing to press", as
   await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
   await expect(page.locator(".loading").getByRole("link")).toHaveCount(0);
   await shoot(page, "S01-bureau-chargement", ["390", "1280"]);
-  await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Aucun dossier à traiter").first()).toBeVisible({ timeout: 10_000 });
 });
 
 test("below 960 points the rail folds behind Menu, and Escape folds it again", async ({ page, context }) => {
@@ -161,7 +174,7 @@ test("a rate-limited refresh keeps the session and the page", async ({ page, con
   await plant(context, "__Host-mb_session", studioSession(30));
   await mock(context, { refreshSession: "code=429, example=RATE_LIMITED" });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
+  await expect(page.getByText("Aucun dossier à traiter").first()).toBeVisible();
   const session = (await context.cookies()).find((c) => c.name === "__Host-mb_session");
   expect(decodeURIComponent(session?.value ?? "")).toContain("mock-access-token-studio");
 });

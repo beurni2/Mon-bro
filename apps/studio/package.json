@@ -21,6 +21,7 @@
     "@fontsource/source-sans-3": "5.3.1",
     "@monbro/contracts": "workspace:*",
     "@monbro/design-tokens": "workspace:*",
+    "@monbro/domain": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/qrcode": "1.5.6",
     "@types/react": "19.3.3",

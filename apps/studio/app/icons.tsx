@@ -1,0 +1,34 @@
+// Studio's pictograms, as handoff 1's frames F46 and F47 draw them (Claude Design's
+// Mon_Bro_Design_Handoff_1.zip, editable/F46-s01-connexion.html and F47-s01-bureau.html, which use
+// handoff 0's icon set): 24-point strokes in the text's colour, beside a word that says the same,
+// so they're hidden from assistive technology.
+const PATHS = {
+  markets: "M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  catalog: "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1",
+  shops: "M4 8l2-5h12l2 5v3H4Z M5 12v9h14v-9 M9 20v-6h6v6",
+  requests: "M3 3h9l9 9-9 9-9-9Z M8 8h.01",
+  finance: "M5 3h14v18l-3-2-4 2-4-2-3 2Z M8 8h8 M8 12h5",
+  disputes: "M5 2h9l5 5v15H5Z M14 2v6h5 M8 13h8 M8 17h6",
+  settings: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  check: "m4 12 5 5L20 6",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name }: { readonly name: IconName }) {
+  return (
+    <svg
+      className="icon"
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

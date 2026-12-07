@@ -1,13 +1,15 @@
 // Studio's server-side units: the number and code checks, the dates, the cookies' readers and
-// their clock, the API client and the mock's gate, the headers.
+// their clock, the API client and the mock's gate, the headers, and the steps' refusal copy.
+import { formatDateTime } from "@monbro/domain/format";
 import { describe, expect, it } from "vitest";
 
-import { call, mockPrefer } from "./api.ts";
+import { call, mockPrefer, type ApiErrorBody } from "./api.ts";
 import { apiUrl, ConfigError, mockMode, MOCK_API_URL } from "./config.ts";
-import { duration, formatDateTime } from "./format.ts";
+import { duration } from "./format.ts";
 import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
 import { burkinaNumber, sixDigits } from "./phone.ts";
 import { maxAgeUntil, needsRefresh, readSecondFactor, readSession, readSignIn, secondsUntil } from "./session.ts";
+import { codeDigits, failure } from "./steps.ts";
 import { t } from "./strings.ts";
 
 const vars = (values: Record<string, string>): NodeJS.ProcessEnv => values as NodeJS.ProcessEnv;
@@ -36,7 +38,7 @@ describe("sixDigits", () => {
 
 describe("dates and waits (T48)", () => {
   const now = "2026-12-07T13:00:00Z";
-  it("writes the day and the hour in Ouagadougou's time, as FQ29's default and PR #7 write them", () => {
+  it("writes the day and the hour in Ouagadougou's time, as Studio's copy needs (the shared formatter, FQ29)", () => {
     expect(formatDateTime("2026-12-02T08:40:00Z", { now })).toBe("2\u00a0décembre à 08:40");
     expect(formatDateTime("2026-12-04T18:00:00Z", { now })).toBe("4\u00a0décembre à 18\u00a0h");
     expect(formatDateTime("2026-12-31T23:59:59Z", { now })).toBe("31\u00a0décembre à 23:59");
@@ -86,16 +88,10 @@ describe("the cookies' readers", () => {
     expect(readSession("not json")).toBeNull();
     expect(readSession(JSON.stringify({ access_token: "a" }))).toBeNull();
     expect(readSignIn(JSON.stringify(["x"]))).toBeNull();
-    expect(
-      readSecondFactor(
-        JSON.stringify({ token: "x", expires_at: "e", server_time: "s", enrollment_required: "yes", received_at: 1 }),
-      ),
-    ).toBeNull();
-    expect(
-      readSecondFactor(
-        JSON.stringify({ token: "x", expires_at: "e", server_time: "s", enrollment_required: true, received_at: 1 }),
-      ),
-    ).not.toBeNull();
+    const step = { token: "x", phone_suffix: "01", expires_at: "e", server_time: "s", enrollment_required: true };
+    expect(readSecondFactor(JSON.stringify({ ...step, enrollment_required: "yes", received_at: 1 }))).toBeNull();
+    expect(readSecondFactor(JSON.stringify({ ...step, phone_suffix: undefined, received_at: 1 }))).toBeNull();
+    expect(readSecondFactor(JSON.stringify({ ...step, received_at: 1 }))).not.toBeNull();
   });
 });
 
@@ -176,13 +172,63 @@ describe("headers", () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(FIXED_HEADERS["X-Robots-Tag"]).toBe("noindex, nofollow");
     expect(FIXED_HEADERS["Cache-Control"]).toBe("private, no-store");
+    expect(FIXED_HEADERS["Referrer-Policy"]).toBe("same-origin");
     expect(FIXED_HEADERS["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
   });
 });
 
 describe("strings", () => {
   it("fills placeholders and refuses a missing one", () => {
-    expect(t("overview.open", { count: 2 })).toBe("2 en attente");
-    expect(() => t("overview.open")).toThrow();
+    expect(t("overview.refreshed", { time: "2 décembre à 08:40" })).toBe("Dernière actualisation · 2 décembre à 08:40");
+    expect(() => t("overview.refreshed")).toThrow();
+  });
+});
+
+describe("a step's copy for a refusal", () => {
+  const wrong = {
+    one: "signin.secondFactor.wrongOne",
+    many: "signin.secondFactor.wrongMany",
+    none: "signin.secondFactor.wrongNone",
+    locked: "signin.secondFactor.locked",
+  } as const;
+  const refused = (code: ApiErrorBody["code"], extra: Partial<ApiErrorBody> = {}) =>
+    ({ ok: false, kind: "error", status: 422, error: { code, message: "m", request_id: "req_1", ...extra } }) as const;
+  const CURRENT = "Code incorrect ou expiré. Saisissez le code actuel de votre application.";
+
+  it("gives handoff 1's line for a wrong authenticator code, then the tries left before the lock (D5)", () => {
+    expect(failure(refused("TOTP_INVALID", { attempts_left: 4 }), wrong)).toEqual({
+      message: `${CURRENT} Il reste 4 essais avant le blocage du compte.`,
+      field: "code",
+    });
+    expect(failure(refused("TOTP_INVALID", { attempts_left: 1 }), wrong).message).toBe(
+      `${CURRENT} Il reste 1 essai avant le blocage du compte.`,
+    );
+    expect(failure(refused("TOTP_INVALID", { attempts_left: 0 }), wrong).message).toBe(CURRENT);
+    expect(failure(refused("TOTP_INVALID"), wrong).message).toBe(CURRENT);
+  });
+  it("says a locked account must be unlocked, and gives the server's wait otherwise", () => {
+    expect(failure(refused("RATE_LIMITED"), wrong).message).toBe(
+      "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.",
+    );
+    expect(failure(refused("RATE_LIMITED", { retry_after_seconds: 30 })).message).toBe(
+      "Trop de tentatives. Réessayez dans 30\u00a0s.",
+    );
+  });
+  it("never names a field for a refusal it can't place, nor for the API not answering", () => {
+    expect(failure(refused("INVALID_REQUEST"), wrong)).toEqual({
+      message: "La demande n’a pas été acceptée. Vérifiez la saisie.",
+    });
+    expect(failure({ ok: false, kind: "unreachable" })).toEqual({
+      message: "Le service ne répond pas. Réessayez dans un instant.",
+    });
+  });
+});
+
+describe("codeDigits", () => {
+  it("keeps the six digits typed or pasted, and nothing else", () => {
+    expect(codeDigits("123 456")).toBe("123456");
+    expect(codeDigits("12-34-56-78")).toBe("123456");
+    expect(codeDigits("abc")).toBe("");
+    expect(codeDigits("\u00a012\u202f34")).toBe("1234");
   });
 });

@@ -1,10 +1,11 @@
 /* Founder Studio's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css),
    laid out as ux §19 asks: a rail, then the record, at 960 points and wider; the rail becomes
    a bar with the wordmark and "Menu" above the content when narrower (ux §02, "Layout across
-   devices"). Built from handoff 0's "13a / Studio · 1280", "13b / Studio · 390" and "12 / Retours
-   d'état" sheets until handoff 1's frames. Colours are the tokens; the only mixes are the sheets'
-   own hairlines and skeleton, forest at 22 %, 19 % and 10 % (handoff 0's style.css: #14533C38,
-   #14533C30, #14533C1A), on surfaces that aren't controls. */
+   devices"). Built from handoff 1's frames F46 ("S01 / Connexion") and F47 ("S01 / Bureau"), and
+   handoff 0's "13b / Studio · 390" and "12 / Retours d'état" sheets for the narrow bar and the
+   states. Colours are the tokens; the only mixes are the deliveries' own hairlines, badge edge and
+   skeleton, forest at 22 %, 19 %, 20 % and 10 % (their style.css: #14533C38, #14533C30, #14533C33,
+   #14533C1A), on surfaces that aren't controls. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
    value is the token's pixels over 16 (packages/design-tokens/generated/tokens.css); the test in
@@ -12,6 +13,7 @@
 :root {
   --hairline: color-mix(in srgb, var(--mon_bro-forest) 22%, transparent);
   --hairline-light: color-mix(in srgb, var(--mon_bro-forest) 19%, transparent);
+  --badge-edge: color-mix(in srgb, var(--mon_bro-forest) 20%, transparent);
   --bone: color-mix(in srgb, var(--mon_bro-forest) 10%, transparent);
   --type-amount-size: 2rem;
   --type-amount-line-height: 2.375rem;
@@ -180,82 +182,208 @@ button:disabled {
   text-decoration: none;
 }
 
-/* Sign-in (S01 / Connexion). */
-.signin {
-  min-height: 100vh;
-  display: grid;
-  place-items: start center;
-  padding: var(--mon_bro-space-8) var(--mon_bro-space-4);
+/* F46's and F47's links: forest, semibold, a 48-point target, on a line of their own. */
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+  min-height: var(--mon_bro-touch-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mon_bro-forest);
+  font-weight: 600;
+  text-decoration: none;
 }
 
-.signin-panel {
-  width: 100%;
-  max-width: 28rem;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-4);
-  padding: var(--mon_bro-space-7) var(--mon_bro-space-6);
+.link-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+}
+
+/* A card, as F46 and F47 draw them. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-2);
+  padding: var(--mon_bro-space-4);
   background: var(--mon_bro-surface);
   border: 1px solid var(--hairline);
   border-radius: var(--mon_bro-radius-card);
 }
 
-.signin-panel .wordmark {
-  height: 1.6rem;
-  width: auto;
+.card > form,
+.card > .restart,
+.card > .resend {
+  align-self: stretch;
 }
 
-.signin-product {
-  margin-top: calc(-1 * var(--mon_bro-space-3));
-  color: var(--mon_bro-secondary);
-  font-weight: 600;
-}
-
-.steps {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mon_bro-space-2) var(--mon_bro-space-4);
-  font-size: var(--type-secondary-size);
-  color: var(--mon_bro-secondary);
-}
-
-.steps li {
-  display: flex;
-  align-items: center;
-  gap: var(--mon_bro-space-2);
-}
-
-.step-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 50%;
-  border: 2px solid var(--mon_bro-control);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.steps .current {
-  color: var(--mon_bro-ink);
+h3,
+.card h2.small {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
   font-weight: 700;
 }
 
-.steps .current .step-mark {
-  border-color: var(--mon_bro-forest);
+/* Sign-in (S01 / Connexion), as F46: the forest panel, 380 points wide, then the step. */
+.signin {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+}
+
+.signin-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--mon_bro-space-6);
+  padding: var(--mon_bro-space-8) var(--mon_bro-space-7);
   background: var(--mon_bro-forest);
   color: var(--mon_bro-cream);
 }
 
-.steps .done {
-  color: var(--mon_bro-ink);
+.signin-brand .wordmark {
+  width: 10rem;
+  height: auto;
 }
 
-.steps .done .step-mark {
-  border-color: var(--mon_bro-forest);
+.signin-product {
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line-height);
+  font-weight: 700;
+}
+
+.signin-steps {
+  list-style: none;
+  padding: 0;
+  margin: var(--mon_bro-space-4) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-4);
+}
+
+.signin-steps [aria-current="step"] {
+  font-weight: 700;
+}
+
+.signin-opens {
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.signin-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--mon_bro-space-3);
+  max-width: 860px;
+  padding: var(--mon_bro-space-6) var(--mon_bro-space-8);
+}
+
+.signin-head {
+  display: grid;
+  gap: 6px;
+  margin-bottom: var(--mon_bro-space-2);
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The six-digit code: one input over six cells (F46). Until the page's JavaScript runs, the input
+   itself shows (data-cells="false"). */
+.digits {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--mon_bro-space-1);
+  max-width: 25rem;
+  border-radius: 10px;
+}
+
+.digits[data-cells="false"] {
+  display: block;
+}
+
+.digits[data-cells="true"] .code-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  opacity: 0;
+  cursor: text;
+}
+
+.digit {
+  display: grid;
+  place-items: center;
+  height: 3rem;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 8px;
+  background: var(--mon_bro-surface);
+  font-size: var(--type-section-size);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.digits:focus-within {
+  outline: 3px solid var(--mon_bro-forest);
+  outline-offset: 2px;
+}
+
+.digits:focus-within .digit[data-next] {
+  border: 2px solid var(--mon_bro-forest);
+}
+
+.digits.invalid .digit {
+  border-color: var(--mon_bro-critical);
+}
+
+.digits.invalid:not(:focus-within) {
+  outline: 2px solid var(--mon_bro-critical);
+  outline-offset: 0;
+}
+
+.code-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-2);
+}
+
+.help summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--mon_bro-touch-target);
+  list-style: none;
   color: var(--mon_bro-forest);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.help summary::-webkit-details-marker {
+  display: none;
+}
+
+.help summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.help p {
+  padding: var(--mon_bro-space-3) var(--mon_bro-space-4);
+  border-left: 3px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
 }
 
 .step {
@@ -265,11 +393,16 @@ button:disabled {
 }
 
 .step .primary {
-  margin-top: var(--mon_bro-space-3);
+  margin-top: var(--mon_bro-space-2);
 }
 
 .label {
   font-weight: 700;
+}
+
+.verified h2 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
 }
 
 .phone-field {
@@ -338,7 +471,6 @@ button:disabled {
   display: none;
 }
 
-.destination,
 .notice {
   padding: var(--mon_bro-space-3) var(--mon_bro-space-4);
   border-left: 4px solid var(--mon_bro-control);
@@ -353,11 +485,16 @@ button:disabled {
   gap: var(--mon_bro-space-1);
 }
 
+.resend {
+  margin-top: var(--mon_bro-space-2);
+}
+
 .enrol {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mon_bro-space-3);
   padding: var(--mon_bro-space-4);
+  margin-bottom: var(--mon_bro-space-2);
   border-radius: var(--mon_bro-radius-control);
   background: var(--mon_bro-cream);
 }
@@ -389,11 +526,31 @@ button:disabled {
   word-break: break-all;
 }
 
+/* A page Studio doesn't have. */
+.lost {
+  min-height: 100vh;
+  display: grid;
+  place-items: start center;
+  padding: var(--mon_bro-space-8) var(--mon_bro-space-4);
+}
+
+.lost .card {
+  width: 100%;
+  max-width: 28rem;
+  gap: var(--mon_bro-space-4);
+  padding: var(--mon_bro-space-6);
+}
+
+.lost .wordmark {
+  width: 7.875rem;
+  height: auto;
+}
+
 /* The signed-in frame: the rail and the content (ux §19). */
 .studio {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 15rem 1fr;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
 }
 
 .frame {
@@ -416,17 +573,17 @@ button:disabled {
   padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--mon_bro-space-6);
+  gap: var(--mon_bro-space-1);
 }
 
 .rail .wordmark {
-  height: 1.6rem;
-  width: auto;
+  width: 7.625rem;
+  height: auto;
 }
 
 .rail-product {
   color: var(--mon_bro-cream);
-  margin-top: var(--mon_bro-space-1);
+  margin: var(--mon_bro-space-1) var(--mon_bro-space-1) 22px;
 }
 
 .rail ul {
@@ -438,27 +595,27 @@ button:disabled {
 }
 
 .rail-later {
-  margin: var(--mon_bro-space-4) var(--mon_bro-space-4) var(--mon_bro-space-1);
+  margin: var(--mon_bro-space-4) var(--mon_bro-space-3) var(--mon_bro-space-1);
   font-size: var(--type-secondary-size);
   line-height: var(--type-secondary-line-height);
   font-weight: 700;
   color: var(--mon_bro-sunshine-soft);
 }
 
-.rail a,
-.rail .later {
+.rail-item {
   display: flex;
   align-items: center;
+  gap: 10px;
   min-height: var(--mon_bro-touch-target);
-  padding: var(--mon_bro-space-2) var(--mon_bro-space-4);
+  padding: 10px var(--mon_bro-space-3);
   border-radius: var(--mon_bro-radius-control);
   color: var(--mon_bro-cream);
   text-decoration: none;
   font-weight: 400;
 }
 
-.rail a[aria-current="page"] {
-  background: var(--mon_bro-surface);
+.rail a.rail-item[aria-current="page"] {
+  background: var(--mon_bro-cream);
   color: var(--mon_bro-forest);
   font-weight: 700;
 }
@@ -469,27 +626,72 @@ button:disabled {
 
 .rail-foot .text-button {
   color: var(--mon_bro-cream);
-  padding: 0 var(--mon_bro-space-4);
+  padding: 0 var(--mon_bro-space-3);
 }
 
 .content {
-  padding: var(--mon_bro-space-7) var(--mon_bro-space-7) var(--mon_bro-space-8);
+  padding: var(--mon_bro-space-6) 28px var(--mon_bro-space-8);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--mon_bro-space-6);
+  gap: var(--mon_bro-space-4);
   max-width: 72rem;
 }
 
 .page-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-1);
+  gap: 6px;
+}
+
+.crumb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: var(--mon_bro-space-2);
 }
 
 .page-head .crumb {
   color: var(--mon_bro-secondary);
   font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+/* F47's badge: "Démonstration" when Studio runs on the contract's mock. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--badge-edge);
+  border-radius: 99px;
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-ink);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+/* F47's tiles: one per queue, with its count. auto-fill keeps F47's three columns' width. */
+.tiles {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--mon_bro-space-4);
+}
+
+.amount {
+  font-size: var(--type-amount-size);
+  line-height: var(--type-amount-line-height);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.market {
+  max-width: calc((100% - var(--mon_bro-space-4)) * 1.25 / 2.25);
 }
 
 .panel {
@@ -504,7 +706,7 @@ button:disabled {
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
   gap: var(--mon_bro-space-4);
 }
 
@@ -524,26 +726,6 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.queues {
-  list-style: none;
-  padding: 0;
-  display: grid;
-}
-
-.queues li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--mon_bro-space-4);
-  flex-wrap: wrap;
-  padding: var(--mon_bro-space-3) 0;
-  border-top: 1px solid var(--hairline-light);
-}
-
-.queues .count {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 /* States (ux §03; handoff 0's "12 / Retours d'état"): a left edge, control grey for a neutral state
    and critical for a failure, with the state, its consequence, a reference and the next action. */
 .status {
@@ -554,26 +736,6 @@ button:disabled {
 
 .status.critical {
   border-left-color: var(--mon_bro-critical);
-}
-
-.status .text-button {
-  padding: 0;
-}
-
-.status h3 {
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line-height);
-  font-weight: 700;
-}
-
-.empty-queue {
-  display: grid;
-  padding: var(--mon_bro-space-4);
-  border-radius: var(--mon_bro-radius-control);
-  border-top: 1px solid var(--hairline);
-  border-right: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-  background: var(--mon_bro-surface);
 }
 
 /* The skeleton while the overview loads: shapes only, nothing to press (ux §22). */
@@ -612,24 +774,47 @@ button:disabled {
   width: 40%;
 }
 
-.refresh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--mon_bro-space-3);
-}
-
 @media (max-width: 959px) {
+  /* The bar keeps its height; the page takes the rest. */
   .studio {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
+  /* F46's panel becomes a band: the wordmark, the name and its line; "Étape n sur 3" carries the
+     step. */
   .signin {
-    padding: var(--mon_bro-space-6) var(--mon_bro-space-3);
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
   }
 
-  .signin-panel {
-    padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
+  .signin-brand {
+    gap: var(--mon_bro-space-2);
+    padding: var(--mon_bro-space-5) var(--mon_bro-space-4);
+  }
+
+  .signin-brand .wordmark {
+    width: 8rem;
+  }
+
+  .signin-product {
+    font-size: var(--type-section-size);
+    line-height: var(--type-section-line-height);
+  }
+
+  .signin-steps,
+  .signin-opens {
+    display: none;
+  }
+
+  .signin-body {
+    justify-content: start;
+    max-width: none;
+    padding: var(--mon_bro-space-6) var(--mon_bro-space-4) var(--mon_bro-space-8);
+  }
+
+  .market {
+    max-width: none;
   }
 
   /* The bar of handoff 0's "13b" sheet: the wordmark and "Menu"; the rail opens below it. */
@@ -678,7 +863,7 @@ button:disabled {
   }
 
   .rail-product {
-    margin: 0;
+    margin: 0 0 var(--mon_bro-space-2);
     font-weight: 700;
   }
 

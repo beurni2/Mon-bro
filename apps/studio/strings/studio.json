@@ -21,15 +21,22 @@
   },
   "signin": {
     "title": "Connexion à Founder Studio",
-    "intro": "Accès réservé à l’équipe Mon Bro. Un code reçu par SMS, puis le code de votre application d’authentification.",
+    "lead": "Accédez aux opérations Mon Bro.",
+    "opens": "La session Studio s’ouvre après la validation des deux codes.",
     "steps": {
       "label": "Étapes de connexion",
-      "phone": "Numéro",
-      "code": "Code SMS",
-      "secondFactor": "Second facteur",
-      "current": "étape en cours",
+      "item": "{number} · {name}",
+      "phone": "Numéro de téléphone",
+      "code": "Code reçu par SMS",
+      "secondFactor": "Code de l’application d’authentification",
       "done": "étape terminée"
     },
+    "stepOf": {
+      "phone": "Étape 1 sur 3 · numéro de téléphone",
+      "code": "Étape 2 sur 3 · code SMS",
+      "secondFactor": "Étape 3 sur 3 · second facteur"
+    },
+    "verifyTitle": "Vérifier votre identité",
     "phone": {
       "label": "Numéro de téléphone",
       "prefix": "+226",
@@ -51,18 +58,22 @@
       "resend": "Recevoir un nouveau code",
       "resendIn": "Nouveau code possible dans {time}",
       "resent": "Nouveau code envoyé au +226 •• •• •• {suffix}.",
-      "changeNumber": "Changer de numéro"
+      "changeNumber": "Modifier le numéro",
+      "hint": "Vous pouvez coller les six chiffres en une fois.",
+      "verified": "Code du téléphone vérifié"
     },
     "secondFactor": {
-      "title": "Second facteur",
-      "intro": "Saisissez le code à six chiffres affiché par votre application d’authentification.",
-      "label": "Code de l’application d’authentification",
-      "submit": "Se connecter",
+      "label": "Saisissez le code actuel à six chiffres de votre application.",
+      "submit": "Vérifier et ouvrir Studio",
       "invalid": "Saisissez les six chiffres du code.",
-      "wrongOne": "Ce code ne correspond pas. Il reste 1 essai avant le blocage du compte.",
-      "wrongMany": "Ce code ne correspond pas. Il reste {attempts} essais avant le blocage du compte.",
-      "wrongNone": "Ce code ne correspond pas.",
-      "locked": "Compte bloqué après trop d’essais. Un administrateur doit le débloquer."
+      "wrongOne": "Code incorrect ou expiré. Saisissez le code actuel de votre application. Il reste 1 essai avant le blocage du compte.",
+      "wrongMany": "Code incorrect ou expiré. Saisissez le code actuel de votre application. Il reste {attempts} essais avant le blocage du compte.",
+      "wrongNone": "Code incorrect ou expiré. Saisissez le code actuel de votre application.",
+      "locked": "Compte bloqué après trop d’essais. Un administrateur doit le débloquer.",
+      "card": "Application d’authentification",
+      "help": "Besoin d’aide pour votre second facteur ?",
+      "helpBody": "Sans votre application d’authentification, un administrateur Mon Bro doit rouvrir la configuration du second facteur de ce compte.",
+      "finish": "Terminez la vérification avec votre application d’authentification."
     },
     "enrol": {
       "title": "Configurer le second facteur",
@@ -74,7 +85,6 @@
       "until": "À ajouter avant le {time}.",
       "closed": "La configuration du second facteur n’est pas ouverte pour ce compte. Un administrateur doit l’ouvrir."
     },
-    "restart": "Recommencer la connexion",
     "stepExpired": "Cette étape a expiré. Recommencez la connexion.",
     "notStaff": "Ce compte n’a pas accès à Founder Studio.",
     "rateLimited": "Trop de tentatives. Réessayez dans {time}.",
@@ -86,27 +96,26 @@
     "checking": "Vérification…"
   },
   "overview": {
-    "section": "Marchés",
+    "section": "Founder Studio · Marchés",
     "title": "Vue d’ensemble",
+    "demo": "Démonstration",
     "roles": "Vos rôles : {roles}",
     "role": {
       "admin": "Administration",
       "support": "Support",
       "finance": "Finances"
     },
+    "refreshed": "Dernière actualisation · {time}",
+    "queues": "Files de travail",
+    "queue": {
+      "verifications": "Boutiques à examiner",
+      "catalog_proposals": "Catalogue à compléter"
+    },
+    "nothing": "Aucun dossier à traiter",
     "market": "Le marché",
     "localitiesOpen": "Localités ouvertes",
     "localitiesClosed": "Localités pas encore ouvertes",
     "branches": "Boutiques actives",
-    "queues": "Files de travail",
-    "queuesHint": "Dossiers en attente dans chaque file.",
-    "queue": {
-      "catalog_proposals": "Produits proposés",
-      "verifications": "Vérifications de boutiques"
-    },
-    "open": "{count} en attente",
-    "refreshed": "Dernière actualisation · {time}",
-    "refresh": "Actualiser",
     "loading": "Chargement de la vue d’ensemble…",
     "denied": {
       "title": "Accès refusé",
@@ -121,10 +130,6 @@
       "reference": "Référence {reference}",
       "help": "Si le problème continue, prévenez un administrateur.",
       "retry": "Réessayer"
-    },
-    "empty": {
-      "title": "Aucun dossier à traiter",
-      "body": "Les nouveaux dossiers apparaîtront ici."
     }
   },
   "notFound": {
