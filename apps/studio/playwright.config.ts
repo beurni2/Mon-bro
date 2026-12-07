@@ -2,8 +2,11 @@
 // (`next start`) against the contract's Prism mock on its own port, in Chromium, through a test-only
 // front (e2e/api-front.ts) that records the bearer tokens Studio sends and can hold an answer. Each
 // test picks the mock's fixture through the `mb_mock` cookie, which only MONBRO_MOCK=1 with a local
-// API honours (src/config.ts).
+// API honours (src/config.ts). Studio seals its cookies with the test key in e2e/key.ts, so the tests
+// can plant and open them (src/seal.ts).
 import { defineConfig, devices } from "@playwright/test";
+
+import { COOKIE_KEY } from "./e2e/key.ts";
 
 const MOCK_PORT = 4110;
 const FRONT_PORT = 4111; // e2e/helpers.ts FRONT
@@ -42,7 +45,11 @@ export default defineConfig({
       url: `http://localhost:${String(PORT)}/connexion`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { MONBRO_MOCK: "1", MONBRO_API_URL: `http://127.0.0.1:${String(FRONT_PORT)}` },
+      env: {
+        MONBRO_MOCK: "1",
+        MONBRO_API_URL: `http://127.0.0.1:${String(FRONT_PORT)}`,
+        MONBRO_STUDIO_COOKIE_KEY: COOKIE_KEY,
+      },
     },
   ],
 });
