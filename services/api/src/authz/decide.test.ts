@@ -53,8 +53,24 @@ describe("the authorization module", () => {
         { action: "merchant.read", merchantId: BOUTIQUE },
         { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } },
         { action: "studio.call", roles: ["admin"] },
+        { action: "app.call" },
+        { action: "session.own" },
       ];
       for (const request of requests) expect(decide(GUEST, request, NOW), request.action).toEqual(UNAUTHENTICATED);
+    });
+  });
+
+  describe("the session check, before a request's body is read (T7)", () => {
+    it("lets any signed-in actor end its own session", () => {
+      for (const actor of [ben, owner, studio(["support"]), studio([], false)]) {
+        expect(decide(actor, { action: "session.own" }, NOW), actor.kind).toEqual(ALLOW);
+      }
+    });
+
+    it("lets an app account call the app's operations, and asks a Studio session to sign in to the app", () => {
+      expect(decide(ben, { action: "app.call" }, NOW)).toEqual(ALLOW);
+      expect(decide(competitorStaff, { action: "app.call" }, NOW)).toEqual(ALLOW);
+      expect(decide(studio(["admin"]), { action: "app.call" }, NOW)).toEqual(UNAUTHENTICATED);
     });
   });
 

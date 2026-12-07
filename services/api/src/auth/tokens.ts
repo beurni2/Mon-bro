@@ -56,13 +56,24 @@ export function tokenHash(key: Buffer, token: string): Buffer {
   return keyedHash(key, "token", token);
 }
 
+/** The random seed a spent refresh token keeps, from which its successors are derived. */
+export function newSeed(): Buffer {
+  return randomBytes(32);
+}
+
 /**
- * The tokens that follow a refresh token, derived from it: a retry with the same refresh token
- * within the contract's 30 seconds answers the same pair, which the database can't give back since
- * it keeps only hashes. Only the holder of the refresh token and the key can compute them.
+ * The tokens that follow a refresh token, derived from it, the key and the random seed stored on the
+ * spent token's row: a retry with the same refresh token within the contract's 30 seconds answers
+ * the same pair, which the database can't give back since it keeps only hashes. Computing them takes
+ * all three, so neither the key with an old token, nor a copy of the database, gives the chain.
  */
-export function successorTokens(key: Buffer, refreshToken: string): { access: string; refresh: string } {
+export function successorTokens(
+  key: Buffer,
+  refreshToken: string,
+  seed: Uint8Array,
+): { access: string; refresh: string } {
+  const salt = Buffer.from(seed).toString("base64url");
   const derive = (kind: TokenKind) =>
-    `${kind}_${keyedHash(key, "successor", kind, refreshToken).toString("base64url")}`;
+    `${kind}_${keyedHash(key, "successor", kind, salt, refreshToken).toString("base64url")}`;
   return { access: derive("mba"), refresh: derive("mbr") };
 }

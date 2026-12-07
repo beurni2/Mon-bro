@@ -1,6 +1,6 @@
 // Instants between the API and Postgres at Postgres's own precision, the microsecond (T1): written
 // as UTC text with six decimals for a `timestamptz` parameter, read back as epoch microseconds
-// (`micros(column)` in a query), so nothing is rounded on the way.
+// (`(EXTRACT(EPOCH FROM column) * 1000000)::int8::text` in a query), so nothing is rounded on the way.
 
 import type { ServerNow } from "./clock.ts";
 
@@ -17,7 +17,7 @@ export function later(now: ServerNow | bigint, ms: number): bigint {
   return at + BigInt(ms) * 1000n;
 }
 
-/** Epoch microseconds from the text of a `micros(...)` column; null stays null. */
+/** Epoch microseconds from the text of such a column; null stays null. */
 export function fromMicros(value: unknown): bigint | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {

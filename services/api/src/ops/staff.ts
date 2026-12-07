@@ -3,12 +3,16 @@
 // in: `ops` runs it from slice 8b, as `monbro_app`, through ./staff-main.ts.
 // - grant: makes the account if the number has none, grants the role, and opens the enrolment
 //   window if the account has no second factor yet;
-// - revoke: ends the role, kept for audit; Studio reads roles at every request, so it stops at once;
+// - revoke: ends the role, kept for audit, and the account's Studio sessions, so the staff member
+//   signs in again with the roles left, and a later grant revives no session. A second factor's
+//   token issued before stays, and answers FORBIDDEN, as the contract says, even after a new grant
+//   (it counts only roles it was issued under: ../auth/second-factor.ts);
 // - reset-second-factor: removes the factor, ends the account's Studio sessions and unused second
 //   factor tokens, and opens the window again;
 // - unlock: clears the number's code limits and the account's second-factor lock.
 // Each is one transaction: the number's limit row locked first, as the sign-in does, then the
-// account's rows, then the clock (T1). What it reports names the number by its last two digits only
+// account's second factor (which the second factor's steps lock first), its roles and its sessions,
+// then the clock (T1). What it reports names the number by its last two digits only
 // (T13).
 
 import type postgres from "postgres";
@@ -17,6 +21,7 @@ import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import { contractInstant, later, pgInstant } from "../time/instants.ts";
 import { LIMITS } from "../auth/limits.ts";
+import { activeStudioRoles } from "../auth/roles.ts";
 
 export const STAFF_COMMANDS = ["grant", "revoke", "reset-second-factor", "unlock"] as const;
 export type StaffCommand = (typeof STAFF_COMMANDS)[number];
@@ -40,6 +45,32 @@ async function lockNumber(tx: postgres.TransactionSql, phone: string): Promise<v
     ON CONFLICT (limit_key) DO NOTHING
   `;
   await tx`SELECT limit_key FROM app.sign_in_limit WHERE limit_key = ${`phone:${phone}`} FOR UPDATE`;
+}
+
+/** Locks the account's Studio sessions that aren't revoked, with when each ends. */
+async function lockStudioSessions(tx: postgres.TransactionSql, userId: string): Promise<{ ends: string }[]> {
+  return tx<{ ends: string }[]>`
+    SELECT (EXTRACT(EPOCH FROM ends_at) * 1000000)::int8::text AS ends
+    FROM app.session WHERE user_id = ${userId} AND client = 'studio' AND revoked_at IS NULL
+    ORDER BY id FOR UPDATE
+  `;
+}
+
+/** Ends the account's Studio sessions at `at`. */
+async function endStudioSessions(
+  tx: postgres.TransactionSql,
+  userId: string,
+  at: string,
+  because: "second_factor_reset" | "studio_role_revoked",
+): Promise<void> {
+  await tx`
+    UPDATE app.session SET revoked_at = ${at}, revoked_because = ${because}
+    WHERE user_id = ${userId} AND client = 'studio' AND revoked_at IS NULL
+  `;
+}
+
+function liveCount(sessions: readonly { ends: string }[], now: bigint): number {
+  return sessions.filter((session) => BigInt(session.ends) > now).length;
 }
 
 async function accountOf(tx: postgres.TransactionSql, phone: string): Promise<string | undefined> {
@@ -143,26 +174,29 @@ export async function runStaffCommand(
       case "revoke": {
         const studioRole = role as StudioRole;
         if (existing === undefined) return [`no account holds this number: nothing to revoke`];
+        await lockFactor(tx, existing, false);
         const [active] = await tx<{ id: string }[]>`
           SELECT id FROM app.studio_role WHERE user_id = ${existing} AND role = ${studioRole} AND revoked_at IS NULL FOR UPDATE
         `;
-        const now = await deps.clock.sample(tx);
+        const sessions = await lockStudioSessions(tx, existing);
+        const now = (await deps.clock.sample(tx)).epochMicroseconds;
         if (!active) return [`${who} doesn't hold ${studioRole}`];
-        await tx`UPDATE app.studio_role SET revoked_at = ${pgInstant(now.epochMicroseconds)} WHERE id = ${active.id}`;
-        return [`revoked ${studioRole} from ${who}`];
+        const at = pgInstant(now);
+        await tx`UPDATE app.studio_role SET revoked_at = ${at} WHERE id = ${active.id}`;
+        await endStudioSessions(tx, existing, at, "studio_role_revoked");
+        return [
+          `revoked ${studioRole} from ${who}`,
+          `ended its ${String(liveCount(sessions, now))} live Studio session(s): it signs in again with the roles left`,
+        ];
       }
 
       case "reset-second-factor": {
         if (existing === undefined) return [`no account holds this number: nothing to reset`];
         const factor = await lockFactor(tx, existing, false);
-        const sessions = await tx<{ id: string }[]>`
-          SELECT id FROM app.session WHERE user_id = ${existing} AND client = 'studio' AND revoked_at IS NULL
-          ORDER BY id FOR UPDATE
-        `;
+        const sessions = await lockStudioSessions(tx, existing);
         const now = (await deps.clock.sample(tx)).epochMicroseconds;
         const at = pgInstant(now);
-        const [staff] =
-          await tx`SELECT 1 FROM app.studio_role WHERE user_id = ${existing} AND revoked_at IS NULL LIMIT 1`;
+        const staff = (await activeStudioRoles(tx, existing)).length > 0;
         const until = staff ? later(now, LIMITS.enrollmentWindow) : null;
         if (!factor.exists && until !== null) {
           await tx`
@@ -178,13 +212,11 @@ export async function runStaffCommand(
             WHERE user_id = ${existing}
           `;
         }
-        await tx`
-          UPDATE app.session SET revoked_at = ${at}, revoked_because = 'second_factor_reset'
-          WHERE user_id = ${existing} AND client = 'studio' AND revoked_at IS NULL
-        `;
+        await endStudioSessions(tx, existing, at, "second_factor_reset");
         await tx`UPDATE app.second_factor_token SET spent_at = ${at} WHERE user_id = ${existing} AND spent_at IS NULL`;
         return [
-          `removed ${who}'s second factor and ended its ${String(sessions.length)} Studio session(s)`,
+          factor.enrolled ? `removed ${who}'s second factor` : `${who} had no second factor enrolled`,
+          `ended its ${String(liveCount(sessions, now))} live Studio session(s)`,
           until === null
             ? "no Studio role: enrolment stays closed until a grant"
             : `enrolment open until ${contractInstant(until)}`,

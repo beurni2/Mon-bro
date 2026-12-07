@@ -27,6 +27,8 @@ export function readKey(name: string, text: string | undefined): Buffer {
   }
   const key = Buffer.from(text, "base64url");
   if (key.length !== 32) throw new Error(`auth: ${name} must be 32 random bytes in base64url (43 characters)`);
+  // A placeholder (all zeros, "AAAA…") is 32 bytes too, but not random.
+  if (key.every((byte) => byte === key[0])) throw new Error(`auth: ${name} is one byte repeated, not random`);
   return key;
 }
 

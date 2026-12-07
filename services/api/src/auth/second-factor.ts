@@ -1,14 +1,16 @@
 // Studio's second factor (the contract's enrollSecondFactor and verifySecondFactor; spec §32:
 // staff MFA; ADR-008; T21). Both take the token a right `studio` code gave: an unknown, expired or
 // spent token, or one from another installation than the one that verified the code, answers
-// UNAUTHENTICATED; only then is the Studio role checked again (revoked since the code: FORBIDDEN).
+// UNAUTHENTICATED; only then is the Studio role checked again (revoked since the code: FORBIDDEN,
+// even if granted again since: the token counts only roles it was issued under).
 // Each locks the account's second factor, then the token, then reads the clock (T1).
 
 import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import type { ServerNow } from "../time/clock.ts";
-import { fromMicros, later, pgInstant } from "../time/instants.ts";
+import { fromMicros, pgInstant } from "../time/instants.ts";
 import { LIMITS } from "./limits.ts";
+import { activeStudioRoles } from "./roles.ts";
 import { seal, unseal } from "./seal.ts";
 import { openSession, type IssuedSession } from "./sessions.ts";
 import { isToken, tokenHash } from "./tokens.ts";
@@ -67,8 +69,9 @@ async function open(tx: postgres.TransactionSql, deps: Deps, token: string, inst
            last_used_step::text AS last_used_step, failures, locked_at IS NOT NULL AS locked
     FROM app.studio_second_factor WHERE user_id = ${found.user_id} FOR UPDATE
   `;
-  const [row] = await tx<{ installation_id: string; expires_us: string; spent: boolean }[]>`
+  const [row] = await tx<{ installation_id: string; issued_us: string; expires_us: string; spent: boolean }[]>`
     SELECT installation_id::text AS installation_id,
+           (EXTRACT(EPOCH FROM issued_at) * 1000000)::int8::text AS issued_us,
            (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us,
            spent_at IS NOT NULL AS spent
     FROM app.second_factor_token WHERE token_hash = ${hash} FOR UPDATE
@@ -78,10 +81,9 @@ async function open(tx: postgres.TransactionSql, deps: Deps, token: string, inst
   if (!row || row.spent || now >= BigInt(row.expires_us) || row.installation_id !== installationId) {
     return { kind: "unauthenticated" };
   }
-  const [role] = await tx`
-    SELECT 1 FROM app.studio_role WHERE user_id = ${found.user_id} AND revoked_at IS NULL LIMIT 1
-  `;
-  if (!role) return { kind: "forbidden" };
+  // Only a role the token was issued under: one revoked since, even if granted again, is FORBIDDEN.
+  const roles = await activeStudioRoles(tx, found.user_id, pgInstant(BigInt(row.issued_us)));
+  if (roles.length === 0) return { kind: "forbidden" };
   return {
     kind: "ok",
     step: {
@@ -97,7 +99,7 @@ async function open(tx: postgres.TransactionSql, deps: Deps, token: string, inst
             pendingTokenHash: factor.pending_token_hash,
             pendingExpiresAt: fromMicros(factor.pending_us),
             enrollmentOpenUntil: fromMicros(factor.open_us),
-            lastUsedStep: fromMicros(factor.last_used_step),
+            lastUsedStep: factor.last_used_step === null ? null : BigInt(factor.last_used_step),
             failures: factor.failures,
             locked: factor.locked,
           }
@@ -215,9 +217,4 @@ export async function verifySecondFactor(
       session: await openSession(tx, deps, userId, "studio", installationId, gate.step.sampled),
     };
   });
-}
-
-/** For the tests and the staff-grant script: the enrolment window's length from `now`. */
-export function enrollmentWindowEnd(now: bigint): bigint {
-  return later(now, LIMITS.enrollmentWindow);
 }

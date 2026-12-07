@@ -8,9 +8,11 @@
 -- row holds a code, a token or a secret a database reader could use. The API's time module gives
 -- every instant, after the locks (T1); no column has a time default.
 
--- A code sent for a number: its challenge is the row's id. One live code per number: a new one ends
--- the last (`replaced`). It stops when it's used, replaced or the number's tries run out; past
--- `expires_at` it's dead whatever it says. A code bound to no installation never verifies.
+-- A code sent for a number: its challenge is the row's id. One code per number: a new one deletes
+-- the number's earlier codes, so a challenge it replaced is simply gone. It stops when it's used or
+-- the number's tries run out, and then forgets its installation; past `expires_at` it's dead
+-- whatever it says. A code bound to no installation never verifies. The worker's first job (before
+-- `prod`) deletes codes and counters past their window (docs/plans/stage-0-identity.md).
 CREATE TABLE app.sign_in_code (
   id app.id PRIMARY KEY,
   phone_e164 text NOT NULL CHECK (phone_e164 OPERATOR(pg_catalog.~) '^\+226[0-9]{8}$'),
@@ -19,16 +21,18 @@ CREATE TABLE app.sign_in_code (
   created_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL,
   ended_at timestamptz,
-  ended_because text CHECK (ended_because IN ('used', 'replaced', 'tries')),
+  ended_because text CHECK (ended_because IN ('used', 'tries')),
   CHECK (expires_at > created_at),
   CHECK ((ended_at IS NULL) = (ended_because IS NULL)),
-  CHECK (ended_at IS NULL OR ended_at >= created_at)
+  CHECK (ended_at IS NULL OR ended_at >= created_at),
+  CHECK (ended_at IS NULL OR installation_id IS NULL)
 );
 ALTER TABLE app.sign_in_code ENABLE ROW LEVEL SECURITY;
 CREATE UNIQUE INDEX sign_in_code_one_live ON app.sign_in_code (phone_e164) WHERE ended_at IS NULL;
 
 -- The limits' counters, per number and per installation, each over a window that starts with its
--- first event (spec §32: "Limit OTP attempts and resends"). Wrong tries count only per number.
+-- first event (spec §32: "Limit OTP attempts and resends"). Wrong tries and the resend timer
+-- (`last_code_at`, which may be older than a new window's start) count only per number.
 CREATE TABLE app.sign_in_limit (
   limit_key text PRIMARY KEY
     CHECK (limit_key OPERATOR(pg_catalog.~) '^(phone:\+226[0-9]{8}|installation:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$'),
@@ -36,22 +40,27 @@ CREATE TABLE app.sign_in_limit (
   codes integer NOT NULL CHECK (codes >= 0),
   wrong_tries integer NOT NULL CHECK (wrong_tries >= 0),
   last_code_at timestamptz,
-  CHECK (last_code_at IS NULL OR last_code_at >= window_started_at)
+  CHECK (limit_key OPERATOR(pg_catalog.~~) 'phone:%' OR (last_code_at IS NULL AND wrong_tries = 0))
 );
 ALTER TABLE app.sign_in_limit ENABLE ROW LEVEL SECURITY;
 
 -- A session, the app's or Studio's, bound to the installation that signed in. A Studio session
--- ends 12 hours after its second factor (`ends_at`), refresh or not; the app's has no end of its
--- own. Revoking it stops all its tokens at once.
+-- exists only from its verified second factor (`second_factor_at`) and ends 12 hours later
+-- (`ends_at`), refresh or not; the app's has no end of its own. Revoking it stops all its tokens at
+-- once: signing out, a refresh token reused, or `ops` resetting the second factor or revoking a
+-- Studio role.
 CREATE TABLE app.session (
   id app.id PRIMARY KEY,
   user_id app.id NOT NULL REFERENCES app.app_user (id),
   client text NOT NULL CHECK (client IN ('app', 'studio')),
   installation_id uuid NOT NULL,
   created_at timestamptz NOT NULL,
+  second_factor_at timestamptz,
   ends_at timestamptz,
   revoked_at timestamptz,
-  revoked_because text CHECK (revoked_because IN ('sign_out', 'refresh_reuse', 'second_factor_reset')),
+  revoked_because text
+    CHECK (revoked_because IN ('sign_out', 'refresh_reuse', 'second_factor_reset', 'studio_role_revoked')),
+  CHECK ((client = 'studio') = (second_factor_at IS NOT NULL)),
   CHECK ((client = 'studio') = (ends_at IS NOT NULL)),
   CHECK (ends_at IS NULL OR ends_at > created_at),
   CHECK ((revoked_at IS NULL) = (revoked_because IS NULL)),
@@ -61,7 +70,8 @@ ALTER TABLE app.session ENABLE ROW LEVEL SECURITY;
 CREATE INDEX session_by_user ON app.session (user_id);
 
 -- A session's tokens, by their keyed hash. A refresh token is spent when it's swapped for the next
--- pair; a spent one shown again (past the contract's 30-second retry) revokes the session.
+-- pair, which is derived from it, the key and the random `successor_seed` kept here, so the 30-second
+-- retry can answer the same pair; a spent one shown again past that revokes the session.
 CREATE TABLE app.session_token (
   token_hash bytea PRIMARY KEY CHECK (pg_catalog.octet_length(token_hash) = 32),
   session_id app.id NOT NULL REFERENCES app.session (id),
@@ -69,8 +79,10 @@ CREATE TABLE app.session_token (
   issued_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL,
   spent_at timestamptz,
+  successor_seed bytea CHECK (successor_seed IS NULL OR pg_catalog.octet_length(successor_seed) = 32),
   CHECK (expires_at > issued_at),
-  CHECK (spent_at IS NULL OR (kind = 'refresh' AND spent_at >= issued_at))
+  CHECK (spent_at IS NULL OR (kind = 'refresh' AND spent_at >= issued_at)),
+  CHECK ((spent_at IS NULL) = (successor_seed IS NULL))
 );
 ALTER TABLE app.session_token ENABLE ROW LEVEL SECURITY;
 CREATE INDEX session_token_by_session ON app.session_token (session_id);

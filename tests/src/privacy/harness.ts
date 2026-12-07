@@ -19,7 +19,10 @@
 // guessed or malformed. Each signed-in request has a fresh session of its role, whose tokens are
 // planted the same way (T13). A state that gives a request (`State.request`) adds its body and
 // headers (`If-Match`, for a versioned operation), and the values they plant: a number, an
-// installation, a name only its own role may read back, and, for no log line, a code or a challenge.
+// installation, a name only its own role may read back, and, for no log line, a challenge. Every
+// number the world signs in with has its code fixed before it's asked for, planted for no answer and
+// no log line, so a code an answer carries (in a body or a header of its own) is caught. What an
+// answer hands out (a token, a challenge, an enrolment's secret) is planted for no log line.
 import { randomBytes } from "node:crypto";
 import { pathParameters } from "@monbro/contracts";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
@@ -133,6 +136,32 @@ async function credentials(
   sentinels.add({ label: `${role}'s refresh token`, forms: [session.refresh], visibleTo: [] });
   sentinels.add({ label: `${role}'s installation`, forms: [session.installation], visibleTo: [] });
   return { headers: { ...probe, authorization: `Bearer ${session.access}` }, session };
+}
+
+/**
+ * The secrets an answer hands its caller, which no log line may carry: every `…_token`, a
+ * challenge, and an enrolment's TOTP secret, wherever they sit in the body.
+ */
+export function handedOut(answer: Answer): Sentinel[] {
+  const found: Sentinel[] = [];
+  const visit = (value: unknown, key: string): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, key);
+    } else if (value !== null && typeof value === "object") {
+      for (const [child, inner] of Object.entries(value)) visit(inner, child);
+    } else if (typeof value === "string" && (key.endsWith("_token") || key === "challenge_id")) {
+      found.push({ label: `the ${key} an answer handed out`, forms: [value], visibleTo: [] });
+    } else if (typeof value === "string" && key === "otpauth_uri") {
+      const secret = /[?&]secret=([A-Z2-7]+)/u.exec(value)?.[1];
+      if (secret) found.push({ label: "an enrolment's TOTP secret", forms: [secret], visibleTo: [] });
+    }
+  };
+  try {
+    visit(JSON.parse(answer.body) as unknown, "");
+  } catch {
+    // Not JSON: the shape check says so.
+  }
+  return found;
 }
 
 /** An answer the contract gives before looking anything up, so the same for every id (T7). */
@@ -281,6 +310,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             }),
           );
           answers += 1;
+          for (const secret of handedOut(answer)) logOnly.add(secret);
           if (answer.status !== cell.status || (cell.code !== undefined && errorCode(answer.body) !== cell.code)) {
             findings.push({
               check: "cell",
@@ -308,6 +338,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             }),
           );
           answers += 1;
+          for (const secret of handedOut(guess)) logOnly.add(secret);
           if (beforeLookup(op, cell)) {
             if (comparable(answer) !== comparable(guess)) {
               findings.push({

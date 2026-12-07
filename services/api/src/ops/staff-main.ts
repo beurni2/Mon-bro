@@ -2,9 +2,10 @@
 // (./staff.ts). It reads MONBRO_ENV (`dev` or `prod`) and DATABASE_URL (as `monbro_app`, a secret:
 // never printed, T57) from the environment, runs one command, and prints what it did, the number by
 // its last two digits only. `ops` runs it from slice 8b; a mistake in the arguments prints the usage
-// and changes nothing.
+// and changes nothing, and any other failure prints only its kind (one transaction: nothing changed).
 
 import { connect } from "../db/connection.ts";
+import { errorKind } from "../health.ts";
 import { prepareClock } from "../time/clock.ts";
 import { runStaffCommand, STAFF_COMMANDS, StaffCommandError, type StaffCommand } from "./staff.ts";
 
@@ -29,10 +30,15 @@ try {
   const clock = await prepareClock(environment, sql);
   for (const line of await runStaffCommand({ sql, clock }, command, phone, role)) console.log(line);
 } catch (error) {
-  if (!(error instanceof StaffCommandError)) throw error;
-  console.error(`ops:staff: ${error.message}`);
-  console.error(USAGE);
-  process.exitCode = 2;
+  if (error instanceof StaffCommandError) {
+    console.error(`ops:staff: ${error.message}`);
+    console.error(USAGE);
+    process.exitCode = 2;
+  } else {
+    // Only the error's class and code: a database error's message can quote a value (T13, T57).
+    console.error(`ops:staff: failed (${errorKind(error)}); nothing was changed`);
+    process.exitCode = 1;
+  }
 } finally {
   await sql.end({ timeout: 5 });
 }

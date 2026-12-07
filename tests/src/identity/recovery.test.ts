@@ -64,6 +64,30 @@ describe("a staff number someone else spent", () => {
     expect(await signsIn(founder, secret)).toBe(true);
   });
 
+  it("signs in at once after the staff-grant script's unlock clears five wrong tries on one code", async () => {
+    const founder = kit.number();
+    const secret = await kit.enrolledStaff(founder, "admin");
+    const installation = kit.installation();
+    const asked = await kit.askCode(founder, installation);
+    const right = kit.sms.lastCode(founder) ?? "";
+    for (let index = 0; index < 5; index += 1) {
+      await kit.post("/v1/auth/verify", {
+        challenge_id: String(asked.json<Json>()["challenge_id"]),
+        code: right === "000000" ? "000001" : "000000",
+        installation_id: installation,
+        client: "studio",
+      });
+    }
+    kit.clock.advance(MINUTE);
+    expect((await kit.askCode(founder, kit.installation())).statusCode).toBe(429);
+    await runStaffCommand({ sql: kit.sql, clock: kit.clock }, "unlock", founder);
+    const [limit] = await kit.sql<{ wrong_tries: number; codes: number }[]>`
+      SELECT wrong_tries, codes FROM app.sign_in_limit WHERE limit_key = ${`phone:${founder}`}
+    `;
+    expect(limit).toEqual({ wrong_tries: 0, codes: 0 });
+    expect(await signsIn(founder, secret)).toBe(true);
+  });
+
   it("signs in at once after the staff-grant script's unlock", async () => {
     const founder = kit.number();
     const secret = await kit.enrolledStaff(founder, "admin");

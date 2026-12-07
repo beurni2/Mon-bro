@@ -156,15 +156,17 @@ function verifyRequest(options: {
       client: options.client,
     };
     if (options.usedBefore) await app.inject({ method: "POST", url: "/v1/auth/verify", payload: body });
+    // The code itself is the world's sentinel, for no answer and no log line (world.ts).
     return {
       body,
       sentinels: [hidden("the cell's number", phone), installation, sentFrom],
-      logOnly: [hidden("the cell's challenge", challenge), hidden("the cell's code", right)],
+      logOnly: [hidden("the cell's challenge", challenge)],
     };
   };
 }
 
-const wrongCode = (right: string): string => (right === "000000" ? "000001" : "000000");
+/** A wrong code: the world's codes start with 6 to 9 (world.ts, plantedCode). */
+const wrongCode = (right: string): string => (right.startsWith("0") ? "100000" : "000000");
 
 /** A second factor's call with a token from a fresh staff member in `state`, after `before`. */
 function secondFactorRequest(options: {
@@ -181,7 +183,7 @@ function secondFactorRequest(options: {
     const token = await studioToken(app, w, staff.phone, installation.id);
     if (options.revoked) await w.revoke(staff.phone);
     const sentFrom = options.elsewhere ? w.installation() : installation;
-    const right = staff.secret ? w.totp(staff.secret) : "000000";
+    const right = staff.secret ? await w.totp(staff.secret) : "000000";
     const body =
       options.url === "enrollment"
         ? { second_factor_token: token, installation_id: sentFrom.id }

@@ -2,7 +2,8 @@
 // every answer the privacy matrix produces, and every log line of the run, and reports each problem
 // as a finding named for the check that caught it:
 // - shape: the status is one the operation declares; the body is what the contract says for that
-//   status, with no key the document doesn't name; `Cache-Control: private, no-store`;
+//   status, with no key the document doesn't name; `Cache-Control: private, no-store`; and only the
+//   headers the API's answers have (an allowlist, like the log's: a debugging header is a leak);
 // - whitelist: every object in the body is of a schema the audience's whitelist lists, with only
 //   the fields it lists. The list is the scanner's own, so widening the API's serializer
 //   (services/api/src/authz/projections.ts) alone fails here: never widen this one to pass;
@@ -95,6 +96,22 @@ export interface Answer {
 const NO_STORE = "private, no-store";
 const isError = Schema.Compile(ApiError);
 
+/**
+ * The headers an answer may have: the contract's (Cache-Control, Retry-After on a 429, the request's
+ * id) and HTTP's own framing. Any other is a finding, whatever its value.
+ */
+const ANSWER_HEADERS = new Set([
+  "cache-control",
+  "content-type",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "keep-alive",
+  "date",
+  "x-request-id",
+  "retry-after",
+]);
+
 interface SeenObject {
   readonly path: string;
   /** The named schema, or `Parent.field` for an object declared inside one. */
@@ -172,6 +189,13 @@ export function scanAnswer(
   if (declared === undefined) add("shape", `status ${String(answer.status)} isn't one ${op.id} declares`);
   if (headerText(answer.headers["cache-control"]) !== NO_STORE) {
     add("shape", `Cache-Control is ${JSON.stringify(answer.headers["cache-control"])}, not ${NO_STORE}`);
+  }
+  for (const header of Object.keys(answer.headers)) {
+    if (!ANSWER_HEADERS.has(header.toLowerCase()))
+      add("shape", `the ${header} header isn't one the API's answers have`);
+  }
+  if (answer.headers["retry-after"] !== undefined && answer.status !== 429) {
+    add("shape", `Retry-After on a ${String(answer.status)}: the contract gives it only with RATE_LIMITED`);
   }
   let body: unknown;
   if (declared && !declared.json) {

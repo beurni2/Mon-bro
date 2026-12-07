@@ -8,7 +8,7 @@ import { devTestNumbers } from "./sms.ts";
 const key = () => randomBytes(32).toString("base64url");
 
 describe("the sign-in's configuration", () => {
-  it("takes two different 32-byte keys, and refuses anything else without quoting it", () => {
+  it("takes two different random 32-byte keys, and refuses anything else without quoting it", () => {
     const sessionKey = key();
     const config = readAuthConfig("dev", { SESSION_KEY: sessionKey, TOTP_KEY: key() });
     expect(config.sessionKey).toHaveLength(32);
@@ -18,6 +18,8 @@ describe("the sign-in's configuration", () => {
       { SESSION_KEY: "short-secret-value", TOTP_KEY: key() },
       { SESSION_KEY: randomBytes(31).toString("base64url"), TOTP_KEY: key() },
       { SESSION_KEY: sessionKey, TOTP_KEY: sessionKey },
+      { SESSION_KEY: Buffer.alloc(32).toString("base64url"), TOTP_KEY: key() },
+      { SESSION_KEY: key(), TOTP_KEY: Buffer.alloc(32, 7).toString("base64url") },
     ]) {
       let message = "";
       try {

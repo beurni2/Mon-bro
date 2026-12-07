@@ -50,6 +50,47 @@ describe("an access token", () => {
     }
     expect(new Set(answers.map((answer) => comparable(answer))).size).toBe(1);
   });
+
+  it("is checked before the body is read: no session, or the wrong kind, learns nothing from what it sent", async () => {
+    const broken = { "content-type": "application/json" };
+    const guest = await kit.app.inject({ method: "POST", url: "/v1/auth/sign-out", headers: broken, payload: "{" });
+    expect(guest.statusCode).toBe(401);
+    const guestPatch = await kit.app.inject({ method: "PATCH", url: "/v1/me", headers: broken, payload: "{" });
+    expect(guestPatch.json<Json>()["code"]).toBe("UNAUTHENTICATED");
+
+    const staff = kit.number();
+    const secret = await kit.enrolledStaff(staff, "support");
+    const installation = kit.installation();
+    const { token } = await kit.studioToken(staff, installation);
+    const studio = (
+      await kit.post("/v1/auth/second-factor/verify", {
+        second_factor_token: token,
+        totp_code: kit.totp(secret),
+        installation_id: installation,
+      })
+    ).json<{ session: Json }>().session["access_token"] as string;
+    for (const payload of ["{}", "{", JSON.stringify({ display_name: 7 })]) {
+      const answer = await kit.app.inject({
+        method: "PATCH",
+        url: "/v1/me",
+        headers: { ...broken, authorization: `Bearer ${studio}` },
+        payload,
+      });
+      expect(answer.statusCode, payload).toBe(401);
+      expect(answer.json<Json>()["code"], payload).toBe("UNAUTHENTICATED");
+    }
+
+    kit.clock.advance(MINUTE);
+    const app = await kit.signIn(staff, kit.installation());
+    const malformed = await kit.app.inject({
+      method: "PATCH",
+      url: "/v1/me",
+      headers: { ...broken, authorization: `Bearer ${app.access}`, "if-match": '"1"' },
+      payload: "{",
+    });
+    expect(malformed.statusCode).toBe(422);
+    expect(malformed.json<Json>()["code"]).toBe("INVALID_REQUEST");
+  });
 });
 
 describe("refreshing (ADR-008)", () => {
@@ -113,6 +154,44 @@ describe("refreshing (ADR-008)", () => {
     kit.clock.advance(30 * DAY);
     expect((await refresh(next.refresh, installation)).statusCode).toBe(401);
     expect((await refresh(`mbr_${"A".repeat(43)}`, installation)).statusCode).toBe(401);
+  });
+
+  it("renews an app session past its first 30 days, at each refresh", async () => {
+    const installation = kit.installation();
+    const first = await kit.signIn(kit.number(), installation);
+    kit.clock.advance(20 * DAY);
+    const second = pair(await refresh(first.refresh, installation));
+    kit.clock.advance(25 * DAY);
+    // Day 45: past the first 30 days, within 30 of the last refresh.
+    const third = await refresh(second.refresh, installation);
+    expect(third.statusCode).toBe(200);
+    expect(await status(pair(third).access)).toBe(200);
+    kit.clock.advance(30 * DAY - 1);
+    expect((await refresh(pair(third).refresh, installation)).statusCode).toBe(200);
+  });
+
+  it("takes the installation id in capitals as the session's own", async () => {
+    const installation = kit.installation();
+    const session = await kit.signIn(kit.number(), installation);
+    const next = await refresh(session.refresh, installation.toUpperCase());
+    expect(next.statusCode).toBe(200);
+    expect(await status(pair(next).access)).toBe(200);
+  });
+
+  it("keeps a random seed on a spent refresh token, and nothing on an unspent one", async () => {
+    const phone = kit.number();
+    const installation = kit.installation();
+    const session = await kit.signIn(phone, installation);
+    await refresh(session.refresh, installation);
+    const rows = await kit.sql<{ spent: boolean; seed: Uint8Array | null }[]>`
+      SELECT t.spent_at IS NOT NULL AS spent, t.successor_seed AS seed
+      FROM app.session_token t JOIN app.session s ON s.id = t.session_id JOIN app.user_phone p ON p.user_id = s.user_id
+      WHERE p.phone_e164 = ${phone} AND t.kind = 'refresh' ORDER BY t.issued_at
+    `;
+    expect(rows.map((row) => [row.spent, row.seed?.length ?? null])).toEqual([
+      [true, 32],
+      [false, null],
+    ]);
   });
 });
 

@@ -81,7 +81,7 @@ describe("grant", () => {
 });
 
 describe("revoke", () => {
-  it("ends a role, kept for audit, and Studio stops at the next request", async () => {
+  it("ends a role, kept for audit, with the account's Studio sessions, which a new grant doesn't revive, nor an earlier token", async () => {
     const phone = kit.number();
     const secret = await kit.enrolledStaff(phone, "support");
     const installation = kit.installation();
@@ -94,10 +94,32 @@ describe("revoke", () => {
       })
     ).json<{ session: Json }>().session["access_token"] as string;
     expect((await kit.get("/v1/studio/overview", access)).statusCode).toBe(200);
-    expect(await run("revoke", phone, "support")).toEqual([
+    kit.clock.advance(MINUTE);
+    const unused = await kit.studioToken(phone, installation);
+    const lines = await run("revoke", phone, "support");
+    expect(lines).toEqual([
       `revoked support from the account ending ${phone.slice(-2)}`,
+      "ended its 2 live Studio session(s): it signs in again with the roles left",
     ]);
-    expect((await kit.get("/v1/studio/overview", access)).statusCode).toBe(403);
+    noNumber(lines, phone);
+    expect((await kit.get("/v1/studio/overview", access)).statusCode).toBe(401);
+    const stale = () =>
+      kit.post("/v1/auth/second-factor/verify", {
+        second_factor_token: unused.token,
+        totp_code: kit.totp(secret),
+        installation_id: installation,
+      });
+    expect((await stale()).json<Json>()["code"]).toBe("FORBIDDEN");
+    const revoked = await kit.sql<{ because: string }[]>`
+      SELECT s.revoked_because AS because FROM app.session s JOIN app.user_phone p ON p.user_id = s.user_id
+      WHERE p.phone_e164 = ${phone}
+    `;
+    expect(revoked).toEqual([{ because: "studio_role_revoked" }, { because: "studio_role_revoked" }]);
+    kit.clock.advance(1000);
+    await run("grant", phone, "support");
+    expect((await kit.get("/v1/studio/overview", access)).statusCode).toBe(401);
+    expect((await stale()).json<Json>()["code"]).toBe("FORBIDDEN");
+    await run("revoke", phone, "support");
     expect(await run("revoke", phone, "support")).toEqual([
       `the account ending ${phone.slice(-2)} doesn't hold support`,
     ]);
@@ -105,7 +127,7 @@ describe("revoke", () => {
       SELECT count(*)::int AS n FROM app.studio_role r JOIN app.user_phone p ON p.user_id = r.user_id
       WHERE p.phone_e164 = ${phone} AND r.revoked_at IS NOT NULL
     `;
-    expect(kept?.n).toBe(1);
+    expect(kept?.n).toBe(2);
     kit.clock.advance(MINUTE);
     const refused = await kit.verifyNew(phone, kit.installation(), "studio");
     expect(refused.statusCode).toBe(403);
@@ -133,11 +155,10 @@ describe("reset-second-factor", () => {
     const appSession = await kit.signIn(phone, kit.installation());
 
     const lines = await run("reset-second-factor", phone);
-    expect(lines[0]).toBe(
-      `removed the account ending ${phone.slice(-2)}'s second factor and ended its 2 Studio session(s)`,
-    );
-    expect(lines[1]).toMatch(/^enrolment open until \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
-    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(`removed the account ending ${phone.slice(-2)}'s second factor`);
+    expect(lines[1]).toBe("ended its 2 live Studio session(s)");
+    expect(lines[2]).toMatch(/^enrolment open until \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
+    expect(lines).toHaveLength(3);
     noNumber(lines, phone);
     expect((await kit.get("/v1/studio/overview", session["access_token"] as string)).statusCode).toBe(401);
     expect((await kit.get("/v1/me", appSession.access)).statusCode).toBe(200);
@@ -154,6 +175,17 @@ describe("reset-second-factor", () => {
     const fresh = await kit.enroll(again.token, installation);
     expect(fresh.equals(secret)).toBe(false);
     expect(await run("reset-second-factor", kit.number())).toEqual(["no account holds this number: nothing to reset"]);
+  });
+
+  it("says so for an account with no second factor, and leaves enrolment closed without a role", async () => {
+    const buyer = kit.number();
+    await kit.signIn(buyer, kit.installation());
+    expect(await run("reset-second-factor", buyer)).toEqual([
+      `the account ending ${buyer.slice(-2)} had no second factor enrolled`,
+      "ended its 0 live Studio session(s)",
+      "no Studio role: enrolment stays closed until a grant",
+    ]);
+    expect(await factorOf(buyer)).toMatchObject({ enrolled: false, open_until: null, roles: [] });
   });
 });
 

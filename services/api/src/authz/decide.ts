@@ -27,6 +27,13 @@ export interface BranchFacts {
 
 /** What the actor asks to do, with the object's facts as the database has them. */
 export type Request =
+  /**
+   * Ending one's own session (signOut): any signed-in actor, the app's or Studio's. Asked by the
+   * session check before the request's body is read, like the two below.
+   */
+  | { readonly action: "session.own" }
+  /** Any operation of the app's, before its body is read: an account signed in to the app. */
+  | { readonly action: "app.call" }
   /** A Studio operation, with the roles its contract declaration names (`studioRoles`; spec §32). */
   | { readonly action: "studio.call"; readonly roles: readonly StudioRole[] }
   /** The caller's own account: getMe, updateMe, replaceMyZones. */
@@ -100,6 +107,7 @@ function owns(grants: readonly StaffGrant[], merchantId: string, now: ServerNow)
  */
 export function decide(actor: Actor, request: Request, now: ServerNow): Decision {
   if (actor.kind === "guest") return refuse("UNAUTHENTICATED");
+  if (request.action === "session.own") return ALLOW;
 
   if (request.action === "studio.call") {
     // Studio's operations: FORBIDDEN, before anything is looked up, to anyone without a Studio
@@ -111,6 +119,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
   if (actor.kind !== "person") return refuse("UNAUTHENTICATED");
 
   switch (request.action) {
+    case "app.call":
+      return ALLOW;
     case "account.own":
       return actor.userId === request.ownerId ? ALLOW : refuse("NOT_FOUND");
     case "merchant.read":

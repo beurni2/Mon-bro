@@ -2,7 +2,7 @@
 // docs/plans/stage-0-identity.md, "Limits and lifetimes"), through the API, against Postgres, with
 // the fake clock: the same answer for every number, the resend timer, the limits per number and per
 // installation, wrong tries across codes and their reset, expiry, replacement, single use, the
-// installation binding, and the account made once.
+// installation binding (in either case), what the code table keeps, and the account made once.
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "./kit.ts";
@@ -61,7 +61,7 @@ describe("asking for a code (T21)", () => {
     expect(rows[0]?.row).not.toContain(code);
   });
 
-  it("keeps the resend timer, the server's, and a new code replaces the last", async () => {
+  it("keeps the resend timer, the server's, and a new code deletes the last; a used one forgets its installation", async () => {
     const phone = kit.number();
     const installation = kit.installation();
     const first = await kit.askCode(phone, installation);
@@ -74,8 +74,58 @@ describe("asking for a code (T21)", () => {
     kit.clock.advance(30_000);
     const second = await kit.askCode(phone, installation);
     expect(second.statusCode).toBe(202);
+    const codes = () => kit.sql<{ id: string; installation_id: string | null; ended_because: string | null }[]>`
+      SELECT id, installation_id::text AS installation_id, ended_because FROM app.sign_in_code WHERE phone_e164 = ${phone}
+    `;
+    expect((await codes()).map((row) => row.id)).toEqual([challengeOf(second)]);
     expect((await verify(challengeOf(first), firstCode, installation)).json<Json>()["code"]).toBe("CODE_EXPIRED");
     expect((await verify(challengeOf(second), kit.sms.lastCode(phone) ?? "", installation)).statusCode).toBe(200);
+    expect(await codes()).toEqual([{ id: challengeOf(second), installation_id: null, ended_because: "used" }]);
+  });
+
+  it("says when the next code can come: the resend timer, or the end of the window a code filled", async () => {
+    const phone = kit.number();
+    const start = Number(kit.clock.peek().epochMicroseconds / 1000n);
+    const resendAts: unknown[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      resendAts.push((await kit.askCode(phone, kit.installation())).json<Json>()["resend_available_at"]);
+      kit.clock.advance(MINUTE);
+    }
+    // The fifth fills the number's window, which ends an hour after its first code.
+    expect(resendAts).toEqual([1, 2, 3, 4, 60].map((minutes) => new Date(start + minutes * MINUTE).toISOString()));
+  });
+
+  it("starts a new window after an hour, whatever its last code's time (no 500 at a window's end)", async () => {
+    const phone = kit.number();
+    const installation = kit.installation();
+    await kit.askCode(phone, installation);
+    kit.clock.advance(58 * MINUTE);
+    const asked = await kit.askCode(phone, installation);
+    expect(asked.statusCode).toBe(202);
+    kit.clock.advance(3 * MINUTE);
+    const answer = await verify(challengeOf(asked), wrong(kit.sms.lastCode(phone) ?? ""), installation);
+    expect(answer.statusCode).toBe(422);
+    expect(answer.json<Json>()).toMatchObject({ code: "CODE_INVALID", attempts_left: 4 });
+    kit.clock.advance(MINUTE);
+    expect((await kit.askCode(phone, installation)).statusCode).toBe(202);
+  });
+
+  it("takes an installation id in capitals as the same installation, for the limits and the code", async () => {
+    const phone = kit.number();
+    const installation = kit.installation();
+    const asked = await kit.askCode(phone, installation.toUpperCase());
+    expect(asked.statusCode).toBe(202);
+    const code = kit.sms.lastCode(phone) ?? "";
+    expect((await verify(challengeOf(asked), code, installation)).statusCode).toBe(200);
+    kit.clock.advance(MINUTE);
+    const again = await kit.askCode(phone, installation);
+    expect(
+      (await verify(challengeOf(again), kit.sms.lastCode(phone) ?? "", installation.toUpperCase())).statusCode,
+    ).toBe(200);
+    const [limit] = await kit.sql<{ codes: number }[]>`
+      SELECT codes FROM app.sign_in_limit WHERE limit_key = ${`installation:${installation}`}
+    `;
+    expect(limit?.codes).toBe(2);
   });
 
   it("gives a number five codes an hour, counted from its first", async () => {
@@ -221,15 +271,18 @@ describe("verifying a code (T21)", () => {
     const none = kit.number();
     kit.clock.advance(MINUTE);
     const seen: Record<string, string[]> = { wrong: [], expired: [], limited: [] };
+    const asked: { challenge: string; right: string; installation: string }[] = [];
     for (const phone of [buyer, staff, none]) {
       const installation = kit.installation();
-      const asked = await kit.askCode(phone, installation);
+      const challenge = challengeOf(await kit.askCode(phone, installation));
       const right = kit.sms.lastCode(phone) ?? "";
-      seen["wrong"]?.push(comparable(await verify(challengeOf(asked), wrong(right), installation)));
+      seen["wrong"]?.push(comparable(await verify(challenge, wrong(right), installation)));
       seen["limited"]?.push(comparable(await kit.askCode(phone, installation)));
-      kit.clock.advance(10 * MINUTE);
-      seen["expired"]?.push(comparable(await verify(challengeOf(asked), right, installation)));
-      kit.clock.advance(-10 * MINUTE);
+      asked.push({ challenge, right, installation });
+    }
+    kit.clock.advance(10 * MINUTE);
+    for (const { challenge, right, installation } of asked) {
+      seen["expired"]?.push(comparable(await verify(challenge, right, installation)));
     }
     for (const [what, answers] of Object.entries(seen)) expect(new Set(answers).size, what).toBe(1);
   });
@@ -262,20 +315,44 @@ describe("dev's test numbers (ADR-008)", () => {
 
 describe("the logs (T13)", () => {
   it("never carry a number, a code, a challenge, a token or an installation", async () => {
-    const phone = kit.number();
-    const installation = kit.installation();
-    const asked = await kit.askCode(phone, installation);
-    const session = await verify(challengeOf(asked), kit.sms.lastCode(phone) ?? "", installation);
-    const tokens = session.json<{ session: Json }>().session;
-    const text = kit.logs.join("\n");
-    expect(kit.logs.length).toBeGreaterThan(10);
-    for (const sent of kit.sms.sent) {
-      expect(text).not.toContain(sent.phone.slice(4));
-      expect(text).not.toContain(`"${sent.code}"`);
+    const own = makeKit();
+    try {
+      const phone = own.number();
+      const installation = own.installation();
+      const asked = await own.post("/v1/auth/code", { phone, installation_id: installation });
+      const wrongTry = await own.post("/v1/auth/verify", {
+        challenge_id: challengeOf(asked),
+        code: wrong(own.sms.lastCode(phone) ?? ""),
+        installation_id: installation,
+        client: "app",
+      });
+      expect(wrongTry.statusCode).toBe(422);
+      const session = await own.post("/v1/auth/verify", {
+        challenge_id: challengeOf(asked),
+        code: own.sms.lastCode(phone) ?? "",
+        installation_id: installation,
+        client: "app",
+      });
+      const tokens = session.json<{ session: Json }>().session;
+      expect(own.logs).toHaveLength(3);
+      // Each line as the API wrote it, without pino's time, process and host, whose digits aren't ours.
+      const text = own.logs
+        .map((line) => {
+          const fields = Object.entries(JSON.parse(line) as Json);
+          return JSON.stringify(fields.filter(([key]) => !["time", "pid", "hostname"].includes(key)));
+        })
+        .join("\n");
+      expect(own.sms.sent).toHaveLength(1);
+      for (const sent of own.sms.sent) {
+        expect(text).not.toContain(sent.phone.slice(4));
+        expect(text).not.toContain(sent.code);
+      }
+      expect(text).not.toContain(challengeOf(asked));
+      expect(text).not.toContain(installation);
+      expect(text).not.toContain(tokens["access_token"] as string);
+      expect(text).not.toContain(tokens["refresh_token"] as string);
+    } finally {
+      await own.close();
     }
-    expect(text).not.toContain(challengeOf(asked));
-    expect(text).not.toContain(installation);
-    expect(text).not.toContain(tokens["access_token"] as string);
-    expect(text).not.toContain(tokens["refresh_token"] as string);
   });
 });

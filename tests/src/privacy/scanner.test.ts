@@ -75,12 +75,27 @@ describe("the leak scanner", () => {
     expect(details(found, "sentinel")).toEqual(["the owning buyer's name is in the body"]);
   });
 
-  it("catches a sentinel in a header", async () => {
+  it("catches a sentinel in a header, even one the API's answers have", async () => {
     const found = await findings((app) =>
-      app.get("/v1/health", (_request, reply) => json(reply.header("x-caller", world.ownerPhone.slice(1)), OK)),
+      app.get("/v1/health", (_request, reply) =>
+        json(reply.header("x-request-id", `req_${world.ownerPhone.slice(1)}`), OK),
+      ),
     );
     expect(checks(found)).toEqual(["sentinel"]);
-    expect(details(found, "sentinel")).toEqual(["the owning buyer's number is in the x-caller header"]);
+    expect(details(found, "sentinel")).toEqual(["the owning buyer's number is in the x-request-id header"]);
+  });
+
+  it("catches a header the API's answers don't have, whatever it carries, and Retry-After off a 429", async () => {
+    const found = await findings((app) =>
+      app.get("/v1/health", (_request, reply) =>
+        json(reply.header("x-debug", "nothing secret").header("retry-after", "30"), OK),
+      ),
+    );
+    expect(checks(found)).toEqual(["shape"]);
+    expect(details(found, "shape")).toEqual([
+      "the x-debug header isn't one the API's answers have",
+      "Retry-After on a 200: the contract gives it only with RATE_LIMITED",
+    ]);
   });
 
   it("catches an answer without no-store, a status the operation doesn't declare, and a body off its schema", async () => {

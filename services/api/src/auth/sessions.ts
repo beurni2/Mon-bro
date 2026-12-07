@@ -5,13 +5,14 @@
 // locks (the session's row, then its tokens) before it reads the clock (T1).
 
 import type postgres from "postgres";
-import type { Actor, StudioRole } from "../authz/actor.ts";
+import type { Actor } from "../authz/actor.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { fromMicros, later, pgInstant } from "../time/instants.ts";
 import { LIMITS } from "./limits.ts";
-import { isToken, newToken, successorTokens, tokenHash } from "./tokens.ts";
+import { activeStudioRoles } from "./roles.ts";
+import { isToken, newSeed, newToken, successorTokens, tokenHash } from "./tokens.ts";
 
 export type Client = "app" | "studio";
 
@@ -50,7 +51,10 @@ async function insertPair(
   };
 }
 
-/** Opens a session for `userId` in the caller's transaction, at the time it sampled. */
+/**
+ * Opens a session for `userId` in the caller's transaction, at the time it sampled. A Studio
+ * session is opened only by its verified second factor, at that instant (`second_factor_at`).
+ */
 export async function openSession(
   tx: postgres.TransactionSql,
   deps: Pick<Deps, "auth">,
@@ -63,9 +67,10 @@ export async function openSession(
   const endsAt = client === "studio" ? later(at, LIMITS.studioSessionLife) : null;
   const sessionId = newId("ses");
   await tx`
-    INSERT INTO app.session (id, user_id, client, installation_id, created_at, ends_at, revoked_at, revoked_because)
+    INSERT INTO app.session (id, user_id, client, installation_id, created_at, second_factor_at, ends_at,
+                             revoked_at, revoked_because)
     VALUES (${sessionId}, ${userId}, ${client}, ${installationId}, ${pgInstant(at)},
-            ${endsAt === null ? null : pgInstant(endsAt)}, NULL, NULL)
+            ${client === "studio" ? pgInstant(at) : null}, ${endsAt === null ? null : pgInstant(endsAt)}, NULL, NULL)
   `;
   return insertPair(tx, deps, sessionId, { access: newToken("mba"), refresh: newToken("mbr") }, at, endsAt);
 }
@@ -98,9 +103,10 @@ export async function refreshSession(
              revoked_at IS NOT NULL AS revoked
       FROM app.session WHERE id = ${found.session_id} FOR UPDATE
     `;
-    const [token] = await tx<{ expires_us: string; spent_us: string | null }[]>`
+    const [token] = await tx<{ expires_us: string; spent_us: string | null; seed: Uint8Array | null }[]>`
       SELECT (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us,
-             (EXTRACT(EPOCH FROM spent_at) * 1000000)::int8::text AS spent_us
+             (EXTRACT(EPOCH FROM spent_at) * 1000000)::int8::text AS spent_us,
+             successor_seed AS seed
       FROM app.session_token WHERE token_hash = ${hash} FOR UPDATE
     `;
     const now = (await deps.clock.sample(tx)).epochMicroseconds;
@@ -116,9 +122,10 @@ export async function refreshSession(
     };
     if (session.installation_id !== installationId) return revoke();
     if (now >= (fromMicros(token.expires_us) ?? 0n)) return REFUSED;
-    const next = successorTokens(deps.auth.sessionKey, refreshToken);
     const spentAt = fromMicros(token.spent_us);
     if (spentAt !== null) {
+      if (token.seed === null) return revoke();
+      const next = successorTokens(deps.auth.sessionKey, refreshToken, token.seed);
       // The retry the contract allows: the same pair again, if it's still unused.
       const [successor] = await tx<{ refresh_expires_us: string; access_expires_us: string }[]>`
         SELECT (EXTRACT(EPOCH FROM r.expires_at) * 1000000)::int8::text AS refresh_expires_us,
@@ -139,7 +146,11 @@ export async function refreshSession(
         },
       };
     }
-    await tx`UPDATE app.session_token SET spent_at = ${pgInstant(now)} WHERE token_hash = ${hash}`;
+    const seed = newSeed();
+    await tx`
+      UPDATE app.session_token SET spent_at = ${pgInstant(now)}, successor_seed = ${seed} WHERE token_hash = ${hash}
+    `;
+    const next = successorTokens(deps.auth.sessionKey, refreshToken, seed);
     return { kind: "refreshed", session: await insertPair(tx, deps, found.session_id, next, now, endsAt) };
   });
 }
@@ -156,10 +167,11 @@ export async function signOut(deps: Deps, sessionId: string): Promise<void> {
   });
 }
 
-/** Who a request's access token belongs to, with its session, or null. */
+/** Who a request's access token belongs to, with its session and the time it was checked at. */
 export interface Authenticated {
   readonly actor: Exclude<Actor, { kind: "guest" }>;
   readonly sessionId: string;
+  readonly now: ServerNow;
 }
 
 const BEARER = /^Bearer ([A-Za-z0-9_-]{1,200})$/u;
@@ -168,31 +180,35 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]{1,200})$/u;
  * The actor behind `Authorization: Bearer <access token>`, from the session and the database alone
  * (T6): null for no header, a malformed one, a token that isn't an access token, an unknown,
  * expired or revoked one, or a session past its end, all alike. A person's grants come with Stage
- * 1's merchant tables; a Studio session exists only once its second factor was verified.
+ * 1's merchant tables; a Studio session's roles are read at each request, so a revoked role stops
+ * at once, and its second factor is the session's own record of it.
  */
 export async function authenticate(deps: Deps, header: string | undefined): Promise<Authenticated | null> {
   const token = header === undefined ? undefined : BEARER.exec(header)?.[1];
   if (token === undefined || !isToken(token, "mba")) return null;
   const hash = tokenHash(deps.auth.sessionKey, token);
   return deps.sql.begin(async (tx) => {
-    const now = (await deps.clock.sample(tx)).epochMicroseconds;
-    const at = pgInstant(now);
-    const [row] = await tx<{ session_id: string; user_id: string; client: Client }[]>`
-      SELECT s.id AS session_id, s.user_id, s.client
+    const sampled = await deps.clock.sample(tx);
+    const at = pgInstant(sampled.epochMicroseconds);
+    const [row] = await tx<{ session_id: string; user_id: string; client: Client; second_factor: boolean }[]>`
+      SELECT s.id AS session_id, s.user_id, s.client, s.second_factor_at IS NOT NULL AS second_factor
       FROM app.session_token t JOIN app.session s ON s.id = t.session_id
       WHERE t.token_hash = ${hash} AND t.kind = 'access' AND t.expires_at > ${at}
         AND s.revoked_at IS NULL AND (s.ends_at IS NULL OR s.ends_at > ${at})
     `;
     if (!row) return null;
     if (row.client === "app") {
-      return { actor: { kind: "person", userId: row.user_id, grants: [] }, sessionId: row.session_id };
+      return { actor: { kind: "person", userId: row.user_id, grants: [] }, sessionId: row.session_id, now: sampled };
     }
-    const roles = await tx<{ role: StudioRole }[]>`
-      SELECT role FROM app.studio_role WHERE user_id = ${row.user_id} AND revoked_at IS NULL ORDER BY role
-    `;
     return {
-      actor: { kind: "studio", userId: row.user_id, roles: roles.map((r) => r.role), secondFactorVerified: true },
+      actor: {
+        kind: "studio",
+        userId: row.user_id,
+        roles: await activeStudioRoles(tx, row.user_id),
+        secondFactorVerified: row.second_factor,
+      },
       sessionId: row.session_id,
+      now: sampled,
     };
   });
 }

@@ -11,6 +11,7 @@ import { newId } from "../ids.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { fromMicros, later, pgInstant } from "../time/instants.ts";
 import { LIMITS } from "./limits.ts";
+import { activeStudioRoles } from "./roles.ts";
 import { openSession, type Client, type IssuedSession } from "./sessions.ts";
 import { codeHash, newToken, sameHash, tokenHash } from "./tokens.ts";
 
@@ -81,9 +82,12 @@ export type CodeOutcome =
   | { readonly kind: "limited"; readonly retryAfterSeconds: number };
 
 /**
- * Sends a code to `phone`, bound to `installationId`, within the limits: per number, the resend
- * timer, the codes in the window and its wrong tries; per installation, its codes in the window.
- * Past one, nothing is written and the answer says how long to wait. The SMS goes after the commit.
+ * Sends a code to `phone`, bound to `installationId` (lower-case), within the limits: per number,
+ * the resend timer, the codes in the window and its wrong tries; per installation, its codes in the
+ * window. Past one, nothing is written and the answer says how long to wait. Otherwise the number's
+ * earlier codes are deleted and the new one is stored as its keyed hash; the answer's resend time is
+ * the latest of the resend timer and the end of any window this code filled. The SMS goes after the
+ * commit, and only the SMS adapter ever sees the code.
  */
 export async function requestCode(deps: Deps, phone: string, installationId: string): Promise<CodeOutcome> {
   const code = deps.sms.codeFor(phone);
@@ -111,18 +115,23 @@ export async function requestCode(deps: Deps, phone: string, installationId: str
     }
     const challengeId = newId("chl");
     const expiresAt = later(now, LIMITS.codeLife);
-    await tx`
-      UPDATE app.sign_in_code SET ended_at = ${pgInstant(now)}, ended_because = 'replaced'
-      WHERE phone_e164 = ${phone} AND ended_at IS NULL
-    `;
+    await tx`DELETE FROM app.sign_in_code WHERE phone_e164 = ${phone}`;
     await tx`
       INSERT INTO app.sign_in_code (id, phone_e164, installation_id, code_hash, created_at, expires_at, ended_at, ended_because)
       VALUES (${challengeId}, ${phone}, ${installationId}, ${codeHash(deps.auth.sessionKey, challengeId, code)},
               ${pgInstant(now)}, ${pgInstant(expiresAt)}, NULL, NULL)
     `;
-    await writeCounters(tx, { ...number, codes: number.codes + 1, lastCodeAt: now }, now);
-    await writeCounters(tx, { ...installation, codes: installation.codes + 1, lastCodeAt: now }, now);
-    return { kind: "sent", challengeId, expiresAt, resendAt: later(now, LIMITS.resendAfter), now };
+    const codes = number.codes + 1;
+    const installationCodes = installation.codes + 1;
+    await writeCounters(tx, { ...number, codes, lastCodeAt: now }, now);
+    await writeCounters(tx, { ...installation, codes: installationCodes }, now);
+    const resendAts = [later(now, LIMITS.resendAfter)];
+    if (codes >= LIMITS.codesPerNumber) resendAts.push(later(number.windowStart ?? now, LIMITS.window));
+    if (installationCodes >= LIMITS.codesPerInstallation) {
+      resendAts.push(later(installation.windowStart ?? now, LIMITS.window));
+    }
+    const resendAt = resendAts.reduce((a, b) => (a > b ? a : b));
+    return { kind: "sent", challengeId, expiresAt, resendAt, now };
   });
   if (outcome.kind === "sent") await deps.sms.send(phone, code);
   return outcome;
@@ -189,8 +198,11 @@ export async function verifyCode(
     const now = sampled.epochMicroseconds;
     if (!row || row.ended || now >= BigInt(row.expires_us)) return EXPIRED;
     const number = await readCounters(tx, `phone:${phone}`, now);
-    const endCode = (because: "used" | "tries") =>
-      tx`UPDATE app.sign_in_code SET ended_at = ${pgInstant(now)}, ended_because = ${because} WHERE id = ${challengeId}`;
+    // An ended code forgets its installation: nothing about the device outlives the code (T13).
+    const endCode = (because: "used" | "tries") => tx`
+      UPDATE app.sign_in_code SET ended_at = ${pgInstant(now)}, ended_because = ${because}, installation_id = NULL
+      WHERE id = ${challengeId}
+    `;
     if (number.wrongTries >= LIMITS.wrongTriesPerNumber) {
       await endCode("tries");
       return EXPIRED;
@@ -218,11 +230,9 @@ export async function verifyCode(
       SELECT p.user_id, EXISTS (
                SELECT FROM app.studio_second_factor f WHERE f.user_id = p.user_id AND f.enrolled_at IS NOT NULL
              ) AS enrolled
-      FROM app.user_phone p
-      WHERE p.phone_e164 = ${phone}
-        AND EXISTS (SELECT FROM app.studio_role r WHERE r.user_id = p.user_id AND r.revoked_at IS NULL)
+      FROM app.user_phone p WHERE p.phone_e164 = ${phone}
     `;
-    if (!staff) return { kind: "forbidden" };
+    if (!staff || (await activeStudioRoles(tx, staff.user_id)).length === 0) return { kind: "forbidden" };
     const token = newToken("mbf");
     const expiresAt = later(now, LIMITS.secondFactorTokenLife);
     await tx`

@@ -15,6 +15,20 @@ import { requestCode, verifyCode } from "./sign-in.ts";
 
 type Body = Readonly<Record<string, string>>;
 
+/**
+ * The body's installation id, lower-case: the contract takes a UUID in either case, and Postgres
+ * gives one back in lower case, so every comparison and every limit's key uses that form.
+ */
+function installationOf(body: Body): string {
+  return (body["installation_id"] ?? "").toLowerCase();
+}
+
+/**
+ * A locked second factor's wait: no time ends a lock, only the staff-grant script, but the
+ * contract's RATE_LIMITED always says how long to wait, so it says the longest it allows, a day.
+ */
+const LOCKED_WAIT_SECONDS = 86_400;
+
 function sessionValue(session: IssuedSession): Record<string, unknown> {
   return {
     access_token: session.accessToken,
@@ -36,7 +50,7 @@ export async function requestSignInCode(
 ): Promise<FastifyReply> {
   const body = request.body as Body;
   const phone = body["phone"] ?? "";
-  const outcome = await requestCode(deps, phone, body["installation_id"] ?? "");
+  const outcome = await requestCode(deps, phone, installationOf(body));
   if (outcome.kind === "limited")
     return problem(reply, "RATE_LIMITED", { retry_after_seconds: outcome.retryAfterSeconds });
   return send(reply, 202, "self", "CodeChallenge", {
@@ -55,13 +69,7 @@ export async function verifySignInCode(
 ): Promise<FastifyReply> {
   const body = request.body as Body;
   const client = body["client"] === "studio" ? "studio" : "app";
-  const outcome = await verifyCode(
-    deps,
-    body["challenge_id"] ?? "",
-    body["code"] ?? "",
-    body["installation_id"] ?? "",
-    client,
-  );
+  const outcome = await verifyCode(deps, body["challenge_id"] ?? "", body["code"] ?? "", installationOf(body), client);
   switch (outcome.kind) {
     case "expired":
       return problem(reply, "CODE_EXPIRED");
@@ -88,7 +96,7 @@ export async function enrollSecondFactor(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const body = request.body as Body;
-  const outcome = await enroll(deps, body["second_factor_token"] ?? "", body["installation_id"] ?? "");
+  const outcome = await enroll(deps, body["second_factor_token"] ?? "", installationOf(body));
   switch (outcome.kind) {
     case "unauthenticated":
       return problem(reply, "UNAUTHENTICATED");
@@ -115,7 +123,7 @@ export async function verifySecondFactorStep(
     deps,
     body["second_factor_token"] ?? "",
     body["totp_code"] ?? "",
-    body["installation_id"] ?? "",
+    installationOf(body),
   );
   switch (outcome.kind) {
     case "unauthenticated":
@@ -123,8 +131,7 @@ export async function verifySecondFactorStep(
     case "forbidden":
       return problem(reply, "FORBIDDEN");
     case "locked":
-      // No wait ends a lock: only the staff-grant script does, so no Retry-After.
-      return problem(reply, "RATE_LIMITED");
+      return problem(reply, "RATE_LIMITED", { retry_after_seconds: LOCKED_WAIT_SECONDS });
     case "invalid":
       return problem(reply, "TOTP_INVALID", { attempts_left: outcome.attemptsLeft });
     case "signed_in":
@@ -134,7 +141,7 @@ export async function verifySecondFactorStep(
 
 export async function refresh(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as Body;
-  const outcome = await refreshSession(deps, body["refresh_token"] ?? "", body["installation_id"] ?? "");
+  const outcome = await refreshSession(deps, body["refresh_token"] ?? "", installationOf(body));
   if (outcome.kind === "refused") return problem(reply, "UNAUTHENTICATED");
   return send(reply, 200, "self", "Session", sessionValue(outcome.session));
 }

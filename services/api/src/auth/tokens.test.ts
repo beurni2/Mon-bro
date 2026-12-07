@@ -1,7 +1,17 @@
 // Tokens, codes and their keyed hashes (ADR-008; T13): random, of their kind, kept only as an HMAC.
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { codeHash, isToken, keyedHash, newCode, newToken, sameHash, successorTokens, tokenHash } from "./tokens.ts";
+import {
+  codeHash,
+  isToken,
+  keyedHash,
+  newCode,
+  newSeed,
+  newToken,
+  sameHash,
+  successorTokens,
+  tokenHash,
+} from "./tokens.ts";
 
 const KEY = randomBytes(32);
 
@@ -37,13 +47,16 @@ describe("tokens", () => {
     expect(codes.size).toBeGreaterThan(190);
   });
 
-  it("derive a refresh token's successors: the same for the same token, of their kinds, else unrelated", () => {
+  it("derive a refresh token's successors: the same for the same token and seed, of their kinds, else unrelated", () => {
     const token = newToken("mbr");
-    const next = successorTokens(KEY, token);
-    expect(successorTokens(KEY, token)).toEqual(next);
+    const seed = newSeed();
+    expect(seed).toHaveLength(32);
+    const next = successorTokens(KEY, token, seed);
+    expect(successorTokens(KEY, token, seed)).toEqual(next);
     expect(isToken(next.access, "mba")).toBe(true);
     expect(isToken(next.refresh, "mbr")).toBe(true);
-    expect(successorTokens(KEY, newToken("mbr")).refresh).not.toBe(next.refresh);
-    expect(successorTokens(randomBytes(32), token).refresh).not.toBe(next.refresh);
+    expect(successorTokens(KEY, newToken("mbr"), seed).refresh).not.toBe(next.refresh);
+    expect(successorTokens(randomBytes(32), token, seed).refresh).not.toBe(next.refresh);
+    expect(successorTokens(KEY, token, newSeed()).refresh).not.toBe(next.refresh);
   });
 });

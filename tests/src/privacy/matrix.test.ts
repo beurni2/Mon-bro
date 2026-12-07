@@ -13,8 +13,10 @@ import { plantWorld, type PlantedWorld } from "./world.ts";
 
 const sql = appSql(4);
 // The keys and the SMS adapter the app and the world share: the world opens sessions and seals
-// secrets with the app's keys, and reads the codes the app sends.
-const auth = testAuth();
+// secrets with the app's keys, and fixes each sign-in number's code in the adapter's test numbers
+// before the app is asked for it, so the scanner knows every code before any answer.
+const codes = new Map<string, string>();
+const auth = { ...testAuth(), testCodes: codes };
 const sms = recordingSms(auth);
 let clock: Clock;
 let world: PlantedWorld;
@@ -22,7 +24,7 @@ const pools: Sql[] = [];
 
 beforeAll(async () => {
   clock = await prepareClock("prod", sql);
-  world = await plantWorld(sql, auth, sms, clock);
+  world = await plantWorld(sql, auth, sms, clock, codes);
 });
 afterAll(async () => {
   await world.remove();
@@ -62,6 +64,15 @@ describe("the privacy matrix", () => {
       const session = await world.session(role);
       expect(session?.access, role).toMatch(/^mba_/u);
     }
+  });
+
+  it("fixes each sign-in number's code before it's asked for, and plants it for no answer and no log line", () => {
+    const number = world.number();
+    const code = codes.get(number.e164);
+    expect(code).toMatch(/^[6-9]{2}[0-9]{4}$/u);
+    expect(
+      world.sentinels.some((sentinel) => sentinel.forms.includes(code ?? "") && sentinel.visibleTo.length === 0),
+    ).toBe(true);
   });
 
   it("has one row for each operation the API builds, and none for any other", () => {

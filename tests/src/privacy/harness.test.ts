@@ -1,6 +1,6 @@
 // The harness's teeth (docs/plans/stage-0-schema.md, "Its teeth"): each planted fault is caught by
 // the check named for it, and an app without the fault passes, so a quiet matrix means something.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
@@ -239,6 +239,60 @@ describe("the harness", () => {
       ACTIVE_ROLES.length - 1,
     );
     expect(only(found, "log").some((line) => line.endsWith("carries the cell's code"))).toBe(true);
+    expect(only(found, "cell")).toEqual([]);
+  });
+
+  it("catches a code in a header of the answer's own, and a challenge the answer handed out in a log line", async () => {
+    const code = "671234";
+    const challenge = `chl_${randomBytes(16).toString("base64url")}`;
+    const row: Row = {
+      operationId: "requestSignInCode",
+      states: [
+        {
+          name: "a number",
+          database: "answers",
+          request: () =>
+            Promise.resolve({
+              body: { phone: phoneSentinel("the cell's number").e164, installation_id: randomUUID() },
+              sentinels: [{ label: "the number's sign-in code", forms: [code], visibleTo: [] }],
+            }),
+          cells: everyRole({ status: 202, audience: "self" }),
+        },
+      ],
+    };
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.post<{ Body: { phone: string } }>("/v1/auth/code", (request, reply) => {
+          request.log.info({ route: `/v1/auth/${challenge}` }, "answered");
+          return reply
+            .code(202)
+            .header("x-dev-code", code)
+            .type("application/json; charset=utf-8")
+            .send(
+              JSON.stringify({
+                challenge_id: challenge,
+                phone_suffix: request.body.phone.slice(-2),
+                expires_at: "2026-12-02T08:50:00.000Z",
+                resend_available_at: "2026-12-02T08:41:00.000Z",
+                server_time: "2026-12-02T08:40:00.000Z",
+              }),
+            );
+        });
+      },
+      [HEALTH_ROW, row],
+    );
+    const forCode = (check: Check, ending: string) =>
+      only(found, check).filter((line) => line.startsWith("requestSignInCode") && line.endsWith(ending));
+    expect(forCode("shape", "the x-dev-code header isn't one the API's answers have")).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
+    expect(forCode("sentinel", "the number's sign-in code is in the x-dev-code header")).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
+    expect(only(found, "log").some((line) => line.endsWith("carries the challenge_id an answer handed out"))).toBe(
+      true,
+    );
     expect(only(found, "cell")).toEqual([]);
   });
 

@@ -61,6 +61,23 @@ describe("a right code at client: studio (T21)", () => {
     expect(await counts(none)).toEqual({ accounts: 0, sessions: 0 });
   });
 
+  it("spends the code it refuses: the same code at client: app then answers CODE_EXPIRED", async () => {
+    const none = kit.number();
+    const installation = kit.installation();
+    const challenge = (await kit.askCode(none, installation)).json<Json>()["challenge_id"] as string;
+    const code = kit.sms.lastCode(none) ?? "";
+    expect((await studioVerify(challenge, code, installation)).json<Json>()["code"]).toBe("FORBIDDEN");
+    const again = await kit.post("/v1/auth/verify", {
+      challenge_id: challenge,
+      code,
+      installation_id: installation,
+      client: "app",
+    });
+    expect(again.statusCode).toBe(422);
+    expect(again.json<Json>()["code"]).toBe("CODE_EXPIRED");
+    expect(await counts(none)).toEqual({ accounts: 0, sessions: 0 });
+  });
+
   it("gives staff the second factor's step, never a session, and asks a new member to enrol", async () => {
     const staff = kit.number();
     await kit.grant(staff, "support");
@@ -87,18 +104,20 @@ describe("a right code at client: studio (T21)", () => {
     const none = kit.number();
     kit.clock.advance(MINUTE);
     const seen: Record<string, string[]> = { wrong: [], limited: [], expired: [] };
+    const asked: { challenge: string; right: string; installation: string }[] = [];
     for (const phone of [staff, buyer, none]) {
       const installation = kit.installation();
-      const asked = await kit.askCode(phone, installation);
-      const challenge = asked.json<Json>()["challenge_id"] as string;
+      const challenge = (await kit.askCode(phone, installation)).json<Json>()["challenge_id"] as string;
       const right = kit.sms.lastCode(phone) ?? "";
       seen["wrong"]?.push(
         comparable(await studioVerify(challenge, right === "000000" ? "000001" : "000000", installation)),
       );
       seen["limited"]?.push(comparable(await kit.askCode(phone, installation)));
-      kit.clock.advance(10 * MINUTE);
+      asked.push({ challenge, right, installation });
+    }
+    kit.clock.advance(10 * MINUTE);
+    for (const { challenge, right, installation } of asked) {
       seen["expired"]?.push(comparable(await studioVerify(challenge, right, installation)));
-      kit.clock.advance(-10 * MINUTE);
     }
     for (const [what, answers] of Object.entries(seen)) expect(new Set(answers).size, what).toBe(1);
   });
@@ -130,6 +149,25 @@ describe("the installation (T21)", () => {
       expect(answer.json<Json>()["code"]).toBe("UNAUTHENTICATED");
     }
     expect((await enrol(token, installation)).statusCode).toBe(200);
+  });
+
+  it("takes the installation id in capitals as the same installation, for the code, the enrolment and the second factor", async () => {
+    const staff = kit.number();
+    await kit.grant(staff, "admin");
+    const installation = kit.installation();
+    const asked = await kit.askCode(staff, installation.toUpperCase());
+    const challenge = asked.json<Json>()["challenge_id"] as string;
+    const step = await studioVerify(challenge, kit.sms.lastCode(staff) ?? "", installation);
+    expect(step.statusCode).toBe(200);
+    const token = step.json<Json>()["second_factor_token"] as string;
+    const secret = await kit.enroll(token, installation.toUpperCase());
+    const signedIn = await second(token, kit.totp(secret), installation.toUpperCase());
+    expect(signedIn.statusCode).toBe(200);
+    const [session] = await kit.sql<{ installation_id: string }[]>`
+      SELECT s.installation_id::text AS installation_id
+      FROM app.session s JOIN app.user_phone p ON p.user_id = s.user_id WHERE p.phone_e164 = ${staff}
+    `;
+    expect(session?.installation_id).toBe(installation);
   });
 
   it("checks the token before the role: revoked since the code, FORBIDDEN, but UNAUTHENTICATED from another installation", async () => {
@@ -232,16 +270,15 @@ describe("verifying the second factor (T21)", () => {
     expect((await second(token, kit.totp(secret), installation)).json<Json>()["code"]).toBe("UNAUTHENTICATED");
   });
 
-  it("takes no code twice in its time step", async () => {
+  it("takes no code twice in its time step, even at another sign-in", async () => {
     const staff = kit.number();
     const secret = await kit.enrolledStaff(staff);
     const installation = kit.installation();
     const first = await kit.studioToken(staff, installation);
-    const code = kit.totp(secret);
-    expect((await second(first.token, code, installation)).statusCode).toBe(200);
     kit.clock.advance(MINUTE);
     const next = await kit.studioToken(staff, installation);
-    kit.clock.advance(-MINUTE);
+    const code = kit.totp(secret);
+    expect((await second(first.token, code, installation)).statusCode).toBe(200);
     const reused = await second(next.token, code, installation);
     expect(reused.json<Json>()).toMatchObject({ code: "TOTP_INVALID", attempts_left: 4 });
   });
@@ -263,10 +300,11 @@ describe("verifying the second factor (T21)", () => {
         attempts_left: left,
       });
     }
+    // No time ends a lock; the contract's RATE_LIMITED always says a wait, so it says its longest.
     const locked = await second(step.token, kit.totp(secret), installation);
     expect(locked.statusCode).toBe(429);
-    expect(locked.json<Json>()).not.toHaveProperty("retry_after_seconds");
-    expect(locked.headers["retry-after"]).toBeUndefined();
+    expect(locked.json<Json>()).toMatchObject({ code: "RATE_LIMITED", retry_after_seconds: 86_400 });
+    expect(locked.headers["retry-after"]).toBe("86400");
     kit.clock.advance(24 * 60 * MINUTE);
     step = await kit.studioToken(staff, installation);
     expect((await second(step.token, kit.totp(secret), installation)).statusCode).toBe(429);
