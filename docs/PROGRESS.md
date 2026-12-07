@@ -4,10 +4,10 @@ Keep this current. It's the short view, and the first file the next session read
 
 ## Shared
 
-- **Done:** the starter pack (2026-12-05), unpacked on `main` by PR #1 (merged 2026-12-06), with Stage 0's environment checks (`docs/LIMITATIONS.md`, 2026-12-06 rows). FQ16 decided: `com.monbro.app` (ADR-027).
-- **In progress:** PR #2, the Stage 0 plan (`docs/plans/stage-0.md`), with handoff 1's brief.
-- **Next:** slice 2, `ci`, on `api/st0-ci`; then slices 3 to 8c in the plan's order.
-- **Blockers / waiting for the founder:** the `main` ruleset's target branch; the Expo Go version on his iPhone, before slice 3 (risk R1); sending handoff 0 to Claude Design; the accounts and keys, by slice, in `docs/plans/stage-0.md` section 5.
+- **Done:** the starter pack, unpacked on `main` by PR #1 (2026-12-06), with Stage 0's environment checks; the Stage 0 plan, PR #2 (2026-12-06); `ci`, PR #3 (2026-12-07), green on `main` and a required check of the `main` ruleset since 2026-12-07. FQ16 decided: `com.monbro.app` (ADR-027). Expo SDK 58, from the founder's App Store Expo Go 58.0.8.
+- **In progress:** slice 3 on `api/st0-workspace`: the pnpm workspace, `packages/design-tokens` and the copy lint in `packages/domain` (ADR-028, ADR-029; `docs/plans/stage-0-workspace.md`).
+- **Next:** slice 4, the contract and the mock (then the web thread starts); then slices 5 to 8c, and 10b once both slice 9 PRs merge (`docs/plans/stage-0.md`).
+- **Blockers / waiting for the founder:** sending handoff 0 to Claude Design; the accounts and keys, by slice, in `docs/plans/stage-0.md` section 5 (Supabase `monbro-dev` before slice 5, Expo before slice 7).
 
 ## api lane
 

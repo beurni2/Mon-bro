@@ -75,7 +75,7 @@ A reader of this section can say who sees a buyer's budget (only the buyer and t
 
 | Part | What it is | Decided in |
 |---|---|---|
-| The app | Expo (React Native), TypeScript, Expo Router: the buyer's four tabs and Espace Pro's five, in one app, at the SDK the stores' Expo Go runs | `docs/TECH-DESIGN.md` sections 1, 2 and 4; ADR-001, ADR-007 |
+| The app | Expo (React Native), TypeScript, Expo Router: the buyer's four tabs and Espace Pro's five, in one app, at Expo SDK 58, the SDK of the founder's App Store Expo Go (58.0.8) | `docs/TECH-DESIGN.md` sections 1, 2 and 4; ADR-001, ADR-007 |
 | Previews and store builds | Expo Go, through EAS Updates the `app-preview` workflow publishes, until Stage 5; then store builds. iOS uploads to App Store Connect from Stage 0; TestFlight waits for FQ26 | ADR-007; FQ5, FQ26 |
 | Web | Two Next.js apps: `apps/site` (public pages, legal pages) and `apps/studio` (Founder Studio, with a second factor) | section 5; ADR-025 |
 | Server | A Fastify API and a worker in one image on Fly.io, Paris, with plain SQL and an OpenAPI contract generated from TypeBox | sections 6 and 7; ADR-003, ADR-005, ADR-024 |
@@ -86,6 +86,7 @@ A reader of this section can say who sees a buyer's budget (only the buyer and t
 | Time | The database's clock, read after the locks; Africa/Ouagadougou for display; a clock only `dev` can move | ADR-011; T1 to T5 |
 | Design | The founder's brand V1 and Claude Design's frames, through handoffs from the app lane; Claude Code never designs | ADR-006; T50; `docs/DESIGN-HANDOFF.md` |
 | Building without a Mac | Cloud sessions build and test everything but the native screens. The `app` workflow builds an Android APK on Linux runners and screenshots every state on the emulator with Maestro; `app-ios` and `app-release` use macOS runners; the screenshots come back on the `evidence` branch | section 2; ADR-026 |
+| The workspace | pnpm 12.26.0 and Node 26; TypeScript 6.0 strict, ESLint with typescript-eslint, Prettier, Vitest; TypeScript run by Node itself. All copy in string files (`strings/<audience>.json`), checked by the copy lint | ADR-028, ADR-029 |
 | Environments | `dev` from Stage 0, for every session and the founder's previews; `prod` from Gate D | section 8; ADR-004 |
 
 ### 0.3 Where everything is
@@ -194,6 +195,8 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
     - ADR-025: Studio and the public site as two Next.js apps.
     - ADR-026: screens seen through Android's emulator and Maestro.
     - ADR-027: `com.monbro.app` as the bundle id and the Android package (6 December 2026).
+    - ADR-028: string files: where system copy lives, its audiences and its status keys (7 December 2026).
+    - ADR-029: the workspace's tools (7 December 2026).
 - **The founder's answers:** on 2 December 2026, FQ1, the spec's stack; FQ2, Fly.io and Supabase in Paris; FQ3, his brand V1 bundle; FQ4, three lanes; FQ5, Expo Go for previews. FQ6, Claude Design designs, is his standing rule. He also reported that his uploaded iOS builds never reach TestFlight (FQ26). On 6 December 2026 he answered FQ16: `com.monbro.app` is the bundle id and the Android package (ADR-027).
 - **Defaults in force until he answers** (`docs/QUESTIONS.md`: FQ7 to FQ15 and FQ17 to FQ26). The ones that shape the build most:
     - "paiements confirmés" on every Plan d'offre (FQ7);
@@ -223,48 +226,50 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 00:17 UTC, api/st0-ci
+**Updated:** 2026-12-07 00:37 UTC, api/st0-workspace
 
-- **Stage:** Stage 0. Slice 1 (PR #1) and the plan (PR #2, `docs/plans/stage-0.md`) merged; slice 2, `ci`, in PR #3 (`api/st0-ci`). Next gate: Gate 0 (`docs/MILESTONES.md`).
+- **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2) and 2 (`ci`, PR #3) merged; slice 3, the workspace, the design tokens and the copy lint, on `api/st0-workspace` (`docs/plans/stage-0-workspace.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after slice 4, and the app thread after slice 7 (ADR-014).
-- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`), both approved by the founder in the api thread. PR #3 (slice 2, `ci`) open since 2026-12-07 00:05 UTC, a CI-configuration PR under a freeze (only the api thread runs): `ci` green, review recorded, waiting for the founder's approval.
-- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2). The repository is public.
-- **`main`'s protection:** the ruleset "main" (id 28895005) targets the default branch since about 23:45 UTC on 2026-12-06: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward` and `pull_request`. PR #2's squash-merge through REST went through with it on, so its `require_extra_approval_for_unattributed_changes` didn't ask for an approval (plan risk R8; `docs/LIMITATIONS.md`). `ci` isn't a required check yet: the founder adds it once `ci` has run (plan, section 5, item 2).
+- **PRs:** PR #1 merged 2026-12-06 23:23 UTC (`a97a346`); PR #2 merged 2026-12-06 23:52 UTC (`a961fe6`); PR #3 merged 2026-12-07 00:21 UTC (`f1a4c4e`), each approved by the founder in the api thread at the merged head. Slice 3's PR to open (section 4.1).
+- **`main`:** `f7b51ed` (the zip), `a97a346` (PR #1), `a961fe6` (PR #2), `f1a4c4e` (PR #3). The repository is public.
+- **`main`'s protection:** the ruleset "main" (id 28895005) on the default branch: `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `deletion`, `non_fast_forward`, `pull_request` (0 approvals) and, since 2026-12-07 00:27 UTC, `required_status_checks` with `ci` from GitHub Actions (integration 15368, "up to date" off). So no PR merges with `ci` red. Its `require_extra_approval_for_unattributed_changes` blocked neither PR #2's nor PR #3's REST merge (`docs/LIMITATIONS.md`).
 - **The `evidence` branch:** made on 2026-12-06 as an orphan holding only `README.md` (`3decbde`).
 - **Environments:** none yet. `dev` is to be created by the founder in Paris (ADR-003; plan, section 5, items 4 and 5). `prod` at Gate D.
 - **The domain:** none yet (FQ15).
-- **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). The founder's iPhone has Expo Go 58.0.8 from the App Store (his message of 2026-12-06 23:51 UTC), so slice 3 pins Expo SDK 58 (plan risk R1). His uploaded builds don't reach TestFlight (FQ26).
-- **`ci` on `main`:** none yet; PR #3 adds `.github/workflows/ci.yml`, green on the branch (run 47719794710 and the review commit's run).
+- **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). Expo SDK 58: the founder's App Store Expo Go is 58.0.8; Google Play's listing can't be read from the session (`docs/plans/stage-0-workspace.md`). His uploaded builds don't reach TestFlight (FQ26).
+- **`ci` on `main`:** green at `f1a4c4e` (run 47721763116), with every target-gated step passing empty. On this branch its workspace steps run for real.
 
-**What exists and works (verified).** The starter pack on `main` (PR #1); the Stage 0 plan (PR #2). On `api/st0-ci`: `ci.yml` and `tools/ci/ci_steps.py`, `tools/ci/ci_config_guard.py`, `tools/ci/toolchain.py` and their tests, adapted from Tadayo's (`beurni2/tadayo` at `9e4fda0`): every `tools/ci/*_test.py` passes in the session and on GitHub, and every `ci` step runs as designed in both (the slice's two log entries). Nothing of the product exists yet.
+**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), and `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3). On `api/st0-workspace`, run in the session: the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`; ADR-029); `packages/design-tokens` (`src/render.ts`, `scripts/generate.ts`, `generated/tokens.ts` and `tokens.css`, 14 tests); the copy lint in `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`, 125 tests; ADR-028). Nothing of the product's screens or server exists yet.
 
-**In progress.** PR #3 waits for the founder's approval.
+**In progress.** Slice 3: push, `ci` on the branch, the PR and its review.
 
 **Next, in order:**
-1. **Finish slice 2.** When the founder approves PR #3 in the api thread, squash-merge it at the approved head (`docs/GITHUB.md`, step 6), and record in `docs/LIMITATIONS.md` (in slice 3's PR) whether GitHub accepted the merge of a workflow PR. Then ask him to add `ci` as a required check in the "main" ruleset. Done when it's merged at the approved head, `ci` is green on `main`'s new head, and the founder has added `ci` as a required check (read back with `gh api repos/beurni2/Mon-bro/rules/branches/main`, which then lists `required_status_checks`).
-2. **Slice 3,** on `api/st0-workspace` from `main`: the pnpm workspace with `package.json` (`packageManager: pnpm@12.26.0`, `engines.node` 26), `pnpm-workspace.yaml` in the strict form `tools/ci/ci_steps.py` reads, `pnpm-lock.yaml` pinning pnpm's two tarballs, `.nvmrc` naming 26, the root scripts `lint`, `typecheck`, `format:check` and `lint:copy` (the plan's name, which `ci_steps.py` now runs), `packages/domain` with its `test` script and the copy lint, and `packages/design-tokens` generated from `design/reference/brand/tokens/mon_bro.json` with its equality test. Expo SDK 58 is the pin for later slices. In the same PR (not CI configuration): `docs/PROGRESS.md`'s shared section brought up to date; in `docs/plans/stage-0.md`, a row after slice 10 for step 4 below, and section 2's REST-dispatch check moved to slice 7 (`ci` has no `workflow_dispatch`: `docs/TECH-DESIGN.md` section 10 runs it on pushes only). Done when `ci` runs those steps for real and is green.
-3. Then slices 4 to 8c in `docs/plans/stage-0.md`'s order. In slice 5, write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020).
-4. **Require every target.** Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
+1. **Finish slice 3.** Push `api/st0-workspace`, read `ci` (`gh api "repos/beurni2/Mon-bro/commits/<sha>/check-runs"`; the `node` job's log must show `setup-pnpm` installing pnpm 12.26.0, `unit` running both packages' tests, and `copy-lint` reading 0 string files), open the PR, run its independent review, record it, and tell the founder it's ready. Done when it's merged at the approved head and `ci` is green on `main`.
+2. **Slice 4,** on `api/st0-contract` from `main`: `packages/contracts` with `openapi.json` for Stage 0's and Stage 1's endpoints, generated from TypeBox, its `openapi:check` script (`ci`'s `openapi` step), and the Prism mock with the fixtures `docs/MILESTONES.md` names; add `services/api` to `pnpm-workspace.yaml`. Read Fastify's and TypeBox's current documentation first. Done when `ci`'s `openapi` step runs for real and is green; then the coordinator starts the web thread.
+3. Then slices 5 to 8c in `docs/plans/stage-0.md`'s order. In slice 5, write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020). Each new workspace folder is added to `pnpm-workspace.yaml` by the slice that makes it.
+4. **Require every target** (slice 10b in the plan). Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
 5. **Check the hook** in the first session started after PR #1's merge (2026-12-06 23:23 UTC): a `git commit` without `docs/JOURNAL.md` staged is refused, and CodeRabbit's skills no longer appear. Record both in `docs/LIMITATIONS.md`. (This session started before that merge.)
 
 **Blocked or waiting for the founder:**
-- Adding `ci` as a required check, once it has run (plan, section 5, item 2).
 - Sending handoff 0 to Claude Design (its files were handed to him in the api thread on 2026-12-06).
-- The accounts and keys, each before the slice that needs it (plan, section 5, items 3 to 6): Expo and `EXPO_TOKEN` (slice 7); Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Fly (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
+- The accounts and keys, each before the slice that needs it (plan, section 5, items 3 to 6): Supabase `monbro-dev` and the `dev` environment limited to `main` (slice 5); Expo and `EXPO_TOKEN` (slice 7); Fly (slice 8b); the bundle id registered, the app record and the App Store Connect key (slice 10).
 - The open questions in `docs/QUESTIONS.md` (FQ7 to FQ15, FQ17 to FQ26); their defaults apply until he answers.
 
 **How to run and check everything.**
-- Node 26: `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26 && nvm use 26` in each call (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@12.26.0 --activate`.
+- Node 26: `export NVM_DIR=/opt/nvm; . /opt/nvm/nvm.sh && nvm install 26 && nvm use 26` in each call (the image's default `node` is 22). pnpm: `corepack enable && corepack prepare pnpm@12.26.0 --activate`, then `pnpm install`.
+- The workspace's checks: `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (`pnpm format` rewrites), `pnpm lint:copy`, and `pnpm -r run test`. The design tokens: `pnpm --filter @monbro/design-tokens tokens:generate`, then commit `packages/design-tokens/generated/`.
 - `ci`'s steps, one at a time: `python3 tools/ci/ci_steps.py <step>` (the steps are listed by `python3 tools/ci/ci_steps.py`). Their tests: `python3 tools/ci/ci_steps_test.py`; every CI tool's tests: `python3 tools/ci/ci_steps.py tools-tests`.
 - A local Postgres made like `ci`'s (the session has 16; `ci` runs 17): `sudo -u postgres /usr/lib/postgresql/16/bin/initdb -D /var/lib/postgresql/ci/data --username=supabase_admin --pwfile=<file holding "postgres"> --auth=scram-sha-256`, then `pg_ctl -D … -o '-p 5432 -k /tmp' start` as `postgres`; `CI_STEPS_LIVE_POSTGRES=1 python3 tools/ci/ci_steps_test.py SupabaseSqlLiveTest` then runs the live tests. `db-check` fails there by design (16, not 17).
 - Docker: `sudo dockerd >/tmp/dockerd.log 2>&1 &`; Docker Hub may answer 429 (`docs/LIMITATIONS.md`).
 - `main`'s protection: `gh api repos/beurni2/Mon-bro/rules/branches/main`.
+- Workflow linters: `python3 -m venv /tmp/lintenv && /tmp/lintenv/bin/pip install actionlint-py zizmor yamllint`, then `actionlint`, `yamllint -c .yamllint.yaml` and `zizmor --offline` on the workflow file.
 - The journal: `python3 tools/ci/journal_check.py --all`, and `--branch` on a branch.
 - The bundle: `(cd docs/reference/v1-handoff && sha256sum -c --ignore-missing ../MANIFEST-v1-handoff.sha256)`.
 - To be written in Stage 0: the backend tests, the privacy matrix and the leak scanner; the app's Jest tests, bundles and Expo Go check; the web apps' builds and Playwright tests; the `app`, `app-preview` and `web` workflows; the `ops` scripts; how to read the evidence branch.
 
 **Known limits and risks.** See `docs/LIMITATIONS.md` and `docs/plans/stage-0.md`, section 4. The ones that shape the work:
-- `ci`'s steps pass empty while their targets are absent, until `REQUIRE_TARGETS` is set after slice 9; the ratchet keeps any target that has reached `main` from disappearing (T58);
+- `ci`'s steps pass empty while their targets are absent, until `REQUIRE_TARGETS` is set (slice 10b); the ratchet keeps any target that has reached `main` from disappearing (T58);
+- copy written straight into the apps' code escapes the copy lint until slice 9's lint forbids it (ADR-028);
 - cloud sessions have no emulator or simulator, so screens come back from the `app` and `web` workflows (`docs/TECH-DESIGN.md` section 2);
 - Expo Go has no push and no links, so those wait for Stage 5's store builds (ADR-007), and `eas go` needs the TestFlight the founder can't use yet (FQ26);
 - no payment partner is contracted, so no real money can move before one is (FQ21, T44).
@@ -352,8 +357,8 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T44 No real money without a contracted partner | | | planned | Paid joins off outside `dev` (FQ21) |
 | T45 Savings need evidence | | | planned |  |
 | T46 Few, deduplicated, private notifications | | | planned | Push from Stage 5 (FQ12) |
-| T47 French copy is exact | | | planned |  |
-| T48 Amounts and dates have one format | | | planned |  |
+| T47 French copy is exact | The copy lint: `packages/domain/src/copy/rules.ts` `lintEntry` (product names, tu and vous by audience, status words under their keys) over every string file, `packages/domain/src/copy/cli.ts` (`pnpm lint:copy`, `ci` step `copy-lint`); string files per ADR-028 | `packages/domain/src/copy/rules.test.ts`, `strings.test.ts`, `cli.test.ts` | built | The copy lint's part, tested; no string file exists until slice 9. The specs' exact strings and templates are checked with each screen |
+| T48 Amounts and dates have one format | The copy lint (`rules.ts`): a no-break space before "!", "?", ":" and ";", and no amount or currency typed into a string | `packages/domain/src/copy/rules.test.ts` ("French punctuation", "amounts come from the formatter") | built | The formatters for amounts and dates come with the first screen that shows one |
 | T49 Meaning never rides on colour alone | | | planned |  |
 | T50 Native first; Claude Code never designs | | | planned | Handoff 0 written, not yet sent |
 | T51 Usable by everyone | | | planned |  |
@@ -367,7 +372,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T59 Migrations expand, migrate, contract, and snapshots survive | | | planned |  |
 | T60 Test data is synthetic | | | planned |  |
 | T61 Expo Go compatibility until the store switch | | | planned | Until Stage 5 (ADR-007) |
-| T62 What V1 leaves out stays out | | | planned | The copy lint's out-of-V1 words |
+| T62 What V1 leaves out stays out | The copy lint (`rules.ts`): "Force du Nombre", "Bons plans du jour", "Déstockage" | `packages/domain/src/copy/rules.test.ts` ("nothing outside V1") | built | No feature outside V1 exists to check yet |
 | T63 No third party sees personal data without approval | | | planned |  |
 
 ### 2.2 Acceptance tests for local shopping (spec §36)
@@ -446,6 +451,8 @@ Add a row per section as its code lands: "spec §6 Le Prix du Jour", "spec §12 
 
 | Section | Code | Tests | Status | Notes |
 |---|---|---|---|---|
+| ux §23 French copy and status rules; brand p4 | `packages/domain/src/copy/` (the copy lint, ADR-028) | `packages/domain/src/copy/*.test.ts`: the section's own strings pass | built | Slice 3 |
+| Brand tokens (brand p3; `design/reference/brand/tokens/mon_bro.json`) | `packages/design-tokens/` (`src/render.ts`, `generated/tokens.ts`, `generated/tokens.css`) | `packages/design-tokens/src/tokens.test.ts`: every value equals the JSON and the founder's `mon_bro.css` | tested | Slice 3 |
 
 ---
 
@@ -464,6 +471,23 @@ Newest first within each section. One entry per commit, written in that commit, 
 ```
 
 ### 3.1 Shared and Stage 0
+
+#### 2026-12-07 00:37 UTC · shared · api/st0-workspace · PR none
+**Did:** Stage 0's slice 3 (`docs/plans/stage-0-workspace.md`):
+- The pnpm workspace: `package.json` (pnpm 12.26.0, Node 26, root scripts `lint`, `typecheck`, `format:check`, `lint:copy`), `pnpm-workspace.yaml` (`packages/*`), `pnpm-lock.yaml` (pnpm's tarballs pinned), `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`. ADR-029 records the tools.
+- `packages/design-tokens`: `src/render.ts` checks the founder's JSON and renders `generated/tokens.ts` and `generated/tokens.css` (`tokens:generate`); `src/tokens.test.ts`.
+- The copy lint, `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`, `index.ts`) with its tests. ADR-028 defines string files.
+- Recorded: PR #3's merge through REST and the founder's required `ci` check; Expo SDK 58; `docs/plans/stage-0.md` (the SDK pin, the REST-dispatch check moved to slice 7, slice 10b); `docs/PROGRESS.md`; three `docs/LIMITATIONS.md` changes; section 0, the audit map (T47, T48, T62, section 2.6), section 1.1.
+**Why:** `docs/plans/stage-0.md`, slice 3; `docs/MILESTONES.md`, Stage 0, "The repository" and "The design tokens".
+**Verified:**
+- `pnpm -r run test`: `@monbro/domain` 125 tests, `@monbro/design-tokens` 14 tests, all passing. `pnpm lint`, `pnpm typecheck`, `pnpm format:check`: clean. `pnpm lint:copy`: 0 string files, 0 findings.
+- Through `ci`'s own steps in the session: `setup-pnpm` packed and installed pnpm 12.26.0 from the lockfile's hashes; `install`, `lint`, `typecheck`, `format`, `copy-lint`, `unit` and `audit` (0 advisories) passed for real; `openapi`, `app`, `web`, `web-smoke`, `db-tests` and `privacy` passed empty naming their slices; `ratchet` passed (3 targets here, 0 on `main`).
+- `python3 -I tools/ci/ci_steps_test.py`: OK, 2 skipped (the live Postgres tests); the repository-lockfile test now runs.
+- `gh api repos/beurni2/Mon-bro/rules/branches/main` lists `required_status_checks` with `ci` (read 2026-12-07 00:27 UTC). `ci` on `main` at `f1a4c4e`: run 47721763116, green.
+- `python3 tools/ci/journal_check.py --branch` and `--all`: exit 0.
+**Not verified:** `ci` on GitHub for this branch: read after the push, recorded in the review's entry. Google Play's Expo Go version (the host doesn't resolve here). The copy lint against real string files: none exist until slice 9.
+**Decisions and questions:** ADR-028 and ADR-029 (numbers reserved through the coordinator), both decided. `docs/LIMITATIONS.md`: the workflow-merge row confirmed, the App Store Expo Go row resolved, two rows added (`play.google.com`, typescript-eslint's TypeScript range). No FQ.
+**Next:** Push `api/st0-workspace`, read `ci`, open the PR and run its review (section 1.1, step 1). Done when the PR says it's ready for the founder.
 
 #### 2026-12-07 00:17 UTC · shared · api/st0-ci · PR #3
 **Did:** Opened PR #3 and recorded its independent review (a fresh subagent given the diff, the rulebook, the plan and the journal, per `docs/GITHUB.md` step 3): no must-fix, 5 should-fix and 7 nits, all fixed or answered.
@@ -593,6 +617,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
+| to open | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded | Review pending | `ci`'s runs on the branch |
 | PR #3 | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | No must-fix; 5 should-fix and 7 nits, all fixed or answered, in the entry after the 00:02 one | `ci` run 47719794710, and the review commit's run linked in the PR |
 | PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |
 | PR #1 | `api/st0-unpack` | Unpacks the starter pack from `main`'s zip; records Stage 0's environment checks in `docs/LIMITATIONS.md` | 1 should-fix (nvm's place in the image), fixed; 3 nits, 2 fixed and 1 answered (the 21:40 entry) | None: no `ci` yet; checks in the 21:20 and 21:40 entries |

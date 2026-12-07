@@ -1,0 +1,14 @@
+{
+  "name": "@monbro/design-tokens",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tokens:generate": "node scripts/generate.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "exports": {
+    ".": "./generated/tokens.ts",
+    "./tokens.css": "./generated/tokens.css"
+  }
+}

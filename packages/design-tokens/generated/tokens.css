@@ -1,0 +1,41 @@
+/* Generated from design/reference/brand/tokens/mon_bro.json by packages/design-tokens/scripts/generate.ts. */
+/* Don't edit: change the founder's file (only a brand revision the founder delivers), then run pnpm --filter @monbro/design-tokens tokens:generate. */
+
+/* Mon Bro, brand V1. */
+:root {
+  --mon_bro-forest: #14533C;
+  --mon_bro-sunshine: #FFD447;
+  --mon_bro-cream: #FAF8F2;
+  --mon_bro-surface: #FFFEFA;
+  --mon_bro-ink: #172D25;
+  --mon_bro-secondary: #4C6255;
+  --mon_bro-sunshine-soft: #FFF0BD;
+  --mon_bro-coral: #E05C48;
+  --mon_bro-coral-soft: #FBE0D6;
+  --mon_bro-critical: #9D3024;
+  --mon_bro-control: #718577;
+  --mon_bro-font-ui: "Source Sans 3", system-ui, sans-serif;
+  --mon_bro-font-prices: tabular-nums;
+  --mon_bro-type-amount-size: 32px;
+  --mon_bro-type-amount-line-height: 38px;
+  --mon_bro-type-title-size: 28px;
+  --mon_bro-type-title-line-height: 34px;
+  --mon_bro-type-section-size: 20px;
+  --mon_bro-type-section-line-height: 26px;
+  --mon_bro-type-body-size: 16px;
+  --mon_bro-type-body-line-height: 24px;
+  --mon_bro-type-secondary-size: 14px;
+  --mon_bro-type-secondary-line-height: 20px;
+  --mon_bro-space-1: 4px;
+  --mon_bro-space-2: 8px;
+  --mon_bro-space-3: 12px;
+  --mon_bro-space-4: 16px;
+  --mon_bro-space-5: 20px;
+  --mon_bro-space-6: 24px;
+  --mon_bro-space-7: 32px;
+  --mon_bro-space-8: 48px;
+  --mon_bro-radius-control: 12px;
+  --mon_bro-radius-card: 16px;
+  --mon_bro-touch-target: 48px;
+}
+.mon_bro-price { font-variant-numeric: tabular-nums; }

@@ -10,7 +10,7 @@ Written on 6 December 2026 by the api thread, as the one session (PR #2). The go
 |---|---|---|---|
 | Node | 26 (26.14.0 in the session) | `nvm install 26` | `.nvmrc` and `engines` in slice 3; CI uses the same major |
 | pnpm | 12.26.0 | corepack | `packageManager` in the root `package.json`, slice 3 |
-| Expo SDK | **Not pinned yet: risk R1** | npm's `expo` latest is 58.1.1; expo.dev/go lists SDK 58 only; Expo Go 58.0.6's Android APK is published | `docs/TECH-DESIGN.md` section 1 asks for the SDK both stores' Expo Go run. Slice 3 pins it: the App Store's version from the founder's iPhone (§5, item 1), and Google Play's from its listing or an Android phone. Android's Expo Go also installs from expo.dev/go at any SDK, so if the two stores differ, the App Store's decides, and slice 3's PR records both and why |
+| Expo SDK | **58** (slice 3) | The founder's App Store Expo Go: 58.0.8, on 6 December 2026. Google Play's listing can't be read from the session (`docs/LIMITATIONS.md`); expo.dev/go lists SDK 58 only, for Android and iOS | The App Store's version decides, as this row said it would. Pinned in the Expo project's `package.json` when it arrives (slice 7's check branch, then slice 9); `docs/plans/stage-0-workspace.md` records both stores |
 | React Native | Whatever the pinned SDK names (SDK 58: 0.88) | `npx expo install --fix` | Never set by hand |
 | Next.js | 16.x (npm latest 16.5.0) | npm | The web lane checks Next's documentation when it starts |
 | Fastify | 5.x (npm latest 5.12.8) | npm | Slice 4 |
@@ -24,9 +24,9 @@ Written on 6 December 2026 by the api thread, as the one session (PR #2). The go
 | The hosts in `docs/TECH-DESIGN.md` section 11 | All reachable, with `docs.fly.io` and `supabase.com/docs` | `docs/LIMITATIONS.md`, 2026-12-06 |
 | Node 26 and pnpm | Node 26.14.0 through `/opt/nvm`; pnpm 12.26.0 through corepack | `docs/LIMITATIONS.md`, 2026-12-06 |
 | Reading `main`'s protection | Classic protection: refused (403). Rulesets: readable (`gh api repos/beurni2/Mon-bro/rulesets/<id>`, `gh api repos/beurni2/Mon-bro/rules/branches/main`) | `docs/LIMITATIONS.md`, row added by PR #2 |
-| Starting a workflow through REST | **Open:** no workflow exists yet. Slice 2 tries `POST …/actions/workflows/ci.yml/dispatches` once `ci` has a `workflow_dispatch` trigger, or the first by-hand workflow does (slice 7's `app-preview`) | Slice 2 or 7 |
+| Starting a workflow through REST | **Open:** `ci` has no `workflow_dispatch` trigger (`docs/TECH-DESIGN.md` section 10 runs it on pushes only), so the first by-hand workflow tries it: slice 7's `app-preview` | Slice 7 |
 | The journal hook and the CodeRabbit switch | **Open:** checked in the first session started after PR #1 merged (6 December 2026, 23:23 UTC). The session that writes this plan started before it | The next session's first PR |
-| The stores' Expo Go | **Open:** risk R1 | Slice 3 |
+| The stores' Expo Go | The App Store's: 58.0.8 (the founder's iPhone, 6 December 2026). Google Play's: not readable from the session; Android installs Expo Go from expo.dev/go. Expo SDK 58 | `docs/plans/stage-0-workspace.md`; `docs/LIMITATIONS.md`, 2026-12-07 |
 
 Each thread that starts later (web, app) runs the checks for its own session: the hook, the CodeRabbit switch, `node --version`, `pnpm --version`, and records them in its first PR (`docs/MILESTONES.md`, "Lanes").
 
@@ -51,6 +51,7 @@ One branch and one PR per slice, each from `main`. "Freeze" marks a workflow PR:
 | 9 | web | `web/st0-shells` | `apps/site`'s placeholder home and the legal pages' places; `apps/studio`'s staff sign-in with the second factor and an empty S01 | 4, 6 | The web thread's own PR rules |
 | 10 | web | `web/st0-web-ci` | **Freeze.** The `web` workflow | 9 (web) | Green, screenshots on `evidence` |
 | 10 | app | `app/st0-release` | **Freeze.** `app-release`: the iOS upload to App Store Connect, Apple's processing state read back (FQ26), and an Android APK | The App Store Connect key, the bundle id and the app record (§5, item 6) | A build in App Store Connect with Apple's state printed |
+| 10b | api | `api/st0-require-targets` | **Freeze.** `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `REQUIRED_IN`: every `ci` step then fails without its target, and `app`, `web` and `web-smoke` without each app's script (T58) | 9 (app) and 9 (web) merged | `ci` green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line |
 | 11 | app | `app/st0-sp1` | SP1, the preview loop | 7, 8c, 9 | `docs/spikes/SP1.md` |
 | 11 | app | `app/st0-sp2` | SP2, the low-end phone (this plan gives SP2 to the app thread: it measures the app's Home on the `app` workflow's emulator) | 9 | `docs/spikes/SP2.md` |
 | 11 | api | `api/st0-sp3` | SP3, time and money | 5 | `docs/spikes/SP3.md` |
