@@ -86,7 +86,7 @@ Every table with row-level security and no policy (T15); instants `timestamptz` 
 `pnpm --filter @monbro/api ops:staff <command> <number> [role]`, as `monbro_app`, run by `ops` from slice 8b (which adds the workflow and its `tools/ops/` wrapper):
 - `grant <number> <role>`: creates the account if the number has none (Studio's sign-in creates none), grants the Studio role, and opens the enrolment window if the account has no second factor;
 - `revoke <number> <role>`: ends the role (kept for audit) and the account's Studio sessions, so the staff member signs in again with the roles left; a second factor's token issued before answers FORBIDDEN, as the contract says, even after a new grant, because it counts only the roles it was issued under;
-- `reset-second-factor <number>`: removes the factor, revokes the account's Studio sessions, spends its unused second factor's tokens, and opens the window again;
+- `reset-second-factor <number>`: removes the factor, revokes the account's Studio sessions, spends its unused second factor's tokens, and opens the window again if the account still holds a Studio role;
 - `unlock <number>`: clears the number's code limits and the account's second-factor lock.
 Each prints what it did without the number (its last two digits only), counting only live sessions, and refuses a number outside `+226` and eight digits. Any other failure prints only the error's kind (one transaction: nothing changed).
 

@@ -7,7 +7,7 @@ import { runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
-import { phoneSentinel } from "./world.ts";
+import { phoneSentinel, plantedCode, type Sentinel } from "./world.ts";
 
 const HEALTH_ROW: Row = {
   operationId: "getHealth",
@@ -294,6 +294,79 @@ describe("the harness", () => {
       true,
     );
     expect(only(found, "cell")).toEqual([]);
+  });
+
+  it("scans a step's answers and the world's values planted during a request, and passes an honest app", async () => {
+    // As the real world does (world.ts, `number`): a fresh number's code is planted only once a
+    // cell's request asks for the number, so the harness must read the world's values afresh.
+    const lazy = fakeWorld();
+    let current = "";
+    const row: Row = {
+      operationId: "requestSignInCode",
+      states: [
+        {
+          name: "a number asked for twice",
+          database: "answers",
+          request: async ({ inject }) => {
+            current = plantedCode();
+            (lazy.sentinels as Sentinel[]).push({
+              label: "a code planted mid-request",
+              forms: [current],
+              visibleTo: [],
+            });
+            const phone = phoneSentinel("the cell's number");
+            const body = { phone: phone.e164, installation_id: randomUUID() };
+            await inject({ method: "POST", url: "/v1/auth/code", payload: body });
+            await inject({ method: "GET", url: "/v1/debug" });
+            return { body, sentinels: [phone] };
+          },
+          cells: everyRole({ status: 202, audience: "self" }),
+        },
+      ],
+    };
+    const run = (leaks: boolean) =>
+      runMatrix({
+        matrix: [HEALTH_ROW, row],
+        world: lazy,
+        build: () =>
+          Promise.resolve(
+            syntheticApp((app) => {
+              health(app);
+              app.post<{ Body: { phone: string } }>("/v1/auth/code", (request, reply) =>
+                reply
+                  .code(202)
+                  .type("application/json; charset=utf-8")
+                  .send(
+                    JSON.stringify({
+                      challenge_id: `chl_${leaks ? current : randomBytes(16).toString("base64url")}`,
+                      phone_suffix: leaks ? request.body.phone : request.body.phone.slice(-2),
+                      expires_at: "2026-12-02T08:50:00.000Z",
+                      resend_available_at: "2026-12-02T08:41:00.000Z",
+                      server_time: "2026-12-02T08:40:00.000Z",
+                    }),
+                  ),
+              );
+            }),
+          ),
+      });
+    const step = "a number asked for twice, a step at POST /v1/auth/code: ";
+    const honest = await run(false);
+    expect(honest.findings.filter((finding) => finding.check !== "coverage")).toEqual([]);
+    expect(only(honest.findings, "coverage")).toEqual(
+      ACTIVE_ROLES.map(
+        (role) =>
+          `requestSignInCode as ${role}, a number asked for twice, a step at GET /v1/debug: isn't a route of the contract's`,
+      ),
+    );
+    const leaky = [...(await run(true)).findings];
+    const atStep = (ending: string) =>
+      only(leaky, "sentinel").filter((line) => line.includes(step) && line.endsWith(ending));
+    expect(atStep("a code planted mid-request is in the body")).toHaveLength(ACTIVE_ROLES.length);
+    expect(atStep("the cell's number is in the body")).toHaveLength(ACTIVE_ROLES.length);
+    const inAnswer = only(leaky, "sentinel").filter((line) => !line.includes("a step at"));
+    expect(inAnswer.filter((line) => line.endsWith("a code planted mid-request is in the body"))).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
   });
 
   it("catches a cell that expects UNAUTHENTICATED of a public operation", async () => {

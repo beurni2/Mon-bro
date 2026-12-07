@@ -208,6 +208,16 @@ export function scanAnswer(
       add("shape", "the body isn't JSON");
     }
   }
+  // The contract's RATE_LIMITED always says how long to wait, the same in the header and the body.
+  if (answer.status === 429) {
+    const seconds = isObject(body) ? body["retry_after_seconds"] : undefined;
+    const wait = typeof seconds === "number" ? String(seconds) : "missing";
+    const header = answer.headers["retry-after"];
+    if (header === undefined) add("shape", "a 429 without Retry-After");
+    else if (headerText(header) !== wait) {
+      add("shape", `Retry-After ${headerText(header)} isn't the body's retry_after_seconds ${wait}`);
+    }
+  }
   let schemaName: string | undefined;
   if (body !== undefined && declared?.json) {
     if (answer.status < 400) {

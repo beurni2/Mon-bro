@@ -4,7 +4,7 @@
 // isn't registered, and on a row whose cells aren't exactly the roles the world can make now.
 import { randomBytes } from "node:crypto";
 import type { ErrorCodeName } from "@monbro/contracts";
-import type { FastifyInstance } from "fastify";
+import type { LightMyRequestResponse } from "fastify";
 import type { ScannerAudience } from "./scanner.ts";
 import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import { nameSentinel, type Credentials, type Sentinel, type World } from "./world.ts";
@@ -61,12 +61,23 @@ export interface Cell {
   readonly audience: ScannerAudience;
 }
 
-/** What a cell's request is made from: the world, the role, its fresh session, and the app (for the steps before it). */
+/** A request a cell's step sends before the cell's own: always to a route of the contract's. */
+export interface StepRequest {
+  readonly method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  readonly url: `/v1/${string}`;
+  readonly payload?: Readonly<Record<string, unknown>>;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+/** Sends a step through the cell's app; the harness scans its answer and keeps what it hands out from the logs. */
+export type Inject = (request: StepRequest) => Promise<LightMyRequestResponse>;
+
+/** What a cell's request is made from: the world, the role, its fresh session, and the steps before it. */
 export interface CellContext {
   readonly world: World;
   readonly role: ActiveRole;
   readonly credentials: Credentials | undefined;
-  readonly app: FastifyInstance;
+  readonly inject: Inject;
 }
 
 /** What a cell's request carries beside its path and credentials, made fresh for each cell. */
@@ -124,12 +135,12 @@ const UNAUTHENTICATED = self(401, "UNAUTHENTICATED");
  * the same number, say). The number and the installation are planted: the answer carries the
  * number's last two digits only, and no log line carries either.
  */
-function codeRequest(before?: (app: CellContext["app"], phone: string, installation: string) => Promise<void>) {
-  return async ({ world, app }: CellContext): Promise<Prepared> => {
+function codeRequest(before?: (inject: Inject, phone: string, installation: string) => Promise<void>) {
+  return async ({ world, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const phone = w.number();
     const installation = w.installation();
-    if (before) await before(app, phone.e164, installation.id);
+    if (before) await before(inject, phone.e164, installation.id);
     return { body: { phone: phone.e164, installation_id: installation.id }, sentinels: [phone, installation] };
   };
 }
@@ -142,11 +153,11 @@ function verifyRequest(options: {
   readonly elsewhere?: boolean;
   readonly usedBefore?: boolean;
 }) {
-  return async ({ world, app }: CellContext): Promise<Prepared> => {
+  return async ({ world, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const installation = w.installation();
     const phone = options.staff ? (await w.staff("enrolled")).phone : w.number().e164;
-    const challenge = await askCode(app, phone, installation.id);
+    const challenge = await askCode(inject, phone, installation.id);
     const right = w.code(phone);
     const sentFrom = options.elsewhere ? w.installation() : installation;
     const body = {
@@ -155,7 +166,7 @@ function verifyRequest(options: {
       installation_id: sentFrom.id,
       client: options.client,
     };
-    if (options.usedBefore) await app.inject({ method: "POST", url: "/v1/auth/verify", payload: body });
+    if (options.usedBefore) await inject({ method: "POST", url: "/v1/auth/verify", payload: body });
     // The code itself is the world's sentinel, for no answer and no log line (world.ts).
     return {
       body,
@@ -176,11 +187,11 @@ function secondFactorRequest(options: {
   readonly elsewhere?: boolean;
   readonly revoked?: boolean;
 }) {
-  return async ({ world, app }: CellContext): Promise<Prepared> => {
+  return async ({ world, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const staff = await w.staff(options.staff);
     const installation = w.installation();
-    const token = await studioToken(app, w, staff.phone, installation.id);
+    const token = await studioToken(inject, w, staff.phone, installation.id);
     if (options.revoked) await w.revoke(staff.phone);
     const sentFrom = options.elsewhere ? w.installation() : installation;
     const right = staff.secret ? await w.totp(staff.secret) : "000000";
@@ -206,14 +217,14 @@ function secondFactorRequest(options: {
 
 /** A refresh with the role's own refresh token (a well-formed unknown one for the guest), after `before`. */
 function refreshRequest(options: { readonly elsewhere?: boolean; readonly before?: "refresh" | "sign-out" }) {
-  return async ({ world, app, credentials }: CellContext): Promise<Prepared> => {
+  return async ({ world, inject, credentials }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const token = credentials?.refresh ?? `mbr_${randomBytes(32).toString("base64url")}`;
     const installation = options.elsewhere || !credentials ? w.installation().id : credentials.installation;
     const body = { refresh_token: token, installation_id: installation };
-    if (options.before === "refresh") await app.inject({ method: "POST", url: "/v1/auth/refresh", payload: body });
+    if (options.before === "refresh") await inject({ method: "POST", url: "/v1/auth/refresh", payload: body });
     if (options.before === "sign-out" && credentials) {
-      await app.inject({
+      await inject({
         method: "POST",
         url: "/v1/auth/sign-out",
         headers: { authorization: `Bearer ${credentials.access}` },
@@ -271,8 +282,8 @@ export const MATRIX: readonly Row[] = [
       {
         name: "a number inside its resend timer",
         database: "answers",
-        request: codeRequest(async (app, phone, installation) => {
-          await askCode(app, phone, installation);
+        request: codeRequest(async (inject, phone, installation) => {
+          await askCode(inject, phone, installation);
         }),
         cells: everyRole(self(429, "RATE_LIMITED")),
       },

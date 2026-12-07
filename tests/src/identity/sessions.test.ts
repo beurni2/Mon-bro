@@ -182,11 +182,13 @@ describe("refreshing (ADR-008)", () => {
     const phone = kit.number();
     const installation = kit.installation();
     const session = await kit.signIn(phone, installation);
+    // The fake clock stands still unless moved: without this the two tokens share an issued_at.
+    kit.clock.advance(MINUTE);
     await refresh(session.refresh, installation);
     const rows = await kit.sql<{ spent: boolean; seed: Uint8Array | null }[]>`
       SELECT t.spent_at IS NOT NULL AS spent, t.successor_seed AS seed
       FROM app.session_token t JOIN app.session s ON s.id = t.session_id JOIN app.user_phone p ON p.user_id = s.user_id
-      WHERE p.phone_e164 = ${phone} AND t.kind = 'refresh' ORDER BY t.issued_at
+      WHERE p.phone_e164 = ${phone} AND t.kind = 'refresh' ORDER BY t.issued_at, t.spent_at NULLS LAST
     `;
     expect(rows.map((row) => [row.spent, row.seed?.length ?? null])).toEqual([
       [true, 32],

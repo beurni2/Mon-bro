@@ -36,7 +36,9 @@ try {
     process.exitCode = 2;
   } else {
     // Only the error's class and code: a database error's message can quote a value (T13, T57).
-    console.error(`ops:staff: failed (${errorKind(error)}); nothing was changed`);
+    console.error(
+      `ops:staff: failed (${errorKind(error)}); its one transaction was most likely rolled back, so check before running it again`,
+    );
     process.exitCode = 1;
   }
 } finally {

@@ -145,9 +145,16 @@ describe("asking for a code (T21)", () => {
 
   it("gives an installation ten codes an hour, whatever the numbers", async () => {
     const installation = kit.installation();
+    const start = Number(kit.clock.peek().epochMicroseconds / 1000n);
+    const resendAts: unknown[] = [];
     for (let index = 0; index < 10; index += 1) {
-      expect((await kit.askCode(kit.number(), installation)).statusCode).toBe(202);
+      const asked = await kit.askCode(kit.number(), installation);
+      expect(asked.statusCode).toBe(202);
+      resendAts.push(asked.json<Json>()["resend_available_at"]);
     }
+    // The tenth fills the installation's window, which ends an hour after its first code.
+    expect(resendAts[8]).toBe(new Date(start + MINUTE).toISOString());
+    expect(resendAts[9]).toBe(new Date(start + 60 * MINUTE).toISOString());
     const eleventh = await kit.askCode(kit.number(), installation);
     expect(eleventh.statusCode).toBe(429);
     expect(eleventh.json<Json>()["retry_after_seconds"]).toBe(3600);

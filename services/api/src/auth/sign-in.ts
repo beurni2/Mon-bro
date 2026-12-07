@@ -6,6 +6,8 @@
 // the code, and only then reads the clock (T1).
 
 import type postgres from "postgres";
+import { GUEST } from "../authz/actor.ts";
+import { decide } from "../authz/decide.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import type { ServerNow } from "../time/clock.ts";
@@ -198,7 +200,8 @@ export async function verifyCode(
     const now = sampled.epochMicroseconds;
     if (!row || row.ended || now >= BigInt(row.expires_us)) return EXPIRED;
     const number = await readCounters(tx, `phone:${phone}`, now);
-    // An ended code forgets its installation: nothing about the device outlives the code (T13).
+    // A used or spent code forgets its installation at once (T13); an expired one keeps it until
+    // the next code for the number deletes it, or the worker's sweep does (before `prod`).
     const endCode = (because: "used" | "tries") => tx`
       UPDATE app.sign_in_code SET ended_at = ${pgInstant(now)}, ended_because = ${because}, installation_id = NULL
       WHERE id = ${challengeId}
@@ -232,7 +235,8 @@ export async function verifyCode(
              ) AS enrolled
       FROM app.user_phone p WHERE p.phone_e164 = ${phone}
     `;
-    if (!staff || (await activeStudioRoles(tx, staff.user_id)).length === 0) return { kind: "forbidden" };
+    const roles = staff ? await activeStudioRoles(tx, staff.user_id) : [];
+    if (!staff || !decide(GUEST, { action: "studio.sign_in", roles }, sampled).allowed) return { kind: "forbidden" };
     const token = newToken("mbf");
     const expiresAt = later(now, LIMITS.secondFactorTokenLife);
     await tx`

@@ -21,12 +21,22 @@
 // headers (`If-Match`, for a versioned operation), and the values they plant: a number, an
 // installation, a name only its own role may read back, and, for no log line, a challenge. Every
 // number the world signs in with has its code fixed before it's asked for, planted for no answer and
-// no log line, so a code an answer carries (in a body or a header of its own) is caught. What an
-// answer hands out (a token, a challenge, an enrolment's secret) is planted for no log line.
+// no log line, so a code an answer carries (in a body or a header of its own) is caught. The steps a
+// cell takes before its request go through `inject`, so their answers are scanned too, for the
+// cell's own values as well. What any answer hands out (a token, a challenge, an enrolment's
+// secret) is planted for no log line.
 import { randomBytes } from "node:crypto";
 import { pathParameters } from "@monbro/contracts";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { ACTIVE_ROLES, type ActiveRole, type Cell, type Prepared, type Row, type State } from "./matrix.ts";
+import {
+  ACTIVE_ROLES,
+  type ActiveRole,
+  type Cell,
+  type Inject,
+  type Prepared,
+  type Row,
+  type State,
+} from "./matrix.ts";
 import { documentOperations, routeOf, type DocOperation } from "./operations.ts";
 import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Answer, type Finding, type Whitelists } from "./scanner.ts";
 import type { Credentials, Sentinel, World } from "./world.ts";
@@ -294,11 +304,35 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           if (op.public && cell.code === "UNAUTHENTICATED" && !(op.declared.errors ?? []).includes("UNAUTHENTICATED")) {
             findings.push({ check: "cell", where, detail: "expects UNAUTHENTICATED of a public operation" });
           }
+          // A step's answer is the cell's caller's own, about their sign-in: scanned as `self`, once
+          // the cell's own values are planted too, so a step that echoes one of them is caught. A
+          // value the step's answer handed out itself (its token, its challenge) is its own to carry.
+          const steps: { answer: Answer; op: DocOperation | undefined }[] = [];
+          const inject: Inject = async (step) => {
+            const response = await app.inject({ ...step });
+            const stepAnswer = toAnswer(`${where}, a step at ${step.method} ${step.url}`, role, response);
+            answers += 1;
+            for (const secret of handedOut(stepAnswer)) logOnly.add(secret);
+            const stepOp = operations.find(
+              (candidate) => candidate.method === step.method && candidate.path === step.url,
+            );
+            steps.push({ answer: stepAnswer, op: stepOp });
+            return response;
+          };
           const prepared: Prepared = state.request
-            ? await state.request({ world, role, credentials: session, app })
+            ? await state.request({ world, role, credentials: session, inject })
             : {};
           for (const sentinel of prepared.sentinels ?? []) planted.add(sentinel);
           for (const sentinel of prepared.logOnly ?? []) logOnly.add(sentinel);
+          for (const step of steps) {
+            if (!step.op) {
+              findings.push({ check: "coverage", where: step.answer.where, detail: "isn't a route of the contract's" });
+              continue;
+            }
+            const own = new Set(handedOut(step.answer).flatMap((secret) => secret.forms));
+            const others = sentinels().filter((sentinel) => !sentinel.forms.some((form) => own.has(form)));
+            findings.push(...scanAnswer(step.answer, step.op, "self", others, whitelists));
+          }
           const answer = toAnswer(
             where,
             role,

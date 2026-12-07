@@ -28,6 +28,14 @@ export interface BranchFacts {
 /** What the actor asks to do, with the object's facts as the database has them. */
 export type Request =
   /**
+   * Going on from a right `studio` sign-in code, or with a second factor's token, towards a Studio
+   * session (verifySignInCode, enrollSecondFactor, verifySecondFactor), with the account's active
+   * Studio roles as the database has them (for a token, those it was issued under). The caller has
+   * no session yet, so it's asked before a guest is refused. Staff only: anyone else FORBIDDEN,
+   * with no account and no session written (spec §32; T21).
+   */
+  | { readonly action: "studio.sign_in"; readonly roles: readonly StudioRole[] }
+  /**
    * Ending one's own session (signOut): any signed-in actor, the app's or Studio's. Asked by the
    * session check before the request's body is read, like the two below.
    */
@@ -106,6 +114,7 @@ function owns(grants: readonly StaffGrant[], merchantId: string, now: ServerNow)
  * clocks make (T1). Pure: the caller gives the facts and acts on the answer.
  */
 export function decide(actor: Actor, request: Request, now: ServerNow): Decision {
+  if (request.action === "studio.sign_in") return request.roles.length > 0 ? ALLOW : refuse("FORBIDDEN");
   if (actor.kind === "guest") return refuse("UNAUTHENTICATED");
   if (request.action === "session.own") return ALLOW;
 

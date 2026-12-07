@@ -1,6 +1,7 @@
 // The steps a sign-in cell takes before its own request (asking for a code, verifying it with
-// `client: studio`), through the same app, so their answers and log lines are the run's too.
-import type { FastifyInstance } from "fastify";
+// `client: studio`), through the cell's `inject`, so their answers are scanned and their log lines
+// are the run's too.
+import type { Inject } from "./matrix.ts";
 import type { PlantedWorld, Sentinel, World } from "./world.ts";
 
 /** The world the API's own matrix runs in; a synthetic world has no sign-in to make. */
@@ -15,30 +16,30 @@ export function hidden(label: string, value: string): Sentinel {
 }
 
 async function post(
-  app: FastifyInstance,
-  url: string,
+  inject: Inject,
+  url: `/v1/${string}`,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const answer = await app.inject({ method: "POST", url, payload });
+  const answer = await inject({ method: "POST", url, payload });
   if (answer.statusCode >= 300) throw new Error(`privacy: a step at ${url} answered ${String(answer.statusCode)}`);
   return answer.json<Record<string, unknown>>();
 }
 
 /** Asks for a code for `phone` from `installation`, and answers the challenge. */
-export async function askCode(app: FastifyInstance, phone: string, installation: string): Promise<string> {
-  const body = await post(app, "/v1/auth/code", { phone, installation_id: installation });
+export async function askCode(inject: Inject, phone: string, installation: string): Promise<string> {
+  const body = await post(inject, "/v1/auth/code", { phone, installation_id: installation });
   return body["challenge_id"] as string;
 }
 
 /** Signs `phone` (staff) in with `client: studio` from `installation`, and answers the second factor's token. */
 export async function studioToken(
-  app: FastifyInstance,
+  inject: Inject,
   world: PlantedWorld,
   phone: string,
   installation: string,
 ): Promise<string> {
-  const challenge = await askCode(app, phone, installation);
-  const body = await post(app, "/v1/auth/verify", {
+  const challenge = await askCode(inject, phone, installation);
+  const body = await post(inject, "/v1/auth/verify", {
     challenge_id: challenge,
     code: world.code(phone),
     installation_id: installation,

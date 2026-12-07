@@ -1,6 +1,7 @@
 // The leak scanner's teeth (docs/plans/stage-0-schema.md, "Its teeth"): a test app answers the
 // health check with one planted fault at a time, and the check named for the fault catches it.
 import { hostname } from "node:os";
+import { messageOf } from "@monbro/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
@@ -83,6 +84,31 @@ describe("the leak scanner", () => {
     );
     expect(checks(found)).toEqual(["sentinel"]);
     expect(details(found, "sentinel")).toEqual(["the owning buyer's number is in the x-request-id header"]);
+  });
+
+  it("catches a 429 without Retry-After, or with one that isn't the body's wait", async () => {
+    const limited = (reply: FastifyReply, wait: number) =>
+      reply
+        .code(429)
+        .type("application/json; charset=utf-8")
+        .send(
+          JSON.stringify({
+            code: "RATE_LIMITED",
+            message: messageOf("RATE_LIMITED"),
+            request_id: reply.request.id,
+            retry_after_seconds: wait,
+          }),
+        );
+    const missing = await findings((app) => app.get("/v1/health", (_request, reply) => limited(reply, 60)));
+    expect(details(missing, "shape")).toEqual(["a 429 without Retry-After"]);
+    const differs = await findings((app) =>
+      app.get("/v1/health", (_request, reply) => limited(reply.header("retry-after", "30"), 60)),
+    );
+    expect(details(differs, "shape")).toEqual(["Retry-After 30 isn't the body's retry_after_seconds 60"]);
+    const same = await findings((app) =>
+      app.get("/v1/health", (_request, reply) => limited(reply.header("retry-after", "60"), 60)),
+    );
+    expect(details(same, "shape")).toEqual([]);
   });
 
   it("catches a header the API's answers don't have, whatever it carries, and Retry-After off a 429", async () => {

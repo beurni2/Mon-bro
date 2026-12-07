@@ -47,14 +47,17 @@ export interface AppOptions {
   readonly logLevel?: "info" | "warn" | "error" | "silent";
 }
 
+/** The operations any session may call, the app's or Studio's, named one by one: only signing out. */
+const ANY_SESSION: ReadonlySet<string> = new Set(["signOut"]);
+
 /**
  * The kind of session an operation that isn't public needs, for the session check: Studio's
- * operations, a Studio session with one of the roles the contract names; the sign-in's own (signing
- * out), any session; everything else, the app's.
+ * operations, a Studio session with one of the roles the contract names; signing out, any session;
+ * everything else, the app's. A new operation that isn't public is the app's until it's named here.
  */
 function callerKind(op: Operation): Request {
   if (op.studioRoles) return { action: "studio.call", roles: op.studioRoles };
-  if (op.path.startsWith("/v1/auth/")) return { action: "session.own" };
+  if (ANY_SESSION.has(op.id)) return { action: "session.own" };
   return { action: "app.call" };
 }
 

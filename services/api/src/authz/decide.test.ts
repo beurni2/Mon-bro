@@ -58,6 +58,12 @@ describe("the authorization module", () => {
       ];
       for (const request of requests) expect(decide(GUEST, request, NOW), request.action).toEqual(UNAUTHENTICATED);
     });
+
+    it("goes on from a right Studio code towards Studio only with an active Studio role (T21)", () => {
+      expect(decide(GUEST, { action: "studio.sign_in", roles: ["support"] }, NOW)).toEqual(ALLOW);
+      expect(decide(GUEST, { action: "studio.sign_in", roles: ["admin", "finance"] }, NOW)).toEqual(ALLOW);
+      expect(decide(GUEST, { action: "studio.sign_in", roles: [] }, NOW)).toEqual(FORBIDDEN);
+    });
   });
 
   describe("the session check, before a request's body is read (T7)", () => {

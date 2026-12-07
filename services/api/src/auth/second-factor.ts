@@ -6,6 +6,8 @@
 // Each locks the account's second factor, then the token, then reads the clock (T1).
 
 import type postgres from "postgres";
+import { GUEST } from "../authz/actor.ts";
+import { decide } from "../authz/decide.ts";
 import type { Deps } from "../deps.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { fromMicros, pgInstant } from "../time/instants.ts";
@@ -83,7 +85,7 @@ async function open(tx: postgres.TransactionSql, deps: Deps, token: string, inst
   }
   // Only a role the token was issued under: one revoked since, even if granted again, is FORBIDDEN.
   const roles = await activeStudioRoles(tx, found.user_id, pgInstant(BigInt(row.issued_us)));
-  if (roles.length === 0) return { kind: "forbidden" };
+  if (!decide(GUEST, { action: "studio.sign_in", roles }, sampled).allowed) return { kind: "forbidden" };
   return {
     kind: "ok",
     step: {
