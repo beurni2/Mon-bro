@@ -1,0 +1,36 @@
+// The headers every page of the public site carries (docs/TECH-DESIGN.md section 5): a strict
+// content security policy with a fresh nonce for Next's own scripts and no third-party script,
+// no referrer, no framing.
+
+export function contentSecurityPolicy(nonce: string, dev: boolean): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
+    `style-src 'self'${dev ? " 'unsafe-inline'" : ` 'nonce-${nonce}'`}`,
+    "img-src 'self'",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+export const FIXED_HEADERS: Readonly<Record<string, string>> = {
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  // HTTPS only, for two years, before the founder's own domain replaces fly.dev (FQ15), whose .dev
+  // is HTTPS-only in every browser already. Browsers ignore it over plain HTTP (RFC 6797 §8.1). Not
+  // includeSubDomains: the site may sit on the domain's apex, and its subdomains aren't the site's.
+  "Strict-Transport-Security": "max-age=63072000",
+};
+
+export function nonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString("base64");
+}

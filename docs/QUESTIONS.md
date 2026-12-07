@@ -150,6 +150,11 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - through 2026, builds that process but can't reach testers, where App Store Connect answers `ENTITY_UNPROCESSABLE.BETA_CONTRACT_MISSING` (HTTP 422) although every agreement is active. Apple's staff ask for a TestFlight report in Feedback Assistant (https://developer.apple.com/forums/thread/826046).
     - `app-release` prints whichever state or error it meets, so the founder can quote it in his report to Apple.
     - Needed by: Stage 5.
+- **FQ28. The public site's legal and support pages.**
+    - The sources ask for "the legal pages' places" on the site (`docs/MILESTONES.md`, Stage 0) and for counsel's texts before the pilot (FQ22), but name no page and no title.
+    - **Default:** three pages, "Conditions d’utilisation" (`/conditions`), "Politique de confidentialité" (`/confidentialite`) and "Aide et contact" (`/aide`), linked from every page's footer. The two legal pages say "Texte en préparation. Il sera publié après sa revue juridique." until counsel's text arrives. "Aide et contact" needs no legal review but needs the ways to reach Mon Bro (a WhatsApp number, a phone, an email, hours), which are the founder's to give: until then it says "Les moyens de nous contacter seront publiés ici avant l’ouverture du pilote."
+    - The other readings: more pages (a separate notice for shops, cookies, the mobile-money partner's terms), other titles, or the pages in the app only.
+    - Needed by: Gate D, with counsel's texts (FQ22).
 - **FQ29. The time of day in dates.**
     - T4 and ux §23 ask for "an explicit day and hour" in branch time, and give two examples only: "4 décembre à 18 h" and, for a confirmation made that day, "Aujourd'hui à 09:05". Neither says how a time that isn't on the hour reads beside a date.
     - **Default:** a whole hour reads "18 h" (or "8 h", "0 h"); any other time reads "08:40", as in the spec's "09:05". So "4 décembre à 18 h", "2 décembre à 08:40" and "Aujourd’hui à 09:05". `packages/domain/src/format/date.ts` holds the rule in one function (`timeOfDay`). With it:
