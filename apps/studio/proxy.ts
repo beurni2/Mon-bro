@@ -1,0 +1,73 @@
+// Studio's proxy (Next 16's `proxy`, formerly middleware): runs before every page and action.
+// - Sets the headers of src/headers.ts, with a fresh nonce Next puts on its scripts.
+// - Sends anyone without a Studio session to /connexion.
+// - Refreshes the session when its access token has under a minute left, so pages always call the
+//   API with a live token. Only the API's UNAUTHENTICATED ends the session (ADR-008): a Studio session
+//   can't be refreshed past its 12 hours, so the API sends the operator back through the second
+//   factor. Any other refusal (a rate limit, a bad request) or no answer leaves the session as it is,
+//   and the page goes on with the token it has.
+// It runs on every request, prefetches included: each page still checks the session itself.
+import { NextResponse, type NextRequest } from "next/server";
+
+import { call, type SessionBody } from "./src/api.ts";
+import { contentSecurityPolicy, FIXED_HEADERS, nonce as makeNonce } from "./src/headers.ts";
+import { COOKIE, COOKIE_OPTIONS, maxAgeUntil, needsRefresh, readSession } from "./src/session.ts";
+
+const PUBLIC = new Set(["/connexion", "/robots.txt", "/icon.svg", "/favicon.ico"]);
+
+export async function proxy(request: NextRequest) {
+  const nonce = makeNonce();
+  const csp = contentSecurityPolicy(nonce, process.env.NODE_ENV === "development");
+  const finish = (response: NextResponse) => {
+    response.headers.set("Content-Security-Policy", csp);
+    for (const [name, value] of Object.entries(FIXED_HEADERS)) response.headers.set(name, value);
+    return response;
+  };
+  const toSignIn = (expired: boolean) => {
+    const url = new URL(expired ? "/connexion?motif=session" : "/connexion", request.url);
+    const response = NextResponse.redirect(url, 303);
+    if (expired) response.cookies.set(COOKIE.session, "", { ...COOKIE_OPTIONS, maxAge: 0 });
+    return finish(response);
+  };
+
+  const path = request.nextUrl.pathname;
+  let refreshed: SessionBody | null = null;
+  if (!PUBLIC.has(path) && !path.startsWith("/Mon_Bro_")) {
+    const session = readSession(request.cookies.get(COOKIE.session)?.value);
+    if (session === null) return toSignIn(false);
+    if (needsRefresh(session)) {
+      // The refresh is bound to the installation that signed in (ADR-008): without its cookie the
+      // session can't be refreshed, so it ends now rather than when its access token runs out.
+      const installation = request.cookies.get(COOKIE.installation)?.value;
+      if (installation === undefined) return toSignIn(true);
+      const result = await call<SessionBody>("refreshSession", {
+        method: "post",
+        path: "/v1/auth/refresh",
+        body: { refresh_token: session.refresh_token, installation_id: installation },
+        mock: request.cookies.get(COOKIE.mock)?.value,
+      });
+      if (result.ok) refreshed = result.data;
+      else if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return toSignIn(true);
+    }
+  }
+
+  const headers = new Headers(request.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", csp);
+  let stored: string | null = null;
+  if (refreshed !== null) {
+    stored = JSON.stringify({ ...refreshed, received_at: Date.now() });
+    request.cookies.set(COOKIE.session, stored);
+    headers.set("cookie", request.cookies.toString());
+  }
+  const response = NextResponse.next({ request: { headers } });
+  if (refreshed !== null && stored !== null) {
+    response.cookies.set(COOKIE.session, stored, {
+      ...COOKIE_OPTIONS,
+      maxAge: maxAgeUntil(refreshed.refresh_expires_at, { ...refreshed, received_at: Date.now() }),
+    });
+  }
+  return finish(response);
+}
+
+export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };

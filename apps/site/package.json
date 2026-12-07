@@ -1,0 +1,26 @@
+{
+  "name": "@monbro/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "NEXT_TELEMETRY_DISABLED=1 next dev --port 3100",
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "start": "NEXT_TELEMETRY_DISABLED=1 next start --port 3100",
+    "typecheck": "NEXT_TELEMETRY_DISABLED=1 next typegen && tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:smoke": "node scripts/smoke.ts"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource/source-sans-3": "5.3.1",
+    "@monbro/design-tokens": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

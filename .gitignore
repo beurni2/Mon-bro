@@ -18,3 +18,7 @@ apps/mobile/ios/
 *.jks
 *.p8
 *.mobileprovision
+# The web apps' Playwright output: results, and the screenshots that go to the evidence branch
+apps/*/test-results/
+apps/*/screens/
+apps/*/next-env.d.ts

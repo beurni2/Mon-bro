@@ -2,7 +2,7 @@
 
 Every screen family of the UI/UX specification (ux §24 to §27) and each of its states, with its render, its final frame, its status and its stage. Statuses and naming: `docs/DESIGN-HANDOFF.md`, "The inventory" and "Naming rule". Keep it current in the same commit as the change, and never delete a row (ADR-021).
 
-**Counts on 7 December 2026:** 72 families and 283 states (235 app, 48 web): 9 render, 19 render · differs, 249 spec only, 5 new, 1 deferred. No state is requested, received or built yet. The 28 renders cover 28 states, 19 of them with a known difference.
+**Counts on 7 December 2026:** 72 families and 283 states (235 app, 48 web): 9 render, 19 render · differs, 248 spec only, 4 new, 1 deferred, 2 built from spec (S01 / Connexion and S01 / Bureau, by the web lane's `web/st0-shells`). No state is requested or received yet. The 28 renders cover 28 states, 19 of them with a known difference.
 
 Every async screen also has spec §22's states, snapshotted for each family even where its row doesn't list them: loading, first-use empty, filtered empty, offline with the last refresh, retryable failure, permission denied, and unavailable or deleted. Every state is snapshotted at 390 points, 320 points and 200% text (T51).
 
@@ -660,8 +660,8 @@ ux §27, §19 · web lane · Stage 1. The spec's variants: Activate/deactivate l
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) |  | | new | Stage 0 |
-| S01 / Bureau | `S01-bureau` | Overview |  | | spec only |  |
+| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) |  | | built from spec | Stage 0, `web/st0-shells` (`apps/studio/app/connexion/`): the phone code, then the TOTP code, with the enrolment; each refusal, the API not answering and the reasons it starts again, from handoff 0's "10b" and "12" sheets; handoff 1 asks for its frame (question 1) |
+| S01 / Bureau | `S01-bureau` | Overview |  | | built from spec | Stage 0's overview, `web/st0-shells` (`apps/studio/app/(studio)/page.tsx`): roles, the market's counts, the queues, "Aucun dossier à traiter", loading, access refused, the API not answering; the rail and the narrow "Menu" from handoff 0's "13a" and "13b" sheets, without their pictograms until handoff 0's delivery is in `claude-design/` |
 | S01 / Activer une zone | `S01-activer-une-zone` | Activate, after a preview |  | | spec only |  |
 | S01 / Désactiver | `S01-desactiver` | Deactivate, after a preview |  | | spec only |  |
 

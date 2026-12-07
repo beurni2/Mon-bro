@@ -25,7 +25,10 @@ Keep this current. It's the short view, and the first file the next session read
 
 ## web lane
 
-- **Done:**
-- **In progress:**
-- **Next:**
+- **Done:** started on 2026-12-07 at 12:29 UTC, once slice 4 (PR #6) merged.
+- **In progress:** slice 9 (web), `web/st0-shells` (`docs/plans/stage-0-web-shells.md`): `apps/site` (the placeholder home, the legal pages' places, FQ28) and `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), against the contract's mock; the copy rule `monbro/no-inline-copy` (ADR-028); Next's and React's lint rules (ADR-029). Three independent reviews done and every finding fixed or answered; next the PR and the founder's approval.
+- **Next:** slice 10 (web), `web/st0-web-ci`: the `web` workflow, under a freeze, once slice 9 has merged.
 - **Needs from the other lanes:**
+    - **api:** PR #7's `@monbro/domain/format` merged (`3b01de9`); in the next web PR, `apps/studio/src/format.ts`'s `formatDateTime` (which writes the same text, FQ29's default) goes and Studio imports it from there.
+    - **api (coming in `api/st0-signin-contract`, answered through the coordinator on 7 Dec):** `verifySignInCode` with `client: "studio"` answers FORBIDDEN to a number without a Studio role, creating no account and no session; `requestSignInCode` takes `installation_id`; a `second_factor_enrollment` fixture. When it merges, Studio maps FORBIDDEN to "Ce compte n’a pas accès à Founder Studio." and drops its sign-out of a non-staff session, sends its installation id with the number, and its enrolment test goes through the mock. Limits are per number and per installation; slice 6 decides whether a per-IP guard is needed, which would have Studio forward the caller's address.
+    - **app:** `eslint.config.js` already applies `monbro/no-inline-copy` to every `apps/**/*.tsx`, `apps/mobile` included, with `accessibilityLabel` and `accessibilityHint`; the app lane adds anything else React Native needs, and Expo's own lint settings (ADR-029).

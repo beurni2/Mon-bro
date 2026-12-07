@@ -1,0 +1,95 @@
+// Shared steps for Studio's smoke tests.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
+
+export const BASE = "http://localhost:3200";
+
+/** The test-only front between Studio and Prism (e2e/api-front.ts; playwright.config.ts). */
+export const FRONT = "http://127.0.0.1:4111";
+
+/** What Studio's server sent the API since the last reset: each request's method, path and token. */
+export async function seenByApi(): Promise<{ method: string; path: string; bearer: string | null }[]> {
+  const answer = await fetch(`${FRONT}/__test/seen`);
+  return (await answer.json()) as { method: string; path: string; bearer: string | null }[];
+}
+
+export async function resetSeen(): Promise<void> {
+  await fetch(`${FRONT}/__test/reset`);
+}
+
+/** Chooses the mock's fixture per operation (Prism's `Prefer` header, through `mb_mock`). */
+export async function mock(context: BrowserContext, choices: Readonly<Record<string, string>>): Promise<void> {
+  await context.addCookies([{ name: "mb_mock", value: JSON.stringify(choices), url: BASE }]);
+}
+
+/** Plants one of Studio's own cookies, as its server would have set it (src/session.ts). */
+export async function plant(context: BrowserContext, name: string, value: object | string): Promise<void> {
+  await context.addCookies([
+    {
+      name,
+      value: encodeURIComponent(typeof value === "string" ? value : JSON.stringify(value)),
+      domain: "localhost",
+      path: "/",
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+    },
+  ]);
+}
+
+/** The mock's clock: Wednesday 2 December 2026, 08:40 UTC (packages/contracts fixtures). */
+export const SERVER_TIME = "2026-12-02T08:40:00Z";
+
+export const studioSession = (accessLeftSeconds = 900) => ({
+  access_token: "mock-access-token-studio",
+  access_expires_at: new Date(Date.parse(SERVER_TIME) + accessLeftSeconds * 1000).toISOString(),
+  refresh_token: "mock-refresh-token-studio",
+  refresh_expires_at: "2026-12-02T20:40:00Z",
+  server_time: SERVER_TIME,
+  received_at: Date.now(),
+});
+
+/** No WCAG 2.2 A or AA violation axe can find (docs/TECH-DESIGN.md section 9). */
+export async function accessible(page: Page): Promise<void> {
+  // Next sets the title after a navigation: wait for it, and fail if it never comes.
+  await expect(page).toHaveTitle(/Founder Studio/u);
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+const WIDTHS = [
+  { suffix: "390", width: 390, height: 844, text: 1 },
+  { suffix: "320", width: 320, height: 720, text: 1 },
+  { suffix: "390-200", width: 390, height: 844, text: 2 },
+  { suffix: "1280", width: 1280, height: 800, text: 1 },
+] as const;
+
+/** Screenshots a state at 390 and 320 points, at 200 % text, and at 1280 (CLAUDE.md, "Snapshot
+ * every state"), or at the sizes given, into screens/ for the evidence branch, checking nothing
+ * overflows sideways. */
+export async function shoot(page: Page, state: string, only?: readonly string[]): Promise<void> {
+  for (const { suffix, width, height, text } of WIDTHS.filter((w) => only === undefined || only.includes(w.suffix))) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = `${String(scale * 100)}%`;
+    }, text);
+    const wide = await page.evaluate(() => {
+      const limit = document.documentElement.clientWidth;
+      if (document.documentElement.scrollWidth <= limit) return [];
+      return [...document.querySelectorAll("body *")]
+        .filter((e) => e.getBoundingClientRect().right > limit + 0.5)
+        .map(
+          (e) => `${e.tagName.toLowerCase()}.${e.className} (${String(Math.round(e.getBoundingClientRect().right))})`,
+        )
+        .slice(0, 6);
+    });
+    expect(wide, `${state} at ${suffix} scrolls sideways`).toEqual([]);
+    await page.screenshot({ path: `screens/${state}-${suffix}.png`, fullPage: true });
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
