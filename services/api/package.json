@@ -1,0 +1,21 @@
+{
+  "name": "@monbro/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@fastify/type-provider-typebox": "6.3.0",
+    "@monbro/contracts": "workspace:*",
+    "fastify": "5.12.8",
+    "postgres": "4.2.0",
+    "typebox": "1.4.8"
+  }
+}

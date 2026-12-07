@@ -1,0 +1,217 @@
+// The authorization module over spec §32's principals and spec §18's branch roles (T6, T7, T20).
+import { describe, expect, it } from "vitest";
+import { GUEST, STAFF_ROLES, type Person, type StaffGrant, type StaffRole, type StudioStaff } from "./actor.ts";
+import { serverNow } from "../time/clock.ts";
+import { decide, isActive, rolesAt, type Decision, type Request } from "./decide.ts";
+
+const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
+const NOW = serverNow(NOW_US);
+const nowAt = (us: bigint) => serverNow(us);
+const HOUR = 3_600_000_000n;
+
+const grant = (over: Partial<StaffGrant> & Pick<StaffGrant, "merchantId" | "roles">): StaffGrant => ({
+  branchId: null,
+  startsAt: NOW_US - HOUR,
+  endsAt: null,
+  revokedAt: null,
+  ...over,
+});
+const person = (userId: string, grants: StaffGrant[] = []): Person => ({ kind: "person", userId, grants });
+const studio = (roles: StudioStaff["roles"], secondFactorVerified = true): StudioStaff => ({
+  kind: "studio",
+  userId: "usr_staff",
+  roles,
+  secondFactorVerified,
+});
+
+const ALLOW: Decision = { allowed: true };
+const NOT_FOUND: Decision = { allowed: false, refusal: "NOT_FOUND" };
+const FORBIDDEN: Decision = { allowed: false, refusal: "FORBIDDEN" };
+const UNAUTHENTICATED: Decision = { allowed: false, refusal: "UNAUTHENTICATED" };
+
+// Boutique A's merchant has two branches; Wend Électronique is a competitor (the contract's fixtures).
+const BOUTIQUE = "mer_boutique_a";
+const GOUNGHIN = "br_boutique_a_gounghin";
+const PISSY = "br_boutique_a_pissy";
+const WEND = "mer_wend";
+const WEND_PISSY = "br_wend_pissy";
+
+const owner = person("usr_awa", [grant({ merchantId: BOUTIQUE, roles: ["owner"] })]);
+const at = (role: StaffRole, branchId = GOUNGHIN, over: Partial<StaffGrant> = {}) =>
+  person(`usr_${role}`, [grant({ merchantId: BOUTIQUE, branchId, roles: [role], ...over })]);
+const competitor = person("usr_wend_owner", [grant({ merchantId: WEND, roles: ["owner"] })]);
+const competitorStaff = person("usr_wend_manager", [
+  grant({ merchantId: WEND, branchId: WEND_PISSY, roles: ["manager"] }),
+]);
+const ben = person("usr_ben");
+
+describe("the authorization module", () => {
+  describe("a guest (spec §32)", () => {
+    it("is asked to sign in for anything that isn't public", () => {
+      const requests: Request[] = [
+        { action: "account.own", ownerId: "usr_ben" },
+        { action: "merchant.read", merchantId: BOUTIQUE },
+        { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } },
+        { action: "studio.call", roles: ["admin"] },
+      ];
+      for (const request of requests) expect(decide(GUEST, request, NOW), request.action).toEqual(UNAUTHENTICATED);
+    });
+  });
+
+  describe("a buyer's own account (spec §32)", () => {
+    it("is the buyer's alone; another account's answers as if it didn't exist (T7)", () => {
+      expect(decide(ben, { action: "account.own", ownerId: "usr_ben" }, NOW)).toEqual(ALLOW);
+      expect(decide(ben, { action: "account.own", ownerId: "usr_debby" }, NOW)).toEqual(NOT_FOUND);
+      expect(decide(owner, { action: "account.own", ownerId: "usr_ben" }, NOW)).toEqual(NOT_FOUND);
+    });
+
+    it("isn't reached from a Studio session, which isn't the app's", () => {
+      expect(decide(studio(["admin"]), { action: "account.own", ownerId: "usr_staff" }, NOW)).toEqual(UNAUTHENTICATED);
+    });
+  });
+
+  describe("a merchant's roles (spec §18; T20)", () => {
+    it("give the owner the merchant's full record, its changes and its staff", () => {
+      for (const action of ["merchant.read", "merchant.manage", "staff.manage", "grant.revoke"] as const) {
+        expect(decide(owner, { action, merchantId: BOUTIQUE }, NOW), action).toEqual(ALLOW);
+      }
+    });
+
+    it("refuse the merchant's record, changes and staff to its other staff, who can see it, and hide a grant from them", () => {
+      for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {
+        const staff = at(role);
+        expect(decide(staff, { action: "merchant.read", merchantId: BOUTIQUE }, NOW), role).toEqual(FORBIDDEN);
+        expect(decide(staff, { action: "merchant.manage", merchantId: BOUTIQUE }, NOW), role).toEqual(FORBIDDEN);
+        // listStaffGrants and inviteStaff list FORBIDDEN; revokeStaffGrant, named by the grant, doesn't.
+        expect(decide(staff, { action: "staff.manage", merchantId: BOUTIQUE }, NOW), role).toEqual(FORBIDDEN);
+        expect(decide(staff, { action: "grant.revoke", merchantId: BOUTIQUE }, NOW), role).toEqual(NOT_FOUND);
+      }
+    });
+
+    it("hide a merchant from a competitor, its staff and a buyer (T7, T10)", () => {
+      for (const actor of [competitor, competitorStaff, ben]) {
+        for (const action of ["merchant.read", "merchant.manage", "staff.manage", "grant.revoke"] as const) {
+          expect(decide(actor, { action, merchantId: BOUTIQUE }, NOW), `${actor.userId} ${action}`).toEqual(NOT_FOUND);
+        }
+        expect(decide(actor, { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+          NOT_FOUND,
+        );
+        expect(decide(actor, { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+          NOT_FOUND,
+        );
+      }
+    });
+
+    it("show a branch to the owner and to that branch's own staff, and hide it from another branch's (T7)", () => {
+      expect(decide(owner, { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW)).toEqual(ALLOW);
+      for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {
+        expect(
+          decide(at(role), { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW),
+          role,
+        ).toEqual(ALLOW);
+        expect(
+          decide(at(role), { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW),
+          role,
+        ).toEqual(NOT_FOUND);
+      }
+    });
+
+    it("let the owner or a manager there change a branch and its stock; refuse its other staff; hide it from other branches'", () => {
+      const branch = { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } } as const;
+      expect(decide(owner, branch, NOW)).toEqual(ALLOW);
+      expect(decide(at("manager"), branch, NOW)).toEqual(ALLOW);
+      for (const role of ["sales_clerk", "cashier", "finance"] as const)
+        expect(decide(at(role), branch, NOW), role).toEqual(FORBIDDEN);
+      expect(decide(at("manager", PISSY), branch, NOW)).toEqual(NOT_FOUND);
+    });
+
+    it("never take a merchant-wide grant from anyone but the owner", () => {
+      const wide = at("manager", GOUNGHIN, { branchId: null });
+      expect(rolesAt(wide.grants, { id: GOUNGHIN, merchantId: BOUTIQUE }, NOW).size).toBe(0);
+      expect(decide(wide, { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+        NOT_FOUND,
+      );
+    });
+
+    it("never let a grant at one merchant reach another's branch with the same id", () => {
+      const elsewhere = person("usr_x", [grant({ merchantId: WEND, branchId: GOUNGHIN, roles: ["manager"] })]);
+      expect(
+        decide(elsewhere, { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW),
+      ).toEqual(NOT_FOUND);
+    });
+
+    it("combine the roles of several grants at one branch", () => {
+      const both = person("usr_y", [
+        grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["cashier"] }),
+        grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["manager"] }),
+      ]);
+      expect([...rolesAt(both.grants, { id: GOUNGHIN, merchantId: BOUTIQUE }, NOW)].sort()).toEqual([
+        "cashier",
+        "manager",
+      ]);
+      expect(decide(both, { action: "branch.manage", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+        ALLOW,
+      );
+    });
+  });
+
+  describe("a grant's validity, by the server's clock (spec §26; T1)", () => {
+    it("counts from its start until it ends or is revoked, the end itself excluded", () => {
+      const g = grant({ merchantId: BOUTIQUE, roles: ["owner"], startsAt: NOW_US, endsAt: NOW_US + HOUR });
+      expect(isActive(g, nowAt(NOW_US - 1n))).toBe(false);
+      expect(isActive(g, NOW)).toBe(true);
+      expect(isActive(g, nowAt(NOW_US + HOUR - 1n))).toBe(true);
+      expect(isActive(g, nowAt(NOW_US + HOUR))).toBe(false);
+      expect(isActive({ ...g, endsAt: null, revokedAt: NOW_US + 10n }, nowAt(NOW_US + 10n))).toBe(false);
+    });
+
+    it("gives nothing once revoked or expired: a revoked manager is hidden, as anyone outside", () => {
+      const revoked = at("manager", GOUNGHIN, { revokedAt: NOW_US - 1n });
+      const expired = at("manager", GOUNGHIN, { endsAt: NOW_US });
+      const pending = at("manager", GOUNGHIN, { startsAt: NOW_US + 1n });
+      for (const actor of [revoked, expired, pending]) {
+        expect(decide(actor, { action: "branch.read", branch: { id: GOUNGHIN, merchantId: BOUTIQUE } }, NOW)).toEqual(
+          NOT_FOUND,
+        );
+        expect(decide(actor, { action: "merchant.read", merchantId: BOUTIQUE }, NOW)).toEqual(NOT_FOUND);
+      }
+      const revokedOwner = person("usr_awa", [grant({ merchantId: BOUTIQUE, roles: ["owner"], revokedAt: NOW_US })]);
+      expect(decide(revokedOwner, { action: "staff.manage", merchantId: BOUTIQUE }, NOW)).toEqual(NOT_FOUND);
+      expect(decide(revokedOwner, { action: "grant.revoke", merchantId: BOUTIQUE }, NOW)).toEqual(NOT_FOUND);
+    });
+  });
+
+  describe("the active branch the phone shows (T6, T20)", () => {
+    it("isn't part of an actor: only the grants decide", () => {
+      // A cashier at Gounghin, whose phone says Pissy is active, gets nothing at Pissy: the request
+      // names the object's own branch, from the database.
+      const cashier = at("cashier", GOUNGHIN);
+      expect(Object.keys(cashier).sort()).toEqual(["grants", "kind", "userId"]);
+      expect(decide(cashier, { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW)).toEqual(
+        NOT_FOUND,
+      );
+    });
+  });
+
+  describe("Studio (spec §32: least privilege, staff MFA)", () => {
+    it("lets a Studio session through with a role the operation names, its second factor verified", () => {
+      expect(decide(studio(["support"]), { action: "studio.call", roles: ["admin", "support"] }, NOW)).toEqual(ALLOW);
+      expect(decide(studio(["finance", "admin"]), { action: "studio.call", roles: ["admin"] }, NOW)).toEqual(ALLOW);
+    });
+
+    it("refuses before anything is looked up: another role, no second factor, an app session (T21)", () => {
+      expect(decide(studio(["support"]), { action: "studio.call", roles: ["admin"] }, NOW)).toEqual(FORBIDDEN);
+      expect(decide(studio(["admin"], false), { action: "studio.call", roles: ["admin"] }, NOW)).toEqual(FORBIDDEN);
+      expect(decide(studio([]), { action: "studio.call", roles: ["admin", "support", "finance"] }, NOW)).toEqual(
+        FORBIDDEN,
+      );
+      expect(decide(owner, { action: "studio.call", roles: ["admin"] }, NOW)).toEqual(FORBIDDEN);
+    });
+
+    it("gives a Studio session nothing in Espace Pro", () => {
+      expect(decide(studio(["admin"]), { action: "merchant.read", merchantId: BOUTIQUE }, NOW)).toEqual(
+        UNAUTHENTICATED,
+      );
+    });
+  });
+});

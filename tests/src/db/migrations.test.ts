@@ -1,0 +1,199 @@
+// The migration runner (services/api/src/db/migrate.ts; T15, T59): files in order, each once, never
+// changed once applied, and none that would leave the schema app open, or end its own transaction.
+// Some tests commit a file on purpose and take it away again, so the database tests run one file at
+// a time (vitest.db.config.ts).
+import { copyFile, mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate, pendingMigrations, readMigrations } from "@monbro/api";
+import { afterAll, describe, expect, it } from "vitest";
+import { appSql, MIGRATIONS } from "../database.ts";
+
+const sql = appSql(2);
+afterAll(() => sql.end({ timeout: 5 }));
+
+/** A directory holding the repository's migrations and `extra`, file name to text. */
+async function withExtra(extra: Record<string, string>): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "monbro-migrations-"));
+  for (const name of await readdir(MIGRATIONS)) await copyFile(join(MIGRATIONS, name), join(dir, name));
+  for (const [name, text] of Object.entries(extra)) await writeFile(join(dir, name), text);
+  return dir;
+}
+
+async function applied(): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.schema_migrations`;
+  return row?.n ?? -1;
+}
+
+describe("the migrations", () => {
+  it("are numbered from 0001 with no gap, and all applied", async () => {
+    const files = await readMigrations(MIGRATIONS);
+    expect(files.map((f) => f.version)).toEqual(files.map((_, i) => i + 1));
+    expect(files.map((f) => f.name).slice(0, 3)).toEqual(["close_data_api", "shared_rules", "identity_geography"]);
+    expect(await migrate(sql, MIGRATIONS)).toEqual([]);
+    expect(await applied()).toBe(files.length);
+  });
+
+  it("refuse an applied file that changed, or that's gone (T59)", async () => {
+    const files = await readMigrations(MIGRATIONS);
+    const rows = files.map(({ version, name, sha256 }) => ({ version, name, sha256 }));
+    expect(() => pendingMigrations(files, rows)).not.toThrow();
+    const changed = rows.map((row, i) => (i === 1 ? { ...row, sha256: "0".repeat(64) } : row));
+    expect(() => pendingMigrations(files, changed)).toThrow(/has changed since it was applied/u);
+    expect(() => pendingMigrations(files.slice(0, 1), rows)).toThrow(/no such file/u);
+  });
+
+  it("refuse a directory with a gap, a repeat or another file", async () => {
+    await expect(readMigrations(await withExtra({ "0005_late.sql": "SELECT 1;" }))).rejects.toThrow(
+      /expected migration 0004/u,
+    );
+    await expect(readMigrations(await withExtra({ "0003_again.sql": "SELECT 1;" }))).rejects.toThrow(
+      /expected migration 0004, found 0003_identity_geography\.sql: number them from 0001 with no gap or repeat/u,
+    );
+    await expect(readMigrations(await withExtra({ "notes.txt": "x" }))).rejects.toThrow(/isn't a migration/u);
+  });
+
+  it("keep nothing of a file that would open the schema app (T15)", async () => {
+    const before = await applied();
+    const cases: Record<string, RegExp> = {
+      "GRANT SELECT ON app.locality TO anon;": /grants SELECT to anon/u,
+      "CREATE TABLE app.open_table (id int);": /has no row-level security/u,
+      "CREATE TABLE app.p (id int); ALTER TABLE app.p ENABLE ROW LEVEL SECURITY; CREATE POLICY everyone ON app.p USING (true);":
+        /has the policy everyone/u,
+      "GRANT USAGE ON SCHEMA app TO authenticated;": /the schema app grants USAGE to authenticated/u,
+      "ALTER DEFAULT PRIVILEGES FOR ROLE monbro_app IN SCHEMA app GRANT SELECT ON TABLES TO service_role;":
+        /default privileges/u,
+      "GRANT EXECUTE ON FUNCTION app.refuse_change() TO PUBLIC;": /app\.refuse_change grants EXECUTE to PUBLIC/u,
+      "GRANT SELECT (id) ON app.locality TO anon;": /app\.locality\.id grants SELECT to anon/u,
+      "GRANT USAGE ON DOMAIN app.id TO PUBLIC;": /the type app\.id grants USAGE to PUBLIC/u,
+      "CREATE SEQUENCE app.s; GRANT USAGE ON SEQUENCE app.s TO authenticated;": /app\.s grants USAGE to authenticated/u,
+      "ALTER TABLE app.locality FORCE ROW LEVEL SECURITY;": /app\.locality forces row-level security/u,
+      "CREATE FUNCTION app.d() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = '' AS 'SELECT 1';":
+        /app\.d runs with its owner's rights/u,
+      "CREATE FUNCTION app.n() RETURNS int LANGUAGE sql AS 'SELECT 1';": /app\.n sets no search_path/u,
+      "SELECT pg_catalog.lo_from_bytea(0, '\\x00'::bytea);": /holds the large object/u,
+      "CREATE FUNCTION app.t() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$ BEGIN RETURN NEW; END $$; CREATE TRIGGER t BEFORE INSERT ON app.schema_migrations FOR EACH ROW EXECUTE FUNCTION app.t();":
+        /the ledger app\.schema_migrations has the trigger t/u,
+      "CREATE RULE r AS ON INSERT TO app.schema_migrations DO ALSO NOTIFY monbro;":
+        /the ledger app\.schema_migrations has the rule r/u,
+    };
+    for (const [text, problem] of Object.entries(cases)) {
+      const dir = await withExtra({ [`${String(before + 1).padStart(4, "0")}_opens.sql`]: text });
+      await expect(migrate(sql, dir), text).rejects.toThrow(problem);
+      expect(await applied()).toBe(before);
+    }
+    const [grant] = await sql<
+      { any: boolean }[]
+    >`SELECT pg_catalog.has_table_privilege('anon', 'app.locality', 'SELECT') AS any`;
+    expect(grant?.any).toBe(false);
+    const [table] = await sql<
+      { n: number }[]
+    >`SELECT count(*)::int AS n FROM pg_catalog.pg_class WHERE relname IN ('open_table', 'p')`;
+    expect(table?.n).toBe(0);
+  });
+
+  it("refuse a file that ends or splits its own transaction, and keep nothing of it", async () => {
+    const before = await applied();
+    for (const text of ["CREATE TABLE app.half (id int); COMMIT;", "SAVEPOINT s;", "ROLLBACK;"]) {
+      const dir = await withExtra({ [`${String(before + 1).padStart(4, "0")}_splits.sql`]: text });
+      await expect(migrate(sql, dir), text).rejects.toThrow(/begins, ends or splits its transaction/u);
+      expect(await applied()).toBe(before);
+    }
+  });
+
+  it("stop when the schema is open after a file's commit, from code that ran at the commit (T15)", async () => {
+    // Adapted from Tadayo's tests/src/db/migrations.test.ts (beurni2/tadayo at 9e4fda0, ADR-018): the
+    // first deferred trigger defers again, so the second runs at the commit, after the runner's check.
+    const before = await applied();
+    const name = `${String(before + 1).padStart(4, "0")}_late.sql`;
+    const text = `
+      CREATE TABLE app.probe_relay (id int);
+      ALTER TABLE app.probe_relay ENABLE ROW LEVEL SECURITY;
+      CREATE TABLE app.probe_late (id int);
+      ALTER TABLE app.probe_late ENABLE ROW LEVEL SECURITY;
+      CREATE FUNCTION app.probe_relay() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+      BEGIN
+        SET CONSTRAINTS ALL DEFERRED;
+        INSERT INTO app.probe_late VALUES (1);
+        RETURN NULL;
+      END
+      $$;
+      CREATE FUNCTION app.probe_late() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+      BEGIN
+        GRANT SELECT ON app.probe_late TO anon;
+        RETURN NULL;
+      END
+      $$;
+      CREATE CONSTRAINT TRIGGER probe_relay AFTER INSERT ON app.probe_relay
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.probe_relay();
+      CREATE CONSTRAINT TRIGGER probe_late AFTER INSERT ON app.probe_late
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.probe_late();
+      INSERT INTO app.probe_relay VALUES (1);
+    `;
+    try {
+      await expect(migrate(sql, await withExtra({ [name]: text }))).rejects.toThrow(
+        /_late\.sql committed, and the schema app was open after its commit \(T15\): app\.probe_late grants SELECT to anon; nothing more is applied/u,
+      );
+    } finally {
+      // It did commit: take it away, as an operator would with a migration of its own.
+      await sql.begin(async (tx) => {
+        await tx`DROP TABLE IF EXISTS app.probe_relay, app.probe_late`;
+        await tx`DROP FUNCTION IF EXISTS app.probe_relay(), app.probe_late()`;
+        await tx`DELETE FROM app.schema_migrations WHERE version = ${before + 1}`;
+      });
+    }
+    expect(await applied()).toBe(before);
+  });
+
+  it("name a failed file by the database's error code and names, never a value from its rows, at its commit too (T13)", async () => {
+    const before = await applied();
+    const values = (id: string) =>
+      `('${id}', 'Sentinelle +22600000009', 'BF', 'Africa/Ouagadougou', true, now(), now())`;
+    const cases: Record<string, RegExp> = {
+      [`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at) VALUES ${values("loc_a")}, ${values("loc_b")};`]:
+        /_fails\.sql failed: SQLSTATE 23505, constraint locality_name_key, schema app, table locality$/u,
+      "CREATE TABLE unqualified (id int);": /_fails\.sql failed: SQLSTATE 3F000/u,
+      "SELECT 1 / 0;": /_fails\.sql failed: SQLSTATE 22012/u,
+      // A deferred trigger that defers again runs at the commit, after the runner's check, and fails there.
+      [`
+        CREATE TABLE app.probe_relay (id int);
+        ALTER TABLE app.probe_relay ENABLE ROW LEVEL SECURITY;
+        CREATE TABLE app.probe_late (id int);
+        ALTER TABLE app.probe_late ENABLE ROW LEVEL SECURITY;
+        CREATE FUNCTION app.probe_relay() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+        BEGIN
+          SET CONSTRAINTS ALL DEFERRED;
+          INSERT INTO app.probe_late VALUES (1);
+          RETURN NULL;
+        END
+        $$;
+        CREATE FUNCTION app.probe_late() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+        BEGIN
+          RAISE EXCEPTION 'Sentinelle +22600000009';
+        END
+        $$;
+        CREATE CONSTRAINT TRIGGER probe_relay AFTER INSERT ON app.probe_relay
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.probe_relay();
+        CREATE CONSTRAINT TRIGGER probe_late AFTER INSERT ON app.probe_late
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.probe_late();
+        INSERT INTO app.probe_relay VALUES (1);
+      `]: /_fails\.sql failed at its commit: SQLSTATE P0001/u,
+    };
+    for (const [text, want] of Object.entries(cases)) {
+      const dir = await withExtra({ [`${String(before + 1).padStart(4, "0")}_fails.sql`]: text });
+      const error = await migrate(sql, dir).then(
+        () => new Error("applied"),
+        (failure: unknown) => failure as Error,
+      );
+      expect(error.message, text).toMatch(want);
+      expect(error.message, text).not.toMatch(/Sentinelle|22600000009/u);
+      expect(error.cause, text).toBeUndefined();
+      expect(await applied()).toBe(before);
+    }
+  });
+
+  it("run only as monbro_app, the schema's owner", async () => {
+    const [who] = await sql<{ me: string }[]>`SELECT current_user AS me`;
+    expect(who?.me).toBe("monbro_app");
+  });
+});
