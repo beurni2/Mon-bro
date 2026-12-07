@@ -314,10 +314,10 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-07 16:26 UTC, web/st0-studio-frames
+**Updated:** 2026-12-07 16:34 UTC, web/st0-studio-frames
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1` at the head the founder approved (`d9fe4d7`); `ci` green on `main` (run 47847389468). This branch, `web/st0-studio-frames`, from `main` at `ae54939` (PR #9 merged): reviewed three times, its PR opens next (section 4.3, "to open").
+- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1` at the head the founder approved (`d9fe4d7`); `ci` green on `main` (run 47847389468). PR #11 (`web/st0-studio-frames`, from `main` at `ae54939`, PR #9 merged): reviewed three times, opened at 16:34 UTC at `74a6e34` (`ci` run 47866592929 green), assigned to the founder; waiting for his approval.
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified in the session, on `web/st0-studio-frames`):**
@@ -332,10 +332,10 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 - `tools/lint/no-inline-copy.js` (ADR-028) and Next's and React's hooks rules (ADR-029) in `eslint.config.js`.
 - Tests: Studio 34 unit (`src/units.test.ts` 29, `src/type-scale.test.ts` 5), site 26 unit; smoke tests 44 (Studio: 27 sign-in, 17 overview) and 5 (site) with axe, all green; screenshots of 26 Studio states at 390, 320, 390 with 200 % text and 1280 (`apps/studio/screens/`), checked beside F46 and F47.
 
-**In progress:** this branch's PR.
+**In progress:** PR #11, waiting for the founder's approval.
 
 **Next, in order:**
-1. Push (`git push -u origin web/st0-studio-frames`), put the screenshots and the side-by-side sheets on `evidence` under `web/st0-studio-frames/<short-sha>/web/`, open the PR from `.github/pull_request_template.md` with the plan and the reviews' answers, its row's number in section 4.3. Done when `ci` is green on the last push.
+1. Once `ci` is green on this commit, tell the founder PR #11 is ready (update the PR's "How it was verified" with the run).
 2. Tell the founder it's ready, with D5's two choices (digits, not dots; the tries left after F46's line) for him to overrule; after his approval in the web thread, squash-merge at the approved head (check it's still mergeable first), check `ci` on `main`, tell the coordinator, and that the api lane can make `installation_id` required.
 3. Slice 10, `web/st0-web-ci`: ask the coordinator for a freeze, then the `web` workflow (`docs/TECH-DESIGN.md` section 10) in its own CI-configuration PR, running each app's smoke tests as its own step, and checking `playwright install chromium` on ubuntu-24.04.
 
@@ -891,6 +891,14 @@ Also recorded handoff 1's export and its check (section 1.2, step 4; section 1.3
 **Decisions and questions:** None.
 **Next:** `ci` green, then the PR (section 1.4, step 1).
 
+#### 2026-12-07 16:34 UTC · web · web/st0-studio-frames · PR #11
+**Did:** Opened PR #11 from `.github/pull_request_template.md`, with the plan, the three reviews' findings and answers, and the evidence links, assigned to the founder. Its row in section 4.3 now has its number and evidence; section 1.4 rewritten; `docs/PROGRESS.md` names it.
+**Why:** CLAUDE.md, "The journal", step 5: the PR's number in its row.
+**Verified:** `ci` run 47866592929 on `74a6e34`, every job green; `python3 tools/ci/journal_check.py --branch`. This commit changes only the journal and `docs/PROGRESS.md`.
+**Not verified:** `ci` on this commit (next push).
+**Decisions and questions:** None.
+**Next:** `ci` green, then tell the founder PR #11 is ready (section 1.4, steps 1 and 2).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -919,7 +927,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `web/st0-studio-frames` | Studio from handoff 1's F46 and F47 (S01 / Connexion, S01 / Bureau, D5 settled), PR #9's contract (the installation on all four sign-in calls, FORBIDDEN), every way out revoking the session (`/deconnexion` for a refused overview), dates from `@monbro/domain/format`, `Referrer-Policy: same-origin` | Three reviews of `c5a32ff`: general (0 must-fix, 4 should-fix, 7 nits), privacy and security (0, 1, 2), screens (1, 6, 7); all fixed or answered, in the 16:25 entry | To come |
+| PR #11 | `web/st0-studio-frames` | Studio from handoff 1's F46 and F47 (S01 / Connexion, S01 / Bureau, D5 settled), PR #9's contract (the installation on all four sign-in calls, FORBIDDEN), every way out revoking the session (`/deconnexion` for a refused overview), dates from `@monbro/domain/format`, `Referrer-Policy: same-origin` | Three reviews of `c5a32ff`: general (0 must-fix, 4 should-fix, 7 nits), privacy and security (0, 1, 2), screens (1, 6, 7); all fixed or answered, in the 16:25 entry | `evidence` under `web/st0-studio-frames/d6d9713/web/` (and `c5a32ff/web/` before the reviews); `ci` run 47866592929 on `74a6e34`, and the last commit's run linked in the PR |
 | PR #8 | `web/st0-shells` | Slice 9 (web): `apps/site` (placeholder home, legal pages' places, FQ28), `apps/studio` (S01 / Connexion with the TOTP second factor, S01 / Bureau), the copy rule `monbro/no-inline-copy`, Next's and React's lint (ADR-029) | Three reviews of `a363ce8`: general (0 must-fix, 7 should-fix, 10 nits), privacy and security (0 must-fix, 2 should-fix, 4 nits), screens (3 must-fix, 6 should-fix, 5 nits); all fixed or answered, in the 13:45 entry | `evidence` under `web/st0-shells/a90d0db/web/`; `ci` run 47832640876 on `a90d0db`, and the last commit's run linked in the PR |
 
 ### 4.4 Gates
