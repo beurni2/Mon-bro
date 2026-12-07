@@ -7,10 +7,12 @@
 //   factor. Any other refusal (a rate limit, a bad request) or no answer leaves the session as it is,
 //   and the page goes on with the token it has.
 // It runs on every request, prefetches included: each page still checks the session itself.
+// The session cookie is sealed (src/seal.ts): one it can't open counts as none.
 import { NextResponse, type NextRequest } from "next/server";
 
 import { call, type SessionBody } from "./src/api.ts";
 import { contentSecurityPolicy, FIXED_HEADERS, nonce as makeNonce } from "./src/headers.ts";
+import { seal, unseal } from "./src/seal.ts";
 import { COOKIE, COOKIE_OPTIONS, maxAgeUntil, needsRefresh, readSession } from "./src/session.ts";
 
 const PUBLIC = new Set(["/connexion", "/robots.txt", "/icon.svg", "/favicon.ico"]);
@@ -33,7 +35,9 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   let refreshed: SessionBody | null = null;
   if (!PUBLIC.has(path) && !path.startsWith("/Mon_Bro_")) {
-    const session = readSession(request.cookies.get(COOKIE.session)?.value);
+    const session = readSession(
+      (await unseal(COOKIE.session, request.cookies.get(COOKIE.session)?.value)) ?? undefined,
+    );
     if (session === null) return toSignIn(false);
     if (needsRefresh(session)) {
       // The refresh is bound to the installation that signed in (ADR-008): without its cookie the
@@ -56,7 +60,7 @@ export async function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", csp);
   let stored: string | null = null;
   if (refreshed !== null) {
-    stored = JSON.stringify({ ...refreshed, received_at: Date.now() });
+    stored = await seal(COOKIE.session, JSON.stringify({ ...refreshed, received_at: Date.now() }));
     request.cookies.set(COOKIE.session, stored);
     headers.set("cookie", request.cookies.toString());
   }

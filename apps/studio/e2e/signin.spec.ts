@@ -3,7 +3,7 @@
 // spec §32; ADR-008; T13, T21). Built from handoff 1's F46.
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
+import { accessible, mock, opened, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
 
 const STAFF = { verifySignInCode: "example=second_factor" };
 const ENROL = { verifySignInCode: "example=second_factor_enrollment" };
@@ -103,8 +103,12 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   expect(signIn?.httpOnly).toBe(true);
   expect(signIn?.secure).toBe(true);
   expect(signIn?.sameSite).toBe("Strict");
-  // Nothing of the sign-in reaches the page's own JavaScript.
+  // Nothing of the sign-in reaches the page's own JavaScript, and the cookie, sealed, shows neither
+  // the number nor its digits (src/seal.ts); Studio's server opens it.
   expect(await page.evaluate(() => document.cookie)).not.toContain("mb_signin");
+  // Only strings long enough that a random sealed value can't hold them by chance.
+  for (const shown of ["+22600000001", "00000001", "chl_ben_1"]) expect(signIn?.value).not.toContain(shown);
+  expect(await opened(context, "__Host-mb_signin")).toContain("+22600000001");
 
   await page.getByLabel("Code à six chiffres").fill("123456");
   await page.getByRole("button", { name: "Vérifier le code" }).click();

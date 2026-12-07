@@ -4,7 +4,8 @@
 // Built from handoff 1's F47.
 import { expect, test } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { seal } from "../src/seal.ts";
+import { accessible, mock, opened, plant, resetSeen, seenByApi, shoot, STUDIO_ENV, studioSession } from "./helpers.ts";
 
 test("the empty overview says there is nothing to handle, with the time of the data", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
@@ -177,8 +178,10 @@ test("an access token about to expire is refreshed before the page asks the API"
   await resetSeen();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+  // The refreshed session is sealed again: its token is inside, never in clear.
   const session = (await context.cookies()).find((c) => c.name === "__Host-mb_session");
-  expect(decodeURIComponent(session?.value ?? "")).toContain("mock-access-token-ben-2");
+  expect(session?.value).not.toContain("mock-access-token");
+  expect(await opened(context, "__Host-mb_session")).toContain("mock-access-token-ben-2");
   // The page asked the API with the refreshed token, not the one about to expire.
   const overview = (await seenByApi()).filter((r) => r.path === "/v1/studio/overview");
   expect(overview.map((r) => r.bearer)).toEqual(["mock-access-token-ben-2"]);
@@ -198,8 +201,7 @@ test("a rate-limited refresh keeps the session and the page", async ({ page, con
   await mock(context, { refreshSession: "code=429, example=RATE_LIMITED" });
   await page.goto("/");
   await expect(page.getByText("Aucun dossier à traiter").first()).toBeVisible();
-  const session = (await context.cookies()).find((c) => c.name === "__Host-mb_session");
-  expect(decodeURIComponent(session?.value ?? "")).toContain("mock-access-token-studio");
+  expect(await opened(context, "__Host-mb_session")).toContain("mock-access-token-studio");
 });
 
 test("a refused refresh ends the session", async ({ page, context }) => {
@@ -224,3 +226,36 @@ test("signing out revokes and forgets the session", async ({ page, context }) =>
   await page.goto("/");
   expect(new URL(page.url()).pathname).toBe("/connexion");
 });
+
+// The session is sealed with Studio's key (src/seal.ts): a cookie Studio's server can't open is no
+// session at all, and the browser goes to sign in, with nothing said about why.
+for (const [label, value] of [
+  [
+    "sealed with another key",
+    () =>
+      seal("__Host-mb_session", JSON.stringify(studioSession()), {
+        ...STUDIO_ENV,
+        MONBRO_STUDIO_COOKIE_KEY: Buffer.alloc(32, 1).toString("base64"),
+      }),
+  ],
+  ["in clear, as before sealing", () => Promise.resolve(encodeURIComponent(JSON.stringify(studioSession())))],
+  ["sealed for another cookie", () => seal("__Host-mb_signin", JSON.stringify(studioSession()), STUDIO_ENV)],
+] as const) {
+  test(`a session ${label} is no session`, async ({ page, context }) => {
+    await context.addCookies([
+      {
+        name: "__Host-mb_session",
+        value: await value(),
+        domain: "localhost",
+        path: "/",
+        httpOnly: true,
+        secure: true,
+        sameSite: "Strict",
+      },
+    ]);
+    await resetSeen();
+    await page.goto("/");
+    expect(new URL(page.url()).pathname).toBe("/connexion");
+    expect((await seenByApi()).filter((r) => r.path === "/v1/studio/overview")).toEqual([]);
+  });
+}
