@@ -324,7 +324,7 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-07 18:47 UTC, web/st0-studio-cookies
+**Updated:** 2026-12-07 18:52 UTC, web/st0-studio-cookies
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
 - **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (Studio from handoff 1's F46 and F47), merged at 16:53 UTC as `d4858d3`. Slice 10 (web), PR #12 (the `web` workflow), merged at 17:52 UTC as `b223a6e`. PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), approved by the founder by decision card and merged at 18:17 UTC as `b4f9e74` at the head he approved (`9efdfe6`); `ci` green on `main` (run 47888877555). This branch, `web/st0-studio-cookies`, PR #14, from `main` at `b4f9e74`: Studio's sign-in and session cookies sealed with a server-side key (ADR-033, `docs/plans/stage-0-studio-cookies.md`), answering PR #8's privacy review before Studio goes on `dev`; ADR-032 marked approved (section 4.3, "to open").
@@ -339,7 +339,7 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 
 **Next, in order:**
 1. Push this commit. Done when `ci` is green on it (`web` doesn't run: the commit touches only `docs/`).
-2. PR #14 (https://github.com/beurni2/Mon-bro/pull/14): tell the founder it's ready, with a decision card, naming the secret: the founder adds `MONBRO_STUDIO_COOKIE_KEY` (`openssl rand -base64 32`) as a Fly secret on `monbro-studio-dev` when slice 8b creates the app. Done when it is merged at the head he approved.
+2. PR #14 (https://github.com/beurni2/Mon-bro/pull/14): tell the founder it's ready, with a decision card. The secret `MONBRO_STUDIO_COOKIE_KEY` needs nothing from him: slice 8b's `ops` run generates it and sets it on `monbro-studio-dev` without printing it, like `SESSION_KEY` and `TOTP_KEY` (ADR-033). On the merge, tell the coordinator, for the api lane and the setup thread. Done when it is merged at the head he approved.
 3. The web lane's part of Gate 0 (`docs/MILESTONES.md`, "Gate 0 evidence"): once the api lane's slices 6, 8b and 8c have merged, sign in to Studio on `dev` with a test number and its second factor, screenshot both apps there at 390 and 1280 points, and write the web lane's part of the Gate 0 report. Done when that part is on `evidence` under `gates/` or handed to the lane that finishes last.
 
 **Blocked or waiting:** step 3 waits for the api lane's slices 6, 8b and 8c. Stage 1's web slices wait for Gate 0.
@@ -1060,6 +1060,14 @@ Also recorded handoff 1's export and its check (section 1.2, step 4; section 1.3
 **Verified:** `ci` and `web` green on `c961c66` (runs 47894163100, 47894163251); `evidence` under `web/st0-studio-cookies/c961c66/web/`.
 **Not verified:** `ci` on this commit (next push).
 **Decisions and questions:** None.
+**Next:** `ci` green, then ask the founder to approve PR #14 (section 1.4).
+
+#### 2026-12-07 18:52 UTC · web · web/st0-studio-cookies · PR #14
+**Did:** Settled who makes Studio's cookie key: slice 8b's `ops` run generates `MONBRO_STUDIO_COOKIE_KEY` and sets it on `monbro-studio-dev` without printing it, as `docs/plans/stage-0.md` section 5 already has it for the API's session and TOTP keys, so the founder never types it. ADR-033, `docs/plans/stage-0-studio-cookies.md` and `docs/PROGRESS.md`'s web section say so; section 1.4's next step.
+**Why:** The api lane proposed it through the coordinator. A key nobody sees can't leak from a phone's clipboard or a chat, and it follows the founder-approved Stage 0 plan; the 18:27 UTC entry's "the founder adds it" no longer holds.
+**Verified:** None: documents only. `ci` on the previous commit (`9c41e2d`, run 47894841664) green.
+**Not verified:** `ci` on this commit (next push); the `ops` step itself (slice 8b, api lane).
+**Decisions and questions:** The key's generation, above: the web lane's call, which the coordinator asked for.
 **Next:** `ci` green, then ask the founder to approve PR #14 (section 1.4).
 
 ---
