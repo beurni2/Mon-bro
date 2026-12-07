@@ -57,14 +57,24 @@ it("fails on each finding, naming the file, the key and the rule", () => {
   );
 });
 
-it("fails on a string file it can't read or whose name gives no audience", () => {
+it("fails on a file in a strings folder it can't read or whose place and name give no audience", () => {
+  const where =
+    "[file] a file in a strings/ folder is strings/<audience>.json or strings/<audience>.<part>.json, " +
+    "with the audience buyer, pro, studio or shared (ADR-028)\n";
   write("apps/site/strings/notes.json", JSON.stringify({ a: "x" }));
   write("apps/site/strings/buyer.json", "{");
+  write("apps/mobile/strings/fr/buyer.json", JSON.stringify({ a: "Payer votre acompte" }));
+  write("apps/mobile/strings/buyer.ts", 'export default { a: "Payer votre acompte" };');
   const { status, out } = run();
   expect(status).toBe(1);
   expect(out).toBe(
-    "apps/site/strings/buyer.json: [file] apps/site/strings/buyer.json: not valid JSON\n" +
-      "apps/site/strings/notes.json: [file] a string file is named for its audience: buyer, pro, studio or shared (ADR-028)\n" +
-      "copy lint: 2 string file(s), 2 finding(s)\n",
+    "apps/mobile/strings/buyer.ts: " +
+      where +
+      "apps/mobile/strings/fr/buyer.json: " +
+      where +
+      "apps/site/strings/buyer.json: [file] not valid JSON\n" +
+      "apps/site/strings/notes.json: " +
+      where +
+      "copy lint: 4 string file(s), 4 finding(s)\n",
   );
 });

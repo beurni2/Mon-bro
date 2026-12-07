@@ -54,6 +54,14 @@ describe("the UI/UX spec's own strings pass", () => {
     ["plans.line", "Ensemble, payons moins."],
     ["plan.addZone", `Ajouter {zone} à ce plan${NNBSP}?`],
     ["checkout.pay", "Payer {amount}"],
+    // FQ27's default: the names as the UI/UX spec writes them mid-sentence.
+    ["plans.create", "Créer un plan d’achat"],
+    ["plan.publish", "Publier le plan d’achat"],
+    ["plans.offeringTab", "Les plans d’offre"],
+    ["plans.buyingTab", "Les plans d’achat"],
+    ["notification.proposal", "Une boutique a proposé un plan d’offre"],
+    // ux line 490: not a confirmation, so it needs no status key.
+    ["participation.unconfirmed", "Ta participation n’est pas confirmée"],
   ];
   it.each(buyer)("%s", (key, text) => {
     expect(lintEntry("buyer", { key, text })).toEqual([]);
@@ -65,6 +73,9 @@ describe("the UI/UX spec's own strings pass", () => {
     ["pickup.unconfirmed", "Remise non confirmée."],
     ["mode", "Espace Pro"],
     ["offer.send", `Envoyez votre offre${NBSP}: elle reste privée.`],
+    // M04's commercial actions (ux §16).
+    ["dashboard.createOffer", "Créer un plan d’offre"],
+    ["dashboard.confirmPrices", "Confirmer mes prix du jour"],
   ];
   it.each(pro)("%s (pro)", (key, text) => {
     expect(lintEntry("pro", { key, text })).toEqual([]);
@@ -80,10 +91,8 @@ describe("product names (T47)", () => {
     ["trouve-moi ça", "trouve-moi ça"],
     ["Trouve moi ça", "Trouve moi ça"],
     ["Trouve-moi ca", "Trouve-moi ca"],
-    ["le prix du jour", "prix du jour"],
     ["Le Prix Du Jour", "Prix Du Jour"],
     ["Les Bons Plans", "Bons Plans"],
-    ["un plan d’achat", "plan d’achat"],
     ["Plan d'Achat", "Plan d'Achat"],
     ["Plan dachat", "Plan dachat"],
     ["Plan d’Offre", "Plan d’Offre"],
@@ -93,6 +102,14 @@ describe("product names (T47)", () => {
     ["MonBro", "MonBro"],
     ["mon bro", "mon bro"],
     ["Mon-Bro", "Mon-Bro"],
+    ["Prix du jour", "Prix du jour"],
+    ["prix du Jour", "prix du Jour"],
+    ["Plan d\u2018achat", "Plan d\u2018achat"],
+    ["Plan d\u02BCachat", "Plan d\u02BCachat"],
+    ["Trouve\u2011moi ça", "Trouve\u2011moi ça"],
+    ["Trouves-moi ça", "Trouves-moi ça"],
+    ["Espace Pros", "Espace Pros"],
+    ["plan D’achat", "plan D’achat"],
   ])("%s", (text, match) => {
     expect(rules(text)).toEqual(["product-name"]);
     expect(matches(text)).toEqual([match]);
@@ -101,6 +118,7 @@ describe("product names (T47)", () => {
   it("leaves other words alone", () => {
     expect(rules("Ton espace professionnel et ton montant")).toEqual([]);
     expect(rules("Mon brouillon")).toEqual([]);
+    expect(rules("C’est un bon plan.")).toEqual([]);
   });
 });
 
@@ -108,6 +126,7 @@ describe("register (T47)", () => {
   it("refuses vous in buyer and shared copy", () => {
     expect(matches("Vous pouvez retirer votre article et vos achats.")).toEqual(["Vous", "votre", "vos"]);
     expect(rules("Merci pour votre achat.", "shared")).toEqual(["register"]);
+    expect(matches("Le choix est le vôtre, les vôtres aussi.")).toEqual(["vôtre", "vôtres"]);
   });
 
   it("refuses tu in shop, Studio and shared copy", () => {
@@ -120,6 +139,7 @@ describe("register (T47)", () => {
         "toi",
       ]);
       expect(matches("On te prévient s’il t’intéresse.", audience)).toEqual(["te", "t’"]);
+      expect(matches("La boutique est la tienne, et les prix les tiens.", audience)).toEqual(["tienne", "tiens"]);
     }
   });
 
@@ -154,6 +174,16 @@ describe("status words only under their keys (T34, T37, T41)", () => {
     ["Remboursement confirmé", "refund.status"],
     ["Prix final · {amount}", "price.provisional.label"],
     ["Le prix final sera connu à la clôture.", "campaign.help"],
+    ["Prix  final", "price.provisional.label"],
+    [`Prix${NBSP}final`, "price.provisional.label"],
+    ["TU PARTICIPES", "campaign.join.title"],
+    [`Tu${NBSP}participes`, "campaign.join.title"],
+    ["Ton  acompte est confirmé.", "checkout.pending"],
+    ["remboursement  confirmé", "refund.status"],
+    ["Ta participation est confirmée.", "participation.status"],
+    ["Ton remboursement a été confirmé.", "refund.status"],
+    // A decomposed "é" (e and U+0301) is the same word.
+    ["Rembourse\u0301", "refund.label"],
   ])("%s under %s", (text, key) => {
     expect(rules(text, "buyer", key)).toEqual(["status-key"]);
   });
@@ -195,24 +225,52 @@ describe("French punctuation (T48)", () => {
   it("lets a time of day, a web address and a doubled mark pass", () => {
     expect(rules("Aujourd’hui à 09:05")).toEqual([]);
     expect(rules("Voir https://monbro.example/p?id=1&a=b")).toEqual([]);
-    expect(rules("Va sur monbro.bf/plans")).toEqual([]);
+    expect(rules("Ouvre whatsapp://send?text=x")).toEqual([]);
     expect(rules(`Vraiment${NNBSP}?!`)).toEqual([]);
+  });
+});
+
+describe("only a link with its scheme is set aside", () => {
+  it("doesn't let a missing space after a full stop hide words", () => {
+    expect(rules("Prix final.Merci", "buyer", "price.provisional.label")).toEqual(["status-key"]);
+    expect(rules("Tu participes.Bravo", "buyer", "checkout.pending")).toEqual(["status-key"]);
+    expect(rules("Merci pour votre.achat")).toEqual(["register"]);
+  });
+
+  it("reads a bare domain as copy: write links with their scheme", () => {
+    expect(rules("Va sur monbro.bf/plans")).toEqual(["product-name"]);
+    expect(rules("Va sur https://monbro.bf/plans")).toEqual([]);
   });
 });
 
 describe("amounts come from the formatter (T48)", () => {
   it.each([
     [`15${NNBSP}000${NBSP}F CFA`, ["CFA", `15${NNBSP}000${NBSP}F`]],
-    ["5000 FCFA", ["CFA"]],
+    ["5000 FCFA", ["FCFA"]],
     ["Prix : 500 F", ["500 F"]],
     ["treize mille francs", ["francs"]],
     ["en XOF", ["XOF"]],
+    ["Payer 3 000 f", ["3 000 f"]],
+    ["15 000 fr", ["15 000 fr"]],
+    ["15 000 Frs", ["15 000 Frs"]],
+    ["15000FCFA", ["FCFA"]],
+    // The formatter's output already carries the franc sign.
+    ["Payer {amount} F", ["\uFFFC F"]],
+    ["Total 15 000 F.CFA", ["CFA", "15 000 F"]],
   ])("%s", (text, found) => {
     expect(
       lintEntry("buyer", { key: "k", text })
         .filter((f) => f.rule === "amount")
         .map((f) => f.match),
     ).toEqual(found);
+  });
+
+  it("flags a currency after a placeholder under a status key too", () => {
+    expect(rules("{amount} F remboursés", "buyer", "refund.confirmed.amount")).toEqual(["amount"]);
+  });
+
+  it("leaves words that only contain the letters", () => {
+    expect(rules("Un accueil franc chez CFAO")).toEqual([]);
   });
 
   it("leaves numbers that aren't amounts", () => {
@@ -222,7 +280,15 @@ describe("amounts come from the formatter (T48)", () => {
 });
 
 describe("nothing outside V1 (T62)", () => {
-  it.each(["La Force du Nombre", "Bons plans du jour", "Déstockage", "destockage géant"])("%s", (text) => {
+  it.each([
+    "La Force du Nombre",
+    "Force-du-Nombre",
+    "Bons plans du jour",
+    "Bon plan du jour",
+    "Déstockage",
+    "destockage géant",
+    "De\u0301stockage",
+  ])("%s", (text) => {
     expect(rules(text)).toContain("outside-v1");
   });
 });

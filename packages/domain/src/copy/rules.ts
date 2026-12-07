@@ -1,6 +1,7 @@
 // The copy lint's rules (docs/MILESTONES.md, Stage 0, "The copy lint"; docs/INVARIANTS.md T47, T48,
 // T62). Each rule reads one value of a string file, knowing its audience and its dotted key.
-// People's own words (names, notes, a shop's message) never pass through here.
+// People's own words (names, notes, a shop's message) never pass through here. The findings' shape
+// follows Tadayo's copy lint (beurni2/tadayo at 9e4fda0, packages/domain/src/copy/rules.ts; ADR-018).
 
 import type { Audience, StringEntry } from "./strings.ts";
 
@@ -18,84 +19,110 @@ const NOT_AFTER_WORD = String.raw`(?<![\p{L}\p{N}])`;
 const NOT_BEFORE_WORD = String.raw`(?![\p{L}\p{N}])`;
 // Any space a string can hold between two words: plain, no-break, narrow no-break.
 const GAP = String.raw`[\s\u00A0\u202F]`;
+// Any hyphen, the no-break one included, or a space, between the parts of a name.
+const JOIN = String.raw`[\s\u00A0\u202F\-\u2010\u2011]`;
+// Any apostrophe a keyboard or a converter writes.
+const APOSTROPHE = "['’‘ʼ`´]";
 
 function words(body: string, flags = "giu"): RegExp {
   return new RegExp(NOT_AFTER_WORD + body + NOT_BEFORE_WORD, flags);
 }
 
 // T47: the product names exactly. Each loose pattern finds the name however it's spelled; a match
-// that isn't exactly the name is a finding. "Plan d'achat" and "Plan d'offre" may be plural and
-// take either apostrophe (the UI/UX spec writes ’); "Mon Bro" may hold a no-break space.
+// that isn't one of its exact forms is a finding. "Plan d’achat" and "Plan d’offre" may be plural
+// and take either apostrophe (the UI/UX spec writes ’); "Mon Bro" may hold a no-break space.
+// FQ27's default: the UI/UX spec's own strings write "plan d’offre", "plans d’achat" and "prix du
+// jour" in lower case mid-sentence ("Créer un plan d’offre", B15's "Les plans d’offre", M04's
+// "Confirmer mes prix du jour"), so those names may also be all lower case. Any other form fails.
 const PRODUCT_NAMES: readonly { name: string; loose: RegExp; exact: RegExp }[] = [
   {
     name: "Trouve-moi ça",
-    loose: words(`trouve${GAP}*-?${GAP}*moi${GAP}+[cç]a`),
+    loose: words(`trouves?${JOIN}*moi${GAP}+[cç]a`),
     exact: /^Trouve-moi ça$/u,
   },
-  { name: "Le Prix du Jour", loose: words(`prix${GAP}+du${GAP}+jour`), exact: /^Prix du Jour$/u },
-  { name: "Les bons plans", loose: words(`bons${GAP}+plans`), exact: /^[Bb]ons plans$/u },
+  { name: "Le Prix du Jour", loose: words(`prix${JOIN}+du${JOIN}+jour`), exact: /^(?:Prix du Jour|prix du jour)$/u },
+  // The singular, "un bon plan", is plain French for a good deal, not the name.
+  { name: "Les bons plans", loose: words(`bons${JOIN}+plans`), exact: /^[Bb]ons plans$/u },
   {
     name: "Plan d’achat",
-    loose: words(`plans?${GAP}*d${GAP}*['’\`´]?${GAP}*achats?`),
-    exact: /^Plans? d['’]achat$/u,
+    loose: words(`plans?${JOIN}*d${GAP}*${APOSTROPHE}?${GAP}*achats?`),
+    exact: /^(?:Plans? d['’]achat|plans? d['’]achat)$/u,
   },
   {
     name: "Plan d’offre",
-    loose: words(`plans?${GAP}*d${GAP}*['’\`´]?${GAP}*offres?`),
-    exact: /^Plans? d['’]offre$/u,
+    loose: words(`plans?${JOIN}*d${GAP}*${APOSTROPHE}?${GAP}*offres?`),
+    exact: /^(?:Plans? d['’]offre|plans? d['’]offre)$/u,
   },
-  { name: "Espace Pro", loose: words(`espace${GAP}*-?${GAP}*pro`), exact: /^Espace Pro$/u },
-  { name: "Founder Studio", loose: words(`founder${GAP}*-?${GAP}*studio`), exact: /^Founder Studio$/u },
-  { name: "Mon Bro", loose: words(`mon${GAP}*[-._]?${GAP}*bro`), exact: /^Mon[ \u00A0]Bro$/u },
+  { name: "Espace Pro", loose: words(`espaces?${JOIN}*pros?`), exact: /^Espace Pro$/u },
+  { name: "Founder Studio", loose: words(`founders?${JOIN}*studios?`), exact: /^Founder Studio$/u },
+  { name: "Mon Bro", loose: words(`mon${JOIN}*[._]?${GAP}*bros?`), exact: /^Mon[ \u00A0]Bro$/u },
 ];
 
 // T47: tu for buyers; vous or a neutral verb for shops and Studio. Shared copy uses neither.
-const VOUS = words("(?:vous|votre|vos)");
-const TU = words("(?:tu|te|toi|ton|ta|tes)");
-const T_ELIDED = new RegExp(NOT_AFTER_WORD + "t['’](?=\\p{L})", "giu");
+const VOUS = words("(?:vous|votre|vos|vôtres?)");
+const TU = words("(?:tu|te|toi|ton|ta|tes|tiens?|tiennes?)");
+const T_ELIDED = new RegExp(NOT_AFTER_WORD + `t${APOSTROPHE}(?=\\p{L})`, "giu");
 
 // T34, T37, T41: each status's words only under its own keys. A key qualifies when its dotted path
 // holds the status's segments in order ("campaign.participation.confirmed.title").
 const STATUS_WORDS: readonly { words: RegExp; key: string; status: string }[] = [
-  // Case-sensitive: "Tu participes", the confirmation, not "si tu participes".
-  { words: /Tu participes/gu, key: "participation.confirmed", status: "a confirmed place" },
-  { words: words("ton acompte est confirmé"), key: "participation.confirmed", status: "a confirmed place" },
+  // The confirmation, in any case, but not a condition: "Si tu participes, …".
+  {
+    words: words(`(?<!(?:si|quand|lorsque|que)${GAP}+)tu${GAP}+participes`),
+    key: "participation.confirmed",
+    status: "a confirmed place",
+  },
+  {
+    words: words(`ton${GAP}+acompte${GAP}+est${GAP}+confirmé`),
+    key: "participation.confirmed",
+    status: "a confirmed place",
+  },
+  {
+    words: words(`ta${GAP}+participation${GAP}+est${GAP}+confirmée`),
+    key: "participation.confirmed",
+    status: "a confirmed place",
+  },
   { words: words("rembours(?:é|ée|és|ées)"), key: "refund.confirmed", status: "a confirmed refund" },
-  { words: words("remboursement confirmé"), key: "refund.confirmed", status: "a confirmed refund" },
-  { words: words("prix final"), key: "price.final", status: "a finalized price" },
+  { words: words(`remboursements?${GAP}+confirmés?`), key: "refund.confirmed", status: "a confirmed refund" },
+  {
+    words: words(`(?:ton|ta|tes|le|la|les)${GAP}+remboursements?${GAP}+(?:a|ont)${GAP}+été${GAP}+confirmés?`),
+    key: "refund.confirmed",
+    status: "a confirmed refund",
+  },
+  { words: words(`prix${GAP}+final`), key: "price.final", status: "a finalized price" },
 ];
 
-// T48: amounts and their currency come from packages/domain's formatter, never typed into copy.
+// T48: amounts and their currency come from packages/domain's formatter, never typed into copy:
+// no currency, and no figure or placeholder followed by a franc sign ("{amount} F" too, since
+// the formatter's output already carries it). The edges are letters only, so "15000FCFA" counts.
+const NOT_AFTER_LETTER = String.raw`(?<!\p{L})`;
+const NOT_BEFORE_LETTER = String.raw`(?!\p{L})`;
 const AMOUNT: readonly RegExp[] = [
-  /CFA|XOF/giu,
-  words("francs?"),
-  new RegExp(String.raw`\d[\d\s\u00A0\u202F.,]*F` + NOT_BEFORE_WORD, "gu"),
+  new RegExp(NOT_AFTER_LETTER + "(?:f?cfa|xof)" + NOT_BEFORE_LETTER, "giu"),
+  words("francs"),
+  new RegExp(String.raw`(?:\d|\uFFFC)[\d\s\u00A0\u202F.,]*(?:f|fr|frs|francs?)\.?` + NOT_BEFORE_LETTER, "giu"),
 ];
 
 // T62: nothing from outside V1.
 const OUTSIDE_V1: readonly { words: RegExp; name: string }[] = [
-  { words: words(`force${GAP}+du${GAP}+nombre`), name: "La Force du Nombre" },
-  { words: words(`bons${GAP}+plans${GAP}+du${GAP}+jour`), name: "Bons plans du jour" },
+  { words: words(`force${JOIN}+du${JOIN}+nombre`), name: "La Force du Nombre" },
+  { words: words(`bons?${JOIN}+plans?${JOIN}+du${JOIN}+jour`), name: "Bons plans du jour" },
   { words: words("d[ée]stockages?"), name: "Déstockage" },
 ];
 
 // A template's simple placeholders ("{branch}") are names, not copy; each reads as one character.
 const PLACEHOLDER = /\{[A-Za-z][A-Za-z0-9_]*\}/gu;
-// A web address, with its scheme or bare ("monbro.bf/p"), isn't copy: its "?" and ":" aren't French
-// punctuation, and "monbro" in it isn't the product's name.
-const ADDRESSES: readonly RegExp[] = [
-  /[a-z][a-z0-9+.-]*:\/\/\S*/giu,
-  new RegExp(NOT_AFTER_WORD + String.raw`[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?` + NOT_BEFORE_WORD, "giu"),
-];
-// What a placeholder or an address reads as: one character that is no letter, space or mark.
+// A link with its scheme isn't copy: its "?" and ":" aren't French punctuation, and "monbro" in it
+// isn't the product's name. Only a scheme marks one, so a missing space after a full stop
+// ("Prix final.Merci") can't hide words from the rules.
+const ADDRESS = /(?<![\p{L}\p{N}])(?:https?|whatsapp|monbro):\/\/\S*/giu;
+// What a placeholder or a link reads as: one character that is no letter, space or mark.
 const STAND_IN = "\uFFFC";
 const NO_BREAK = new Set(["\u00A0", "\u202F"]);
 
 export function lintEntry(audience: Audience, entry: StringEntry): CopyFinding[] {
-  const text = ADDRESSES.reduce(
-    (t, address) => t.replace(address, STAND_IN),
-    entry.text.replace(PLACEHOLDER, STAND_IN),
-  );
+  // One Unicode form, so a decomposed "é" reads as the composed one every pattern holds.
+  const text = entry.text.normalize("NFC").replace(ADDRESS, STAND_IN).replace(PLACEHOLDER, STAND_IN);
   return [
     ...productNames(text),
     ...register(audience, text),

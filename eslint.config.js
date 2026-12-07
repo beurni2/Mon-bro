@@ -1,4 +1,5 @@
-// ESLint for the TypeScript workspace: typed linting, strict (ADR-029).
+// ESLint for the TypeScript workspace: typed linting, strict (ADR-029). Taken unchanged but for this
+// comment from Tadayo's eslint.config.js (beurni2/tadayo at 9e4fda0, ADR-018).
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 

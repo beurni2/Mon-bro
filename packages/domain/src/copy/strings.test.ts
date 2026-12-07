@@ -8,17 +8,15 @@ describe("which files are string files (ADR-028)", () => {
     "apps/studio/strings/studio.json",
     "strings/shared.json",
     "apps/site/strings/notes.json",
+    // Any file in a strings/ folder, so none sits there unread: the lint fails on these.
+    "apps/mobile/src/strings/buyer.ts",
+    "apps/mobile/src/strings/fr/buyer.json",
+    "apps/mobile/src/strings/buyer.json5",
   ])("%s is one", (path) => {
     expect(isStringFile(path)).toBe(true);
   });
 
-  it.each([
-    "apps/mobile/src/strings/buyer.ts",
-    "apps/mobile/src/strings/nested/buyer.json",
-    "apps/mobile/src/mystrings/buyer.json",
-    "apps/mobile/package.json",
-    "strings.json",
-  ])("%s isn't", (path) => {
+  it.each(["apps/mobile/src/mystrings/buyer.json", "apps/mobile/package.json", "strings.json"])("%s isn't", (path) => {
     expect(isStringFile(path)).toBe(false);
   });
 });
@@ -34,12 +32,18 @@ describe("the audience a file's name gives", () => {
     expect(audienceOf(path)).toBe(audience);
   });
 
-  it.each(["a/strings/notes.json", "a/strings/Buyer.json", "a/strings/buyer.a.b.json", "a/strings/.json"])(
-    "%s: none",
-    (path) => {
-      expect(audienceOf(path)).toBeNull();
-    },
-  );
+  it.each([
+    "a/strings/notes.json",
+    "a/strings/Buyer.json",
+    "a/strings/buyer.a.b.json",
+    "a/strings/.json",
+    "a/strings/fr/buyer.json",
+    "a/strings/buyer.ts",
+    "a/strings/buyer.json5",
+    "a/buyer.json",
+  ])("%s: none", (path) => {
+    expect(audienceOf(path)).toBeNull();
+  });
 });
 
 describe("reading a string file", () => {
@@ -48,7 +52,7 @@ describe("reading a string file", () => {
       home: { title: "Accueil", empty: { prices: "Aucun prix récent dans tes zones." } },
       cta: "Continuer",
     });
-    expect(readEntries("strings/buyer.json", content)).toEqual([
+    expect(readEntries(content)).toEqual([
       { key: "home.title", text: "Accueil" },
       { key: "home.empty.prices", text: "Aucun prix récent dans tes zones." },
       { key: "cta", text: "Continuer" },
@@ -64,7 +68,7 @@ describe("reading a string file", () => {
     ["a key with a dot", JSON.stringify({ "refund.confirmed": "Remboursé" }), "isn't a plain identifier"],
     ["an empty key", JSON.stringify({ "": "x" }), "isn't a plain identifier"],
   ])("fails on %s", (_, content, message) => {
-    expect(() => readEntries("strings/buyer.json", content)).toThrow(StringFileError);
-    expect(() => readEntries("strings/buyer.json", content)).toThrow(message);
+    expect(() => readEntries(content)).toThrow(StringFileError);
+    expect(() => readEntries(content)).toThrow(message);
   });
 });

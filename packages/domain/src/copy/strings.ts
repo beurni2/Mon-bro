@@ -15,15 +15,16 @@ export interface StringEntry {
 /** A string file the copy lint can't read: it fails the lint rather than be skipped. */
 export class StringFileError extends Error {}
 
-/** True for a JSON file in a `strings/` folder, which the copy lint reads or fails on. */
+/** True for any file in a `strings/` folder, at any depth: the copy lint reads it or fails on it,
+ * so no copy sits there unread. */
 export function isStringFile(path: string): boolean {
-  return /(?:^|\/)strings\/[^/]+\.json$/u.test(path);
+  return /(?:^|\/)strings\//u.test(path);
 }
 
-/** The audience a string file's name gives, or null when the name gives none. */
+/** The audience of `strings/<audience>.json` or `strings/<audience>.<part>.json`, directly in its
+ * `strings/` folder; null for any other file there, which fails the lint. */
 export function audienceOf(path: string): Audience | null {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  const audience = /^([a-z]+)(?:\.[a-z0-9-]+)?\.json$/u.exec(name)?.[1];
+  const audience = /(?:^|\/)strings\/([a-z]+)(?:\.[a-z0-9-]+)?\.json$/u.exec(path)?.[1];
   return AUDIENCES.find((a) => a === audience) ?? null;
 }
 
@@ -31,28 +32,28 @@ export function audienceOf(path: string): Audience | null {
 const KEY = /^[A-Za-z][A-Za-z0-9_]*$/u;
 
 /** Every value of a string file, with its dotted key, in the file's order. */
-export function readEntries(path: string, content: string): StringEntry[] {
+export function readEntries(content: string): StringEntry[] {
   let data: unknown;
   try {
     data = JSON.parse(content);
   } catch {
-    throw new StringFileError(`${path}: not valid JSON`);
+    throw new StringFileError("not valid JSON");
   }
-  if (!isObject(data)) throw new StringFileError(`${path}: a string file is a JSON object of keys`);
+  if (!isObject(data)) throw new StringFileError("a string file is a JSON object of keys");
   const entries: StringEntry[] = [];
-  collect(path, data, [], entries);
+  collect(data, [], entries);
   return entries;
 }
 
-function collect(path: string, node: Record<string, unknown>, keys: string[], out: StringEntry[]): void {
+function collect(node: Record<string, unknown>, keys: string[], out: StringEntry[]): void {
   for (const [key, value] of Object.entries(node)) {
     const here = [...keys, key];
     if (!KEY.test(key)) {
-      throw new StringFileError(`${path}: the key ${JSON.stringify(here.join("."))} isn't a plain identifier`);
+      throw new StringFileError(`the key ${JSON.stringify(here.join("."))} isn't a plain identifier`);
     }
     if (typeof value === "string") out.push({ key: here.join("."), text: value });
-    else if (isObject(value)) collect(path, value, here, out);
-    else throw new StringFileError(`${path}: ${here.join(".")} is neither a string nor an object of strings`);
+    else if (isObject(value)) collect(value, here, out);
+    else throw new StringFileError(`${here.join(".")} is neither a string nor an object of strings`);
   }
 }
 

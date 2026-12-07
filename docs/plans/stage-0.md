@@ -10,7 +10,7 @@ Written on 6 December 2026 by the api thread, as the one session (PR #2). The go
 |---|---|---|---|
 | Node | 26 (26.14.0 in the session) | `nvm install 26` | `.nvmrc` and `engines` in slice 3; CI uses the same major |
 | pnpm | 12.26.0 | corepack | `packageManager` in the root `package.json`, slice 3 |
-| Expo SDK | **58** (slice 3) | The founder's App Store Expo Go: 58.0.8, on 6 December 2026. Google Play's listing can't be read from the session (`docs/LIMITATIONS.md`); expo.dev/go lists SDK 58 only, for Android and iOS | The App Store's version decides, as this row said it would. Pinned in the Expo project's `package.json` when it arrives (slice 7's check branch, then slice 9); `docs/plans/stage-0-workspace.md` records both stores |
+| Expo SDK | **58** (slice 3) | The founder's App Store Expo Go: 58.0.8, on 6 December 2026. Google Play's listing can't be read from the session (`docs/LIMITATIONS.md`); expo.dev/go lists SDK 58 only, for Android and iOS | The App Store's version decides, as this row said it would. Pinned in the Expo project's `package.json` when it arrives (slice 7's check branch, then slice 9); `docs/plans/stage-0-workspace.md` records the App Store's version; Google Play's stays open (section 2) |
 | React Native | Whatever the pinned SDK names (SDK 58: 0.88) | `npx expo install --fix` | Never set by hand |
 | Next.js | 16.x (npm latest 16.5.0) | npm | The web lane checks Next's documentation when it starts |
 | Fastify | 5.x (npm latest 5.12.8) | npm | Slice 4 |
@@ -26,7 +26,7 @@ Written on 6 December 2026 by the api thread, as the one session (PR #2). The go
 | Reading `main`'s protection | Classic protection: refused (403). Rulesets: readable (`gh api repos/beurni2/Mon-bro/rulesets/<id>`, `gh api repos/beurni2/Mon-bro/rules/branches/main`) | `docs/LIMITATIONS.md`, row added by PR #2 |
 | Starting a workflow through REST | **Open:** `ci` has no `workflow_dispatch` trigger (`docs/TECH-DESIGN.md` section 10 runs it on pushes only), so the first by-hand workflow tries it: slice 7's `app-preview` | Slice 7 |
 | The journal hook and the CodeRabbit switch | **Open:** checked in the first session started after PR #1 merged (6 December 2026, 23:23 UTC). The session that writes this plan started before it | The next session's first PR |
-| The stores' Expo Go | The App Store's: 58.0.8 (the founder's iPhone, 6 December 2026). Google Play's: not readable from the session; Android installs Expo Go from expo.dev/go. Expo SDK 58 | `docs/plans/stage-0-workspace.md`; `docs/LIMITATIONS.md`, 2026-12-07 |
+| The stores' Expo Go | The App Store's: 58.0.8 (the founder's iPhone, 6 December 2026). Google Play's: **open**, not readable from the session (section 5, item 9); Android's Expo Go also installs from expo.dev/go at SDK 58. Expo SDK 58, as the App Store's decides (section 1) | `docs/plans/stage-0-workspace.md`; `docs/LIMITATIONS.md`, 2026-12-07 |
 
 Each thread that starts later (web, app) runs the checks for its own session: the hook, the CodeRabbit switch, `node --version`, `pnpm --version`, and records them in its first PR (`docs/MILESTONES.md`, "Lanes").
 
@@ -87,6 +87,7 @@ Keys go only from the founder into GitHub, Supabase, Fly or Expo settings, never
 | 6 | Before slice 10 (app thread) | **Apple.** The bundle id `com.monbro.app` registered (Certificates, Identifiers & Profiles → Identifiers → +, App IDs, explicit); the app "Mon Bro" created in App Store Connect with it; an App Store Connect API key "Mon Bro CI" with the Admin role, saved as `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (the .p8 file's whole text) in a GitHub environment named `release` |
 | 7 | When Claude Design delivers handoff 0 | **The export**, attached in the app thread once it has started (or from Claude Design to Claude Code on the web, naming "handoff 0") |
 | 8 | Once handoff 0's sheet is on `main` | **Send handoff 1** (§6) in the same Claude Design project as handoff 0 |
+| 9 | Whenever convenient, if he has an Android phone | **Google Play's Expo Go version.** Play Store → search "Expo Go" → the app's page → "About this app" → Version (58.x means SDK 58). Without an Android phone, nothing is needed: Android's Expo Go installs from expo.dev/go |
 
 ## 6. Design handoff 1: Stage 0 and Stage 1
 

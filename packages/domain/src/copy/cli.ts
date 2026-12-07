@@ -1,6 +1,8 @@
 // `pnpm lint:copy`: the copy lint over every string file in the repository (ADR-028;
 // docs/INVARIANTS.md T47, T48, T62). Exit 0 when clean, 1 with each finding printed.
 // `design/reference/` holds renders and deliveries that are never shipped, so it's skipped.
+// Adapted from Tadayo's packages/domain/src/copy/cli.ts (beurni2/tadayo at 9e4fda0, ADR-018): the
+// file listing through git and the skipped folders.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -24,11 +26,14 @@ export function stringFiles(root: string): string[] {
 function lintFile(root: string, path: string): string[] {
   const audience = audienceOf(path);
   if (audience === null) {
-    return [`${path}: [file] a string file is named for its audience: buyer, pro, studio or shared (ADR-028)`];
+    return [
+      `${path}: [file] a file in a strings/ folder is strings/<audience>.json or strings/<audience>.<part>.json, ` +
+        "with the audience buyer, pro, studio or shared (ADR-028)",
+    ];
   }
   let entries;
   try {
-    entries = readEntries(path, readFileSync(join(root, path), "utf8"));
+    entries = readEntries(readFileSync(join(root, path), "utf8"));
   } catch (error) {
     if (error instanceof StringFileError) return [`${path}: [file] ${error.message}`];
     throw error;
