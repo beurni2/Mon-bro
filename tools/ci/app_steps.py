@@ -79,7 +79,8 @@ APP = "apps/mobile"
 # root files and lockfile, and the scripts the workflow runs (as web.yml lists its own).
 TRIGGERS = (f"{APP}/**", "packages/**", "design/reference/**", "package.json", "pnpm-lock.yaml",
             "pnpm-workspace.yaml", "tsconfig.base.json", ".nvmrc", ".github/workflows/app.yml",
-            "tools/ci/app_steps.py", "tools/ci/web_evidence.py", "tools/ci/ci_steps.py", "tools/ci/toolchain.py")
+            "tools/ci/app_steps.py", "tools/ci/gradle-mirror.init.gradle", "tools/ci/web_evidence.py",
+            "tools/ci/ci_steps.py", "tools/ci/toolchain.py")
 # Each display, as the emulator is told: `wm size`, `wm density` and the system's font scale.
 # At density 480 (3 pixels a point), 1170 pixels are 390 points and 960 are 320.
 VARIANTS = {
@@ -308,27 +309,33 @@ def install_maestro(dest, fetch=urllib.request.urlretrieve, expected=MAESTRO_SHA
     return binary
 
 
-GRADLE = ["./gradlew", "--no-daemon", "assembleRelease", "-PreactNativeArchitectures=x86_64"]
+# --stacktrace: a failed download's cause (such as Central's 429) is in the log, not only "not found".
+GRADLE = ["./gradlew", "--no-daemon", "--stacktrace", "assembleRelease", "-PreactNativeArchitectures=x86_64"]
+# The second attempt's init script: Maven Central read from Google's copy (the script says why).
+MIRROR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gradle-mirror.init.gradle")
+RETRY_WAIT = 30
 # What Gradle says when a plugin or dependency couldn't be downloaded, rather than a build error.
 DOWNLOAD_FAILED = re.compile(r"could not (resolve|get|head|download)\b|read timed out|connection reset|"
-                             r"remote host terminated|status code 5\d\d", re.IGNORECASE)
+                             r"remote host terminated|status code (429|5\d\d)", re.IGNORECASE)
 
 
 def text_of(output):
     return output.decode("utf-8", "replace") if isinstance(output, bytes) else (output or "")
 
 
-def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT, now=time.monotonic):
+def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT, now=time.monotonic, wait=time.sleep):
     """Gradle's release build, its output printed when it ends. A build that failed to download a
-    plugin or a dependency is tried once more, with what it did download kept: Gradle's plugin
-    portal sometimes fails a request (run 47919056266). A dependency that doesn't exist reads the
-    same and costs one more configuration phase. Any other failure stops at once. Every attempt
-    shares one deadline, `timeout` from the first, and a build still running then is stopped with
-    what it printed."""
+    plugin or a dependency is tried once more, after RETRY_WAIT seconds, with what it did download
+    kept and Maven Central read from Google's copy (MIRROR): Central refuses GitHub's shared runner
+    addresses for a while when they ask too much (runs 47919056266 and 47941210265), so the same
+    request again fails. A dependency that doesn't exist reads the same and costs one more
+    configuration phase. Any other failure stops at once. Every attempt shares one deadline,
+    `timeout` from the first, and a build still running then is stopped with what it printed."""
     deadline = now() + timeout
+    command = GRADLE
     for attempt in range(1, attempts + 1):
         try:
-            result = run(GRADLE, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            result = run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          timeout=max(1, deadline - now()))
         except subprocess.TimeoutExpired as expired:
             sys.stdout.write(text_of(expired.output))
@@ -338,7 +345,10 @@ def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT, now=time.monotonic
         if result.returncode == 0:
             return
         if attempt < attempts and DOWNLOAD_FAILED.search(result.stdout or "") and deadline - now() > RETRY_ROOM:
-            say(f"build: Gradle couldn't download something; trying again ({attempt + 1} of {attempts})")
+            say(f"build: Gradle couldn't download something; trying again in {RETRY_WAIT} s with Maven "
+                f"Central read from Google's copy ({attempt + 1} of {attempts})")
+            wait(RETRY_WAIT)
+            command = GRADLE + ["--init-script", MIRROR]
             continue
         raise StepError(f"Gradle's build failed (exit {result.returncode}, attempt {attempt} of {attempts})")
 

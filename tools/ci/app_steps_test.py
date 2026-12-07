@@ -626,7 +626,7 @@ class Build(Scratch):
         app_steps.build(os.path.join(self.root, "out"), run=run, env={"JAVA_HOME_17_X64": "/jdk17", "PATH": "/bin"})
         self.assertEqual(seen[1], (["pnpm", "--dir", "apps/mobile", "exec", "expo", "prebuild", "--platform", "android",
                                     "--no-install", "--clean"], None, "/jdk17"))
-        self.assertEqual(seen[2], (["./gradlew", "--no-daemon", "assembleRelease", "-PreactNativeArchitectures=x86_64"],
+        self.assertEqual(seen[2], (["./gradlew", "--no-daemon", "--stacktrace", "assembleRelease", "-PreactNativeArchitectures=x86_64"],
                                    os.path.join("apps/mobile", "android"), "/jdk17"))
         self.assertTrue(os.path.isfile(os.path.join(self.root, "out", "app.apk")))
 
@@ -634,26 +634,42 @@ class Build(Scratch):
         calls = []
 
         def run(args, **kwargs):
-            calls.append(kwargs)
+            calls.append((list(args), kwargs))
             code, text = answers.pop(0)
             return done(code, out=text)
         return calls, run
 
-    def test_a_failed_download_is_tried_once_more(self):
+    def test_a_failed_download_is_tried_once_more_from_centrals_copy(self):
         portal = ("Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', version: '1.0.0'] was not found\n"
                   "- Plugin Repositories (could not resolve plugin artifact 'org.gradle.toolchains…:1.0.0')")
         calls, run = self.gradle_runs([(1, portal), (0, "BUILD SUCCESSFUL")])
+        waits = []
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            app_steps.gradle(run, "apps/mobile/android", {})
-        self.assertEqual(len(calls), 2)
-        self.assertEqual((calls[0]["stdout"], calls[0]["stderr"]), (subprocess.PIPE, subprocess.STDOUT))
+            app_steps.gradle(run, "apps/mobile/android", {}, wait=waits.append)
+        self.assertEqual([args for args, _ in calls],
+                         [app_steps.GRADLE, app_steps.GRADLE + ["--init-script", app_steps.MIRROR]])
+        self.assertIn("--stacktrace", app_steps.GRADLE)
+        self.assertEqual(waits, [30])
+        self.assertEqual((calls[0][1]["stdout"], calls[0][1]["stderr"]), (subprocess.PIPE, subprocess.STDOUT))
         self.assertIn("BUILD SUCCESSFUL", printed.getvalue())
-        self.assertIn("trying again (2 of 2)", printed.getvalue())
-        calls, run = self.gradle_runs([(1, "Could not GET 'https://repo.maven.apache.org/x.pom'"), (1, "Read timed out")])
+        self.assertIn("trying again in 30 s with Maven Central read from Google's copy (2 of 2)", printed.getvalue())
+        refused = "> Could not GET 'https://repo.maven.apache.org/x.pom'. Received status code 429 from server"
+        calls, run = self.gradle_runs([(1, refused), (1, "Read timed out")])
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 2 of 2"):
-                app_steps.gradle(run, "apps/mobile/android", {})
+                app_steps.gradle(run, "apps/mobile/android", {}, wait=lambda seconds: None)
         self.assertEqual(len(calls), 2)
+        self.assertRegex("Received status code 429 from server: Too Many Requests", app_steps.DOWNLOAD_FAILED)
+
+    def test_the_mirror_script_points_only_central_at_googles_copy(self):
+        with open(app_steps.MIRROR, encoding="utf-8") as f:
+            script = f.read()
+        self.assertIn("def central = ['repo.maven.apache.org', 'repo1.maven.org']", script)
+        self.assertIn("def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'", script)
+        for container in ("settings.pluginManagement.repositories", "settings.dependencyResolutionManagement.repositories",
+                          "project.buildscript.repositories", "project.repositories"):
+            self.assertIn(f"useMirror({container})", script)
+        self.assertNotIn("http://", script)
 
     def test_the_attempts_share_one_deadline(self):
         clock, timeouts = [0.0], []
@@ -664,7 +680,7 @@ class Build(Scratch):
             return done(1, out="Could not GET 'https://plugins.gradle.org/x'")
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(app_steps.StepError, "attempt 1 of 2"):
-                app_steps.gradle(run, "apps/mobile/android", {}, now=lambda: clock[0])
+                app_steps.gradle(run, "apps/mobile/android", {}, now=lambda: clock[0], wait=lambda seconds: None)
         self.assertEqual(timeouts, [40 * 60])  # 10 minutes left: less than a whole build takes
         clock[0], timeouts[:] = 0.0, []
 
@@ -672,9 +688,12 @@ class Build(Scratch):
             timeouts.append(kwargs["timeout"])
             clock[0] += 60
             return done(1 if len(timeouts) == 1 else 0, out="Could not GET 'https://plugins.gradle.org/x'")
+
+        def wait(seconds):
+            clock[0] += seconds
         with contextlib.redirect_stdout(io.StringIO()):
-            app_steps.gradle(quick, "apps/mobile/android", {}, now=lambda: clock[0])
-        self.assertEqual(timeouts, [40 * 60, 39 * 60])
+            app_steps.gradle(quick, "apps/mobile/android", {}, now=lambda: clock[0], wait=wait)
+        self.assertEqual(timeouts, [40 * 60, 39 * 60 - 30])  # the wait counts against the deadline
 
     def test_a_build_still_running_is_stopped_with_what_it_printed(self):
         def run(args, **kwargs):
@@ -688,7 +707,7 @@ class Build(Scratch):
         calls, run = self.gradle_runs([(1, "e: file.kt:3:1 Unresolved reference: foo\nBUILD FAILED")])
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 1 of 2"):
-                app_steps.gradle(run, "apps/mobile/android", {})
+                app_steps.gradle(run, "apps/mobile/android", {}, wait=self.fail)
         self.assertEqual(len(calls), 1)
 
     def test_no_apk_fails(self):

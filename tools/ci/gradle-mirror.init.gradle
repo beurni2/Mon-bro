@@ -1,0 +1,26 @@
+// Gradle init script for app's second build attempt only (tools/ci/app_steps.py, `gradle`).
+// Maven Central answers 429 to a shared address that asks too much ("Your ip has exceeded rate
+// limits"), and GitHub's runners share theirs: two app runs failed on it (47919056266 and
+// 47941210265), and a second try from the same runner failed within seconds. This script points
+// every repository on Central at Google's copy of it on Cloud Storage, in every build Gradle runs,
+// the included React Native plugin build too. That copy calls itself "not an officially supported
+// Google product", so the first attempt always reads Central itself. The APK it builds is only for
+// screenshots on the emulator, in a job with no secret and a read-only token (docs/LIMITATIONS.md).
+// CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+def central = ['repo.maven.apache.org', 'repo1.maven.org']
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def useMirror = { RepositoryHandler repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url.host in central) {
+            repository.url = mirror
+        }
+    }
+}
+beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+allprojects { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+}
