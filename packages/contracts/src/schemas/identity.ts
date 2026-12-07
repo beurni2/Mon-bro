@@ -21,14 +21,14 @@ import { named, opt, tagged } from "../registry.ts";
 const installationId = (use: string) =>
   Type.String({
     format: "uuid",
-    description: `The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint that no limit rests on alone. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. ${use}`,
+    description: `The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number (T13); kept with a code only while the code's limits last. ${use}`,
   });
 
 const sixDigits = (description: string) => Type.String({ pattern: "^[0-9]{6}$", description });
 
 export const Client = named(
   "Client",
-  "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A `studio` code goes only to Studio staff; a `studio` sign-in always goes on to the second factor, never straight to a session; and only a Studio session reaches `/v1/studio/` (T21).",
+  "Where the person is signing in: the app (buyer and Espace Pro) or Founder Studio. A right `studio` code goes on to the second factor for Studio staff, never straight to a session, and answers FORBIDDEN for anyone else; only a Studio session reaches `/v1/studio/` (T21).",
   Type.Enum(["app", "studio"]),
 );
 
@@ -38,13 +38,12 @@ export const CodeRequest = named(
   input({
     phone: phoneNumber(),
     installation_id: installationId("The code is bound to it: verify from the same installation."),
-    client: Client,
   }),
 );
 
 export const CodeChallenge = named(
   "CodeChallenge",
-  "A code is on its way. The answer is the same whether or not the number has an account (T21).",
+  "A code is on its way. The answer is the same whether or not the number has an account or is Studio staff (T21).",
   Type.Object({
     challenge_id: id("The challenge to verify the code against."),
     phone_suffix: phoneSuffix(

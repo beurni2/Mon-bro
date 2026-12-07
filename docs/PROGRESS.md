@@ -12,7 +12,7 @@ Keep this current. It's the short view, and the first file the next session read
 ## api lane
 
 - **Done:** the shared slices above, as the one session.
-- **In progress:** PR #7, the French formatter for amounts and dates, `packages/domain/src/format/` on `api/st0-format` (`docs/plans/stage-0-format.md`; FQ29), which the web lane asked for: ready, waiting for the founder. PR #9, Studio's sign-in in the contract on `api/st0-signin-contract` (`docs/plans/stage-0-signin-contract.md`), from the web lane's reviews: staff-only Studio codes, no account or session for anyone else, codes and second-factor tokens bound to their installation, the enrolment fixture.
+- **In progress:** PR #7, the French formatter for amounts and dates, `packages/domain/src/format/` on `api/st0-format` (`docs/plans/stage-0-format.md`; FQ29), which the web lane asked for: ready, waiting for the founder. PR #9, Studio's sign-in in the contract on `api/st0-signin-contract` (`docs/plans/stage-0-signin-contract.md`), from the web lane's reviews: no account or session for a non-staff Studio sign-in, the code checked before the number, codes and second-factor tokens bound to their installation, the enrolment fixture.
 - **Next:** both merges, each telling the coordinator for the web lane; slice 5 once Supabase `monbro-dev` exists; slice 6 enforces PR #9's sign-in rules.
 - **Needs from the other lanes:** none.
 

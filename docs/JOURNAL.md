@@ -230,7 +230,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 13:50 UTC, api/st0-signin-contract
+**Updated:** 2026-12-07 13:59 UTC, api/st0-signin-contract
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5) and 4 (the contract and its mock, PR #6) merged. For the web lane, the api lane has the formatter in PR #7 (`api/st0-format`) and Studio's sign-in in the contract in PR #9 (`api/st0-signin-contract`) (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (on `web/st0-shells`; it keeps section 1.4 on its own branch until its first PR merges). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
@@ -281,31 +281,31 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-07 13:50 UTC, api/st0-signin-contract
+**Updated:** 2026-12-07 13:59 UTC, api/st0-signin-contract
 
 - **PRs:**
     - [PR #7](https://github.com/beurni2/Mon-bro/pull/7) (`api/st0-format`), the formatter: ready at `c937622`, waiting for the founder's approval.
-    - [PR #9](https://github.com/beurni2/Mon-bro/pull/9) (`api/st0-signin-contract`), Studio's sign-in in the contract: open since 2026-12-07; two reviews (general, and privacy and security) fixed or answered in this commit; `ci` on it, then the founder.
+    - [PR #9](https://github.com/beurni2/Mon-bro/pull/9) (`api/st0-signin-contract`), Studio's sign-in in the contract: open since 2026-12-07; three reviews, every finding fixed or answered by this commit; then one last review of this commit, `ci`, and the founder.
     - The shared slices before them are in section 1.1.
 - **What exists and works (verified):**
     - on `api/st0-format` (PR #7): `packages/domain/src/format/`, exported as `@monbro/domain/format`: amounts ("15 000 F CFA", "13 500 F", "13500 francs CFA") and dates in branch time ("4 décembre à 18 h", "Aujourd’hui à 09:05", "mercredi 2 décembre 2026 à 08:40"), with no `Intl` and today passed in as `now`; 18 tests (`docs/plans/stage-0-format.md`);
-    - on `api/st0-signin-contract` (PR #9): the sign-in contract (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`). A `studio` code goes only to Studio staff, with the same answer for every number. Codes are bound to the installation and client that asked, and checked before the number is looked up. A `studio` sign-in never answers a session; a right code for a number no longer staff answers FORBIDDEN, with no account and no session. Second-factor tokens are bound to their installation. The fixture `second_factor_enrollment`. Contract tests 388 and mock tests 35, all passing (`docs/plans/stage-0-signin-contract.md`).
+    - on `api/st0-signin-contract` (PR #9): the sign-in contract (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`). Codes are bound to the installation that asked, and checked before anything about the number is looked up, with the same answers for every number. A `studio` sign-in never answers a session; a right `studio` code for a number that isn't staff answers FORBIDDEN, with no account and no session. Second-factor tokens are bound to their installation, the Studio role is checked again at each second-factor step, and the `ops` staff-grant script opens enrolment, resets and unlocks. The fixture `second_factor_enrollment`. Contract tests 388 and mock tests 35, all passing (`docs/plans/stage-0-signin-contract.md`).
 - **In progress:** both PRs.
 - **Next, in order:**
-    1. When `ci` is green on this commit, fill PR #9's Review section with each finding's answer (this commit's entry lists them), and tell the founder it's ready, naming the head; tell the coordinator what the web lane's calls must change (the plan's last section).
+    1. Have a fresh subagent review PR #9 once more at this commit; fix or answer its findings; when `ci` is green, rewrite PR #9's Plan and Review sections from the plan and the entries, tell the founder it's ready, naming the head, and tell the coordinator what Studio's calls must change (the plan's last section).
     2. When the founder approves either PR in the api thread, squash-merge it at the head he approved (`gh api -X PUT repos/beurni2/Mon-bro/pulls/<n>/merge -f merge_method=squash -f sha=<head>`), check `ci` on `main`, and tell the coordinator, for the web lane. Whichever merges second first merges `main` in (both change `docs/JOURNAL.md`'s state, section 3.2 and `docs/PROGRESS.md`: keep both entries, rewrite this block). Done when both are merged and `ci` is green on `main`.
-    3. Slice 5, as section 1.1's "Next, in order" says, once Supabase `monbro-dev` exists. Slice 6 (`api/st0-identity`) builds PR #9's rules with the tests its plan lists ("For slice 6"), a staff-grant `ops` script that grants by phone number and creates the account if there is none, and the limits' values.
+    3. Slice 5, as section 1.1's "Next, in order" says, once Supabase `monbro-dev` exists. Slice 6 (`api/st0-identity`) builds PR #9's rules with the tests its plan lists ("For slice 6"), the staff-grant `ops` script (by phone number, creating the account if there is none), the limits' values and the guard on SMS costs.
     4. When the founder attaches handoff 1's export in the api thread: check it against `docs/plans/stage-0.md` section 6 as handoff 0's was (`/mnt/project-files/design/handoff-0/check-draft.md` is the model), keep it in the project's files for the app lane, and tell him what's missing.
     5. Stage 1's Studio geography slice: S01 names the open localities and zones, not only their counts (the web lane's note, 2026-12-07).
 - **Blocked or waiting:** PR #7 on the founder's approval; slice 5 on the founder's Supabase `monbro-dev` project (plan, section 5, item 4).
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-07 13:50 UTC, api/st0-signin-contract (the design line, kept by the api lane until the app thread starts)
+**Updated:** 2026-12-07 01:18 UTC, api/st0-fq27-names (the design line, kept by the one session)
 
-Not started (after Stage 0's slice 7). Until then, the api lane keeps the design line here:
+Not started (after Stage 0's slice 7). Until then, the one session keeps the design line here:
 - **Design** (`design/reference/INVENTORY.md`):
-    - handoffs: 0 (the component sheet and 23 key screens, `docs/design/handoff-0/brief.md`) sent, and its export delivered by the founder on 2026-12-07 at 12:26 UTC: 45 artboards (F01 to F23, C01 to C22). The api thread checked it against the brief: it passes, with five differences for the build, D1 to D5, none blocking. The export and the check are kept in the project's files (`/mnt/project-files/design/handoff-0/`) until the app lane brings them in at slice 12 (`app/st0-handoff-0`), writing `docs/design/handoff-0/check.md` from the check. Handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1, `docs/plans/stage-0.md` section 6, with notes from handoff 0's check) sent on 2026-12-07 at the founder's choice (12:34 UTC), before handoff 0's sheet is on `main`, which departs from the plan's section 6; the app lane's handoff PRs record it;
+    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`; its rules ask for the capitalised names since FQ27's answer); handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1) written in `docs/plans/stage-0.md` section 6, to send once handoff 0's sheet is on `main`;
     - states: 283 in 72 families (235 app, 48 web). By status: render 9, render · differs 19, spec only 249, new 5, deferred 1. The 28 renders cover 28 states; KD1 to KD15 list their known differences (KD15, the product names in lower case, since FQ27's answer);
     - frames in `screens/`: 0. Component sheets in `components/`: 0. Built: 0.
 
@@ -350,7 +350,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T18 Pickup acceptance is explicit and scoped | | | planned |  |
 | T19 Accounts gate actions, and the destination survives sign-in | | | planned |  |
 | T20 The server decides branch scope | | | planned |  |
-| T21 Sign-in and recovery are bounded | Declared in the contract: the code's answer is the same whether or not an account exists; codes, resends and tries counted per number for every number alike, with the installation a hint and an overall cap on codes sent for the app; codes bound to the installation and client that asked, and checked before the number is looked up; a `studio` code only for staff, and a right one for a number no longer staff answers FORBIDDEN with no account and no session; second-factor tokens bound to their installation; TOTP failures per account; an invitation shows an invited person by their number's last two digits only (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`, `schemas/pro.ts` `StaffGrant`) | `contract.test.ts` "show an invited person by the last two digits of their number only", "take a code request only with the installation and the client it's bound to", "take the second factor's token only with the installation that verified the code", "are promised at sign-in"; `mock.test.ts` "answers FORBIDDEN to a Studio sign-in by a number that isn't staff" | planned | The API enforces them from slice 6, with the tests in `docs/plans/stage-0-signin-contract.md` |
+| T21 Sign-in and recovery are bounded | Declared in the contract: the code's answer is the same whether or not the number has an account or is Studio staff; codes, resends and tries limited per number and per installation (a hint), codes bound to the installation that asked and checked before anything about the number is looked up; a right `studio` code for a number that isn't staff answers FORBIDDEN with no account and no session; second-factor tokens bound to their installation and the Studio role checked again; TOTP failures per account; an invitation shows an invited person by their number's last two digits only (`packages/contracts/src/operations/identity.ts`, `schemas/identity.ts`, `schemas/pro.ts` `StaffGrant`) | `contract.test.ts` "show an invited person by the last two digits of their number only", "take a code request only with the installation it's bound to", "take the second factor's token only with the installation that verified the code", "are promised at sign-in"; `mock.test.ts` "answers FORBIDDEN to a Studio sign-in by a number that isn't staff" | planned | The API enforces them from slice 6, with the tests in `docs/plans/stage-0-signin-contract.md` |
 | T22 One physical ledger | Declared in the contract: every movement carries its four deltas, the line's version after it and who recorded it; a count carries the version it started from; a variant merge records `merge_out` and `merge_in` (`packages/contracts/src/schemas/stock.ts`, `schemas/studio.ts` `VariantMerge`) | `contract.test.ts` "take a count only with the version it started from", "take a stock movement by its reason" | planned | The ledger itself from Stage 1 |
 | T23 Allocation is checked against free stock | | | planned |  |
 | T24 The database decides races, in one lock order | | | planned |  |
@@ -379,7 +379,7 @@ The notes give the stage that builds each test. Add rows as code lands; never de
 | T47 French copy is exact | The copy lint: `packages/domain/src/copy/rules.ts` `lintEntry` (product names, tu and vous by audience, status words under their keys) over every string file, `packages/domain/src/copy/cli.ts` (`pnpm lint:copy`, `ci` step `copy-lint`); string files per ADR-028 | `packages/domain/src/copy/rules.test.ts`, `strings.test.ts`, `cli.test.ts` | built | The copy lint's part, tested, with the names always capitalised (FQ27, ADR-030); no string file exists until slice 9. The specs' exact strings and templates are checked with each screen |
 | T48 Amounts and dates have one format | The copy lint (`rules.ts`): a no-break space before "!", "?", ":" and ";", and no amount or currency typed into a string | `packages/domain/src/copy/rules.test.ts` ("French punctuation", "amounts come from the formatter") | built | The formatters for amounts and dates come with the first screen that shows one |
 | T49 Meaning never rides on colour alone | | | planned |  |
-| T50 Native first; Claude Code never designs | | | planned | Handoff 0 delivered and checked on 2026-12-07, kept in the project's files for the app lane's slice 12; handoff 1 sent the same day |
+| T50 Native first; Claude Code never designs | | | planned | Handoff 0 written, not yet sent |
 | T51 Usable by everyone | | | planned |  |
 | T52 Built for weak networks | | | planned |  |
 | T53 Home leads with the buyer's next action, and empty states are honest | | | planned |  |
@@ -722,6 +722,19 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 **Decisions and questions:** Staff-only Studio codes and the binding are access control within spec §32 and T21, flagged in the PR. No ADR, no FQ.
 **Next:** When `ci` is green, fill the PR's Review section and tell the founder it's ready, naming the head.
 
+#### 2026-12-07 13:59 UTC · api · api/st0-signin-contract · PR #9
+**Did:** Answered PR #9's third review, of the fixes in `5e114cf` (1 must-fix, 4 should-fix, 5 nits), by simplifying:
+- Dropped staff-only `studio` codes and `client` on `CodeRequest`. Findings 1, 2 and 7 showed `client` is self-declared, so it needed decoy challenges, equal timing through an outbox that can't hold a hashed code, and its own limits, or it locked numbers out. Every number gets its code again, with the same answer; Studio adds no SMS route, as `POST /v1/auth/code` is public.
+- Dropped the overall hourly cap and the address sentence from the contract (finding 3): slice 6 weighs a guard on SMS costs that can't stop every sign-in, and keeps Studio's server out of any address limit.
+- Kept: the code checked first, against its installation, with the same answers for every number; FORBIDDEN with no account and no session; second-factor tokens bound to their installation; the enrolment fixture.
+- Added: the Studio role checked again at both second-factor steps, FORBIDDEN (finding 8); the `ops` staff-grant script opens enrolment, resets and unlocks (finding 5); FORBIDDEN's description says "after a right code" (finding 4); `CodeChallenge` says "or is Studio staff"; the plan no longer claims binding stops cookie theft (finding 9).
+- Sections 1.3 and the T50 row back to `main`'s (finding 10, and the general review's): PR #7 carries those lines.
+**Why:** The reviews, before the founder sees the PR (`docs/GITHUB.md`).
+**Verified:** `pnpm -r run test` (contracts 423: contract 388 and Prism mock 35; domain 196; design-tokens 14), `pnpm lint`, `typecheck`, `format:check`, `lint:copy`, `openapi:check`: all pass.
+**Not verified:** The API's behaviour: slice 6. `ci` on this commit and the last review: in the PR. The PR's description (finding 6) is rewritten after this push.
+**Decisions and questions:** As in the 13:50 entry. No ADR, no FQ.
+**Next:** One last fresh review of this commit; then the PR's description, and the founder.
+
 ### 3.3 app lane
 
 ### 3.4 web lane
@@ -736,7 +749,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| PR #9 | `api/st0-signin-contract` | Studio's sign-in in the contract: staff-only Studio codes, the code checked before the number, no account or session for anyone else (FORBIDDEN); codes and second-factor tokens bound to their installation; the enrolment fixture | Two reviews: privacy and security (4 should-fix, 2 nits), general (5 should-fix, 6 nits); no must-fix; all fixed or answered, in the 13:50 entry | `ci` run 47832988800, and the last commit's run linked in the PR |
+| PR #9 | `api/st0-signin-contract` | Studio's sign-in in the contract: the code checked before the number, against the installation that asked; no account or session for a non-staff Studio sign-in (FORBIDDEN); second-factor tokens bound to their installation and the role checked again; the enrolment fixture | Three reviews: privacy and security (4 should-fix, 2 nits), general (5 should-fix, 6 nits), then a review of those fixes (1 must-fix, 4 should-fix, 5 nits); all fixed or answered, in the 13:50 and 13:59 entries | `ci` runs 47832988800 and the last commit's, linked in the PR |
 | PR #6 | `api/st0-contract` | Slice 4: `packages/contracts` (ADR-031), the v1 contract's 52 Stage 0 and Stage 1 operations as TypeBox data, `openapi.json`, the errors' messages, the specs' fixtures and the Prism mock | Three reviews: general (1 must-fix, 6 should-fix, 7 nits), privacy and security (1 must-fix, 10 should-fix, 5 nits), stock (2 must-fix, 5 should-fix, 8 nits); all fixed or answered, in the 04:25 entry | `ci` run 47745281234, and the last commit's run linked in the PR |
 | PR #5 | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` run 47728235371, and the last commit's run linked in the PR |
 | PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |
