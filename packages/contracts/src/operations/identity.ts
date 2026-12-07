@@ -21,7 +21,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/code",
     summary: "Send a sign-in code by SMS",
     description:
-      "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash. The answer is the same whether or not the number has an account; attempts and resends are limited, and the resend timer is the server's (spec §32; T21; ux §04). In `dev`, only listed test numbers receive a code.",
+      "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash. The answer is the same whether or not the number has an account (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number and per installation, across codes, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
     public: true,
     body: s.CodeRequest,
     ok: { status: 202, json: s.CodeChallenge },
@@ -32,7 +32,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/verify",
     summary: "Verify the code: sign in, or go on to the second factor",
     description:
-      "Creates the account on first sign-in. A right code answers a session, or, for Studio staff signing in to Studio, the second factor's step (T21). A wrong code answers CODE_INVALID with the tries left; an expired or spent challenge answers CODE_EXPIRED (spec §32).",
+      "Creates the account on first sign-in. A right code answers a session, or, for Studio staff signing in to Studio, the second factor's step (T21). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
     public: true,
     body: s.CodeVerification,
     ok: { status: 200, json: s.SignInStep },
@@ -44,7 +44,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/second-factor/enrollment",
     summary: "Start enrolling the TOTP second factor",
     description:
-      "For Studio staff without a second factor yet (ADR-008; T21). Answers the secret as an `otpauth://` link, shown once; the enrolment finishes when its first code is verified. An expired or spent token answers UNAUTHENTICATED; an account that already has a second factor answers STATE_CONFLICT.",
+      "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window an admin opens when granting the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT, and a reset goes through another admin, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; the enrolment finishes when its first code is verified. An expired or spent token answers UNAUTHENTICATED.",
     public: true,
     body: s.SecondFactorEnrollmentRequest,
     ok: { status: 200, json: s.SecondFactorEnrollment },
@@ -56,7 +56,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/second-factor/verify",
     summary: "Verify the second factor and sign in to Studio",
     description:
-      "Answers a Studio session. A wrong code answers TOTP_INVALID with the tries left; an expired or spent token answers UNAUTHENTICATED (T21).",
+      "Answers a Studio session, which lasts 12 hours from this step. A wrong code, or one already used in its time step, answers TOTP_INVALID with the tries the account has left; failures are counted per account across sign-ins, and past the limit the account is locked until an admin unlocks it (RATE_LIMITED). An expired or spent token answers UNAUTHENTICATED (T21).",
     public: true,
     body: s.SecondFactorVerification,
     ok: { status: 200, json: s.SignedIn },
@@ -68,7 +68,7 @@ export const IDENTITY_OPERATIONS: Operation[] = [
     path: "/v1/auth/refresh",
     summary: "Refresh a session",
     description:
-      "Swaps a refresh token for a new session. The old refresh token stops working; reusing it, or using it from another installation, revokes the whole session and answers UNAUTHENTICATED (ADR-008).",
+      "Swaps a refresh token for a new session, bound to the same installation. The old refresh token stops working: a retry with it from the same installation within 30 seconds, as on a weak connection, gets the same new session again; any other reuse, or a use from another installation, revokes the whole session and answers UNAUTHENTICATED (ADR-008). A Studio session can't be refreshed past its 12 hours.",
     public: true,
     body: s.RefreshRequest,
     ok: { status: 200, json: s.Session },

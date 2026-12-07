@@ -3,7 +3,7 @@
   "info": {
     "title": "Mon Bro API",
     "version": "0.1.0",
-    "description": "Mon Bro's v1 API: the seam between the TypeScript API, the app, Founder Studio and the public pages (docs/MILESTONES.md, \"Lanes\"). This first version covers Stage 0's and Stage 1's endpoints.\n\nGenerated from the TypeBox schemas in packages/contracts/src by `pnpm --filter @monbro/contracts openapi:write`; never edit it by hand.\n\nRules every endpoint keeps (spec §28, §32; docs/TECH-DESIGN.md section 6):\n- Authentication: the API's own access token as a bearer token (ADR-008), except where an operation is public. Only a session made with the second factor reaches /v1/studio/ (T21).\n- Not found means not found: anything the caller may not see answers exactly as a missing thing does, 404 NOT_FOUND (T7). 401 asks for sign-in; 403 refuses an action on something the caller can see.\n- The server decides branch scope: every merchant command names its merchant or branch, and the server checks the caller's grant and capability there (T20).\n- Commands that create records, move stock or issue something take an Idempotency-Key: the same key with the same body returns the original answer, with a changed body IDEMPOTENCY_MISMATCH (T54). Changes to a versioned record take If-Match with the version read; a stale one is VERSION_CONFLICT with the current version.\n- Errors share one body: a stable code, a safe French message, the request id, and the field or facts that help. 422 for invalid input, 429 with Retry-After for throttling.\n- Times are UTC instants, and the server's clock decides: time-sensitive answers carry server_time (T1). Lists are cursor-paged with an opaque cursor and a stable order.\n- Projections are whitelists: each answer is its audience's own (T9). No answer carries a phone number but its last two digits (T13), a document's contents, or a storage URL except the caller's own signed upload URL and Studio's short-lived document URL (T14).\n- Every answer says Cache-Control: private, no-store.\n- Requests refuse fields they don't name; answers may gain fields, so a client ignores the ones it doesn't know.\n- Any operation may also answer 500 when the server fails, or 503 when something it needs is out of reach, with no body. Only getHealth lists its 503."
+    "description": "Mon Bro's v1 API: the seam between the TypeScript API, the app, Founder Studio and the public pages (docs/MILESTONES.md, \"Lanes\"). This first version covers Stage 0's and Stage 1's endpoints.\n\nGenerated from the TypeBox schemas in packages/contracts/src by `pnpm --filter @monbro/contracts openapi:write`; never edit it by hand.\n\nRules every endpoint keeps (spec §28, §32; docs/TECH-DESIGN.md section 6):\n- Authentication: the API's own access token as a bearer token (ADR-008), except where an operation is public. Only a session made with the second factor reaches /v1/studio/ (T21).\n- Not found means not found: anything the caller may not see answers exactly as a missing thing does, 404 NOT_FOUND (T7). 401 asks for sign-in; 403 refuses an action on something the caller can see.\n- The server decides branch scope: every merchant command names its merchant or branch, and the server checks the caller's grant and capability there (T20). Every id a request names, in its path or its body, goes through the authorization module: one the caller may not use answers as a missing one.\n- Studio operations name the Studio roles that may call them (x-studio-roles); any other caller gets FORBIDDEN before anything is looked up (spec §32).\n- Commands that create records or move stock take an Idempotency-Key. A receipt belongs to its caller, its operation and its key: the same caller, path and body return the original answer; a changed path or body is IDEMPOTENCY_MISMATCH (T54). A receipt never keeps a signed URL: a replay signs a fresh one after the check. Changes to a versioned record take If-Match with the version read; a stale one is VERSION_CONFLICT with the current version.\n- Errors share one body: a stable code, a safe French message, the request id, and the field or facts that help. 422 for invalid input, 429 with Retry-After for throttling.\n- Times are UTC instants, and the server's clock decides: time-sensitive answers carry server_time (T1). Lists are cursor-paged with an opaque cursor and a stable order.\n- Projections are whitelists: each answer is its audience's own (T9). No answer carries a phone number but its last two digits (T13), a document's contents, or a storage URL except the caller's own signed upload URL and Studio's short-lived document URL (T14).\n- Every answer says Cache-Control: private, no-store.\n- Requests refuse fields they don't name; answers may gain fields, so a client ignores the ones it doesn't know.\n- Any operation may also answer 500 when the server fails, or 503 when something it needs is out of reach, with no body. Only getHealth lists its 503."
   },
   "servers": [
     {
@@ -25,7 +25,7 @@
       "post": {
         "operationId": "requestSignInCode",
         "summary": "Send a sign-in code by SMS",
-        "description": "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash. The answer is the same whether or not the number has an account; attempts and resends are limited, and the resend timer is the server's (spec §32; T21; ux §04). In `dev`, only listed test numbers receive a code.",
+        "description": "Sends a six-digit code to the number through the SMS adapter (ADR-008), stored only as a hash. The answer is the same whether or not the number has an account (T21; ux §04). A new code replaces the number's last one; codes, resends and wrong tries are limited per number and per installation, across codes, and the resend timer is the server's (spec §32): past a limit, RATE_LIMITED. In `dev`, only listed test numbers receive a code.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -116,7 +116,7 @@
       "post": {
         "operationId": "refreshSession",
         "summary": "Refresh a session",
-        "description": "Swaps a refresh token for a new session. The old refresh token stops working; reusing it, or using it from another installation, revokes the whole session and answers UNAUTHENTICATED (ADR-008).",
+        "description": "Swaps a refresh token for a new session, bound to the same installation. The old refresh token stops working: a retry with it from the same installation within 30 seconds, as on a weak connection, gets the same new session again; any other reuse, or a use from another installation, revokes the whole session and answers UNAUTHENTICATED (ADR-008). A Studio session can't be refreshed past its 12 hours.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -227,7 +227,7 @@
       "post": {
         "operationId": "enrollSecondFactor",
         "summary": "Start enrolling the TOTP second factor",
-        "description": "For Studio staff without a second factor yet (ADR-008; T21). Answers the secret as an `otpauth://` link, shown once; the enrolment finishes when its first code is verified. An expired or spent token answers UNAUTHENTICATED; an account that already has a second factor answers STATE_CONFLICT.",
+        "description": "For Studio staff without a second factor yet (ADR-008; T21), only within the enrolment window an admin opens when granting the Studio role: outside it, or for an account that already has a second factor, STATE_CONFLICT, and a reset goes through another admin, never through SMS alone. Answers the secret as an `otpauth://` link, shown once; the enrolment finishes when its first code is verified. An expired or spent token answers UNAUTHENTICATED.",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -258,7 +258,8 @@
                     "summary": "A synthetic TOTP secret",
                     "value": {
                       "otpauth_uri": "otpauth://totp/Mon%20Bro%20Studio?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Bro&digits=6&period=30",
-                      "expires_at": "2026-12-02T08:50:00Z"
+                      "expires_at": "2026-12-02T08:50:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
                 }
@@ -355,7 +356,7 @@
       "post": {
         "operationId": "verifySecondFactor",
         "summary": "Verify the second factor and sign in to Studio",
-        "description": "Answers a Studio session. A wrong code answers TOTP_INVALID with the tries left; an expired or spent token answers UNAUTHENTICATED (T21).",
+        "description": "Answers a Studio session, which lasts 12 hours from this step. A wrong code, or one already used in its time step, answers TOTP_INVALID with the tries the account has left; failures are counted per account across sign-ins, and past the limit the account is locked until an admin unlocks it (RATE_LIMITED). An expired or spent token answers UNAUTHENTICATED (T21).",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -390,7 +391,7 @@
                         "access_token": "mock-access-token-studio",
                         "access_expires_at": "2026-12-02T08:55:00Z",
                         "refresh_token": "mock-refresh-token-studio",
-                        "refresh_expires_at": "2027-01-01T08:40:00Z",
+                        "refresh_expires_at": "2026-12-02T20:40:00Z",
                         "server_time": "2026-12-02T08:40:00Z"
                       }
                     }
@@ -553,7 +554,7 @@
       "post": {
         "operationId": "verifySignInCode",
         "summary": "Verify the code: sign in, or go on to the second factor",
-        "description": "Creates the account on first sign-in. A right code answers a session, or, for Studio staff signing in to Studio, the second factor's step (T21). A wrong code answers CODE_INVALID with the tries left; an expired or spent challenge answers CODE_EXPIRED (spec §32).",
+        "description": "Creates the account on first sign-in. A right code answers a session, or, for Studio staff signing in to Studio, the second factor's step (T21). A wrong code answers CODE_INVALID with the tries left for the number; a code that's expired, replaced or out of tries answers CODE_EXPIRED (spec §32).",
         "security": [],
         "parameters": [],
         "requestBody": {
@@ -663,7 +664,7 @@
       "get": {
         "operationId": "getBranch",
         "summary": "Read a branch",
-        "description": "For the merchant's staff (M20). The public storefront is its own read, in Stage 7.",
+        "description": "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). The public storefront is its own read, in Stage 7.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1145,6 +1146,7 @@
                             "reserved": 5,
                             "pooled": 30
                           },
+                          "version": 12,
                           "updated_at": "2026-12-02T07:58:00Z"
                         }
                       ]
@@ -1250,7 +1252,7 @@
       "post": {
         "operationId": "recordStockMovement",
         "summary": "Record a stock movement",
-        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A movement that would take free stock below zero answers STOCK_CONFLICT and moves nothing (T23).",
+        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1301,13 +1303,17 @@
                       "reason": "received",
                       "on_hand_delta": 10,
                       "free_delta": 10,
+                      "reserved_delta": 0,
+                      "pooled_delta": 0,
                       "counts_after": {
                         "on_hand": 60,
                         "free": 25,
                         "reserved": 5,
                         "pooled": 30
                       },
+                      "version_after": 13,
                       "recorded_by": {
+                        "source": "branch",
                         "grant_id": "grt_wend_manager"
                       },
                       "recorded_at": "2026-12-02T08:40:00Z"
@@ -1378,7 +1384,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STOCK_CONFLICT, VERSION_CONFLICT, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -1395,6 +1401,12 @@
                   },
                   "STOCK_CONFLICT": {
                     "$ref": "#/components/examples/STOCK_CONFLICT"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -1521,14 +1533,18 @@
                           "reason": "count",
                           "on_hand_delta": -1,
                           "free_delta": -1,
+                          "reserved_delta": 0,
+                          "pooled_delta": 0,
                           "counts_after": {
                             "on_hand": 50,
                             "free": 15,
                             "reserved": 5,
                             "pooled": 30
                           },
+                          "version_after": 12,
                           "note": "Inventaire du mercredi",
                           "recorded_by": {
+                            "source": "branch",
                             "grant_id": "grt_wend_manager"
                           },
                           "recorded_at": "2026-12-02T07:58:00Z"
@@ -1687,6 +1703,7 @@
                         },
                         "specs": []
                       },
+                      "photos": [],
                       "status": "submitted",
                       "created_at": "2026-12-01T16:05:00Z"
                     }
@@ -2084,7 +2101,7 @@
       "get": {
         "operationId": "getVariant",
         "summary": "Read a variant",
-        "description": "A variant, merged or archived ones included, so an old agreement still names what it was (spec §26). Public.",
+        "description": "The catalog's current record of a variant, merged or archived ones included. An agreement never reads its label here: it carries its own snapshot (spec §26; T59). Public.",
         "security": [],
         "parameters": [
           {
@@ -2701,6 +2718,26 @@
               }
             }
           },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
           "409": {
             "description": "VERSION_CONFLICT",
             "headers": {
@@ -3069,6 +3106,26 @@
               }
             }
           },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
           "409": {
             "description": "VERSION_CONFLICT",
             "headers": {
@@ -3145,7 +3202,7 @@
       "post": {
         "operationId": "createMerchant",
         "summary": "Register a merchant and its first branch",
-        "description": "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification.",
+        "description": "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3238,8 +3295,28 @@
               }
             }
           },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, MEDIA_NOT_READY",
+            "description": "IDEMPOTENCY_MISMATCH",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -3253,9 +3330,6 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
-                  },
-                  "MEDIA_NOT_READY": {
-                    "$ref": "#/components/examples/MEDIA_NOT_READY"
                   }
                 }
               }
@@ -3314,7 +3388,7 @@
       "get": {
         "operationId": "getMerchant",
         "summary": "Read a merchant",
-        "description": "For its staff: the business's details, branches, verification and campaign eligibility (M02, M20).",
+        "description": "For its owner (M02, M20): the business's details, branches, verification with Studio's reasons and requests, and campaign eligibility. Other staff get FORBIDDEN; they see the merchant's name and their branches in `GET /v1/me/pro` (spec §18: scope staff to their branch).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -3471,6 +3545,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -3539,7 +3633,7 @@
       "patch": {
         "operationId": "updateMerchant",
         "summary": "Change a merchant's details",
-        "description": "For its owner (M20). A change to an approved merchant's details may send its verification back for review.",
+        "description": "For its owner (M20).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -4001,7 +4095,7 @@
       "get": {
         "operationId": "listCatalogProposals",
         "summary": "List a merchant's proposed products",
-        "description": "For its staff, to track review (M07).",
+        "description": "The proposals made from the branches where the caller works, to track review (M07); the owner sees every branch's (spec §18).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -4079,6 +4173,7 @@
                             },
                             "specs": []
                           },
+                          "photos": [],
                           "status": "submitted",
                           "created_at": "2026-12-01T16:05:00Z"
                         }
@@ -4391,7 +4486,7 @@
       "post": {
         "operationId": "inviteStaff",
         "summary": "Invite someone to a role at a branch",
-        "description": "For its owner (M21; spec §18). The invitation waits in Espace Pro for whoever signs in with that number; no message is sent to it from here. The answer shows only the number's last two digits (T13).",
+        "description": "For its owner (M21; spec §18). The invitation waits in Espace Pro for whoever signs in with that number; no message is sent to it from here. The answer shows only the number's last two digits, and is the same whether or not the number has an account (T13, T21).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -4590,7 +4685,7 @@
       "post": {
         "operationId": "submitVerification",
         "summary": "Submit the merchant for verification",
-        "description": "For its owner (M02; spec §18). Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits.",
+        "description": "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND.",
         "parameters": [
           {
             "name": "merchant_id",
@@ -4950,7 +5045,7 @@
       "post": {
         "operationId": "revokeStaffGrant",
         "summary": "Revoke a grant",
-        "description": "For the merchant's owner (M21). It takes effect on the holder's next call, and is kept for audit. The owner's own grant can't be revoked here: STATE_CONFLICT.",
+        "description": "For the merchant's owner (M21); anyone else gets NOT_FOUND, since only the owner sees the merchant's grants (T7). It takes effect on the holder's next call, and is kept for audit. The owner's own grant can't be revoked here: STATE_CONFLICT.",
         "parameters": [
           {
             "name": "grant_id",
@@ -5020,26 +5115,6 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "FORBIDDEN": {
-                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -5135,7 +5210,10 @@
       "get": {
         "operationId": "listStudioCatalogProposals",
         "summary": "Review proposed products",
-        "description": "Proposals with possible duplicates (S02).",
+        "description": "Proposals with their photos and possible duplicates (S02). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "name": "status",
@@ -5216,7 +5294,7 @@
                             },
                             "specs": []
                           },
-                          "photo_count": 0,
+                          "photos": [],
                           "status": "submitted",
                           "possible_duplicates": [
                             {
@@ -5329,7 +5407,10 @@
       "post": {
         "operationId": "decideCatalogProposal",
         "summary": "Decide on a proposed product",
-        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). A decided proposal answers STATE_CONFLICT.",
+        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). A decided proposal answers STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "name": "proposal_id",
@@ -5395,6 +5476,7 @@
                         },
                         "specs": []
                       },
+                      "photos": [],
                       "status": "accepted",
                       "created_at": "2026-12-01T16:05:00Z",
                       "variant": {
@@ -5541,7 +5623,10 @@
       "post": {
         "operationId": "createDocumentReadUrl",
         "summary": "Read a verification document",
-        "description": "Issues a short-lived URL for this operator and document, after the authorization check, and audits the reason (ADR-010; spec §32; T13, T14).",
+        "description": "Issues a short-lived URL for this operator and document, after the authorization check, and audits the reason (ADR-010; spec §32; T13, T14). Each call is audited and signs a new URL; nothing is kept to replay, so it takes no `Idempotency-Key`. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "name": "document_id",
@@ -5551,9 +5636,6 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -5567,7 +5649,7 @@
           }
         },
         "responses": {
-          "201": {
+          "200": {
             "description": "Read a verification document",
             "headers": {
               "Cache-Control": {
@@ -5584,7 +5666,8 @@
                     "summary": "A five-minute URL",
                     "value": {
                       "url": "https://storage.example.invalid/object/sign/private/doc_comptoir_issa_1?token=mock",
-                      "expires_at": "2026-12-02T08:45:00Z"
+                      "expires_at": "2026-12-02T08:45:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
                 }
@@ -5651,26 +5734,6 @@
               }
             }
           },
-          "409": {
-            "description": "IDEMPOTENCY_MISMATCH",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "IDEMPOTENCY_MISMATCH": {
-                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
-                  }
-                }
-              }
-            }
-          },
           "422": {
             "description": "INVALID_REQUEST",
             "headers": {
@@ -5721,7 +5784,10 @@
       "post": {
         "operationId": "applyFeatureSwitch",
         "summary": "Make a previewed feature switch",
-        "description": "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). Paid joins stay off outside `dev` until the partner's evidence is recorded: STATE_CONFLICT (T44).",
+        "description": "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). Paid joins stay off outside `dev` until the partner's evidence is recorded: STATE_CONFLICT (T44). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -5756,9 +5822,13 @@
                     "value": {
                       "id": "fsc_buying_plans_off",
                       "key": "buying_plans",
-                      "locality_id": "loc_ouagadougou",
+                      "scope": "locality",
+                      "scope_id": "loc_ouagadougou",
                       "enabled": false,
                       "reason": "Pause pendant la mise à jour",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
                       "version": 2,
                       "effective_at": "2026-12-02T08:40:00Z"
                     }
@@ -5802,6 +5872,26 @@
                 "examples": {
                   "FORBIDDEN": {
                     "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -5874,13 +5964,177 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listFeatureSwitchChanges",
+        "summary": "Read the switches' history",
+        "description": "Every switch change, newest first, with its reason and operator: the audit trail, and the path back (S14; spec §19). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the switches' history",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureSwitchChangePage"
+                },
+                "examples": {
+                  "history": {
+                    "summary": "The switches' history",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "fsc_buying_plans_off",
+                          "key": "buying_plans",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
+                          "enabled": false,
+                          "reason": "Pause pendant la mise à jour",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "version": 2,
+                          "effective_at": "2026-12-02T08:40:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No change yet",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/studio/feature-switch-previews": {
       "post": {
         "operationId": "previewFeatureSwitch",
         "summary": "Preview a feature switch",
-        "description": "Counts who a switch would affect (S14; spec §19). Changes nothing. For admins.",
+        "description": "Counts who a switch would affect (S14; spec §19). Changes nothing. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -5911,7 +6165,8 @@
                     "value": {
                       "preview_id": "fsp_buying_plans_off",
                       "key": "buying_plans",
-                      "locality_id": "loc_ouagadougou",
+                      "scope": "locality",
+                      "scope_id": "loc_ouagadougou",
                       "enabled": false,
                       "impact": {
                         "branches": 7,
@@ -6036,7 +6291,10 @@
       "get": {
         "operationId": "listFeatureSwitches",
         "summary": "Read the feature switches",
-        "description": "Every feature in every locality (S14).",
+        "description": "Every switch, at every scope where one is set (S14). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6058,35 +6316,40 @@
                       "items": [
                         {
                           "key": "requests",
-                          "locality_id": "loc_ouagadougou",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
                         },
                         {
                           "key": "daily_prices",
-                          "locality_id": "loc_ouagadougou",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
                         },
                         {
                           "key": "buying_plans",
-                          "locality_id": "loc_ouagadougou",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
                         },
                         {
                           "key": "offer_plans",
-                          "locality_id": "loc_ouagadougou",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
                         },
                         {
                           "key": "paid_joins",
-                          "locality_id": "loc_ouagadougou",
+                          "scope": "locality",
+                          "scope_id": "loc_ouagadougou",
                           "enabled": false,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
@@ -6188,7 +6451,10 @@
       "post": {
         "operationId": "applyGeographyChange",
         "summary": "Make a previewed geography change",
-        "description": "Applies the preview, with the operator's reason, as a versioned and audited change (spec §19). A closed zone takes no new activity; existing requests, memberships and reservations keep their snapshots, and affected buyers are offered replacement zones (spec §2; T17). A preview that's expired or out of date answers STATE_CONFLICT.",
+        "description": "Applies the preview, with the operator's reason, as a versioned and audited change (spec §19). A closed zone takes no new activity; existing requests, memberships and reservations keep their snapshots, and affected buyers are offered replacement zones (spec §2; T17). A preview that's expired or out of date answers STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -6218,13 +6484,16 @@
                   "$ref": "#/components/schemas/GeographyChange"
                 },
                 "examples": {
-                  "activated": {
-                    "summary": "Bobo-Dioulasso opened",
+                  "archived": {
+                    "summary": "Pissy archived, as previewed",
                     "value": {
-                      "id": "geo_activate_bobo",
-                      "action": "activate_locality",
-                      "target_id": "loc_bobo_dioulasso",
-                      "reason": "Ouverture du pilote à Bobo-Dioulasso",
+                      "id": "geo_archive_pissy",
+                      "action": "archive_zone",
+                      "target_id": "zone_pissy",
+                      "reason": "Démonstration du retrait d’une zone",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
                       "geography_version": 2,
                       "effective_at": "2026-12-02T08:40:00Z"
                     }
@@ -6268,6 +6537,26 @@
                 "examples": {
                   "FORBIDDEN": {
                     "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -6340,13 +6629,176 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listGeographyChanges",
+        "summary": "Read the geography's history",
+        "description": "Every geography change, newest first, with its reason and operator: the audit trail, and the path back, since a change is undone by another (S01, S14; spec §19). Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the geography's history",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeographyChangePage"
+                },
+                "examples": {
+                  "history": {
+                    "summary": "The geography's history",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "geo_archive_pissy",
+                          "action": "archive_zone",
+                          "target_id": "zone_pissy",
+                          "reason": "Démonstration du retrait d’une zone",
+                          "by": {
+                            "user_id": "usr_founder"
+                          },
+                          "geography_version": 2,
+                          "effective_at": "2026-12-02T08:40:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No change yet",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/studio/geography-previews": {
       "post": {
         "operationId": "previewGeographyChange",
         "summary": "Preview a geography change",
-        "description": "Counts the branches, buyers and requests a change would affect, and names the branches (S01; spec §19). Changes nothing. For admins.",
+        "description": "Counts the branches, buyers and requests a change would affect, and names the branches (S01; spec §19). Changes nothing. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6531,7 +6983,11 @@
       "get": {
         "operationId": "listStudioLocalities",
         "summary": "Read the geography",
-        "description": "Every locality and zone, active or not, with branch counts and the geography's version (S01).",
+        "description": "Every locality and zone, active or not, with branch counts and the geography's version (S01). Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6686,7 +7142,12 @@
       "get": {
         "operationId": "getStudioOverview",
         "summary": "Open Studio's overview",
-        "description": "The operator's roles, the market's shape and the queues' counts (S01). Empty in Stage 0.",
+        "description": "The operator's roles, the market's shape and the queues' counts (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
+        "x-studio-roles": [
+          "admin",
+          "support",
+          "finance"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6845,7 +7306,10 @@
       "get": {
         "operationId": "listStudioStaff",
         "summary": "List Studio's operators",
-        "description": "Operators, their roles and whether their second factor is enrolled, masked by default (S14; T13).",
+        "description": "Operators, their roles and whether their second factor is enrolled, masked by default (S14; T13). For now, Studio roles are granted and removed by the `ops` workflow's staff-grant script, which audits each change (docs/plans/stage-0.md, slices 6 and 8b); S14's own controls for them come in a later slice. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -6972,7 +7436,10 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts what a merge would touch (S02; ux §27). Changes nothing.",
+        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7012,7 +7479,8 @@
                       },
                       "affected": {
                         "branches": 1,
-                        "stock_lines": 1
+                        "stock_lines": 1,
+                        "units": 2
                       },
                       "expires_at": "2026-12-02T09:10:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -7152,7 +7620,10 @@
       "post": {
         "operationId": "mergeVariants",
         "summary": "Merge a duplicate variant",
-        "description": "Applies the preview: the duplicate points at the target, its stock lines move, and its history is kept, so no existing agreement changes (spec §19, §26). A preview that's expired or out of date answers STATE_CONFLICT.",
+        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired or out of date, or a duplicate that has units reserved or pooled since, answers STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -7195,6 +7666,10 @@
                         "label": "Smart TV 43 pouces"
                       },
                       "reason": "Même téléviseur, même emballage",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
+                      "movements": 2,
                       "merged_at": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -7237,6 +7712,26 @@
                 "examples": {
                   "FORBIDDEN": {
                     "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -7315,7 +7810,11 @@
       "get": {
         "operationId": "listStudioVerifications",
         "summary": "Review merchant verifications",
-        "description": "The verification queue (S03), filtered by state.",
+        "description": "The verification queue (S03), filtered by state. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
         "parameters": [
           {
             "name": "status",
@@ -7481,7 +7980,11 @@
       "get": {
         "operationId": "getStudioVerification",
         "summary": "Examine a verification",
-        "description": "The merchant, its branches, the documents' facts and the history (S03). A document's contents are read through a short-lived URL, with a reason.",
+        "description": "The merchant, its branches, the documents' facts and the history (S03). A document's contents are read through a short-lived URL, with a reason. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
         "parameters": [
           {
             "name": "verification_id",
@@ -7579,6 +8082,7 @@
                       "documents": [
                         {
                           "id": "doc_comptoir_issa_1",
+                          "kind": "identity_document",
                           "content_type": "application/pdf",
                           "byte_size": 482113,
                           "uploaded_at": "2026-12-01T10:02:00Z"
@@ -7723,7 +8227,10 @@
       "post": {
         "operationId": "decideVerification",
         "summary": "Decide on a verification",
-        "description": "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT.",
+        "description": "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
         "parameters": [
           {
             "name": "verification_id",
@@ -7837,6 +8344,7 @@
                       "documents": [
                         {
                           "id": "doc_comptoir_issa_1",
+                          "kind": "identity_document",
                           "content_type": "application/pdf",
                           "byte_size": 482113,
                           "uploaded_at": "2026-12-01T10:02:00Z"
@@ -8015,7 +8523,7 @@
       "post": {
         "operationId": "createUpload",
         "summary": "Get a signed upload URL",
-        "description": "Issues a signed URL for one pending object (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). A merchant the caller doesn't work for answers NOT_FOUND (T7).",
+        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload. A merchant the caller doesn't own or manage answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -8050,6 +8558,16 @@
                     "value": {
                       "upload_id": "upl_comptoir_issa_1",
                       "upload_url": "https://storage.example.invalid/upload/sign/pending/upl_comptoir_issa_1?token=mock",
+                      "headers": [
+                        {
+                          "name": "Content-Type",
+                          "value": "application/pdf"
+                        },
+                        {
+                          "name": "Cache-Control",
+                          "value": "no-store"
+                        }
+                      ],
                       "expires_at": "2026-12-02T08:55:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
@@ -8550,27 +9068,27 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The branch's name, without its zone: \"Maison Awa\"."
           },
           "address": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The physical address."
           },
           "landmark": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "A landmark that helps find it."
           },
           "hours": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OpeningHours"
+              "$ref": "#/components/schemas/OpeningHoursInput"
             },
             "maxItems": 14
           },
@@ -8583,7 +9101,7 @@
             },
             "maxItems": 6,
             "uniqueItems": true,
-            "description": "Replaces the photos: uploads with purpose `branch_photo`, ready, or the photos' own ids to keep them."
+            "description": "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND."
           }
         },
         "additionalProperties": false,
@@ -8603,29 +9121,34 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The branch's name, without its zone: \"Maison Awa\"."
           },
           "address": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The physical address."
           },
           "landmark": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "A landmark that helps find it."
           },
           "hours": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OpeningHours"
+              "$ref": "#/components/schemas/OpeningHoursInput"
             },
             "maxItems": 14
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
           },
           "photo_upload_ids": {
             "type": "array",
@@ -8636,12 +9159,7 @@
             },
             "maxItems": 6,
             "uniqueItems": true,
-            "description": "Uploads with purpose `branch_photo`, ready."
-          },
-          "zone_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An opaque id."
+            "description": "Ready uploads with purpose `branch_photo`, issued for this merchant."
           }
         },
         "additionalProperties": false
@@ -8796,6 +9314,7 @@
           "id",
           "branch",
           "proposed",
+          "photos",
           "status",
           "created_at"
         ],
@@ -8810,6 +9329,13 @@
           },
           "proposed": {
             "$ref": "#/components/schemas/ProposedVariant"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicPhoto"
+            },
+            "description": "The shop's photos of it; empty shows the missing-photo state (FQ19)."
           },
           "status": {
             "$ref": "#/components/schemas/CatalogProposalStatus"
@@ -8849,7 +9375,7 @@
             "description": "An opaque id."
           },
           "proposed": {
-            "$ref": "#/components/schemas/ProposedVariant"
+            "$ref": "#/components/schemas/ProposedVariantInput"
           },
           "photo_upload_ids": {
             "type": "array",
@@ -8860,7 +9386,7 @@
             },
             "maxItems": 4,
             "uniqueItems": true,
-            "description": "Uploads with purpose `catalog_photo`, ready."
+            "description": "Ready uploads with purpose `catalog_photo`, issued for this branch's merchant."
           },
           "note": {
             "type": "string",
@@ -9058,6 +9584,14 @@
         },
         "additionalProperties": false
       },
+      "DocumentKind": {
+        "description": "What a verification document proves (spec §18): the owner's identity, or a branch's existence at its address.",
+        "type": "string",
+        "enum": [
+          "identity_document",
+          "branch_document"
+        ]
+      },
       "DocumentReadRequest": {
         "description": "Ask to read a document, saying why: the reason is audited (spec §32: restricted evidence download, reasoned audit).",
         "type": "object",
@@ -9076,11 +9610,12 @@
         "additionalProperties": false
       },
       "DocumentReadUrl": {
-        "description": "A short-lived URL to read one document, for this operator only (ADR-010; T14). Never logged, stored or shared.",
+        "description": "A short-lived URL to read one document, issued for this operator after the check (ADR-010; T14). Anyone holding it could open it until it expires, so it's never logged, stored or shared; it serves the checked file as an attachment, with no referrer.",
         "type": "object",
         "required": [
           "url",
-          "expires_at"
+          "expires_at",
+          "server_time"
         ],
         "properties": {
           "url": {
@@ -9094,6 +9629,12 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When it stops working: minutes, not hours."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },
@@ -9137,6 +9678,11 @@
             "maximum": 86400,
             "description": "With RATE_LIMITED: the seconds to wait."
           },
+          "available": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "With STOCK_CONFLICT: the free stock now."
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -9170,7 +9716,7 @@
         ]
       },
       "FeatureKey": {
-        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins, which stay off everywhere but `dev` until a contracted partner's evidence is in (T44).",
+        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44).",
         "type": "string",
         "enum": [
           "requests",
@@ -9180,12 +9726,23 @@
           "paid_joins"
         ]
       },
+      "FeatureScope": {
+        "description": "Where a switch applies (docs/MILESTONES.md, Stage 1: by zone, branch and feature; spec §19: by market and merchant). A feature is available at a branch only when its locality's switch is on and no switch on its zone, merchant or branch is off: a narrower switch can only close what a wider one opened. Switches by payment network come with the partner (T44).",
+        "type": "string",
+        "enum": [
+          "locality",
+          "zone",
+          "merchant",
+          "branch"
+        ]
+      },
       "FeatureSwitch": {
-        "description": "A feature's state in one locality (spec §19: by market; by merchant and network later).",
+        "description": "A feature's state at one scope.",
         "type": "object",
         "required": [
           "key",
-          "locality_id",
+          "scope",
+          "scope_id",
           "enabled",
           "version",
           "changed_at"
@@ -9194,10 +9751,13 @@
           "key": {
             "$ref": "#/components/schemas/FeatureKey"
           },
-          "locality_id": {
+          "scope": {
+            "$ref": "#/components/schemas/FeatureScope"
+          },
+          "scope_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An opaque id."
+            "description": "The locality, zone, merchant or branch."
           },
           "enabled": {
             "type": "boolean"
@@ -9221,9 +9781,11 @@
         "required": [
           "id",
           "key",
-          "locality_id",
+          "scope",
+          "scope_id",
           "enabled",
           "reason",
+          "by",
           "version",
           "effective_at"
         ],
@@ -9236,7 +9798,10 @@
           "key": {
             "$ref": "#/components/schemas/FeatureKey"
           },
-          "locality_id": {
+          "scope": {
+            "$ref": "#/components/schemas/FeatureScope"
+          },
+          "scope_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
@@ -9246,6 +9811,9 @@
           },
           "reason": {
             "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Operator"
           },
           "version": {
             "type": "integer",
@@ -9260,8 +9828,29 @@
           }
         }
       },
+      "FeatureSwitchChangePage": {
+        "description": "The switches' change history, newest first (S14: audit trail and rollback path).",
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeatureSwitchChange"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          }
+        }
+      },
       "FeatureSwitchList": {
-        "description": "Every feature in every locality.",
+        "description": "Every switch, by feature, then from the widest scope to the narrowest.",
         "type": "object",
         "required": [
           "items"
@@ -9276,12 +9865,13 @@
         }
       },
       "FeatureSwitchPreview": {
-        "description": "What the switch would do (S14: show impact before the change).",
+        "description": "What the switch would do (S14: show impact before the change). It takes effect when applied.",
         "type": "object",
         "required": [
           "preview_id",
           "key",
-          "locality_id",
+          "scope",
+          "scope_id",
           "enabled",
           "impact",
           "expires_at",
@@ -9291,12 +9881,15 @@
           "preview_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "From the preview: the change applies exactly what was previewed."
+            "description": "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND."
           },
           "key": {
             "$ref": "#/components/schemas/FeatureKey"
           },
-          "locality_id": {
+          "scope": {
+            "$ref": "#/components/schemas/FeatureScope"
+          },
+          "scope_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
@@ -9322,24 +9915,74 @@
         }
       },
       "FeatureSwitchPreviewRequest": {
-        "description": "Preview turning a feature on or off in a locality.",
+        "description": "Preview turning a feature on or off at a scope.",
         "type": "object",
         "required": [
           "key",
-          "locality_id",
+          "scope",
+          "scope_id",
           "enabled"
         ],
         "properties": {
           "key": {
             "$ref": "#/components/schemas/FeatureKey"
           },
-          "locality_id": {
+          "scope": {
+            "$ref": "#/components/schemas/FeatureScope"
+          },
+          "scope_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An opaque id."
+            "description": "The locality, zone, merchant or branch."
           },
           "enabled": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FirstBranch": {
+        "description": "The merchant's first branch, in an active zone. Its photos are added once the merchant exists (`PATCH /v1/branches/{branch_id}`), since an upload names its merchant.",
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "hours",
+          "zone_id"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "The branch's name, without its zone: \"Maison Awa\"."
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "The physical address."
+          },
+          "landmark": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "A landmark that helps find it."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningHoursInput"
+            },
+            "maxItems": 14
+          },
+          "zone_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
           }
         },
         "additionalProperties": false
@@ -9362,6 +10005,7 @@
           "action",
           "target_id",
           "reason",
+          "by",
           "geography_version",
           "effective_at"
         ],
@@ -9382,6 +10026,9 @@
           "reason": {
             "type": "string"
           },
+          "by": {
+            "$ref": "#/components/schemas/Operator"
+          },
           "geography_version": {
             "type": "integer",
             "minimum": 1,
@@ -9395,8 +10042,29 @@
           }
         }
       },
+      "GeographyChangePage": {
+        "description": "The geography's change history, newest first (S01, S14: audit trail and rollback path).",
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeographyChange"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          }
+        }
+      },
       "GeographyPreview": {
-        "description": "What a geography change would do, before it's made (S01).",
+        "description": "What a geography change would do, before it's made (S01). It takes effect when applied.",
         "type": "object",
         "required": [
           "preview_id",
@@ -9412,7 +10080,7 @@
           "preview_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "From the preview: the change applies exactly what was previewed."
+            "description": "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND."
           },
           "action": {
             "$ref": "#/components/schemas/GeographyAction"
@@ -9666,8 +10334,8 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 60,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
-            "description": "The name shops and other members may see."
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "The person's name. No shop sees it; a buying plan shows its creator's name only with their consent (spec §7, §29; T12)."
           },
           "interest_category_ids": {
             "type": "array",
@@ -9684,7 +10352,7 @@
         "minProperties": 1
       },
       "Merchant": {
-        "description": "A merchant, as its owner and staff see it (spec §18, §26).",
+        "description": "A merchant, as its owner sees it (spec §18, §26): its verification's correspondence with Studio is the owner's alone. Staff see the merchant's name and their branches in `GET /v1/me/pro`.",
         "type": "object",
         "required": [
           "id",
@@ -9753,7 +10421,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The business's name."
           },
           "business_phone": {
@@ -9790,7 +10458,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The business's name."
           },
           "business_phone": {
@@ -9810,7 +10478,7 @@
             "uniqueItems": true
           },
           "first_branch": {
-            "$ref": "#/components/schemas/BranchCreate"
+            "$ref": "#/components/schemas/FirstBranch"
           }
         },
         "additionalProperties": false
@@ -9891,8 +10559,58 @@
             "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
             "description": "\"19:00\": after `opens`."
           }
+        }
+      },
+      "OpeningHoursInput": {
+        "description": "One opening period, in branch time. A day with no period is closed; a day can have two.",
+        "type": "object",
+        "required": [
+          "day",
+          "opens",
+          "closes"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday",
+              "saturday",
+              "sunday"
+            ]
+          },
+          "opens": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "\"08:00\"."
+          },
+          "closes": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "\"19:00\": after `opens`."
+          }
         },
         "additionalProperties": false
+      },
+      "Operator": {
+        "description": "The Studio operator who made a change, for the audit trail.",
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "display_name": {
+            "type": "string"
+          }
+        }
       },
       "Pack": {
         "description": "What one saleable unit holds (spec §26: pack count and amount or unit).",
@@ -9906,21 +10624,69 @@
             "minimum": 1,
             "description": "Items in the pack: 1 for a single sack or a single fan."
           },
+          "container": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "The pack's name, as shown: \"sac\", \"bidon\"."
+          },
           "size": {
             "$ref": "#/components/schemas/PackSize"
+          }
+        }
+      },
+      "PackInput": {
+        "description": "What one saleable unit holds (spec §26: pack count and amount or unit).",
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Items in the pack: 1 for a single sack or a single fan."
           },
           "container": {
             "type": "string",
             "minLength": 1,
             "maxLength": 40,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The pack's name, as shown: \"sac\", \"bidon\"."
+          },
+          "size": {
+            "$ref": "#/components/schemas/PackSizeInput"
           }
         },
         "additionalProperties": false
       },
       "PackSize": {
-        "description": "The amount in one unit of the pack: 25 kg, 5 L.",
+        "description": "The amount in one unit of the pack: 25 kg, 5 L. The server compares packs in base units (g, ml), so 0.75 l and 750 ml are one pack.",
+        "type": "object",
+        "required": [
+          "value",
+          "unit"
+        ],
+        "properties": {
+          "value": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "25 in \"25 kg\"."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "kg",
+              "ml",
+              "l"
+            ]
+          }
+        }
+      },
+      "PackSizeInput": {
+        "description": "The amount in one unit of the pack: 25 kg, 5 L. The server compares packs in base units (g, ml), so 0.75 l and 750 ml are one pack.",
         "type": "object",
         "required": [
           "value",
@@ -9955,7 +10721,7 @@
           "preview_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "From the preview: the change applies exactly what was previewed."
+            "description": "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND."
           },
           "reason": {
             "type": "string",
@@ -10016,21 +10782,21 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "\"Riz parfumé\"."
           },
           "brand": {
             "type": "string",
             "minLength": 1,
             "maxLength": 60,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The brand, when it has one."
           },
           "grade": {
             "type": "string",
             "minLength": 1,
             "maxLength": 60,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "The grade, for a commodity."
           },
           "pack": {
@@ -10040,6 +10806,53 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Spec"
+            }
+          }
+        }
+      },
+      "ProposedVariantInput": {
+        "description": "A missing product as a shop describes it (M07).",
+        "type": "object",
+        "required": [
+          "category_id",
+          "product_name",
+          "pack",
+          "specs"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "product_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "\"Riz parfumé\"."
+          },
+          "brand": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "The brand, when it has one."
+          },
+          "grade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "The grade, for a commodity."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackInput"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecInput"
             },
             "maxItems": 20
           }
@@ -10102,7 +10915,8 @@
         "type": "object",
         "required": [
           "otpauth_uri",
-          "expires_at"
+          "expires_at",
+          "server_time"
         ],
         "properties": {
           "otpauth_uri": {
@@ -10115,6 +10929,12 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "Verify a first code before this, or enrol again."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },
@@ -10197,7 +11017,7 @@
         "additionalProperties": false
       },
       "Session": {
-        "description": "A session: a short-lived access token, sent as `Authorization: Bearer`, and a refresh token that's replaced at each refresh (ADR-008). Both are secrets: kept in the device's secure storage, never logged (T13).",
+        "description": "A session: a short-lived access token, sent as `Authorization: Bearer`, and a refresh token that's replaced at each refresh (ADR-008). Both are secrets, never logged (T13): the app keeps them in the device's secure storage; Studio's web server keeps them in an HttpOnly cookie, never in the page's JavaScript. A Studio session ends 12 hours after its second factor, refresh or not; then the second factor is asked again.",
         "type": "object",
         "required": [
           "access_token",
@@ -10290,14 +11110,44 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 40,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "As shown: \"Taille\"."
           },
           "value": {
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "As shown: \"M\"."
+          }
+        }
+      },
+      "SpecInput": {
+        "description": "One exact specification of a variant: its size, its power, its screen.",
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable: \"taille\", \"ecran_pouces\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+            "description": "As shown: \"Taille\"."
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
             "description": "As shown: \"M\"."
           }
         },
@@ -10350,7 +11200,7 @@
             "properties": {
               "display_name": {
                 "type": "string",
-                "description": "Absent until the person gives a name."
+                "description": "Only once the person has accepted, and only if they have a name. An invitation's answer is the same whether or not the number has an account (T21)."
               },
               "phone_suffix": {
                 "type": "string",
@@ -10386,7 +11236,7 @@
         }
       },
       "StaffGrantCreate": {
-        "description": "Invite someone, by phone number, to a role at one branch (spec §18). They accept from Espace Pro once signed in with that number.",
+        "description": "Invite someone, by phone number, to a role at one of this merchant's branches (spec §18). They accept from Espace Pro once signed in with that number. A branch of another merchant answers NOT_FOUND.",
         "type": "object",
         "required": [
           "phone",
@@ -10492,12 +11342,13 @@
         ]
       },
       "StockCount": {
-        "description": "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). A count below what's reserved and pooled is refused with STOCK_CONFLICT: it's a discrepancy for operations (spec §9).",
+        "description": "An inventory count: on hand becomes the number counted, and free moves by the difference, computed after the lock (T54). It always carries the version the count started from: if any movement landed since, it answers VERSION_CONFLICT and changes nothing (T22).",
         "type": "object",
         "required": [
           "reason",
           "variant_id",
-          "counted_on_hand"
+          "counted_on_hand",
+          "expected_version"
         ],
         "properties": {
           "reason": {
@@ -10507,12 +11358,17 @@
           "variant_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The variant moved."
+            "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
           "counted_on_hand": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 100000
+            "maximum": 1000000
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version when the count started; 0 for a line that didn't exist."
           },
           "note": {
             "type": "string",
@@ -10552,12 +11408,12 @@
           "pooled": {
             "type": "integer",
             "minimum": 0,
-            "description": "Units in open Plan d’offre pools: paid, held and available places together."
+            "description": "Units in Plan d’offre pools, open or closed, until handover or release: paid, held and available places together (spec §9). Zero until Stage 4."
           }
         }
       },
       "StockDiscrepancy": {
-        "description": "Units found broken or missing (spec §9, physical exceptions): taken from free stock only. When free stock can't cover it, it's refused with STOCK_CONFLICT and goes to operations, never silently cancelling a promise.",
+        "description": "Units found broken or missing (spec §9, physical exceptions), with what happened.",
         "type": "object",
         "required": [
           "reason",
@@ -10573,12 +11429,18 @@
           "variant_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The variant moved."
+            "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100000
+            "maximum": 1000000,
+            "description": "Whole units."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version this movement was recorded against: a movement queued offline sends it, and one that would land behind a count it didn't see answers VERSION_CONFLICT with the current version, for the person to confirm, instead of being applied twice. 0 for a line that didn't exist."
           },
           "note": {
             "type": "string",
@@ -10596,6 +11458,7 @@
         "required": [
           "variant",
           "counts",
+          "version",
           "updated_at"
         ],
         "properties": {
@@ -10604,6 +11467,11 @@
           },
           "counts": {
             "$ref": "#/components/schemas/StockCounts"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The line's version: every movement raises it. A count sends it back as `expected_version`, so a count never overwrites a movement it didn't see."
           },
           "updated_at": {
             "type": "string",
@@ -10614,7 +11482,7 @@
         }
       },
       "StockMovement": {
-        "description": "One movement of the ledger, never edited (T22).",
+        "description": "One movement of the ledger, never edited (T22). Its deltas add up: `on_hand_delta` is the sum of the other three.",
         "type": "object",
         "required": [
           "id",
@@ -10623,7 +11491,10 @@
           "reason",
           "on_hand_delta",
           "free_delta",
+          "reserved_delta",
+          "pooled_delta",
           "counts_after",
+          "version_after",
           "recorded_by",
           "recorded_at"
         ],
@@ -10652,8 +11523,21 @@
             "type": "integer",
             "description": "The change to free stock."
           },
+          "reserved_delta": {
+            "type": "integer",
+            "description": "The change to reserved stock."
+          },
+          "pooled_delta": {
+            "type": "integer",
+            "description": "The change to pooled stock."
+          },
           "counts_after": {
             "$ref": "#/components/schemas/StockCounts"
+          },
+          "version_after": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The line's version after it."
           },
           "note": {
             "type": "string"
@@ -10661,17 +11545,25 @@
           "recorded_by": {
             "type": "object",
             "required": [
-              "grant_id"
+              "source"
             ],
             "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "branch",
+                  "studio"
+                ],
+                "description": "studio for a merge."
+              },
               "grant_id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_-]{1,64}$",
-                "description": "The staff grant it was recorded under."
+                "description": "With branch: the staff grant it was recorded under."
               },
               "display_name": {
                 "type": "string",
-                "description": "Absent until the person gives a name."
+                "description": "With branch, if the person has a name."
               }
             }
           },
@@ -10684,7 +11576,7 @@
         }
       },
       "StockMovementCreate": {
-        "description": "A stock movement a branch records (M11), by its reason.",
+        "description": "A stock movement a branch records (M11), by its reason. In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/StockReceipt"
@@ -10731,13 +11623,15 @@
         }
       },
       "StockMovementReason": {
-        "description": "Why stock moved. A branch records the first four; reservations, pools and handovers move stock through their own commands from Stage 2 on, and appear here with their own reasons then.",
+        "description": "Why stock moved. A branch records received, shelf_sale, count and discrepancy; a variant merge records merge_out on the duplicate's line and merge_in on the target's, one pair per branch (spec §19). Reservations, pools and handovers add their own reasons from Stage 2 on.",
         "type": "string",
         "enum": [
           "received",
           "shelf_sale",
           "count",
-          "discrepancy"
+          "discrepancy",
+          "merge_out",
+          "merge_in"
         ]
       },
       "StockPage": {
@@ -10777,12 +11671,18 @@
           "variant_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The variant moved."
+            "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100000
+            "maximum": 1000000,
+            "description": "Whole units."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version this movement was recorded against: a movement queued offline sends it, and one that would land behind a count it didn't see answers VERSION_CONFLICT with the current version, for the person to confirm, instead of being applied twice. 0 for a line that didn't exist."
           },
           "note": {
             "type": "string",
@@ -10810,12 +11710,18 @@
           "variant_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The variant moved."
+            "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 100000
+            "maximum": 1000000,
+            "description": "Whole units."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version this movement was recorded against: a movement queued offline sends it, and one that would land behind a count it didn't see answers VERSION_CONFLICT with the current version, for the person to confirm, instead of being applied twice. 0 for a line that didn't exist."
           },
           "note": {
             "type": "string",
@@ -10835,7 +11741,7 @@
           "merchant",
           "branch",
           "proposed",
-          "photo_count",
+          "photos",
           "status",
           "possible_duplicates",
           "created_at"
@@ -10858,10 +11764,12 @@
           "note": {
             "type": "string"
           },
-          "photo_count": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Photos attached; they're read in the catalog tools, not here."
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicPhoto"
+            },
+            "description": "The shop's photos of it; empty shows the missing-photo state (FQ19)."
           },
           "status": {
             "$ref": "#/components/schemas/CatalogProposalStatus"
@@ -11291,6 +12199,30 @@
           }
         }
       },
+      "SubmittedDocument": {
+        "description": "One document in a submission. A branch document names its branch.",
+        "type": "object",
+        "required": [
+          "upload_id",
+          "kind"
+        ],
+        "properties": {
+          "upload_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A ready upload with purpose `verification_document`, issued for this merchant."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocumentKind"
+          },
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "With `branch_document`: the branch it's for, one of this merchant's."
+          }
+        },
+        "additionalProperties": false
+      },
       "Upload": {
         "description": "An upload's state, for its uploader.",
         "type": "object",
@@ -11349,7 +12281,7 @@
         ]
       },
       "UploadCreate": {
-        "description": "Ask for a signed upload URL, for a merchant the caller works for.",
+        "description": "Ask for a signed upload URL, for a merchant whose owner or manager the caller is. The upload belongs to the caller and that merchant: no one else can attach it.",
         "type": "object",
         "required": [
           "purpose",
@@ -11379,7 +12311,7 @@
         "additionalProperties": false
       },
       "UploadPurpose": {
-        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative.",
+        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7).",
         "type": "string",
         "enum": [
           "verification_document",
@@ -11398,11 +12330,12 @@
         ]
       },
       "UploadTicket": {
-        "description": "Where to put the file: one `PUT` of the exact bytes to `upload_url`, with `Content-Type`, before `expires_at`. The URL is the caller's alone; never logged or shared (T15).",
+        "description": "Where to put the file: one `PUT` of the exact bytes to `upload_url`, with exactly the `headers` listed, before `expires_at`. The URL takes one upload and never overwrites one. Anyone holding it could use it, so it's never logged or shared (T15). The file that becomes ready is the worker's checked, stripped copy, never the pending object (T14).",
         "type": "object",
         "required": [
           "upload_id",
           "upload_url",
+          "headers",
           "expires_at",
           "server_time"
         ],
@@ -11417,6 +12350,25 @@
             "format": "uri",
             "pattern": "^https://",
             "description": "A signed URL for this one pending object."
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "value"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The headers the `PUT` sends, each exactly: the declared `Content-Type`, and `Cache-Control: no-store` so no cache keeps a private file (ADR-010)."
           },
           "expires_at": {
             "type": "string",
@@ -11500,13 +12452,15 @@
         }
       },
       "VariantMerge": {
-        "description": "A merge made: the duplicate points at the target, with its history kept (spec §19).",
+        "description": "A merge made: the duplicate points at the target, with its history kept (spec §19). At each branch, under the stock lock in the fixed order (T24), a `merge_out` movement empties the duplicate's line and a `merge_in` movement adds the same units to the target's, so stock moves only through the ledger (T22).",
         "type": "object",
         "required": [
           "id",
           "source",
           "target",
           "reason",
+          "by",
+          "movements",
           "merged_at"
         ],
         "properties": {
@@ -11523,6 +12477,14 @@
           },
           "reason": {
             "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "movements": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Stock movements recorded: two per branch."
           },
           "merged_at": {
             "type": "string",
@@ -11547,7 +12509,7 @@
           "preview_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "From the preview: the change applies exactly what was previewed."
+            "description": "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND."
           },
           "source": {
             "$ref": "#/components/schemas/VariantRef"
@@ -11559,7 +12521,8 @@
             "type": "object",
             "required": [
               "branches",
-              "stock_lines"
+              "stock_lines",
+              "units"
             ],
             "properties": {
               "branches": {
@@ -11570,7 +12533,12 @@
               "stock_lines": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Stock lines that move to the target."
+                "description": "The duplicate's stock lines, each added into the target's line at its branch."
+              },
+              "units": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Units on hand those lines hold."
               }
             }
           },
@@ -11589,7 +12557,7 @@
         }
       },
       "VariantMergePreviewRequest": {
-        "description": "Preview merging a duplicate variant into another.",
+        "description": "Preview merging a duplicate variant into another. Both are active and different; while the duplicate has units reserved or pooled at any branch, the preview and the merge answer STATE_CONFLICT, since those promises point at it.",
         "type": "object",
         "required": [
           "source_variant_id",
@@ -11774,6 +12742,7 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "content_type",
           "byte_size",
           "uploaded_at"
@@ -11784,13 +12753,14 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
           },
+          "kind": {
+            "$ref": "#/components/schemas/DocumentKind"
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
           "content_type": {
-            "type": "string",
-            "enum": [
-              "image/jpeg",
-              "image/png",
-              "application/pdf"
-            ]
+            "$ref": "#/components/schemas/UploadContentType"
           },
           "byte_size": {
             "type": "integer",
@@ -11948,19 +12918,15 @@
         "description": "Submit the application for review, with the documents asked for (spec §18: identity and branch documents only as required).",
         "type": "object",
         "required": [
-          "document_upload_ids"
+          "documents"
         ],
         "properties": {
-          "document_upload_ids": {
+          "documents": {
             "type": "array",
             "items": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$",
-              "description": "An opaque id."
+              "$ref": "#/components/schemas/SubmittedDocument"
             },
-            "maxItems": 10,
-            "uniqueItems": true,
-            "description": "Uploads with purpose `verification_document`, ready."
+            "maxItems": 10
           },
           "note": {
             "type": "string",
@@ -12072,8 +13038,7 @@
         "value": {
           "code": "INVALID_REQUEST",
           "message": "La demande est incomplète ou mal formée.",
-          "request_id": "req_mock_0001",
-          "param": "phone"
+          "request_id": "req_mock_0001"
         }
       },
       "UNAUTHENTICATED": {
@@ -12085,7 +13050,7 @@
         }
       },
       "FORBIDDEN": {
-        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), or Studio without a Studio session.",
+        "summary": "Something the caller can see but may not do: an action outside the caller's role or capability at that branch (T20), or Studio without a Studio session or the Studio role the operation names.",
         "value": {
           "code": "FORBIDDEN",
           "message": "Ce compte n’a pas le droit de faire cette action.",
@@ -12093,7 +13058,7 @@
         }
       },
       "NOT_FOUND": {
-        "summary": "Missing, or not the caller's to see: the two are the same answer, and say nothing about what's hidden (T7).",
+        "summary": "Missing, or not the caller's to see, whether named in the path or in the body: the two are the same answer, and say nothing about what's hidden (T7). `param` names a body field at fault.",
         "value": {
           "code": "NOT_FOUND",
           "message": "Cet élément est introuvable.",
@@ -12110,7 +13075,7 @@
         }
       },
       "IDEMPOTENCY_MISMATCH": {
-        "summary": "The `Idempotency-Key` was already used for this operation with a different body: nothing was written (T54).",
+        "summary": "The caller already used this `Idempotency-Key` for this operation with a different path or body: nothing was written (T54). A key belongs to its caller: the same key from another account is another command.",
         "value": {
           "code": "IDEMPOTENCY_MISMATCH",
           "message": "Cette opération a déjà été envoyée avec d’autres informations.",
@@ -12118,7 +13083,7 @@
         }
       },
       "STOCK_CONFLICT": {
-        "summary": "The movement would take free stock below zero: nothing was moved (T22, T23).",
+        "summary": "The movement would take free stock below zero: nothing was moved (T22, T23). `available` is the free stock now.",
         "value": {
           "code": "STOCK_CONFLICT",
           "message": "Le stock disponible ne permet pas ce mouvement.",
@@ -12134,16 +13099,16 @@
         }
       },
       "MEDIA_NOT_READY": {
-        "summary": "An upload it names hasn't finished its checks, or was refused: `param` names the field.",
+        "summary": "An upload it names isn't ready: still being checked, or refused. `param` names the field.",
         "value": {
           "code": "MEDIA_NOT_READY",
-          "message": "Un fichier est encore en cours de vérification.",
+          "message": "Un fichier n’est pas encore prêt ou a été refusé.",
           "request_id": "req_mock_0001",
           "param": "photo_upload_ids"
         }
       },
       "CODE_INVALID": {
-        "summary": "The sign-in code is wrong. `attempts_left` says how many tries the challenge has left (T21).",
+        "summary": "The sign-in code is wrong. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",
         "value": {
           "code": "CODE_INVALID",
           "message": "Ce code est incorrect.",
@@ -12152,15 +13117,15 @@
         }
       },
       "CODE_EXPIRED": {
-        "summary": "The challenge has expired or has no attempts left: ask for a new code (T21).",
+        "summary": "The code is no longer valid: it expired, a newer code replaced it, or its tries ran out. Ask for a new code, within the number's limits (T21).",
         "value": {
           "code": "CODE_EXPIRED",
-          "message": "Ce code a expiré. Un nouveau code peut être demandé.",
+          "message": "Ce code n’est plus valable. Un nouveau code peut être demandé.",
           "request_id": "req_mock_0001"
         }
       },
       "TOTP_INVALID": {
-        "summary": "The second factor's code is wrong. `attempts_left` says how many tries are left (T21).",
+        "summary": "The second factor's code is wrong, or was already used in its time step. `attempts_left` says how many tries the account has left before it's locked: they're counted per account, across sign-ins (T21).",
         "value": {
           "code": "TOTP_INVALID",
           "message": "Ce code de vérification est incorrect.",
@@ -12213,7 +13178,7 @@
         "name": "Idempotency-Key",
         "in": "header",
         "required": true,
-        "description": "Made when the action starts and reused on every retry of it (T54). The same key with the same body returns the original answer; with a changed body, IDEMPOTENCY_MISMATCH.",
+        "description": "Made when the action starts and reused on every retry of it (T54). A receipt belongs to the caller, the operation and the key: the same caller, path and body return the original answer; a changed path or body is IDEMPOTENCY_MISMATCH. The same key from another account is another command.",
         "schema": {
           "type": "string",
           "format": "uuid"

@@ -10,13 +10,14 @@ import { describe, expect, it } from "vitest";
 import { buildDocument, errorsOf, type Json, type JsonObject } from "./document.ts";
 import { ApiError, ERROR_CODES, ERRORS, messageOf, statusOf } from "./errors.ts";
 import { errorExample, SUCCESS_EXAMPLES } from "./fixtures/examples.ts";
-import { pathParameters } from "./operation.ts";
+import { pathParameters, type StudioRoleName } from "./operation.ts";
 import { OPERATIONS } from "./operations/index.ts";
 import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange } from "./schemas/identity.ts";
-import { OpeningHours, StaffGrantCreate } from "./schemas/pro.ts";
+import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
+import { StudioRole } from "./schemas/studio.ts";
 import { unknownKeys } from "./strict.ts";
 import strings from "../strings/shared.errors.json" with { type: "json" };
 
@@ -81,7 +82,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(50);
+    expect(OPERATIONS.length).toBe(52);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -122,10 +123,13 @@ describe("every operation", () => {
         if (op.public) expect(op.path.startsWith("/v1/studio/") || op.path.startsWith("/v1/me")).toBe(false);
       });
 
-      it("takes an Idempotency-Key when it creates or issues something, and If-Match when it changes a versioned record (T54)", () => {
+      it("takes an Idempotency-Key when a retry must get the first answer back, and If-Match when it changes a versioned record (T54)", () => {
         if (op.idempotent) expect(parameters).toContain("#/components/parameters/IdempotencyKey");
+        else expect(parameters).not.toContain("#/components/parameters/IdempotencyKey");
         if (op.versioned) expect(parameters).toContain("#/components/parameters/IfMatch");
-        // A 201 creates or issues something; only a POST does.
+        else expect(parameters).not.toContain("#/components/parameters/IfMatch");
+        // A 201 creates something, under an Idempotency-Key; only a POST does. A POST that only
+        // issues something nothing keeps (a document's read URL) answers 200, without one.
         expect(op.ok.status === 201).toBe(op.idempotent === true);
         if (op.idempotent) expect(op.method).toBe("post");
         // PATCH and PUT change a versioned record.
@@ -163,6 +167,16 @@ describe("every operation", () => {
         expect(open).toEqual([]);
       });
 
+      it("names its Studio roles if it's Studio's, and only then (spec §32)", () => {
+        const studio = op.path.startsWith("/v1/studio/");
+        expect(op.studioRoles !== undefined).toBe(studio);
+        expect(operation["x-studio-roles"]).toEqual(op.studioRoles === undefined ? undefined : [...op.studioRoles]);
+        if (op.studioRoles) {
+          expect(op.studioRoles.length).toBeGreaterThan(0);
+          expect(new Set(op.studioRoles).size).toBe(op.studioRoles.length);
+        }
+      });
+
       it("has a success example for each answer with a body, each valid and naming nothing the document doesn't", () => {
         if (!("json" in op.ok)) {
           expect(SUCCESS_EXAMPLES[op.id]).toBeUndefined();
@@ -196,6 +210,65 @@ describe("every operation", () => {
       });
     });
   }
+});
+
+describe("the answers", () => {
+  it("never reach a closed object, so a client takes a field added later (ADR-031)", () => {
+    const closed: string[] = [];
+    const seen = new Set<string>();
+    const walk = (node: Json | undefined, where: string): void => {
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item, where);
+        return;
+      }
+      if (!isObject(node)) return;
+      const name = refName(node);
+      if (name !== undefined) {
+        if (!seen.has(name)) {
+          seen.add(name);
+          walk(schemas[name], name);
+        }
+        return;
+      }
+      if (node.additionalProperties === false) closed.push(where);
+      if (isObject(node.properties))
+        for (const [key, child] of Object.entries(node.properties)) walk(child, `${where}.${key}`);
+      walk(node.items, where);
+      walk(node.oneOf, where);
+      walk(node.anyOf, where);
+    };
+    for (const op of OPERATIONS)
+      if ("json" in op.ok) walk({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` }, op.id);
+    walk({ $ref: "#/components/schemas/Error" }, "Error");
+    expect(closed).toEqual([]);
+  });
+
+  it("show an invited person by the last two digits of their number only (T21)", () => {
+    const invited: unknown[] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        for (const item of value) walk(item);
+        return;
+      }
+      if (!isObject(value)) return;
+      if (value.status === "invited" && isObject(value.member)) invited.push(value.member);
+      for (const child of Object.values(value)) walk(child);
+    };
+    for (const examples of Object.values(SUCCESS_EXAMPLES))
+      for (const example of Object.values(examples)) walk(example.value);
+    expect(invited.length).toBeGreaterThan(0);
+    for (const member of invited) expect(Object.keys(member as JsonObject)).toEqual(["phone_suffix"]);
+  });
+});
+
+describe("Studio's roles", () => {
+  it("are the ones StudioRole lists (spec §32)", () => {
+    const roles: StudioRoleName[] = ["admin", "support", "finance"];
+    expect((schemas.StudioRole as JsonObject).enum).toEqual(roles);
+    expect(metaOf(StudioRole)?.id).toBe("StudioRole");
+    const named = new Set(OPERATIONS.flatMap((op) => op.studioRoles ?? []));
+    for (const role of named) expect(roles).toContain(role);
+  });
 });
 
 describe("the errors", () => {
@@ -272,7 +345,7 @@ describe("the request schemas", () => {
   const code = Schema.Compile(CodeRequest);
   const zonesChange = Schema.Compile(MyZonesChange);
   const meChange = Schema.Compile(MeChange);
-  const hours = Schema.Compile(OpeningHours);
+  const hours = Schema.Compile(OpeningHoursInput);
   const movement = Schema.Compile(StockMovementCreate);
   const invite = Schema.Compile(StaffGrantCreate);
 
@@ -290,11 +363,14 @@ describe("the request schemas", () => {
     expect(zonesChange.Check({ locality_id: "loc_ouagadougou", zone_ids: ["zone_pissy", "zone_pissy"] })).toBe(false);
   });
 
-  it("refuse an empty change and a name with a space at either end", () => {
+  it("refuse an empty change, and a name with a space at either end or on two lines", () => {
     expect(meChange.Check({ display_name: "Ben" })).toBe(true);
+    expect(meChange.Check({ display_name: "Ben Ouédraogo" })).toBe(true);
     expect(meChange.Check({})).toBe(false);
     expect(meChange.Check({ display_name: " Ben" })).toBe(false);
     expect(meChange.Check({ display_name: "Ben " })).toBe(false);
+    expect(meChange.Check({ display_name: "Ben\nOuédraogo" })).toBe(false);
+    expect(meChange.Check({ display_name: "Ben\u2028Ouédraogo" })).toBe(false);
   });
 
   it("take opening hours as a weekday and two times of day", () => {
@@ -305,7 +381,9 @@ describe("the request schemas", () => {
 
   it("take a stock movement by its reason, in whole units, and a discrepancy only with its note (spec §9)", () => {
     expect(movement.Check({ reason: "received", variant_id: "var_smart_tv_43", quantity: 10 })).toBe(true);
-    expect(movement.Check({ reason: "count", variant_id: "var_smart_tv_43", counted_on_hand: 0 })).toBe(true);
+    expect(
+      movement.Check({ reason: "received", variant_id: "var_smart_tv_43", quantity: 10, expected_version: 12 }),
+    ).toBe(true);
     expect(movement.Check({ reason: "received", variant_id: "var_smart_tv_43", quantity: 0 })).toBe(false);
     expect(movement.Check({ reason: "received", variant_id: "var_smart_tv_43", quantity: 1.5 })).toBe(false);
     expect(movement.Check({ reason: "count", variant_id: "var_smart_tv_43", quantity: 3 })).toBe(false);
@@ -314,6 +392,25 @@ describe("the request schemas", () => {
       movement.Check({ reason: "discrepancy", variant_id: "var_smart_tv_43", quantity: 1, note: "Écran cassé" }),
     ).toBe(true);
     expect(movement.Check({ reason: "transfer", variant_id: "var_smart_tv_43", quantity: 1 })).toBe(false);
+    expect(movement.Check({ reason: "merge_in", variant_id: "var_smart_tv_43", quantity: 1 })).toBe(false);
+    expect(
+      movement.Check({
+        reason: "discrepancy",
+        variant_id: "var_smart_tv_43",
+        quantity: 1,
+        note: "Carton ouvert.\nÉcran cassé.",
+      }),
+    ).toBe(true);
+  });
+
+  it("take a count only with the version it started from, so it never overwrites a movement it didn't see (T22)", () => {
+    expect(
+      movement.Check({ reason: "count", variant_id: "var_smart_tv_43", counted_on_hand: 0, expected_version: 12 }),
+    ).toBe(true);
+    expect(movement.Check({ reason: "count", variant_id: "var_smart_tv_43", counted_on_hand: 0 })).toBe(false);
+    expect(
+      movement.Check({ reason: "count", variant_id: "var_smart_tv_43", counted_on_hand: 0, expected_version: -1 }),
+    ).toBe(false);
   });
 
   it("invite only to a role below owner, at one branch (spec §18)", () => {

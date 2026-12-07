@@ -95,7 +95,7 @@ const session = (who: string) => ({
   access_token: `mock-access-token-${who}`,
   access_expires_at: "2026-12-02T08:55:00Z",
   refresh_token: `mock-refresh-token-${who}`,
-  refresh_expires_at: "2027-01-01T08:40:00Z",
+  refresh_expires_at: who === "studio" ? "2026-12-02T20:40:00Z" : "2027-01-01T08:40:00Z",
   server_time: SERVER_TIME,
 });
 
@@ -146,6 +146,7 @@ const proposal = {
     pack: { count: 1, size: { value: 5, unit: "kg" }, container: "sac" },
     specs: [],
   },
+  photos: [],
   status: "submitted",
   created_at: "2026-12-01T16:05:00Z",
 };
@@ -164,6 +165,7 @@ const pendingVerification = {
   documents: [
     {
       id: "doc_comptoir_issa_1",
+      kind: "identity_document",
       content_type: "application/pdf",
       byte_size: 482_113,
       uploaded_at: "2026-12-01T10:02:00Z",
@@ -180,6 +182,39 @@ const pendingVerification = {
     { status: "submitted", at: "2026-12-01T10:05:00Z", by: "merchant" },
   ],
   version: 2,
+};
+
+const founderOperator = { user_id: people.founder.id };
+
+const ouagaSwitch = (key: string, enabled: boolean) => ({
+  key,
+  scope: "locality",
+  scope_id: ouaga.id,
+  enabled,
+  version: 1,
+  changed_at: "2026-11-15T09:00:00Z",
+});
+
+const archivePissy = {
+  id: "geo_archive_pissy",
+  action: "archive_zone",
+  target_id: zones.pissy.id,
+  reason: "Démonstration du retrait d’une zone",
+  by: founderOperator,
+  geography_version: 2,
+  effective_at: SERVER_TIME,
+};
+
+const buyingPlansOff = {
+  id: "fsc_buying_plans_off",
+  key: "buying_plans",
+  scope: "locality",
+  scope_id: ouaga.id,
+  enabled: false,
+  reason: "Pause pendant la mise à jour",
+  by: founderOperator,
+  version: 2,
+  effective_at: SERVER_TIME,
 };
 
 export const SUCCESS_EXAMPLES: Record<string, Examples> = {
@@ -215,6 +250,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: {
         otpauth_uri: "otpauth://totp/Mon%20Bro%20Studio?secret=JBSWY3DPEHPK3PXP&issuer=Mon%20Bro&digits=6&period=30",
         expires_at: "2026-12-02T08:50:00Z",
+        server_time: SERVER_TIME,
       },
     },
   },
@@ -398,6 +434,10 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: {
         upload_id: "upl_comptoir_issa_1",
         upload_url: "https://storage.example.invalid/upload/sign/pending/upl_comptoir_issa_1?token=mock",
+        headers: [
+          { name: "Content-Type", value: "application/pdf" },
+          { name: "Cache-Control", value: "no-store" },
+        ],
         expires_at: "2026-12-02T08:55:00Z",
         server_time: SERVER_TIME,
       },
@@ -448,7 +488,11 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   listBranchStock: {
     televisions: {
       summary: "Spec §9's worked reconciliation at Wend Électronique · Pissy",
-      value: { items: [{ variant: variantRef(variants.tv), counts: tvCounts, updated_at: "2026-12-02T07:58:00Z" }] },
+      value: {
+        items: [
+          { variant: variantRef(variants.tv), counts: tvCounts, version: 12, updated_at: "2026-12-02T07:58:00Z" },
+        ],
+      },
     },
     empty: { summary: "No stock recorded yet", value: { items: [] } },
   },
@@ -462,8 +506,11 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         reason: "received",
         on_hand_delta: 10,
         free_delta: 10,
+        reserved_delta: 0,
+        pooled_delta: 0,
         counts_after: { on_hand: 60, free: 25, reserved: 5, pooled: 30 },
-        recorded_by: { grant_id: "grt_wend_manager" },
+        version_after: 13,
+        recorded_by: { source: "branch", grant_id: "grt_wend_manager" },
         recorded_at: SERVER_TIME,
       },
     },
@@ -480,9 +527,12 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
             reason: "count",
             on_hand_delta: -1,
             free_delta: -1,
+            reserved_delta: 0,
+            pooled_delta: 0,
             counts_after: tvCounts,
+            version_after: 12,
             note: "Inventaire du mercredi",
-            recorded_by: { grant_id: "grt_wend_manager" },
+            recorded_by: { source: "branch", grant_id: "grt_wend_manager" },
             recorded_at: "2026-12-02T07:58:00Z",
           },
         ],
@@ -554,17 +604,14 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     },
   },
   applyGeographyChange: {
-    activated: {
-      summary: "Bobo-Dioulasso opened",
-      value: {
-        id: "geo_activate_bobo",
-        action: "activate_locality",
-        target_id: localities.bobo.id,
-        reason: "Ouverture du pilote à Bobo-Dioulasso",
-        geography_version: 2,
-        effective_at: SERVER_TIME,
-      },
+    archived: {
+      summary: "Pissy archived, as previewed",
+      value: archivePissy,
     },
+  },
+  listGeographyChanges: {
+    history: { summary: "The geography's history", value: { items: [archivePissy] } },
+    empty: { summary: "No change yet", value: { items: [] } },
   },
   listStudioCatalogProposals: {
     waiting: {
@@ -576,7 +623,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
             merchant: merchants.alimentationWend,
             branch: proposal.branch,
             proposed: proposal.proposed,
-            photo_count: 0,
+            photos: [],
             status: "submitted",
             possible_duplicates: [variantRef(variants.riz)],
             created_at: proposal.created_at,
@@ -604,7 +651,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         preview_id: "vmp_tv_duplicate",
         source: { id: "var_smart_tv_43_doublon", label: "TV intelligente 43 pouces" },
         target: variantRef(variants.tv),
-        affected: { branches: 1, stock_lines: 1 },
+        affected: { branches: 1, stock_lines: 1, units: 2 },
         expires_at: "2026-12-02T09:10:00Z",
         server_time: SERVER_TIME,
       },
@@ -618,6 +665,8 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         source: { id: "var_smart_tv_43_doublon", label: "TV intelligente 43 pouces" },
         target: variantRef(variants.tv),
         reason: "Même téléviseur, même emballage",
+        by: founderOperator,
+        movements: 2,
         merged_at: SERVER_TIME,
       },
     },
@@ -647,6 +696,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: {
         url: "https://storage.example.invalid/object/sign/private/doc_comptoir_issa_1?token=mock",
         expires_at: "2026-12-02T08:45:00Z",
+        server_time: SERVER_TIME,
       },
     },
   },
@@ -667,11 +717,11 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       summary: "Ouagadougou's features; paid joins off",
       value: {
         items: [
-          { key: "requests", locality_id: ouaga.id, enabled: true, version: 1, changed_at: "2026-11-15T09:00:00Z" },
-          { key: "daily_prices", locality_id: ouaga.id, enabled: true, version: 1, changed_at: "2026-11-15T09:00:00Z" },
-          { key: "buying_plans", locality_id: ouaga.id, enabled: true, version: 1, changed_at: "2026-11-15T09:00:00Z" },
-          { key: "offer_plans", locality_id: ouaga.id, enabled: true, version: 1, changed_at: "2026-11-15T09:00:00Z" },
-          { key: "paid_joins", locality_id: ouaga.id, enabled: false, version: 1, changed_at: "2026-11-15T09:00:00Z" },
+          ouagaSwitch("requests", true),
+          ouagaSwitch("daily_prices", true),
+          ouagaSwitch("buying_plans", true),
+          ouagaSwitch("offer_plans", true),
+          ouagaSwitch("paid_joins", false),
         ],
       },
     },
@@ -682,7 +732,8 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: {
         preview_id: "fsp_buying_plans_off",
         key: "buying_plans",
-        locality_id: ouaga.id,
+        scope: "locality",
+        scope_id: ouaga.id,
         enabled: false,
         impact: { branches: 7, buyers: 2, open_requests: 0 },
         expires_at: "2026-12-02T09:10:00Z",
@@ -693,16 +744,12 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   applyFeatureSwitch: {
     switched: {
       summary: "Buying plans turned off in Ouagadougou",
-      value: {
-        id: "fsc_buying_plans_off",
-        key: "buying_plans",
-        locality_id: ouaga.id,
-        enabled: false,
-        reason: "Pause pendant la mise à jour",
-        version: 2,
-        effective_at: SERVER_TIME,
-      },
+      value: buyingPlansOff,
     },
+  },
+  listFeatureSwitchChanges: {
+    history: { summary: "The switches' history", value: { items: [buyingPlansOff] } },
+    empty: { summary: "No change yet", value: { items: [] } },
   },
   listStudioStaff: {
     founder: {
@@ -723,7 +770,6 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
-  INVALID_REQUEST: { param: "phone" },
   VERSION_CONFLICT: { current_version: 4 },
   MEDIA_NOT_READY: { param: "photo_upload_ids" },
   CODE_INVALID: { attempts_left: 2 },

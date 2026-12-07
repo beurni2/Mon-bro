@@ -47,8 +47,19 @@ export function phoneSuffix(
   return Type.String({ pattern: "^[0-9]{2}$", description });
 }
 
-/** A person's or a business's name as typed: no space at either end. */
+/** A name or a label as typed, on one line: no space at either end and no control character
+ * (a tab or a line break would break "<name> · <zone>" and a push's title). */
 export function displayText(maxLength: number, description: string) {
+  return Type.String({
+    minLength: 1,
+    maxLength,
+    pattern: "^\\S(?:[^\\u0000-\\u001f\\u007f\\u2028\\u2029]*\\S)?$",
+    description,
+  });
+}
+
+/** A note or a reason as typed: line breaks allowed, no space at either end. */
+export function noteText(maxLength: number, description: string) {
   return Type.String({ minLength: 1, maxLength, pattern: "^\\S(?:[\\s\\S]*\\S)?$", description });
 }
 

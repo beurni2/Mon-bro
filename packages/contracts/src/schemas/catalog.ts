@@ -2,8 +2,9 @@
 // saleable variant: product, brand or grade, pack count and size. Guests can read it (T19).
 import Type from "typebox";
 
-import { BranchRef, displayText, id, input, instant, page, VariantRef, version } from "../common.ts";
+import { BranchRef, displayText, id, input, instant, noteText, page, VariantRef, version } from "../common.ts";
 import { named, opt } from "../registry.ts";
+import { PublicPhoto } from "./pro.ts";
 
 export const Category = named(
   "Category",
@@ -17,43 +18,33 @@ export const CategoryList = named(
   Type.Object({ items: Type.Array(Category) }),
 );
 
-export const PackSize = named(
-  "PackSize",
-  "The amount in one unit of the pack: 25 kg, 5 L.",
-  Type.Object(
-    {
-      value: Type.Number({ exclusiveMinimum: 0, description: '25 in "25 kg".' }),
-      unit: Type.Enum(["g", "kg", "ml", "l"]),
-    },
-    { additionalProperties: false },
-  ),
-);
+// Each value object comes twice: open in answers, which may gain fields, and closed in requests,
+// which refuse fields they don't name.
+const PACK_SIZE =
+  "The amount in one unit of the pack: 25 kg, 5 L. The server compares packs in base units (g, ml), so 0.75 l and 750 ml are one pack.";
+const packSizeFields = {
+  value: Type.Number({ exclusiveMinimum: 0, description: '25 in "25 kg".' }),
+  unit: Type.Enum(["g", "kg", "ml", "l"]),
+};
+export const PackSize = named("PackSize", PACK_SIZE, Type.Object(packSizeFields));
+export const PackSizeInput = named("PackSizeInput", PACK_SIZE, input(packSizeFields));
 
-export const Pack = named(
-  "Pack",
-  "What one saleable unit holds (spec §26: pack count and amount or unit).",
-  Type.Object(
-    {
-      count: Type.Integer({ minimum: 1, description: "Items in the pack: 1 for a single sack or a single fan." }),
-      size: opt(PackSize),
-      container: opt(displayText(40, 'The pack\'s name, as shown: "sac", "bidon".')),
-    },
-    { additionalProperties: false },
-  ),
-);
+const PACK = "What one saleable unit holds (spec §26: pack count and amount or unit).";
+const packFields = {
+  count: Type.Integer({ minimum: 1, description: "Items in the pack: 1 for a single sack or a single fan." }),
+  container: opt(displayText(40, 'The pack\'s name, as shown: "sac", "bidon".')),
+};
+export const Pack = named("Pack", PACK, Type.Object({ ...packFields, size: opt(PackSize) }));
+export const PackInput = named("PackInput", PACK, input({ ...packFields, size: opt(PackSizeInput) }));
 
-export const Spec = named(
-  "Spec",
-  "One exact specification of a variant: its size, its power, its screen.",
-  Type.Object(
-    {
-      key: Type.String({ pattern: "^[a-z][a-z0-9_]{0,39}$", description: 'Stable: "taille", "ecran_pouces".' }),
-      label: displayText(40, 'As shown: "Taille".'),
-      value: displayText(80, 'As shown: "M".'),
-    },
-    { additionalProperties: false },
-  ),
-);
+const SPEC = "One exact specification of a variant: its size, its power, its screen.";
+const specFields = {
+  key: Type.String({ pattern: "^[a-z][a-z0-9_]{0,39}$", description: 'Stable: "taille", "ecran_pouces".' }),
+  label: displayText(40, 'As shown: "Taille".'),
+  value: displayText(80, 'As shown: "M".'),
+};
+export const Spec = named("Spec", SPEC, Type.Object(specFields));
+export const SpecInput = named("SpecInput", SPEC, input(specFields));
 
 export const VariantStatus = named(
   "VariantStatus",
@@ -85,20 +76,22 @@ export const Variant = named(
 
 export const VariantPage = page("VariantPage", "A page of variants, best match first, then by label.", Variant);
 
+const PROPOSED = "A missing product as a shop describes it (M07).";
+const proposedFields = {
+  category_id: id(),
+  product_name: displayText(80, '"Riz parfumé".'),
+  brand: opt(displayText(60, "The brand, when it has one.")),
+  grade: opt(displayText(60, "The grade, for a commodity.")),
+};
 export const ProposedVariant = named(
   "ProposedVariant",
-  "A missing product as a shop describes it (M07).",
-  Type.Object(
-    {
-      category_id: id(),
-      product_name: displayText(80, '"Riz parfumé".'),
-      brand: opt(displayText(60, "The brand, when it has one.")),
-      grade: opt(displayText(60, "The grade, for a commodity.")),
-      pack: Pack,
-      specs: Type.Array(Spec, { maxItems: 20 }),
-    },
-    { additionalProperties: false },
-  ),
+  PROPOSED,
+  Type.Object({ ...proposedFields, pack: Pack, specs: Type.Array(Spec) }),
+);
+export const ProposedVariantInput = named(
+  "ProposedVariantInput",
+  PROPOSED,
+  input({ ...proposedFields, pack: PackInput, specs: Type.Array(SpecInput, { maxItems: 20 }) }),
 );
 
 export const CatalogProposalCreate = named(
@@ -106,11 +99,15 @@ export const CatalogProposalCreate = named(
   "Propose a missing product for review, from a branch (M07; T20: every merchant command names its branch).",
   input({
     branch_id: id(),
-    proposed: ProposedVariant,
+    proposed: ProposedVariantInput,
     photo_upload_ids: opt(
-      Type.Array(id(), { maxItems: 4, uniqueItems: true, description: "Uploads with purpose `catalog_photo`, ready." }),
+      Type.Array(id(), {
+        maxItems: 4,
+        uniqueItems: true,
+        description: "Ready uploads with purpose `catalog_photo`, issued for this branch's merchant.",
+      }),
     ),
-    note: opt(displayText(500, "A note for the reviewer.")),
+    note: opt(noteText(500, "A note for the reviewer.")),
   }),
 );
 
@@ -127,6 +124,9 @@ export const CatalogProposal = named(
     id: id(),
     branch: BranchRef,
     proposed: ProposedVariant,
+    photos: Type.Array(PublicPhoto, {
+      description: "The shop's photos of it; empty shows the missing-photo state (FQ19).",
+    }),
     status: CatalogProposalStatus,
     variant: opt(VariantRef),
     reason: opt(Type.String({ description: "Studio's reason, with rejected." })),

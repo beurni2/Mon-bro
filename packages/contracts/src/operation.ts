@@ -10,6 +10,9 @@ export type Method = "get" | "post" | "put" | "patch" | "delete";
 
 export type Success = { status: 200 | 201 | 202; json: TSchema } | { status: 204 };
 
+/** Studio's roles (spec §32), as `schemas/studio.ts` `StudioRole` lists them. */
+export type StudioRoleName = "admin" | "support" | "finance";
+
 export interface Operation {
   /** The operationId: the generated clients' method name. */
   id: string;
@@ -24,6 +27,8 @@ export interface Operation {
   idempotent?: true;
   /** Changes a versioned record: takes `If-Match` with the version it read (T54). */
   versioned?: true;
+  /** For a Studio operation: the Studio roles that may call it, least privilege first (spec §32). */
+  studioRoles?: readonly StudioRoleName[];
   /** Its 503, with no body, is part of what it says (the health check). */
   unavailable?: true;
   query?: TObject;
@@ -39,14 +44,15 @@ export interface Operation {
  * - with a session: UNAUTHENTICATED;
  * - Studio's: FORBIDDEN without a Studio session, before anything is looked up, so it says nothing
  *   about what exists (T7);
- * - naming something by a path parameter: NOT_FOUND, for missing and not the caller's alike (T7);
+ * - naming something by a path parameter, or with a body (whose ids go through the authorization
+ *   module too): NOT_FOUND, for missing and not the caller's alike (T7);
  * - with an `Idempotency-Key`: IDEMPOTENCY_MISMATCH; with `If-Match`: VERSION_CONFLICT (T54).
  */
 export function standardErrors(op: Operation): ErrorCodeName[] {
   const codes: ErrorCodeName[] = ["INVALID_REQUEST"];
   if (!op.public) codes.push("UNAUTHENTICATED");
   if (op.path.startsWith("/v1/studio/")) codes.push("FORBIDDEN");
-  if (op.path.includes("{")) codes.push("NOT_FOUND");
+  if (op.path.includes("{") || (!op.public && op.body)) codes.push("NOT_FOUND");
   if (op.idempotent) codes.push("IDEMPOTENCY_MISMATCH");
   if (op.versioned) codes.push("VERSION_CONFLICT");
   codes.push("RATE_LIMITED");

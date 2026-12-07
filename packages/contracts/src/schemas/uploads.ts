@@ -8,7 +8,7 @@ import { named, opt } from "../registry.ts";
 
 export const UploadPurpose = named(
   "UploadPurpose",
-  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative.",
+  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved (Stage 7).",
   Type.Enum(["verification_document", "branch_photo", "catalog_photo"]),
 );
 
@@ -20,7 +20,7 @@ export const UploadContentType = named(
 
 export const UploadCreate = named(
   "UploadCreate",
-  "Ask for a signed upload URL, for a merchant the caller works for.",
+  "Ask for a signed upload URL, for a merchant whose owner or manager the caller is. The upload belongs to the caller and that merchant: no one else can attach it.",
   input({
     purpose: UploadPurpose,
     content_type: UploadContentType,
@@ -31,13 +31,17 @@ export const UploadCreate = named(
 
 export const UploadTicket = named(
   "UploadTicket",
-  "Where to put the file: one `PUT` of the exact bytes to `upload_url`, with `Content-Type`, before `expires_at`. The URL is the caller's alone; never logged or shared (T15).",
+  "Where to put the file: one `PUT` of the exact bytes to `upload_url`, with exactly the `headers` listed, before `expires_at`. The URL takes one upload and never overwrites one. Anyone holding it could use it, so it's never logged or shared (T15). The file that becomes ready is the worker's checked, stripped copy, never the pending object (T14).",
   Type.Object({
     upload_id: id(),
     upload_url: Type.String({
       format: "uri",
       pattern: "^https://",
       description: "A signed URL for this one pending object.",
+    }),
+    headers: Type.Array(Type.Object({ name: Type.String(), value: Type.String() }), {
+      description:
+        "The headers the `PUT` sends, each exactly: the declared `Content-Type`, and `Cache-Control: no-store` so no cache keeps a private file (ADR-010).",
     }),
     expires_at: instant("When the URL stops working."),
     server_time: serverTime(),

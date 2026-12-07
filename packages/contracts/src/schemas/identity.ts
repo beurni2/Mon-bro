@@ -61,7 +61,7 @@ export const CodeVerification = named(
 
 export const Session = named(
   "Session",
-  "A session: a short-lived access token, sent as `Authorization: Bearer`, and a refresh token that's replaced at each refresh (ADR-008). Both are secrets: kept in the device's secure storage, never logged (T13).",
+  "A session: a short-lived access token, sent as `Authorization: Bearer`, and a refresh token that's replaced at each refresh (ADR-008). Both are secrets, never logged (T13): the app keeps them in the device's secure storage; Studio's web server keeps them in an HttpOnly cookie, never in the page's JavaScript. A Studio session ends 12 hours after its second factor, refresh or not; then the second factor is asked again.",
   Type.Object({
     access_token: Type.String({ minLength: 1, description: "The bearer token." }),
     access_expires_at: instant("When the access token stops working: refresh before."),
@@ -117,6 +117,7 @@ export const SecondFactorEnrollment = named(
       description: "An `otpauth://totp/` link: SHA-1, six digits, 30 seconds.",
     }),
     expires_at: instant("Verify a first code before this, or enrol again."),
+    server_time: serverTime(),
   }),
 );
 
@@ -162,7 +163,12 @@ export const MeChange = named(
   "Change the name or the interests. The city and the zones change together, at `PUT /v1/me/zones`.",
   input(
     {
-      display_name: opt(displayText(60, "The name shops and other members may see.")),
+      display_name: opt(
+        displayText(
+          60,
+          "The person's name. No shop sees it; a buying plan shows its creator's name only with their consent (spec §7, §29; T12).",
+        ),
+      ),
       interest_category_ids: opt(Type.Array(id(), { uniqueItems: true, maxItems: 50 })),
     },
     { minProperties: 1 },

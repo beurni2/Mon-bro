@@ -47,7 +47,7 @@ export const CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/catalog/variants/{variant_id}",
     summary: "Read a variant",
     description:
-      "A variant, merged or archived ones included, so an old agreement still names what it was (spec §26). Public.",
+      "The catalog's current record of a variant, merged or archived ones included. An agreement never reads its label here: it carries its own snapshot (spec §26; T59). Public.",
     public: true,
     ok: { status: 200, json: Variant },
   },
@@ -61,14 +61,15 @@ export const CATALOG_OPERATIONS: Operation[] = [
     idempotent: true,
     body: CatalogProposalCreate,
     ok: { status: 201, json: CatalogProposal },
-    errors: ["NOT_FOUND", "FORBIDDEN", "MEDIA_NOT_READY"],
+    errors: ["FORBIDDEN", "MEDIA_NOT_READY"],
   },
   {
     id: "listCatalogProposals",
     method: "get",
     path: "/v1/merchants/{merchant_id}/catalog-proposals",
     summary: "List a merchant's proposed products",
-    description: "For its staff, to track review (M07).",
+    description:
+      "The proposals made from the branches where the caller works, to track review (M07); the owner sees every branch's (spec §18).",
     query: Type.Object({ ...pageQuery }),
     ok: { status: 200, json: CatalogProposalPage },
   },
@@ -87,11 +88,11 @@ export const CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/stock-movements",
     summary: "Record a stock movement",
     description:
-      "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A movement that would take free stock below zero answers STOCK_CONFLICT and moves nothing (T23).",
+      "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT.",
     idempotent: true,
     body: StockMovementCreate,
     ok: { status: 201, json: StockMovement },
-    errors: ["FORBIDDEN", "STOCK_CONFLICT"],
+    errors: ["FORBIDDEN", "STOCK_CONFLICT", "VERSION_CONFLICT", "STATE_CONFLICT"],
   },
   {
     id: "listStockMovements",

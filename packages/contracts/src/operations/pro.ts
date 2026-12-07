@@ -23,18 +23,20 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/merchants",
     summary: "Register a merchant and its first branch",
     description:
-      "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification.",
+      "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant.",
     idempotent: true,
     body: p.MerchantCreate,
     ok: { status: 201, json: p.Merchant },
-    errors: ["ZONE_NOT_ACTIVE", "MEDIA_NOT_READY"],
+    errors: ["ZONE_NOT_ACTIVE"],
   },
   {
     id: "getMerchant",
     method: "get",
     path: "/v1/merchants/{merchant_id}",
     summary: "Read a merchant",
-    description: "For its staff: the business's details, branches, verification and campaign eligibility (M02, M20).",
+    description:
+      "For its owner (M02, M20): the business's details, branches, verification with Studio's reasons and requests, and campaign eligibility. Other staff get FORBIDDEN; they see the merchant's name and their branches in `GET /v1/me/pro` (spec §18: scope staff to their branch).",
+    errors: ["FORBIDDEN"],
     ok: { status: 200, json: p.Merchant },
   },
   {
@@ -42,8 +44,7 @@ export const PRO_OPERATIONS: Operation[] = [
     method: "patch",
     path: "/v1/merchants/{merchant_id}",
     summary: "Change a merchant's details",
-    description:
-      "For its owner (M20). A change to an approved merchant's details may send its verification back for review.",
+    description: "For its owner (M20).",
     versioned: true,
     body: p.MerchantChange,
     ok: { status: 200, json: p.Merchant },
@@ -55,7 +56,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/merchants/{merchant_id}/verification-submissions",
     summary: "Submit the merchant for verification",
     description:
-      "For its owner (M02; spec §18). Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits.",
+      "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND.",
     idempotent: true,
     body: p.VerificationSubmission,
     ok: { status: 201, json: p.Verification },
@@ -77,7 +78,8 @@ export const PRO_OPERATIONS: Operation[] = [
     method: "get",
     path: "/v1/branches/{branch_id}",
     summary: "Read a branch",
-    description: "For the merchant's staff (M20). The public storefront is its own read, in Stage 7.",
+    description:
+      "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). The public storefront is its own read, in Stage 7.",
     ok: { status: 200, json: p.Branch },
   },
   {
@@ -106,7 +108,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/merchants/{merchant_id}/staff-grants",
     summary: "Invite someone to a role at a branch",
     description:
-      "For its owner (M21; spec §18). The invitation waits in Espace Pro for whoever signs in with that number; no message is sent to it from here. The answer shows only the number's last two digits (T13).",
+      "For its owner (M21; spec §18). The invitation waits in Espace Pro for whoever signs in with that number; no message is sent to it from here. The answer shows only the number's last two digits, and is the same whether or not the number has an account (T13, T21).",
     idempotent: true,
     body: p.StaffGrantCreate,
     ok: { status: 201, json: p.StaffGrant },
@@ -128,9 +130,9 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/staff-grants/{grant_id}/revocation",
     summary: "Revoke a grant",
     description:
-      "For the merchant's owner (M21). It takes effect on the holder's next call, and is kept for audit. The owner's own grant can't be revoked here: STATE_CONFLICT.",
+      "For the merchant's owner (M21); anyone else gets NOT_FOUND, since only the owner sees the merchant's grants (T7). It takes effect on the holder's next call, and is kept for audit. The owner's own grant can't be revoked here: STATE_CONFLICT.",
     ok: { status: 200, json: p.StaffGrant },
-    errors: ["FORBIDDEN", "STATE_CONFLICT"],
+    errors: ["STATE_CONFLICT"],
   },
   {
     id: "createUpload",
@@ -138,11 +140,11 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/uploads",
     summary: "Get a signed upload URL",
     description:
-      "Issues a signed URL for one pending object (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). A merchant the caller doesn't work for answers NOT_FOUND (T7).",
+      "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload. A merchant the caller doesn't own or manage answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
     idempotent: true,
     body: UploadCreate,
     ok: { status: 201, json: UploadTicket },
-    errors: ["NOT_FOUND", "FORBIDDEN"],
+    errors: ["FORBIDDEN"],
   },
   {
     id: "getUpload",

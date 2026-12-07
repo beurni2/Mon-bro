@@ -23,8 +23,9 @@ Generated from the TypeBox schemas in packages/contracts/src by \`pnpm --filter 
 Rules every endpoint keeps (spec §28, §32; docs/TECH-DESIGN.md section 6):
 - Authentication: the API's own access token as a bearer token (ADR-008), except where an operation is public. Only a session made with the second factor reaches /v1/studio/ (T21).
 - Not found means not found: anything the caller may not see answers exactly as a missing thing does, 404 NOT_FOUND (T7). 401 asks for sign-in; 403 refuses an action on something the caller can see.
-- The server decides branch scope: every merchant command names its merchant or branch, and the server checks the caller's grant and capability there (T20).
-- Commands that create records, move stock or issue something take an Idempotency-Key: the same key with the same body returns the original answer, with a changed body IDEMPOTENCY_MISMATCH (T54). Changes to a versioned record take If-Match with the version read; a stale one is VERSION_CONFLICT with the current version.
+- The server decides branch scope: every merchant command names its merchant or branch, and the server checks the caller's grant and capability there (T20). Every id a request names, in its path or its body, goes through the authorization module: one the caller may not use answers as a missing one.
+- Studio operations name the Studio roles that may call them (x-studio-roles); any other caller gets FORBIDDEN before anything is looked up (spec §32).
+- Commands that create records or move stock take an Idempotency-Key. A receipt belongs to its caller, its operation and its key: the same caller, path and body return the original answer; a changed path or body is IDEMPOTENCY_MISMATCH (T54). A receipt never keeps a signed URL: a replay signs a fresh one after the check. Changes to a versioned record take If-Match with the version read; a stale one is VERSION_CONFLICT with the current version.
 - Errors share one body: a stable code, a safe French message, the request id, and the field or facts that help. 422 for invalid input, 429 with Retry-After for throttling.
 - Times are UTC instants, and the server's clock decides: time-sensitive answers carry server_time (T1). Lists are cursor-paged with an opaque cursor and a stable order.
 - Projections are whitelists: each answer is its audience's own (T9). No answer carries a phone number but its last two digits (T13), a document's contents, or a storage URL except the caller's own signed upload URL and Studio's short-lived document URL (T14).
@@ -220,8 +221,9 @@ export function buildDocument(): JsonObject {
     const operation: JsonObject = {
       operationId: op.id,
       summary: op.summary,
-      description: op.description,
+      description: op.studioRoles ? `${op.description} Studio roles: ${op.studioRoles.join(", ")}.` : op.description,
       ...(op.public ? { security: [] } : {}),
+      ...(op.studioRoles ? { "x-studio-roles": [...op.studioRoles] } : {}),
       parameters: parameters(op),
     };
     if (op.body) {
@@ -258,7 +260,7 @@ export function buildDocument(): JsonObject {
           in: "header",
           required: true,
           description:
-            "Made when the action starts and reused on every retry of it (T54). The same key with the same body returns the original answer; with a changed body, IDEMPOTENCY_MISMATCH.",
+            "Made when the action starts and reused on every retry of it (T54). A receipt belongs to the caller, the operation and the key: the same caller, path and body return the original answer; a changed path or body is IDEMPOTENCY_MISMATCH. The same key from another account is another command.",
           schema: { type: "string", format: "uuid" },
         },
         IfMatch: {

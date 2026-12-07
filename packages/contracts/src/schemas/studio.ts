@@ -1,13 +1,14 @@
 // Founder Studio's first queues (spec §19, §32; ux §27; S01 to S03, S14). Every Studio call needs a
-// Studio session, made with the second factor (T21). Consequential changes are previewed first:
-// the preview names who is affected and returns a token, and the change applies that preview with
-// the operator's reason, or refuses with STATE_CONFLICT when the facts moved since (ux §27).
+// Studio session, made with the second factor (T21), and the Studio role each operation names.
+// Consequential changes are previewed first: the preview names who is affected and returns an id
+// that belongs to the operator who made it; the change applies that preview with the operator's
+// reason, takes effect then, and refuses with STATE_CONFLICT when the facts moved since (ux §27).
 import Type from "typebox";
 
 import {
   BranchRef,
   count,
-  displayText,
+  noteText,
   id,
   input,
   instant,
@@ -20,12 +21,22 @@ import {
 } from "../common.ts";
 import { VerificationItem } from "../errors.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { ProposedVariant, CatalogProposalStatus } from "./catalog.ts";
-import { Activity, Branch, CampaignEligibility, VerificationStatus } from "./pro.ts";
+import { CatalogProposalStatus, ProposedVariant } from "./catalog.ts";
+import { Activity, Branch, CampaignEligibility, DocumentKind, PublicPhoto, VerificationStatus } from "./pro.ts";
+import { UploadContentType } from "./uploads.ts";
 
 const reason = (description = "The operator's reason, kept in the audit trail (spec §19).") =>
-  displayText(500, description);
-const previewId = () => id("From the preview: the change applies exactly what was previewed.");
+  noteText(500, description);
+const previewId = () =>
+  id(
+    "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND.",
+  );
+
+export const Operator = named(
+  "Operator",
+  "The Studio operator who made a change, for the audit trail.",
+  Type.Object({ user_id: id(), display_name: opt(Type.String()) }),
+);
 
 export const StudioRole = named(
   "StudioRole",
@@ -106,7 +117,7 @@ export const Impact = named(
 
 export const GeographyPreview = named(
   "GeographyPreview",
-  "What a geography change would do, before it's made (S01).",
+  "What a geography change would do, before it's made (S01). It takes effect when applied.",
   Type.Object({
     preview_id: previewId(),
     action: GeographyAction,
@@ -133,9 +144,16 @@ export const GeographyChange = named(
     action: GeographyAction,
     target_id: id(),
     reason: Type.String(),
+    by: Operator,
     geography_version: version("The geography's version after it."),
     effective_at: instant("When it took effect."),
   }),
+);
+
+export const GeographyChangePage = page(
+  "GeographyChangePage",
+  "The geography's change history, newest first (S01, S14: audit trail and rollback path).",
+  GeographyChange,
 );
 
 export const StudioCatalogProposal = named(
@@ -147,7 +165,9 @@ export const StudioCatalogProposal = named(
     branch: BranchRef,
     proposed: ProposedVariant,
     note: opt(Type.String()),
-    photo_count: count("Photos attached; they're read in the catalog tools, not here."),
+    photos: Type.Array(PublicPhoto, {
+      description: "The shop's photos of it; empty shows the missing-photo state (FQ19).",
+    }),
     status: CatalogProposalStatus,
     possible_duplicates: Type.Array(VariantRef),
     created_at: instant("When it was proposed."),
@@ -184,7 +204,7 @@ export const CatalogDecision = tagged("CatalogDecision", "Studio's decision on a
 
 export const VariantMergePreviewRequest = named(
   "VariantMergePreviewRequest",
-  "Preview merging a duplicate variant into another.",
+  "Preview merging a duplicate variant into another. Both are active and different; while the duplicate has units reserved or pooled at any branch, the preview and the merge answer STATE_CONFLICT, since those promises point at it.",
   input({
     source_variant_id: id("The duplicate, which stops taking new activity."),
     target_variant_id: id("The variant it becomes."),
@@ -200,7 +220,8 @@ export const VariantMergePreview = named(
     target: VariantRef,
     affected: Type.Object({
       branches: count("Branches that stock the duplicate."),
-      stock_lines: count("Stock lines that move to the target."),
+      stock_lines: count("The duplicate's stock lines, each added into the target's line at its branch."),
+      units: count("Units on hand those lines hold."),
     }),
     expires_at: instant("When the preview can no longer be applied."),
     server_time: serverTime(),
@@ -209,12 +230,14 @@ export const VariantMergePreview = named(
 
 export const VariantMerge = named(
   "VariantMerge",
-  "A merge made: the duplicate points at the target, with its history kept (spec §19).",
+  "A merge made: the duplicate points at the target, with its history kept (spec §19). At each branch, under the stock lock in the fixed order (T24), a `merge_out` movement empties the duplicate's line and a `merge_in` movement adds the same units to the target's, so stock moves only through the ledger (T22).",
   Type.Object({
     id: id(),
     source: VariantRef,
     target: VariantRef,
     reason: Type.String(),
+    by: Operator,
+    movements: count("Stock movements recorded: two per branch."),
     merged_at: instant("When it took effect."),
   }),
 );
@@ -243,7 +266,9 @@ export const VerificationDocument = named(
   "A submitted document's facts. Its contents are read only through `POST /v1/studio/documents/{document_id}/read-urls`, with a reason (T13, T14).",
   Type.Object({
     id: id(),
-    content_type: Type.Enum(["image/jpeg", "image/png", "application/pdf"]),
+    kind: DocumentKind,
+    branch: opt(BranchRef),
+    content_type: UploadContentType,
     byte_size: Type.Integer({ minimum: 1 }),
     uploaded_at: instant("When it was uploaded."),
   }),
@@ -292,10 +317,11 @@ export const DocumentReadRequest = named(
 
 export const DocumentReadUrl = named(
   "DocumentReadUrl",
-  "A short-lived URL to read one document, for this operator only (ADR-010; T14). Never logged, stored or shared.",
+  "A short-lived URL to read one document, issued for this operator after the check (ADR-010; T14). Anyone holding it could open it until it expires, so it's never logged, stored or shared; it serves the checked file as an attachment, with no referrer.",
   Type.Object({
     url: Type.String({ format: "uri", pattern: "^https://", description: "Works until `expires_at`." }),
     expires_at: instant("When it stops working: minutes, not hours."),
+    server_time: serverTime(),
   }),
 );
 
@@ -341,16 +367,23 @@ export const VerificationDecision = tagged(
 
 export const FeatureKey = named(
   "FeatureKey",
-  "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins, which stay off everywhere but `dev` until a contracted partner's evidence is in (T44).",
+  "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44).",
   Type.Enum(["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"]),
+);
+
+export const FeatureScope = named(
+  "FeatureScope",
+  "Where a switch applies (docs/MILESTONES.md, Stage 1: by zone, branch and feature; spec §19: by market and merchant). A feature is available at a branch only when its locality's switch is on and no switch on its zone, merchant or branch is off: a narrower switch can only close what a wider one opened. Switches by payment network come with the partner (T44).",
+  Type.Enum(["locality", "zone", "merchant", "branch"]),
 );
 
 export const FeatureSwitch = named(
   "FeatureSwitch",
-  "A feature's state in one locality (spec §19: by market; by merchant and network later).",
+  "A feature's state at one scope.",
   Type.Object({
     key: FeatureKey,
-    locality_id: id(),
+    scope: FeatureScope,
+    scope_id: id("The locality, zone, merchant or branch."),
     enabled: Type.Boolean(),
     version: version(),
     changed_at: instant("When it last changed."),
@@ -359,23 +392,29 @@ export const FeatureSwitch = named(
 
 export const FeatureSwitchList = named(
   "FeatureSwitchList",
-  "Every feature in every locality.",
+  "Every switch, by feature, then from the widest scope to the narrowest.",
   Type.Object({ items: Type.Array(FeatureSwitch) }),
 );
 
 export const FeatureSwitchPreviewRequest = named(
   "FeatureSwitchPreviewRequest",
-  "Preview turning a feature on or off in a locality.",
-  input({ key: FeatureKey, locality_id: id(), enabled: Type.Boolean() }),
+  "Preview turning a feature on or off at a scope.",
+  input({
+    key: FeatureKey,
+    scope: FeatureScope,
+    scope_id: id("The locality, zone, merchant or branch."),
+    enabled: Type.Boolean(),
+  }),
 );
 
 export const FeatureSwitchPreview = named(
   "FeatureSwitchPreview",
-  "What the switch would do (S14: show impact before the change).",
+  "What the switch would do (S14: show impact before the change). It takes effect when applied.",
   Type.Object({
     preview_id: previewId(),
     key: FeatureKey,
-    locality_id: id(),
+    scope: FeatureScope,
+    scope_id: id(),
     enabled: Type.Boolean(),
     impact: Impact,
     expires_at: instant("When the preview can no longer be applied."),
@@ -389,12 +428,20 @@ export const FeatureSwitchChange = named(
   Type.Object({
     id: id(),
     key: FeatureKey,
-    locality_id: id(),
+    scope: FeatureScope,
+    scope_id: id(),
     enabled: Type.Boolean(),
     reason: Type.String(),
+    by: Operator,
     version: version("The switch's version after it."),
     effective_at: instant("When it took effect."),
   }),
+);
+
+export const FeatureSwitchChangePage = page(
+  "FeatureSwitchChangePage",
+  "The switches' change history, newest first (S14: audit trail and rollback path).",
+  FeatureSwitchChange,
 );
 
 export const StudioStaffMember = named(
