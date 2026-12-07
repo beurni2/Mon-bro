@@ -436,7 +436,8 @@ def sheets(folder, run=subprocess.run):
         files = [os.path.join(shots, f"{item['id']}-{variant}.png") for item in states]
         # The label settings come before the images they name.
         run(["montage", "-label", "%t", *label[:4], *(image(p) for p in files),
-             "-tile", "6x", "-geometry", "390x+8+8", *label[4:], f"jpg:{os.path.join(folder, f'contact-{variant}.jpg')}"],
+             "-tile", f"{min(6, len(files))}x", "-geometry", "390x+8+8", *label[4:],
+             f"jpg:{os.path.join(folder, f'contact-{variant}.jpg')}"],
             check=True)
     for item in states:
         if item["reference"]:
