@@ -232,7 +232,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 20:34 UTC, api/st0-app-ci
+**Updated:** 2026-12-07 21:06 UTC, api/st0-app-ci
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5), 4 (the contract and its mock, PR #6), the api lane's formatter for the web lane (PR #7), Studio's sign-in in the contract (PR #9) and 5 (the schema, the time and authorization modules, the API's first route and the privacy matrix, PR #10) merged, and the web lane's slices 9 (PR #8) and 10 (the `web` workflow, PR #12), Studio from handoff 1's F46 and F47 (PR #11) `docs/TECH-DESIGN.md`'s web row with ADR-032 (PR #13) and Studio's sealed cookies with ADR-033 (PR #14; section 1.4), and slice 6, the phone sign-in (PR #15). Slice 7, the `app` and `app-preview` workflows, is on `api/st0-app-ci` under a freeze the coordinator declared at 20:04 UTC (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (its slice 9 merged as PR #8; it keeps section 1.4). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
@@ -287,7 +287,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-07 20:34 UTC, api/st0-app-ci
+**Updated:** 2026-12-07 21:06 UTC, api/st0-app-ci
 
 - **PRs:**
     - Slice 7 (`api/st0-app-ci`, a CI-configuration PR under the coordinator's freeze of 20:04 UTC): the `app` and `app-preview` workflows (`.github/workflows/app.yml`, `app-preview.yml`) with their logic in `tools/ci/app_steps.py` and its tests, and `tools/ci/web_evidence.py`'s push shared with them. Proved on `api/st0-app-check`, which adds a minimal Expo app at SDK 58 and never merges. No PR yet.
@@ -305,7 +305,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
         - the privacy matrix with real accounts and a fresh session per request, the three Studio roles live, rows for the nine new operations, each sign-in number's code fixed beforehand and planted, the scanner's header allowlist, and handed-out secrets kept out of the logs;
         - a right `studio` code and a second factor's token go on only on `decide`'s `studio.sign_in` (T6); the matrix scans the steps a cell takes before its request, and every RATE_LIMITED's `Retry-After`;
         - tests: `services/api` 60 (Vitest), `test:db` 103 (65 in `tests/src/identity/`), `test:privacy` 33, contracts 424 (unchanged); lint, format and typecheck clean.
-    - on `api/st0-app-ci` (slice 7), in the session: `tools/ci/app_steps_test.py` (44 tests, with planted mutations caught), every `tools/ci/*_test.py`, `actionlint`, `yamllint` and `zizmor --offline --persona pedantic` on both workflows: clean. On GitHub at `2a201f4`: `ci`, `web` and `app` (its gate skips the rest, as there's no app) green. On `api/st0-app-check` at `0486cc7`: `app-preview` green (run 47912003189, both jobs); `app` failed at its KVM step (run 47912003150: `/dev/kvm` there, not yet open to the runner's user when looked at), fixed at the next commit.
+    - on `api/st0-app-ci` (slice 7), in the session: `tools/ci/app_steps_test.py` (46 tests, with planted mutations caught), every `tools/ci/*_test.py`, `actionlint`, `yamllint` and `zizmor --offline --persona pedantic` on both workflows: clean. On GitHub at `2a201f4`: `ci`, `web` and `app` (its gate skips the rest, as there's no app) green. On `api/st0-app-check` at `0486cc7`: `app-preview` green (run 47912003189, both jobs); `app` failed at its KVM step (run 47912003150: `/dev/kvm` there, not yet open to the runner's user when looked at), fixed in `e855704`. At `fcbf418`: `app-preview` green again, by push and by a REST dispatch (runs 47913080143, 47913203071), and the founder opened its Expo Go link on their iPhone (20:52 UTC); `app` passed KVM, Maestro's install and the APK build (14 min), then Maestro didn't find `lab-ready-check-home` at any display (run 47913080157). The session can't download the failure artifact, so a failed display now writes what the emulator showed into the log.
 - **In progress:** slice 7: `app` on `api/st0-app-check` (the minimal app, where `app` runs whole and `app-preview` ran once through a push trigger that only the check branch has; GitHub dispatches a workflow by hand only once it's on `main` or has run once).
 - **Next, in order:**
     1. Slice 7: merge `api/st0-app-ci` into `api/st0-app-check`, push both, and read the runs: `app` green in every job, its folder on `evidence` under `api/st0-app-check/<short-sha>/app/`, and `app-preview` green with `expo-go.md` there. Ask the founder to open the Expo Go link on their iPhone, signed in to Expo Go as the project's owner. Then try dispatching `app-preview` through REST (`gh api -X POST repos/beurni2/Mon-bro/actions/workflows/app-preview.yml/dispatches -f ref=api/st0-app-check`) and record the answer (`docs/plans/stage-0.md` section 2). Done when both are green on the check branch and the founder has opened the preview.
@@ -946,6 +946,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Not verified:** `kvm` on a runner, the build, the emulator and Maestro: the next push of the check branch.
 **Decisions and questions:** None.
 **Next:** Merge this branch into `api/st0-app-check`, push both and read `app`'s run (section 1.2).
+
+#### 2026-12-07 21:06 UTC · api · api/st0-app-ci · PR none
+**Did:** `tools/ci/app_steps.py`: when a display's flow fails, `diagnose` writes the activity on top, the screen's elements (`uiautomator dump`, through `screen_text`) and the last 150 lines of the log's errors and JavaScript lines to the job's log and to `diagnosis-<display>.txt` in the failure artifact; it never raises. Three tests. `docs/LIMITATIONS.md`: four rows (`ci` started late or not at all; KVM and udev; a by-hand workflow tried on its own branch; artifacts out of the session's reach) and the workflow-push row brought up to date.
+**Why:** at `fcbf418` (run 47913080157) Maestro didn't find `lab-ready-check-home` at 390, 320 or 390 with 200 % text, and its output is only in the `app-failure` artifact, whose storage host the session's proxy refuses.
+**Verified:** in the session: `tools/ci/app_steps_test.py` 46 tests, every `tools/ci/*_test.py` through `ci_steps.py tools-tests`. On GitHub at `fcbf418`: `app-preview` green by push and by REST dispatch (204); the founder opened the Expo Go link on their iPhone (20:52 UTC); `app`'s KVM step, Maestro's install and the APK build passed.
+**Not verified:** why Maestro didn't find the Lab state: the next run's log says.
+**Decisions and questions:** The diagnosis goes in a public log; the emulator holds only the Lab's fixtures. `docs/plans/stage-0.md` section 2's "Starting a workflow through REST" row is answered (it works) in `docs/LIMITATIONS.md`; the plan itself changes in slice 8a, as guard 1 keeps it out of this PR.
+**Next:** Merge this branch into `api/st0-app-check`, push both, and read `app`'s log (section 1.2).
 
 ### 3.3 app lane
 
