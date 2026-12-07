@@ -218,7 +218,7 @@ Each departure has a reason and a record. This list is meant to be complete: any
 - **The defaults where the sources disagree:** the count's words (FQ7), Studio's menu (FQ8) and the use of sunshine (FQ9).
 - **Share images in Source Sans 3,** where the templates name Open Sans for their live text (KD13).
 - **Light only** (FQ18), where the specs are silent.
-- **The product names always capitalised,** "Créer un Plan d’offre" and "Confirmer mes Prix du Jour", where the UI/UX spec's strings and the M04 render write them in lower case mid-sentence: the founder's answer to FQ27 (ADR-030; KD15).
+- **The product names always capitalised,** "Créer un Plan d’offre" and "Confirmer mes Prix du Jour", where the UI/UX spec's strings, eleven of its renders (KD15), the build spec (§3, §18) and T53 write them in lower case mid-sentence: the founder's answer to FQ27 (ADR-030).
 
 The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences".
 
@@ -228,7 +228,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 01:10 UTC, api/st0-fq27-names
+**Updated:** 2026-12-07 01:18 UTC, api/st0-fq27-names
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3) and 3 (the workspace, the design tokens and the copy lint, PR #4) merged. On `api/st0-fq27-names`: the copy lint capitalises the product names, FQ27's answer (`docs/plans/stage-0-fq27-names.md`). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread, as the one session, since 2026-12-06. The web thread starts after slice 4, and the app thread after slice 7 (ADR-014).
@@ -241,12 +241,12 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 - **Builds:** no Expo project and no App Store Connect upload yet. The bundle id is `com.monbro.app` (FQ16, ADR-027). Expo SDK 58: the founder's App Store Expo Go is 58.0.8; Google Play's listing can't be read from the session (`docs/plans/stage-0-workspace.md`). His uploaded builds don't reach TestFlight (FQ26).
 - **`ci` on `main`:** green at `1907ee1` (run 47726882882), with the workspace steps (`install`, `lint`, `typecheck`, `format`, `copy-lint`, `unit`, `audit`) running for real and the other target-gated steps passing empty.
 
-**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), and (PR #4) the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`; ADR-029), `packages/design-tokens` (`src/render.ts`, `scripts/generate.ts`, `generated/tokens.ts` and `tokens.css`, 14 tests) and the copy lint in `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`; ADR-028). On `api/st0-fq27-names`, run in the session: the copy lint accepts only the capitalised "Plan d’achat", "Plan d’offre" and "Prix du Jour" (ADR-030), 196 tests. Nothing of the product's screens or server exists yet.
+**What exists and works (verified).** On `main`: the starter pack (PR #1), the Stage 0 plan (PR #2), `ci` with `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` and their tests (PR #3), and (PR #4) the pnpm workspace (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.nvmrc`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`; ADR-029), `packages/design-tokens` (`src/render.ts`, `scripts/generate.ts`, `generated/tokens.ts` and `tokens.css`, 14 tests) and the copy lint in `packages/domain/src/copy/` (`strings.ts`, `rules.ts`, `cli.ts`; ADR-028). On `api/st0-fq27-names`, run in the session: the copy lint accepts only the capitalised "Plan d’achat", "Plan d’offre" and "Prix du Jour" (ADR-030), 196 tests; KD15 and the inventory's statuses; handoff 0's brief asks for the capitals. Nothing of the product's screens or server exists yet.
 
-**In progress.** The FQ27 PR: open it, `ci`, a fresh review, then the founder's approval.
+**In progress.** The FQ27 PR: reviewed, findings fixed; open it once `ci` is green on this commit, then the founder's approval.
 
 **Next, in order:**
-1. **Finish the FQ27 PR** (`api/st0-fq27-names`): open it from the template, wait for `ci`, have a fresh subagent review it (`docs/GITHUB.md`, step 3), fix or answer every finding, then tell the founder. When he approves it in the api thread, squash-merge it at the approved head. Done when it's merged and `ci` is green on `main`.
+1. **Finish the FQ27 PR** (`api/st0-fq27-names`): wait for `ci` on the last push, open the PR from `.github/pull_request_template.md` with the review in its Review section, then tell the founder. When he approves it in the api thread, squash-merge it at the approved head. Done when it's merged and `ci` is green on `main`.
 2. **Slice 4,** on `api/st0-contract` from `main`: `packages/contracts` with `openapi.json` for Stage 0's and Stage 1's endpoints, generated from TypeBox, its `openapi:check` script (`ci`'s `openapi` step), and the Prism mock with the fixtures `docs/MILESTONES.md` names; add `services/api` to `pnpm-workspace.yaml`. Read Fastify's and TypeBox's current documentation first. Done when `ci`'s `openapi` step runs for real and is green; then the coordinator starts the web thread.
 3. Then slices 5 to 8c in `docs/plans/stage-0.md`'s order. In slice 5, write down beside `test:db` and `test:privacy` that `DATABASE_ADMIN_URL` (the superuser, `tools/ci/ci_steps.py` `database_env`) is only for setting up and tearing down the test database: the tests, the privacy matrix and the leak scanner connect as `monbro_app` through `DATABASE_URL` (ADR-020). Each new workspace folder is added to `pnpm-workspace.yaml` by the slice that makes it.
 4. **Require every target** (slice 10b in the plan). Once both slice 9 PRs (`app/st0-shell`, `web/st0-shells`) have merged, the api lane sets `REQUIRE_TARGETS = True` in `tools/ci/ci_steps.py`, with `UsageTest`'s `test_targets_are_not_required_until_every_one_has_arrived` turned to assert it, in a CI-configuration PR of its own (`api/st0-require-targets`, under a freeze). Done when `ci` is green on `main` with it True, before Gate 0; Gate 0's evidence quotes the line.
@@ -284,12 +284,12 @@ Not started. Until the web thread starts in Stage 0, the api thread writes as th
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-06 23:37 UTC, api/st0-plan (the design line, kept by the one session)
+**Updated:** 2026-12-07 01:18 UTC, api/st0-fq27-names (the design line, kept by the one session)
 
 Not started (after Stage 0's slice 7). Until then, the one session keeps the design line here:
 - **Design** (`design/reference/INVENTORY.md`):
-    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`); handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1) written in `docs/plans/stage-0.md` section 6, to send once handoff 0's sheet is on `main`;
-    - states: 283 in 72 families (235 app, 48 web). By status: render 14, render · differs 14, spec only 249, new 5, deferred 1. The 28 renders cover 28 states;
+    - handoffs: 0 (the component sheet and 23 key screens) written, to send (`docs/design/handoff-0/brief.md`; its rules ask for the capitalised names since FQ27's answer); handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1) written in `docs/plans/stage-0.md` section 6, to send once handoff 0's sheet is on `main`;
+    - states: 283 in 72 families (235 app, 48 web). By status: render 9, render · differs 19, spec only 249, new 5, deferred 1. The 28 renders cover 28 states; KD1 to KD15 list their known differences (KD15, the product names in lower case, since FQ27's answer);
     - frames in `screens/`: 0. Component sheets in `components/`: 0. Built: 0.
 
 ### 1.4 web lane
@@ -474,6 +474,18 @@ Newest first within each section. One entry per commit, written in that commit, 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-07 01:18 UTC · shared · api/st0-fq27-names · PR none
+**Did:** Recorded the branch's independent review (a fresh subagent, `docs/GITHUB.md` step 3): the code is right; 3 should-fix and 6 nits, all in the records. Fixed:
+- KD15 named only M04. I opened all 28 renders and both foundation pictures: eleven renders and the cover write the names in lower case. KD15 lists them; each of those states cites KD15; B15 / Plans d'achat, B17 / Acompte / Consentement accepté, B32 / Publier and both M23 states become `render · differs`. The counts are now 9 render, 19 render · differs (`INVENTORY.md`, §1.3). This corrects the previous entry, which said KD15 was the M04 render's.
+- Handoff 0's brief, not yet sent, asked for the specs' exact strings, so Claude Design would bring the lower case back: its rules now ask for the capitals, and item 3b reads "Prix du Jour".
+- The build spec (§3, §18) and T53 also write the names in lower case: ADR-030, FQ27, §0.8 and the plan now say the answer overrides them too.
+- Nits: the plan's garbled T58 sentence; the founder's words no longer misquoted (he wrote "capitilise it"); "Créer un plan d’achat" added to ADR-030 and FQ27; a pointer in `docs/plans/stage-0-workspace.md`; "bons plans" described as the code enforces it (either case mid-sentence, the tab's name included), with a test; the spec-strings test block retitled.
+**Why:** `docs/GITHUB.md`, steps 4 and 5.
+**Verified:** `pnpm -r run test`: 196 and 14 tests pass; `pnpm lint`, `typecheck`, `format:check` and `lint:copy` clean; `journal_check.py --branch` and `--all`: exit 0. Each render read by eye.
+**Not verified:** `ci` on this commit: quoted in the PR.
+**Decisions and questions:** ADR-030 and FQ27 widened to the build spec and T53; KD15 widened.
+**Next:** Wait for `ci`, open the PR, tell the founder.
+
 #### 2026-12-07 01:10 UTC · shared · api/st0-fq27-names · PR none
 **Did:** Merged PR #4 at the head the founder approved (`2dc3274`, squash `1907ee1`; `ci` run 47726882882 green on `main`). Then applied the founder's answer to FQ27 ("capitalise it", in the api thread at 01:06 UTC):
 - `packages/domain/src/copy/rules.ts`: the exact forms of "Plan d’achat", "Plan d’offre" and "Prix du Jour" are only the capitalised ones; "bons plans" keeps sentence case.
@@ -656,7 +668,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 | Pending | `ci` linked in the PR |
+| to open | `api/st0-fq27-names` | The copy lint capitalises "Plan d’achat", "Plan d’offre" and "Prix du Jour" (FQ27 answered, ADR-030); KD15 and eleven renders' statuses; handoff 0's brief asks for the capitals | No must-fix; 3 should-fix and 6 nits, all in the records, all fixed, in the 01:18 entry | `ci` linked in the PR |
 | PR #4 | `api/st0-workspace` | The pnpm workspace (ADR-029), `packages/design-tokens`, the copy lint in `packages/domain` (ADR-028); Expo SDK 58 recorded; FQ27 | First review: 1 must-fix, 7 should-fix and 6 nits, all fixed or answered (the slice 9 lint, the long entry), in the 00:53 entry. Second review, of those fixes: 1 must-fix, 2 should-fix and 6 nits, all fixed or answered ("francs", other rewordings), in the 01:03 entry | `ci` runs 47723602249 and 47725360928, and the last commit's run linked in the PR |
 | PR #3 | `api/st0-ci` | `ci`: `.github/workflows/ci.yml` and `tools/ci/ci_steps.py`, `ci_config_guard.py`, `toolchain.py` with their tests (from Tadayo's); the `evidence` branch | No must-fix; 5 should-fix and 7 nits, all fixed or answered, in the entry after the 00:02 one | `ci` run 47719794710, and the review commit's run linked in the PR |
 | PR #2 | `api/st0-plan` | The Stage 0 plan (`docs/plans/stage-0.md`) with handoff 1's brief; FQ16 decided (ADR-027); two `docs/LIMITATIONS.md` rows | 8 should-fix and 5 nits: 12 fixed, 1 answered (timestamps), in the entry after the 23:50 one | None: no `ci` yet |

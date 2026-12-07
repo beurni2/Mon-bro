@@ -38,9 +38,9 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The founder registers the bundle id and creates the app record "Mon Bro" in App Store Connect before the first upload (`docs/plans/stage-0.md`, section 5, item 6).
     - Needed by: Stage 0's App Store Connect upload.
 - **FQ27. Product names in running text.**
-    - Decided by the founder on 7 December 2026, in the api thread ("capitalise it"): "Plan d’achat", "Plan d’offre" and "Prix du Jour" are always capitalised, wherever they stand in a sentence, even where the UI/UX spec's strings write them in lower case (ADR-030).
-    - The question was: T47 lists the names capitalised, and the UI/UX spec's own strings write some in lower case mid-sentence: "Créer un plan d’offre" and "Confirmer mes prix du jour" (M04), "Publier le plan d’achat" (B32), "Les plans d’offre" and "Les plans d’achat" (B15), "Une boutique a proposé un plan d’offre" (ux §15). The default had followed the UI/UX spec.
-    - The copy lint accepts only the capitalised forms. "bons plans" keeps sentence case, and the other names (Trouve-moi ça, Espace Pro, Founder Studio, Mon Bro) keep their one form.
+    - Decided by the founder on 7 December 2026, in the api thread: always capitalise. "Plan d’achat", "Plan d’offre" and "Prix du Jour" are capitalised wherever they stand in a sentence, even where the UI/UX spec, the build spec (§3, §18) or T53 write them in lower case (ADR-030).
+    - The question was: T47 lists the names capitalised, and the specs' own strings write some in lower case mid-sentence: "Créer un plan d’offre" and "Confirmer mes prix du jour" (M04, spec §18), "Créer un plan d’achat" (B15, spec §3) and "Publier le plan d’achat" (B32), "Les plans d’offre" and "Les plans d’achat" (B15, T53), "Une boutique a proposé un plan d’offre" (ux §15). The default had followed the UI/UX spec.
+    - The copy lint accepts only the capitalised forms. "bons plans" takes its capital at the start of a sentence, and the other names (Trouve-moi ça, Espace Pro, Founder Studio, Mon Bro) keep their one form.
 
 ## Open
 

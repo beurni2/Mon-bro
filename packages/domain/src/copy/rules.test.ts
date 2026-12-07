@@ -14,7 +14,7 @@ function matches(text: string, audience: Audience = "buyer", key = "screen.title
   return lintEntry(audience, { key, text }).map((f) => f.match);
 }
 
-describe("the UI/UX spec's own strings pass", () => {
+describe("the UI/UX spec's own strings pass, with the product names capitalised (FQ27)", () => {
   // ux §23, "French copy and status rules", with the amounts as placeholders (T48) and the
   // no-break spaces T48 asks for.
   const buyer: [string, string][] = [
@@ -139,8 +139,9 @@ describe("product names (T47)", () => {
     expect(rules("Plan d’achat publié. Prix du Jour mis à jour.")).toEqual([]);
   });
 
-  it("writes bons plans in sentence case", () => {
+  it("takes bons plans in either case mid-sentence, and capitalised at a sentence's start", () => {
     expect(rules("Les bons plans de tes zones. Bons plans du quartier\u00A0!")).toEqual([]);
+    expect(rules("Ouvre l’onglet Bons plans.")).toEqual([]);
     expect(rules("Merci. bons plans à venir")).toEqual(["product-name"]);
   });
 

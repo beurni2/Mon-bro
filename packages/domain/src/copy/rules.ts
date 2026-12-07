@@ -33,9 +33,9 @@ function words(body: string, flags = "giu"): RegExp {
 // that isn't one of its exact forms is a finding. "Plan d’achat" and "Plan d’offre" may be plural
 // and take either apostrophe (the UI/UX spec writes ’); "Mon Bro" may hold a no-break space.
 // FQ27, answered by the founder (ADR-030): "Plan d’achat", "Plan d’offre" and "Prix du Jour" are
-// always capitalised, even where the UI/UX spec's strings write them in lower case ("Créer un plan
-// d’offre", M04). "bons plans" is written in sentence case: lower case mid-sentence ("Les bons
-// plans"), and capitalised at the start of a string, a line or a sentence ("Bons plans").
+// always capitalised, even where the specs write them in lower case ("Créer un plan d’offre", M04).
+// "bons plans" takes its capital at the start of a string, a line or a sentence; mid-sentence both
+// "Les bons plans" and the tab's name, "Bons plans", pass.
 const PRODUCT_NAMES: readonly { name: string; loose: RegExp; exact: RegExp }[] = [
   {
     name: "Trouve-moi ça",

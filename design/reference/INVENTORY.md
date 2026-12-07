@@ -2,7 +2,7 @@
 
 Every screen family of the UI/UX specification (ux §24 to §27) and each of its states, with its render, its final frame, its status and its stage. Statuses and naming: `docs/DESIGN-HANDOFF.md`, "The inventory" and "Naming rule". Keep it current in the same commit as the change, and never delete a row (ADR-021).
 
-**Counts on 5 December 2026:** 72 families and 283 states (235 app, 48 web): 14 render, 14 render · differs, 249 spec only, 5 new, 1 deferred. No state is requested, received or built yet. The 28 renders cover 28 states, 14 of them with a known difference.
+**Counts on 7 December 2026:** 72 families and 283 states (235 app, 48 web): 9 render, 19 render · differs, 249 spec only, 5 new, 1 deferred. No state is requested, received or built yet. The 28 renders cover 28 states, 19 of them with a known difference.
 
 Every async screen also has spec §22's states, snapshotted for each family even where its row doesn't list them: loading, first-use empty, filtered empty, offline with the last refresh, retryable failure, permission denied, and unavailable or deleted. Every state is snapshotted at 390 points, 320 points and 200% text (T51).
 
@@ -26,7 +26,7 @@ Where a render breaks a rule, the build follows the rule until the founder decid
 | KD12 | S10 / Remboursement / Bureau | The rail differs from ux §01's Studio destinations, and the existing instruction carries the case's own reference, RF-1028 | ux §01, §20 | FQ8's default rail; a distinct instruction reference |
 | KD13 | The two share templates | Their live text names Open Sans, while the brand's interface face is Source Sans 3 | brand p3 | The share images are set in Source Sans 3 unless the founder says otherwise |
 | KD14 | The tokens | No 12/16 size for the compact tab label that ux §02 allows | ux §02; brand/tokens/mon_bro.json | Handoff 0's component sheet settles the tab bar's type |
-| KD15 | M04 / Tableau de bord, and the UI/UX spec's strings for B15, B32 and ux §15 | "Créer un plan d’offre", "Confirmer mes prix du jour", "répondre à un plan d’achat": the product names in lower case mid-sentence | T47; FQ27, answered by the founder on 7 December 2026 (ADR-030) | "Plan d’achat", "Plan d’offre" and "Prix du Jour" always capitalised; the copy lint fails the lower-case forms |
+| KD15 | B04 / Entrée, B04 / Suite, B15 / Plans d'offre, B15 / Plans d'achat, B17 / Acompte / Consentement accepté, B21 / Prix final / Remboursement en cours, B32 / Publier, B34 / Propositions, M04 / Tableau de bord, M23 / Répondre, M23 / Demande par zone, and the cover picture | The product names in lower case mid-sentence: "Les plans d’offre", "Les plans d’achat", "Créer un plan d’achat", "Publier le plan d’achat", "ce plan d’offre", "Résultat du plan d’offre", "Voir le plan d’offre", "Créer un plan d’offre", "Confirmer mes prix du jour" | T47; FQ27, answered by the founder on 7 December 2026 (ADR-030) | "Plan d’achat", "Plan d’offre" and "Prix du Jour" always capitalised; the copy lint fails the lower-case forms |
 
 ## Retired ids
 
@@ -76,8 +76,8 @@ ux §24, §05 · app lane · Stage 1. The spec's variants: Pending debit, pickup
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B04 / Entrée | `B04-entree` | Home at entry (render) | `ux-v1/B04-entree.png` | | render · differs | KD1, KD2; In handoff 0's brief |
-| B04 / Suite | `B04-suite` | Home further down (render) | `ux-v1/B04-suite.png` | | render · differs | KD3; In handoff 0's brief |
+| B04 / Entrée | `B04-entree` | Home at entry (render) | `ux-v1/B04-entree.png` | | render · differs | KD1, KD2, KD15; In handoff 0's brief |
+| B04 / Suite | `B04-suite` | Home further down (render) | `ux-v1/B04-suite.png` | | render · differs | KD3, KD15; In handoff 0's brief |
 | B04 / Paiement en attente | `B04-paiement-en-attente` | Pending debit |  | | spec only | First on Home (T53) |
 | B04 / Retrait du jour | `B04-retrait-du-jour` | Pickup due |  | | spec only | First on Home (T53) |
 | B04 / Peu d'offres | `B04-peu-d-offres` | Sparse market |  | | spec only | Honest empty state (T53) |
@@ -184,8 +184,8 @@ ux §24, §10 · app lane · Stage 6. The spec's variants: Empty zones, either p
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | | render · differs | KD1, KD2; In handoff 0's brief |
-| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | | render | Stage 7; In handoff 0's brief |
+| B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | | render · differs | KD1, KD2, KD15; In handoff 0's brief |
+| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | | render · differs | KD15; Stage 7; In handoff 0's brief |
 | B15 / Aucun plan dans tes zones | `B15-aucun-plan-dans-tes-zones` | Empty zones |  | | spec only | Create stays available |
 | B15 / Plan clôturé | `B15-plan-cloture` | Closed object |  | | spec only |  |
 | B15 / Filtres restaurés | `B15-filtres-restaures` | Restored filters |  | | spec only |  |
@@ -209,7 +209,7 @@ ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Deposit, full p
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | | render | Stand-in network "Réseau A · exemple"; In handoff 0's brief |
+| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | | render · differs | KD15; Stand-in network "Réseau A · exemple"; In handoff 0's brief |
 | B17 / Acompte / Consentement à donner | `B17-acompte-consentement-a-donner` | Deposit, consent unchecked (ux §03) |  | | new | In handoff 0; In handoff 0's brief |
 | B17 / Paiement intégral | `B17-paiement-integral` | Full prepayment |  | | spec only |  |
 | B17 / Avec frais | `B17-avec-frais` | Fees |  | | spec only |  |
@@ -256,7 +256,7 @@ ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Successful depo
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B21 / Prix final / Remboursement en cours | `B21-prix-final-remboursement-en-cours` | Successful prepaid, refund owed (render) | `ux-v1/B21-prix-final-remboursement-en-cours.png` | | render · differs | KD8; In handoff 0's brief |
+| B21 / Prix final / Remboursement en cours | `B21-prix-final-remboursement-en-cours` | Successful prepaid, refund owed (render) | `ux-v1/B21-prix-final-remboursement-en-cours.png` | | render · differs | KD8, KD15; In handoff 0's brief |
 | B21 / Prix final / Acompte | `B21-prix-final-acompte` | Successful deposit |  | | spec only | "À payer au retrait" = P − D (T39) |
 | B21 / Minimum non atteint | `B21-minimum-non-atteint` | Minimum missed |  | | spec only |  |
 | B21 / Annulé par la boutique | `B21-annule-par-la-boutique` | Merchant canceled |  | | spec only |  |
@@ -380,7 +380,7 @@ ux §25, §09 · app lane · Stage 7. The spec's variants: Private preview, inva
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B32 / Publier | `B32-publier` | Publish review (render) | `ux-v1/B32-publier.png` | | render |  |
+| B32 / Publier | `B32-publier` | Publish review (render) | `ux-v1/B32-publier.png` | | render · differs | KD15 |
 | B32 / Aperçu privé | `B32-apercu-prive` | Private preview |  | | spec only |  |
 | B32 / Prix souhaité invalide | `B32-prix-souhaite-invalide` | Invalid desired price |  | | spec only |  |
 | B32 / Zones du plan | `B32-zones-du-plan` | Zone snapshot |  | | spec only |  |
@@ -405,7 +405,7 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Other plan zone
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | | render · differs | KD9; In handoff 0's brief |
+| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | | render · differs | KD9, KD15; In handoff 0's brief |
 | B34 / Hors de tes zones | `B34-hors-de-tes-zones` | Other plan zones (render) | `ux-v1/B34-hors-de-tes-zones.png` | | render · differs | KD8; In handoff 0's brief |
 | B34 / Ajouter une zone | `B34-ajouter-une-zone` | Explicit expansion (render) | `ux-v1/B34-ajouter-une-zone.png` | | render | 19 → 20 of 47 (UX13) |
 | B34 / Édition périmée | `B34-edition-perimee` | Stale edition |  | | spec only |  |
@@ -461,7 +461,7 @@ ux §26, §16 · app lane · Stage 2. The spec's variants: Show branch work and 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M04 / Tableau de bord | `M04-tableau-de-bord` | Dashboard (render) | `ux-v1/M04-tableau-de-bord.png` | | render · differs | KD11; In handoff 0's brief |
+| M04 / Tableau de bord | `M04-tableau-de-bord` | Dashboard (render) | `ux-v1/M04-tableau-de-bord.png` | | render · differs | KD11, KD15; In handoff 0's brief |
 | M04 / Caissier | `M04-caissier` | A cashier's permitted view |  | | spec only | T20 |
 | M04 / Rien à traiter | `M04-rien-a-traiter` | No pending work |  | | spec only |  |
 
@@ -650,8 +650,8 @@ ux §26, §10, §16 · app lane · Stage 7. The spec's variants: See unique buye
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | | render |  |
-| M23 / Demande par zone | `M23-demande-par-zone` | Zone counts (render) | `ux-v1/M23-demande-par-zone.png` | | render | Aggregates only (T12) |
+| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | | render · differs | KD15 |
+| M23 / Demande par zone | `M23-demande-par-zone` | Zone counts (render) | `ux-v1/M23-demande-par-zone.png` | | render · differs | KD15; Aggregates only (T12) |
 | M23 / Proposition publiée | `M23-proposition-publiee` | Track the response |  | | spec only |  |
 
 ### S01 · Overview and geography (Vue d'ensemble)
