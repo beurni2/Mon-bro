@@ -1,21 +1,30 @@
 // The privacy matrix over the API's own routes (docs/TECH-DESIGN.md section 9; T6, T7, T9, T13):
 // every registered route has a row, every row's cells are the roles the world can make now, and
 // every answer and log line of the run passes the leak scanner.
-import { buildApp, connect, HANDLERS, prepareClock } from "@monbro/api";
+import { buildApp, connect, HANDLERS, prepareClock, type Clock } from "@monbro/api";
+import { recordingSms, testAuth } from "@monbro/api/testing";
 import type { Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { runMatrix, type Target } from "./harness.ts";
 import { ACTIVE_ROLES, MATRIX, PENDING, ROLES } from "./matrix.ts";
 import { documentOperations } from "./operations.ts";
-import { plantWorld, type World } from "./world.ts";
+import { plantWorld, type PlantedWorld } from "./world.ts";
 
 const sql = appSql(4);
-let world: World;
+// The keys and the SMS adapter the app and the world share: the world opens sessions and seals
+// secrets with the app's keys, and fixes each sign-in number's code in the adapter's test numbers
+// before the app is asked for it, so the scanner knows every code before any answer.
+const codes = new Map<string, string>();
+const auth = { ...testAuth(), testCodes: codes };
+const sms = recordingSms(auth);
+let clock: Clock;
+let world: PlantedWorld;
 const pools: Sql[] = [];
 
 beforeAll(async () => {
-  world = await plantWorld(sql);
+  clock = await prepareClock("prod", sql);
+  world = await plantWorld(sql, auth, sms, clock, codes);
 });
 afterAll(async () => {
   await world.remove();
@@ -23,27 +32,47 @@ afterAll(async () => {
   await sql.end({ timeout: 5 });
 });
 
-async function build(database: "answers" | "unreachable"): Promise<Target> {
+function build(database: "answers" | "unreachable"): Promise<Target> {
   const logs: string[] = [];
   // Unreachable: a real connection refused, on a loopback port nothing listens on.
   const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
   if (pool !== sql) pools.push(pool);
   const app = buildApp(
-    { sql: pool, clock: await prepareClock("prod", sql) },
+    { sql: pool, clock, auth, sms },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
-  return { app, logs };
+  return Promise.resolve({ app, logs });
 }
 
 describe("the privacy matrix", () => {
-  it("lists section 9's roles, each either in the world now or pending with the slice that makes it", () => {
+  it("lists section 9's roles, each either in the world now or pending with the slice that makes it", async () => {
     expect(ROLES).toHaveLength(18);
-    expect([...ACTIVE_ROLES]).toEqual(["guest", "buyer.owner", "buyer.other"]);
+    expect([...ACTIVE_ROLES]).toEqual([
+      "guest",
+      "buyer.owner",
+      "buyer.other",
+      "studio.support",
+      "studio.finance",
+      "studio.admin",
+    ]);
     for (const [role, slice] of Object.entries(PENDING)) {
       expect(ROLES, role).toContain(role);
       expect(slice, role).toMatch(/^Stage \d/u);
     }
-    expect(Object.keys(world.tokens).sort()).toEqual([...ACTIVE_ROLES].sort());
+    expect(await world.session("guest")).toBeUndefined();
+    for (const role of ACTIVE_ROLES.filter((active) => active !== "guest")) {
+      const session = await world.session(role);
+      expect(session?.access, role).toMatch(/^mba_/u);
+    }
+  });
+
+  it("fixes each sign-in number's code before it's asked for, and plants it for no answer and no log line", () => {
+    const number = world.number();
+    const code = codes.get(number.e164);
+    expect(code).toMatch(/^[6-9]{2}[0-9]{4}$/u);
+    expect(
+      world.sentinels.some((sentinel) => sentinel.forms.includes(code ?? "") && sentinel.visibleTo.length === 0),
+    ).toBe(true);
   });
 
   it("has one row for each operation the API builds, and none for any other", () => {

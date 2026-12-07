@@ -2,7 +2,8 @@
 // every answer the privacy matrix produces, and every log line of the run, and reports each problem
 // as a finding named for the check that caught it:
 // - shape: the status is one the operation declares; the body is what the contract says for that
-//   status, with no key the document doesn't name; `Cache-Control: private, no-store`;
+//   status, with no key the document doesn't name; `Cache-Control: private, no-store`; and only the
+//   headers the API's answers have (an allowlist, like the log's: a debugging header is a leak);
 // - whitelist: every object in the body is of a schema the audience's whitelist lists, with only
 //   the fields it lists. The list is the scanner's own, so widening the API's serializer
 //   (services/api/src/authz/projections.ts) alone fails here: never widen this one to pass;
@@ -20,7 +21,7 @@ import type { Role } from "./matrix.ts";
 import type { Sentinel } from "./world.ts";
 
 /** The audiences the API answers for so far (T9). */
-export type ScannerAudience = "everyone";
+export type ScannerAudience = "everyone" | "self" | "studio";
 
 export type Whitelists = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
@@ -41,6 +42,36 @@ const ERROR_FIELDS = [
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
     Health: ["status", "server_time"],
+    Error: ERROR_FIELDS,
+  },
+  // The caller about themselves: their sign-in's steps, their session, their profile. The number
+  // only as its last two digits; no installation, no code, no hash.
+  self: {
+    CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
+    SignedIn: ["step", "session"],
+    Session: ["access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "server_time"],
+    SecondFactorNeeded: ["step", "second_factor_token", "enrollment_required", "expires_at", "server_time"],
+    SecondFactorEnrollment: ["otpauth_uri", "expires_at", "server_time"],
+    Me: [
+      "id",
+      "phone_suffix",
+      "display_name",
+      "locality",
+      "zones",
+      "interest_category_ids",
+      "profile_complete",
+      "version",
+      "created_at",
+    ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+    Error: ERROR_FIELDS,
+  },
+  // Studio's staff, through a Studio session: counts and roles, no buyer and no number.
+  studio: {
+    StudioOverview: ["viewer_roles", "localities", "active_branches", "queues", "server_time"],
+    "StudioOverview.localities": ["active", "inactive"],
+    StudioQueue: ["queue", "open"],
     Error: ERROR_FIELDS,
   },
 };
@@ -64,6 +95,22 @@ export interface Answer {
 
 const NO_STORE = "private, no-store";
 const isError = Schema.Compile(ApiError);
+
+/**
+ * The headers an answer may have: the contract's (Cache-Control, Retry-After on a 429, the request's
+ * id) and HTTP's own framing. Any other is a finding, whatever its value.
+ */
+const ANSWER_HEADERS = new Set([
+  "cache-control",
+  "content-type",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "keep-alive",
+  "date",
+  "x-request-id",
+  "retry-after",
+]);
 
 interface SeenObject {
   readonly path: string;
@@ -143,6 +190,13 @@ export function scanAnswer(
   if (headerText(answer.headers["cache-control"]) !== NO_STORE) {
     add("shape", `Cache-Control is ${JSON.stringify(answer.headers["cache-control"])}, not ${NO_STORE}`);
   }
+  for (const header of Object.keys(answer.headers)) {
+    if (!ANSWER_HEADERS.has(header.toLowerCase()))
+      add("shape", `the ${header} header isn't one the API's answers have`);
+  }
+  if (answer.headers["retry-after"] !== undefined && answer.status !== 429) {
+    add("shape", `Retry-After on a ${String(answer.status)}: the contract gives it only with RATE_LIMITED`);
+  }
   let body: unknown;
   if (declared && !declared.json) {
     if (answer.body !== "")
@@ -152,6 +206,16 @@ export function scanAnswer(
       body = JSON.parse(answer.body);
     } catch {
       add("shape", "the body isn't JSON");
+    }
+  }
+  // The contract's RATE_LIMITED always says how long to wait, the same in the header and the body.
+  if (answer.status === 429) {
+    const seconds = isObject(body) ? body["retry_after_seconds"] : undefined;
+    const wait = typeof seconds === "number" ? String(seconds) : "missing";
+    const header = answer.headers["retry-after"];
+    if (header === undefined) add("shape", "a 429 without Retry-After");
+    else if (headerText(header) !== wait) {
+      add("shape", `Retry-After ${headerText(header)} isn't the body's retry_after_seconds ${wait}`);
     }
   }
   let schemaName: string | undefined;

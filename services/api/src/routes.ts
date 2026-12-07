@@ -5,30 +5,39 @@
 
 import type { Operation } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import {
+  enrollSecondFactor,
+  refresh,
+  requestSignInCode,
+  signOutHandler,
+  verifySecondFactorStep,
+  verifySignInCode,
+} from "./auth/handlers.ts";
 import type { Deps } from "./deps.ts";
 import { health } from "./health.ts";
+import { getMe, updateMe } from "./me.ts";
+import { getStudioOverview } from "./studio.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
 
 /** The operations built, by operationId. */
 export const HANDLERS: Readonly<Record<string, Handler>> = {
   getHealth: health,
+  requestSignInCode,
+  verifySignInCode,
+  enrollSecondFactor,
+  verifySecondFactor: verifySecondFactorStep,
+  refreshSession: refresh,
+  signOut: signOutHandler,
+  getMe,
+  updateMe,
+  getStudioOverview,
 };
 
-const SLICE_6 = "Stage 0, slice 6 (api/st0-identity)";
 const STAGE_1 = "Stage 1";
 
 /** The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The operations"). */
 export const PLANNED: Readonly<Record<string, string>> = {
-  requestSignInCode: SLICE_6,
-  verifySignInCode: SLICE_6,
-  enrollSecondFactor: SLICE_6,
-  verifySecondFactor: SLICE_6,
-  refreshSession: SLICE_6,
-  signOut: SLICE_6,
-  getMe: SLICE_6,
-  updateMe: SLICE_6,
-  getStudioOverview: SLICE_6,
   replaceMyZones: STAGE_1,
   listLocalities: STAGE_1,
   listZones: STAGE_1,

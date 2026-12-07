@@ -393,28 +393,23 @@ describe("the request schemas", () => {
     expect(code.Check({ phone: "+22600000001", installation_id, channel: "sms" })).toBe(false);
   });
 
-  it("take a code request with the installation it's bound to, optional until Studio sends it (T21)", () => {
-    expect(code.Check({ phone: "+22600000001" })).toBe(true);
+  it("take a code request only with the installation it's bound to (T21)", () => {
+    expect(code.Check({ phone: "+22600000001" })).toBe(false);
     expect(code.Check({ phone: "+22600000001", installation_id: "not-a-uuid" })).toBe(false);
     expect(
       code.Check({ phone: "+22600000001", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c", client: "studio" }),
     ).toBe(false);
-    const field = ((schemas.CodeRequest as JsonObject).properties as JsonObject).installation_id as JsonObject;
-    expect(field.description).toContain("required here no later than slice 6's routes");
-    expect(field.description).toContain("A code asked for without it never verifies.");
+    expect((schemas.CodeRequest as JsonObject).required).toContain("installation_id");
   });
 
-  it("take the second factor's token with the installation that verified the code, optional until Studio sends it (T21)", () => {
+  it("take the second factor's token only with the installation that verified the code (T21)", () => {
     const enrol = Schema.Compile(SecondFactorEnrollmentRequest);
     expect(enrol.Check({ second_factor_token: "t", installation_id: "6f1c2b9e-8a4d-4c3e-9b7a-2d5e8f0a1b3c" })).toBe(
       true,
     );
-    expect(enrol.Check({ second_factor_token: "t" })).toBe(true);
+    expect(enrol.Check({ second_factor_token: "t" })).toBe(false);
     expect(enrol.Check({ second_factor_token: "t", installation_id: "not-a-uuid" })).toBe(false);
-    const field = ((schemas.SecondFactorEnrollmentRequest as JsonObject).properties as JsonObject)
-      .installation_id as JsonObject;
-    expect(field.description).toContain("required here no later than slice 6's routes");
-    expect(field.description).toContain("A token sent without it never works.");
+    expect((schemas.SecondFactorEnrollmentRequest as JsonObject).required).toContain("installation_id");
   });
 
   it("take Mes zones as at least one distinct zone (spec §28)", () => {

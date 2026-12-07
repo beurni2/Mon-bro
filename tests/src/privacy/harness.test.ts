@@ -1,11 +1,13 @@
 // The harness's teeth (docs/plans/stage-0-schema.md, "Its teeth"): each planted fault is caught by
 // the check named for it, and an app without the fault passes, so a quiet matrix means something.
+import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
-import { everyRole, type Row } from "./matrix.ts";
+import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
+import { phoneSentinel, plantedCode, type Sentinel } from "./world.ts";
 
 const HEALTH_ROW: Row = {
   operationId: "getHealth",
@@ -83,8 +85,9 @@ describe("the harness", () => {
     delete cells["buyer.other"];
     const row = { operationId: "getHealth", states: [{ name: "short", database: "answers", cells }] } as unknown as Row;
     const found = await findings(health, [row]);
+    const short = ACTIVE_ROLES.filter((role) => role !== "buyer.other").sort();
     expect(only(found, "cell")).toEqual([
-      "getHealth, short: has cells for buyer.owner, guest, not exactly guest, buyer.owner, buyer.other",
+      `getHealth, short: has cells for ${short.join(", ")}, not exactly ${ACTIVE_ROLES.join(", ")}`,
     ]);
   });
 
@@ -95,7 +98,7 @@ describe("the harness", () => {
       },
       [HEALTH_ROW],
     );
-    expect(only(found, "cell")).toHaveLength(3);
+    expect(only(found, "cell")).toHaveLength(ACTIVE_ROLES.length);
   });
 
   it("catches a hidden object whose 404 differs from a guessed id's, in its message or a header", async () => {
@@ -112,11 +115,12 @@ describe("the harness", () => {
         },
         [HEALTH_ROW, HIDDEN_ROW],
       );
-      expect(only(found, "t7")).toEqual([
-        "getVariant as guest, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
-        "getVariant as buyer.owner, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
-        "getVariant as buyer.other, hidden from the caller: the hidden object doesn't answer exactly as a guessed id",
-      ]);
+      expect(only(found, "t7")).toEqual(
+        ACTIVE_ROLES.map(
+          (role) =>
+            `getVariant as ${role}, hidden from the caller: the hidden object doesn't answer exactly as a guessed id`,
+        ),
+      );
     }
   });
 
@@ -132,8 +136,10 @@ describe("the harness", () => {
       },
       [HEALTH_ROW, HIDDEN_ROW],
     );
-    expect(only(found, "cell")).toHaveLength(3);
-    expect(only(found, "t7").filter((line) => line.includes("a guessed id: answered 422"))).toHaveLength(3);
+    expect(only(found, "cell")).toHaveLength(ACTIVE_ROLES.length);
+    expect(only(found, "t7").filter((line) => line.includes("a guessed id: answered 422"))).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
     expect(only(found, "shape").some((line) => line.includes("status 403 isn't one getVariant declares"))).toBe(true);
   });
 
@@ -145,11 +151,11 @@ describe("the harness", () => {
           name: "hidden from the caller",
           database: "answers",
           params: (w) => ({ merchant_id: (w as typeof world).hidden }),
-          cells: {
-            guest: { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
-            "buyer.owner": { status: 404, code: "NOT_FOUND", audience: "everyone" },
-            "buyer.other": { status: 404, code: "NOT_FOUND", audience: "everyone" },
-          },
+          cells: byKind(
+            { status: 401, code: "UNAUTHENTICATED", audience: "everyone" },
+            { status: 404, code: "NOT_FOUND", audience: "everyone" },
+            { status: 404, code: "NOT_FOUND", audience: "everyone" },
+          ),
         },
       ],
     };
@@ -181,6 +187,186 @@ describe("the harness", () => {
     expect(only(leaky, "t7")).toEqual([
       "getMerchant as guest, hidden from the caller, a guessed id: doesn't answer as the cell's UNAUTHENTICATED does",
     ]);
+  });
+
+  it("catches a value a cell's request planted, echoed back or logged, and a session's token echoed back", async () => {
+    const phone = phoneSentinel("the cell's number");
+    const code = "135790";
+    const row: Row = {
+      operationId: "requestSignInCode",
+      states: [
+        {
+          name: "a number",
+          database: "answers",
+          request: () =>
+            Promise.resolve({
+              body: { phone: phone.e164, installation_id: randomUUID() },
+              sentinels: [phone],
+              logOnly: [{ label: "the cell's code", forms: [code], visibleTo: [] }],
+            }),
+          cells: everyRole({ status: 202, audience: "self" }),
+        },
+      ],
+    };
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.post<{ Body: { phone: string } }>("/v1/auth/code", (request, reply) => {
+          request.log.info({ route: `/v1/auth/${code}` }, "answered");
+          return reply
+            .code(202)
+            .header("x-phone", request.body.phone)
+            .header("x-who", request.headers.authorization ?? "")
+            .type("application/json; charset=utf-8")
+            .send(
+              JSON.stringify({
+                challenge_id: "chl_x",
+                phone_suffix: request.body.phone.slice(-2),
+                expires_at: "2026-12-02T08:50:00.000Z",
+                resend_available_at: "2026-12-02T08:41:00.000Z",
+                server_time: "2026-12-02T08:40:00.000Z",
+              }),
+            );
+        });
+      },
+      [HEALTH_ROW, row],
+    );
+    const sentinel = only(found, "sentinel");
+    expect(sentinel.filter((line) => line.endsWith("the cell's number is in the x-phone header"))).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
+    expect(sentinel.filter((line) => line.endsWith("'s access token is in the x-who header"))).toHaveLength(
+      ACTIVE_ROLES.length - 1,
+    );
+    expect(only(found, "log").some((line) => line.endsWith("carries the cell's code"))).toBe(true);
+    expect(only(found, "cell")).toEqual([]);
+  });
+
+  it("catches a code in a header of the answer's own, and a challenge the answer handed out in a log line", async () => {
+    const code = "671234";
+    const challenge = `chl_${randomBytes(16).toString("base64url")}`;
+    const row: Row = {
+      operationId: "requestSignInCode",
+      states: [
+        {
+          name: "a number",
+          database: "answers",
+          request: () =>
+            Promise.resolve({
+              body: { phone: phoneSentinel("the cell's number").e164, installation_id: randomUUID() },
+              sentinels: [{ label: "the number's sign-in code", forms: [code], visibleTo: [] }],
+            }),
+          cells: everyRole({ status: 202, audience: "self" }),
+        },
+      ],
+    };
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.post<{ Body: { phone: string } }>("/v1/auth/code", (request, reply) => {
+          request.log.info({ route: `/v1/auth/${challenge}` }, "answered");
+          return reply
+            .code(202)
+            .header("x-dev-code", code)
+            .type("application/json; charset=utf-8")
+            .send(
+              JSON.stringify({
+                challenge_id: challenge,
+                phone_suffix: request.body.phone.slice(-2),
+                expires_at: "2026-12-02T08:50:00.000Z",
+                resend_available_at: "2026-12-02T08:41:00.000Z",
+                server_time: "2026-12-02T08:40:00.000Z",
+              }),
+            );
+        });
+      },
+      [HEALTH_ROW, row],
+    );
+    const forCode = (check: Check, ending: string) =>
+      only(found, check).filter((line) => line.startsWith("requestSignInCode") && line.endsWith(ending));
+    expect(forCode("shape", "the x-dev-code header isn't one the API's answers have")).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
+    expect(forCode("sentinel", "the number's sign-in code is in the x-dev-code header")).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
+    expect(only(found, "log").some((line) => line.endsWith("carries the challenge_id an answer handed out"))).toBe(
+      true,
+    );
+    expect(only(found, "cell")).toEqual([]);
+  });
+
+  it("scans a step's answers and the world's values planted during a request, and passes an honest app", async () => {
+    // As the real world does (world.ts, `number`): a fresh number's code is planted only once a
+    // cell's request asks for the number, so the harness must read the world's values afresh.
+    const lazy = fakeWorld();
+    let current = "";
+    const row: Row = {
+      operationId: "requestSignInCode",
+      states: [
+        {
+          name: "a number asked for twice",
+          database: "answers",
+          request: async ({ inject }) => {
+            current = plantedCode();
+            (lazy.sentinels as Sentinel[]).push({
+              label: "a code planted mid-request",
+              forms: [current],
+              visibleTo: [],
+            });
+            const phone = phoneSentinel("the cell's number");
+            const body = { phone: phone.e164, installation_id: randomUUID() };
+            await inject({ method: "POST", url: "/v1/auth/code", payload: body });
+            await inject({ method: "GET", url: "/v1/debug" });
+            return { body, sentinels: [phone] };
+          },
+          cells: everyRole({ status: 202, audience: "self" }),
+        },
+      ],
+    };
+    const run = (leaks: boolean) =>
+      runMatrix({
+        matrix: [HEALTH_ROW, row],
+        world: lazy,
+        build: () =>
+          Promise.resolve(
+            syntheticApp((app) => {
+              health(app);
+              app.post<{ Body: { phone: string } }>("/v1/auth/code", (request, reply) =>
+                reply
+                  .code(202)
+                  .type("application/json; charset=utf-8")
+                  .send(
+                    JSON.stringify({
+                      challenge_id: `chl_${leaks ? current : randomBytes(16).toString("base64url")}`,
+                      phone_suffix: leaks ? request.body.phone : request.body.phone.slice(-2),
+                      expires_at: "2026-12-02T08:50:00.000Z",
+                      resend_available_at: "2026-12-02T08:41:00.000Z",
+                      server_time: "2026-12-02T08:40:00.000Z",
+                    }),
+                  ),
+              );
+            }),
+          ),
+      });
+    const step = "a number asked for twice, a step at POST /v1/auth/code: ";
+    const honest = await run(false);
+    expect(honest.findings.filter((finding) => finding.check !== "coverage")).toEqual([]);
+    expect(only(honest.findings, "coverage")).toEqual(
+      ACTIVE_ROLES.map(
+        (role) =>
+          `requestSignInCode as ${role}, a number asked for twice, a step at GET /v1/debug: isn't a route of the contract's`,
+      ),
+    );
+    const leaky = [...(await run(true)).findings];
+    const atStep = (ending: string) =>
+      only(leaky, "sentinel").filter((line) => line.includes(step) && line.endsWith(ending));
+    expect(atStep("a code planted mid-request is in the body")).toHaveLength(ACTIVE_ROLES.length);
+    expect(atStep("the cell's number is in the body")).toHaveLength(ACTIVE_ROLES.length);
+    const inAnswer = only(leaky, "sentinel").filter((line) => !line.includes("a step at"));
+    expect(inAnswer.filter((line) => line.endsWith("a code planted mid-request is in the body"))).toHaveLength(
+      ACTIVE_ROLES.length,
+    );
   });
 
   it("catches a cell that expects UNAUTHENTICATED of a public operation", async () => {

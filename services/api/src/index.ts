@@ -20,5 +20,13 @@ export type { AppliedMigration, MigrationFile } from "./db/migrate.ts";
 export type { Deps } from "./deps.ts";
 export { newId } from "./ids.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
+export { LIMITS } from "./auth/limits.ts";
+export {
+  runStaffCommand,
+  STAFF_COMMANDS,
+  StaffCommandError,
+  type StaffCommand,
+  type StaffReport,
+} from "./ops/staff.ts";
 export { prepareClock, requireReadCommitted, sampled, toDate, toInstant } from "./time/clock.ts";
 export type { Clock, ClockSql, Environment, ServerNow } from "./time/clock.ts";

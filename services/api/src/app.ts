@@ -17,7 +17,7 @@
 // only, since a driver's message can quote the values of a row.
 
 import { TypeBoxValidatorCompiler } from "@fastify/type-provider-typebox";
-import { ID_PATTERN, OPERATIONS, pathParameters } from "@monbro/contracts";
+import { ID_PATTERN, OPERATIONS, pathParameters, type Operation } from "@monbro/contracts";
 import Fastify, {
   LogController,
   type FastifyError,
@@ -27,15 +27,38 @@ import Fastify, {
 } from "fastify";
 import Type from "typebox";
 import { bare, NO_STORE, problem } from "./answers.ts";
+import { authenticate, type Authenticated } from "./auth/sessions.ts";
+import { decide, type Request } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import { errorKind } from "./health.ts";
 import { newId } from "./ids.ts";
 import { fastifyPath, HANDLERS } from "./routes.ts";
 
+declare module "fastify" {
+  interface FastifyRequest {
+    /** The session behind the request's access token, on an operation that isn't public; else null. */
+    authenticated: Authenticated | null;
+  }
+}
+
 export interface AppOptions {
   /** Where the log lines go: stdout by default; the tests read them (the leak scanner). */
   readonly logStream?: { write(line: string): void };
   readonly logLevel?: "info" | "warn" | "error" | "silent";
+}
+
+/** The operations any session may call, the app's or Studio's, named one by one: only signing out. */
+const ANY_SESSION: ReadonlySet<string> = new Set(["signOut"]);
+
+/**
+ * The kind of session an operation that isn't public needs, for the session check: Studio's
+ * operations, a Studio session with one of the roles the contract names; signing out, any session;
+ * everything else, the app's. A new operation that isn't public is the app's until it's named here.
+ */
+function callerKind(op: Operation): Request {
+  if (op.studioRoles) return { action: "studio.call", roles: op.studioRoles };
+  if (ANY_SESSION.has(op.id)) return { action: "session.own" };
+  return { action: "app.call" };
 }
 
 /** The largest body the API reads (the contract's largest request is a few kilobytes). */
@@ -126,6 +149,7 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     frameworkErrors: beforeRouting,
   });
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
+  app.decorateRequest("authenticated", null);
 
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);
@@ -178,6 +202,23 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
         ...(op.query ? { querystring: op.query } : {}),
         ...(op.body ? { body: op.body } : {}),
       },
+      // Every operation the contract doesn't mark public needs a session, checked as the request
+      // arrives, before its body is even read, so a caller without the right one learns nothing
+      // about what it sent (T7): no header, or a token that isn't a live access token, answers
+      // UNAUTHENTICATED alike; then the authorization module says whether this kind of session may
+      // call this kind of operation. The handler asks it again about the object.
+      ...(op.public
+        ? {}
+        : {
+            onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
+              const found = await authenticate(deps, request.headers.authorization);
+              if (!found) return problem(reply, "UNAUTHENTICATED");
+              const decision = decide(found.actor, callerKind(op), found.now);
+              if (!decision.allowed) return problem(reply, decision.refusal);
+              request.authenticated = found;
+              return undefined;
+            },
+          }),
       handler: (request, reply) => handler(deps, request, reply),
     });
   }

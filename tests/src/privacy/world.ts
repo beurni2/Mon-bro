@@ -3,11 +3,19 @@
 // rows are committed, so the API's own transactions see them, and removed afterwards. Ids and values
 // are random for each run, so a value found in an answer can only have come from the world.
 //
-// Until slice 6 builds sessions, each signed-in role has a made-up bearer token: the API checks no
-// session yet (its one built route is public), so the harness sends it to prove that no answer and
-// no log line carries a caller's credentials (T13). Slice 6 swaps them for real sessions.
-import { randomBytes, randomInt } from "node:crypto";
+// Each signed-in role is a real account: the buyers with app sessions, the three Studio roles granted
+// through the staff-grant script, each with an enrolled second factor and Studio sessions. Every
+// request gets a fresh session of its role (`session`), whose tokens the harness plants as sentinels,
+// so no answer and no log line carries a caller's credentials (T13), and signing out ends only its
+// own. The sign-in's steps get their own numbers, staff and installations (`PlantedWorld`). Each
+// number that signs in has its code fixed before it's asked for (through the SMS adapter's test
+// numbers, as `dev`'s are), and the code is planted for no answer and no log line: so the code
+// request's own answer is scanned for it too.
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { runStaffCommand, type Clock } from "@monbro/api";
+import { newSecret, plantSession, seal, totpAt, type AuthConfig, type RecordingSms } from "@monbro/api/testing";
 import type { Sql } from "postgres";
+import { removeAccounts } from "../accounts.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
@@ -18,12 +26,48 @@ export interface Sentinel {
   readonly visibleTo: readonly Role[];
 }
 
+/** A signed-in role's credentials for one request. */
+export interface Credentials {
+  readonly access: string;
+  readonly refresh: string;
+  /** The installation the session is bound to. */
+  readonly installation: string;
+}
+
 export interface World {
   readonly ids: { readonly locality: string; readonly zone: string; readonly owner: string; readonly other: string };
-  /** The bearer token each signed-in role sends; the guest sends none. */
-  readonly tokens: Readonly<Record<ActiveRole, string | undefined>>;
+  /** A fresh session for a signed-in role; none for the guest. */
+  session(role: ActiveRole): Promise<Credentials | undefined>;
   readonly sentinels: readonly Sentinel[];
   remove(): Promise<void>;
+}
+
+/** A Studio staff member made for one cell. */
+export interface Staff {
+  readonly phone: string;
+  /** Its enrolled secret, if it has one. */
+  readonly secret: Buffer | undefined;
+}
+
+/** The world the API's own matrix runs in: World, with what the sign-in's cells make for themselves. */
+export interface PlantedWorld extends World {
+  /**
+   * A fresh synthetic number, planted as a sentinel no answer or log may carry (the answer has its
+   * last two digits only), with its code fixed and planted the same way.
+   */
+  number(): Sentinel & { e164: string };
+  /** A fresh installation, planted as a sentinel. */
+  installation(): Sentinel & { id: string };
+  /** The code fixed for `phone`, once the recording SMS adapter has sent it. */
+  code(phone: string): string;
+  /** Staff with the admin role, with its enrolment window open, or enrolled, or locked too. */
+  staff(state: "enrolling" | "enrolled" | "locked"): Promise<Staff>;
+  /** Ends the staff member's role through the staff-grant script. */
+  revoke(phone: string): Promise<void>;
+  /** The authenticator's code for `secret` at the API's clock's now. */
+  totp(secret: Buffer): Promise<string>;
+  /** The role's account's version now. */
+  version(role: "buyer.owner" | "buyer.other"): Promise<number>;
 }
 
 const AT = "2026-12-02T08:40:00Z";
@@ -49,7 +93,30 @@ export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentine
   return { label, name, forms: [name, core], visibleTo };
 }
 
-export async function plantWorld(sql: Sql): Promise<World> {
+/**
+ * A sign-in code no answer can carry by chance: its first two digits 6 to 9, so it can't sit inside
+ * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait.
+ */
+export function plantedCode(): string {
+  return `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
+}
+
+const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
+type StudioWorldRole = (typeof STUDIO)[number];
+
+/**
+ * Plants the world. `codes` is the SMS adapter's own map of test numbers (the app's `auth.testCodes`),
+ * where each number the world signs in with gets its code before it's asked for.
+ */
+export async function plantWorld(
+  sql: Sql,
+  auth: AuthConfig,
+  sms: RecordingSms,
+  clock: Clock,
+  codes: Map<string, string>,
+): Promise<PlantedWorld> {
+  if (auth.testCodes !== codes) throw new Error("privacy: the world's codes must be the app's own test numbers");
+  const deps = { sql, clock, auth };
   const locality = random("loc");
   const zone = random("zon");
   const owner = random("usr");
@@ -58,7 +125,20 @@ export async function plantWorld(sql: Sql): Promise<World> {
   const otherName = nameSentinel("the other buyer's name", ["buyer.other"]);
   const ownerPhone = phoneSentinel("the owning buyer's number");
   const otherPhone = phoneSentinel("the other buyer's number");
-  const tokens = { guest: undefined, "buyer.owner": random("tok"), "buyer.other": random("tok") };
+  const phones: string[] = [ownerPhone.e164, otherPhone.e164];
+  const installations: string[] = [];
+  const sentinels: Sentinel[] = [ownerName, otherName, ownerPhone, otherPhone];
+  const studioUsers = {} as Record<StudioWorldRole, string>;
+
+  /** A number that signs in: planted, with its code fixed and planted too. */
+  function signInNumber(label: string): Sentinel & { e164: string } {
+    const phone = phoneSentinel(label);
+    const code = plantedCode();
+    codes.set(phone.e164, code);
+    phones.push(phone.e164);
+    sentinels.push({ label: `the sign-in code of ${label}`, forms: [code], visibleTo: [] });
+    return phone;
+  }
 
   await sql.begin(async (tx) => {
     await tx`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
@@ -77,25 +157,88 @@ export async function plantWorld(sql: Sql): Promise<World> {
     }
   });
 
-  return {
+  /** Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. */
+  async function makeStaff(
+    role: "admin" | "support" | "finance",
+    enrolled: boolean,
+    label: string,
+  ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
+    const phone = signInNumber(`${label}'s number`);
+    const name = nameSentinel(`${label}'s name`, []);
+    sentinels.push(phone, name);
+    await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
+    const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
+    const userId = row?.user_id ?? "";
+    await sql`UPDATE app.app_user SET display_name = ${name.name} WHERE id = ${userId}`;
+    if (!enrolled) return { phone: phone.e164, userId, secret: undefined };
+    const secret = newSecret();
+    await sql`
+      UPDATE app.studio_second_factor
+      SET secret_sealed = ${seal(auth.totpKey, userId, secret)}, enrolled_at = updated_at, enrollment_open_until = NULL
+      WHERE user_id = ${userId}
+    `;
+    return { phone: phone.e164, userId, secret };
+  }
+
+  for (const role of STUDIO) {
+    studioUsers[role] = (
+      await makeStaff(role.slice("studio.".length) as "admin" | "support" | "finance", true, role)
+    ).userId;
+  }
+
+  const world: PlantedWorld = {
     ids: { locality, zone, owner, other },
-    tokens,
-    sentinels: [
-      ownerName,
-      otherName,
-      ownerPhone,
-      otherPhone,
-      { label: "the owning buyer's token", forms: [tokens["buyer.owner"]], visibleTo: [] },
-      { label: "the other buyer's token", forms: [tokens["buyer.other"]], visibleTo: [] },
-    ],
+    sentinels,
+    async session(role) {
+      if (role === "guest") return undefined;
+      const installation = randomUUID();
+      installations.push(installation);
+      const studio = (STUDIO as readonly string[]).includes(role);
+      const userId = studio ? studioUsers[role as StudioWorldRole] : role === "buyer.owner" ? owner : other;
+      const issued = await plantSession(deps, userId, studio ? "studio" : "app", installation);
+      return { access: issued.accessToken, refresh: issued.refreshToken, installation };
+    },
+    number() {
+      return signInNumber("a number a cell signs in with");
+    },
+    installation() {
+      const id = randomUUID();
+      installations.push(id);
+      return { id, label: "a cell's installation", forms: [id], visibleTo: [] };
+    },
+    code(phone) {
+      const code = codes.get(phone);
+      if (code === undefined || sms.lastCode(phone) !== code) {
+        throw new Error("privacy: that number wasn't sent its fixed code");
+      }
+      return code;
+    },
+    async staff(state) {
+      const made = await makeStaff("admin", state !== "enrolling", "a cell's staff member");
+      if (state === "locked") {
+        await sql`UPDATE app.studio_second_factor SET failures = 5, locked_at = updated_at WHERE user_id = ${made.userId}`;
+      }
+      return { phone: made.phone, secret: made.secret };
+    },
+    async revoke(phone) {
+      await runStaffCommand({ sql, clock }, "revoke", phone, "admin");
+    },
+    async totp(secret) {
+      return totpAt(secret, (await sql.begin((tx) => clock.sample(tx))).epochMicroseconds);
+    },
+    async version(role) {
+      const [row] = await sql<{ version: number }[]>`
+        SELECT version FROM app.app_user WHERE id = ${role === "buyer.owner" ? owner : other}
+      `;
+      return row?.version ?? 0;
+    },
     async remove() {
+      await removeAccounts(sql, phones, installations);
       await sql.begin(async (tx) => {
-        await tx`DELETE FROM app.buyer_zone WHERE user_id IN (${owner}, ${other})`;
-        await tx`DELETE FROM app.user_phone WHERE user_id IN (${owner}, ${other})`;
-        await tx`DELETE FROM app.app_user WHERE id IN (${owner}, ${other})`;
         await tx`DELETE FROM app.zone WHERE id = ${zone}`;
         await tx`DELETE FROM app.locality WHERE id = ${locality}`;
       });
     },
   };
+  return world;
 }

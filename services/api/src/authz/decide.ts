@@ -27,6 +27,21 @@ export interface BranchFacts {
 
 /** What the actor asks to do, with the object's facts as the database has them. */
 export type Request =
+  /**
+   * Going on from a right `studio` sign-in code, or with a second factor's token, towards a Studio
+   * session (verifySignInCode, enrollSecondFactor, verifySecondFactor), with the account's active
+   * Studio roles as the database has them (for a token, those it was issued under). The caller has
+   * no session yet, so it's asked before a guest is refused. Staff only: anyone else FORBIDDEN,
+   * with no account and no session written (spec §32; T21).
+   */
+  | { readonly action: "studio.sign_in"; readonly roles: readonly StudioRole[] }
+  /**
+   * Ending one's own session (signOut): any signed-in actor, the app's or Studio's. Asked by the
+   * session check before the request's body is read, like the two below.
+   */
+  | { readonly action: "session.own" }
+  /** Any operation of the app's, before its body is read: an account signed in to the app. */
+  | { readonly action: "app.call" }
   /** A Studio operation, with the roles its contract declaration names (`studioRoles`; spec §32). */
   | { readonly action: "studio.call"; readonly roles: readonly StudioRole[] }
   /** The caller's own account: getMe, updateMe, replaceMyZones. */
@@ -99,7 +114,9 @@ function owns(grants: readonly StaffGrant[], merchantId: string, now: ServerNow)
  * clocks make (T1). Pure: the caller gives the facts and acts on the answer.
  */
 export function decide(actor: Actor, request: Request, now: ServerNow): Decision {
+  if (request.action === "studio.sign_in") return request.roles.length > 0 ? ALLOW : refuse("FORBIDDEN");
   if (actor.kind === "guest") return refuse("UNAUTHENTICATED");
+  if (request.action === "session.own") return ALLOW;
 
   if (request.action === "studio.call") {
     // Studio's operations: FORBIDDEN, before anything is looked up, to anyone without a Studio
@@ -111,6 +128,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
   if (actor.kind !== "person") return refuse("UNAUTHENTICATED");
 
   switch (request.action) {
+    case "app.call":
+      return ALLOW;
     case "account.own":
       return actor.userId === request.ownerId ? ALLOW : refuse("NOT_FOUND");
     case "merchant.read":

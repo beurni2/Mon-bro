@@ -1,10 +1,11 @@
 // The leak scanner's teeth (docs/plans/stage-0-schema.md, "Its teeth"): a test app answers the
 // health check with one planted fault at a time, and the check named for the fault catches it.
 import { hostname } from "node:os";
+import { messageOf } from "@monbro/contracts";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
-import { everyRole, type Row } from "./matrix.ts";
+import { ACTIVE_ROLES, everyRole, type Row } from "./matrix.ts";
 import { scanLogs, SCANNER_WHITELISTS, type Check, type Finding, type Whitelists } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 
@@ -69,19 +70,58 @@ describe("the leak scanner", () => {
       ),
     );
     const sentinel = found.filter((finding) => finding.check === "sentinel");
-    expect(sentinel.map((finding) => finding.where)).toEqual([
-      "getHealth as guest, the database answers",
-      "getHealth as buyer.other, the database answers",
-    ]);
+    expect(sentinel.map((finding) => finding.where)).toEqual(
+      ACTIVE_ROLES.filter((role) => role !== "buyer.owner").map((role) => `getHealth as ${role}, the database answers`),
+    );
     expect(details(found, "sentinel")).toEqual(["the owning buyer's name is in the body"]);
   });
 
-  it("catches a sentinel in a header", async () => {
+  it("catches a sentinel in a header, even one the API's answers have", async () => {
     const found = await findings((app) =>
-      app.get("/v1/health", (_request, reply) => json(reply.header("x-caller", world.ownerPhone.slice(1)), OK)),
+      app.get("/v1/health", (_request, reply) =>
+        json(reply.header("x-request-id", `req_${world.ownerPhone.slice(1)}`), OK),
+      ),
     );
     expect(checks(found)).toEqual(["sentinel"]);
-    expect(details(found, "sentinel")).toEqual(["the owning buyer's number is in the x-caller header"]);
+    expect(details(found, "sentinel")).toEqual(["the owning buyer's number is in the x-request-id header"]);
+  });
+
+  it("catches a 429 without Retry-After, or with one that isn't the body's wait", async () => {
+    const limited = (reply: FastifyReply, wait: number) =>
+      reply
+        .code(429)
+        .type("application/json; charset=utf-8")
+        .send(
+          JSON.stringify({
+            code: "RATE_LIMITED",
+            message: messageOf("RATE_LIMITED"),
+            request_id: reply.request.id,
+            retry_after_seconds: wait,
+          }),
+        );
+    const missing = await findings((app) => app.get("/v1/health", (_request, reply) => limited(reply, 60)));
+    expect(details(missing, "shape")).toEqual(["a 429 without Retry-After"]);
+    const differs = await findings((app) =>
+      app.get("/v1/health", (_request, reply) => limited(reply.header("retry-after", "30"), 60)),
+    );
+    expect(details(differs, "shape")).toEqual(["Retry-After 30 isn't the body's retry_after_seconds 60"]);
+    const same = await findings((app) =>
+      app.get("/v1/health", (_request, reply) => limited(reply.header("retry-after", "60"), 60)),
+    );
+    expect(details(same, "shape")).toEqual([]);
+  });
+
+  it("catches a header the API's answers don't have, whatever it carries, and Retry-After off a 429", async () => {
+    const found = await findings((app) =>
+      app.get("/v1/health", (_request, reply) =>
+        json(reply.header("x-debug", "nothing secret").header("retry-after", "30"), OK),
+      ),
+    );
+    expect(checks(found)).toEqual(["shape"]);
+    expect(details(found, "shape")).toEqual([
+      "the x-debug header isn't one the API's answers have",
+      "Retry-After on a 200: the contract gives it only with RATE_LIMITED",
+    ]);
   });
 
   it("catches an answer without no-store, a status the operation doesn't declare, and a body off its schema", async () => {
@@ -125,7 +165,7 @@ describe("the leak scanner", () => {
     const found = await findings((app) =>
       app.get("/v1/health", (request, reply) => {
         request.log.info({ caller: "+226 00 11 22 33" }, "a number nobody planted");
-        request.log.info({ authorization: `Bearer ${world.tokens["buyer.owner"] ?? ""}` }, "a header");
+        request.log.info({ authorization: `Bearer ${world.ownerToken}` }, "a header");
         request.log.info({ who: world.ownerName }, "a name");
         request.log.info({ url: request.url, err: { message: "duplicate key" } }, "answered");
         return json(reply, OK);

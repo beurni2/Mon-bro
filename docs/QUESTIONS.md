@@ -75,6 +75,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** none yet.
         - `dev` uses listed test numbers whose codes come from a secret; a `prod` configuration refuses them.
         - The founder's own phone can sign in to `dev` only through a test number, until he approves a provider. Claude Code then compares providers that deliver to Burkina Faso's +226 numbers, for price and delivery, in a short report.
+        - The provider's slice also adds what slice 6 left for it (docs/plans/stage-0-identity.md, "What these limits don't stop"): a limit per caller address at the API's edge, with Studio's server exempt through a credential of its own, and a guard on the SMS spend.
     - Needed by: Stage 5 for real testers; Gate D for the pilot.
 - **FQ12. The push providers.**
     - From Stage 5: FCM for Android and APNs for iOS, sent directly by the worker, without Expo's push service.
