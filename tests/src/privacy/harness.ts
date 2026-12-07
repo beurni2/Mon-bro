@@ -57,7 +57,6 @@ export const MALFORMED_IDS = [
   "y".repeat(120),
 ];
 
-/** The routes an app registers, as `METHOD /route`, without HEAD (from printRoutes, as app.test.ts reads them). */
 /** The planted values every request carries, beside the role's credentials. */
 export function requestProbe(): { headers: Record<string, string>; query: string; sentinels: Sentinel[] } {
   const value = (what: string) => `probe${what}${randomBytes(8).toString("hex")}`;
@@ -84,6 +83,7 @@ export function requestProbe(): { headers: Record<string, string>; query: string
   };
 }
 
+/** The routes an app registers, as `METHOD /route`, without HEAD (from printRoutes, as app.test.ts reads them). */
 export function registeredRoutes(app: FastifyInstance): string[] {
   return app
     .printRoutes({ commonPrefix: false })
@@ -282,6 +282,13 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
       // Malformed ids: refused without echoing them, whoever asks, or answered as the cell is where
       // the contract answers before any lookup.
       const first = row.states.find((state) => state.database === "answers");
+      if (names.length > 0 && !first) {
+        findings.push({
+          check: "cell",
+          where: op.id,
+          detail: "has ids in its path but no state where the database answers, so its malformed ids go unprobed",
+        });
+      }
       if (names.length > 0 && first) {
         const { app } = await target("answers");
         for (const role of ACTIVE_ROLES) {

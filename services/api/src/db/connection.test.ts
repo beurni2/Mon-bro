@@ -6,9 +6,9 @@ import { connect, databaseTarget } from "./connection.ts";
 const GOOD = "postgresql://monbro_app:s%40cret@localhost:5432/postgres";
 
 describe("the database URL", () => {
-  it("is read into its parts", () => {
+  it("is read into its parts, localhost as 127.0.0.1, never looked up", () => {
     expect(databaseTarget(GOOD)).toEqual({
-      host: "localhost",
+      host: "127.0.0.1",
       port: 5432,
       database: "postgres",
       username: "monbro_app",
@@ -28,6 +28,8 @@ describe("the database URL", () => {
     ]) {
       expect(() => databaseTarget(url), url).toThrow(/loopback|names no|isn't a/u);
     }
+    // Port 0 would leave postgres.js to take PGPORT.
+    expect(() => databaseTarget("postgresql://u:p@localhost:0/db")).toThrow(/port 0/u);
   });
 
   it("refuses a query string or a fragment, which postgres.js would take over the URL's own host, TLS or settings", () => {
@@ -72,7 +74,7 @@ describe("connect", () => {
     process.env["PGSSLMODE"] = "require";
     const sql = connect(GOOD);
     try {
-      expect(sql.options.host).toEqual(["localhost"]);
+      expect(sql.options.host).toEqual(["127.0.0.1"]);
       expect(sql.options.port).toEqual([5432]);
       expect(sql.options.ssl).toBe(false);
       expect(sql.options.debug).toBe(false);

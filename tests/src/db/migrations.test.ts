@@ -145,7 +145,7 @@ describe("the migrations", () => {
     expect(await applied()).toBe(before);
   });
 
-  it("name a failed file by the database's error code and names, never a value from its rows (T13)", async () => {
+  it("name a failed file by the database's error code and names, never a value from its rows, at its commit too (T13)", async () => {
     const before = await applied();
     const values = (id: string) =>
       `('${id}', 'Sentinelle +22600000009', 'BF', 'Africa/Ouagadougou', true, now(), now())`;
@@ -154,6 +154,30 @@ describe("the migrations", () => {
         /_fails\.sql failed: SQLSTATE 23505, constraint locality_name_key, schema app, table locality$/u,
       "CREATE TABLE unqualified (id int);": /_fails\.sql failed: SQLSTATE 3F000/u,
       "SELECT 1 / 0;": /_fails\.sql failed: SQLSTATE 22012/u,
+      // A deferred trigger that defers again runs at the commit, after the runner's check, and fails there.
+      [`
+        CREATE TABLE app.probe_relay (id int);
+        ALTER TABLE app.probe_relay ENABLE ROW LEVEL SECURITY;
+        CREATE TABLE app.probe_late (id int);
+        ALTER TABLE app.probe_late ENABLE ROW LEVEL SECURITY;
+        CREATE FUNCTION app.probe_relay() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+        BEGIN
+          SET CONSTRAINTS ALL DEFERRED;
+          INSERT INTO app.probe_late VALUES (1);
+          RETURN NULL;
+        END
+        $$;
+        CREATE FUNCTION app.probe_late() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+        BEGIN
+          RAISE EXCEPTION 'Sentinelle +22600000009';
+        END
+        $$;
+        CREATE CONSTRAINT TRIGGER probe_relay AFTER INSERT ON app.probe_relay
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.probe_relay();
+        CREATE CONSTRAINT TRIGGER probe_late AFTER INSERT ON app.probe_late
+          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.probe_late();
+        INSERT INTO app.probe_relay VALUES (1);
+      `]: /_fails\.sql failed at its commit: SQLSTATE P0001/u,
     };
     for (const [text, want] of Object.entries(cases)) {
       const dir = await withExtra({ [`${String(before + 1).padStart(4, "0")}_fails.sql`]: text });

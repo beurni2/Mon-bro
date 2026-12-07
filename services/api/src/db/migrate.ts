@@ -337,6 +337,22 @@ export async function applyMigration(tx: postgres.TransactionSql, file: Migratio
 }
 
 /**
+ * Runs `run`, and turns a driver's error into one that names `context()` and the database's error
+ * code only (`describe`), with no cause: a failure at a commit, from a deferred trigger, can quote
+ * a row's values (T13). The runner's own errors pass as they are.
+ */
+async function withoutDetails<T>(context: () => string, run: () => Promise<T>): Promise<T> {
+  let failure: string;
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("migrate: ")) throw error;
+    failure = `migrate: ${context()}: ${describe(error)}`;
+  }
+  throw new Error(failure);
+}
+
+/**
  * Applies every pending migration in `dir`, one transaction each, and returns those it applied.
  * It must run as the owner of the schema `app` (`monbro_app`), never as a superuser.
  */
@@ -357,26 +373,41 @@ export async function migrate(
   }
   const done: MigrationFile[] = [];
   for (;;) {
-    const next = await sql.begin(async (tx) => {
-      await tx`SELECT pg_catalog.pg_advisory_xact_lock(${LOCK_KEY.toString()}::pg_catalog.int8)`;
-      await tx.unsafe(LEDGER).simple();
-      const applied = await tx<AppliedMigration[]>`
-        SELECT version, name, sha256 FROM app.schema_migrations ORDER BY version
-      `;
-      const file = pendingMigrations(files, applied)[0];
-      if (!file) return null;
-      await applyMigration(tx, file);
-      return file;
-    });
+    let pending: MigrationFile | undefined;
+    let checked = false;
+    const next = await withoutDetails(
+      () =>
+        pending === undefined
+          ? "the ledger couldn't be locked or read"
+          : `${fileName(pending)} failed${checked ? " at its commit" : ""}`,
+      () =>
+        sql.begin(async (tx) => {
+          await tx`SELECT pg_catalog.pg_advisory_xact_lock(${LOCK_KEY.toString()}::pg_catalog.int8)`;
+          await tx.unsafe(LEDGER).simple();
+          const applied = await tx<AppliedMigration[]>`
+            SELECT version, name, sha256 FROM app.schema_migrations ORDER BY version
+          `;
+          const file = pendingMigrations(files, applied)[0];
+          if (!file) return null;
+          pending = file;
+          await applyMigration(tx, file);
+          checked = true;
+          return file;
+        }),
+    );
     if (!next) return done;
     log(`migrate: applied ${fileName(next)}`);
     done.push(next);
     // Whatever ran at the commit, after the check (a deferred trigger that deferred itself
     // again), shows now. The commit can't be undone, so the runner stops (T15).
-    const after = await sql.begin(async (tx) => {
-      await tx`SELECT pg_catalog.set_config('search_path', '', true)`;
-      return closedProblems(tx);
-    });
+    const after = await withoutDetails(
+      () => `${fileName(next)} committed, and the schema app couldn't be checked after its commit`,
+      () =>
+        sql.begin(async (tx) => {
+          await tx`SELECT pg_catalog.set_config('search_path', '', true)`;
+          return closedProblems(tx);
+        }),
+    );
     if (after.length > 0) {
       throw new Error(
         `migrate: ${fileName(next)} committed, and the schema app was open after its commit (T15): ` +

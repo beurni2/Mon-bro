@@ -21,7 +21,13 @@ import postgres, { type Sql } from "postgres";
 /** The most connections the API opens; postgres.js queues the rest. Slice 8b sizes it for Supabase's pooler. */
 export const API_POOL = 6;
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** The loopback hosts, as the URL writes them, and the address each connects to: `localhost` is never
+ * looked up, so no resolver or DNS answer can move it. */
+const LOOPBACK: ReadonlyMap<string, string> = new Map([
+  ["localhost", "127.0.0.1"],
+  ["127.0.0.1", "127.0.0.1"],
+  ["[::1]", "::1"],
+]);
 
 /** Where the API connects, read from its database URL. */
 export interface DatabaseTarget {
@@ -51,7 +57,8 @@ export function databaseTarget(url: string): DatabaseTarget {
       "connection: the database URL takes no query string or fragment: they could change its host, TLS or settings",
     );
   }
-  if (!LOOPBACK.has(parsed.hostname)) {
+  const host = LOOPBACK.get(parsed.hostname);
+  if (host === undefined) {
     throw new Error("connection: only a loopback database for now; slice 8b adds the pooler's pinned TLS (T57)");
   }
   const database = decodeURIComponent(parsed.pathname.slice(1));
@@ -59,9 +66,11 @@ export function databaseTarget(url: string): DatabaseTarget {
   if (database === "" || database.includes("/") || username === "") {
     throw new Error("connection: the database URL names no database or no user");
   }
+  // Port 0 would leave postgres.js to take PGPORT.
   const port = parsed.port === "" ? 5432 : Number(parsed.port);
+  if (port === 0) throw new Error("connection: the database URL names port 0");
   return {
-    host: parsed.hostname === "[::1]" ? "::1" : parsed.hostname,
+    host,
     port,
     database,
     username,

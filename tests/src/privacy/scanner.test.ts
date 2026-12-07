@@ -1,5 +1,6 @@
 // The leak scanner's teeth (docs/plans/stage-0-schema.md, "Its teeth"): a test app answers the
 // health check with one planted fault at a time, and the check named for the fault catches it.
+import { hostname } from "node:os";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
@@ -202,12 +203,30 @@ describe("the leak scanner", () => {
     ]);
   });
 
+  it("catches a value hidden under pino's own field names, repeated or not the process's own", async () => {
+    const found = await findings((app) =>
+      app.get("/v1/health", (request, reply) => {
+        request.log.info({ hostname: world.ownerPhone, pid: 22_600_123_456 }, "answered");
+        return json(reply, OK);
+      }),
+    );
+    const logged = details(found, "log");
+    expect(logged).toContain("repeats the field hostname, and only the last one is read");
+    expect(logged).toContain("repeats the field pid, and only the last one is read");
+    expect(logged).toContain("has hostname not as the API writes it");
+    expect(logged).toContain("has pid not as the API writes it");
+    const forged = JSON.stringify({ level: 30, time: 22_600_123_456, pid: process.pid, hostname: hostname() });
+    expect(scanLogs([forged], world.sentinels).map((finding) => finding.detail)).toEqual([
+      "has time not as the API writes it",
+    ]);
+  });
+
   it("doesn't take pino's time, an id's digits or a duration for a phone number", () => {
     const line = JSON.stringify({
       level: 30,
-      time: 1_796_200_800_123,
-      pid: 123_456,
-      hostname: "runner-00123456",
+      time: Date.now(),
+      pid: process.pid,
+      hostname: hostname(),
       reqId: "req_00123456AbCdEfGhIjKlMn",
       route: "/v1/health",
       status: 200,

@@ -220,6 +220,30 @@ describe("the harness", () => {
     expect(logged.some((line) => line.endsWith("carries a malformed id"))).toBe(true);
   });
 
+  it("catches a row with ids whose malformed ids would go unprobed: no state where the database answers", async () => {
+    const unprobed: Row = {
+      operationId: "getVariant",
+      states: [
+        {
+          name: "the database is down",
+          database: "unreachable",
+          params: (w) => ({ variant_id: (w as typeof world).hidden }),
+          cells: everyRole({ status: 404, code: "NOT_FOUND", audience: "everyone" }),
+        },
+      ],
+    };
+    const found = await findings(
+      (app) => {
+        health(app);
+        app.get("/v1/catalog/variants/:variant_id", (_request, reply) => errorAnswer(reply, 404, "NOT_FOUND"));
+      },
+      [HEALTH_ROW, unprobed],
+    );
+    expect(only(found, "cell")).toContain(
+      "getVariant: has ids in its path but no state where the database answers, so its malformed ids go unprobed",
+    );
+  });
+
   it("catches a malformed id that's echoed back", async () => {
     const found = await findings(
       (app) => {

@@ -12,6 +12,7 @@
 // - log: every line is JSON with only the fields the API's lines have, each as the API writes it
 //   (an allowlist: a new field or message is added here on purpose), and none carries a planted
 //   value, a phone number or a bearer token (T13; ADR-022).
+import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
 import Schema from "typebox/schema";
 import { DOCUMENT, isObject, type DocOperation, type Json, type JsonObject } from "./operations.ts";
@@ -230,15 +231,20 @@ export function normalized(text: string): string {
   return decoded.toLowerCase().replace(/[\s.\-_()]/gu, "");
 }
 
+/** How far pino's `time` may be from the scan's own clock: the run is in this process, minutes long. */
+const LOG_TIME_SLACK_MS = 60 * 60 * 1000;
+
 /**
  * The API's log lines, field by field (services/api/src/app.ts, health.ts): pino's own, the request's
- * id, and the few the API writes. `hostname` and `pid` are the machine's; `time` is pino's clock.
+ * id, and the few the API writes. pino's four are pinned to this process's own values (the app runs
+ * in it, through inject), so a handler can't hide a value under one of their names: pino doesn't
+ * drop a repeated key, and JSON.parse keeps the last one.
  */
 const LOG_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
-  level: (value) => Number.isInteger(value),
-  time: (value) => Number.isInteger(value),
-  pid: (value) => Number.isInteger(value),
-  hostname: (value) => typeof value === "string",
+  level: (value) => value === 30 || value === 40 || value === 50,
+  time: (value) => Number.isInteger(value) && Math.abs((value as number) - Date.now()) <= LOG_TIME_SLACK_MS,
+  pid: (value) => value === process.pid,
+  hostname: (value) => value === hostname(),
   reqId: (value) => typeof value === "string" && /^req_[A-Za-z0-9_-]{22}$/u.test(value),
   msg: (value) => typeof value === "string" && ["answered", "database unavailable", "failed"].includes(value),
   method: (value) => typeof value === "string" && /^[A-Z]{3,7}$/u.test(value),
@@ -249,7 +255,32 @@ const LOG_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
   kind: (value) => typeof value === "string" && /^[A-Za-z]{1,40}(?::[A-Z0-9_]{1,40})?$/u.test(value),
 };
 
-/** Keys whose values are the machine's or pino's, not a request's: not searched for numbers. */
+/**
+ * The top-level keys of a JSON object's text, in order and with repeats, which JSON.parse hides. The
+ * text must already parse as an object.
+ */
+export function topLevelKeys(text: string): string[] {
+  const keys: string[] = [];
+  let depth = 0;
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '"') {
+      let end = index + 1;
+      while (text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      const after = text.slice(end + 1).trimStart();
+      if (depth === 1 && after.startsWith(":")) keys.push(JSON.parse(text.slice(index, end + 1)) as string);
+      index = end + 1;
+      continue;
+    }
+    if (char === "{" || char === "[") depth += 1;
+    else if (char === "}" || char === "]") depth -= 1;
+    index += 1;
+  }
+  return keys;
+}
+
+/** Keys whose values are pinned to the process's own (`LOG_FIELDS`): not searched for numbers. */
 const MACHINE_KEYS = new Set(["level", "time", "pid", "hostname"]);
 
 /** A run of characters an id or a token can be made of: a match inside one isn't a number. */
@@ -278,6 +309,10 @@ export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[
     if (!isObject(parsed)) {
       add("isn't a JSON object");
       return;
+    }
+    const keys = topLevelKeys(line);
+    for (const key of new Set(keys.filter((key, at) => keys.indexOf(key) !== at))) {
+      add(`repeats the field ${key}, and only the last one is read`);
     }
     for (const [key, value] of Object.entries(parsed)) {
       const valid = LOG_FIELDS[key];

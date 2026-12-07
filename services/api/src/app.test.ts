@@ -131,7 +131,7 @@ describe("every answer", () => {
     expect(missing.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "phone" });
     // An unknown field is refused, not stripped; its name isn't echoed back (it's the caller's text),
     // even when it looks like a name the contract could have, and a percent sign in it is only text.
-    for (const key of ["<script>", "p70112233", "awa_ouedraogo", "%zz", "%61wa"]) {
+    for (const key of ["<script>", "p00112233", "awa_ouedraogo", "%zz", "%61wa"]) {
       const unknown = await send(JSON.stringify({ phone: "+22600000001", [key]: 1 }));
       expect(unknown.statusCode, key).toBe(422);
       expect(unknown.json<Json>(), key).not.toHaveProperty("param");
@@ -164,7 +164,10 @@ describe("every answer", () => {
 
   it("answers a path it can't even read with the neutral NOT_FOUND, its headers and its log line, never echoing it", async () => {
     const { instance, lines } = app();
-    for (const url of ["/v1/%E0%A4%A", "/v1/health/%zz70112233", `/v1/merchants/${"x".repeat(120)}`]) {
+    // A route with an id, as the later slices' are, so an over-long one reaches Fastify's own refusal
+    // (414 without the API's handler), not only the not-found handler.
+    instance.get("/test/:id", (_request, reply) => reply.send({ ok: true }));
+    for (const url of ["/v1/%E0%A4%A", "/v1/health/%zz00112233", `/test/${"y".repeat(120)}`, `/test/%zz00112233`]) {
       const answer = await instance.inject({ method: "GET", url });
       expect(answer.statusCode, url).toBe(404);
       expect(answer.headers["cache-control"], url).toBe("private, no-store");
@@ -174,11 +177,17 @@ describe("every answer", () => {
         message: expect.any(String) as unknown,
         request_id: answer.headers["x-request-id"],
       });
-      expect(answer.body, url).not.toContain("70112233");
+      expect(answer.body, url).not.toContain("00112233");
+      expect(answer.body, url).not.toContain("yyyy");
     }
     const answered = lines.map((line) => JSON.parse(line) as Json).filter((line) => line["msg"] === "answered");
-    expect(answered.map((line) => line["status"])).toEqual([404, 404, 404]);
-    expect(lines.join("")).not.toContain("70112233");
+    expect(answered.map((line) => [line["status"], line["route"]])).toEqual([
+      [404, "(none)"],
+      [404, "(none)"],
+      [404, "(none)"],
+      [404, "(none)"],
+    ]);
+    expect(lines.join("")).not.toMatch(/00112233|yyyy|unexpected_failure/u);
   });
 
   it("serves only the methods the contract declares: no HEAD", async () => {

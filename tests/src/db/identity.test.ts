@@ -86,10 +86,10 @@ describe("geography (spec §26; T17)", () => {
 });
 
 describe("an account (spec §26; T13)", () => {
-  it("takes a name as people type it, in one line, up to 60 characters, with no control or bidi character", async () => {
+  it("takes a name as people type it, in one line, up to 60 characters, with no control or bidi character, and no invisible one at either end", async () => {
     await rolledBack(sql, async (tx) => {
       const loc = await locality(tx);
-      for (const good of ["Ben Ouédraogo", "Awa", "A".repeat(60), "Salif K.", "Ben\u00a0Ouédraogo"]) {
+      for (const good of ["Ben Ouédraogo", "Awa", "A".repeat(60), "Salif K.", "Ben\u00a0Ouédraogo", "Ben\u200dO"]) {
         expect(await sqlState(tx, (sp) => user(sp, loc, good)), good).toBe("none");
       }
       for (const bad of [
@@ -109,6 +109,16 @@ describe("an account (spec §26; T13)", () => {
         "Ben\u202eO",
         "\u2066Ben",
         "Ben\ufeff",
+        "Ben\u200fO",
+        "Ben\u200eO",
+        "Ben\u061cO",
+        "\u200b",
+        "\u2060",
+        "\u2800",
+        "\u3164",
+        "\u00adBen",
+        "Ben\u200d",
+        "\u115fBen",
         "A".repeat(61),
       ]) {
         expect(await sqlState(tx, (sp) => user(sp, loc, bad)), JSON.stringify(bad)).toBe(CHECK);
@@ -140,6 +150,19 @@ describe("an account (spec §26; T13)", () => {
       "Ben\u202eO",
       "Ben\u2069",
       "\ufeffBen",
+      "Ben\u200fO",
+      "Ben\u200eO",
+      "Ben\u061cO",
+      "Ben\u200dO",
+      "\u200b",
+      "\u2060",
+      "\u2800",
+      "\u3164",
+      "\uffa0",
+      "\u00adBen",
+      "\u180eBen",
+      "Ben\u1160",
+      "Ben\u2064",
       "A".repeat(60),
       "A".repeat(61),
     ]) {
