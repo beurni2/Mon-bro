@@ -1,0 +1,20 @@
+{
+  "errors": {
+    "INVALID_REQUEST": "La demande est incomplète ou mal formée.",
+    "UNAUTHENTICATED": "Connexion requise pour continuer.",
+    "FORBIDDEN": "Ce compte n’a pas le droit de faire cette action.",
+    "NOT_FOUND": "Cet élément est introuvable.",
+    "VERSION_CONFLICT": "Ces informations ont été modifiées entre-temps. Recharger la page avant de réessayer.",
+    "IDEMPOTENCY_MISMATCH": "Cette opération a déjà été envoyée avec d’autres informations.",
+    "STOCK_CONFLICT": "Le stock disponible ne permet pas ce mouvement.",
+    "STATE_CONFLICT": "Cette action n’est plus possible dans l’état actuel.",
+    "MEDIA_NOT_READY": "Un fichier est encore en cours de vérification.",
+    "CODE_INVALID": "Ce code est incorrect.",
+    "CODE_EXPIRED": "Ce code a expiré. Un nouveau code peut être demandé.",
+    "TOTP_INVALID": "Ce code de vérification est incorrect.",
+    "LOCALITY_NOT_ACTIVE": "Mon Bro n’est pas encore ouvert dans cette ville.",
+    "ZONE_NOT_ACTIVE": "Cette zone n’est pas disponible.",
+    "VERIFICATION_INCOMPLETE": "Des éléments manquent pour envoyer la vérification.",
+    "RATE_LIMITED": "Trop de tentatives. Réessayer un peu plus tard."
+  }
+}

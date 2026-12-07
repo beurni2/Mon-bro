@@ -1,0 +1,15 @@
+// @monbro/contracts: the v1 API's schemas and operations, the source of openapi.json (ADR-005,
+// ADR-031). The API's Fastify routes register these operations with these schemas from slice 5.
+export * from "./common.ts";
+export * from "./errors.ts";
+export { buildDocument } from "./document.ts";
+export type { Method, Operation, Success } from "./operation.ts";
+export { pathParameters, standardErrors } from "./operation.ts";
+export { OPERATIONS } from "./operations/index.ts";
+export * from "./schemas/catalog.ts";
+export * from "./schemas/geography.ts";
+export * from "./schemas/identity.ts";
+export * from "./schemas/pro.ts";
+export * from "./schemas/stock.ts";
+export * from "./schemas/studio.ts";
+export * from "./schemas/uploads.ts";

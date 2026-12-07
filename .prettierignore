@@ -11,3 +11,5 @@ pnpm-lock.yaml
 .yamllint.yaml
 # Written by packages/design-tokens/scripts/generate.ts, and checked by its test.
 packages/design-tokens/generated/
+# Written by packages/contracts/scripts/openapi.ts, and checked by openapi:check and its test.
+packages/contracts/openapi.json
