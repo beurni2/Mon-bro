@@ -19,14 +19,16 @@ HttpOnly keeps them from the page's JavaScript, but anyone who reads the browser
 ## The approach (ADR-033)
 
 - `apps/studio/src/seal.ts`, Web Crypto only (no dependency; the same code runs in the proxy and in server actions):
-    - **AES-256-GCM** with a fresh 12-byte nonce per value; the cookie's name as additional data, so a value sealed for one cookie is refused in another.
-    - The value: `v1.<nonce>.<ciphertext and tag>`, base64url, cookie-safe.
-    - `unseal` answers `null` for anything it can't open (another key, a changed byte, another cookie's value, an old clear value), which every reader already treats as "no step" or "no session": the staff member signs in again.
+    - **AES-256-GCM** with a fresh 12-byte nonce per value; `v1|<cookie name>` as additional data, so a value sealed for one cookie, or under another version, is refused in another.
+    - The value: `v1.<nonce>.<ciphertext and tag>`, strict unpadded base64url, cookie-safe, at most 3,800 characters.
+    - `unseal` answers `null` for anything it can't open (another key, a changed byte, another cookie's value, an old clear value), which every reader already treats as "no step" or "no session": the staff member signs in again. `proxy.ts` also expires a session cookie it can't open.
 - **The key:** `MONBRO_STUDIO_COOKIE_KEY`, 32 random bytes in base64 or base64url (`openssl rand -base64 32`), a Fly secret on `monbro-studio-dev` (later `monbro-studio`). The founder adds it when slice 8b makes the app; the PR names it.
-    - In production it's required: without it, or with a key that isn't 32 bytes, Studio refuses to seal or open anything (a `ConfigError`, as `MONBRO_API_URL` does).
-    - Outside production, and in mock mode against a local API (the smoke tests: `src/config.ts` `mockMode`), a fixed development key stands in. It's public, and never accepted where real data flows.
-    - Changing the key ends every Studio session and sign-in step: that is the rotation.
+    - Against any real API it's required, whatever `NODE_ENV` says: without it, or with a key that isn't 32 bytes, Studio refuses to seal or open anything (a `ConfigError`, as `MONBRO_API_URL` does), and `instrumentation.ts` refuses to start the server.
+    - Only when Studio shows the contract's fixtures (`src/config.ts` `showsFixtures`: mock mode against a local API, the smoke tests; or no API address outside production) does a fixed development key stand in. It's public, and refused as a configured key anywhere else.
+    - Changing the key ends every Studio session and sign-in step: that is the rotation. After a leak, the API's Studio sessions need revoking too (ADR-033).
 - `src/cookies.ts` seals on every write and unseals on every read; `proxy.ts` unseals the session and seals the refreshed one. The installation and mock cookies stay as they are.
+
+(Updated after the review of `8ce99e0`: the development key's rule, the version in the additional data, strict base64url, the cap, the expired unopenable cookie and the startup check.)
 
 ## Tests first
 

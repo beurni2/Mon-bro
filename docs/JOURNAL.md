@@ -324,10 +324,10 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-07 18:44 UTC, web/st0-studio-cookies
+**Updated:** 2026-12-07 18:47 UTC, web/st0-studio-cookies
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (Studio from handoff 1's F46 and F47), merged at 16:53 UTC as `d4858d3`. Slice 10 (web), PR #12 (the `web` workflow), merged at 17:52 UTC as `b223a6e`. PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), approved by the founder by decision card and merged at 18:17 UTC as `b4f9e74` at the head he approved (`9efdfe6`); `ci` green on `main` (run 47888877555). This branch, `web/st0-studio-cookies`, from `main` at `b4f9e74`: Studio's sign-in and session cookies sealed with a server-side key (ADR-033, `docs/plans/stage-0-studio-cookies.md`), answering PR #8's privacy review before Studio goes on `dev`; ADR-032 marked approved (section 4.3, "to open").
+- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (Studio from handoff 1's F46 and F47), merged at 16:53 UTC as `d4858d3`. Slice 10 (web), PR #12 (the `web` workflow), merged at 17:52 UTC as `b223a6e`. PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), approved by the founder by decision card and merged at 18:17 UTC as `b4f9e74` at the head he approved (`9efdfe6`); `ci` green on `main` (run 47888877555). This branch, `web/st0-studio-cookies`, PR #14, from `main` at `b4f9e74`: Studio's sign-in and session cookies sealed with a server-side key (ADR-033, `docs/plans/stage-0-studio-cookies.md`), answering PR #8's privacy review before Studio goes on `dev`; ADR-032 marked approved (section 4.3, "to open").
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified):**
@@ -335,11 +335,11 @@ Not started (after Stage 0's slice 7). Until then, the api lane keeps the design
 - On `main`, the `web` workflow (`.github/workflows/web.yml`, logic in `tools/ci/web_evidence.py`, 40 tests in `tools/ci/web_evidence_test.py`): a read-only job runs the smoke tests of the apps the branch touched since it left `main` (on `main`, the push) and makes one labelled contact sheet per app and width; the only job that may write checks the files, writes a README and pushes them to `evidence` under `<branch>/<short-sha>/web/`, never forcing. First run on `main`: `evidence` under `main/b223a6e/web/` (118 screenshots, 8 sheets).
 - On this branch: `apps/studio/src/seal.ts` seals `__Host-mb_signin`, `__Host-mb_second_factor` and `__Host-mb_session` with AES-256-GCM (Web Crypto; a fresh nonce; `v1|<cookie name>` as additional data; strict base64url; at most 3,800 characters); `src/cookies.ts` seals on write and opens on read, `proxy.ts` opens the session, seals the refreshed one and expires one it can't open; a value it can't open is no step and no session. The key is `MONBRO_STUDIO_COOKIE_KEY` (32 bytes, base64), required against any real API whatever `NODE_ENV` says; a public development key only when Studio shows the contract's fixtures (`src/config.ts` `showsFixtures`), and refused as a configured key otherwise. `instrumentation.ts` checks the key and `MONBRO_API_URL` as the server starts: without either, Studio logs why and answers every path with a 500; the build needs neither. Studio 50 unit tests (`src/seal.test.ts` 11, `src/instrumentation.test.ts` 5) and 48 smoke tests, typecheck, lint, Prettier and build (without the key) pass in the session. `ci` and `web` were green on `8ce99e0` (runs 47890950087, 47890949848; `evidence` under `web/st0-studio-cookies/8ce99e0/web/`).
 
-**In progress:** this branch: its review's findings fixed or answered (the log entry of 18:44 UTC); the PR is next.
+**In progress:** PR #14, opened at 18:47 UTC after its review (the log entry of 18:44 UTC); `ci` and `web` green on `c961c66` (runs 47894163100, 47894163251; `evidence` under `web/st0-studio-cookies/c961c66/web/`).
 
 **Next, in order:**
-1. Push (`git push origin web/st0-studio-cookies`). Done when `ci` and `web` are green and `evidence` has `web/st0-studio-cookies/<short-sha>/web/` with S01's states unchanged.
-2. The PR from `.github/pull_request_template.md`, with the review's findings and answers, naming the secret: the founder adds `MONBRO_STUDIO_COOKIE_KEY` (`openssl rand -base64 32`) as a Fly secret on `monbro-studio-dev` when slice 8b creates the app. Done when it is merged at the head he approved.
+1. Push this commit. Done when `ci` is green on it (`web` doesn't run: the commit touches only `docs/`).
+2. PR #14 (https://github.com/beurni2/Mon-bro/pull/14): tell the founder it's ready, with a decision card, naming the secret: the founder adds `MONBRO_STUDIO_COOKIE_KEY` (`openssl rand -base64 32`) as a Fly secret on `monbro-studio-dev` when slice 8b creates the app. Done when it is merged at the head he approved.
 3. The web lane's part of Gate 0 (`docs/MILESTONES.md`, "Gate 0 evidence"): once the api lane's slices 6, 8b and 8c have merged, sign in to Studio on `dev` with a test number and its second factor, screenshot both apps there at 390 and 1280 points, and write the web lane's part of the Gate 0 report. Done when that part is on `evidence` under `gates/` or handed to the lane that finishes last.
 
 **Blocked or waiting:** step 3 waits for the api lane's slices 6, 8b and 8c. Stage 1's web slices wait for Gate 0.
@@ -1054,6 +1054,14 @@ Also recorded handoff 1's export and its check (section 1.2, step 4; section 1.3
 **Decisions and questions:** `docs/TECH-DESIGN.md` section 11 lists services and where their keys live; this key belongs to no outside service, so the section doesn't change.
 **Next:** push, then the PR (section 1.4).
 
+#### 2026-12-07 18:47 UTC · web · web/st0-studio-cookies · PR #14
+**Did:** Opened PR #14 from `.github/pull_request_template.md` (the plan, the review's ten findings with their fixes and answers, the secret named), assigned to the founder. Brought `docs/plans/stage-0-studio-cookies.md`'s approach up to date with the review's changes. Section 1.4 and section 4.3's row.
+**Why:** `docs/GITHUB.md`: the PR once the slice is complete, reviewed and `ci` green.
+**Verified:** `ci` and `web` green on `c961c66` (runs 47894163100, 47894163251); `evidence` under `web/st0-studio-cookies/c961c66/web/`.
+**Not verified:** `ci` on this commit (next push).
+**Decisions and questions:** None.
+**Next:** `ci` green, then ask the founder to approve PR #14 (section 1.4).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -1083,7 +1091,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `web/st0-studio-cookies` | Studio's sign-in steps and session sealed with AES-256-GCM under `MONBRO_STUDIO_COOKIE_KEY` (ADR-033), answering PR #8's privacy review; ADR-032 marked approved | One privacy and security review of `8ce99e0` (0 must-fix, 4 should-fix, 6 nits), all fixed or answered, in the 2026-12-07 18:44 entry | `evidence` under `web/st0-studio-cookies/8ce99e0/web/`; `ci` and `web` runs on `8ce99e0` (47890950087, 47890949848), and the last commit's runs linked in the PR |
+| PR #14 | `web/st0-studio-cookies` | Studio's sign-in steps and session sealed with AES-256-GCM under `MONBRO_STUDIO_COOKIE_KEY` (ADR-033), answering PR #8's privacy review; ADR-032 marked approved | One privacy and security review of `8ce99e0` (0 must-fix, 4 should-fix, 6 nits), all fixed or answered, in the 2026-12-07 18:44 entry | `evidence` under `web/st0-studio-cookies/8ce99e0/web/`; `evidence` under `web/st0-studio-cookies/c961c66/web/`; `ci` and `web` runs on `8ce99e0` (47890950087, 47890949848) and `c961c66` (47894163100, 47894163251), and the last commit's runs linked in the PR |
 | PR #13 | `web/st0-tech-design-web` | `docs/TECH-DESIGN.md` section 10's `web` row aligned with PR #12's workflow, and ADR-032 recording its departures (a rulebook PR); section 1.1's web lines; `docs/PROGRESS.md`'s web section | One review of `defaf27` (0 blockers, 2 should-fix, 5 nits), all fixed or answered, in the 2026-12-07 18:04 entry | None: documents only; `ci` on the last push, linked in the PR |
 | PR #12 | `web/st0-web-ci` | Slice 10: the `web` workflow (`.github/workflows/web.yml`) and `tools/ci/web_evidence.py` with its tests: the touched apps' smoke-test screenshots pushed to `evidence` | Two reviews: `e845d9e` (0 blockers, 4 should-fix, 6 nits), in the 2026-12-07 17:25 entry; `4059697` (0, 3, 6), in the 2026-12-07 17:42 entry; all fixed or answered | `evidence` under `web/st0-web-ci/e845d9e/web/`, `4059697/web/` and `0d51640/web/`; `ci` and `web` runs on `0d51640` (47882178939, 47882178919), `e845d9e` (47875054705, 47875054820) and `4059697` (47878607468, 47878607253), and the last commit's runs linked in the PR |
 | PR #11 | `web/st0-studio-frames` | Studio from handoff 1's F46 and F47 (S01 / Connexion, S01 / Bureau, D5 settled), PR #9's contract (the installation on all four sign-in calls, FORBIDDEN), every way out revoking the session (`/deconnexion` for a refused overview), dates from `@monbro/domain/format`, `Referrer-Policy: same-origin` | Three reviews of `c5a32ff`: general (0 must-fix, 4 should-fix, 7 nits), privacy and security (0, 1, 2), screens (1, 6, 7); all fixed or answered, in the 16:25 entry | `evidence` under `web/st0-studio-frames/d6d9713/web/` (and `c5a32ff/web/` before the reviews); `ci` run 47866592929 on `74a6e34`, and the last commit's run linked in the PR |
