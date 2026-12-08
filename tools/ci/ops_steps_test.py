@@ -83,11 +83,17 @@ class ScriptsTest(unittest.TestCase):
             "test-codes": ("DEV_TEST_CODES", "FLY_API_TOKEN_API"),
             # The number is the n-th of DEV_TEST_CODES, never an input (a public page).
             "staff": database + ("DEV_TEST_CODES",),
+            # Each deploy holds its own app's deploy token and no other (docs/plans/stage-0-deploy.md).
+            "deploy-api": ("FLY_API_TOKEN_API",),
+            "deploy-studio": ("FLY_API_TOKEN_STUDIO",),
+            "deploy-site": ("FLY_API_TOKEN_SITE",),
             "supabase-probe": database + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY"),
         })
-        # In the order they first run on a new dev (docs/plans/stage-0-ops.md, section 4).
+        # In the order they first run on a new dev (docs/plans/stage-0-ops.md, section 4; the
+        # deploys as deploy-dev runs them, docs/plans/stage-0-deploy.md, section 4).
         self.assertEqual(list(ops_steps.SCRIPTS), ["fly-apps", "bootstrap", "migrate", "dev-clock", "seed",
-                                                   "keys", "test-codes", "staff", "supabase-probe"])
+                                                   "keys", "test-codes", "staff", "deploy-api", "deploy-studio",
+                                                   "deploy-site", "supabase-probe"])
 
     def test_the_options_each_takes(self):
         options = {name: {variable: (option.flag, option.required)
@@ -96,6 +102,7 @@ class ScriptsTest(unittest.TestCase):
         self.assertEqual(options, {
             "fly-apps": {"OPS_ORG": ("--org", False)},
             "bootstrap": {}, "migrate": {}, "seed": {}, "keys": {}, "test-codes": {}, "supabase-probe": {},
+            "deploy-api": {}, "deploy-studio": {}, "deploy-site": {},
             "dev-clock": {"OPS_TO": ("--to", False)},
             # --role is for grant and revoke only, which the script itself checks.
             "staff": {"OPS_COMMAND": ("--command", True), "OPS_NUMBER": ("--number", True),
@@ -108,10 +115,28 @@ class ScriptsTest(unittest.TestCase):
 
     def test_the_scripts_that_call_flyctl(self):
         self.assertEqual(sorted(n for n, s in ops_steps.SCRIPTS.items() if s.flyctl),
-                         ["bootstrap", "fly-apps", "keys", "test-codes"])
+                         ["bootstrap", "deploy-api", "deploy-site", "deploy-studio", "fly-apps", "keys", "test-codes"])
         # A script that reads a Fly token calls flyctl, and the other way round.
         for name, script in ops_steps.SCRIPTS.items():
             self.assertEqual(script.flyctl, any(v.startswith("FLY_API_TOKEN_") for v in script.variables), name)
+
+    def test_each_deploy_is_tools_ops_deploy_for_one_app_and_the_others_their_own_name(self):
+        # tools/ops/src/run.ts has one script `deploy`, which takes --app; three here, so that each
+        # job names one app's token. The value is fixed by the script, never an input.
+        self.assertEqual({name: script.arguments for name, script in ops_steps.SCRIPTS.items() if script.arguments}, {
+            "deploy-api": ("deploy", "--app=api"),
+            "deploy-studio": ("deploy", "--app=studio"),
+            "deploy-site": ("deploy", "--app=site"),
+        })
+        for name, script in ops_steps.SCRIPTS.items():
+            if script.arguments:
+                self.assertEqual(script.variables, ("FLY_API_TOKEN_" + name.removeprefix("deploy-").upper(),))
+
+    def test_a_deploy_s_job_outlasts_its_own_limits_and_every_other_job_is_ops_yml_s_20_minutes(self):
+        # deploy.ts's limits add up to about 82 minutes (ops_steps.py says which), so that it stops
+        # itself, and removes its Docker login, before GitHub stops the job.
+        self.assertEqual({name: script.minutes for name, script in ops_steps.SCRIPTS.items() if script.minutes != 20},
+                         {"deploy-api": 95, "deploy-studio": 95, "deploy-site": 95})
 
     def test_the_pinned_project_is_a_project_reference(self):
         self.assertRegex(ops_steps.DEV_PROJECT_REF, r"\A[a-z]{20}\Z")
@@ -179,30 +204,33 @@ class RunTest(unittest.TestCase):
 
     def test_each_script_runs_with_its_options_each_as_one_argument(self):
         cases = [
-            ("fly-apps", {}, []),
-            ("fly-apps", {"OPS_ORG": "mon-bro"}, ["--org=mon-bro"]),
-            ("bootstrap", {}, []),
-            ("migrate", {}, []),
-            ("dev-clock", {}, []),
-            ("dev-clock", {"OPS_TO": "2026-12-20T06:59:00Z"}, ["--to=2026-12-20T06:59:00Z"]),
+            ("fly-apps", {}, ["fly-apps"]),
+            ("fly-apps", {"OPS_ORG": "mon-bro"}, ["fly-apps", "--org=mon-bro"]),
+            ("bootstrap", {}, ["bootstrap"]),
+            ("migrate", {}, ["migrate"]),
+            ("dev-clock", {}, ["dev-clock"]),
+            ("dev-clock", {"OPS_TO": "2026-12-20T06:59:00Z"}, ["dev-clock", "--to=2026-12-20T06:59:00Z"]),
             # A value that starts with dashes stays the value of its option.
-            ("dev-clock", {"OPS_TO": "--number=2"}, ["--to=--number=2"]),
-            ("seed", {}, []),
-            ("keys", {}, []),
-            ("test-codes", {}, []),
+            ("dev-clock", {"OPS_TO": "--number=2"}, ["dev-clock", "--to=--number=2"]),
+            ("seed", {}, ["seed"]),
+            ("keys", {}, ["keys"]),
+            ("test-codes", {}, ["test-codes"]),
             ("staff", {"OPS_COMMAND": "grant", "OPS_NUMBER": "1", "OPS_ROLE": "admin"},
-             ["--command=grant", "--number=1", "--role=admin"]),
-            ("staff", {"OPS_COMMAND": "unlock", "OPS_NUMBER": "2"}, ["--command=unlock", "--number=2"]),
-            ("supabase-probe", {}, []),
+             ["staff", "--command=grant", "--number=1", "--role=admin"]),
+            ("staff", {"OPS_COMMAND": "unlock", "OPS_NUMBER": "2"}, ["staff", "--command=unlock", "--number=2"]),
+            ("deploy-api", {}, ["deploy", "--app=api"]),
+            ("deploy-studio", {}, ["deploy", "--app=studio"]),
+            ("deploy-site", {}, ["deploy", "--app=site"]),
+            ("supabase-probe", {}, ["supabase-probe"]),
         ]
         # Every script has a case, so a script added without one fails here.
         self.assertEqual({name for name, _, _ in cases}, set(ops_steps.SCRIPTS))
-        for name, inputs, options in cases:
+        for name, inputs, arguments in cases:
             with self.subTest(script=name, inputs=inputs):
                 code, out, shell = call("run", self.environ(name, **inputs))
                 self.assertEqual(code, 0, out)
                 self.assertEqual(shell.commands,
-                                 [["node", os.path.join("tools", "ops", "src", "main.ts"), name, *options]])
+                                 [["node", os.path.join("tools", "ops", "src", "main.ts"), *arguments]])
 
     def test_the_script_s_exit_code_is_the_step_s(self):
         code, _, _ = call("run", self.environ("migrate"), shell=FakeShell(code=3))
@@ -233,6 +261,7 @@ class RunTest(unittest.TestCase):
             "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
             "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",
             "FLY_API_TOKEN_STUDIO": "FLY_API_TOKEN_STUDIO",
+            "FLY_API_TOKEN_SITE": "FLY_API_TOKEN_SITE",
         })
         self.assertEqual(set(ops_steps.SECRETS), {v for s in ops_steps.SCRIPTS.values() for v in s.variables})
 
@@ -273,6 +302,9 @@ class RunTest(unittest.TestCase):
             self.environ("migrate", OPS_TO="x"),
             self.environ("staff"),
             self.environ("keys", OPS_NUMBER="1"),
+            # A deploy's app is the script's own: no input picks or adds one.
+            self.environ("deploy-api", OPS_ORG="x"),
+            {**self.environ("deploy-api"), "OPS_SCRIPT": "deploy-API"},
         ):
             with self.subTest(environ={k: v for k, v in environ.items() if k.startswith(("OPS_", "GITHUB_"))}):
                 code, out, shell = call("run", environ)
@@ -449,6 +481,14 @@ class ProcessTest(unittest.TestCase):
                          [os.path.join("tools", "ops", "src", "main.ts"), "dev-clock", "--to=" + value])
         self.assertFalse(os.path.exists(marker))
 
+    def test_a_deploy_reaches_node_as_tools_ops_deploy_with_its_app(self):
+        done = self.process("run", {**MAIN, "OPS_SCRIPT": "deploy-studio", "FLY_API_TOKEN_STUDIO": "t"})
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        with open(self.args_file, "rb") as f:
+            args = f.read().split(b"\0")[:-1]
+        self.assertEqual([a.decode() for a in args],
+                         [os.path.join("tools", "ops", "src", "main.ts"), "deploy", "--app=studio"])
+
 
 def workflow():
     with open(os.path.join(ROOT, ".github", "workflows", "ops.yml"), encoding="utf-8") as f:
@@ -609,25 +649,29 @@ def pins():
     return {name: f"{name}@{sha}" for name, sha in found.items()}
 
 
+def script_job(name):
+    """A script's job, as ops.yml runs it and deploy-dev.yml too, without what picks it (ops.yml's
+    `if:`, deploy-dev.yml's `needs:` and OPS_SCRIPT): in `dev`, naming exactly its secrets, in its
+    run step alone."""
+    pinned = pins()
+    script = ops_steps.SCRIPTS[name]
+    steps = [{"uses": pinned["actions/checkout"], "with": {"persist-credentials": "false"}},
+             {"run": "python3 tools/ci/ops_steps.py check"},
+             {"uses": pinned["actions/setup-node"],
+              "with": {"node-version": "26", "package-manager-cache": "false"}},
+             {"run": "python3 tools/ci/ci_steps.py setup-pnpm"},
+             {"run": "python3 tools/ci/ci_steps.py install"}]
+    if script.flyctl:
+        steps.append({"run": "python3 tools/ci/ops_steps.py setup-flyctl"})
+    steps.append({"name": name, "env": {v: secret_of(v) for v in script.variables},
+                  "run": "python3 tools/ci/ops_steps.py run"})
+    return {"name": name, "runs-on": "ubuntu-24.04", "timeout-minutes": str(script.minutes), "environment": "dev",
+            "permissions": {"contents": "read"}, "steps": steps}
+
+
 def expected_jobs():
     """Every job of ops.yml, exactly, built from SCRIPTS and SECRETS."""
-    pinned = pins()
-    jobs = {}
-    for name, script in ops_steps.SCRIPTS.items():
-        steps = [{"uses": pinned["actions/checkout"], "with": {"persist-credentials": "false"}},
-                 {"run": "python3 tools/ci/ops_steps.py check"},
-                 {"uses": pinned["actions/setup-node"],
-                  "with": {"node-version": "26", "package-manager-cache": "false"}},
-                 {"run": "python3 tools/ci/ci_steps.py setup-pnpm"},
-                 {"run": "python3 tools/ci/ci_steps.py install"}]
-        if script.flyctl:
-            steps.append({"run": "python3 tools/ci/ops_steps.py setup-flyctl"})
-        steps.append({"name": name, "env": {v: secret_of(v) for v in script.variables},
-                      "run": "python3 tools/ci/ops_steps.py run"})
-        jobs[name] = {"name": name, "if": f"inputs.script == '{name}'", "runs-on": "ubuntu-24.04",
-                      "timeout-minutes": "20", "environment": "dev", "permissions": {"contents": "read"},
-                      "steps": steps}
-    return jobs
+    return {name: {**script_job(name), "if": f"inputs.script == '{name}'"} for name in ops_steps.SCRIPTS}
 
 
 class YamlReaderTest(unittest.TestCase):

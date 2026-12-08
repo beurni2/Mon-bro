@@ -5,7 +5,10 @@
 # tests live (ops_steps_test.py reads this file).
 # One job per script, each run only for its script (a job's `if:` is decided before a runner is
 # given the job, so a skipped job's secrets reach no runner) and holding only that script's
-# secrets, from the GitHub environment `dev`, which lets only main use them.
+# secrets, from the GitHub environment `dev`, which lets only main use them. A deploy is one
+# script per app, so that its job holds only that app's deploy token (slice 8c,
+# docs/plans/stage-0-deploy.md); deploy-dev.yml runs migrate, the three deploys and supabase-probe
+# in jobs like these on every push to main.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: ops
 
@@ -25,6 +28,9 @@ on:
           - keys
           - test-codes
           - staff
+          - deploy-api
+          - deploy-studio
+          - deploy-site
           - supabase-probe
       org:
         description: >-
@@ -64,7 +70,8 @@ permissions: {}
 
 # One script acts on dev at a time, and a run that has begun is never cancelled. GitHub keeps one
 # waiting run per group and a newer one cancels it, so start a script only once the run before it
-# has finished (tools/ci/ops_steps.py).
+# has finished (tools/ci/ops_steps.py). deploy-dev's runs take the same group: start one here only
+# while no deploy-dev run is running or waiting (Actions, deploy-dev).
 concurrency:
   group: ops-dev
   cancel-in-progress: false
@@ -300,6 +307,84 @@ jobs:
           DATABASE_APP_PASSWORD: ${{ secrets.DEV_DATABASE_APP_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           DEV_TEST_CODES: ${{ secrets.DEV_TEST_CODES }}
+        run: python3 tools/ci/ops_steps.py run
+
+  deploy-api:
+    name: deploy-api
+    if: inputs.script == 'deploy-api'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+      - name: deploy-api
+        env:
+          FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
+        run: python3 tools/ci/ops_steps.py run
+
+  deploy-studio:
+    name: deploy-studio
+    if: inputs.script == 'deploy-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+      - name: deploy-studio
+        env:
+          FLY_API_TOKEN_STUDIO: ${{ secrets.FLY_API_TOKEN_STUDIO }}
+        run: python3 tools/ci/ops_steps.py run
+
+  deploy-site:
+    name: deploy-site
+    if: inputs.script == 'deploy-site'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+      - name: deploy-site
+        env:
+          FLY_API_TOKEN_SITE: ${{ secrets.FLY_API_TOKEN_SITE }}
         run: python3 tools/ci/ops_steps.py run
 
   supabase-probe:
