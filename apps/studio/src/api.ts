@@ -6,10 +6,14 @@ import type { Static } from "typebox";
 import type {
   ApiError,
   CodeChallenge,
+  GeographyChange,
+  GeographyChangePage,
+  GeographyPreview,
   SecondFactorEnrollment,
   Session,
   SignedIn,
   SignInStep,
+  StudioLocalityList,
   StudioOverview,
 } from "@monbro/contracts";
 
@@ -22,6 +26,10 @@ export type SessionBody = Static<typeof Session>;
 export type EnrollmentBody = Static<typeof SecondFactorEnrollment>;
 export type OverviewBody = Static<typeof StudioOverview>;
 export type ApiErrorBody = Static<typeof ApiError>;
+export type LocalityListBody = Static<typeof StudioLocalityList>;
+export type GeographyPreviewBody = Static<typeof GeographyPreview>;
+export type GeographyChangeBody = Static<typeof GeographyChange>;
+export type GeographyChangePageBody = Static<typeof GeographyChangePage>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -31,10 +39,21 @@ export type OperationId =
   | "verifySecondFactor"
   | "refreshSession"
   | "signOut"
-  | "getStudioOverview";
+  | "getStudioOverview"
+  | "listStudioLocalities"
+  | "previewGeographyChange"
+  | "applyGeographyChange"
+  | "listGeographyChanges";
 
 export type ApiResult<T> =
-  | { readonly ok: true; readonly status: number; readonly data: T }
+  | {
+      readonly ok: true;
+      readonly status: number;
+      readonly data: T;
+      /** The answer's `Date` header, as an ISO instant: when the API answered (Studio's "Dernière
+       * actualisation" for an answer that carries no `server_time`; T52). */
+      readonly answeredAt?: string | undefined;
+    }
   | { readonly ok: false; readonly kind: "error"; readonly status: number; readonly error: ApiErrorBody }
   | { readonly ok: false; readonly kind: "unreachable" };
 
@@ -43,6 +62,10 @@ export interface CallOptions {
   readonly path: string;
   readonly body?: unknown;
   readonly token?: string | undefined;
+  /** The command's Idempotency-Key, made when the action started and kept for its retries (T54). */
+  readonly idempotencyKey?: string;
+  /** The version read, for a versioned record's If-Match (T54). */
+  readonly ifMatch?: number;
   /** The `mb_mock` cookie's value: honoured only in mock mode (src/config.ts). */
   readonly mock?: string | undefined;
   readonly fetch?: typeof fetch;
@@ -58,6 +81,8 @@ export async function call<T>(operation: OperationId, options: CallOptions): Pro
   const headers: Record<string, string> = { accept: "application/json" };
   if (options.body !== undefined) headers["content-type"] = "application/json";
   if (options.token !== undefined) headers["authorization"] = `Bearer ${options.token}`;
+  if (options.idempotencyKey !== undefined) headers["idempotency-key"] = options.idempotencyKey;
+  if (options.ifMatch !== undefined) headers["if-match"] = `"${String(options.ifMatch)}"`;
   const prefer = mockMode(env) ? mockPrefer(options.mock, operation) : undefined;
   if (prefer !== undefined) headers["prefer"] = prefer;
   let response: Response;
@@ -74,9 +99,10 @@ export async function call<T>(operation: OperationId, options: CallOptions): Pro
     return { ok: false, kind: "unreachable" };
   }
   if (response.ok) {
-    if (response.status === 204) return { ok: true, status: 204, data: undefined as T };
+    const answeredAt = instantOf(response.headers.get("date"));
+    if (response.status === 204) return { ok: true, status: 204, data: undefined as T, answeredAt };
     try {
-      return { ok: true, status: response.status, data: (await response.json()) as T };
+      return { ok: true, status: response.status, data: (await response.json()) as T, answeredAt };
     } catch {
       return { ok: false, kind: "unreachable" };
     }
@@ -88,6 +114,13 @@ export async function call<T>(operation: OperationId, options: CallOptions): Pro
     // Not the contract's error body: below.
   }
   return { ok: false, kind: "unreachable" };
+}
+
+/** An HTTP date ("Tue, 08 Dec 2026 21:05:00 GMT") as an ISO instant, or undefined. */
+export function instantOf(httpDate: string | null): string | undefined {
+  if (httpDate === null) return undefined;
+  const ms = Date.parse(httpDate);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
 }
 
 function isErrorBody(value: unknown): value is ApiErrorBody {

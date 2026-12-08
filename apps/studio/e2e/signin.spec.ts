@@ -262,7 +262,8 @@ for (const [motif, notice] of [
     await page.goto(`/connexion?motif=${motif}`);
     await expect(page.getByRole("status").filter({ hasText: notice })).toBeVisible();
     await accessible(page);
-    await shoot(page, `S01-connexion-motif-${motif}`);
+    // The refusal is the inventory's "S01 / Connexion / Accès refusé" (handoff 2's F25).
+    await shoot(page, motif === "refus" ? "S01-connexion-acces-refuse" : `S01-connexion-motif-${motif}`);
   });
 }
 

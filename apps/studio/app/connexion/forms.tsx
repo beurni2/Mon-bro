@@ -2,12 +2,13 @@
 // The sign-in steps' cards and forms (handoff 1's F46). Each form posts to its server action
 // (./actions.ts) and shows what comes back: an inline message tied to its field
 // (aria-describedby), focus moved to the field at fault.
-import { Fragment, useActionState, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useActionState, useCallback, useEffect, useRef, useState } from "react";
 
 import { duration } from "../../src/format.ts";
 import { codeDigits, nextCode, type StepResult } from "../../src/steps.ts";
 import { t } from "../../src/strings.ts";
 import { Icon } from "../icons.tsx";
+import { useHydrated } from "../use-hydrated.ts";
 import {
   requestCode,
   resendCode,
@@ -31,18 +32,6 @@ function useFocusOnError(result: StepResult, ref: React.RefObject<HTMLInputEleme
     const end = element.value.length;
     element.setSelectionRange(end, end);
   }, [result, ref]);
-}
-
-const noSubscription = () => () => undefined;
-
-/** True once the page's JavaScript runs: until then the code field is a plain input, so the form
- * works without it. */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
 }
 
 function Message({ id, result }: { readonly id: string; readonly result: StepResult }) {
