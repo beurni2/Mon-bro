@@ -29,3 +29,11 @@ Its x86_64 processor, on GitHub's runner, is much faster than a low-end phone's 
 ## Done when
 
 `docs/spikes/SP2.md` holds the two states' p50, p75 and p95 with their phases, the requests counted, the bundle's and APK's sizes, Home's memory, whether the network flags acted, what dominates, and the real phone's times if there was one; the check run's link; the PR merged; `app/st0-sp2-check` deleted.
+
+## Result (8 December 2026)
+
+Done on the emulator alone: `docs/spikes/SP2.md`; no Android phone (step 3), FQ32. Three runs of `sp2-try` (48119658822, 48125280653, 48130231568), their logs on `evidence` at `app/st0-sp2-check/<sha>/sp2/log.md`. Home was painted within 3 seconds at p75 on every emulator (1544 to 2933 ms from the tap), a floor and not a phone's time; Android's own start of the app dominates, not the bundle, images or API. What changed from the plan as the runs went:
+- The time is measured from the tap (`logcat`'s `START u0` line) to the probe's line, as well as from React Native's start: the native start before React Native turned out to be most of it.
+- `ram-size` and API 35's image gave 2.5 GB whatever was asked, so the 2 GB profile is Android 12's image (API 31) with `-memory 2048`.
+- `-netspeed` and `-netdelay` did nothing measurable, and netem on the runner didn't visibly shape the traffic either; Home makes no request in Stage 0, so the 1.5 Mbps and 250 ms profile is left for when Home reads the API (`docs/LIMITATIONS.md`).
+- The probe's resource count can't count requests (it stayed 0 after `fetch` calls); Home's 0 bytes rests on its code.

@@ -25,8 +25,8 @@ Keep this current. It's the short view, and the first file the next session read
     - Slice 10, PR #25 (`c1c5a35`, production builds without the Lab, checked on every push; version 0.1.0) and PR #27 (`5d95c4e`, the `app-release` workflow; ADR-036). From `main`, after the founder's yes: Mon Bro 0.1.0, build 2.1, uploaded to App Store Connect, Apple's state VALID (run 48096526730).
     - Slice 10's record, PR #30, merged at 17:20 UTC (`5f6c737`): the upload in the journal, TECH-DESIGN's `app-release` rows per ADR-036, FQ31 answered (iPhone builds declare only exempt encryption).
     - Slice 11's SP1, PR #33, merged at 18:32 UTC (`9b679b7`): the preview loop proved on the founder's iPhone (`docs/spikes/SP1.md`).
-- **In progress:** slice 11's SP2 (`app/st0-sp2`): the plan, and measurements on the emulator on `app/st0-sp2-check` (never merges): Home 2.93 s at p75 from the tap on Android 15 with 2 cores, a third run with a 2 GB Android 12 and a shaped network under way.
-- **Next:** SP2's report, review and PR. Gate 0's report (the api lane's) waits for SP2 and SP3.
+- **In progress:** slice 11's SP2 (`app/st0-sp2`), its report written (`docs/spikes/SP2.md`): on the emulator alone (no Android phone, FQ32), Home painted within 3 s at p75 on every emulator (1.5 to 2.9 s from the tap), a floor and not a phone's time; Android's own start of the app dominates, not the bundle, images or API.
+- **Next:** SP2's review and PR, then the founder's approval. Gate 0's report (the api lane's) waits for SP2 and SP3.
 - **Needs from the other lanes:** none; SP2's temporary workflow lives on a branch that never merges, so it needs no freeze.
 
 ## web lane
