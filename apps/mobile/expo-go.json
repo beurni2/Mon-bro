@@ -6,11 +6,13 @@
     "expo-crypto": "The installation's random id (src/session/storage.ts)",
     "expo-font": "Source Sans 3, loaded before the first screen (app/_layout.tsx)",
     "expo-linking": "The Lab's links and the site's pages",
+    "expo-network": "Whether the phone is online, so commands are disabled offline instead of queued (src/api/online.ts; T52)",
     "expo-router": "The routes (app/), the app's navigation (ux §01)",
     "expo-secure-store": "The session's tokens, the installation id and a pending verification (TECH-DESIGN section 4)",
     "expo-status-bar": "The status bar's text colour",
     "expo-updates": "EAS Update previews in Expo Go (journal 0.2)",
     "react-native": "React Native itself",
+    "@react-native-async-storage/async-storage": "The persisted cache, readable offline with its last refresh (src/api/cache.ts; TECH-DESIGN section 4; T52)",
     "react-native-safe-area-context": "The safe areas (src/ui/Screen.tsx, src/ui/TabBar.tsx)",
     "react-native-screens": "Expo Router's native screens",
     "react-native-svg": "The brand's wordmark and B, and the icons (src/ui/)"

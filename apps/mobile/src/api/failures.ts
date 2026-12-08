@@ -1,0 +1,78 @@
+// The contract's errors, read the same way by every screen (packages/contracts/src/errors.ts; spec
+// §28). Each screen turns a failure into its own words in its own slice, as src/screens/failures.ts
+// does for sign-in. NOT_FOUND already means "missing, or not yours to see" on the server (T7), so
+// the app reads both as `missing` and can't tell them apart either. A fact in the body that isn't
+// what the contract says is left out, never trusted; an answer that isn't the contract's at all is
+// `unavailable`. The server's wait is shown as given, never invented.
+import type { ErrorCodeName } from "@monbro/contracts";
+
+import type { Answer } from "./http.ts";
+
+/** The contract's codes that name a rule of the market, which a screen explains in its own words. */
+export const RULE_CODES = [
+  "LOCALITY_NOT_ACTIVE",
+  "ZONE_NOT_ACTIVE",
+  "VERIFICATION_INCOMPLETE",
+  "MEDIA_NOT_READY",
+  "CODE_INVALID",
+  "CODE_EXPIRED",
+  "TOTP_INVALID",
+] as const satisfies readonly ErrorCodeName[];
+export type RuleCode = (typeof RULE_CODES)[number];
+
+export type Failure =
+  | { kind: "offline" }
+  | { kind: "unavailable" }
+  | { kind: "signedOut" }
+  | { kind: "missing"; param: string | null }
+  | { kind: "forbidden" }
+  | { kind: "versionConflict"; currentVersion: number | null }
+  | { kind: "idempotencyMismatch" }
+  | { kind: "stateConflict" }
+  | { kind: "stockConflict"; available: number | null }
+  | { kind: "rateLimited"; waitSeconds: number | null }
+  | { kind: "invalid"; param: string | null }
+  | { kind: "rule"; code: RuleCode; param: string | null; missing: string[] };
+
+const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+const whole = (value: unknown, min: number): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= min ? value : null;
+const isRule = (code: string): code is RuleCode => (RULE_CODES as readonly string[]).includes(code);
+
+export function failureOf(answer: Exclude<Answer, { kind: "ok" }>): Failure {
+  if (answer.kind === "offline") return { kind: "offline" };
+  if (answer.status === 401) return { kind: "signedOut" };
+  const error = answer.error;
+  if (error === null) return { kind: "unavailable" };
+  const facts = error as Record<string, unknown>;
+  switch (error.code) {
+    case "UNAUTHENTICATED":
+      return { kind: "signedOut" };
+    case "NOT_FOUND":
+      return { kind: "missing", param: text(facts.param) };
+    case "FORBIDDEN":
+      return { kind: "forbidden" };
+    case "VERSION_CONFLICT":
+      return { kind: "versionConflict", currentVersion: whole(facts.current_version, 1) };
+    case "IDEMPOTENCY_MISMATCH":
+      return { kind: "idempotencyMismatch" };
+    case "STATE_CONFLICT":
+      return { kind: "stateConflict" };
+    case "STOCK_CONFLICT":
+      return { kind: "stockConflict", available: whole(facts.available, 0) };
+    case "RATE_LIMITED":
+      return { kind: "rateLimited", waitSeconds: whole(facts.retry_after_seconds, 1) ?? answer.retryAfter };
+    case "INVALID_REQUEST":
+      return { kind: "invalid", param: text(facts.param) };
+    default:
+      if (!isRule(error.code)) return { kind: "unavailable" };
+      return {
+        kind: "rule",
+        code: error.code,
+        param: text(facts.param),
+        missing: Array.isArray(facts.missing)
+          ? facts.missing.filter((item): item is string => text(item) !== null)
+          : [],
+      };
+  }
+}
