@@ -15,10 +15,14 @@ interface Seen {
   readonly path: string;
   readonly bearer: string | null;
   readonly installation: string | null;
+  readonly idempotencyKey: string | null;
+  readonly ifMatch: string | null;
+  readonly fields: Readonly<Record<string, string>>;
 }
 
-/** What Studio's server sent the API since the last reset: each request's method, path, token and
- * the `installation_id` in its body. */
+/** What Studio's server sent the API since the last reset: each request's method, path, token,
+ * Idempotency-Key and If-Match, the `installation_id` in its body and a geography change's fields
+ * (e2e/api-front.ts). */
 export async function seenByApi(): Promise<Seen[]> {
   const answer = await fetch(`${FRONT}/__test/seen`);
   return (await answer.json()) as Seen[];
