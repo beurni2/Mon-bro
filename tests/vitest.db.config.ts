@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["src/db/**/*.test.ts", "src/identity/**/*.test.ts"],
+    include: ["src/db/**/*.test.ts", "src/identity/**/*.test.ts", "src/geography/**/*.test.ts"],
     globalSetup: ["src/global-setup.ts"],
     testTimeout: 20_000,
     // One file at a time: migrations.test.ts commits a file on purpose, then takes it away.

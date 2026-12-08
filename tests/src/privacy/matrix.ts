@@ -2,7 +2,7 @@
 // every route the API registers, as every role, in every state its object has, with the answer each
 // cell expects. matrix.test.ts fails on a registered route with no row, on a row for a route that
 // isn't registered, and on a row whose cells aren't exactly the roles the world can make now.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { ErrorCodeName } from "@monbro/contracts";
 import type { LightMyRequestResponse } from "fastify";
 import type { ScannerAudience } from "./scanner.ts";
@@ -61,12 +61,17 @@ export interface Cell {
   readonly audience: ScannerAudience;
 }
 
-/** A request a cell's step sends before the cell's own: always to a route of the contract's. */
+/**
+ * A request a cell's step sends before the cell's own: always to a route of the contract's. Its
+ * answer is scanned as the cell's caller's own, about themselves (`self`), unless the step names who
+ * it's sent as and for which audience: a Studio change an admin makes before the cell's request.
+ */
 export interface StepRequest {
   readonly method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   readonly url: `/v1/${string}`;
   readonly payload?: Readonly<Record<string, unknown>>;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly as?: { readonly role: ActiveRole; readonly audience: ScannerAudience };
 }
 
 /** Sends a step through the cell's app; the harness scans its answer and keeps what it hands out from the logs. */
@@ -84,6 +89,8 @@ export interface CellContext {
 export interface Prepared {
   readonly body?: Readonly<Record<string, unknown>>;
   readonly headers?: Readonly<Record<string, string>>;
+  /** The query's parameters, before the probe's own. */
+  readonly query?: Readonly<Record<string, string>>;
   /** Values the request plants, with the roles that may see them in an answer. */
   readonly sentinels?: readonly Sentinel[];
   /** Values an answer may carry but no log line: a code, a challenge, a token the cell sends. */
@@ -258,6 +265,138 @@ function profileChange(
 function newName(role: ActiveRole): { body: Record<string, unknown>; sentinels: Sentinel[] } {
   const name = nameSentinel(`the name ${role} sets`, [role]);
   return { body: { display_name: name.name }, sentinels: [name] };
+}
+
+/** Mes zones, from the role's own choices (the shared zone and its own open one), with `If-Match` from `version`. */
+function zonesRequest(version: (current: number) => string | undefined, archived = false) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const buyer = role === "buyer.owner" || role === "buyer.other" ? role : undefined;
+    const current = buyer ? await w.version(buyer) : 1;
+    const own = buyer ? world.ids.own[buyer] : undefined;
+    const zones = own ? [world.ids.zone, archived ? own.archived : own.open] : [world.ids.zone];
+    const ifMatch = version(current);
+    return {
+      body: { locality_id: world.ids.locality, zone_ids: zones },
+      ...(ifMatch === undefined ? {} : { headers: { "if-match": ifMatch } }),
+    };
+  };
+}
+
+function everyone(status: number, code?: ErrorCodeName): Cell {
+  return code === undefined ? { status, audience: "everyone" } : { status, code, audience: "everyone" };
+}
+
+function studio(status: number, code?: ErrorCodeName): Cell {
+  return code === undefined ? { status, audience: "studio" } : { status, code, audience: "studio" };
+}
+
+const FORBIDDEN_STUDIO = studio(403, "FORBIDDEN");
+
+/**
+ * The cells of a Studio operation: the guest UNAUTHENTICATED; the app's sessions FORBIDDEN before
+ * anything is looked up (T7); each Studio role its own.
+ */
+function studioCells(cells: { admin: Cell; support: Cell; finance: Cell }): Record<ActiveRole, Cell> {
+  return {
+    guest: UNAUTHENTICATED,
+    "buyer.owner": FORBIDDEN_STUDIO,
+    "buyer.other": FORBIDDEN_STUDIO,
+    "studio.support": cells.support,
+    "studio.finance": cells.finance,
+    "studio.admin": cells.admin,
+  };
+}
+
+/** A reason an operator types: kept in the history, which Studio's admin and support read (S01). */
+function reasonSentinel(label: string): Sentinel & { name: string } {
+  return nameSentinel(label, ["studio.admin", "studio.support"]);
+}
+
+const AS_ADMIN = { role: "studio.admin", audience: "studio" } as const;
+
+/** The world's admin's token: the cell's own session for the admin, a fresh one otherwise, planted. */
+async function adminToken(context: CellContext): Promise<{ token: string; sentinels: Sentinel[] }> {
+  if (context.role === "studio.admin" && context.credentials)
+    return { token: context.credentials.access, sentinels: [] };
+  const session = await context.world.session("studio.admin");
+  if (!session) throw new Error("privacy: the world has no admin session");
+  return {
+    token: session.access,
+    sentinels: [
+      hidden("the admin's access token", session.access),
+      hidden("the admin's refresh token", session.refresh),
+    ],
+  };
+}
+
+/** A step: the world's admin previews archiving a fresh zone; answers the preview's id. */
+async function adminPreview(context: CellContext, token: string): Promise<string> {
+  const zone = await planted(context.world).freshZone();
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/geography-previews",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { action: "archive_zone", target_id: zone },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 200) throw new Error(`privacy: the admin's preview answered ${String(answer.statusCode)}`);
+  return answer.json<Record<string, unknown>>()["preview_id"] as string;
+}
+
+/** A step: the world's admin applies a preview with a reason, under a key. */
+async function adminApply(context: CellContext, token: string, previewId: string, reason: string, key: string) {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/geography-changes",
+    headers: { authorization: `Bearer ${token}`, "idempotency-key": key },
+    payload: { preview_id: previewId, reason },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 201) throw new Error(`privacy: the admin's change answered ${String(answer.statusCode)}`);
+}
+
+/**
+ * An apply of a preview of the world's admin's, with a planted reason, after the steps `kind` names:
+ * the same key and body applied before (a replay), the same key with another reason, another change
+ * since the preview (the geography moved), another operator's preview, or no key.
+ */
+function applyRequest(kind: "fresh" | "replay" | "mismatch" | "moved" | "foreign" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const admin = await adminToken(context);
+    const reason = reasonSentinel(`the reason sent (${kind})`);
+    const sentinels: Sentinel[] = [...admin.sentinels, reason];
+    const previewId =
+      kind === "foreign" ? await planted(context.world).foreignPreview() : await adminPreview(context, admin.token);
+    const key = randomUUID();
+    if (kind === "replay") await adminApply(context, admin.token, previewId, reason.name, key);
+    if (kind === "mismatch") {
+      const first = reasonSentinel("the first reason under the key");
+      sentinels.push(first);
+      await adminApply(context, admin.token, previewId, first.name, key);
+    }
+    if (kind === "moved") {
+      const other = reasonSentinel("the reason of the change since");
+      sentinels.push(other);
+      await adminApply(context, admin.token, await adminPreview(context, admin.token), other.name, randomUUID());
+    }
+    return {
+      body: { preview_id: previewId, reason: reason.name },
+      ...(kind === "keyless" ? {} : { headers: { "idempotency-key": key } }),
+      sentinels,
+    };
+  };
+}
+
+/** A preview of a fresh zone's archive, of an unknown zone, or of opening an open zone. */
+function previewRequest(target: "fresh" | "unknown" | "open") {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    if (target === "unknown") {
+      return { body: { action: "archive_zone", target_id: `zon_${randomBytes(12).toString("hex")}` } };
+    }
+    const zone = await planted(world).freshZone();
+    return { body: { action: target === "open" ? "activate_zone" : "archive_zone", target_id: zone } };
+  };
 }
 
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
@@ -454,15 +593,82 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
       },
       {
-        name: "an interest category, none existing before Stage 1",
+        name: "an open interest category",
+        database: "answers",
+        request: async (context) =>
+          profileChange(
+            () => ({ body: { interest_category_ids: [context.world.ids.category] }, sentinels: [] }),
+            (current) => `"${String(current)}"`,
+          )(context),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "an unknown interest category",
         database: "answers",
         request: profileChange(
-          () => ({ body: { interest_category_ids: ["cat_riz"] }, sentinels: [] }),
+          () => ({ body: { interest_category_ids: [`cat_${randomBytes(12).toString("hex")}`] }, sentinels: [] }),
           (current) => `"${String(current)}"`,
         ),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
       },
     ],
+  },
+  {
+    // The role's own city and Mes zones; a Studio session isn't the app's (T6). Last of the app's
+    // rows: a save leaves out the archived choice, which getMe's cells read before.
+    operationId: "replaceMyZones",
+    states: [
+      {
+        name: "Mes zones at the current version",
+        database: "answers",
+        request: zonesRequest((current) => `"${String(current)}"`),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "Mes zones at another version",
+        database: "answers",
+        request: zonesRequest((current) => `"${String(current + 1)}"`),
+        cells: byKind(UNAUTHENTICATED, self(409, "VERSION_CONFLICT"), UNAUTHENTICATED),
+      },
+      {
+        name: "Mes zones without If-Match",
+        database: "answers",
+        request: zonesRequest(() => undefined),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+      {
+        name: "a zone Studio archived",
+        database: "answers",
+        request: zonesRequest((current) => `"${String(current)}"`, true),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Public, about no one (T19): every role gets the same list.
+    operationId: "listLocalities",
+    states: [{ name: "the localities", database: "answers", cells: everyRole(everyone(200)) }],
+  },
+  {
+    operationId: "listZones",
+    states: [
+      {
+        name: "an open locality",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { locality_id: world.ids.listed } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a closed locality",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { locality_id: world.ids.closed } }),
+        cells: everyRole(everyone(422, "LOCALITY_NOT_ACTIVE")),
+      },
+    ],
+  },
+  {
+    operationId: "listCategories",
+    states: [{ name: "the categories", database: "answers", cells: everyRole(everyone(200)) }],
   },
   {
     // Studio's: FORBIDDEN to the app's sessions, before anything is looked up; each Studio role the
@@ -477,6 +683,109 @@ export const MATRIX: readonly Row[] = [
           { status: 403, code: "FORBIDDEN", audience: "studio" },
           { status: 200, audience: "studio" },
         ),
+      },
+    ],
+  },
+  {
+    // Every zone, the buyers' own included, to admin and support (S01); never who chose one.
+    operationId: "listStudioLocalities",
+    states: [
+      {
+        name: "the geography",
+        database: "answers",
+        cells: studioCells({ admin: studio(200), support: studio(200), finance: FORBIDDEN_STUDIO }),
+      },
+    ],
+  },
+  {
+    operationId: "previewGeographyChange",
+    states: [
+      {
+        name: "archiving an open zone",
+        database: "answers",
+        request: previewRequest("fresh"),
+        cells: studioCells({ admin: studio(200), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "archiving an unknown zone",
+        database: "answers",
+        request: previewRequest("unknown"),
+        cells: studioCells({ admin: studio(404, "NOT_FOUND"), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "opening an open zone",
+        database: "answers",
+        request: previewRequest("open"),
+        cells: studioCells({
+          admin: studio(422, "INVALID_REQUEST"),
+          support: FORBIDDEN_STUDIO,
+          finance: FORBIDDEN_STUDIO,
+        }),
+      },
+    ],
+  },
+  {
+    // The admin's command (T54): its receipt, the preview's owner and freshness, then the change.
+    operationId: "applyGeographyChange",
+    states: [
+      {
+        name: "the admin's own fresh preview",
+        database: "answers",
+        request: applyRequest("fresh"),
+        cells: studioCells({ admin: studio(201), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: applyRequest("replay"),
+        cells: studioCells({ admin: studio(201), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        request: applyRequest("mismatch"),
+        cells: studioCells({
+          admin: studio(409, "IDEMPOTENCY_MISMATCH"),
+          support: FORBIDDEN_STUDIO,
+          finance: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "a preview the geography moved past",
+        database: "answers",
+        request: applyRequest("moved"),
+        cells: studioCells({
+          admin: studio(409, "PREVIEW_STALE"),
+          support: FORBIDDEN_STUDIO,
+          finance: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "another operator's preview",
+        database: "answers",
+        request: applyRequest("foreign"),
+        cells: studioCells({ admin: studio(404, "NOT_FOUND"), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: applyRequest("keyless"),
+        cells: studioCells({
+          admin: studio(422, "INVALID_REQUEST"),
+          support: FORBIDDEN_STUDIO,
+          finance: FORBIDDEN_STUDIO,
+        }),
+      },
+    ],
+  },
+  {
+    // The history, with each change's reason and operator, to admin and support.
+    operationId: "listGeographyChanges",
+    states: [
+      {
+        name: "the history",
+        database: "answers",
+        cells: studioCells({ admin: studio(200), support: studio(200), finance: FORBIDDEN_STUDIO }),
       },
     ],
   },

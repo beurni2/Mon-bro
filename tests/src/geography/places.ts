@@ -1,0 +1,120 @@
+// The geography tests' own places and people (docs/plans/stage-1-geography.md, "Tests first"):
+// localities, zones and categories with random ids and names, so each file reads only what it
+// made; buyers and Studio staff signed in through the API; and their removal afterwards. Studio's
+// history and audit trail are append-only and stay (db/migrations/0005).
+import { randomUUID } from "node:crypto";
+import type { StudioRole } from "@monbro/api";
+import type { LightMyRequestResponse } from "fastify";
+import type { Kit, Json } from "../identity/kit.ts";
+
+export const AT = "2026-12-02T08:00:00Z";
+
+export function uid(prefix: string): string {
+  return `${prefix}_${randomUUID().replaceAll("-", "")}`;
+}
+
+export function label(): string {
+  return randomUUID().slice(0, 8);
+}
+
+/** Localities, zones and categories made for one file, removed with `remove`. */
+export class Places {
+  readonly #kit: Kit;
+  readonly #localities: string[] = [];
+  readonly #categories: string[] = [];
+
+  constructor(kit: Kit) {
+    this.#kit = kit;
+  }
+
+  async locality(active: boolean, name = `Ville ${label()}`): Promise<{ id: string; name: string }> {
+    const id = uid("loc");
+    this.#localities.push(id);
+    await this.#kit.sql`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
+                        VALUES (${id}, ${name}, 'BF', 'Africa/Ouagadougou', ${active}, ${AT}, ${AT})`;
+    return { id, name };
+  }
+
+  async zone(locality: string, active: boolean, name = `Zone ${label()}`): Promise<{ id: string; name: string }> {
+    const id = uid("zon");
+    await this.#kit.sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+                        VALUES (${id}, ${locality}, ${name}, ${active}, ${AT}, ${AT})`;
+    return { id, name };
+  }
+
+  async category(active: boolean, parent?: string, name = `Rayon ${label()}`): Promise<{ id: string; name: string }> {
+    const id = uid("cat");
+    this.#categories.push(id);
+    await this.#kit.sql`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
+                        VALUES (${id}, ${name}, ${parent ?? null}, ${active}, ${AT}, ${AT})`;
+    return { id, name };
+  }
+
+  /** Puts `zones` in the buyer's Mes zones directly, as the world's rows are planted. */
+  async choose(userId: string, locality: string, zones: readonly string[]): Promise<void> {
+    await this.#kit.sql`UPDATE app.app_user SET locality_id = ${locality} WHERE id = ${userId}`;
+    for (const zone of zones) {
+      await this.#kit.sql`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
+                          VALUES (${userId}, ${zone}, ${locality}, ${AT})`;
+    }
+  }
+
+  async remove(): Promise<void> {
+    const sql = this.#kit.sql;
+    await sql`DELETE FROM app.buyer_zone WHERE locality_id = ANY(${this.#localities})`;
+    await sql`UPDATE app.app_user SET locality_id = NULL WHERE locality_id = ANY(${this.#localities})`;
+    await sql`DELETE FROM app.zone WHERE locality_id = ANY(${this.#localities})`;
+    await sql`DELETE FROM app.locality WHERE id = ANY(${this.#localities})`;
+    await sql`DELETE FROM app.buyer_interest WHERE category_id = ANY(${this.#categories})`;
+    await sql`UPDATE app.category SET parent_id = NULL WHERE id = ANY(${this.#categories})`;
+    await sql`DELETE FROM app.category WHERE id = ANY(${this.#categories})`;
+  }
+}
+
+/** A buyer signed in to the app, with their account's id. */
+export async function buyer(kit: Kit): Promise<{ access: string; id: string; phone: string }> {
+  const phone = kit.number();
+  const { access } = await kit.signIn(phone, kit.installation());
+  const id = (await kit.get("/v1/me", access)).json<Json>()["id"] as string;
+  return { access, id, phone };
+}
+
+/** Studio staff holding `role`, enrolled, with a Studio session (the second factor verified). */
+export async function operator(kit: Kit, role: StudioRole = "admin"): Promise<{ access: string; id: string }> {
+  const phone = kit.number();
+  const secret = await kit.enrolledStaff(phone, role);
+  const installation = kit.installation();
+  const { token } = await kit.studioToken(phone, installation);
+  const verified = await kit.post("/v1/auth/second-factor/verify", {
+    second_factor_token: token,
+    totp_code: kit.totp(secret),
+    installation_id: installation,
+  });
+  if (verified.statusCode !== 200) throw new Error(`places: the second factor answered ${String(verified.statusCode)}`);
+  const access = verified.json<{ session: Json }>().session["access_token"] as string;
+  const [row] = await kit.sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone}`;
+  return { access, id: row?.user_id ?? "" };
+}
+
+/** A request with a bearer token and other headers. */
+export function call(
+  kit: Kit,
+  method: "GET" | "POST" | "PUT" | "PATCH",
+  url: string,
+  token: string | undefined,
+  options: { payload?: Json; headers?: Record<string, string> } = {},
+): Promise<LightMyRequestResponse> {
+  return kit.app.inject({
+    method,
+    url,
+    ...(options.payload === undefined ? {} : { payload: options.payload }),
+    headers: { ...(token === undefined ? {} : { authorization: `Bearer ${token}` }), ...options.headers },
+  });
+}
+
+/** The geography's version now: the last change's, or 1. */
+export async function versionNow(kit: Kit): Promise<number> {
+  const [row] = await kit.sql<{ version: number }[]>`
+    SELECT COALESCE(max(geography_version), 1)::int AS version FROM app.geography_change`;
+  return row?.version ?? 1;
+}

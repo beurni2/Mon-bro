@@ -34,8 +34,26 @@ export interface Credentials {
   readonly installation: string;
 }
 
+/** A buyer's own zone choices beside the zone both share: one open, one Studio archived. */
+export interface OwnZones {
+  readonly open: string;
+  readonly archived: string;
+}
+
 export interface World {
-  readonly ids: { readonly locality: string; readonly zone: string; readonly owner: string; readonly other: string };
+  readonly ids: {
+    readonly locality: string;
+    readonly zone: string;
+    readonly owner: string;
+    readonly other: string;
+    readonly own: Readonly<Record<"buyer.owner" | "buyer.other", OwnZones>>;
+    /** An open locality with one open zone that no buyer chose, for the public zone list. */
+    readonly listed: string;
+    /** A closed locality. */
+    readonly closed: string;
+    /** An open category. */
+    readonly category: string;
+  };
   /** A fresh session for a signed-in role; none for the guest. */
   session(role: ActiveRole): Promise<Credentials | undefined>;
   readonly sentinels: readonly Sentinel[];
@@ -68,6 +86,10 @@ export interface PlantedWorld extends World {
   totp(secret: Buffer): Promise<string>;
   /** The role's account's version now. */
   version(role: "buyer.owner" | "buyer.other"): Promise<number>;
+  /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
+  freshZone(): Promise<string>;
+  /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
+  foreignPreview(): Promise<string>;
 }
 
 const AT = "2026-12-02T08:40:00Z";
@@ -126,17 +148,30 @@ export async function plantWorld(
   const ownerPhone = phoneSentinel("the owning buyer's number");
   const otherPhone = phoneSentinel("the other buyer's number");
   // Each buyer's own zone choices, beside the zone they share: one open, one archived (spec §2, A14).
-  // A buyer's zone choices are theirs (CLAUDE.md), so each zone's name is planted for its buyer alone.
+  // A buyer's zone choices are theirs (CLAUDE.md), so each zone's name is planted for its buyer, and
+  // for Studio's admin and support, who see every zone of the geography (S01) but not who chose it.
+  // No cell lists this locality's zones publicly: the public list reads `listed`.
+  const zoneSeers = (buyer: "buyer.owner" | "buyer.other"): Role[] => [buyer, "studio.support", "studio.admin"];
   const ownZones = {
     owner: {
-      open: { id: random("zon"), name: nameSentinel("a zone only the owning buyer chose", ["buyer.owner"]) },
-      archived: { id: random("zon"), name: nameSentinel("an archived zone the owning buyer chose", ["buyer.owner"]) },
+      open: { id: random("zon"), name: nameSentinel("a zone only the owning buyer chose", zoneSeers("buyer.owner")) },
+      archived: {
+        id: random("zon"),
+        name: nameSentinel("an archived zone the owning buyer chose", zoneSeers("buyer.owner")),
+      },
     },
     other: {
-      open: { id: random("zon"), name: nameSentinel("a zone only the other buyer chose", ["buyer.other"]) },
-      archived: { id: random("zon"), name: nameSentinel("an archived zone the other buyer chose", ["buyer.other"]) },
+      open: { id: random("zon"), name: nameSentinel("a zone only the other buyer chose", zoneSeers("buyer.other")) },
+      archived: {
+        id: random("zon"),
+        name: nameSentinel("an archived zone the other buyer chose", zoneSeers("buyer.other")),
+      },
     },
   };
+  const listed = random("loc");
+  const closed = random("loc");
+  const changes = random("loc");
+  const category = random("cat");
   const phones: string[] = [ownerPhone.e164, otherPhone.e164];
   const installations: string[] = [];
   const sentinels: Sentinel[] = [
@@ -168,6 +203,15 @@ export async function plantWorld(
                VALUES (${own.open.id}, ${locality}, ${own.open.name.name}, true, ${AT}, ${AT}),
                       (${own.archived.id}, ${locality}, ${own.archived.name.name}, false, ${AT}, ${AT})`;
     }
+    await tx`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
+             VALUES (${listed}, ${random("Ville")}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT}),
+                    (${closed}, ${random("Ville")}, 'BF', 'Africa/Ouagadougou', false, ${AT}, ${AT}),
+                    (${changes}, ${random("Ville")}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
+    await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+             VALUES (${random("zon")}, ${listed}, ${random("Zone")}, true, ${AT}, ${AT}),
+                    (${random("zon")}, ${closed}, ${random("Zone")}, true, ${AT}, ${AT})`;
+    await tx`INSERT INTO app.category (id, name, active, created_at, updated_at)
+             VALUES (${category}, ${random("Rayon")}, true, ${AT}, ${AT})`;
     for (const [id, name, phone, own] of [
       [owner, ownerName.name, ownerPhone.e164, ownZones.owner],
       [other, otherName.name, otherPhone.e164, ownZones.other],
@@ -182,14 +226,19 @@ export async function plantWorld(
     }
   });
 
-  /** Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. */
+  /**
+   * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
+   * name is Studio's to see when `seenByStudio` (an operator named on a change, spec §19), and no
+   * one's otherwise.
+   */
   async function makeStaff(
     role: "admin" | "support" | "finance",
     enrolled: boolean,
     label: string,
+    seenByStudio = false,
   ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
     const phone = signInNumber(`${label}'s number`);
-    const name = nameSentinel(`${label}'s name`, []);
+    const name = nameSentinel(`${label}'s name`, seenByStudio ? [...STUDIO] : []);
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
     const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
@@ -207,12 +256,24 @@ export async function plantWorld(
 
   for (const role of STUDIO) {
     studioUsers[role] = (
-      await makeStaff(role.slice("studio.".length) as "admin" | "support" | "finance", true, role)
+      await makeStaff(role.slice("studio.".length) as "admin" | "support" | "finance", true, role, true)
     ).userId;
   }
 
   const world: PlantedWorld = {
-    ids: { locality, zone, owner, other },
+    ids: {
+      locality,
+      zone,
+      owner,
+      other,
+      own: {
+        "buyer.owner": { open: ownZones.owner.open.id, archived: ownZones.owner.archived.id },
+        "buyer.other": { open: ownZones.other.open.id, archived: ownZones.other.archived.id },
+      },
+      listed,
+      closed,
+      category,
+    },
     sentinels,
     async session(role) {
       if (role === "guest") return undefined;
@@ -257,11 +318,31 @@ export async function plantWorld(
       `;
       return row?.version ?? 0;
     },
+    async freshZone() {
+      const id = random("zon");
+      await sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+                VALUES (${id}, ${changes}, ${random("Zone")}, true, ${AT}, ${AT})`;
+      return id;
+    },
+    async foreignPreview() {
+      const zone = await world.freshZone();
+      const id = random("gpv");
+      await sql`
+        INSERT INTO app.geography_preview (id, operator_id, action, target_id, impact_branches, impact_buyers,
+                                           impact_open_requests, geography_version, created_at, expires_at)
+        SELECT ${id}, ${random("usr")}, 'archive_zone', ${zone}, 0, 0, 0,
+               COALESCE((SELECT max(geography_version) FROM app.geography_change), 1),
+               pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes'`;
+      return id;
+    },
     async remove() {
       await removeAccounts(sql, phones, installations);
+      const localities = [locality, listed, closed, changes];
       await sql.begin(async (tx) => {
-        await tx`DELETE FROM app.zone WHERE locality_id = ${locality}`;
-        await tx`DELETE FROM app.locality WHERE id = ${locality}`;
+        await tx`DELETE FROM app.buyer_interest WHERE category_id = ${category}`;
+        await tx`DELETE FROM app.category WHERE id = ${category}`;
+        await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
+        await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
       });
     },
   };

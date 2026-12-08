@@ -12,7 +12,7 @@
 
 /** The audiences of T9. Each later stage adds its own as its answers arrive. */
 export type Audience =
-  /** Anyone, signed in or not: the health check (and, from Stage 7, the public pages). */
+  /** Anyone, signed in or not: the health check, the geography and the categories (and, from Stage 7, the public pages). */
   | "everyone"
   /** The caller about themselves: their sign-in's steps, their session, their profile. */
   | "self"
@@ -23,6 +23,12 @@ export type Audience =
 export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
     Health: ["status", "server_time"],
+    LocalityList: ["items:Locality[]"],
+    Locality: ["id", "name", "country_code", "time_zone", "active"],
+    ZoneList: ["locality_id", "geography_version", "items:Zone[]"],
+    Zone: ["id", "locality_id", "name"],
+    CategoryList: ["items:Category[]"],
+    Category: ["id", "name", "parent_id"],
   },
   self: {
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
@@ -56,6 +62,25 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     "StudioOverview.localities": ["active", "inactive"],
     StudioQueue: ["queue", "open"],
+    StudioLocalityList: ["geography_version", "items:StudioLocality[]"],
+    StudioLocality: ["id", "name", "active", "zones:StudioZone[]"],
+    StudioZone: ["id", "name", "active", "branch_count"],
+    GeographyPreview: [
+      "preview_id",
+      "action",
+      "target_id",
+      "impact:Impact",
+      "affected_branches:BranchRef[]",
+      "geography_version",
+      "expires_at",
+      "server_time",
+    ],
+    Impact: ["branches", "buyers", "open_requests"],
+    BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+    ZoneRef: ["id", "name"],
+    GeographyChange: ["id", "action", "target_id", "reason", "by:Operator", "geography_version", "effective_at"],
+    Operator: ["user_id", "display_name"],
+    GeographyChangePage: ["items:GeographyChange[]", "next_cursor"],
   },
 };
 

@@ -38,7 +38,15 @@ import {
   type State,
 } from "./matrix.ts";
 import { documentOperations, routeOf, type DocOperation } from "./operations.ts";
-import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Answer, type Finding, type Whitelists } from "./scanner.ts";
+import {
+  scanAnswer,
+  scanLogs,
+  SCANNER_WHITELISTS,
+  type Answer,
+  type Finding,
+  type ScannerAudience,
+  type Whitelists,
+} from "./scanner.ts";
 import type { Credentials, Sentinel, World } from "./world.ts";
 
 /** An app to run cells against, and the log lines it writes. */
@@ -101,18 +109,30 @@ export function requestProbe(): { headers: Record<string, string>; query: string
 
 /** The routes an app registers, as `METHOD /route`, without HEAD (from printRoutes, as app.test.ts reads them). */
 export function registeredRoutes(app: FastifyInstance): string[] {
-  return app
-    .printRoutes({ commonPrefix: false })
-    .split("\n")
-    .flatMap((line) => {
-      const match = /(\/\S*) \(([A-Z, ]+)\)/u.exec(line);
-      return match?.[1] && match[2]
-        ? match[2]
-            .split(", ")
-            .filter((method) => method !== "HEAD")
-            .map((method) => `${method} ${match[1] ?? ""}`)
-        : [];
-    });
+  return routesOf(app.printRoutes({ commonPrefix: false }));
+}
+
+/**
+ * Every route in Fastify's printed tree, as `METHOD /path`, without HEAD. A route under another
+ * route's path is printed as a child, indented four characters a level, with only its own segment
+ * (`/v1/me` then `└── /zones`), so each line's path is its parents' and its own. A line of any other
+ * shape throws, so a change in Fastify's listing fails here rather than hide a route.
+ */
+export function routesOf(tree: string): string[] {
+  const paths: string[] = [];
+  const routes: string[] = [];
+  for (const line of tree.split("\n")) {
+    if (line.trim() === "") continue;
+    const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\/\S*)(?: \(([A-Z, ]+)\))?$/u.exec(line);
+    if (!match?.[2]) throw new Error(`privacy: Fastify's route listing has a line of another shape: ${line}`);
+    const depth = (match[1] ?? "").length / 4;
+    if (depth > paths.length) throw new Error(`privacy: Fastify's route listing skips a level at: ${line}`);
+    paths.length = depth;
+    const path = `${paths.at(-1) ?? ""}${match[2]}`;
+    paths.push(path);
+    for (const method of match[3]?.split(", ") ?? []) if (method !== "HEAD") routes.push(`${method} ${path}`);
+  }
+  return routes;
 }
 
 /** Planted values, each once however often it's planted, so a leak is reported once per answer. */
@@ -221,6 +241,12 @@ function errorCode(body: string): string {
   }
 }
 
+/** The cell's query, then the probe's. */
+function queryOf(prepared: Prepared, probe: string): string {
+  const own = new URLSearchParams(prepared.query ?? {}).toString();
+  return own === "" ? probe : `${own}&${probe}`;
+}
+
 function urlOf(op: DocOperation, params: Readonly<Record<string, string>>, query: string): string {
   return `${op.path.replace(/\{([a-z_]+)\}/gu, (_whole, name: string) => params[name] ?? `{${name}}`)}?${query}`;
 }
@@ -307,16 +333,16 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
           // A step's answer is the cell's caller's own, about their sign-in: scanned as `self`, once
           // the cell's own values are planted too, so a step that echoes one of them is caught. A
           // value the step's answer handed out itself (its token, its challenge) is its own to carry.
-          const steps: { answer: Answer; op: DocOperation | undefined }[] = [];
-          const inject: Inject = async (step) => {
+          const steps: { answer: Answer; op: DocOperation | undefined; audience: ScannerAudience }[] = [];
+          const inject: Inject = async ({ as, ...step }) => {
             const response = await app.inject({ ...step });
-            const stepAnswer = toAnswer(`${where}, a step at ${step.method} ${step.url}`, role, response);
+            const stepAnswer = toAnswer(`${where}, a step at ${step.method} ${step.url}`, as?.role ?? role, response);
             answers += 1;
             for (const secret of handedOut(stepAnswer)) logOnly.add(secret);
             const stepOp = operations.find(
               (candidate) => candidate.method === step.method && candidate.path === step.url,
             );
-            steps.push({ answer: stepAnswer, op: stepOp });
+            steps.push({ answer: stepAnswer, op: stepOp, audience: as?.audience ?? "self" });
             return response;
           };
           const prepared: Prepared = state.request
@@ -331,14 +357,14 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             }
             const own = new Set(handedOut(step.answer).flatMap((secret) => secret.forms));
             const others = sentinels().filter((sentinel) => !sentinel.forms.some((form) => own.has(form)));
-            findings.push(...scanAnswer(step.answer, step.op, "self", others, whitelists));
+            findings.push(...scanAnswer(step.answer, step.op, step.audience, others, whitelists));
           }
           const answer = toAnswer(
             where,
             role,
             await app.inject({
               method: op.method,
-              url: urlOf(op, params, probe.query),
+              url: urlOf(op, params, queryOf(prepared, probe.query)),
               headers: { ...headers, ...prepared.headers },
               ...(prepared.body === undefined ? {} : { payload: prepared.body }),
             }),
@@ -366,7 +392,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             role,
             await app.inject({
               method: op.method,
-              url: urlOf(op, guessed, probe.query),
+              url: urlOf(op, guessed, queryOf(prepared, probe.query)),
               headers: { ...headers, ...prepared.headers },
               ...(prepared.body === undefined ? {} : { payload: prepared.body }),
             }),

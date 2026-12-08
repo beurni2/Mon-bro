@@ -69,7 +69,19 @@ export function fakeWorld(): World & { ownerName: string; ownerPhone: string; ow
   const tokens: Partial<Record<ActiveRole, string>> = {};
   for (const role of ACTIVE_ROLES) if (role !== "guest") tokens[role] = `mba_${randomBytes(32).toString("base64url")}`;
   return {
-    ids: { locality: "loc_fake", zone: "zon_fake", owner: "usr_owner", other: "usr_other" },
+    ids: {
+      locality: "loc_fake",
+      zone: "zon_fake",
+      owner: "usr_owner",
+      other: "usr_other",
+      own: {
+        "buyer.owner": { open: "zon_owner_open", archived: "zon_owner_archived" },
+        "buyer.other": { open: "zon_other_open", archived: "zon_other_archived" },
+      },
+      listed: "loc_listed",
+      closed: "loc_closed",
+      category: "cat_fake",
+    },
     session(role) {
       const access = tokens[role];
       return Promise.resolve(

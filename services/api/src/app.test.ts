@@ -70,19 +70,22 @@ describe("the API's routes", () => {
       }
     }
     const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
-    // Every route Fastify holds, from its own listing (HEAD comes with each GET).
-    const registered = instance
-      .printRoutes({ commonPrefix: false })
-      .split("\n")
-      .flatMap((line) => {
-        const match = /(\/\S*) \(([A-Z, ]+)\)/u.exec(line);
-        return match?.[1] && match[2]
-          ? match[2]
-              .split(", ")
-              .filter((method) => method !== "HEAD")
-              .map((method) => `${method} ${match[1] ?? ""}`)
-          : [];
-      });
+    // Every route Fastify holds, from its own listing (HEAD comes with each GET). A route under
+    // another route's path is printed as its child, four characters in, with only its own segment
+    // (`/v1/me`, then `└── /zones`); a line of any other shape fails the test.
+    const parents: string[] = [];
+    const registered: string[] = [];
+    for (const line of instance.printRoutes({ commonPrefix: false }).split("\n")) {
+      if (line.trim() === "") continue;
+      const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\/\S*)(?: \(([A-Z, ]+)\))?$/u.exec(line);
+      expect(match?.[2], line).toBeDefined();
+      const depth = (match?.[1] ?? "").length / 4;
+      expect(depth, line).toBeLessThanOrEqual(parents.length);
+      parents.length = depth;
+      const path = `${parents.at(-1) ?? ""}${match?.[2] ?? ""}`;
+      parents.push(path);
+      for (const method of match?.[3]?.split(", ") ?? []) if (method !== "HEAD") registered.push(`${method} ${path}`);
+    }
     expect(registered.sort()).toEqual(want.sort());
     // An operation that isn't built answers as a path the API doesn't serve: the neutral 404.
     for (const id of Object.keys(PLANNED)) expect(registered, id).not.toContain(declared.get(id));
