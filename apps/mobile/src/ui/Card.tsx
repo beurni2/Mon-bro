@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   neutral: { borderLeftWidth: 3, borderLeftColor: color.control },
   hero: { backgroundColor: color.forest, borderColor: color.forest, padding: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
-  headText: { flexShrink: 1 },
+  headText: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   circle: {
     width: 36,

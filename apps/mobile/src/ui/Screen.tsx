@@ -2,8 +2,10 @@
 // below, the back chevron in a 48-point target, the title centred in forest), a body that scrolls
 // with 16-point margins and 12 between blocks, and the action dock pinned above the safe area,
 // keyboard and large text (ux §02, "Sticky actions respect safe areas, keyboard and large text").
+// Expo's Android apps are edge-to-edge, so the window doesn't resize for the keyboard: the padding
+// behaviour lifts the dock on both platforms (Expo's keyboard-handling guide).
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "./Icon.tsx";
@@ -25,11 +27,7 @@ type Props = {
 export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed }: Props) {
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView
-      testID={testID}
-      style={[styles.root, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView testID={testID} style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       {header}
       {title !== undefined ? (
         <View style={styles.top}>

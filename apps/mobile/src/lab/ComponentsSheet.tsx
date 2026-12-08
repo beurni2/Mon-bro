@@ -71,7 +71,7 @@ export function ComponentsSheet({ part }: { part: "buttons" | "fields" | "naviga
           <Txt variant="title">{ts("components.fields")}</Txt>
           <Specimen label={tb("signin.numberLabel")}>
             <PhoneField {...phoneProps} value="" hint={tb("signin.numberHint")} />
-            <PhoneField {...phoneProps} value={fixtures.phone} autoFocus />
+            <PhoneField {...phoneProps} value={fixtures.phone} />
             <PhoneField {...phoneProps} value="0000" error={tb("signin.numberInvalid")} />
           </Specimen>
           <Specimen label={tb("signin.codeLabel")}>

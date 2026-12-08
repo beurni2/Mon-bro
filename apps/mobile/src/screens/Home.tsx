@@ -1,4 +1,4 @@
-// B04 · Accueil in Stage 0, from handoff 1's F19 (B04 / Peu d'offres): the greeting, the three ways
+// B04 · Accueil in Stage 0, from handoff 1's F19 (B04 / Peu d'offres): the B and the greeting, the three ways
 // to shop, then Les Plans d'offre, Les Plans d'achat and Le Prix du Jour, each with its honest empty
 // state (ux §04, "Home composition"; T53). The actions F19 draws (the search field, "Trouve-moi ça",
 // "Voir tout", "Élargir la recherche", "Créer un Plan d'achat", "Demander le prix") arrive with the
@@ -11,6 +11,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { BrandMark } from "../ui/Wordmark.tsx";
 
 export type HomeProps = { name?: string | undefined; zones?: readonly string[] | undefined };
 
@@ -18,9 +19,12 @@ export function Home({ name, zones }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
-        <Txt variant="section" style={styles.shrink}>
-          {name ? tb("home.greeting", { name }) : tb("home.greetingGuest")}
-        </Txt>
+        <View style={styles.hello}>
+          <BrandMark />
+          <Txt variant="section" style={styles.shrink}>
+            {name ? tb("home.greeting", { name }) : tb("home.greetingGuest")}
+          </Txt>
+        </View>
         {zones && zones.length > 0 ? (
           <View style={styles.scope}>
             <Icon name="pin" color={color.forest} size={20} />
@@ -45,16 +49,16 @@ export function Home({ name, zones }: HomeProps) {
         <Txt variant="sub">{tb("welcome.plansLead")}</Txt>
       </Card>
       <Txt variant="section">{tb("home.offersTitle")}</Txt>
-      <StatusCard icon="tag" title={tb("home.noOffers")}>
+      <StatusCard icon="shop" title={tb("home.noOffers")}>
         <Txt>{tb("home.noOffersBody")}</Txt>
         {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
       </StatusCard>
       <Txt variant="section">{tb("home.buyingTitle")}</Txt>
-      <StatusCard icon="person" title={tb("home.noBuying")}>
+      <StatusCard icon="bag" title={tb("home.noBuying")}>
         <Txt>{tb("home.noBuyingBody")}</Txt>
       </StatusCard>
       <Txt variant="section">{tb("home.pricesTitle")}</Txt>
-      <StatusCard icon="clock" title={tb("home.noPrices")}>
+      <StatusCard icon="search" title={tb("home.noPrices")}>
         <Txt>{tb("home.noPricesBody")}</Txt>
       </StatusCard>
     </Screen>
@@ -64,6 +68,7 @@ export function Home({ name, zones }: HomeProps) {
 const styles = StyleSheet.create({
   spread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
   shrink: { flexShrink: 1 },
+  hello: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
 });

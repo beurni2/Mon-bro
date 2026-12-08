@@ -44,6 +44,7 @@ const code = (props: Partial<SignInCodeProps>) => (
     onResend={noop}
     onChangeNumber={noop}
     onHelp={noop}
+    autoFocus={false}
     {...props}
   />
 );
@@ -73,7 +74,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onTerms={noop}
     />
   ),
-  "B02-code": () => code({ code: fixtures.code }),
+  "B02-code": () => code({}),
   "B02-code-invalide": () => code({ error: "invalid" }),
   "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
   "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,

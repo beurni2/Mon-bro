@@ -29,6 +29,8 @@ export type SignInCodeProps = {
   onResend: () => void;
   onChangeNumber: () => void;
   onHelp: () => void;
+  /** Opens the keyboard on arrival; the Lab turns it off so the screenshot shows the screen. */
+  autoFocus?: boolean;
 };
 
 export function SignInCode(props: SignInCodeProps) {
@@ -58,7 +60,7 @@ export function SignInCode(props: SignInCodeProps) {
       error={error ? failureText(error, "code", retryAfter) : undefined}
       hint={tb("signin.codePaste")}
       progressLabel={(count) => tb("signin.codeDigits", { count })}
-      autoFocus
+      autoFocus={props.autoFocus ?? true}
       testID="signin-code"
     />
   );

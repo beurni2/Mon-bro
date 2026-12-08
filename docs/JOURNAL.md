@@ -321,14 +321,14 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-08 01:48 UTC, app/st0-shell
+**Updated:** 2026-12-08 02:11 UTC, app/st0-shell
 
 - **Started:** the app thread, on 2026-12-08 at 00:49 UTC, after PR #16 (slice 7) merged and the founder said to start it. It keeps this block, the log's section 3.3 and PR table 4.2, and the design line below.
 - **PRs:** [PR #18](https://github.com/beurni2/Mon-bro/pull/18), the design PR `app/st0-handoff-0` (slice 12, taken first): approved by the founder by decision card at 01:43 UTC on 2026-12-08 and squash-merged at its head `0e88f03` as `be482d2`. Slice 9, `app/st0-shell`, has no PR yet.
 - **What exists and works (verified):**
     - on `main`: handoffs 0 and 1 in `design/reference/` (the deliveries as they arrived, 84 frames in `screens/`, 22 sheets in `components/`), their checks in `docs/design/handoff-<n>/check.md`, FQ30;
     - on `app/st0-shell` (`docs/plans/stage-0-app-shell.md`), in this session: the Expo app in `apps/mobile/` at SDK 58 (expo 58.1.1, Expo Router 58.0.34, React Native 0.88.1): B01's three states, B02's six and B04 / Peu d'offres built from handoff 1's frames; Recherches, Bons plans, Moi and Espace Pro's five tabs with their Stage 0 empty states; sign-in against the contract's `POST /v1/auth/code` and `/v1/auth/verify`, the resend wait from `server_time`, tokens in secure storage; the Lab (23 states, `monbro://lab/<id>`); `pnpm test:app` passes (102 Jest tests, `expo export` for Android and iOS, the Expo Go check); `pnpm lint`, `typecheck`, `format:check`, `lint:copy`, `pnpm -r run test` and `python3 tools/ci/ci_steps.py audit` pass; the `app` workflow's own `lab_states` and `app_config` accept the Lab and app.json.
-- **In progress:** slice 9's first push: `ci`, then the `app` workflow's screenshots on `evidence` under `app/st0-shell/<short-sha>/app/`.
+- **In progress:** slice 9 on the emulator: `0ad27ae`'s run (47965684807) launched the app and shot all 23 states; its findings are fixed in the next commit, whose screenshots are next (`evidence` under `app/st0-shell/<short-sha>/app/`).
 - **Design** (`design/reference/INVENTORY.md`):
     - handoffs: 0 and 1 received and checked: handoff 0 with six differences for the build (D1 to D6), handoff 1 with five (D1 to D5), none blocking; both entered through PR #18 (section 0.8);
     - states: 294 in 72 families (242 app, 52 web). By status: render 5, render · differs 3, spec only 192, new 3, deferred 1, received 65 (21 from handoff 0, 44 from handoff 1), built from components 13 (the web lane's 4 for S01; the app lane's 9 empty states, 7 of them new rows), built 12 (the web lane's S01 / Connexion and S01 / Bureau; the app lane's B01 × 3, B02 × 6, B04 / Peu d'offres);
@@ -1037,6 +1037,20 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Next:** Push both branches and read the runs, then the founder's approval (section 1.2).
 
 ### 3.3 app lane
+
+#### 2026-12-08 02:11 UTC · app · app/st0-shell · PR none
+**Did:** Fixed what the `app` workflow's first screenshots of `0ad27ae` showed (run 47965684807; `evidence` under `app/st0-shell/0ad27ae/app/`):
+- the keyboard covered B02's code screens and their dock: Android is edge-to-edge, so `src/ui/Screen.tsx` now lifts the dock with `KeyboardAvoidingView`'s padding on both platforms (Expo's keyboard-handling guide), and the Lab opens the code screens without the keyboard (`SignInCode`'s `autoFocus`, on in the app);
+- B02 / Code's Lab state now empty, as F05 draws it; an empty cell shows F05's dot; an invalid code rings the group in critical red as F06 does (`src/ui/CodeField.tsx`);
+- Accueil's header carries the brand's B before the greeting, as F19 does (`BrandMark` in `src/ui/Wordmark.tsx`, the symbol from `scripts/brand.mts`), and its empty panels F19's icons (shop, bag, search);
+- a status panel's title wrapped early on Android ("Aucune / demande"): `src/ui/Card.tsx` gives it the row's width;
+- at 200 % text the tab labels broke inside words ("Recherch / es"): they now shrink to stay on one line (`src/ui/TabBar.tsx`).
+Inventory notes for the differences that stay (the frames draw focused fields; F09's dash; Accueil's left-out actions).
+**Why:** CLAUDE.md, "How you work", steps 3 and 4; T51, T50.
+**Verified:** in the session: 102 Jest tests, `pnpm lint`, `typecheck`, `format:check`, `lint:copy`; `python3 tools/ci/journal_check.py --branch`. On `0ad27ae`: `ci` green (run 47965684782); `app` green, 69 screenshots (23 states at 390, 320 and 200 %), the app launched from the APK and every state rendered; I read the three contact sheets and the side-by-sides of B01 / Nouvel invité, B02 / Numéro, Renvoi en attente, Numéro perdu, Vérification interrompue and B04 / Peu d'offres.
+**Not verified:** these fixes on the emulator (next run).
+**Decisions and questions:** the Lab shows fields at rest, since focus opens the keyboard; the frames draw them focused. Tab labels shrink at large text rather than wrap.
+**Next:** section 1.3, step 1 (read the next run's screenshots).
 
 #### 2026-12-08 01:48 UTC · app · app/st0-shell · PR none
 **Did:** Slice 9's first commit (`docs/plans/stage-0-app-shell.md`): the Expo app in `apps/mobile/` at SDK 58, added to the workspace (`pnpm-workspace.yaml`, with `@parcel/watcher`'s install script denied). B01's three states, B02's six and B04 / Peu d'offres built from handoff 1's F01 to F09 and F19; Recherches, Bons plans, Moi (the way into Espace Pro, ux §01) and Espace Pro's five tabs with Stage 0 empty states; sign-in against the contract (`src/signin/`, `src/session/`); the site's `/conditions` and `/aide` opened from B02 (FQ28); the Lab's 23 states (`src/lab/`, `scripts/lab-states.mts`); `pnpm test:app` (Jest, `expo export`, `scripts/expo-go-check.mts`); React's hook rules over `apps/mobile` in `eslint.config.js`. Inventory: ten states `built`, two `built from components`, seven new rows `built from components`, counts rewritten. Audit rows T1, T13, T21, T47 to T51, T53, T60, T61. PR #18's merge recorded (table 4.2, the shared block's lines about the app lane). A LIMITATIONS row.

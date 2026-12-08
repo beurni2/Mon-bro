@@ -1,6 +1,7 @@
 // The tab bars of handoff 0's sheet 11 (components-11-navigation.png): surface, a hairline above,
 // each item 58 points high with its outline icon over a 12/16 label, the active one in forest and
-// bold with a 24-point bar above it, so the selection never rides on colour alone (T49). Used by
+// bold with a 24-point bar above it, so the selection never rides on colour alone (T49). With large
+// text a label shrinks to stay on one line rather than break inside a word. Used by
 // Expo Router's Tabs for the buyer's four tabs and Espace Pro's five (ux §01).
 import type { Tabs } from "expo-router";
 import type { ComponentProps } from "react";
@@ -43,7 +44,13 @@ export function TabBarView({
           >
             {on ? <View style={styles.bar} /> : null}
             <Icon name={item.icon} color={on ? color.forest : color.secondary} />
-            <Txt variant="tab" numberOfLines={2} style={[styles.label, on ? styles.on : styles.off]}>
+            <Txt
+              variant="tab"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+              style={[styles.label, on ? styles.on : styles.off]}
+            >
               {item.label}
             </Txt>
           </Pressable>

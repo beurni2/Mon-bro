@@ -1,8 +1,8 @@
 // The six-digit code (handoff 1's B02 / Code, F05 to F07, F09): one logical input over six cells,
 // so a pasted or autofilled code fills them at once (ux §22, "Each segmented input accepts paste as
-// one logical value"). The cells show the digits typed rather than F05's dots, as Studio does (its
-// D5): a buyer checks them against the SMS. Invalid draws the cells' edges in critical red with the
-// reason below (F06).
+// one logical value"). An empty cell shows F05's dot; a typed digit shows itself, as Studio's code
+// does (its D5), so a buyer checks it against the SMS. Focus rings the group in forest; invalid
+// rings it and edges the cells in critical red, with the reason below (F06).
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
@@ -42,7 +42,7 @@ export function CodeField({
       <Pressable
         onPress={() => input.current?.focus()}
         accessible={false}
-        style={[styles.ring, focused && !error && styles.ringOn]}
+        style={[styles.ring, error ? styles.ringError : focused ? styles.ringOn : null]}
       >
         <View style={styles.cells} importantForAccessibility="no-hide-descendants">
           {cells.map((digit, i) => (
@@ -55,7 +55,7 @@ export function CodeField({
               ]}
             >
               <Txt variant="section" accessible={false}>
-                {digit === "" ? "–" : digit}
+                {digit === "" ? "·" : digit}
               </Txt>
             </View>
           ))}
@@ -102,6 +102,7 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   ring: { borderRadius: radius.control, borderWidth: 2, borderColor: "transparent", padding: 2, margin: -4 },
   ringOn: { borderColor: color.forest },
+  ringError: { borderColor: color.critical },
   cells: { flexDirection: "row", gap: 4 },
   cell: {
     flex: 1,
@@ -114,6 +115,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   next: { borderWidth: 2, borderColor: color.forest },
-  invalid: { borderWidth: 2, borderColor: color.critical },
+  invalid: { borderColor: color.critical },
   hidden: { ...StyleSheet.absoluteFill, opacity: 0, color: "transparent", fontFamily: font.regular },
 });

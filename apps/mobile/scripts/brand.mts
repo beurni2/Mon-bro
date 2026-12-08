@@ -1,10 +1,11 @@
 // Writes src/ui/brand.generated.ts from the founder's brand files, unchanged (ADR-006, ADR-021):
-// the forest wordmark, as SVG text for react-native-svg's SvgXml.
+// the forest wordmark and the forest B, as SVG text for react-native-svg's SvgXml.
 // Run from apps/mobile: node scripts/brand.mts. tests/brand.test.ts checks the output still matches.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const files = {
   wordmarkForest: "../../design/reference/brand/logos/Mon_Bro_Wordmark_Forest.svg",
+  symbolForest: "../../design/reference/brand/logos/Mon_Bro_Symbol_Forest.svg",
 };
 
 const lines = [
