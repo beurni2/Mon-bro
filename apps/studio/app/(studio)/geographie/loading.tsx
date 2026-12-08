@@ -1,0 +1,23 @@
+// While the geography loads: a skeleton of its head and a locality's card that nothing can be
+// pressed in (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words for
+// assistive technology.
+import { t } from "../../../src/strings.ts";
+
+export default function Loading() {
+  return (
+    <div className="loading" role="status">
+      <p className="visually-hidden">{t("geography.loading")}</p>
+      <div className="page-head" aria-hidden="true">
+        <span className="bone short" />
+        <span className="bone title" />
+        <span className="bone short" />
+      </div>
+      <div className="card" aria-hidden="true">
+        <span className="bone third" />
+        <span className="bone wide" />
+        <span className="bone wide" />
+        <span className="bone half" />
+      </div>
+    </div>
+  );
+}

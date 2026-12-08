@@ -1,0 +1,233 @@
+// S01's geography steps on Studio's server (app/(studio)/geographie/steps.ts), with the API client
+// and the viewer's roles replaced: what each answer the contract allows does to the page's state,
+// the change's Idempotency-Key across retries (T54), and the state the browser sends back, checked
+// before it's used.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  applyChange,
+  clip,
+  LIST,
+  previewChange,
+  stateOf,
+  type GeographyState,
+  type Outcome,
+} from "../app/(studio)/geographie/steps.ts";
+import { call, type ApiResult, type GeographyPreviewBody } from "./api.ts";
+
+vi.mock("./api.ts", () => ({ call: vi.fn() }));
+vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
+
+const called = vi.mocked(call);
+
+const PREVIEW: GeographyPreviewBody = {
+  preview_id: "gpv_archive_pissy",
+  action: "archive_zone",
+  target_id: "zone_pissy",
+  impact: { branches: 3, buyers: 2, open_requests: 0 },
+  affected_branches: [
+    { id: "br_wend", merchant_id: "mer_wend", name: "Alimentation Wend", zone: { id: "zone_pissy", name: "Pissy" } },
+  ],
+  geography_version: 1,
+  expires_at: "2026-12-02T09:10:00Z",
+  server_time: "2026-12-02T08:40:00Z",
+};
+
+const previewing: Extract<GeographyState, { view: "preview" }> = {
+  view: "preview",
+  preview: { body: PREVIEW, at: "2 décembre à 08:40" },
+  command: { key: "key-first", sentFor: null },
+  reason: "",
+};
+
+const refusal = (status: number, code: string): ApiResult<never> => ({
+  ok: false,
+  kind: "error",
+  status,
+  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}` } as never,
+});
+const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
+
+const stateIn = (outcome: Outcome): GeographyState => {
+  if (outcome.ended) throw new Error("the session ended");
+  return outcome.state;
+};
+
+beforeEach(() => {
+  called.mockReset();
+});
+
+describe("a preview", () => {
+  it("comes with a new key, not sent yet, and the reason kept", async () => {
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: PREVIEW });
+    const outcome = await previewChange(
+      LIST,
+      { action: "archive_zone", targetId: "zone_pissy" },
+      "Fermeture",
+      "tok",
+      undefined,
+    );
+    const state = stateIn(outcome);
+    expect(state.view).toBe("preview");
+    if (state.view !== "preview") return;
+    expect(state.command.sentFor).toBeNull();
+    expect(state.command.key).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(state.reason).toBe("Fermeture");
+    expect(called.mock.calls[0]?.[1]).toMatchObject({ body: { action: "archive_zone", target_id: "zone_pissy" } });
+  });
+
+  it("refused for want of a role shows the refusal with its reference and the roles", async () => {
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    const state = stateIn(
+      await previewChange(LIST, { action: "archive_zone", targetId: "zone_pissy" }, "", "tok", undefined),
+    );
+    expect(state).toEqual({
+      view: "refused",
+      picked: { action: "archive_zone", targetId: "zone_pissy" },
+      operation: "previewGeographyChange",
+      roles: ["support"],
+      reference: "req_forbidden",
+    });
+  });
+
+  it("of a place that's gone goes back to the list, read again", async () => {
+    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
+    const outcome = await previewChange(LIST, { action: "archive_zone", targetId: "zone_pissy" }, "", "tok", undefined);
+    expect(outcome).toEqual({ ended: false, state: { view: "list", problem: { kind: "gone" } }, reread: true });
+  });
+
+  it("that fails from the stale view stays there, with the last preview and the reason", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const stale: GeographyState = {
+      view: "stale",
+      picked: { action: "archive_zone", targetId: "zone_pissy" },
+      preview: previewing.preview,
+      reason: "Fermeture",
+    };
+    const state = stateIn(
+      await previewChange(stale, { action: "archive_zone", targetId: "zone_pissy" }, "Fermeture", "tok", undefined),
+    );
+    expect(state).toEqual({ ...stale, problem: { kind: "unreachable" } });
+  });
+});
+
+describe("a change", () => {
+  it("without a reason isn't sent, and says so", async () => {
+    const state = stateIn(await applyChange(previewing, "   ", "tok", undefined));
+    expect(state).toMatchObject({ view: "preview", reasonMissing: true, command: previewing.command });
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("sends the preview's id and the trimmed reason, and is applied, the list read again", async () => {
+    called.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      data: {
+        id: "geo_1",
+        action: "archive_zone",
+        target_id: "zone_pissy",
+        reason: "Fermeture",
+        by: { user_id: "usr_1" },
+        geography_version: 2,
+        effective_at: "2026-12-02T08:41:00Z",
+      },
+      answeredAt: "2026-12-02T08:41:00Z",
+    });
+    const outcome = await applyChange(previewing, "  Fermeture  ", "tok", undefined);
+    expect(outcome).toMatchObject({ ended: false, reread: true, state: { view: "applied" } });
+    expect(called.mock.calls[0]?.[1]).toMatchObject({
+      body: { preview_id: "gpv_archive_pissy", reason: "Fermeture" },
+      idempotencyKey: "key-first",
+    });
+  });
+
+  it("that got no answer keeps its key, so a retry of the same body gets the first receipt (T54)", async () => {
+    called.mockResolvedValue(unreachable);
+    const first = stateIn(await applyChange(previewing, "Fermeture", "tok", undefined));
+    expect(first).toMatchObject({ view: "preview", problem: { kind: "unreachable" }, reason: "Fermeture" });
+    if (first.view !== "preview") return;
+    await applyChange(first, "Fermeture", "tok", undefined);
+    const edited = stateIn(await applyChange(first, "Fermeture de la zone", "tok", undefined));
+    const keys = called.mock.calls.map((args) => args[1].idempotencyKey);
+    expect(keys[0]).toBe("key-first");
+    expect(keys[1]).toBe("key-first");
+    expect(keys[2]).not.toBe("key-first");
+    expect(edited).toMatchObject({ command: { key: keys[2] } });
+  });
+
+  it.each(["STATE_CONFLICT", "NOT_FOUND", "PREVIEW_STALE"])(
+    "refused as %s shows the stale preview, with the reason, the list read again",
+    async (code) => {
+      called.mockResolvedValueOnce(refusal(code === "NOT_FOUND" ? 404 : 409, code));
+      const outcome = await applyChange(previewing, "Fermeture", "tok", undefined);
+      expect(outcome).toEqual({
+        ended: false,
+        reread: true,
+        state: {
+          view: "stale",
+          picked: { action: "archive_zone", targetId: "zone_pissy" },
+          preview: previewing.preview,
+          reason: "Fermeture",
+        },
+      });
+    },
+  );
+
+  it("refused as IDEMPOTENCY_MISMATCH gets a new key, and shows the reference", async () => {
+    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
+    const state = stateIn(await applyChange(previewing, "Fermeture", "tok", undefined));
+    expect(state).toMatchObject({
+      view: "preview",
+      problem: { kind: "refused", reference: "req_idempotency_mismatch" },
+      command: { sentFor: null },
+    });
+    if (state.view !== "preview") return;
+    expect(state.command.key).not.toBe("key-first");
+  });
+
+  it("refused for want of a role shows the refusal, without ending the session", async () => {
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    const state = stateIn(await applyChange(previewing, "Fermeture", "tok", undefined));
+    expect(state).toMatchObject({ view: "refused", operation: "applyGeographyChange", reference: "req_forbidden" });
+  });
+
+  it("whose session the API no longer takes ends it", async () => {
+    called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
+    expect(await applyChange(previewing, "Fermeture", "tok", undefined)).toEqual({ ended: true });
+  });
+});
+
+describe("the state the browser sends back", () => {
+  it("is taken when it's a preview or a stale preview as the server made them", () => {
+    expect(stateOf(previewing)).toEqual(previewing);
+    const stale = {
+      view: "stale",
+      picked: { action: "archive_zone", targetId: "zone_pissy" },
+      preview: null,
+      reason: "x",
+    };
+    expect(stateOf(stale)).toEqual(stale);
+  });
+
+  it("is the list when it's anything else, or malformed", () => {
+    expect(stateOf(null)).toEqual(LIST);
+    expect(stateOf("preview")).toEqual(LIST);
+    expect(stateOf({ view: "applied", reason: "" })).toEqual(LIST);
+    expect(stateOf({ ...previewing, preview: { at: "x" } })).toEqual(LIST);
+    expect(stateOf({ ...previewing, command: { key: 42, sentFor: null } })).toEqual(LIST);
+    expect(stateOf({ ...previewing, reason: "x".repeat(601) })).toEqual(LIST);
+    const noZone = { ...PREVIEW, affected_branches: [{ id: "br", name: "Wend" }] };
+    expect(stateOf({ ...previewing, preview: { body: noZone, at: "x" } })).toEqual(LIST);
+    expect(
+      stateOf({ view: "stale", picked: { action: "drop_table", targetId: "x" }, preview: null, reason: "" }),
+    ).toEqual(LIST);
+  });
+});
+
+describe("a reason clipped to the contract's length", () => {
+  it("never ends inside a character written with two UTF-16 units", () => {
+    expect(clip("ab😀", 3)).toBe("ab");
+    expect(clip("ab😀", 4)).toBe("ab😀");
+    expect(clip("abc", 2)).toBe("ab");
+  });
+});

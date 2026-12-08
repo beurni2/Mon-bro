@@ -1,6 +1,7 @@
 // Studio's overview (the contract's getStudioOverview; S01; spec §19, §32): the operator's roles,
-// the market's shape and the queues, for a Studio session holding a role the operation names.
-// In Stage 0 no branch, proposal or verification exists, so those counts are zero.
+// the market's shape, the queues and the API's environment (so Studio can say paid joins are
+// simulated on `dev`, T44), for a Studio session holding a role the operation names. Until Stage 1's
+// slices add them, no branch, proposal or verification exists, so those counts are zero.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -38,6 +39,7 @@ export async function getStudioOverview(
       { queue: "catalog_proposals", open: 0 },
       { queue: "verifications", open: 0 },
     ],
+    environment: deps.environment,
     server_time: contractInstant(answer.now.epochMicroseconds),
   });
 }

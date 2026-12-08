@@ -1,0 +1,27 @@
+// Who is looking at Studio: the overview's answer, asked once per page load (React's `cache`), so
+// the rail and the page share one call (docs/plans/stage-1-web.md, "Shared pieces"). The roles in
+// it decide which destinations and actions Studio shows (src/roles.ts); the API still decides what
+// each call may do (T6).
+import { cache } from "react";
+
+import { call, type ApiResult, type OverviewBody } from "./api.ts";
+import { mockCookie, sessionState } from "./cookies.ts";
+import type { StudioRole } from "./roles.ts";
+
+/** The overview for this request's session, or null without one. */
+export const overview = cache(async (): Promise<ApiResult<OverviewBody> | null> => {
+  const session = await sessionState();
+  if (session === null) return null;
+  return call<OverviewBody>("getStudioOverview", {
+    method: "get",
+    path: "/v1/studio/overview",
+    token: session.access_token,
+    mock: await mockCookie(),
+  });
+});
+
+/** The viewer's Studio roles, or null when the overview didn't give them. */
+export async function viewerRoles(): Promise<readonly StudioRole[] | null> {
+  const result = await overview();
+  return result?.ok === true ? result.data.viewer_roles : null;
+}

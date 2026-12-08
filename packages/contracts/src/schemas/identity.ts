@@ -157,7 +157,7 @@ export const RefreshRequest = named(
 
 export const Me = named(
   "Me",
-  "The signed-in buyer's own profile: their name, their city and their zones (Mes zones). The phone shows only its last two digits (T13).",
+  "The signed-in buyer's own profile: their name, their city and their zones (Mes zones), open and archived. The phone shows only its last two digits (T13).",
   Type.Object({
     id: id(),
     phone_suffix: phoneSuffix(),
@@ -165,11 +165,16 @@ export const Me = named(
     locality: opt(LocalityRef),
     zones: Type.Array(ZoneRef, {
       description:
-        "Mes zones: the default for browsing and new requests. Changing them changes no existing request, plan membership or reservation (T17).",
+        "Mes zones that are open: the default for browsing and new requests. Changing them changes no existing request, plan membership or reservation (T17).",
+    }),
+    archived_zones: Type.Array(ZoneRef, {
+      description:
+        "Zones the person chose that are no longer open for new activity: Studio archived the zone or closed its locality (spec §2, A14). The app offers replacements: in Mes zones (B29) while another zone is open, or by asking for a city and zones again (B03) when none is, since the profile is then incomplete. They leave this list when Mes zones are next saved (`PUT /v1/me/zones`), which takes only open zones. Existing requests, memberships and reservations keep their snapshots (T17).",
     }),
     interest_category_ids: Type.Array(id(), { description: "Optional interests, by category (B03)." }),
     profile_complete: Type.Boolean({
-      description: "True once the person has a name, a city and at least one zone (ux §04).",
+      description:
+        "True once the person has a name, a city and at least one open zone (ux §04). It turns false again when Studio archives the last of them or closes the city (`archived_zones`).",
     }),
     version: version("The profile's version: `PATCH /v1/me` and `PUT /v1/me/zones` take it in `If-Match`."),
     created_at: instant("When the account was created."),
