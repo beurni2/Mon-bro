@@ -135,6 +135,10 @@ One fresh reviewer (privacy, security and general), given the diff and the sourc
 5. **(low) A non-`PGRST002` 503 was tested only at REST's tables, and relaxing a check after it failed should reach the founder as a decision.** Fixed: GraphQL's `PGRST001` and the root's 500 `PGRST002` cases; the PR's decisions section says it.
 6. **(low) `reportLine`'s comment still said "why it failed".** Fixed.
 
+## 9. On `main` (recorded in slice 8c's first PR)
+
+PR #23 was approved by the founder in the api thread at `fa7d17c` and squash-merged on 2026-12-08 at 10:31 UTC as `438ffd8`; `ci` green on `main` (run 48040621727). `ops supabase-probe` on `main` then (run 48040647896): all 24 checks passed. REST's 14 tables and GraphQL answered "HTTP 503, PGRST002", which confirms `dev`'s code. The settings check said "db_schema names no schema": the Management API reports `dev`'s list as empty, not as the stand-in `pg_pgrst_no_exposed_schemas` that Supabase's pages describe. Which list Supabase gives PostgREST can't be seen from outside; the 503 and its code are what the probe reads, and those are confirmed. With the grant made, slice 8b is done.
+
 ## Not in this slice
 
 The deploys, `fly.toml` and the web apps' images (8c); the worker (its first job); Storage and the service key (uploads); `prod`.

@@ -35,6 +35,7 @@ import {
   type DatabaseParts,
 } from "./environment.ts";
 import { createApp, existingApps, flyFor, organizations, SLUG, stageSecrets } from "./fly.ts";
+import { deploy } from "./deploy.ts";
 import { OpsError } from "./ops-error.ts";
 import { seed } from "./seed.ts";
 import type { Spawn } from "./spawn.ts";
@@ -67,11 +68,20 @@ function optionsOf<Spec extends Record<string, { type: "string" }>>(
   spec: Spec,
   script: string,
 ) {
+  let parsed;
   try {
-    return parseArgs({ args: [...args], options: spec, strict: true, allowPositionals: false }).values;
+    parsed = parseArgs({ args: [...args], options: spec, strict: true, allowPositionals: false, tokens: true });
   } catch (error) {
     throw new OpsError(`${script}: ${error instanceof Error ? error.message : "the arguments aren't understood"}`);
   }
+  // parseArgs keeps the last of an option given twice; which one was meant isn't ours to guess.
+  const seen = new Set<string>();
+  for (const token of parsed.tokens) {
+    if (token.kind !== "option") continue;
+    if (seen.has(token.name)) throw new OpsError(`${script}: --${token.name} is given more than once`);
+    seen.add(token.name);
+  }
+  return parsed.values;
 }
 
 // ---- The database.
@@ -356,9 +366,22 @@ const supabaseProbeScript: Script = {
   },
 };
 
+const deployScript: Script = {
+  about:
+    "build and check one commit's image of monbro-<app>-dev, push it to Fly's registry, deploy it, and check what runs (--app api|site|studio)",
+  async run(ctx) {
+    const { app } = optionsOf(ctx.args, { app: { type: "string" } }, "deploy");
+    if (app !== "api" && app !== "site" && app !== "studio") {
+      throw new OpsError("deploy: --app takes api, site or studio");
+    }
+    await deploy({ app, spawn: ctx.spawn, fetch: ctx.fetch, env: ctx.env, repo: ctx.repo, say: ctx.say });
+  },
+};
+
 /** Every script, by the name it's run with. */
 export const SCRIPTS: Readonly<Record<string, Script>> = {
   bootstrap: bootstrapScript,
+  deploy: deployScript,
   "dev-clock": devClockScript,
   "fly-apps": flyAppsScript,
   keys: keysScript,
