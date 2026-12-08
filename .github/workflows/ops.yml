@@ -5,7 +5,13 @@
 # tests live (ops_steps_test.py reads this file).
 # One job per script, each run only for its script (a job's `if:` is decided before a runner is
 # given the job, so a skipped job's secrets reach no runner) and holding only that script's
-# secrets, from the GitHub environment `dev`, which lets only main use them.
+# secrets, from the GitHub environment `dev`, which lets only main use them. A deploy is one
+# script per app, so that its job holds only that app's deploy token (slice 8c,
+# docs/plans/stage-0-deploy.md); deploy-dev.yml runs migrate, the three deploys and supabase-probe
+# in jobs like these on every push to main. Every job first asks GitHub that the run's commit is
+# still main's head and that its ci run passed (deploy_dev_steps.py check-commit), so a re-run of
+# an older run, or a run before ci has passed, changes nothing; and every step before the
+# script's has a limit of its own (ops_steps_test.py's DeployLimitsTest adds them up).
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: ops
 
@@ -25,6 +31,9 @@ on:
           - keys
           - test-codes
           - staff
+          - deploy-api
+          - deploy-studio
+          - deploy-site
           - supabase-probe
       org:
         description: >-
@@ -64,7 +73,8 @@ permissions: {}
 
 # One script acts on dev at a time, and a run that has begun is never cancelled. GitHub keeps one
 # waiting run per group and a newer one cancels it, so start a script only once the run before it
-# has finished (tools/ci/ops_steps.py).
+# has finished (tools/ci/ops_steps.py). deploy-dev's runs take the same group: start one here only
+# while no deploy-dev run is running or waiting (Actions, deploy-dev).
 concurrency:
   group: ops-dev
   cancel-in-progress: false
@@ -92,19 +102,33 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
       - name: fly-apps
         env:
           FLY_API_TOKEN_ORG: ${{ secrets.FLY_API_TOKEN_ORG }}
@@ -118,19 +142,33 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
       - name: bootstrap
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DEV_DATABASE_ADMIN_URL }}
@@ -147,18 +185,31 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - name: migrate
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DEV_DATABASE_ADMIN_URL }}
@@ -174,18 +225,31 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - name: dev-clock
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DEV_DATABASE_ADMIN_URL }}
@@ -201,18 +265,31 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - name: seed
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DEV_DATABASE_ADMIN_URL }}
@@ -228,19 +305,33 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
       - name: keys
         env:
           FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
@@ -255,19 +346,33 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
       - name: test-codes
         env:
           DEV_TEST_CODES: ${{ secrets.DEV_TEST_CODES }}
@@ -282,24 +387,157 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - name: staff
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DEV_DATABASE_ADMIN_URL }}
           DATABASE_APP_PASSWORD: ${{ secrets.DEV_DATABASE_APP_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           DEV_TEST_CODES: ${{ secrets.DEV_TEST_CODES }}
+        run: python3 tools/ci/ops_steps.py run
+
+  deploy-api:
+    name: deploy-api
+    if: inputs.script == 'deploy-api'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 125
+    environment: dev
+    permissions:
+      contents: read
+      actions: read  # check-commit's look at ci's runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
+      - name: deploy-api
+        env:
+          FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
+        run: python3 tools/ci/ops_steps.py run
+
+  deploy-studio:
+    name: deploy-studio
+    if: inputs.script == 'deploy-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 125
+    environment: dev
+    permissions:
+      contents: read
+      actions: read  # check-commit's look at ci's runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
+      - name: deploy-studio
+        env:
+          FLY_API_TOKEN_STUDIO: ${{ secrets.FLY_API_TOKEN_STUDIO }}
+        run: python3 tools/ci/ops_steps.py run
+
+  deploy-site:
+    name: deploy-site
+    if: inputs.script == 'deploy-site'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 125
+    environment: dev
+    permissions:
+      contents: read
+      actions: read  # check-commit's look at ci's runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
+      - name: deploy-site
+        env:
+          FLY_API_TOKEN_SITE: ${{ secrets.FLY_API_TOKEN_SITE }}
         run: python3 tools/ci/ops_steps.py run
 
   supabase-probe:
@@ -310,18 +548,31 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: '26'
           package-manager-cache: false
       - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
       - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
       - name: supabase-probe
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DEV_DATABASE_ADMIN_URL }}

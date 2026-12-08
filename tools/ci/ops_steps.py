@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The ops workflow's steps (docs/plans/stage-0-ops.md, slice 8b; .github/workflows/ops.yml).
+"""The ops workflow's steps (docs/plans/stage-0-ops.md, slice 8b; .github/workflows/ops.yml), which
+deploy-dev runs too (docs/plans/stage-0-deploy.md, slice 8c; .github/workflows/deploy-dev.yml).
 Adapted from Tadayo's tools/ci/ops_steps.py (beurni2/tadayo at 9e4fda0, ADR-018).
 
   python3 tools/ci/ops_steps.py <step>
@@ -7,19 +8,27 @@ Adapted from Tadayo's tools/ci/ops_steps.py (beurni2/tadayo at 9e4fda0, ADR-018)
   check         the run is main's, and the script and its inputs are ones it takes
   setup-flyctl  flyctl 0.5.28 from its GitHub release, checked against its SHA-256, on the job's
                 PATH; nothing for a script that doesn't call flyctl
-  run           node tools/ops/src/main.ts <script> [--option=value], in the step's own
-                environment, once its variables are all there and SUPABASE_PROJECT_REF, where
+  run           node tools/ops/src/main.ts <script's arguments> [--option=value], in the step's
+                own environment, once its variables are all there and SUPABASE_PROJECT_REF, where
                 the script reads it, is monbro-dev's
 
 The workflow passes its inputs as environment variables (OPS_SCRIPT, OPS_ORG, OPS_TO,
 OPS_COMMAND, OPS_NUMBER, OPS_ROLE) and never writes them into a command line, so an input is only
 ever an argument, and always as `--option=value`, so that a value starting with a dash is never
 read as an option. SCRIPTS is docs/plans/stage-0-ops.md, section 2's table: what each script reads
-on the runner, the options it takes, and whether it calls flyctl. ops.yml has one job per script,
+on the runner, the options it takes, and whether it calls flyctl. Its three deploys, one per app,
+are tools/ops's one script `deploy --app=<app>`, made three here so that each job holds only its
+own app's deploy token (docs/plans/stage-0-deploy.md, section 4). ops.yml has one job per script,
 run only for that script and naming only its secrets (a job's `if:` is decided before a runner
 gets the job, so a skipped job's secrets reach no runner; a step's `if:` would not do), each in
 the GitHub environment `dev`, which holds the secrets and lets only `main` use them.
-ops_steps_test.py reads ops.yml to hold it to that. SECRETS is the environment's secret behind
+ops_steps_test.py reads ops.yml to hold it to that. deploy-dev.yml runs migrate, the three
+deploys and supabase-probe in jobs built the same way, each naming its script in OPS_SCRIPT, the
+job's own constant (deploy_dev_steps_test.py holds it to that). Every job runs
+deploy_dev_steps.py check-commit first, so neither workflow runs a script from a commit that isn't
+main's head (deploy-dev's jobs after migrate aside, on a push's first attempt) or whose ci run on
+main hasn't passed, and every step before the script's has a limit of its own, so that a slow
+install stops before the script starts (PR #28's reviews). SECRETS is the environment's secret behind
 each variable: the founder's names for the database keep a `DEV_` prefix that the scripts' don't
 have (DEV_DATABASE_ADMIN_URL is DATABASE_ADMIN_URL).
 
@@ -40,7 +49,8 @@ its thread (ADR-013, ADR-014), so anyone who can merge to main can run ops.
 
 One run at a time: the workflow's concurrency group keeps a started run from being cancelled, but
 GitHub keeps one waiting run per group, and a newer one cancels it. So a script is started only
-once the run before it has finished (docs/JOURNAL.md section 1.2 says the order).
+once the run before it has finished (docs/JOURNAL.md section 1.2 says the order), and only while
+no deploy-dev run is running or waiting, since deploy-dev's runs share the group.
 
 Tests: python3 tools/ci/ops_steps_test.py
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
@@ -56,8 +66,9 @@ import subprocess
 import urllib.request
 from dataclasses import dataclass, field
 
-# The version whose source the scripts' calls and readings were checked against (slice 8b):
-# apps list, orgs list, apps create and secrets import at the tag v0.5.28, read on 2026-12-08.
+# The version whose source the scripts' calls and readings were checked against: apps list, orgs
+# list, apps create and secrets import (slice 8b), and auth docker, deploy and machines list (slice
+# 8c, docs/plans/stage-0-deploy.md), at the tag v0.5.28, read on 2026-12-08.
 FLYCTL_VERSION = "0.5.28"
 FLYCTL_URL = (f"https://github.com/superfly/flyctl/releases/download/v{FLYCTL_VERSION}/"
               f"flyctl_{FLYCTL_VERSION}_Linux_x86_64.tar.gz")
@@ -84,6 +95,11 @@ class Script:
     variables: tuple
     options: dict = field(default_factory=dict)
     flyctl: bool = False
+    # What follows tools/ops/src/main.ts, before the options: the script's own name when empty.
+    arguments: tuple = ()
+    # Its job's timeout-minutes, in ops.yml and deploy-dev.yml: above the script's own limits added
+    # up, so that the script stops itself, and says why, before GitHub stops the job.
+    minutes: int = 20
 
 
 # Every script that touches the database reads these three (tools/ops/src/run.ts, devDatabase).
@@ -100,6 +116,14 @@ SCRIPTS = {
     "staff": Script(DATABASE + ("DEV_TEST_CODES",),
                     {"OPS_COMMAND": Option("--command", True), "OPS_NUMBER": Option("--number", True),
                      "OPS_ROLE": Option("--role", False)}),
+    # tools/ops/src/deploy.ts also reads GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, which
+    # GitHub sets in every job, and checks them itself. Its limits add up to about 83 minutes and
+    # the steps before it have 38 of their own: ops_steps_test's DeployLimitsTest reads both, from
+    # the sources and the workflow, and adds them up.
+    "deploy-api": Script(("FLY_API_TOKEN_API",), flyctl=True, arguments=("deploy", "--app=api"), minutes=125),
+    "deploy-studio": Script(("FLY_API_TOKEN_STUDIO",), flyctl=True, arguments=("deploy", "--app=studio"),
+                            minutes=125),
+    "deploy-site": Script(("FLY_API_TOKEN_SITE",), flyctl=True, arguments=("deploy", "--app=site"), minutes=125),
     "supabase-probe": Script(DATABASE + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY")),
 }
 # The `dev` environment's secret each variable is given from (docs/plans/stage-0-ops.md, section 4).
@@ -113,6 +137,7 @@ SECRETS = {
     "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
     "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",
     "FLY_API_TOKEN_STUDIO": "FLY_API_TOKEN_STUDIO",
+    "FLY_API_TOKEN_SITE": "FLY_API_TOKEN_SITE",
 }
 INPUTS = ("OPS_ORG", "OPS_TO", "OPS_COMMAND", "OPS_NUMBER", "OPS_ROLE")
 FLAGS = {"OPS_ORG": "--org", "OPS_TO": "--to", "OPS_COMMAND": "--command", "OPS_NUMBER": "--number",
@@ -260,7 +285,7 @@ class Steps:
                 print(f"ops: {name}: SUPABASE_PROJECT_REF isn't monbro-dev's project, so nothing runs "
                       "(ops acts only on dev; tools/ci/ops_steps.py DEV_PROJECT_REF)")
                 return 1
-        cmd = ["node", os.path.join("tools", "ops", "src", "main.ts"), name]
+        cmd = ["node", os.path.join("tools", "ops", "src", "main.ts"), *(SCRIPTS[name].arguments or (name,))]
         for variable, option in SCRIPTS[name].options.items():
             given = self.value(variable)
             if given:
