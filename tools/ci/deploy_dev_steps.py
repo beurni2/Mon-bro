@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The steps deploy-dev.yml calls that ops.yml and ci.yml don't, and the check before every job
-that changes what dev runs, in both workflows (docs/plans/stage-0-deploy.md, section 4; slice 8c).
+"""The steps deploy-dev.yml calls that ops.yml and ci.yml don't, and the check that begins every
+job of ops.yml, and so deploy-dev.yml's (docs/plans/stage-0-deploy.md, section 4; slice 8c).
 Adapted from Tadayo's tools/ci/deploy_dev_steps.py (beurni2/tadayo at 9e4fda0, ADR-018): its
 wait-ci, its check-head, its Http and its reading of ci's runs, but for this repository's name.
 
@@ -11,23 +11,24 @@ wait-ci, its check-head, its Http and its reading of ci's runs, but for this rep
                 it hasn't finished
   check-commit  passes only while this run's commit is main's head and its ci run on main has
                 passed, both asked of GitHub once (a lost connection or a server error asked again,
-                API_TRIES times); a push's first attempt isn't asked about the head
+                API_TRIES times); the first attempt of a push's jobs after migrate isn't asked
+                about the head
 
 deploy-dev runs on every push to main. Its first job waits here for that commit's ci run, holding
 no secret but the job's read-only token (`actions: read`, for the runs); the jobs after it migrate
 dev, deploy the three apps and run the Supabase probe through ops_steps.py, as ops.yml's do.
 
-check-commit runs first in ops.yml's migrate and deploy jobs, so in deploy-dev's too, before
-anything changes dev, with the job's read-only token in its own step's environment. A re-run keeps
-its first attempt's commit, so without it a re-run of an older run, of either workflow, would put
-that commit's older code back on dev over a newer one's, and a run by hand would deploy main's
-head before, or without, its ci run passing (PR #28's review, findings 1 and 2). A push's first
-attempt doesn't ask about the head: the group ops-dev runs one run at a time and a newer push's run
-replaces an older one still waiting, so an older commit follows a newer one only if their runs
-reach the group out of order, which GitHub doesn't rule out for pushes seconds apart; the newer
-run then ends cancelled and is run again by hand (docs/LIMITATIONS.md, the concurrency row).
-Asking would fail every run whose commit main had left by the time one of its jobs began, leaving
-dev's schema ahead of its code until the newer run got there.
+check-commit runs first in every job of ops.yml, so in deploy-dev's after the wait, before
+anything changes dev and before any secret is read, with the job's read-only token alone in its own
+step's environment. A re-run keeps its first attempt's commit, so without it a re-run of an older
+run, of either workflow, would run that commit's older code on dev (an older bootstrap's grants, an
+older image over a newer one), and a run by hand would run main's head before, or without, its ci
+run passing (PR #28's reviews). It asks about the head on every attempt of a run by hand and of
+deploy-dev's migrate, so an older commit's run that reaches the group after a newer one's (GitHub
+doesn't guarantee their order, docs/LIMITATIONS.md) changes nothing. It doesn't on the first
+attempt of a push's jobs after migrate (AFTER_MIGRATE): once a run has migrated, it deploys what
+it migrated, and a newer push's run follows it in the group; asking there would leave dev's schema
+ahead of its code until the newer run got there.
 
 Every request goes through Http, which never follows a redirect and has a timeout; the tests
 replace it and the sleep with fakes, so nothing here needs the network to be tested. Nothing this
@@ -63,6 +64,9 @@ SHA = re.compile(r"[0-9a-f]{40}")
 ATTEMPT = re.compile(r"[1-9][0-9]*")
 # deploy-dev's runs are pushes' and ops's are by hand: check-commit runs in no other.
 EVENTS = ("push", "workflow_dispatch")
+# deploy-dev's jobs after migrate, by their OPS_SCRIPT: on a push's first attempt, the only ones
+# that don't ask about main's head (deploy_dev_steps_test.py holds this to the workflow's order).
+AFTER_MIGRATE = ("deploy-api", "deploy-studio", "deploy-site", "supabase-probe")
 OK_CONCLUSIONS = {"success", "cancelled", "skipped"}
 
 
@@ -191,8 +195,8 @@ class Steps:
     # check-commit
 
     def check_commit(self):
-        """0 while this run's commit is main's head (not asked on a push's first attempt) and its
-        ci run on main has passed; 1 otherwise, before anything changes dev."""
+        """0 while this run's commit is main's head (not asked in a push's first attempt after its
+        migrate) and its ci run on main has passed; 1 otherwise, before anything changes dev."""
         token = self.value("GITHUB_TOKEN")
         if not token:
             print("deploy-dev: check-commit has no GITHUB_TOKEN: its step gives it the job's token")
@@ -206,9 +210,10 @@ class Steps:
                   f"one of {', '.join(EVENTS)}")
             return 1
         headers = self.github_headers(token)
-        if event == "push" and attempt == "1":
-            print(f"deploy-dev: check-commit: the first attempt of {sha[:12]}'s push run, which the group "
-                  "orders, so main's head isn't asked")
+        script = self.value("OPS_SCRIPT")
+        if event == "push" and attempt == "1" and script in AFTER_MIGRATE:
+            print(f"deploy-dev: check-commit: {script} in the first attempt of {sha[:12]}'s push run, after "
+                  "its migrate, so main's head isn't asked")
         else:
             document = self.ask("check-commit", f"/repos/{REPOSITORY}/branches/{BRANCH}", headers,
                                 f"{BRANCH}'s head")

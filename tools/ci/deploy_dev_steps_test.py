@@ -226,12 +226,15 @@ class CheckCommitTest(unittest.TestCase):
     older commit's re-run, or a commit whose ci run hasn't passed, changes nothing on dev (PR #28's
     review, findings 1 and 2). Tadayo's check-head tests, adapted."""
 
-    rerun = {"GITHUB_TOKEN": TOKEN, "GITHUB_SHA": SHA, "GITHUB_EVENT_NAME": "push", "GITHUB_RUN_ATTEMPT": "2"}
+    rerun = {"GITHUB_TOKEN": TOKEN, "GITHUB_SHA": SHA, "GITHUB_EVENT_NAME": "push", "GITHUB_RUN_ATTEMPT": "2",
+             "OPS_SCRIPT": "deploy-api"}
     by_hand = {**rerun, "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ATTEMPT": "1"}
     first_push = {**rerun, "GITHUB_RUN_ATTEMPT": "1"}
 
-    def test_a_re_run_or_a_run_by_hand_passes_at_main_s_head_once_ci_passed(self):
-        for environ in (self.rerun, self.by_hand, {**self.by_hand, "GITHUB_RUN_ATTEMPT": "3"}):
+    def test_a_re_run_a_run_by_hand_or_a_push_s_migrate_passes_at_main_s_head_once_ci_passed(self):
+        for environ in (self.rerun, self.by_hand, {**self.by_hand, "GITHUB_RUN_ATTEMPT": "3"},
+                        {**self.first_push, "OPS_SCRIPT": "migrate"}, {**self.first_push, "OPS_SCRIPT": ""},
+                        {**self.by_hand, "OPS_SCRIPT": "staff"}, {**self.rerun, "OPS_SCRIPT": "supabase-probe"}):
             with self.subTest(environ=environ):
                 code, out, http, sleeps = call("check_commit", environ, sequence(head(), runs_answer(ci_run(7))))
                 self.assertEqual(code, 0, out)
@@ -246,14 +249,27 @@ class CheckCommitTest(unittest.TestCase):
                                                     f"deploy-dev: check-commit: {SHA[:12]}'s ci run 7 passed"])
                 self.assertEqual(sleeps.calls, [])
 
-    def test_a_push_s_first_attempt_asks_only_about_ci(self):
-        code, out, http, sleeps = call("check_commit", self.first_push, sequence(runs_answer(ci_run(7))))
-        self.assertEqual(code, 0, out)
-        self.assertEqual([r["path"] for r in http.requests], [RUNS_PATH])
-        self.assertIn("main's head isn't asked", out)
-        code, out, http, _ = call("check_commit", self.first_push,
-                                  sequence(runs_answer(ci_run(7, conclusion="failure"))))
+    def test_a_push_s_first_attempt_after_its_migrate_asks_only_about_ci(self):
+        for script in steps_module.AFTER_MIGRATE:
+            with self.subTest(script=script):
+                environ = {**self.first_push, "OPS_SCRIPT": script}
+                code, out, http, sleeps = call("check_commit", environ, sequence(runs_answer(ci_run(7))))
+                self.assertEqual(code, 0, out)
+                self.assertEqual([r["path"] for r in http.requests], [RUNS_PATH])
+                self.assertIn(f"{script} in the first attempt of {SHA[:12]}'s push run, after its migrate", out)
+                code, out, http, _ = call("check_commit", environ, sequence(runs_answer(ci_run(7, conclusion="failure"))))
+                self.assertEqual(code, 1, out)
+
+    def test_a_push_s_migrate_on_its_first_attempt_refuses_once_main_has_moved(self):
+        # An older commit's run that reached the group after a newer one's changes nothing.
+        code, out, http, _ = call("check_commit", {**self.first_push, "OPS_SCRIPT": "migrate"},
+                                  sequence(head(OTHER_SHA)))
         self.assertEqual(code, 1, out)
+        self.assertEqual([r["path"] for r in http.requests], [BRANCH_PATH])
+        self.assertIn("this push run (attempt 1) changes nothing on dev", out)
+
+    def test_the_jobs_after_migrate_are_deploy_dev_s_after_migrate(self):
+        self.assertEqual(list(steps_module.AFTER_MIGRATE), CHAIN[CHAIN.index("migrate") + 1:])
 
     def test_another_head_fails_at_once_and_ci_isn_t_asked(self):
         for environ in (self.rerun, self.by_hand):
@@ -312,7 +328,8 @@ class CheckCommitTest(unittest.TestCase):
             self.assertIn("GitHub's answer has no list of runs", out)
 
     def test_what_says_which_run_this_is_must_be_there_before_any_request(self):
-        broken = [{k: v for k, v in self.rerun.items() if k != name} for name in self.rerun]
+        # Without OPS_SCRIPT, the head is asked (the first test), so it isn't among these.
+        broken = [{k: v for k, v in self.rerun.items() if k != name} for name in self.rerun if name != "OPS_SCRIPT"]
         broken += [{**self.rerun, "GITHUB_SHA": "main"}, {**self.rerun, "GITHUB_RUN_ATTEMPT": "0"},
                    {**self.rerun, "GITHUB_RUN_ATTEMPT": "1 "}, {**self.rerun, "GITHUB_RUN_ATTEMPT": "x"},
                    {**self.rerun, "GITHUB_EVENT_NAME": "pull_request"}, {**self.rerun, "GITHUB_EVENT_NAME": "schedule"}]
@@ -610,7 +627,8 @@ class WorkflowFileTest(unittest.TestCase):
         for name, job in self.document["jobs"].items():
             with self.subTest(job=name):
                 self.assertNotIn("concurrency", job)
-        self.assertIn("A re-run of an older\n# commit's run changes nothing on dev: check-commit", self.text)
+        self.assertIn("changes\n# nothing on dev: check-commit, first in every job after the wait", self.text)
+        self.assertIn("it can cancel the head's waiting run: run that one again then", self.text)
 
     def test_its_jobs_and_steps_are_these_exactly(self):
         expected = expected_jobs()
@@ -647,11 +665,9 @@ class WorkflowFileTest(unittest.TestCase):
                     with self.subTest(job=name, step=step.get("name")):
                         self.assertEqual(step["env"], {"GITHUB_TOKEN": token})
                         self.assertIn(step["name"], ("wait-ci", "check-commit"))
-        self.assertEqual([name for name, job in self.document["jobs"].items()
-                          if job["permissions"] == {"contents": "read", "actions": "read"}],
-                         ["ci", "migrate", "deploy-api", "deploy-studio", "deploy-site"])
-        self.assertEqual([name for name, job in self.document["jobs"].items()
-                          if job["permissions"] == {"contents": "read"}], ["supabase-probe"])
+        for name, job in self.document["jobs"].items():
+            with self.subTest(job=name):
+                self.assertEqual(job["permissions"], {"contents": "read", "actions": "read"})
 
     def test_every_expression_in_the_file_is_one_this_test_knows(self):
         found = sorted(re.findall(r"\$\{\{.*?\}\}", self.text))
@@ -659,7 +675,7 @@ class WorkflowFileTest(unittest.TestCase):
         wanted = ["${{ github.token }}", PROBE_IF]
         for name in CHAIN:
             wanted += ["${{ secrets.%s }}" % ops_steps.SECRETS[v] for v in ops_steps.SCRIPTS[name].variables]
-            wanted += ["${{ github.token }}"] * ops_steps.SCRIPTS[name].checks_commit
+            wanted.append("${{ github.token }}")
         self.assertEqual(found, sorted(wanted))
 
     def test_the_pins_are_ci_yml_s(self):
