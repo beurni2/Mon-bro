@@ -1,0 +1,158 @@
+// What each Lab state renders (states.json lists them for the `app` workflow; registry.test.ts
+// keeps the two in step). Screens get the fixtures as props and inert callbacks: the Lab shows
+// states, it doesn't run flows. A "-bas" state is its screen opened at the foot of its body, as the
+// `app` workflow shoots only the first 844 points.
+import type { ReactNode } from "react";
+import { View } from "react-native";
+
+import { buyerTabs, proTabs } from "../nav/tabs.ts";
+import { Home } from "../screens/Home.tsx";
+import { LostNumber } from "../screens/LostNumber.tsx";
+import { Me } from "../screens/Me.tsx";
+import { Plans } from "../screens/Plans.tsx";
+import { ProEmpty, type ProTab } from "../screens/Pro.tsx";
+import { Searches } from "../screens/Searches.tsx";
+import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
+import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
+import { Welcome } from "../screens/Welcome.tsx";
+import { OpensAtEnd } from "../ui/Screen.tsx";
+import { TabBarView } from "../ui/TabBar.tsx";
+import { ComponentsSheet } from "./ComponentsSheet.tsx";
+import { fixtures } from "../../fixtures/lab.ts";
+import { isLocal } from "../session/address.ts";
+import { API_URL, DEV_API_URL } from "../session/api.ts";
+import states from "./states.json";
+
+const noop = () => undefined;
+
+function WithTabs({ children, active, pro }: { children: ReactNode; active: string; pro?: boolean }) {
+  return (
+    <View style={{ flex: 1 }}>
+      {children}
+      <TabBarView items={pro ? proTabs() : buyerTabs()} active={active} onSelect={noop} />
+    </View>
+  );
+}
+
+const code = (props: Partial<SignInCodeProps>) => (
+  <SignInCode
+    suffix={fixtures.phoneSuffix}
+    code=""
+    busy={false}
+    error={null}
+    waitLeft={0}
+    resending={false}
+    resendIn={0}
+    resumed={false}
+    onCode={noop}
+    onSubmit={noop}
+    onResend={noop}
+    onChangeNumber={noop}
+    onHelp={noop}
+    autoFocus={false}
+    {...props}
+  />
+);
+
+const number = (props: Partial<SignInNumberProps>) => (
+  <SignInNumber
+    phone={fixtures.phone}
+    busy={false}
+    error={null}
+    waitLeft={0}
+    onPhone={noop}
+    onSubmit={noop}
+    onBack={noop}
+    onLost={noop}
+    onTerms={noop}
+    onPrivacy={noop}
+    {...props}
+  />
+);
+
+const home = () => (
+  <WithTabs active="accueil">
+    <Home name={fixtures.name} zones={fixtures.zones} onPlans={noop} />
+  </WithTabs>
+);
+
+const welcome = (variant: "new" | "returning" | "link") => (
+  <Welcome variant={variant} choices={fixtures.guestChoices} link={fixtures.link} onSignIn={noop} onBrowse={noop} />
+);
+
+const atEnd = (state: ReactNode) => <OpensAtEnd.Provider value>{state}</OpensAtEnd.Provider>;
+
+const pro = (tab: ProTab, route: string) => (
+  <WithTabs active={route} pro>
+    <ProEmpty tab={tab} onBack={noop} />
+  </WithTabs>
+);
+
+export const REGISTRY: Record<string, () => ReactNode> = {
+  "B01-nouvel-invite": () => welcome("new"),
+  "B01-nouvel-invite-bas": () => atEnd(welcome("new")),
+  "B01-invite-de-retour": () => welcome("returning"),
+  "B01-invite-de-retour-bas": () => atEnd(welcome("returning")),
+  "B01-lien-conserve": () => welcome("link"),
+  "B01-lien-conserve-bas": () => atEnd(welcome("link")),
+  "B02-numero": () => number({}),
+  "B02-numero-bas": () => atEnd(number({})),
+  "B02-numero-hors-ligne": () => number({ error: "offline" }),
+  "B02-numero-trop-d-essais": () => number({ error: "rateLimited", waitLeft: 42 }),
+  "B02-code": () => code({}),
+  "B02-code-incomplet": () => code({ code: fixtures.code.slice(0, 3), error: "incomplete" }),
+  "B02-code-invalide": () => code({ error: "invalid" }),
+  "B02-code-indisponible": () => code({ error: "unavailable" }),
+  "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
+  "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
+  "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true, linkKept: true }),
+  "B04-peu-d-offres": home,
+  "B04-peu-d-offres-bas": () => atEnd(home()),
+  "B08-aucune-recherche": () => (
+    <WithTabs active="recherches">
+      <Searches />
+    </WithTabs>
+  ),
+  "B15-aucun-plan-dans-tes-zones": () => (
+    <WithTabs active="bons-plans">
+      <Plans kind="offers" onKind={noop} />
+    </WithTabs>
+  ),
+  "B15-aucun-plan-d-achat": () => (
+    <WithTabs active="bons-plans">
+      <Plans kind="buying" onKind={noop} />
+    </WithTabs>
+  ),
+  "B29-moi": () => (
+    <WithTabs active="moi">
+      <Me signedIn phoneSuffix={fixtures.phoneSuffix} onPro={noop} onSignOut={noop} />
+    </WithTabs>
+  ),
+  "B29-moi-invite": () => (
+    <WithTabs active="moi">
+      <Me signedIn={false} onSignIn={noop} />
+    </WithTabs>
+  ),
+  "M04-rien-a-traiter": () => pro("home", "accueil"),
+  "M05-aucune-demande": () => pro("requests", "demandes"),
+  "M06-aucune-offre": () => pro("offers", "offres"),
+  "M16-aucune-vente": () => pro("sales", "ventes"),
+  "M20-aucune-boutique": () => pro("shop", "boutique"),
+  "components-boutons": () => <ComponentsSheet part="buttons" />,
+  "components-champs": () => <ComponentsSheet part="fields" />,
+  "components-navigation": () => <ComponentsSheet part="navigation" />,
+  "components-retours": () => <ComponentsSheet part="feedback" />,
+};
+
+export type LabState = { id: string; reference?: string };
+export const STATES: readonly LabState[] = states;
+
+/** The Lab exists only in builds that point at `dev` or the mock (docs/TECH-DESIGN.md section 2):
+ * a build pointed at any other API, or marked `prod`, has none. Slice 10 also leaves its route and
+ * fixtures out of production bundles, and `app-release` checks it. */
+export const LAB_ENABLED =
+  process.env.EXPO_PUBLIC_MONBRO_ENV !== "prod" && (API_URL === DEV_API_URL || isLocal(API_URL));
+
+/** The state an id names, never one of an object's inherited names (`constructor`…). */
+export const stateOf = (id: string): (() => ReactNode) | undefined =>
+  Object.hasOwn(REGISTRY, id) ? REGISTRY[id] : undefined;

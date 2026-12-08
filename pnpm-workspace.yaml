@@ -5,6 +5,7 @@ packages:
   - packages/*
   - services/api
   - tests
+  - apps/mobile
   - apps/site
   - apps/studio
   - tools/ops
@@ -14,3 +15,6 @@ packages:
 allowBuilds:
   # Prism's install analytics, which would call scarf.sh during install (docs/LIMITATIONS.md).
   "@scarf/scarf": false
+  # A file watcher Expo's tooling pulls in, whose install script would build a native binary; the
+  # app's checks never watch files (apps/mobile, slice 9).
+  "@parcel/watcher": false

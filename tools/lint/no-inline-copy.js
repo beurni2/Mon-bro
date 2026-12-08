@@ -5,7 +5,10 @@
 // - a string or template holding a letter as a JSX child: <p>{"Bonjour"}</p>, <p>{`Bonjour ${x}`}</p>;
 // - a string holding a letter in an attribute a person reads or hears, on an element or a component:
 //   alt, title, placeholder, label, aria-label, aria-description, aria-roledescription,
-//   aria-valuetext, aria-placeholder, and React Native's accessibilityLabel and accessibilityHint.
+//   aria-valuetext, aria-placeholder, and React Native's accessibilityLabel and accessibilityHint;
+// - the same in a component's prop named `hint` or ending in `Label` or `Hint` (backLabel,
+//   busyLabel, countryLabel…), which the app's components pass on to a screen reader or show
+//   (added by the app lane, slice 9; tested in apps/mobile/tests/no-inline-copy.test.ts).
 // Punctuation and spaces between translated pieces (", ", " · ") hold no letter and pass.
 // Written by the web lane (slice 9). eslint.config.js applies it to every apps/**/*.tsx, so it
 // already covers apps/mobile when the app lane's components arrive; the app lane adds what React
@@ -26,6 +29,9 @@ const READ_ATTRIBUTES = new Set([
   "accessibilityLabel",
   "accessibilityHint",
 ]);
+
+/** Props a component passes on as words: `hint`, and any name ending in `Label` or `Hint`. */
+const READ_SUFFIX = /^hint$|[a-z](Label|Hint)$/;
 
 /** True when a literal or a template's fixed parts hold a letter. */
 function holdsCopy(node) {
@@ -61,7 +67,7 @@ const rule = {
       JSXAttribute(node) {
         const name =
           node.name.type === "JSXIdentifier" ? node.name.name : `${node.name.namespace.name}:${node.name.name.name}`;
-        if (!READ_ATTRIBUTES.has(name) || !node.value) return;
+        if (!(READ_ATTRIBUTES.has(name) || READ_SUFFIX.test(name)) || !node.value) return;
         const value = node.value.type === "JSXExpressionContainer" ? node.value.expression : node.value;
         if (holdsCopy(value)) context.report({ node, messageId: "attribute", data: { name } });
       },

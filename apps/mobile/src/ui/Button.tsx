@@ -1,0 +1,101 @@
+// Buttons as handoff 0's sheets 02a to 02c draw them (components-02a/b/c in design/reference/
+// components/): 48-point minimum, radius 12, forest fill, surface outline or text only; pressed
+// shows an inner ring and an underline; disabled is cream with a dashed edge, never colour alone
+// (T49); busy shows the spinner beside the busy label, and says so to a screen reader (ux §03).
+import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+
+import { Icon, type IconName } from "./Icon.tsx";
+import { color, radius, touch } from "./theme.ts";
+import { Txt } from "./Txt.tsx";
+
+type Props = {
+  label: string;
+  onPress?: () => void;
+  kind?: "primary" | "secondary" | "text";
+  disabled?: boolean;
+  busy?: boolean;
+  busyLabel?: string;
+  icon?: IconName;
+  hint?: string;
+  testID?: string;
+};
+
+export function Button({ label, onPress, kind = "primary", disabled, busy, busyLabel, icon, hint, testID }: Props) {
+  const inactive = Boolean(disabled) || Boolean(busy);
+  return (
+    <Pressable
+      testID={testID}
+      onPress={inactive ? undefined : onPress}
+      accessibilityRole="button"
+      accessibilityLabel={busy && busyLabel ? busyLabel : label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled: inactive, busy: Boolean(busy) }}
+      style={({ pressed }) => [
+        styles.base,
+        styles[kind],
+        disabled ? (kind === "text" ? styles.textDisabled : styles.disabled) : null,
+        pressed && !inactive ? styles.pressedFill[kind] : null,
+      ]}
+    >
+      {({ pressed }) => (
+        <>
+          {pressed && !inactive && kind !== "text" ? <View style={[styles.ring, styles.ringColor[kind]]} /> : null}
+          {busy ? <ActivityIndicator color={kind === "primary" ? color.cream : color.forest} /> : null}
+          {icon && !busy ? <Icon name={icon} size={20} color={labelColor(kind, disabled)} /> : null}
+          <Txt
+            variant="strong"
+            style={[
+              { color: labelColor(kind, disabled), textAlign: "center", flexShrink: 1 },
+              kind === "text" ? styles.textLabel : null,
+              pressed && !inactive ? styles.underline : null,
+              disabled && kind === "text" ? styles.strike : null,
+            ]}
+          >
+            {busy && busyLabel ? busyLabel : label}
+          </Txt>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+function labelColor(kind: NonNullable<Props["kind"]>, disabled?: boolean) {
+  if (disabled) return color.secondary;
+  return kind === "primary" ? color.cream : color.forest;
+}
+
+const styles = {
+  ...StyleSheet.create({
+    base: {
+      minHeight: touch,
+      minWidth: touch,
+      borderRadius: radius.control,
+      borderWidth: 1,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    primary: { backgroundColor: color.forest, borderColor: color.forest },
+    secondary: { backgroundColor: color.surface, borderColor: color.forest },
+    text: { backgroundColor: "transparent", borderColor: "transparent" },
+    disabled: { backgroundColor: color.cream, borderColor: color.control, borderStyle: "dashed" },
+    textDisabled: {},
+    textLabel: { fontFamily: "SourceSans3_600SemiBold" },
+    underline: { textDecorationLine: "underline" },
+    strike: { textDecorationLine: "line-through" },
+    ring: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.control - 1 },
+  }),
+  pressedFill: StyleSheet.create({
+    primary: {},
+    secondary: { backgroundColor: color.cream },
+    text: { backgroundColor: color.cream, borderColor: color.forest, borderWidth: 2 },
+  }),
+  ringColor: StyleSheet.create({
+    primary: { borderWidth: 3, borderColor: color.ink },
+    secondary: { borderWidth: 2, borderColor: color.forest },
+    text: {},
+  }),
+};

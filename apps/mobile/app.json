@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Mon Bro",
+    "slug": "mon-bro",
+    "scheme": "monbro",
+    "version": "0.0.0",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#FAF8F2",
+    "runtimeVersion": { "policy": "sdkVersion" },
+    "ios": { "bundleIdentifier": "com.monbro.app", "supportsTablet": false },
+    "android": { "package": "com.monbro.app" },
+    "plugins": ["expo-router"]
+  }
+}
