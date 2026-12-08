@@ -220,7 +220,7 @@ test("closing a locality warns that new activity stops and existing records stay
 });
 
 test("a preview the API no longer takes asks for a new one, with the reason kept (F29)", async ({ page, context }) => {
-  await openGeography(page, context, { applyGeographyChange: "code=409, example=STATE_CONFLICT" });
+  await openGeography(page, context, { applyGeographyChange: "code=409, example=PREVIEW_STALE" });
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await reasonField(page).fill("Fermeture de démonstration");
   await page.getByRole("button", { name: "Désactiver la zone" }).click();
@@ -317,7 +317,7 @@ test("a change already in place when its preview went stale says so, and never o
   });
   await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
   await reasonField(page).fill("Ouverture de la zone de démonstration.");
-  await mock(context, { applyGeographyChange: "code=409, example=STATE_CONFLICT" });
+  await mock(context, { applyGeographyChange: "code=409, example=PREVIEW_STALE" });
   await page.getByRole("button", { name: "Activer la zone" }).click();
   await expect(title(page)).toHaveText("Revoir le changement de zone");
   const done = page.getByRole("region", { name: "Changement déjà en place" });

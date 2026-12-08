@@ -96,9 +96,9 @@ const ACTIONS: ReadonlySet<string> = new Set([
   "archive_zone",
 ]);
 
-/** Codes that mean the preview can't be applied any more. PREVIEW_STALE comes with the api lane's
- * api/st1-contract; until then the API answers STATE_CONFLICT (expired or out of date) or
- * NOT_FOUND (gone, or another operator's). */
+/** Codes that mean the preview can't be applied any more: PREVIEW_STALE (expired, or the
+ * geography changed since; the contract since PR #39), NOT_FOUND (gone, or another operator's),
+ * and STATE_CONFLICT, which the contract answered for both before PR #39. */
 const STALE: ReadonlySet<string> = new Set(["STATE_CONFLICT", "NOT_FOUND", "PREVIEW_STALE"]);
 
 /** The list, the step every flow starts and ends at. */

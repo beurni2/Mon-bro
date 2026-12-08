@@ -70,6 +70,7 @@ const overviewBody = (roles: readonly string[]) => ({
     { queue: "catalog_proposals", open: 0 },
     { queue: "verifications", open: 0 },
   ],
+  environment: "dev",
   server_time: SERVER_TIME,
 });
 
