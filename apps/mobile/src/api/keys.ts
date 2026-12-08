@@ -1,0 +1,42 @@
+// Every query's key starts with its kind, so the cache can find everything of one branch or merchant
+// to remove it, and tell by the key's whole shape what it may keep on the phone (PERSISTED;
+// src/api/cache.ts).
+// Espace Pro's data is always under its branch or its merchant: `["branch", id, …]`,
+// `["merchant", id, …]`.
+export const keys = {
+  me: () => ["me"] as const,
+  pro: () => ["pro"] as const,
+  localities: () => ["localities"] as const,
+  zones: (localityId: string) => ["zones", localityId] as const,
+  categories: () => ["categories"] as const,
+  branch: (branchId: string, ...rest: string[]) => ["branch", branchId, ...rest] as const,
+  merchant: (merchantId: string, ...rest: string[]) => ["merchant", merchantId, ...rest] as const,
+  /** An upload's ticket holds its signed URL: never persisted (T14). */
+  upload: (uploadId: string) => ["upload", uploadId] as const,
+};
+
+/** The queries kept on the phone for reading offline (T52), by the whole shape of their key, "*"
+ * standing for one id: the account's own profile and Espace Pro access, and the market's lists.
+ * Nothing else is saved, whatever its kind: an Espace Pro list under a branch or a merchant is added
+ * here by its own slice, by its full shape (`["branch", "*", "stock"]`), with its screen and a test,
+ * never as a whole kind; never an upload's signed URL, a document, a code, a token or a thread
+ * (T13, T14). tests/api-cache.test.ts lists them. */
+export const PERSISTED: readonly (readonly string[])[] = [
+  ["me"],
+  ["pro"],
+  ["localities"],
+  ["zones", "*"],
+  ["categories"],
+];
+
+/** Whether a query's key is one of PERSISTED's shapes, segment for segment. */
+export function isPersistedKey(key: readonly unknown[]): boolean {
+  return PERSISTED.some(
+    (shape) =>
+      shape.length === key.length &&
+      shape.every((part, index) => {
+        const segment = key[index];
+        return typeof segment === "string" && segment !== "" && (part === "*" || part === segment);
+      }),
+  );
+}

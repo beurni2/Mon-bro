@@ -1,0 +1,226 @@
+// The persisted cache (src/api/cache.ts; docs/TECH-DESIGN.md section 4; T7, T13, T52): only the
+// whole key shapes on PERSISTED reach the phone's storage, never an upload's signed URL, an Espace Pro
+// list no slice has listed yet, or a query with no data; a refetch that fails keeps the last answer
+// on the phone; a query answered NOT_FOUND or FORBIDDEN loses its data, with the rest of its branch;
+// a branch or merchant `GET /v1/me/pro` no longer lists loses its data at once; emptying waits for a
+// restore in progress; a restored cache gives each answer with the server's time of its last
+// refresh; a cache of another shape, another session or past its life is dropped.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { dehydrate, QueryObserver, type QueryClient } from "@tanstack/react-query";
+import { persistQueryClientRestore, persistQueryClientSave } from "@tanstack/react-query-persist-client";
+
+import {
+  busterFor,
+  CACHE_KEY,
+  createQueryClient,
+  emptyCache,
+  MAX_AGE,
+  persistOptions,
+  purgeLostAccess,
+  restoreCache,
+} from "../src/api/cache.ts";
+import { isPersistedKey, keys, PERSISTED } from "../src/api/keys.ts";
+import { FailureError } from "../src/api/query.ts";
+
+const at = "2026-12-02T08:40:00.000Z";
+const fetched = <T>(data: T) => ({ data, at });
+const TAG = "tag-a";
+
+// Each client's queries hold a seven-day collection timer (gcTime); clearing the clients after each
+// test stops them, so Jest's worker exits on its own.
+const clients: QueryClient[] = [];
+function newClient() {
+  const client = createQueryClient();
+  clients.push(client);
+  return client;
+}
+afterEach(() => {
+  for (const client of clients.splice(0)) client.clear();
+});
+
+function seeded() {
+  const client = newClient();
+  client.setQueryData(keys.me(), fetched({ id: "me-1", display_name: "Ben" }));
+  client.setQueryData(keys.pro(), fetched({ merchants: [], branches: [], invitations: [] }));
+  client.setQueryData(keys.branch("b-1", "attachment"), fetched({ url: "https://storage.test/read-sentinel-77b1" }));
+  client.setQueryData(keys.upload("u-1"), fetched({ upload_url: "https://storage.test/signed-sentinel-41f0" }));
+  client.setQueryData(["search", "riz"], fetched({ items: [] }));
+  return client;
+}
+
+const save = (client: QueryClient, tag = TAG) =>
+  persistQueryClientSave({ ...persistOptions, queryClient: client, buster: busterFor(tag) });
+
+const restored = async (tag = TAG) => {
+  const client = newClient();
+  await restoreCache(client, tag);
+  return client;
+};
+
+const failing = (failure: ConstructorParameters<typeof FailureError>[0]) => () =>
+  Promise.reject(new FailureError(failure));
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+});
+
+test("PERSISTED lists whole key shapes: the account's own lists and the market's, never a whole kind", () => {
+  expect(PERSISTED).toEqual([["me"], ["pro"], ["localities"], ["zones", "*"], ["categories"]]);
+  expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
+  for (const key of [
+    keys.branch("b-1", "stock"),
+    keys.merchant("m-1"),
+    keys.upload("u-1"),
+    ["zones", "loc-1", "extra"],
+    ["zones", ""],
+    ["me", "document"],
+    ["search", "riz"],
+  ])
+    expect(isPersistedKey(key)).toBe(false);
+});
+
+test("only PERSISTED shapes are dehydrated: never an upload's signed URL, a branch's signed read URL, a search, or a query with no data", async () => {
+  const client = seeded();
+  await client
+    .query({ queryKey: keys.localities(), queryFn: failing({ kind: "offline" }), retry: false })
+    .catch(() => undefined);
+  const state = dehydrate(client, persistOptions.dehydrateOptions);
+  expect(state.queries.map((query) => query.queryKey[0]).sort()).toEqual(["me", "pro"]);
+  expect(JSON.stringify(state)).not.toContain("signed-sentinel-41f0");
+  expect(JSON.stringify(state)).not.toContain("read-sentinel-77b1");
+});
+
+test("what reaches AsyncStorage holds the account's lists and nothing else", async () => {
+  await save(seeded());
+  const stored = (await AsyncStorage.getItem(CACHE_KEY)) ?? "";
+  expect(stored).toContain('"display_name":"Ben"');
+  expect(stored).not.toContain("signed-sentinel-41f0");
+  expect(stored).not.toContain("read-sentinel-77b1");
+  expect(stored).not.toContain('"riz"');
+});
+
+test("a refetch that fails keeps the last answer on the phone, restored as that answer with its time", async () => {
+  const client = newClient();
+  await client.query({ queryKey: keys.me(), queryFn: () => Promise.resolve(fetched({ id: "me-1" })) });
+  await client
+    .query({ queryKey: keys.me(), queryFn: failing({ kind: "unavailable" }), retry: false, staleTime: 0 })
+    .catch(() => undefined);
+  expect(client.getQueryState(keys.me())?.status).toBe("error");
+  await save(client);
+  const back = await restored();
+  expect(back.getQueryData(keys.me())).toEqual(fetched({ id: "me-1" }));
+  expect(back.getQueryState(keys.me())).toEqual(expect.objectContaining({ status: "success", error: null }));
+});
+
+test("emptying the cache clears memory and the phone's storage", async () => {
+  const client = seeded();
+  await save(client);
+  await emptyCache(client);
+  expect(client.getQueryCache().getAll()).toHaveLength(0);
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
+test("emptying waits for a restore in progress, so the restore can't bring back what was emptied", async () => {
+  await save(seeded());
+  const client = newClient();
+  const restoring = restoreCache(client, TAG);
+  await emptyCache(client);
+  await restoring;
+  expect(client.getQueryCache().getAll()).toHaveLength(0);
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
+test("a branch's query answered NOT_FOUND loses its data, and the rest of that branch with it; other branches keep theirs (T7)", async () => {
+  const client = newClient();
+  client.setQueryData(keys.branch("b-1", "stock"), fetched({ items: [1] }));
+  client.setQueryData(keys.branch("b-1", "profile"), fetched({ name: "Maison Awa" }));
+  client.setQueryData(keys.branch("b-1", "staff"), fetched({ members: [] }));
+  client.setQueryData(keys.branch("b-2", "stock"), fetched({ items: [2] }));
+  const watching = new QueryObserver(client, { queryKey: keys.branch("b-1", "staff"), enabled: false });
+  const seen: string[] = [];
+  const stop = watching.subscribe((result) => seen.push(result.status));
+  await client
+    .query({ queryKey: keys.branch("b-1", "stock"), queryFn: failing({ kind: "missing", param: null }), staleTime: 0 })
+    .catch(() => undefined);
+  expect(client.getQueryData(keys.branch("b-1", "stock"))).toBeUndefined();
+  expect(client.getQueryState(keys.branch("b-1", "profile"))).toBeUndefined();
+  expect(client.getQueryData(keys.branch("b-1", "staff"))).toBeUndefined();
+  expect(seen.at(-1)).toBe("error");
+  expect(client.getQueryData(keys.branch("b-2", "stock"))).toEqual(fetched({ items: [2] }));
+  stop();
+});
+
+test("a query answered FORBIDDEN loses its data, so none of it is saved", async () => {
+  const client = newClient();
+  client.setQueryData(keys.me(), fetched({ id: "me-1" }));
+  await client
+    .query({ queryKey: keys.me(), queryFn: failing({ kind: "forbidden" }), retry: false, staleTime: 0 })
+    .catch(() => undefined);
+  expect(client.getQueryData(keys.me())).toBeUndefined();
+  expect(dehydrate(client, persistOptions.dehydrateOptions).queries).toEqual([]);
+});
+
+test("when GET /v1/me/pro answers, a branch or merchant it no longer lists loses its data at once; the others keep theirs", async () => {
+  const client = newClient();
+  client.setQueryData(keys.branch("b-1", "stock"), fetched({}));
+  client.setQueryData(keys.branch("b-2", "stock"), fetched({}));
+  client.setQueryData(keys.branch("b-2", "movements"), fetched({}));
+  client.setQueryData(keys.merchant("m-1"), fetched({}));
+  client.setQueryData(keys.merchant("m-2", "staff"), fetched({}));
+  client.setQueryData(keys.me(), fetched({}));
+  await client.query({
+    queryKey: keys.pro(),
+    queryFn: () =>
+      Promise.resolve(fetched({ merchants: [{ id: "m-1" }], branches: [{ branch: { id: "b-1" } }], invitations: [] })),
+  });
+  expect(
+    client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey)
+      .sort(),
+  ).toEqual([keys.branch("b-1", "stock"), keys.me(), keys.merchant("m-1"), keys.pro()].sort());
+});
+
+test("purgeLostAccess removes exactly the branches and merchants not listed", () => {
+  const client = newClient();
+  client.setQueryData(keys.branch("b-1", "stock"), fetched({}));
+  client.setQueryData(keys.branch("b-2", "stock"), fetched({}));
+  client.setQueryData(keys.merchant("m-2"), fetched({}));
+  purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" } }] });
+  expect(
+    client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey),
+  ).toEqual([keys.branch("b-1", "stock")]);
+});
+
+test("a restored cache gives each answer with the server's time of its last refresh (the offline read)", async () => {
+  await save(seeded());
+  const back = await restored();
+  expect(back.getQueryData(keys.me())).toEqual({ data: { id: "me-1", display_name: "Ben" }, at });
+  expect(back.getQueryData(keys.upload("u-1"))).toBeUndefined();
+});
+
+test("a cache saved for another session, or in an older shape, is dropped and deleted", async () => {
+  await save(seeded(), "tag-b");
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+
+  await persistQueryClientSave({ ...persistOptions, queryClient: seeded(), buster: "1" });
+  expect((await restored()).getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});
+
+test("a cache older than its life is dropped and deleted", async () => {
+  await persistOptions.persister.persistClient({
+    timestamp: Date.now() - MAX_AGE - 1,
+    buster: busterFor(TAG),
+    clientState: dehydrate(seeded(), persistOptions.dehydrateOptions),
+  });
+  const back = newClient();
+  await persistQueryClientRestore({ ...persistOptions, queryClient: back, buster: busterFor(TAG) });
+  expect(back.getQueryData(keys.me())).toBeUndefined();
+  expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
+});

@@ -1,0 +1,171 @@
+// The cache the screens read through (docs/TECH-DESIGN.md section 4): TanStack Query, persisted in
+// AsyncStorage so the account's lists stay readable offline, each with the server's time of its
+// last refresh (T52).
+// - Only queries whose key has one of PERSISTED's whole shapes (src/api/keys.ts) reach the phone's
+//   storage, and only with data: never an upload's signed URL, a document, a code or a token (T13,
+//   T14). AsyncStorage isn't encrypted, which is why the list is short; the tokens stay in secure
+//   storage (src/session/storage.ts). A query whose refetch failed keeps its last data on the phone,
+//   saved as the answer it was, with its time, so a weak network never erases the offline copy.
+// - A query answered NOT_FOUND or FORBIDDEN (T7) loses its data at once, in memory and so on the
+//   phone, and so does every other query of the same branch or merchant: access lost reads as lost
+//   everywhere. When `GET /v1/me/pro` answers, every query of a branch or merchant it no longer
+//   lists is removed.
+// - Commands are never queued offline: mutations run with `networkMode: "always"`, so offline they
+//   fail at once instead of pausing to replay later, and no mutation is ever persisted (T52, T54).
+// - The saved cache belongs to one API and one session: its buster names the cache's shape
+//   (BUSTER), the API, and the session's tag (the signed-in session's random tag, or "guest"), so a
+//   cache saved by another account, another API or another preview sharing Expo Go's store (SP1) is
+//   dropped at launch, never shown. It lives MAX_AGE on the phone, then is dropped.
+// - Sign-out, sign-in and a revoked session empty it (src/session/SessionProvider.tsx), after any
+//   restore in progress has finished, so a restore can't bring back what was emptied.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
+import { QueryCache, QueryClient, type Query } from "@tanstack/react-query";
+import {
+  persistQueryClientRestore,
+  persistQueryClientSubscribe,
+  removeOldestQuery,
+  type PersistedClient,
+} from "@tanstack/react-query-persist-client";
+
+import { isPersistedKey } from "./keys.ts";
+import { FailureError, retryable, type Fetched } from "./query.ts";
+import { API_URL } from "../session/api.ts";
+
+export const CACHE_KEY = "mb.cache.v1";
+export const BUSTER = "2";
+export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+/** The saved cache's owner: its shape, the API and the session's tag. */
+export const busterFor = (tag: string) => `${BUSTER}|${API_URL ?? "none"}|${tag}`;
+
+/** Each saved query as the answer it last had: its data and that answer's time, never the failure
+ * of a refetch since. */
+export function asAnswered(client: PersistedClient): PersistedClient {
+  return {
+    ...client,
+    clientState: {
+      ...client.clientState,
+      queries: client.clientState.queries.map((query) => ({
+        ...query,
+        state: {
+          ...query.state,
+          status: "success",
+          fetchStatus: "idle",
+          error: null,
+          errorUpdatedAt: 0,
+          errorUpdateCount: 0,
+          fetchFailureCount: 0,
+          fetchFailureReason: null,
+        },
+      })),
+    },
+  };
+}
+
+export const persister = createAsyncStoragePersister({
+  storage: AsyncStorage,
+  key: CACHE_KEY,
+  throttleTime: 1000,
+  serialize: (client) => JSON.stringify(asAnswered(client)),
+  retry: removeOldestQuery,
+});
+
+export function persistable(query: Query): boolean {
+  return query.state.data !== undefined && isPersistedKey(query.queryKey);
+}
+
+export const persistOptions = {
+  persister,
+  maxAge: MAX_AGE,
+  dehydrateOptions: {
+    shouldDehydrateQuery: persistable,
+    shouldDehydrateMutation: () => false,
+  },
+};
+
+let restoring: Promise<void> = Promise.resolve();
+
+/** Restores the cache saved for this session's tag, and drops one saved for anyone else. */
+export function restoreCache(client: QueryClient, tag: string): Promise<void> {
+  const done = persistQueryClientRestore({ ...persistOptions, queryClient: client, buster: busterFor(tag) }).catch(
+    () => undefined,
+  );
+  restoring = done;
+  return done;
+}
+
+/** Saves the cache under this session's tag as it changes; answers the way to stop. */
+export function saveCache(client: QueryClient, tag: string): () => void {
+  return persistQueryClientSubscribe({ ...persistOptions, queryClient: client, buster: busterFor(tag) });
+}
+
+type Access = { merchants: readonly { id: string }[]; branches: readonly { branch: { id: string } }[] };
+
+/** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a
+ * branch closed), so none of it stays readable on the phone. */
+export function purgeLostAccess(client: QueryClient, access: Access): void {
+  const merchants = new Set(access.merchants.map((merchant) => merchant.id));
+  const branches = new Set(access.branches.map((entry) => entry.branch.id));
+  client.removeQueries({
+    predicate: (query) => {
+      const [kind, id] = query.queryKey;
+      return (kind === "branch" && !branches.has(String(id))) || (kind === "merchant" && !merchants.has(String(id)));
+    },
+  });
+}
+
+const isAccess = (value: unknown): value is Access =>
+  typeof value === "object" &&
+  value !== null &&
+  Array.isArray((value as Access).merchants) &&
+  Array.isArray((value as Access).branches);
+
+const lostAccess = (error: unknown): error is FailureError =>
+  error instanceof FailureError && (error.failure.kind === "missing" || error.failure.kind === "forbidden");
+
+/** A query answered NOT_FOUND or FORBIDDEN: its data goes, and with it every other query of the same
+ * branch or merchant, which then shows the same failure. Nothing is fetched again by this, so a
+ * screen can't loop on it. */
+function forget(client: QueryClient, failed: Query, error: FailureError): void {
+  failed.setState({ data: undefined, dataUpdatedAt: 0 });
+  const [kind, id] = failed.queryKey;
+  if (kind !== "branch" && kind !== "merchant") return;
+  for (const query of client.getQueryCache().findAll({ queryKey: [kind, id] })) {
+    if (query === failed || query.state.data === undefined) continue;
+    if (query.getObserversCount() === 0) client.getQueryCache().remove(query);
+    else query.setState({ data: undefined, dataUpdatedAt: 0, status: "error", error, errorUpdatedAt: Date.now() });
+  }
+}
+
+export function createQueryClient(): QueryClient {
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (lostAccess(error)) forget(client, query as Query, error);
+      },
+      onSuccess: (data, query) => {
+        if (query.queryKey[0] !== "pro") return;
+        const access = (data as Fetched<unknown> | undefined)?.data;
+        if (isAccess(access)) purgeLostAccess(client, access);
+      },
+    }),
+    defaultOptions: {
+      queries: {
+        gcTime: MAX_AGE,
+        staleTime: 30_000,
+        retry: (count, error) => retryable(error) && count < 2,
+      },
+      mutations: { networkMode: "always", retry: false },
+    },
+  });
+  return client;
+}
+
+/** Empties the cache in memory and on the phone, once any restore in progress has finished. */
+export async function emptyCache(client: QueryClient): Promise<void> {
+  await restoring;
+  client.clear();
+  await persister.removeClient();
+  await AsyncStorage.removeItem(CACHE_KEY);
+}
