@@ -36,7 +36,7 @@ Sources: `docs/TECH-DESIGN.md` section 2 ("The `app-release` workflow, run by ha
 ## Result (8 December 2026)
 
 - Part 1: PR #25, merged as `c1c5a35`. Part 2: PR #27, merged as `5d95c4e`, with ADR-036 (approved) for its departures from TECH-DESIGN sections 2 and 10, whose rows the app lane's `app/st0-release-record` PR rewrites.
-- From `main`: the dry run (run 48087880934, every job green) and, after the founder's yes and the founder's review of the environment `release`, the first upload (run 48096526730): Mon Bro 0.1.0, build 2.1, "Apple's state for build 2.1: VALID", its upload COMPLETE, no error or warning. That is the slice's done line.
+- From `main`: the dry run (run 48087880934: the build jobs green, the sign job skipped as a dry run's is) and, after the founder's yes and the founder's review of the environment `release`, the first upload (run 48096526730): Mon Bro 0.1.0, build 2.1, "Apple's state for build 2.1: VALID", its upload COMPLETE, no error or warning. That is the slice's done line.
 - Unverified until the founder looks: whether build 2.1 reaches TestFlight (FQ26). FQ31, the export-compliance declaration, is asked with the record PR.
 
 ## Snapshots

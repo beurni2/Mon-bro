@@ -23,7 +23,7 @@ Keep this current. It's the short view, and the first file the next session read
     - Slice 12, PR #18, merged at 01:43 UTC (`be482d2`): handoffs 0 and 1 in `design/reference/` (the deliveries, 84 frames, 22 component sheets, the inventory, the two checks, FQ30).
     - Slice 9, PR #22, merged at 10:13 UTC (`32907e1`): the Expo app at SDK 58 (B01, B02 and Accueil from handoff 1's frames, the tabs' Stage 0 states, Espace Pro's switch, sign-in on the contract, the Lab with 33 states, the Expo Go check).
     - Slice 10, PR #25 (`c1c5a35`, production builds without the Lab, checked on every push; version 0.1.0) and PR #27 (`5d95c4e`, the `app-release` workflow; ADR-036). From `main`, after the founder's yes: Mon Bro 0.1.0, build 2.1, uploaded to App Store Connect, Apple's state VALID (run 48096526730).
-- **In progress:** `app/st0-release-record`: the upload recorded in the journal, TECH-DESIGN's `app-release` rows per ADR-036, FQ31 (the export-compliance declaration in `app.json`). Opened as a PR; merged only after the coordinator lifts the api lane's freeze.
+- **In progress:** `app/st0-release-record`: the upload recorded in the journal, TECH-DESIGN's `app-release` rows per ADR-036, FQ31 (the export-compliance declaration in `app.json`). To open as a PR; merged only after the coordinator lifts the api lane's freeze.
 - **Next:** slice 11, SP1 (the preview loop) and SP2 (the low-end phone), plan first.
 - **Needs from the other lanes:** the freeze for the api lane's 10b to lift before the next merge.
 
