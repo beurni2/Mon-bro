@@ -11,7 +11,7 @@ import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
-import { labelScale, TabBarView } from "../src/ui/TabBar.tsx";
+import { fitScale, TabBarView } from "../src/ui/TabBar.tsx";
 import { buyerTabs } from "../src/nav/tabs.ts";
 
 const noop = () => undefined;
@@ -161,32 +161,44 @@ describe("Moi", () => {
 });
 
 describe("tab bar", () => {
-  test("one scale fits the widest label in an item, never below 0.6, and none when all fit", () => {
-    expect(labelScale(80, [60, 70])).toBe(1);
-    expect(labelScale(80, [60, 100])).toBeCloseTo(0.8);
-    expect(labelScale(80, [400])).toBe(0.6);
-    expect(labelScale(0, [100])).toBe(1);
+  test("the scale shrinks in proportion while the widest label overflows, never below 0.6, and stays when all fit", () => {
+    expect(fitScale(1, 80, [60, 70])).toBe(1);
+    expect(fitScale(1, 80, [60, 100])).toBe(0.8);
+    expect(fitScale(0.8, 80, [60, 82])).toBe(0.78);
+    expect(fitScale(1, 80, [400])).toBe(0.6);
+    expect(fitScale(1, 0, [100])).toBe(1);
   });
 
-  test("with large text, every label shrinks by the same amount", async () => {
+  test("with large text, every label shrinks by the same amount, and again if a label still overflows at that size", async () => {
     const items = buyerTabs();
     await render(<TabBarView items={items} active="accueil" onSelect={noop} />);
     const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
-    // The unseen measuring copies: "Recherches" is the widest, at 120 points in bold at 200 %.
-    const copies = screen.getAllByText(items[1]?.label ?? "", { includeHiddenElements: true });
-    for (const item of items) {
-      const [copy] = screen.getAllByText(item.label, { includeHiddenElements: true });
-      await fireEvent(copy as TestInstance, "layout", layout(item.label === items[1]?.label ? 120 : 70));
-    }
+    const widest = items[1]?.label ?? "";
+    // The unseen copies report their widths: "Recherches" is the widest, 120 points in bold at 200 %.
+    const report = async (wide: number) => {
+      for (const item of items) {
+        const [copy] = screen.getAllByText(item.label, { includeHiddenElements: true });
+        await fireEvent(copy as TestInstance, "layout", layout(item.label === widest ? wide : 70));
+      }
+    };
+    const sizes = () =>
+      items.map((item) => {
+        const shown = screen.getAllByText(item.label).at(-1) as TestInstance;
+        const flat = ([] as unknown[]).concat(shown.props.style).flat(3) as ({ fontSize?: number } | null)[];
+        return flat.reduce<number | undefined>((size, style) => style?.fontSize ?? size, undefined);
+      });
     await fireEvent(screen.getByTestId(`tab-${items[0]?.name ?? ""}`), "layout", layout(86));
-    expect(copies).toHaveLength(2);
-    const sizes = items.map((item) => {
-      const shown = screen.getAllByText(item.label).at(-1) as TestInstance;
-      const flat = ([] as unknown[]).concat(shown.props.style).flat(3) as ({ fontSize?: number } | null)[];
-      return flat.reduce<number | undefined>((size, style) => style?.fontSize ?? size, undefined);
-    });
-    expect(new Set(sizes).size).toBe(1);
-    expect(sizes[0]).toBeCloseTo(12 * (80 / 120));
+    await report(120);
+    expect(screen.getAllByText(widest, { includeHiddenElements: true })).toHaveLength(2);
+    expect(new Set(sizes()).size).toBe(1);
+    expect(sizes()[0]).toBeCloseTo(12 * 0.66);
+    // Laid out at that size, the platform's text comes out wider than in proportion: shrink again.
+    await report(82);
+    expect(new Set(sizes()).size).toBe(1);
+    expect(sizes()[0]).toBeCloseTo(12 * 0.64);
+    // Once every label fits, the scale stays.
+    await report(79);
+    expect(sizes()[0]).toBeCloseTo(12 * 0.64);
   });
 });
 

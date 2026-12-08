@@ -17,17 +17,21 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tab
 
 export type TabItem = { name: string; label: string; icon: IconName };
 
+type Fit = { scale: number; room: number; widths: Record<string, number> };
+
 /** Labels never shrink below this; past it, the label ends in an ellipsis on one line. */
 const SMALLEST = 0.6;
 /** The item's side padding, which keeps neighbouring labels apart. */
 const GAP = 3;
 
-/** The one scale for every label: what fits the widest label (measured in bold, the active weight,
- * at the phone's text size) in one item's width. */
-export function labelScale(room: number, widths: readonly number[]): number {
+/** The next scale for every label: unchanged while the widest label (measured unseen, in bold, the
+ * active weight, at the current scale and the phone's text size) fits one item's width; otherwise
+ * shrunk in proportion and rounded down, never below SMALLEST. It only ever shrinks, so measuring
+ * again at the new size settles it, whatever rounding the platform's text does at that size. */
+export function fitScale(scale: number, room: number, widths: readonly number[]): number {
   const widest = Math.max(0, ...widths);
-  if (room <= 0 || widest <= room) return 1;
-  return Math.max(SMALLEST, room / widest);
+  if (room <= 0 || widest <= room) return scale;
+  return Math.max(SMALLEST, Math.floor(scale * (room / widest) * 100) / 100);
 }
 
 export function TabBarView({
@@ -40,20 +44,32 @@ export function TabBarView({
   onSelect: (name: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [room, setRoom] = useState(0);
-  const [widths, setWidths] = useState<Record<string, number>>({});
-  const scale = labelScale(
-    room,
-    items.map((item) => widths[item.name] ?? 0),
-  );
+  // The scale, the item's room, and the unseen labels' widths laid out at that scale.
+  const [fit, setFit] = useState<Fit>({ scale: 1, room: 0, widths: {} });
+  const settle = (next: Fit): Fit => {
+    const widths = items.map((item) => next.widths[item.name]);
+    if (widths.some((width) => width === undefined)) return next;
+    const scale = fitScale(next.scale, next.room, widths as number[]);
+    return scale === next.scale ? next : { scale, room: next.room, widths: {} };
+  };
+  const { scale } = fit;
   const sized = scale < 1 ? { fontSize: size.tab.fontSize * scale, lineHeight: size.tab.lineHeight * scale } : null;
   const measured = (name: string) => (event: LayoutChangeEvent) => {
     const width = Math.ceil(event.nativeEvent.layout.width);
-    setWidths((was) => (was[name] === width ? was : { ...was, [name]: width }));
+    setFit((was) =>
+      // A width laid out at an earlier scale, or one already known, changes nothing.
+      was.scale !== scale || was.widths[name] === width
+        ? was
+        : settle({ ...was, widths: { ...was.widths, [name]: width } }),
+    );
+  };
+  const roomed = (event: LayoutChangeEvent) => {
+    const room = Math.floor(event.nativeEvent.layout.width) - 2 * GAP;
+    setFit((was) => (was.room === room ? was : settle({ ...was, room })));
   };
   return (
     <View style={[styles.nav, { paddingBottom: 6 + insets.bottom }]} accessibilityRole="tablist">
-      {/* Each label at its natural width, unseen, for the scale above. */}
+      {/* Each label at its own width, unseen, in bold at the current scale, for the scale above. */}
       <View
         style={styles.measure}
         pointerEvents="none"
@@ -61,7 +77,13 @@ export function TabBarView({
         importantForAccessibility="no-hide-descendants"
       >
         {items.map((item) => (
-          <Txt key={item.name} variant="tab" numberOfLines={1} style={styles.on} onLayout={measured(item.name)}>
+          <Txt
+            key={item.name}
+            variant="tab"
+            numberOfLines={1}
+            style={[sized, styles.on]}
+            onLayout={measured(item.name)}
+          >
             {item.label}
           </Txt>
         ))}
@@ -74,13 +96,7 @@ export function TabBarView({
             onPress={() => {
               onSelect(item.name);
             }}
-            onLayout={
-              index === 0
-                ? (event) => {
-                    setRoom(Math.floor(event.nativeEvent.layout.width) - 2 * GAP);
-                  }
-                : undefined
-            }
+            onLayout={index === 0 ? roomed : undefined}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={item.label}

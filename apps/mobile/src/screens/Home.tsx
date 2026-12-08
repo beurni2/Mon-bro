@@ -65,7 +65,7 @@ export function Home({ name, zones, onPlans }: HomeProps) {
         </Card>
       </Pressable>
       <View style={styles.section}>
-        <Txt variant="section" style={styles.shrink}>
+        <Txt variant="section" style={styles.sectionTitle}>
           {tb("home.offersTitle")}
         </Txt>
         <Link
@@ -75,6 +75,7 @@ export function Home({ name, zones, onPlans }: HomeProps) {
             onPlans("offers");
           }}
           testID="home-offers-all"
+          style={styles.seeAll}
         />
       </View>
       <StatusCard icon="shop" title={tb("home.noOffers")}>
@@ -82,7 +83,7 @@ export function Home({ name, zones, onPlans }: HomeProps) {
         {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
       </StatusCard>
       <View style={styles.section}>
-        <Txt variant="section" style={styles.shrink}>
+        <Txt variant="section" style={styles.sectionTitle}>
           {tb("home.buyingTitle")}
         </Txt>
         <Link
@@ -92,6 +93,7 @@ export function Home({ name, zones, onPlans }: HomeProps) {
             onPlans("buying");
           }}
           testID="home-buying-all"
+          style={styles.seeAll}
         />
       </View>
       <StatusCard icon="bag" title={tb("home.noBuying")}>
@@ -111,7 +113,10 @@ const styles = StyleSheet.create({
   hello: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
-  // F19's `.spread` heading: the section's title, and "Voir tout" at the end of its line.
-  section: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  // F19's `.spread` heading: the section's title, and "Voir tout" whole at the end of its line; with
+  // large text the title wraps instead (a wrapping row cut "Voir tout" to "Voir" at 200 %, bab0c15).
+  section: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  sectionTitle: { flex: 1 },
+  seeAll: { flexShrink: 0, alignSelf: "center" },
   pressed: { opacity: 0.7 },
 });

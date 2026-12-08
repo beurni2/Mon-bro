@@ -1,5 +1,5 @@
 // A text link in forest, semibold, in a 48-point target (handoff 1's `.link`).
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, type ViewStyle } from "react-native";
 
 import { touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -10,8 +10,10 @@ export function Link({
   testID,
   align = "start",
   accessibilityLabel,
+  style,
 }: {
   label: string;
+  style?: ViewStyle | undefined;
   /** What a screen reader says when the visible words need their context ("Voir tout"). */
   accessibilityLabel?: string | undefined;
   onPress?: (() => void) | undefined;
@@ -24,7 +26,7 @@ export function Link({
       onPress={onPress}
       accessibilityRole={onPress ? "link" : "text"}
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.link, align === "center" && styles.center, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.link, align === "center" && styles.center, style, pressed && styles.pressed]}
     >
       <Txt variant="strong" tone="forest" style={styles.label}>
         {label}
