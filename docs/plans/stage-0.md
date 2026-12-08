@@ -24,7 +24,7 @@ Written on 6 December 2026 by the api thread, as the one session (PR #2). The go
 | The hosts in `docs/TECH-DESIGN.md` section 11 | All reachable, with `docs.fly.io` and `supabase.com/docs` | `docs/LIMITATIONS.md`, 2026-12-06 |
 | Node 26 and pnpm | Node 26.14.0 through `/opt/nvm`; pnpm 12.26.0 through corepack | `docs/LIMITATIONS.md`, 2026-12-06 |
 | Reading `main`'s protection | Classic protection: refused (403). Rulesets: readable (`gh api repos/beurni2/Mon-bro/rulesets/<id>`, `gh api repos/beurni2/Mon-bro/rules/branches/main`) | `docs/LIMITATIONS.md`, row added by PR #2 |
-| Starting a workflow through REST | **Open:** `ci` has no `workflow_dispatch` trigger (`docs/TECH-DESIGN.md` section 10 runs it on pushes only), so the first by-hand workflow tries it: slice 7's `app-preview` | Slice 7 |
+| Starting a workflow through REST | **Works:** `gh api -X POST repos/beurni2/Mon-bro/actions/workflows/app-preview.yml/dispatches -f ref=<branch>` answered 204 and started run 47913203071, green (slice 7, 2026-12-07; `docs/LIMITATIONS.md`). GitHub dispatches a workflow by hand only once the file is on `main` or has run on that branch | Slice 7 |
 | The journal hook and the CodeRabbit switch | **Open:** checked in the first session started after PR #1 merged (6 December 2026, 23:23 UTC). The session that writes this plan started before it | The next session's first PR |
 | The stores' Expo Go | The App Store's: 58.0.8 (the founder's iPhone, 6 December 2026). Google Play's: **open**, not readable from the session (section 5, item 9); Android's Expo Go also installs from expo.dev/go at SDK 58. Expo SDK 58, as the App Store's decides (section 1) | `docs/plans/stage-0-workspace.md`; `docs/LIMITATIONS.md`, 2026-12-07 |
 
