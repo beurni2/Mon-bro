@@ -1,0 +1,12 @@
+# actionlint's settings, which it reads from here when it runs in the repository (docs/GITHUB.md,
+# "Workflow files": every workflow passes it with no findings before it is pushed).
+# `xcode-27` is GitHub's own hosted runner label for its Xcode 27 image (actions/runner-images'
+# README: `xcode-27` and `xcode-27-xlarge`, arm64), which app-release.yml's iOS jobs run on; it is
+# not a self-hosted runner. actionlint's built-in list of GitHub's labels predates that image, and
+# this list is the only way actionlint takes a label it doesn't know. It names that one label and
+# nothing else, so every other label and every other rule are checked as before
+# (tools/ci/app_release_steps_test.py). As Tadayo's (beurni2/tadayo at 9e4fda0, ADR-018).
+# CI configuration: change it only in its own PR (docs/INVARIANTS.md T58).
+self-hosted-runner:
+  labels:
+    - xcode-27

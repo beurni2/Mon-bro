@@ -11,6 +11,7 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 
 import contextlib
 import io
+import glob
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from types import SimpleNamespace
 
@@ -174,6 +176,28 @@ class Workflows(unittest.TestCase):
         for step in ("Maestro", "the standalone Android build", "the Lab's states on the emulator"):
             block = shots[shots.index(f"name: {step}"):]
             self.assertRegex(block.split("\n      - ")[0], r"timeout-minutes: \d+", step)
+
+    # ADR-034: the second try from Google's copy of Central is asked for in one place, the build
+    # of the emulator's screenshot APK; no other workflow, job or script asks for it.
+    def test_only_the_shots_build_asks_for_the_mirror(self):
+        found = []
+        for path in sorted(glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))):
+            name = os.path.basename(path)
+            for job, body in self.jobs(self.read(name)).items():
+                for line in body.splitlines():
+                    if "retry-mirror" in line or "gradle-mirror" in line or "init-script" in line:
+                        found.append((name, job, line.strip()))
+        self.assertEqual([(name, job) for name, job, line in found if not line.startswith("#")],
+                         [("app.yml", "shots")])
+        self.assertIn('run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror',
+                      self.jobs(self.read("app.yml"))["shots"])
+        for path in sorted(glob.glob(os.path.join(HERE, "*.py"))):
+            if os.path.basename(path) == "app_steps.py" or path.endswith("_test.py"):
+                continue
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            for word in ("retry_mirror=True", "retry-mirror", "MIRROR", "gradle-mirror"):
+                self.assertNotIn(word, text, f"{os.path.basename(path)}: {word}")
 
 
 class Gate(Scratch):
@@ -645,7 +669,7 @@ class Build(Scratch):
         calls, run = self.gradle_runs([(1, portal), (0, "BUILD SUCCESSFUL")])
         waits = []
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            app_steps.gradle(run, "apps/mobile/android", {}, wait=waits.append)
+            app_steps.gradle(run, "apps/mobile/android", {}, retry_mirror=True, wait=waits.append)
         self.assertEqual([args for args, _ in calls],
                          [app_steps.GRADLE, app_steps.GRADLE + ["--init-script", app_steps.MIRROR]])
         self.assertIn("--stacktrace", app_steps.GRADLE)
@@ -657,7 +681,7 @@ class Build(Scratch):
         calls, run = self.gradle_runs([(1, refused), (1, "Read timed out")])
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 2 of 2"):
-                app_steps.gradle(run, "apps/mobile/android", {}, wait=lambda seconds: None)
+                app_steps.gradle(run, "apps/mobile/android", {}, retry_mirror=True, wait=lambda seconds: None)
         self.assertEqual(len(calls), 2)
         self.assertRegex("Received status code 429 from server: Too Many Requests", app_steps.DOWNLOAD_FAILED)
 
@@ -687,7 +711,8 @@ class Build(Scratch):
             return done(1, out="Could not GET 'https://plugins.gradle.org/x'")
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(app_steps.StepError, "attempt 1 of 2"):
-                app_steps.gradle(run, "apps/mobile/android", {}, now=lambda: clock[0], wait=lambda seconds: None)
+                app_steps.gradle(run, "apps/mobile/android", {}, retry_mirror=True, now=lambda: clock[0],
+                                 wait=lambda seconds: None)
         self.assertEqual(timeouts, [40 * 60])  # 10 minutes left: less than a whole build takes
         clock[0], timeouts[:] = 0.0, []
 
@@ -699,7 +724,7 @@ class Build(Scratch):
         def wait(seconds):
             clock[0] += seconds
         with contextlib.redirect_stdout(io.StringIO()):
-            app_steps.gradle(quick, "apps/mobile/android", {}, now=lambda: clock[0], wait=wait)
+            app_steps.gradle(quick, "apps/mobile/android", {}, retry_mirror=True, now=lambda: clock[0], wait=wait)
         self.assertEqual(timeouts, [40 * 60, 39 * 60 - 30])  # the wait counts against the deadline
 
     def test_a_build_still_running_is_stopped_with_what_it_printed(self):
@@ -714,8 +739,43 @@ class Build(Scratch):
         calls, run = self.gradle_runs([(1, "e: file.kt:3:1 Unresolved reference: foo\nBUILD FAILED")])
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 1 of 2"):
-                app_steps.gradle(run, "apps/mobile/android", {}, wait=self.fail)
+                app_steps.gradle(run, "apps/mobile/android", {}, retry_mirror=True, wait=self.fail)
         self.assertEqual(len(calls), 1)
+
+    # ADR-034: Google's copy of Central serves only the emulator's screenshot APK, and only when asked.
+    def test_without_the_option_a_failed_download_is_not_tried_again(self):
+        refused = "> Could not GET 'https://repo.maven.apache.org/x.pom'. Received status code 429 from server"
+        calls, run = self.gradle_runs([(1, refused)])
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            with self.assertRaisesRegex(app_steps.StepError, r"exit 1, attempt 1 of 1"):
+                app_steps.gradle(run, "apps/mobile/android", {}, wait=self.fail)
+        self.assertEqual([args for args, _ in calls], [app_steps.GRADLE])
+        self.assertNotIn("Google's copy", printed.getvalue())
+
+    def test_another_command_is_run_as_given_and_retried_with_the_mirror_only_when_asked(self):
+        command = ["./gradlew", "--no-daemon", "assembleRelease"]
+        calls, run = self.gradle_runs([(0, "BUILD SUCCESSFUL")])
+        with contextlib.redirect_stdout(io.StringIO()):
+            app_steps.gradle(run, "apps/mobile/android", {}, command=command)
+        self.assertEqual([args for args, _ in calls], [command])
+        calls, run = self.gradle_runs([(1, "Read timed out"), (0, "BUILD SUCCESSFUL")])
+        with contextlib.redirect_stdout(io.StringIO()):
+            app_steps.gradle(run, "apps/mobile/android", {}, retry_mirror=True, command=command, wait=lambda s: None)
+        self.assertEqual([args for args, _ in calls], [command, command + ["--init-script", app_steps.MIRROR]])
+        self.assertEqual(command, ["./gradlew", "--no-daemon", "assembleRelease"])  # left as it was given
+
+    def test_build_passes_the_option_on_and_leaves_it_off_by_default(self):
+        for asked in (False, True):
+            with self.subTest(retry_mirror=asked):
+                seen = []
+
+                def gradle(run, cwd, env, retry_mirror=False, **kwargs):
+                    seen.append(retry_mirror)
+                    write(os.path.join(self.work, "apps/mobile/android/app/build/outputs/apk/release/app-release.apk"), "apk")
+                with mock.patch.object(app_steps, "gradle", gradle):
+                    app_steps.build(os.path.join(self.root, "out"), run=lambda args, **kwargs: done(out=json.dumps(CONFIG)),
+                                    env={}, **({"retry_mirror": True} if asked else {}))
+                self.assertEqual(seen, [asked])
 
     def test_no_apk_fails(self):
         with self.assertRaisesRegex(app_steps.StepError, "made no"):

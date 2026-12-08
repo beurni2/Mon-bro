@@ -1,0 +1,149 @@
+# TEMPORARY, on app/st0-release only, and deleted before the PR is reviewed: app-release.yml's
+# build jobs as dry runs on a push to this branch, for both environments, because GitHub runs a
+# workflow_dispatch workflow only once it is on main. No secret, no environment, no upload: the
+# sign job's hand-over (toolchain, unpack, check) runs, its export, upload and processing don't.
+# CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+name: app-release-try
+
+on:
+  push:
+    branches:
+      - app/st0-release
+    paths:
+      - .github/workflows/app-release-try.yml
+      - tools/ci/app_release_steps.py
+      - tools/ci/ci_steps.py
+
+permissions: {}
+
+concurrency:
+  group: app-release-try
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE_UPLOAD: "false"
+
+jobs:
+  ios-build:
+    name: ios-build (${{ matrix.environment }})
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - prod
+          - dev
+    env:
+      RELEASE_ENVIRONMENT: ${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 -I tools/ci/app_release_steps.py plan
+        timeout-minutes: 2
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 15
+      - run: python3 -I tools/ci/app_release_steps.py toolchain
+        timeout-minutes: 5
+      - run: python3 -I tools/ci/app_release_steps.py prebuild
+        timeout-minutes: 20
+      - run: python3 -I tools/ci/app_release_steps.py archive
+        timeout-minutes: 45
+      - run: python3 -I tools/ci/app_release_steps.py check
+        timeout-minutes: 10
+      - run: python3 -I tools/ci/app_release_steps.py pack
+        timeout-minutes: 5
+      - if: ${{ matrix.environment == 'prod' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: archive-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-out/MonBro.xcarchive.tar
+          if-no-files-found: error
+          retention-days: 1
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ios-build-logs-${{ matrix.environment }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-out/logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ios-sign:
+    name: ios-sign (hand-over only)
+    needs: ios-build
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      RELEASE_ENVIRONMENT: prod
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: archive-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-in
+      - run: python3 -I tools/ci/app_release_steps.py toolchain
+        timeout-minutes: 5
+      - run: python3 -I tools/ci/app_release_steps.py unpack
+        timeout-minutes: 5
+      - run: python3 -I tools/ci/app_release_steps.py check
+        timeout-minutes: 10
+      - run: python3 -I tools/ci/app_release_steps.py export
+        timeout-minutes: 2
+
+  android:
+    name: android (${{ matrix.environment }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - prod
+          - dev
+    env:
+      RELEASE_ENVIRONMENT: ${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 -I tools/ci/app_release_steps.py plan
+        timeout-minutes: 2
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 15
+      - run: python3 -I tools/ci/app_release_steps.py android
+        timeout-minutes: 50
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: android-apk-${{ matrix.environment }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-out/android
+          if-no-files-found: error
+          retention-days: 7

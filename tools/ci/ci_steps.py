@@ -59,16 +59,17 @@ CI-configuration PR of its own (T58). The other steps always have their targets:
                 `toJSON(needs)`) succeeded. ci_steps_test.py checks that ci.yml's `ci` job
                 needs every other job and runs `if: always()`.
 
-pnpm comes from npm as two tarballs: `pnpm`, a wrapper, and `@pnpm/exe.linux-x64`, the binary the
-wrapper's install script links in its place, which runs every pnpm step after it. pnpm-lock.yaml
-pins both, in its first document (pnpm's own: `packageManagerDependencies`), each with its sha512
-integrity. setup-pnpm packs the two with `npm pack` into a folder of its own, takes them only if
-each one's SHA-512 is the lockfile's, and installs them from the files with `npm install --global
---offline`, so nothing the registry serves is taken on its own word. It fails on a lockfile with no
-such integrity, a tarball that differs, or a runner that isn't x86-64 Linux (GitHub's ubuntu-24.04
-is). After the install, the `pnpm` on PATH must be byte for byte the binary in the checked
-`@pnpm/exe.linux-x64` tarball: an npm that skipped the wrapper's install script, or another pnpm
-earlier on PATH, fails the step.
+pnpm comes from npm as two tarballs: `pnpm`, a wrapper, and the binary for the runner's platform
+(PNPM_BINARIES: `@pnpm/exe.linux-x64` on GitHub's ubuntu-24.04, `@pnpm/exe.darwin-arm64` on its
+arm64 macOS runner, where app-release builds the iPhone app), which the wrapper's install script
+links in its place, and which runs every pnpm step after it. pnpm-lock.yaml pins both, in its first
+document (pnpm's own: `packageManagerDependencies`), each with its sha512 integrity. setup-pnpm
+packs the two with `npm pack` into a folder of its own, takes them only if each one's SHA-512 is
+the lockfile's, and installs them from the files with `npm install --global --offline`, so nothing
+the registry serves is taken on its own word. It fails on a lockfile with no such integrity, a
+tarball that differs, or a runner that is neither of those two platforms. After the install, the
+`pnpm` on PATH must be byte for byte the binary in the checked tarball: an npm that skipped the
+wrapper's install script, or another pnpm earlier on PATH, fails the step.
 
 The package steps run `pnpm -r run <script>` without --if-present, so pnpm itself fails if it
 finds no package with the script that this file found. The database steps (db-tests, privacy)
@@ -199,10 +200,12 @@ AUDIT_SECONDS = 150
 # pnpm 12 reads `registry` there, and a server that answers `{}` to the bulk advisory request
 # would make any audit clean (Tadayo PR #157's review). Installs are held by the lockfile's hashes.
 AUDIT_REGISTRY = "https://registry.npmjs.org/"
-# pnpm's two tarballs (above): the wrapper, and its binary for the one platform setup-pnpm runs on.
-PNPM_BINARY = "@pnpm/exe.linux-x64"
-PNPM_PACKAGES = ["pnpm", PNPM_BINARY]
-PNPM_PLATFORM = ("Linux", "x86_64")
+# pnpm's two tarballs (above): the wrapper, and its binary for each platform setup-pnpm runs on,
+# as (platform.system(), platform.machine()) names it: GitHub's x86-64 Linux runners, and its arm64
+# macOS runner (`xcode-27`), where app-release builds the iPhone app (app_release_steps.py).
+PNPM_WRAPPER = "pnpm"
+PNPM_BINARIES = {("Linux", "x86_64"): "@pnpm/exe.linux-x64",
+                 ("Darwin", "arm64"): "@pnpm/exe.darwin-arm64"}
 
 
 def file_digest(f):
@@ -213,12 +216,12 @@ def file_digest(f):
     return digest.digest()
 
 
-def pnpm_digests(lockfile, version):
-    """The SHA-512 digest pnpm-lock.yaml's first document pins for each of PNPM_PACKAGES at the
-    version; ValueError unless it records each exactly once with a sha512 integrity."""
+def pnpm_digests(lockfile, version, binary):
+    """The SHA-512 digest pnpm-lock.yaml's first document pins for the wrapper and for `binary` at
+    the version; ValueError unless it records each exactly once with a sha512 integrity."""
     pnpm_document = lockfile.split("\n---\n")[0]
     digests = {}
-    for name in PNPM_PACKAGES:
+    for name in (PNPM_WRAPPER, binary):
         key = f"'{name}@{version}'" if name.startswith("@") else f"{name}@{version}"
         found = re.findall(r"^  " + re.escape(key) + r":\n    resolution: \{integrity: sha512-"
                            r"([A-Za-z0-9+/]{86}==)\}$", pnpm_document, re.M)
@@ -541,20 +544,21 @@ class Steps:
             return 1
         version = match.group(1)
         here = (platform.system(), platform.machine())
-        if here != PNPM_PLATFORM:
-            print(f"ci: setup-pnpm: pnpm's binary is taken for x86-64 Linux only, and this runner is "
-                  f"{here[0]} {here[1]}")
+        binary = PNPM_BINARIES.get(here)
+        if binary is None:
+            print(f"ci: setup-pnpm: pnpm's binary is taken for x86-64 Linux and arm64 macOS only, "
+                  f"and this runner is {here[0]} {here[1]}")
             return 1
         with open(self.path("pnpm-lock.yaml"), encoding="utf-8") as f:
             try:
-                digests = pnpm_digests(f.read(), version)
+                digests = pnpm_digests(f.read(), version, binary)
             except ValueError as error:
                 print(f"ci: setup-pnpm: {error}")
                 return 1
         folder = tempfile.mkdtemp(prefix="pnpm-tarballs-")
         try:
             code = self.shell.run(["npm", "pack", "--loglevel=error", "--pack-destination", folder,
-                                   *[f"{name}@{version}" for name in PNPM_PACKAGES]])
+                                   *[f"{name}@{version}" for name in digests]])
             if code != 0:
                 print("ci: setup-pnpm: npm pack failed")
                 return code
@@ -575,7 +579,7 @@ class Steps:
             code = self.shell.run(["npm", "install", "--global", "--offline", *files.values()])
             if code != 0:
                 return code
-            problem = self.installed_pnpm_problem(files[PNPM_BINARY], f"{PNPM_BINARY}@{version}")
+            problem = self.installed_pnpm_problem(files[binary], f"{binary}@{version}")
             if problem:
                 print(f"ci: setup-pnpm: {problem}")
                 return 1

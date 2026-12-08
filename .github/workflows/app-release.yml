@@ -1,0 +1,183 @@
+# app-release: the app's release builds (docs/TECH-DESIGN.md sections 2, 10 and 11;
+# docs/plans/stage-0.md, slice 10): the iPhone build archived, checked and uploaded to App Store
+# Connect, Apple's processing state read back, and an Android APK. Run by hand only, on a chosen
+# branch.
+# Thin on purpose: every step calls tools/ci/app_release_steps.py, where the logic and its tests
+# live (app_release_steps_test.py reads this file).
+# - ios-build archives and checks with no secret at all: it runs the workspace's tools (Expo CLI,
+#   Metro, CocoaPods and the pods' scripts).
+# - ios-sign runs only on an upload of prod, on a fresh runner with a fresh checkout, in the
+#   environment `release`, which holds the App Store Connect API key. It takes the archive as one
+#   tar file it checks member by member, runs no file of the build's, and gives the key to its
+#   export, upload and processing steps alone.
+# - android builds a universal APK and attaches it to the run; Gradle reads Maven Central
+#   itself, never Google's copy (ADR-034).
+# CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+name: app-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: >-
+          prod: without the Lab, checked for it, the only build uploaded. dev: a release build
+          that keeps the Lab, checked to hold it, never uploaded. Both point at dev's API
+        type: choice
+        required: true
+        default: prod
+        options:
+          - prod
+          - dev
+      upload:
+        description: >-
+          Sign the prod build for App Store Connect, upload it and read Apple's processing state.
+          Off: a dry run, which builds and checks and touches nothing at Apple
+        type: boolean
+        required: true
+        default: false
+
+permissions: {}
+
+# One release at a time, and a run that has begun is never cancelled: an upload cut short would
+# leave its build number half used.
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+  RELEASE_UPLOAD: ${{ inputs.upload }}
+
+jobs:
+  ios-build:
+    name: ios-build
+    # GitHub's Xcode 27 image on its standard arm64 runner, never xcode-27-xlarge, a larger runner
+    # billed apart (app_release_steps.py XCODE_VERSION; .github/actionlint.yaml).
+    runs-on: xcode-27
+    timeout-minutes: 120  # a backstop above the sum of the steps' own
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 -I tools/ci/app_release_steps.py plan
+        timeout-minutes: 2
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 15
+      - run: python3 -I tools/ci/app_release_steps.py toolchain
+        timeout-minutes: 5
+      - run: python3 -I tools/ci/app_release_steps.py prebuild
+        timeout-minutes: 20
+      - run: python3 -I tools/ci/app_release_steps.py archive
+        timeout-minutes: 45
+      - run: python3 -I tools/ci/app_release_steps.py check
+        timeout-minutes: 10
+      - run: python3 -I tools/ci/app_release_steps.py pack
+        timeout-minutes: 5
+      # The archive alone, signed ad hoc, for the sign job: nothing that holds a secret.
+      - if: ${{ inputs.upload && inputs.environment == 'prod' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: archive-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-out/MonBro.xcarchive.tar
+          if-no-files-found: error
+          retention-days: 1
+      # CocoaPods' and xcodebuild's whole logs, which the steps print only in part.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ios-build-logs-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-out/logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # A fresh runner that runs no file of the build's: only this checkout's app_release_steps.py,
+  # its release check and Xcode. The tar is data from a job that ran other people's code, and
+  # unpack treats it so: it is downloaded into a folder of its own, which no other step reads. The
+  # artifact is named for the attempt, so a re-run of this job alone finds none and fails: re-run
+  # all jobs.
+  ios-sign:
+    name: ios-sign
+    needs: ios-build
+    if: ${{ inputs.upload && inputs.environment == 'prod' }}
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 120  # a backstop above the sum of the steps' own
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: archive-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-in
+      - run: python3 -I tools/ci/app_release_steps.py toolchain
+        timeout-minutes: 5
+      - run: python3 -I tools/ci/app_release_steps.py unpack
+        timeout-minutes: 5
+      - run: python3 -I tools/ci/app_release_steps.py check
+        timeout-minutes: 10
+      - run: python3 -I tools/ci/app_release_steps.py export
+        timeout-minutes: 20
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      - run: python3 -I tools/ci/app_release_steps.py upload
+        timeout-minutes: 20
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      - run: python3 -I tools/ci/app_release_steps.py processing
+        timeout-minutes: 60  # above app_release_steps.py's PROCESSING_MINUTES
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
+  android:
+    name: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90  # a backstop above the sum of the steps' own
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 -I tools/ci/app_release_steps.py plan
+        timeout-minutes: 2
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 15
+      - run: python3 -I tools/ci/app_release_steps.py android
+        timeout-minutes: 50  # above app_steps.py's GRADLE_TIMEOUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: android-apk-${{ inputs.environment }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/app-release-out/android
+          if-no-files-found: error
+          retention-days: 14
