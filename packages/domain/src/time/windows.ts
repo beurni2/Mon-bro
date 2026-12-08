@@ -1,7 +1,9 @@
-// The time windows (T1 to T3, T31; spec §4, §6, §10.2, §11, §12). Pure: nothing here reads a clock.
-// `now` is always an argument, the server's time as the time module samples it, after the
-// command's locks (T1). Instants are whole epoch microseconds, Postgres's precision and the time
-// module's (`ServerNow.epochMicroseconds`), so a boundary is exact to the microsecond.
+// The time windows (T1 to T3, T31; spec §4, §6, §10.2, §11, §12). Pure: nothing here reads a clock
+// (eslint.config.js refuses one here). `now` is always an argument, the server's time as the time
+// module samples it, after the command's locks (T1): a `ServerTime`, which the API's `ServerNow`
+// is, so a stored instant can't stand in for it, nor can the arguments be swapped. Instants are
+// whole epoch microseconds, Postgres's precision and the time module's, so a boundary is exact to
+// the microsecond.
 //
 // Every window is half-open: it starts at its first instant and has ended at its last (T3).
 
@@ -23,6 +25,11 @@ export interface Window {
   readonly close: bigint;
 }
 
+/** The server's time, as the time module samples it (`services/api/src/time/clock.ts` `ServerNow`). */
+export interface ServerTime {
+  readonly epochMicroseconds: bigint;
+}
+
 function instant(value: bigint, name: string): bigint {
   if (typeof value !== "bigint") {
     throw new TypeError(`time: ${name} is an instant in whole epoch microseconds (a bigint)`);
@@ -30,11 +37,20 @@ function instant(value: bigint, name: string): bigint {
   return value;
 }
 
+function serverTime(now: ServerTime): bigint {
+  const value: unknown = now;
+  if (typeof value !== "object" || value === null) {
+    throw new TypeError("time: now is the server's time, a ServerTime");
+  }
+  return instant(now.epochMicroseconds, "now");
+}
+
 /** Whether `now` lies in `window`: `open ≤ now < close` (T3). */
-export function isWithin(window: Window, now: bigint): boolean {
+export function isWithin(window: Window, now: ServerTime): boolean {
   const open = instant(window.open, "open");
   const close = instant(window.close, "close");
-  return open <= instant(now, "now") && now < close;
+  const at = serverTime(now);
+  return open <= at && at < close;
 }
 
 /** When a retail price confirmed at `confirmedAt` stops being current (T2). */
@@ -43,7 +59,7 @@ export function quoteExpiresAt(confirmedAt: bigint): bigint {
 }
 
 /** Whether a retail price confirmed at `confirmedAt` is current: `confirmedAt ≤ now < confirmedAt + 24 h` (T2). */
-export function quoteIsCurrent(confirmedAt: bigint, now: bigint): boolean {
+export function quoteIsCurrent(confirmedAt: bigint, now: ServerTime): boolean {
   return isWithin({ open: confirmedAt, close: quoteExpiresAt(confirmedAt) }, now);
 }
 
@@ -56,13 +72,13 @@ export function requestExpiresAt(from: bigint): bigint {
 }
 
 /** Whether a request whose stored expiry is `expiresAt` is still active: until it, never at it (spec §4, T3). */
-export function requestIsActive(expiresAt: bigint, now: bigint): boolean {
-  return instant(now, "now") < instant(expiresAt, "expiresAt");
+export function requestIsActive(expiresAt: bigint, now: ServerTime): boolean {
+  return serverTime(now) < instant(expiresAt, "expiresAt");
 }
 
 /** Whether a buyer may still cancel: before the cutoff, never at it (T3, spec §12). */
-export function mayCancel(cutoff: bigint, now: bigint): boolean {
-  return instant(now, "now") < instant(cutoff, "cutoff");
+export function mayCancel(cutoff: bigint, now: ServerTime): boolean {
+  return serverTime(now) < instant(cutoff, "cutoff");
 }
 
 /**
@@ -90,11 +106,13 @@ export interface TimesProblem {
 }
 
 /**
- * What's wrong with a campaign's instants; empty when nothing is (T31, spec §10.2, §12): it opens
- * before it closes; its cancellation cutoff lies in `[open, close]`; and its pickup period follows
- * finalization, which comes at the latest when the close's verification window ends
- * (`verificationWindow`, agreed with the partner: ten minutes in the test fixture), and ends after
- * it starts.
+ * What's wrong with a campaign's terms as to time; empty when nothing is (T31, spec §10.2, §12): it
+ * opens before it closes; its cancellation cutoff lies in `[open, close]`; and its pickup period
+ * starts no earlier than the close plus the verification window (`verificationWindow`, in
+ * microseconds, agreed with the partner: ten minutes in the test fixture, spec §12 step 3), and
+ * ends after it starts. That checks the terms when they're published, nothing more: a close worker
+ * that wakes late finalizes later (T3), so Stage 6's pickup and handover check the stored close,
+ * never the time alone.
  */
 export function campaignTimeProblems(times: CampaignTimes, verificationWindow: bigint): TimesProblem[] {
   const open = instant(times.open, "open");

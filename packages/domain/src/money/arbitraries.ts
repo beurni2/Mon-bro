@@ -53,12 +53,14 @@ export function arbitrarySchedule(): fc.Arbitrary<{ schedule: Schedule; model: P
 }
 
 /**
- * A principal and refund requests against it, some too large. Half the principals are tiny, so a
- * request of exactly what's left, and of a franc more, comes up often.
+ * A principal and refund requests against it, some too large, then a reversal verified after them.
+ * Half the principals are tiny, so a request of exactly what's left, and of a franc more, comes up
+ * often.
  */
 export function arbitraryRefunds(): fc.Arbitrary<{
   principal: Principal;
   requests: { amount: number; state: RefundState }[];
+  late: number;
 }> {
   return fc.oneof(fc.integer({ min: 1, max: 12 }), fc.integer({ min: 13, max: 2_000_000 })).chain((captured) =>
     fc.record({
@@ -73,6 +75,8 @@ export function arbitraryRefunds(): fc.Arbitrary<{
         }),
         { maxLength: 8 },
       ),
+      // A reversal verified after the requests (spec §17), up to the whole capture.
+      late: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: captured })),
     }),
   );
 }

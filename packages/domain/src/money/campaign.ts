@@ -33,6 +33,9 @@ export type CloseOutcome =
   | { readonly outcome: "failed"; readonly confirmed: number }
   | { readonly outcome: "successful"; readonly confirmed: number; readonly finalPrice: number };
 
+/** A successful close: the only kind after which a buyer pays the final price. */
+export type SuccessfulClose = Extract<CloseOutcome, { readonly outcome: "successful" }>;
+
 /** What a confirmed buyer pays at pickup and gets back, in principal, once the campaign succeeds. */
 export interface AfterSuccess {
   readonly dueAtPickup: number;
@@ -46,7 +49,7 @@ function isFrancs(value: unknown): value is number {
 
 function count(value: number, name: string): number {
   if (!isFrancs(value) || value < 0) {
-    throw new RangeError(`money: ${name} is a whole, non-negative number, not ${String(value)}`);
+    throw new RangeError(`money: ${name} must be a whole, non-negative number`);
   }
   return value;
 }
@@ -99,7 +102,8 @@ export function scheduleProblems(schedule: Schedule, model: PaymentModel): Terms
   });
   if (tiers[0]?.threshold !== 1) add("tiers.first", "the first tier must start at one buyer");
   const lowest = tiers[tiers.length - 1]?.price;
-  // The model's kind as a string: data from outside can carry any.
+  // The model's kind as a string: one the type doesn't list is refused. The shapes themselves
+  // (an object, an array of tiers) are the contract's to check before anything reaches here.
   const kind: string = (model as { readonly kind: string }).kind;
   if (model.kind === "deposit") {
     if (!isFrancs(model.deposit) || model.deposit < 1) {
@@ -124,9 +128,7 @@ function valid(schedule: Schedule, model: PaymentModel = { kind: "prepaid" }): S
 function confirmedCount(schedule: Schedule, confirmed: number): number {
   count(confirmed, "the confirmed count");
   if (confirmed > schedule.capacity) {
-    throw new RangeError(
-      `money: ${String(confirmed)} confirmed is more than the capacity, ${String(schedule.capacity)}`,
-    );
+    throw new RangeError("money: the confirmed count is more than the capacity");
   }
   return confirmed;
 }
@@ -185,15 +187,18 @@ export function upfront(schedule: Schedule, model: PaymentModel): number {
 }
 
 /**
- * What a confirmed buyer pays at pickup and gets back once the campaign succeeds at `finalPrice`
- * (T39, spec §13): a deposit leaves P − D at pickup; full prepayment returns M − P and leaves
- * nothing at pickup.
+ * What a confirmed buyer pays at pickup and gets back after `close`, this schedule's successful
+ * close (T39, spec §13): a deposit leaves P − D at pickup; full prepayment returns M − P and leaves
+ * nothing at pickup. It takes the close, not a bare price, so a provisional price can't stand in
+ * for the final one (T28), and checks it is the close this schedule gives at its count.
  */
-export function afterSuccess(schedule: Schedule, model: PaymentModel, finalPrice: number): AfterSuccess {
+export function afterSuccess(schedule: Schedule, model: PaymentModel, close: SuccessfulClose): AfterSuccess {
   valid(schedule, model);
-  if (!schedule.tiers.some((tier) => tier.price === finalPrice)) {
-    throw new RangeError(`money: ${String(finalPrice)} isn't one of the schedule's prices`);
+  const expected = closeOutcome(schedule, close.confirmed);
+  if (expected.outcome !== "successful" || expected.finalPrice !== close.finalPrice) {
+    throw new RangeError("money: that isn't this schedule's successful close");
   }
+  const finalPrice = expected.finalPrice;
   if (model.kind === "deposit") return { dueAtPickup: finalPrice - model.deposit, returned: 0 };
   return { dueAtPickup: 0, returned: maximumPrice(schedule) - finalPrice };
 }

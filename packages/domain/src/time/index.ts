@@ -10,6 +10,7 @@ export {
   requestExpiresAt,
   requestIsActive,
   type CampaignTimes,
+  type ServerTime,
   type TimesProblem,
   type Window,
 } from "./windows.ts";

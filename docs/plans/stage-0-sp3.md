@@ -14,7 +14,7 @@ The code is clean enough to keep: Stage 2's requests, Stage 3's quotes and Stage
 
 ### `packages/domain/src/time/` (`@monbro/domain/time`)
 
-Pure functions on instants as whole epoch microseconds (`bigint`): Postgres's precision and the time module's (`ServerNow.epochMicroseconds`). Nothing here reads a clock. `now` is always an argument, the server's time (T1).
+Pure functions on instants as whole epoch microseconds (`bigint`): Postgres's precision and the time module's (`ServerNow.epochMicroseconds`). Nothing here reads a clock, and `eslint.config.js` refuses one. `now` is always an argument, the server's time as a `ServerTime` (`{ epochMicroseconds }`, which `ServerNow` is), so a stored instant can't stand in for it (T1).
 
 | Function | Rule | Source |
 |---|---|---|
@@ -37,8 +37,9 @@ Amounts are whole francs as JavaScript numbers, each checked to be a safe intege
 | `nextTier(schedule, confirmed)` | the next threshold above, its price and how many more buyers unlock it ("Three more unlock 12 000 F") | spec §10.3 |
 | `closeOutcome(schedule, n)` | `n < minimum`: failed; otherwise successful at the price of the greatest threshold ≤ `n` | T36, spec §12 step 4 |
 | `upfront(schedule, model)` | `D` for a deposit, `M` (the first tier's price) for full prepayment | spec §10.2 |
-| `afterSuccess(schedule, model, P)` | deposit: `P − D` at pickup, nothing returned; prepaid: `M − P` returned, nothing at pickup | T39, spec §13 |
-| `refundable({ captured, reversed }, instructions)` | spec §17: the principal captured, less verified reversals to the payer, less every refund instruction that holds money (any state but `resolved_unpaid`, the resolution verified as never paid). A failure, a cancellation or no supply returns this: all remaining principal | T39, T41, F12, spec §17 |
+| `afterSuccess(schedule, model, close)` | from the schedule's own successful close, never a bare price (T28): deposit: `P − D` at pickup, nothing returned; prepaid: `M − P` returned, nothing at pickup | T39, spec §13 |
+| `refundable({ captured, reversed }, instructions)` | spec §17: the principal captured, less verified reversals to the payer, less every refund instruction that holds money (any state but `resolved_unpaid`, the resolution verified as never paid). Never below zero. A failure, a cancellation or no supply returns this: all remaining principal | T39, T41, F12, spec §17 |
+| `overRecovered({ captured, reversed }, instructions)` | how far verified reversals and held refunds exceed the capture; `refundable` is then zero, and the caller opens spec §17's recovery case | T39, spec §17 |
 | `reserveRefund(principal, instructions, amount)` | refuses an amount above `refundable` | T41, F12 |
 
 ### The independent check

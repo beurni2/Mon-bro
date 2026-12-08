@@ -12,6 +12,7 @@ import {
   maximumPrice,
   nextTier,
   provisionalPrice,
+  overRecovered,
   refundable,
   reserveRefund,
   scheduleProblems,
@@ -134,7 +135,10 @@ function python(cases: unknown): {
   validity: boolean[];
   campaigns: { upfront: number; maximum: number; rows: unknown[] }[];
   windows: Record<string, boolean>[];
-  refunds: { accepted: boolean; free: number }[][];
+  refunds: {
+    steps: { accepted: boolean; free: number }[];
+    late: { refundable: number; overRecovered: number };
+  }[];
 } {
   const input = JSON.stringify(cases, (_, value: unknown) => (typeof value === "bigint" ? value.toString() : value));
   const result = spawnSync("python3", ["-I", SCRIPT], { input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -154,7 +158,7 @@ function typescriptCampaign(schedule: Schedule, model: PaymentModel) {
       close:
         close.outcome === "failed"
           ? { outcome: "failed", returned: refundable({ captured: upfront(schedule, model), reversed: 0 }, []) }
-          : { outcome: "successful", finalPrice: close.finalPrice, ...afterSuccess(schedule, model, close.finalPrice) },
+          : { outcome: "successful", finalPrice: close.finalPrice, ...afterSuccess(schedule, model, close) },
     });
   }
   return { upfront: upfront(schedule, model), maximum: maximumPrice(schedule), rows };
@@ -206,10 +210,10 @@ describe("the independent check in Python", () => {
 
   it("agrees on 5 000 instants around the windows' boundaries", () => {
     const ours = windows.map(({ start, now, open, close }) => ({
-      quoteCurrent: quoteIsCurrent(start, now),
-      requestActive: requestIsActive(requestExpiresAt(start), now),
-      within: isWithin({ open, close }, now),
-      mayCancel: mayCancel(close, now),
+      quoteCurrent: quoteIsCurrent(start, { epochMicroseconds: now }),
+      requestActive: requestIsActive(requestExpiresAt(start), { epochMicroseconds: now }),
+      within: isWithin({ open, close }, { epochMicroseconds: now }),
+      mayCancel: mayCancel(close, { epochMicroseconds: now }),
       inRoster: inCutoffRoster(now, close),
     }));
     expect(ours).toEqual(answers.windows);
@@ -223,10 +227,10 @@ describe("the independent check in Python", () => {
     }
   });
 
-  it("agrees on 1 000 sequences of refund requests: what's accepted and what's left (F12)", () => {
-    const ours = refundCases.map(({ principal, requests }) => {
+  it("agrees on 1 000 sequences of refund requests, then a late reversal: what's accepted, left and over (F12)", () => {
+    const ours = refundCases.map(({ principal, requests, late }) => {
       const held: RefundInstruction[] = [];
-      return requests.map(({ amount, state }) => {
+      const steps = requests.map(({ amount, state }) => {
         const before = refundable(principal, held);
         let accepted = true;
         try {
@@ -236,11 +240,16 @@ describe("the independent check in Python", () => {
         }
         return { accepted, free: refundable(principal, held), exact: amount === before, over: amount === before + 1 };
       });
+      const after = { captured: principal.captured, reversed: principal.reversed + late };
+      return { steps, late: { refundable: refundable(after, held), overRecovered: overRecovered(after, held) } };
     });
-    expect(ours.map((steps) => steps.map(({ accepted, free }) => ({ accepted, free })))).toEqual(answers.refunds);
-    // A request of exactly what's left, and of a franc more, both come up often.
-    const steps = ours.flat();
+    expect(
+      ours.map(({ steps, late }) => ({ steps: steps.map(({ accepted, free }) => ({ accepted, free })), late })),
+    ).toEqual(answers.refunds);
+    // A request of exactly what's left, and of a franc more, both come up often; so does over-recovery.
+    const steps = ours.flatMap((sequence) => sequence.steps);
     expect(steps.filter((step) => step.exact).length).toBeGreaterThan(100);
     expect(steps.filter((step) => step.over).length).toBeGreaterThan(100);
+    expect(ours.filter(({ late }) => late.overRecovered > 0).length).toBeGreaterThan(100);
   });
 });

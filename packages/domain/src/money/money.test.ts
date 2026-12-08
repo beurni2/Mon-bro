@@ -7,6 +7,7 @@ import {
   closeOutcome,
   maximumPrice,
   nextTier,
+  overRecovered,
   provisionalPrice,
   refundable,
   reserveRefund,
@@ -15,6 +16,7 @@ import {
   type PaymentModel,
   type RefundInstruction,
   type Schedule,
+  type SuccessfulClose,
 } from "./index.ts";
 import { arbitraryRefunds, arbitrarySchedule } from "./arbitraries.ts";
 
@@ -32,6 +34,13 @@ const FAN: Schedule = {
 };
 const DEPOSIT: PaymentModel = { kind: "deposit", deposit: 3_000 };
 const PREPAID: PaymentModel = { kind: "prepaid" };
+
+/** The close at `n`, which must succeed. */
+function succeeded(schedule: Schedule, n: number): SuccessfulClose {
+  const close = closeOutcome(schedule, n);
+  if (close.outcome !== "successful") throw new Error(`expected success at ${String(n)}`);
+  return close;
+}
 
 /** The codes of a schedule's problems. */
 function codes(schedule: Schedule, model: PaymentModel): string[] {
@@ -51,8 +60,8 @@ describe("the spec's figures", () => {
   it("F09: at 30, a 3 000 F deposit leaves 7 000 F; prepaid returns 5 000 F and leaves 0; one final price", () => {
     const close = closeOutcome(FAN, 30);
     expect(close).toEqual({ outcome: "successful", confirmed: 30, finalPrice: 10_000 });
-    expect(afterSuccess(FAN, DEPOSIT, 10_000)).toEqual({ dueAtPickup: 7_000, returned: 0 });
-    expect(afterSuccess(FAN, PREPAID, 10_000)).toEqual({ dueAtPickup: 0, returned: 5_000 });
+    expect(afterSuccess(FAN, DEPOSIT, succeeded(FAN, 30))).toEqual({ dueAtPickup: 7_000, returned: 0 });
+    expect(afterSuccess(FAN, PREPAID, succeeded(FAN, 30))).toEqual({ dueAtPickup: 0, returned: 5_000 });
     expect(upfront(FAN, DEPOSIT)).toBe(3_000);
     expect(upfront(FAN, PREPAID)).toBe(15_000);
   });
@@ -77,13 +86,24 @@ describe("the spec's figures", () => {
     expect(refundable({ captured: 15_000, reversed: 15_000 }, [])).toBe(0);
     expect(() => reserveRefund({ captured: 15_000, reversed: 15_000 }, [], 1)).toThrow(/still refundable/u);
     expect(refundable({ captured: 15_000, reversed: 5_000 }, [{ amount: 5_000, state: "pending" }])).toBe(5_000);
-    expect(() => refundable({ captured: 15_000, reversed: 10_001 }, [{ amount: 5_000, state: "due" }])).toThrow(/T39/u);
+  });
+
+  it("spec §17: a reversal verified after a refund leaves nothing refundable, and says how much was over-recovered", () => {
+    const confirmed: RefundInstruction = { amount: 15_000, state: "confirmed" };
+    expect(refundable({ captured: 15_000, reversed: 5_000 }, [confirmed])).toBe(0);
+    expect(overRecovered({ captured: 15_000, reversed: 5_000 }, [confirmed])).toBe(5_000);
+    expect(() => reserveRefund({ captured: 15_000, reversed: 5_000 }, [confirmed], 1)).toThrow(/still refundable/u);
+    const due: RefundInstruction = { amount: 5_000, state: "due" };
+    expect(refundable({ captured: 15_000, reversed: 10_001 }, [due])).toBe(0);
+    expect(overRecovered({ captured: 15_000, reversed: 10_001 }, [due])).toBe(1);
+    expect(overRecovered({ captured: 15_000, reversed: 10_000 }, [due])).toBe(0);
+    expect(overRecovered({ captured: 15_000, reversed: 10_000 }, [{ ...due, state: "resolved_unpaid" }])).toBe(0);
   });
 
   it("spec §13: at 24, 9 000 F at pickup or 3 000 F back; at 7 of 10, all the upfront principal back", () => {
     expect(closeOutcome(FAN, 24)).toEqual({ outcome: "successful", confirmed: 24, finalPrice: 12_000 });
-    expect(afterSuccess(FAN, DEPOSIT, 12_000)).toEqual({ dueAtPickup: 9_000, returned: 0 });
-    expect(afterSuccess(FAN, PREPAID, 12_000)).toEqual({ dueAtPickup: 0, returned: 3_000 });
+    expect(afterSuccess(FAN, DEPOSIT, succeeded(FAN, 24))).toEqual({ dueAtPickup: 9_000, returned: 0 });
+    expect(afterSuccess(FAN, PREPAID, succeeded(FAN, 24))).toEqual({ dueAtPickup: 0, returned: 3_000 });
     // The failure at 7 returns all remaining principal: 3 000 F on a deposit, 15 000 F prepaid.
     expect(refundable({ captured: upfront(FAN, DEPOSIT), reversed: 0 }, [])).toBe(3_000);
     expect(refundable({ captured: upfront(FAN, PREPAID), reversed: 0 }, [])).toBe(15_000);
@@ -138,33 +158,53 @@ describe("refusals", () => {
       [FAN, { kind: "deposit", deposit: 2_999.5 }, "deposit"],
       [FAN, { kind: "instalments" } as unknown as PaymentModel, "model"],
     ];
+    const anyClose: SuccessfulClose = { outcome: "successful", confirmed: 1, finalPrice: 1 };
     for (const [schedule, model, code] of broken) {
       expect(codes(schedule, model)).toContain(code);
       expect(() => upfront(schedule, model)).toThrow(/invalid/u);
+      expect(() => afterSuccess(schedule, model, anyClose)).toThrow(/invalid/u);
+      if (model === PREPAID) {
+        // Every price the schedule gives refuses it too: tiers out of order would price N wrongly.
+        expect(() => closeOutcome(schedule, 1)).toThrow(/invalid/u);
+        expect(() => provisionalPrice(schedule, 1)).toThrow(/invalid/u);
+        expect(() => nextTier(schedule, 1)).toThrow(/invalid/u);
+        expect(() => maximumPrice(schedule)).toThrow(/invalid/u);
+      }
     }
     expect(scheduleProblems(FAN, { kind: "deposit", deposit: 10_000 })).toEqual([]);
   });
 
-  it("refuses a count outside 0 to the capacity, a price that isn't the schedule's, and a deposit above P", () => {
+  it("refuses a count outside 0 to the capacity, a close that isn't the schedule's, and a deposit above P", () => {
     for (const n of [-1, 31, 1.5, Number.NaN, 2 ** 53]) {
       expect(() => closeOutcome(FAN, n)).toThrow(RangeError);
       expect(() => provisionalPrice(FAN, n)).toThrow(RangeError);
       expect(() => nextTier(FAN, n)).toThrow(RangeError);
     }
-    expect(() => afterSuccess(FAN, DEPOSIT, 11_000)).toThrow(/isn't one of the schedule's prices/u);
+    const notThisClose = /isn't this schedule's successful close/u;
+    expect(() => afterSuccess(FAN, DEPOSIT, { outcome: "successful", confirmed: 24, finalPrice: 13_500 })).toThrow(
+      notThisClose,
+    );
+    // A provisional price below the minimum, and a failed close, are never a final price (T28).
+    expect(() => afterSuccess(FAN, DEPOSIT, { outcome: "successful", confirmed: 5, finalPrice: 15_000 })).toThrow(
+      notThisClose,
+    );
+    expect(() => afterSuccess(FAN, DEPOSIT, closeOutcome(FAN, 7) as never)).toThrow(notThisClose);
     // A deposit above the final price would leave a negative balance: the terms refuse it first.
-    expect(() => afterSuccess(FAN, { kind: "deposit", deposit: 10_001 }, 10_000)).toThrow(/invalid/u);
+    expect(() => afterSuccess(FAN, { kind: "deposit", deposit: 10_001 }, succeeded(FAN, 30))).toThrow(/invalid/u);
   });
 
-  it("refuses a refund that isn't a positive whole amount, an unknown state, and holdings above the capture", () => {
+  it("refuses a refund that isn't a positive whole amount, an unknown state, and an instruction's amount that isn't whole", () => {
     const principal = { captured: 15_000, reversed: 0 };
     expect(() => reserveRefund(principal, [], 0)).toThrow(/positive amount/u);
     expect(() => reserveRefund(principal, [], 0.5)).toThrow(/whole/u);
     expect(() => reserveRefund(principal, [], -1)).toThrow(/whole/u);
     expect(() => refundable(principal, [{ amount: 1, state: "sent" as never }])).toThrow(/isn't a refund's state/u);
-    expect(() => refundable({ captured: 10_000, reversed: 0 }, [{ amount: 10_001, state: "confirmed" }])).toThrow(
-      /T39/u,
-    );
+    for (const amount of [-5_000, -1, 0.5]) {
+      // An instruction already held, whose amount is wrong, never adds to what's refundable.
+      expect(() => refundable(principal, [{ amount, state: "due" }])).toThrow(/whole/u);
+      expect(() => overRecovered(principal, [{ amount, state: "due" }])).toThrow(/whole/u);
+      expect(() => reserveRefund(principal, [{ amount, state: "due" }], 1)).toThrow(/whole/u);
+    }
     expect(() => refundable({ captured: 1.5, reversed: 0 }, [])).toThrow(/whole/u);
     expect(() => refundable({ captured: 10_000, reversed: -1 }, [])).toThrow(/whole/u);
   });
@@ -232,7 +272,7 @@ describe("properties over random valid schedules", () => {
         const close = closeOutcome(schedule, n);
         if (close.outcome !== "successful") throw new Error("expected success at or above the minimum");
         for (const each of [model, PREPAID]) {
-          const { dueAtPickup, returned } = afterSuccess(schedule, each, close.finalPrice);
+          const { dueAtPickup, returned } = afterSuccess(schedule, each, close);
           expect(upfront(schedule, each) + dueAtPickup - returned).toBe(close.finalPrice);
           expect(dueAtPickup).toBeGreaterThanOrEqual(0);
           expect(returned).toBeGreaterThanOrEqual(0);
@@ -243,7 +283,7 @@ describe("properties over random valid schedules", () => {
 
   it("whatever the refunds asked, they and the reversals never hold more than the principal captured", () => {
     fc.assert(
-      fc.property(arbitraryRefunds(), ({ principal, requests }) => {
+      fc.property(arbitraryRefunds(), ({ principal, requests, late }) => {
         const held: RefundInstruction[] = [];
         for (const { amount, state } of requests) {
           const free = refundable(principal, held);
@@ -255,7 +295,12 @@ describe("properties over random valid schedules", () => {
           const holding = held.filter((r) => r.state !== "resolved_unpaid").reduce((sum, r) => sum + r.amount, 0);
           expect(principal.reversed + holding).toBeLessThanOrEqual(principal.captured);
           expect(refundable(principal, held)).toBe(principal.captured - principal.reversed - holding);
+          expect(overRecovered(principal, held)).toBe(0);
         }
+        // A reversal verified afterwards: what's left and what's over always differ by the balance.
+        const after = { captured: principal.captured, reversed: principal.reversed + late };
+        expect(refundable(after, held) - overRecovered(after, held)).toBe(refundable(principal, held) - late);
+        expect(Math.min(refundable(after, held), overRecovered(after, held))).toBe(0);
       }),
     );
   });

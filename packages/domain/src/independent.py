@@ -11,7 +11,8 @@ time arithmetic in datetime and timedelta, exact to the microsecond.
   spec §10.2 the terms' rules
   spec §12   [open, close); the final price is the tier of the greatest threshold <= N
   spec §13   deposit: P - D at pickup; prepaid: M - P back; failure: the upfront principal back
-  spec §17   outstanding = captured - verified reversals - confirmed and reserved refunds
+  spec §17   outstanding = captured - verified reversals - confirmed and reserved refunds;
+             below zero, the excess is over-recovered and nothing is refundable
   T41, F12   refunds hold their amount until resolved unpaid; never more than the principal captured
 """
 
@@ -108,7 +109,9 @@ def refunds(case):
         if accepted:
             held.append(request)
         steps.append({"accepted": accepted, "free": outstanding()})
-    return steps
+    # A reversal verified afterwards: outstanding can go below zero, which is over-recovery.
+    balance = outstanding() - case["late"]
+    return {"steps": steps, "late": {"refundable": max(balance, 0), "overRecovered": max(-balance, 0)}}
 
 
 def main():

@@ -10,7 +10,15 @@ export {
   type CloseOutcome,
   type PaymentModel,
   type Schedule,
+  type SuccessfulClose,
   type TermsProblem,
   type Tier,
 } from "./campaign.ts";
-export { refundable, reserveRefund, type Principal, type RefundInstruction, type RefundState } from "./refunds.ts";
+export {
+  overRecovered,
+  refundable,
+  reserveRefund,
+  type Principal,
+  type RefundInstruction,
+  type RefundState,
+} from "./refunds.ts";
