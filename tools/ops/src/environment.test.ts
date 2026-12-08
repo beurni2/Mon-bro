@@ -88,7 +88,9 @@ describe("the admin URL", () => {
     } catch (error) {
       message = error instanceof Error ? error.message : "";
     }
-    expect(message).toMatch(/^DATABASE_ADMIN_URL isn't monbro-dev's session pooler connection as postgres: /u);
+    expect(message).toMatch(
+      /^DATABASE_ADMIN_URL isn't the session pooler's connection as postgres to SUPABASE_PROJECT_REF: /u,
+    );
     expect(message).toMatch(why);
     expect(message).not.toContain(SECRET);
     expect(message).not.toContain(REF);

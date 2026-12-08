@@ -15,8 +15,10 @@ describe("the Data API's settings", () => {
     ["spaces and commas only", " , ", true],
   ])("pass when they expose %s", async (_, schemas, passes) => {
     const { fetch, calls } = recordingFetch(() => ({ status: 200, json: { db_schema: schemas, jwt_secret: "kept" } }));
-    const [check] = await dataApiChecks(fetch, REF, TOKEN);
+    const held: string[] = [];
+    const [check] = await dataApiChecks(fetch, REF, TOKEN, (value) => held.push(value));
     expect(check?.ok).toBe(passes);
+    expect(held).toEqual(["kept"]);
     expect(calls).toEqual([
       {
         url: `https://api.supabase.com/v1/projects/${REF}/postgrest`,
@@ -39,8 +41,12 @@ describe("the Data API's settings", () => {
     ["no answer", undefined, "the Management API: no answer"],
   ])("fail on %s, without a word of the body", async (_, answer, note) => {
     const { fetch } = recordingFetch(() => answer);
-    const checks = await dataApiChecks(fetch, REF, TOKEN);
+    const held: string[] = [];
+    const checks = await dataApiChecks(fetch, REF, TOKEN, (value) => held.push(value));
     expect(checks).toEqual([{ name: "settings: the Data API exposes no schema", ok: false, note }]);
+    // The JWT secret is held back from every line whenever the answer carries one.
+    const secret = (answer?.json as { jwt_secret?: unknown } | undefined)?.jwt_secret;
+    expect(held).toEqual(typeof secret === "string" ? [secret] : []);
     expect(reportLine(checks[0] ?? { name: "", ok: true })).not.toMatch(/kept|Unauthorized/u);
   });
 });
@@ -60,16 +66,16 @@ function project(open: (call: FetchCall) => { status: number; json?: unknown } |
 }
 
 describe("the public doors", () => {
-  it("pass when each refuses or answers with nothing, and ask with the publishable key alone", async () => {
+  it("pass when REST and GraphQL refuse and Storage lists nothing, asked with the publishable key alone", async () => {
     const { fetch, calls } = project();
     const checks = await doorChecks(fetch, REF, KEY, ["session", "user_account"]);
     expect(checks.map(reportLine)).toEqual([
       "ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
       "ok    doors: REST refuses app.session",
       "ok    doors: REST refuses app.user_account",
-      "ok    doors: REST's root describes nothing",
+      "ok    doors: REST's root refuses the publishable key",
       "ok    doors: GraphQL answers with no data",
-      "ok    doors: Storage lists no bucket",
+      "ok    doors: Storage lists no bucket to the publishable key",
     ]);
     for (const call of calls) {
       expect(call.url.startsWith(`https://${REF}.supabase.co/`)).toBe(true);
@@ -102,6 +108,34 @@ describe("the public doors", () => {
       "it returned rows",
     ],
     [
+      "REST answers a table with an empty list, which is the schema served",
+      "/rest/v1/session",
+      { status: 200, json: [] },
+      "doors: REST refuses app.session",
+      "it answered with a list, so app is served",
+    ],
+    [
+      "REST fails with a server error, which proves nothing",
+      "/rest/v1/session",
+      { status: 503, json: { code: "PGRST002" } },
+      "doors: REST refuses app.session",
+      "it answered HTTP 503, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST's root fails with a server error",
+      "/rest/v1/",
+      { status: 502 },
+      "doors: REST's root refuses the publishable key",
+      "it answered HTTP 502, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "GraphQL fails with a server error",
+      "/graphql/v1",
+      { status: 504 },
+      "doors: GraphQL answers with no data",
+      "it answered HTTP 504, a server error, which proves nothing: run the probe again",
+    ],
+    [
       "REST answers a table oddly",
       "/rest/v1/session",
       { status: 200, json: { id: "x" } },
@@ -112,7 +146,7 @@ describe("the public doors", () => {
       "REST's root describes the API",
       "/rest/v1/",
       { status: 200, json: { paths: {} } },
-      "doors: REST's root describes nothing",
+      "doors: REST's root refuses the publishable key",
       "it answered HTTP 200",
     ],
     [
@@ -126,14 +160,14 @@ describe("the public doors", () => {
       "Storage lists a bucket",
       "/storage/v1/bucket",
       { status: 200, json: [{ name: "x" }] },
-      "doors: Storage lists no bucket",
+      "doors: Storage lists no bucket to the publishable key",
       "it listed 1 bucket",
     ],
     [
       "Storage answers oddly",
       "/storage/v1/bucket",
       { status: 400, json: { statusCode: "400" } },
-      "doors: Storage lists no bucket",
+      "doors: Storage lists no bucket to the publishable key",
       "it answered HTTP 400",
     ],
   ])("fail when %s", async (_, path, answer, name, note) => {

@@ -66,19 +66,28 @@ describe("the bootstrap, as ops runs it", () => {
     }
   });
 
-  it("fails, keeping nothing, when an API role belongs to monbro_app, and never prints the verifier", async () => {
+  it("fails when an API role belongs to monbro_app, leaving monbro_app's password as it was", async () => {
+    const storedPassword = async () =>
+      (
+        await admin<{ secret: string }[]>`
+          SELECT rolpassword AS secret FROM pg_catalog.pg_authid WHERE rolname = 'monbro_app'`
+      )[0]?.secret;
+    const before = await storedPassword();
+    expect(before).toMatch(/^SCRAM-SHA-256\$4096:/u);
+    // Another password than the one stored, so a run that set it before failing would show.
+    const another = "another-password-for-this-test-only";
     await admin`GRANT monbro_app TO anon`;
     try {
       let message = "";
       try {
-        await runBootstrap({ pgEnv: localPgEnv(), password: appPassword(), file: BOOTSTRAP_SQL, spawn: spawnProcess });
+        await runBootstrap({ pgEnv: localPgEnv(), password: another, file: BOOTSTRAP_SQL, spawn: spawnProcess });
       } catch (error) {
         message = error instanceof Error ? error.message : "";
       }
       expect(message).toMatch(/^bootstrap: psql failed \(exit 3\)/u);
       expect(message).toMatch(/may not belong to monbro_app \(T15\)/u);
-      expect(message).not.toMatch(/SCRAM-SHA-256/u);
-      expect(message).not.toContain(appPassword());
+      expect(message).not.toContain(another);
+      expect(await storedPassword()).toBe(before);
     } finally {
       await admin`REVOKE monbro_app FROM anon`;
     }

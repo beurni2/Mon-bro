@@ -1,11 +1,13 @@
-// What the `ops` scripts take from the environment, and the guard that keeps them on `dev`
-// (docs/plans/stage-0-ops.md section 2; ADR-004, ADR-012; T15, T57). Adapted from Tadayo's
-// tools/ops/src/environment.ts (beurni2/tadayo at 9e4fda0, ADR-018).
+// What the `ops` scripts take from the environment, and the guards on what they act on
+// (docs/plans/stage-0-ops.md section 2; ADR-004, ADR-012, ADR-035; T15, T57). Adapted from
+// Tadayo's tools/ops/src/environment.ts (beurni2/tadayo at 9e4fda0, ADR-018).
 //
-// A script acts on `dev` and nothing else. No script takes an environment's name from its caller:
-// - the database is `dev`'s by what its admin URL says: Supabase's session pooler in Paris, which
-//   routes by the project reference after the role's name (`postgres.<ref>`), where the reference
-//   is SUPABASE_PROJECT_REF. The app's URL is built from the admin URL's host, that reference and
+// No script takes an environment's name from its caller:
+// - the database is the project SUPABASE_PROJECT_REF names, through Supabase's session pooler in
+//   Paris, which routes by the reference after the role's name (`postgres.<ref>`): the admin URL
+//   must say exactly that. That the project is `dev`'s comes from where the variables come from,
+//   GitHub's environment `dev`, which the `ops` workflow names as a constant, and which only jobs
+//   on `main` read. The app's URL is built from the admin URL's host, that reference and
 //   DATABASE_APP_PASSWORD, never typed, and the API's own `databaseTarget` checks it again;
 // - the Fly apps are the constants DEV_APPS (fly.ts makes no call that names another).
 // Every message names variables, never a value.
@@ -80,15 +82,17 @@ export interface DatabaseParts {
 }
 
 /**
- * The admin connection's parts, if `url` is `postgres.<ref>` on `dev`'s project through Supabase's
- * session pooler in Paris, port 5432, database `postgres`, with a password; else it throws. Nothing
+ * The admin connection's parts, if `url` is `postgres.<ref>` on the project `ref` names, through
+ * Supabase's session pooler in Paris, port 5432, database `postgres`, with a password; else it throws. Nothing
  * else may be in it: a query parameter can name another host, user or database, and a second host
  * (libpq's `host1,host2`) would let the first be the pooler and the second not.
  */
 export function adminDatabase(url: string, ref: string): DatabaseParts {
   projectRef(ref);
   const refused = (why: string) =>
-    new OpsError(`DATABASE_ADMIN_URL isn't monbro-dev's session pooler connection as postgres: ${why}`);
+    new OpsError(
+      `DATABASE_ADMIN_URL isn't the session pooler's connection as postgres to SUPABASE_PROJECT_REF: ${why}`,
+    );
   // Only the part after the last `@` is the host: a comma in a password is the password's.
   const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/iu.exec(url)?.[1] ?? "";
   if (authority.slice(authority.lastIndexOf("@") + 1).includes(",")) throw refused("it names more than one host");

@@ -1,7 +1,7 @@
 // What an `ops` script may print (output.ts; T13, T57).
 import { describe, expect, it } from "vitest";
 import { OpsError } from "./ops-error.ts";
-import { failureText, REDACTED, redactor } from "./output.ts";
+import { apiMessage, failureText, REDACTED, redactor } from "./output.ts";
 
 const REF = "abcdefghijklmnopqrst";
 const ADMIN_PASSWORD = "Adm1nPa%23ssword";
@@ -83,6 +83,15 @@ describe("a failure's text", () => {
       constraint_name: "user_phone_pkey",
     });
     expect(failureText(error)).toBe("ops: the script failed (SQLSTATE 23505, constraint user_phone_pkey)");
+  });
+
+  it("is a database error's code even when its message begins as the API's do", () => {
+    const raised = Object.assign(new Error("auth: no staff for +22670000001 with code 123456"), { code: "P0001" });
+    expect(failureText(raised)).toBe("ops: the script failed (SQLSTATE P0001)");
+    expect(apiMessage(raised)).toBeUndefined();
+    expect(apiMessage(new Error("auth: TOTP_KEY is one byte repeated, not random"))).toBe(
+      "auth: TOTP_KEY is one byte repeated, not random",
+    );
   });
 
   it("is any other error's class and code only", () => {

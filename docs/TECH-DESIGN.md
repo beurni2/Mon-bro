@@ -248,8 +248,8 @@ The founder creates these, and adds the keys when you ask, naming exactly which 
 | Apple Developer Program and App Store Connect (the founder has them) | The bundle id (FQ16) and the app record "Mon Bro"; uploads from Stage 0; TestFlight once the founder's builds reach testers (FQ26); the APNs key in Stage 5 | `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` in the `release` environment; the APNs key in Fly secrets |
 | Google Play Console (FQ24, by Stage 5) | Internal testing | A service account's key in the `release` environment |
 | Firebase (Stage 5, FQ12) | FCM, for Android push | Its service account in Fly secrets |
-| Supabase (Pro) | `monbro-dev`, later `monbro-prod`, in Paris: Postgres and Storage | The session pooler's database URLs in the GitHub environments; the access token only where jobs on `main` get it; the service key only in Fly secrets |
-| Fly.io | The API and worker, the site and Studio | A deploy token per app in each GitHub environment |
+| Supabase (Pro) | `monbro-dev`, later `monbro-prod`, in Paris: Postgres and Storage | In each GitHub environment, the session pooler's URL as `postgres` and `monbro_app`'s password, from which `ops` builds the API's URL and stages it in Fly secrets (ADR-035); the access token only where jobs on `main` get it; the service key only in Fly secrets |
+| Fly.io | The API and worker, the site and Studio | A deploy token per app in each GitHub environment, and an organization token only until `ops` has made the apps (ADR-035) |
 | An SMS provider (FQ11) | Sign-in codes to real phones | Fly secrets |
 | The payment partner (FQ21) | Real money, once contracted | `prod`'s Fly secrets only |
 | A domain (FQ15) | The public pages, app links, and the API and Studio hosts | Its registrar's DNS |

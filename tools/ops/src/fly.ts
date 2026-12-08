@@ -113,12 +113,16 @@ function jsonOf(result: Spawned): unknown {
   }
 }
 
-/** The slugs of the organizations the token sees (`orgs list --json`: an object of slugs to names). */
+/**
+ * The slugs of the organizations the token sees (`orgs list --json`: an object of slugs to names).
+ * Go writes an empty map that was never made as `null`, so `null` is none.
+ */
 export async function organizations(fly: Fly): Promise<string[]> {
   const result = await fly.run(["orgs", "list", "--json"]);
   if (result.code !== 0) throw new OpsError(`flyctl couldn't list the organizations: ${why(result)}`);
   const answer = jsonOf(result);
-  if (typeof answer !== "object" || answer === null || Array.isArray(answer)) {
+  if (answer === null) return [];
+  if (typeof answer !== "object" || Array.isArray(answer)) {
     throw new OpsError("flyctl's list of organizations isn't one it can read");
   }
   return Object.keys(answer).sort();
@@ -126,12 +130,15 @@ export async function organizations(fly: Fly): Promise<string[]> {
 
 /**
  * Which of `dev`'s apps exist (`apps list --json`: a list of fly-go's `App`, whose fields carry no
- * JSON names, so the name is `Name`). An entry without a name is a list it can't read.
+ * JSON names, so the name is `Name`). An entry without a name is a list it can't read. Go writes
+ * an empty list that was never made as `null` (flyctl did, before it began its list as `[]`), so
+ * `null` is no app.
  */
 export async function existingApps(fly: Fly): Promise<Set<DevAppName>> {
   const result = await fly.run(["apps", "list", "--json"]);
   if (result.code !== 0) throw new OpsError(`flyctl couldn't list the apps: ${why(result)}`);
   const answer = jsonOf(result);
+  if (answer === null) return new Set();
   if (!Array.isArray(answer)) throw new OpsError("flyctl's list of apps isn't a list");
   const found = new Set<DevAppName>();
   for (const entry of answer as unknown[]) {

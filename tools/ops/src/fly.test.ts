@@ -76,6 +76,8 @@ describe("what the scripts read of flyctl's answers", () => {
     expect(await organizations(flyFor(spawn, ENV, "org"))).toEqual(["mon-bro", "personal"]);
     const broken = recordingSpawn(() => ok("[]"));
     await expect(organizations(flyFor(broken.spawn, ENV, "org"))).rejects.toThrow(/isn't one it can read/u);
+    const none = recordingSpawn(() => ok("null\n"));
+    expect(await organizations(flyFor(none.spawn, ENV, "org"))).toEqual([]);
   });
 
   it("finds which of dev's apps exist by their Name, and refuses a list it can't read", async () => {
@@ -85,7 +87,11 @@ describe("what the scripts read of flyctl's answers", () => {
     ]);
     const { spawn } = recordingSpawn(() => ok(list));
     expect([...(await existingApps(flyFor(spawn, ENV, "org")))]).toEqual(["monbro-api-dev"]);
-    for (const answer of ['{"Name":"monbro-api-dev"}', '[{"name":"monbro-api-dev"}]', "not json"]) {
+    for (const empty of ["[]\n", "null\n"]) {
+      const none = recordingSpawn(() => ok(empty));
+      expect([...(await existingApps(flyFor(none.spawn, ENV, "org")))], empty).toEqual([]);
+    }
+    for (const answer of ['{"Name":"monbro-api-dev"}', '[{"name":"monbro-api-dev"}]', "not json", ""]) {
       const odd = recordingSpawn(() => ok(answer));
       await expect(existingApps(flyFor(odd.spawn, ENV, "org")), answer).rejects.toThrow(/list of apps/u);
     }

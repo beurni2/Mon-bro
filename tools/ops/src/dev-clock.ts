@@ -22,6 +22,7 @@
 import { closedProblems, prepareClock } from "@monbro/api";
 import type postgres from "postgres";
 import { OpsError } from "./ops-error.ts";
+import { apiMessage } from "./output.ts";
 
 /** The furthest the dev clock may run ahead of Postgres's own, in days: it never moves back. */
 export const LONGEST_OFFSET_DAYS = 366;
@@ -150,7 +151,10 @@ export async function devClock(
   try {
     await prepareClock("dev", tx);
   } catch (error) {
-    throw new OpsError(`dev-clock: ${error instanceof Error ? error.message : "dev's clock check failed"}`);
+    // The clock's own message names no value; a driver's goes to failureText as it is (T13).
+    const own = apiMessage(error);
+    if (own !== undefined) throw new OpsError(`dev-clock: ${own}`);
+    throw error;
   }
   let reading = await read(tx);
   if (options.to !== undefined) {

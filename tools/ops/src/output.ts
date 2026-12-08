@@ -92,16 +92,30 @@ export function redactor(env: Readonly<Record<string, string | undefined>>): Red
   };
 }
 
+/** A database's error carries a SQLSTATE; its message is the server's, which can quote a row. */
+function fromDatabase(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/u.test(code);
+}
+
+/**
+ * The API's own message (its migrations', connection's, clocks' and keys'), which names no value;
+ * undefined for any other error. A database's error is never one, whatever its message begins
+ * with, since a function's RAISE can begin its message as the API does and go on with a row.
+ */
+export function apiMessage(error: unknown): string | undefined {
+  if (!(error instanceof Error) || fromDatabase(error)) return undefined;
+  return /^(?:migrate|connection|time|tls|auth): /u.test(error.message) ? error.message : undefined;
+}
+
 /**
  * What a failure prints, before the redactor, and never its stack: an OpsError's message, and the
- * API's own messages (its migrations', connection's, clocks' and keys'), which name no value; any
- * other error only by its class and codes, since a driver's message can quote a row's values (T13).
+ * API's own (`apiMessage`); any other error only by its class and codes, since a driver's message
+ * can quote a row's values (T13).
  */
 export function failureText(error: unknown): string {
   if (error instanceof OpsError) return error.message;
-  if (error instanceof Error && /^(?:migrate|connection|time|tls|auth): /u.test(error.message)) return error.message;
-  const code = (error as { code?: unknown } | null)?.code;
-  const kind =
-    typeof code === "string" && /^[0-9A-Z]{5}$/u.test(code) ? describeDatabaseError(error) : errorKind(error);
-  return `ops: the script failed (${kind})`;
+  const own = apiMessage(error);
+  if (own !== undefined) return own;
+  return `ops: the script failed (${fromDatabase(error) ? describeDatabaseError(error) : errorKind(error)})`;
 }

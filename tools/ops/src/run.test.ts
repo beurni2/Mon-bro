@@ -217,7 +217,10 @@ describe("bootstrap", () => {
         { ...ENV, DATABASE_APP_PASSWORD: "short" },
         "DATABASE_APP_PASSWORD must be 20 to 128 letters, digits and hyphens",
       ],
-      [{ ...ENV, SUPABASE_PROJECT_REF: "zyxwvutsrqponmlkjihg" }, /^DATABASE_ADMIN_URL isn't monbro-dev's/u],
+      [
+        { ...ENV, SUPABASE_PROJECT_REF: "zyxwvutsrqponmlkjihg" },
+        /^DATABASE_ADMIN_URL isn't the session pooler's connection as postgres to SUPABASE_PROJECT_REF/u,
+      ],
     ] as const) {
       const result = await run("bootstrap", [], { env });
       expect(result.error?.message).toMatch(message);

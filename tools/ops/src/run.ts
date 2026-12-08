@@ -342,7 +342,7 @@ const supabaseProbeScript: Script = {
     ]);
     const ref = projectRef(variables.SUPABASE_PROJECT_REF);
     const db = devDatabase(ctx);
-    const checks: Check[] = [...(await dataApiChecks(ctx.fetch, ref, variables.SUPABASE_ACCESS_TOKEN))];
+    const checks: Check[] = [...(await dataApiChecks(ctx.fetch, ref, variables.SUPABASE_ACCESS_TOKEN, ctx.hold))];
     const report = await asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql));
     checks.push(...report.checks);
     checks.push(...(await doorChecks(ctx.fetch, ref, variables.SUPABASE_PUBLISHABLE_KEY, report.tables)));

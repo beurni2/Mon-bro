@@ -10,13 +10,18 @@
 //   policy; and the role the Data API connects as has no setting of its own that names a schema
 //   (it would win over the project's list, which `dataApiChecks` reads).
 // - `doorChecks`: Supabase's three public doors, REST, GraphQL and Storage, asked with the
-//   publishable key: each refuses or answers with nothing. First, a control: Auth's public settings
-//   must answer the key, so a refusal below isn't merely a key the gateway doesn't know.
+//   publishable key. REST refuses (a 4xx) the root and every table of `app`, since any answer at all
+//   means the schema is served; GraphQL refuses or answers with no data; Storage refuses or lists
+//   nothing. A server error (5xx) proves nothing either way, so it fails the check. First, a
+//   control: Auth's public settings must answer the key, so a refusal below isn't merely a key the
+//   gateway doesn't know.
 //
 // Stage 0's probe runs on the runner, since nothing on `dev` holds the service key yet; the checks
 // that need it (a probe user, a test object, the controls that show a refusal would have seen
-// something) arrive with Storage, and so does the key on Fly. No check's name or note holds a key, a
-// token or a word of an answer's body: statuses, codes and counts only (T57).
+// something) arrive with Storage, and so does the key on Fly. So does the check that no bucket is
+// public (a public bucket's objects are served past row-level security): the publishable key sees
+// no bucket under row-level security either way, and `dev` has none until uploads. No check's name
+// or note holds a key, a token or a word of an answer's body: statuses, codes and counts only (T57).
 
 import { closedProblems } from "@monbro/api";
 import type postgres from "postgres";
@@ -84,15 +89,24 @@ const DATA_API = "settings: the Data API exposes no schema";
 
 /**
  * Asks the Management API which schemas the project's Data API exposes: off is an empty list or the
- * platform's stand-in for none. The answer carries the project's JWT secret, so it is read for
- * `db_schema` and for nothing else, and never printed.
+ * platform's stand-in for none. The answer carries the project's JWT secret, so the token that reads
+ * it is as strong as that secret (docs/plans/stage-0-ops.md section 4): the secret goes to `hold`
+ * before anything else is read, so no line can print it, and the answer is read for `db_schema`
+ * and for nothing else.
  */
-export async function dataApiChecks(fetcher: typeof fetch, ref: string, accessToken: string): Promise<Check[]> {
+export async function dataApiChecks(
+  fetcher: typeof fetch,
+  ref: string,
+  accessToken: string,
+  hold: (value: string) => void,
+): Promise<Check[]> {
   projectRef(ref);
   const reply = await ask(fetcher, `https://api.supabase.com/v1/projects/${ref}/postgrest`, {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   if (reply === undefined) return [fail(DATA_API, `the Management API: ${NO_ANSWER}`)];
+  const secret = field(reply.json, "jwt_secret");
+  if (typeof secret === "string" && secret !== "") hold(secret);
   if (reply.status !== 200) return [fail(DATA_API, `the Management API answered HTTP ${String(reply.status)}`)];
   const schemas = field(reply.json, "db_schema");
   if (typeof schemas !== "string") return [fail(DATA_API, "the Management API's answer names no db_schema")];
@@ -191,6 +205,11 @@ function refusedByStorage(reply: Reply): boolean {
 
 const answered = (reply: Reply) => `it answered HTTP ${String(reply.status)}`;
 
+/** A refusal is a 4xx. A 5xx is a server that failed, which shows nothing about the door. */
+const refused = (reply: Reply) => reply.status >= 400 && reply.status < 500;
+const serverError = (reply: Reply) =>
+  reply.status >= 500 ? `${answered(reply)}, a server error, which proves nothing: run the probe again` : undefined;
+
 export async function doorChecks(
   fetcher: typeof fetch,
   ref: string,
@@ -217,22 +236,22 @@ export async function doorChecks(
     checks.push(why === undefined ? pass(name) : fail(name, why));
   }
 
-  // REST: an error, or no rows, is closed.
+  // REST: only a refusal is closed. An answer, even an empty list, is the schema served.
   for (const table of tables) {
     await door(
       `doors: REST refuses app.${table}`,
       `/rest/v1/${encodeURIComponent(table)}?select=*&limit=1`,
       { headers: { ...headers, "accept-profile": "app" } },
       (reply) => {
-        if (reply.status >= 400) return undefined;
+        if (refused(reply)) return undefined;
         if (reply.status === 200 && Array.isArray(reply.json))
-          return reply.json.length === 0 ? undefined : "it returned rows";
-        return answered(reply);
+          return reply.json.length === 0 ? "it answered with a list, so app is served" : "it returned rows";
+        return serverError(reply) ?? answered(reply);
       },
     );
   }
-  await door("doors: REST's root describes nothing", "/rest/v1/", { headers }, (reply) =>
-    reply.status >= 400 ? undefined : answered(reply),
+  await door("doors: REST's root refuses the publishable key", "/rest/v1/", { headers }, (reply) =>
+    refused(reply) ? undefined : (serverError(reply) ?? answered(reply)),
   );
   await door(
     "doors: GraphQL answers with no data",
@@ -243,12 +262,14 @@ export async function doorChecks(
       body: JSON.stringify({ query: "{ __typename }" }),
     },
     (reply) => {
-      if (reply.status >= 400) return undefined;
+      if (refused(reply)) return undefined;
+      const failed = serverError(reply);
+      if (failed !== undefined) return failed;
       const data = field(reply.json, "data");
       return typeof data === "object" && data !== null ? "it answered with data" : undefined;
     },
   );
-  await door("doors: Storage lists no bucket", "/storage/v1/bucket", { headers }, (reply) => {
+  await door("doors: Storage lists no bucket to the publishable key", "/storage/v1/bucket", { headers }, (reply) => {
     if (refusedByStorage(reply)) return undefined;
     if (reply.status === 200 && Array.isArray(reply.json)) {
       const count = reply.json.length;
