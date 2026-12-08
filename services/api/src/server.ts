@@ -19,7 +19,7 @@ if (environment === "prod") throw new Error("server: prod has no SMS provider un
 const auth = readAuthConfig(environment, process.env);
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
-const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth) });
+const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth), environment });
 const port = Number(process.env["PORT"] ?? "8080");
 await app.listen({ host: "0.0.0.0", port });
 

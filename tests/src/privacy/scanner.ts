@@ -58,6 +58,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "display_name",
       "locality",
       "zones",
+      "archived_zones",
       "interest_category_ids",
       "profile_complete",
       "version",
@@ -69,7 +70,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
   },
   // Studio's staff, through a Studio session: counts and roles, no buyer and no number.
   studio: {
-    StudioOverview: ["viewer_roles", "localities", "active_branches", "queues", "server_time"],
+    StudioOverview: ["viewer_roles", "localities", "active_branches", "queues", "environment", "server_time"],
     "StudioOverview.localities": ["active", "inactive"],
     StudioQueue: ["queue", "open"],
     Error: ERROR_FIELDS,

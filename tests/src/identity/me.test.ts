@@ -53,6 +53,7 @@ describe("reading my profile", () => {
     const me = await signedIn();
     const fresh = (await kit.get("/v1/me", me.access)).json<Json>();
     expect(Object.keys(fresh).sort()).toEqual([
+      "archived_zones",
       "created_at",
       "id",
       "interest_category_ids",
@@ -61,7 +62,13 @@ describe("reading my profile", () => {
       "version",
       "zones",
     ]);
-    expect(fresh).toMatchObject({ phone_suffix: me.phone.slice(-2), profile_complete: false, zones: [], version: 1 });
+    expect(fresh).toMatchObject({
+      phone_suffix: me.phone.slice(-2),
+      profile_complete: false,
+      zones: [],
+      archived_zones: [],
+      version: 1,
+    });
 
     await kit.sql`UPDATE app.app_user SET display_name = 'Awa', locality_id = ${ids.locality} WHERE id = ${me.id}`;
     for (const zone of ids.zones) {
@@ -81,7 +88,45 @@ describe("reading my profile", () => {
     });
     const zones = body["zones"] as Json[];
     expect(zones.map((zone) => zone["id"])).toEqual([ids.zones[1], ids.zones[0]]);
+    expect(body["archived_zones"]).toEqual([]);
     expect(answer.body).not.toContain(me.phone.slice(4, -2));
+  });
+
+  it("answers a zone Studio archived, or one whose locality closed, apart from Mes zones, and no longer complete without an open one (spec §2, A14)", async () => {
+    const town = `loc_${randomUUID().replaceAll("-", "")}`;
+    const [north, south] = [`zon_${randomUUID().replaceAll("-", "")}`, `zon_${randomUUID().replaceAll("-", "")}`];
+    const label = randomUUID().slice(0, 8);
+    await kit.sql`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
+                  VALUES (${town}, ${`Bourg ${label}`}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
+    await kit.sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+                  VALUES (${north}, ${town}, ${`Nord ${label}`}, true, ${AT}, ${AT}),
+                         (${south}, ${town}, ${`Sud ${label}`}, true, ${AT}, ${AT})`;
+    try {
+      const me = await signedIn();
+      await kit.sql`UPDATE app.app_user SET display_name = 'Awa', locality_id = ${town} WHERE id = ${me.id}`;
+      await kit.sql`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
+                    VALUES (${me.id}, ${north}, ${town}, ${AT}), (${me.id}, ${south}, ${town}, ${AT})`;
+      const ids = (list: unknown) => (list as Json[]).map((zone) => zone["id"]);
+
+      await kit.sql`UPDATE app.zone SET active = false WHERE id = ${south}`;
+      const one = (await kit.get("/v1/me", me.access)).json<Json>();
+      expect(ids(one["zones"])).toEqual([north]);
+      expect(one["archived_zones"]).toEqual([{ id: south, name: `Sud ${label}` }]);
+      expect(one["profile_complete"]).toBe(true);
+
+      await kit.sql`UPDATE app.zone SET active = true WHERE id = ${south}`;
+      await kit.sql`UPDATE app.locality SET active = false WHERE id = ${town}`;
+      const closed = (await kit.get("/v1/me", me.access)).json<Json>();
+      expect(closed["zones"]).toEqual([]);
+      expect(ids(closed["archived_zones"])).toEqual([north, south]);
+      expect(closed["profile_complete"]).toBe(false);
+      expect(closed["locality"]).toEqual({ id: town, name: `Bourg ${label}` });
+    } finally {
+      await kit.sql`DELETE FROM app.buyer_zone WHERE locality_id = ${town}`;
+      await kit.sql`UPDATE app.app_user SET locality_id = NULL WHERE locality_id = ${town}`;
+      await kit.sql`DELETE FROM app.zone WHERE locality_id = ${town}`;
+      await kit.sql`DELETE FROM app.locality WHERE id = ${town}`;
+    }
   });
 
   it("answers each account its own, and nothing of another's", async () => {

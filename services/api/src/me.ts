@@ -1,6 +1,8 @@
 // The caller's own profile (the contract's getMe and updateMe; spec §2; B03, B29; T13, T54): the
 // name, the city and Mes zones, the number only as its last two digits. Only the account's own
-// session reaches it, through the authorization module (`account.own`; T6).
+// session reaches it, through the authorization module (`account.own`; T6). A chosen zone whose
+// zone or locality is no longer active is answered apart, in `archived_zones`, so the app can offer
+// a replacement (spec §2, A14); it no longer counts for a complete profile.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -34,16 +36,22 @@ async function readMe(tx: postgres.TransactionSql, userId: string): Promise<Reco
     WHERE u.id = ${userId}
   `;
   if (!user) return null;
-  const zones = await tx<{ id: string; name: string }[]>`
-    SELECT z.id, z.name FROM app.buyer_zone b JOIN app.zone z ON z.id = b.zone_id
+  const chosen = await tx<{ id: string; name: string; open: boolean }[]>`
+    SELECT z.id, z.name, z.active AND l.active AS open
+    FROM app.buyer_zone b
+    JOIN app.zone z ON z.id = b.zone_id
+    JOIN app.locality l ON l.id = z.locality_id
     WHERE b.user_id = ${userId} ORDER BY z.name, z.id
   `;
+  const zones = chosen.filter((zone) => zone.open);
+  const archived = chosen.filter((zone) => !zone.open);
   return {
     id: user.id,
     phone_suffix: user.suffix,
     ...(user.display_name !== null ? { display_name: user.display_name } : {}),
     ...(user.locality_id !== null ? { locality: { id: user.locality_id, name: user.locality_name } } : {}),
     zones: zones.map((zone) => ({ id: zone.id, name: zone.name })),
+    archived_zones: archived.map((zone) => ({ id: zone.id, name: zone.name })),
     // Interests are categories, which arrive with Stage 1's catalog.
     interest_category_ids: [],
     profile_complete: user.display_name !== null && user.locality_id !== null && zones.length > 0,

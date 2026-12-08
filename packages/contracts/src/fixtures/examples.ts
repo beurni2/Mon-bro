@@ -85,6 +85,7 @@ const ben = {
   display_name: people.ben.display_name,
   locality: ouaga,
   zones: [zones.gounghin, zones.pissy, zones.patteDoie],
+  archived_zones: [],
   interest_category_ids: [categories.electronique.id],
   profile_complete: true,
   version: 3,
@@ -151,6 +152,10 @@ const proposal = {
   created_at: "2026-12-01T16:05:00Z",
 };
 
+const comptoirIssaPatteDoie = branchDetail(branches.comptoirIssaPatteDoie, "Adresse fictive, Patte d’Oie", {
+  version: 1,
+});
+
 const pendingVerification = {
   id: "ver_comptoir_issa",
   status: "submitted",
@@ -161,7 +166,7 @@ const pendingVerification = {
     category_ids: [categories.alimentation.id],
     created_at: "2026-11-30T09:00:00Z",
   },
-  branches: [branchDetail(branches.comptoirIssaPatteDoie, "Adresse fictive, Patte d’Oie", { version: 1 })],
+  branches: [comptoirIssaPatteDoie],
   documents: [
     {
       id: "doc_comptoir_issa_1",
@@ -186,10 +191,41 @@ const pendingVerification = {
 
 const founderOperator = { user_id: people.founder.id };
 
+// A branch's public storefront (W03; T9, T16): only these fields, never its own ids, a phone, its
+// staff or documents. Photos as their public derivatives, without the shop's ids.
+const storefrontOf = (
+  b: ReturnType<typeof branchDetail>,
+  fields: { public_id: string; business_name: string; category_ids: string[]; standing: string; landmark?: string },
+) => ({
+  public_id: fields.public_id,
+  business_name: fields.business_name,
+  name: b.name,
+  locality: b.locality,
+  zone: b.zone,
+  address: b.address,
+  ...(fields.landmark === undefined ? {} : { landmark: fields.landmark }),
+  hours: b.hours,
+  photos: [],
+  category_ids: fields.category_ids,
+  standing: fields.standing,
+});
+
+const studioProposal = {
+  id: proposal.id,
+  merchant: merchants.alimentationWend,
+  branch: proposal.branch,
+  proposed: proposal.proposed,
+  photos: [],
+  status: "submitted",
+  possible_duplicates: [variantRef(variants.riz)],
+  created_at: proposal.created_at,
+};
+
 const ouagaSwitch = (key: string, enabled: boolean) => ({
   key,
   scope: "locality",
   scope_id: ouaga.id,
+  scope_name: ouaga.name,
   enabled,
   version: 1,
   changed_at: "2026-11-15T09:00:00Z",
@@ -210,6 +246,7 @@ const buyingPlansOff = {
   key: "buying_plans",
   scope: "locality",
   scope_id: ouaga.id,
+  scope_name: ouaga.name,
   enabled: false,
   reason: "Pause pendant la mise à jour",
   by: founderOperator,
@@ -270,12 +307,17 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   refreshSession: { refreshed: { summary: "A new session", value: session("ben-2") } },
   getMe: {
     ben: { summary: "Ben, in Gounghin, Pissy and Patte d’Oie", value: ben },
+    pissy_archived: {
+      summary: "Ben after Studio archived Pissy: Mes zones offers a replacement (spec §2, A14)",
+      value: { ...ben, zones: [zones.gounghin, zones.patteDoie], archived_zones: [zones.pissy], version: 3 },
+    },
     new_account: {
       summary: "A new account, before its name and zones (B03)",
       value: {
         id: "usr_new",
         phone_suffix: "06",
         zones: [],
+        archived_zones: [],
         interest_category_ids: [],
         profile_complete: false,
         version: 1,
@@ -293,6 +335,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         display_name: people.debby.display_name,
         locality: ouaga,
         zones: [zones.gounghin, zones.pissy],
+        archived_zones: [],
         interest_category_ids: [],
         profile_complete: true,
         version: 5,
@@ -421,6 +464,48 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   getBranch: { maison_awa: { summary: "Maison Awa · Gounghin", value: maisonAwaGounghin } },
   updateBranch: {
     maison_awa: { summary: "Maison Awa · Gounghin after the change", value: { ...maisonAwaGounghin, version: 3 } },
+  },
+  getStorefrontPreview: {
+    maison_awa: {
+      summary: "Maison Awa · Gounghin as guests see it",
+      value: {
+        storefront: storefrontOf(maisonAwaGounghin, {
+          public_id: "bq_7Rk2Lm9Xa4",
+          business_name: merchants.maisonAwa.business_name,
+          category_ids: maisonAwa.category_ids,
+          standing: "verified",
+          landmark: "Repère fictif",
+        }),
+        published: true,
+        server_time: SERVER_TIME,
+      },
+    },
+    closed: {
+      summary: "Boutique Awa · Pissy after Pissy was archived: published, and closed",
+      value: {
+        storefront: storefrontOf(boutiqueAwaPissy, {
+          public_id: "bq_5Tn4Vd2Ye8",
+          business_name: merchants.maisonAwa.business_name,
+          category_ids: maisonAwa.category_ids,
+          standing: "closed",
+        }),
+        published: true,
+        server_time: SERVER_TIME,
+      },
+    },
+    not_verified: {
+      summary: "Comptoir Issa · Patte d’Oie, not published until its verification is approved",
+      value: {
+        storefront: storefrontOf(comptoirIssaPatteDoie, {
+          public_id: "bq_3Hw8Pz1Qc6",
+          business_name: merchants.comptoirIssa.business_name,
+          category_ids: [categories.alimentation.id],
+          standing: "verified",
+        }),
+        published: false,
+        server_time: SERVER_TIME,
+      },
+    },
   },
   listStaffGrants: {
     maison_awa: { summary: "Maison Awa's staff", value: { items: [ownerGrant, cashierGrant, invitedGrant] } },
@@ -560,6 +645,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           { queue: "catalog_proposals", open: 0 },
           { queue: "verifications", open: 0 },
         ],
+        environment: "dev",
         server_time: SERVER_TIME,
       },
     },
@@ -573,6 +659,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           { queue: "catalog_proposals", open: 1 },
           { queue: "verifications", open: 1 },
         ],
+        environment: "dev",
         server_time: SERVER_TIME,
       },
     },
@@ -624,33 +711,31 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     empty: { summary: "No change yet", value: { items: [] } },
   },
   listStudioCatalogProposals: {
-    waiting: {
-      summary: "One proposal waiting",
+    waiting: { summary: "One proposal waiting", value: { items: [studioProposal] } },
+    empty: { summary: "Aucun dossier à traiter", value: { items: [] } },
+  },
+  getStudioCatalogProposal: {
+    waiting: { summary: "Alimentation Wend's rice in a 5 kg sack, waiting", value: studioProposal },
+    rejected: {
+      summary: "Rejected, with the reason the shop reads",
       value: {
-        items: [
-          {
-            id: proposal.id,
-            merchant: merchants.alimentationWend,
-            branch: proposal.branch,
-            proposed: proposal.proposed,
-            photos: [],
-            status: "submitted",
-            possible_duplicates: [variantRef(variants.riz)],
-            created_at: proposal.created_at,
-          },
-        ],
+        ...studioProposal,
+        status: "rejected",
+        reason: "Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.",
+        decided_at: SERVER_TIME,
+        decided_by: founderOperator,
       },
     },
-    empty: { summary: "Aucun dossier à traiter", value: { items: [] } },
   },
   decideCatalogProposal: {
     accepted: {
       summary: "Accepted as a new variant",
       value: {
-        ...proposal,
+        ...studioProposal,
         status: "accepted",
         variant: { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz parfumé · Marque du Marché · sac de 5 kg" },
         decided_at: SERVER_TIME,
+        decided_by: founderOperator,
       },
     },
   },
@@ -732,6 +817,15 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           ouagaSwitch("buying_plans", true),
           ouagaSwitch("offer_plans", true),
           ouagaSwitch("paid_joins", false),
+          {
+            key: "offer_plans",
+            scope: "zone",
+            scope_id: zones.pissy.id,
+            scope_name: zones.pissy.name,
+            enabled: false,
+            version: 1,
+            changed_at: "2026-11-28T17:00:00Z",
+          },
         ],
       },
     },
@@ -744,6 +838,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         key: "buying_plans",
         scope: "locality",
         scope_id: ouaga.id,
+        scope_name: ouaga.name,
         enabled: false,
         impact: { branches: 7, buyers: 2, open_requests: 0 },
         expires_at: "2026-12-02T09:10:00Z",
@@ -760,6 +855,21 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   listFeatureSwitchChanges: {
     history: { summary: "The switches' history", value: { items: [buyingPlansOff] } },
     empty: { summary: "No change yet", value: { items: [] } },
+  },
+  listStudioMerchants: {
+    awa: {
+      summary: "Searching for “awa”",
+      value: {
+        items: [
+          {
+            id: merchants.maisonAwa.id,
+            business_name: merchants.maisonAwa.business_name,
+            branches: [branches.maisonAwaGounghin, branches.boutiqueAwaPissy],
+          },
+        ],
+      },
+    },
+    empty: { summary: "No merchant by that name", value: { items: [] } },
   },
   listStudioStaff: {
     founder: {

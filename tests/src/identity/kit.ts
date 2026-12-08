@@ -89,7 +89,10 @@ export function makeKit(options: { testCodes?: Record<string, string> } = {}): K
   const auth = testAuth(options.testCodes);
   const sms = recordingSms(auth);
   const logs: string[] = [];
-  const app = buildApp({ sql, clock, auth, sms }, { logStream: { write: (line) => void logs.push(line.trimEnd()) } });
+  const app = buildApp(
+    { sql, clock, auth, sms, environment: "dev" },
+    { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
+  );
   const phones: string[] = [];
   const installations: string[] = [];
 

@@ -7,7 +7,7 @@ import Type from "typebox";
 import { pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
-import { CatalogProposal, CatalogProposalStatus } from "../schemas/catalog.ts";
+import { CatalogProposalStatus } from "../schemas/catalog.ts";
 import { VerificationStatus } from "../schemas/pro.ts";
 import * as st from "../schemas/studio.ts";
 
@@ -47,12 +47,12 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/geography-changes",
     summary: "Make a previewed geography change",
     description:
-      "Applies the preview, with the operator's reason, as a versioned and audited change (spec §19). A closed zone takes no new activity; existing requests, memberships and reservations keep their snapshots, and affected buyers are offered replacement zones (spec §2; T17). A preview that's expired or out of date answers STATE_CONFLICT.",
+      "Applies the preview, with the operator's reason, as a versioned and audited change (spec §19). A closed zone takes no new activity; existing requests, memberships and reservations keep their snapshots, and affected buyers are offered replacement zones (spec §2; T17). A preview that's expired, or whose geography changed since, answers PREVIEW_STALE.",
     studioRoles: ["admin"],
     idempotent: true,
     body: st.PreviewApplication,
     ok: { status: 201, json: st.GeographyChange },
-    errors: ["STATE_CONFLICT"],
+    errors: ["PREVIEW_STALE"],
   },
   {
     id: "listGeographyChanges",
@@ -76,6 +76,16 @@ export const STUDIO_OPERATIONS: Operation[] = [
     ok: { status: 200, json: st.StudioCatalogProposalPage },
   },
   {
+    id: "getStudioCatalogProposal",
+    method: "get",
+    path: "/v1/studio/catalog-proposals/{proposal_id}",
+    summary: "Examine a proposed product",
+    description:
+      "One proposal with its photos, possible duplicates and, once decided, the decision (S02), for a link that opens it directly with its queue behind it (ux §01).",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: st.StudioCatalogProposal },
+  },
+  {
     id: "decideCatalogProposal",
     method: "post",
     path: "/v1/studio/catalog-proposals/{proposal_id}/decisions",
@@ -85,7 +95,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     studioRoles: ["admin"],
     idempotent: true,
     body: st.CatalogDecision,
-    ok: { status: 201, json: CatalogProposal },
+    ok: { status: 201, json: st.StudioCatalogProposal },
     errors: ["STATE_CONFLICT"],
   },
   {
@@ -94,11 +104,11 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/variant-merge-previews",
     summary: "Preview merging a duplicate variant",
     description:
-      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, STATE_CONFLICT.",
+      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED.",
     studioRoles: ["admin"],
     body: st.VariantMergePreviewRequest,
     ok: { status: 200, json: st.VariantMergePreview },
-    errors: ["STATE_CONFLICT"],
+    errors: ["UNITS_COMMITTED"],
   },
   {
     id: "mergeVariants",
@@ -106,12 +116,12 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/variant-merges",
     summary: "Merge a duplicate variant",
     description:
-      "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired or out of date, or a duplicate that has units reserved or pooled since, answers STATE_CONFLICT.",
+      "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired, or whose variants or stock changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED.",
     studioRoles: ["admin"],
     idempotent: true,
     body: st.PreviewApplication,
     ok: { status: 201, json: st.VariantMerge },
-    errors: ["STATE_CONFLICT"],
+    errors: ["PREVIEW_STALE", "UNITS_COMMITTED"],
   },
   {
     id: "listStudioVerifications",
@@ -172,10 +182,12 @@ export const STUDIO_OPERATIONS: Operation[] = [
     method: "post",
     path: "/v1/studio/feature-switch-previews",
     summary: "Preview a feature switch",
-    description: "Counts who a switch would affect (S14; spec §19). Changes nothing.",
+    description:
+      "Counts who a switch would affect (S14; spec §19). Changes nothing. Turning paid joins on outside `dev` before a contracted partner's evidence is recorded answers PAID_JOINS_LOCKED here already, before any reason is typed (T44).",
     studioRoles: ["admin"],
     body: st.FeatureSwitchPreviewRequest,
     ok: { status: 200, json: st.FeatureSwitchPreview },
+    errors: ["PAID_JOINS_LOCKED"],
   },
   {
     id: "applyFeatureSwitch",
@@ -183,12 +195,12 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/feature-switch-changes",
     summary: "Make a previewed feature switch",
     description:
-      "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). Paid joins stay off outside `dev` until the partner's evidence is recorded: STATE_CONFLICT (T44).",
+      "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). A preview that's expired, or whose switch changed since, answers PREVIEW_STALE. Paid joins stay off outside `dev` until the partner's evidence is recorded, checked again here: PAID_JOINS_LOCKED (T44).",
     studioRoles: ["admin"],
     idempotent: true,
     body: st.PreviewApplication,
     ok: { status: 201, json: st.FeatureSwitchChange },
-    errors: ["STATE_CONFLICT"],
+    errors: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
   },
   {
     id: "listFeatureSwitchChanges",
@@ -200,6 +212,20 @@ export const STUDIO_OPERATIONS: Operation[] = [
     studioRoles: ["admin"],
     query: Type.Object({ ...pageQuery }),
     ok: { status: 200, json: st.FeatureSwitchChangePage },
+  },
+  {
+    id: "listStudioMerchants",
+    method: "get",
+    path: "/v1/studio/merchants",
+    summary: "Find a merchant",
+    description:
+      "Merchants by business name, each with its branches, for picking a switch's merchant or branch scope (S14). By name, then id.",
+    studioRoles: ["admin"],
+    query: Type.Object({
+      q: opt(Type.String({ minLength: 1, maxLength: 80, description: 'Words of the business name: "awa".' })),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: st.StudioMerchantPage },
   },
   {
     id: "listStudioStaff",
