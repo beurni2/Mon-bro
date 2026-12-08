@@ -208,7 +208,7 @@ describe("Accueil", () => {
     for (const id of ["home-offers-all", "home-buying-all"]) {
       const link = screen.getByTestId(id);
       const flat = ([] as unknown[]).concat(link.props.style).flat(3) as ({ flex?: number } | null | false)[];
-      expect(flat.some((style) => style && style.flex === 2)).toBe(true);
+      expect(flat.some((style) => style && style.flex === 1)).toBe(true);
       const [words] = screen.getAllByText(tb("home.seeAll"));
       const text = ([] as unknown[]).concat(words?.props.style).flat(3) as ({ textAlign?: string } | null | false)[];
       expect(text.some((style) => style && style.textAlign === "right")).toBe(true);

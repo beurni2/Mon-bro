@@ -116,10 +116,11 @@ const styles = StyleSheet.create({
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
   // F19's `.spread` heading: the section's title, and "Voir tout" at the end of its line. Each gets a
-  // share of the line, so neither is sized by its own words: Android cut a content-sized "Voir tout"
-  // to "Voir" at 200 % (bab0c15, d97fbe4); with large text, each wraps within its share.
+  // share of the line, two to one, so neither is sized by its own words: Android cut a content-sized
+  // "Voir tout" to "Voir" at 200 % (bab0c15, d97fbe4). The title keeps one line at 320 points (it
+  // wrapped at three to two, b6ef157); with large text, each wraps within its share.
   section: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { flex: 3 },
-  seeAll: { flex: 2 },
+  sectionTitle: { flex: 2 },
+  seeAll: { flex: 1 },
   pressed: { opacity: 0.7 },
 });
