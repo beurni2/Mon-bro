@@ -1,16 +1,18 @@
 """SP3's independent check (docs/plans/stage-0-sp3.md): the time windows and the campaign money,
-computed again from the specs' text in Python, apart from the TypeScript in ./time and ./money.
+computed again in Python, apart from the TypeScript in ./time and ./money.
 
 independent.test.ts sends cases as JSON on standard input and compares every answer printed here.
-Written from the spec, not from the TypeScript: tiers walked from the top, Python's own integers,
-and the time arithmetic in datetime and timedelta, exact to the microsecond.
+It takes the same readings of the spec as the TypeScript, so it would share a misreading; what it
+checks is the arithmetic, done separately: tiers walked from the top, Python's own integers, the
+time arithmetic in datetime and timedelta, exact to the microsecond.
 
   spec §4    a request lasts seven days
   spec §6    a quote is current while confirmed_at <= now < confirmed_at + 24 h
   spec §10.2 the terms' rules
   spec §12   [open, close); the final price is the tier of the greatest threshold <= N
   spec §13   deposit: P - D at pickup; prepaid: M - P back; failure: the upfront principal back
-  T41, F12   refunds hold their amount until voided; never more than the principal captured
+  spec §17   outstanding = captured - verified reversals - confirmed and reserved refunds
+  T41, F12   refunds hold their amount until resolved unpaid; never more than the principal captured
 """
 
 import json
@@ -18,7 +20,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
-HOLDING = {"due", "submitted", "pending", "confirmed", "exception"}
+HOLDING = {"due", "submitted", "pending", "confirmed", "exception"}  # every state but resolved_unpaid
 
 
 def moment(microseconds):
@@ -30,7 +32,7 @@ def whole(value, least):
 
 
 def valid(case):
-    """spec §10.2, read rule by rule."""
+    """spec §10.2, read rule by rule. A count is a whole number like a price."""
     tiers, capacity, minimum = case["tiers"], case["capacity"], case["minimum"]
     if not whole(capacity, 1) or not whole(minimum, 1) or minimum > capacity:
         return False
@@ -71,7 +73,7 @@ def campaign(case):
         nxt = None if not above else {"threshold": above[0]["threshold"], "price": above[0]["price"],
                                       "more": above[0]["threshold"] - n}
         if n < case["minimum"]:
-            close = {"outcome": "failed", "returned": upfront}
+            close = {"outcome": "failed", "returned": upfront}  # all of it: nothing was returned before
         else:
             final = price_at(tiers, n)
             if model["kind"] == "deposit":
@@ -87,7 +89,7 @@ def window(case):
     open_, close = moment(case["open"]), moment(case["close"])
     return {
         "quoteCurrent": start <= now < start + timedelta(hours=24),
-        "requestActive": start <= now < start + timedelta(days=7),
+        "requestActive": now < start + timedelta(days=7),
         "within": open_ <= now < close,
         "mayCancel": now < close,
         "inRoster": now > close,
@@ -95,14 +97,17 @@ def window(case):
 
 
 def refunds(case):
-    captured, held, steps = case["captured"], [], []
+    captured, reversed_ = case["principal"]["captured"], case["principal"]["reversed"]
+    held, steps = [], []
+
+    def outstanding():
+        return captured - reversed_ - sum(r["amount"] for r in held if r["state"] in HOLDING)
+
     for request in case["requests"]:
-        free = captured - sum(r["amount"] for r in held if r["state"] in HOLDING)
-        accepted = 0 < request["amount"] <= free
+        accepted = 0 < request["amount"] <= outstanding()
         if accepted:
             held.append(request)
-        steps.append({"accepted": accepted,
-                      "free": captured - sum(r["amount"] for r in held if r["state"] in HOLDING)})
+        steps.append({"accepted": accepted, "free": outstanding()})
     return steps
 
 

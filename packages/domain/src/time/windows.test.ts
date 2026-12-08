@@ -34,13 +34,20 @@ describe("the 24-hour quote (T2, spec §6)", () => {
 });
 
 describe("the request's seven days (spec §4)", () => {
-  it("is active until the microsecond before seven days, and expired at seven days exactly", () => {
+  it("is active until the microsecond before its stored expiry, seven days on, and expired at it", () => {
     const published = us("2026-12-02T08:40:00Z");
-    expect(requestExpiresAt(published)).toBe(us("2026-12-09T08:40:00Z"));
-    expect(requestIsActive(published, us("2026-12-09T08:40:00Z") - 1n)).toBe(true);
-    expect(requestIsActive(published, us("2026-12-09T08:40:00Z"))).toBe(false);
-    expect(requestIsActive(published, published - 1n)).toBe(false);
+    const expiresAt = requestExpiresAt(published);
+    expect(expiresAt).toBe(us("2026-12-09T08:40:00Z"));
+    expect(requestIsActive(expiresAt, expiresAt - 1n)).toBe(true);
+    expect(requestIsActive(expiresAt, expiresAt)).toBe(false);
     expect(REQUEST_LIFETIME).toBe(7n * QUOTE_LIFETIME);
+  });
+
+  it("renews the window from an extension's time", () => {
+    const extendedAt = us("2026-12-08T10:00:00Z");
+    const renewed = requestExpiresAt(extendedAt);
+    expect(renewed).toBe(us("2026-12-15T10:00:00Z"));
+    expect(requestIsActive(renewed, us("2026-12-12T00:00:00Z"))).toBe(true);
   });
 });
 
@@ -68,22 +75,26 @@ describe("the campaign's [open, close) and its cutoffs (T3, spec §12)", () => {
     expect(inCutoffRoster(close - 1n, close)).toBe(false);
   });
 
-  it("checks a campaign's instants as T31 sets them", () => {
-    const pickup = us("2026-12-05T08:00:00Z");
-    expect(campaignTimeProblems({ open, close, cancellationCutoff: close, pickupStart: pickup })).toEqual([]);
-    expect(campaignTimeProblems({ open, close, cancellationCutoff: open, pickupStart: pickup })).toEqual([]);
-    expect(campaignTimeProblems({ open: close, close, cancellationCutoff: close, pickupStart: pickup })).toEqual([
-      "the campaign must open before it closes",
-    ]);
-    expect(campaignTimeProblems({ open, close, cancellationCutoff: close + 1n, pickupStart: pickup })).toEqual([
-      "the cancellation cutoff must lie between the opening and the close",
-    ]);
-    expect(campaignTimeProblems({ open, close, cancellationCutoff: open - 1n, pickupStart: pickup })).toEqual([
-      "the cancellation cutoff must lie between the opening and the close",
-    ]);
-    expect(campaignTimeProblems({ open, close, cancellationCutoff: close, pickupStart: close })).toEqual([
-      "the pickup must start after the close",
-    ]);
+  it("checks a campaign's instants as T31 sets them, the pickup after the verification window", () => {
+    const tenMinutes = 600_000_000n; // the verification window of the test fixture (spec §12)
+    const good = {
+      open,
+      close,
+      cancellationCutoff: close,
+      pickupStart: close + tenMinutes,
+      pickupEnd: us("2026-12-06T18:00:00Z"),
+    };
+    const problems = (changes: Partial<typeof good>) =>
+      campaignTimeProblems({ ...good, ...changes }, tenMinutes).map((p) => p.code);
+    expect(problems({})).toEqual([]);
+    expect(problems({ cancellationCutoff: open })).toEqual([]);
+    expect(problems({ open: close })).toEqual(["close"]);
+    expect(problems({ cancellationCutoff: close + 1n })).toEqual(["cutoff"]);
+    expect(problems({ cancellationCutoff: open - 1n })).toEqual(["cutoff"]);
+    expect(problems({ pickupStart: close + tenMinutes - 1n })).toEqual(["pickup.start"]);
+    expect(problems({ pickupStart: close })).toEqual(["pickup.start"]);
+    expect(problems({ pickupEnd: good.pickupStart })).toEqual(["pickup.end"]);
+    expect(() => campaignTimeProblems(good, 0n)).toThrow(/positive length/u);
   });
 
   it("refuses an instant that isn't whole microseconds", () => {
@@ -112,7 +123,7 @@ describe("properties", () => {
       fc.property(instant, offset, (start, d) => {
         const now = start + d;
         expect(quoteIsCurrent(start, now)).toBe(d >= 0n && d < QUOTE_LIFETIME);
-        expect(requestIsActive(start, now)).toBe(d >= 0n && d < REQUEST_LIFETIME);
+        expect(requestIsActive(requestExpiresAt(start), now)).toBe(d < REQUEST_LIFETIME);
         expect(quoteIsCurrent(start, quoteExpiresAt(start))).toBe(false);
         expect(quoteIsCurrent(start, quoteExpiresAt(start) - 1n)).toBe(true);
       }),

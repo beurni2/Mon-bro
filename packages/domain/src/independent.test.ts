@@ -7,7 +7,6 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { arbitraryRefunds, arbitrarySchedule } from "./money/arbitraries.ts";
 import {
-  afterFailure,
   afterSuccess,
   closeOutcome,
   maximumPrice,
@@ -21,7 +20,15 @@ import {
   type RefundInstruction,
   type Schedule,
 } from "./money/index.ts";
-import { inCutoffRoster, isWithin, mayCancel, quoteIsCurrent, requestIsActive, QUOTE_LIFETIME } from "./time/index.ts";
+import {
+  inCutoffRoster,
+  isWithin,
+  mayCancel,
+  quoteIsCurrent,
+  requestExpiresAt,
+  requestIsActive,
+  QUOTE_LIFETIME,
+} from "./time/index.ts";
 
 const SCRIPT = fileURLToPath(new URL("./independent.py", import.meta.url));
 const SEED = 20261202; // fixed, so a failure reproduces; the property tests elsewhere run unseeded
@@ -33,7 +40,22 @@ const SEED = 20261202; // fixed, so a failure reproduces; the property tests els
 const looseSchedule = fc
   .record({
     base: arbitrarySchedule(),
-    field: fc.constantFrom("none", "threshold", "price", "capacity", "minimum", "allocated", "deposit", "drop", "half"),
+    field: fc.constantFrom(
+      "none",
+      "threshold",
+      "price",
+      "capacity",
+      "minimum",
+      "allocated",
+      "deposit",
+      "drop",
+      "half",
+      "halfThreshold",
+      "halfMinimum",
+      "halfCapacity",
+      "halfAllocated",
+      "model",
+    ),
     which: fc.nat(),
     nudge: fc.constantFrom(-1, 0, 1),
   })
@@ -59,6 +81,16 @@ const looseSchedule = fc
       tiers.splice(i, 1);
     } else if (field === "half" && tier !== undefined) {
       tier.price += 0.5;
+    } else if (field === "halfThreshold" && tier !== undefined) {
+      tier.threshold += 0.5;
+    } else if (field === "halfMinimum") {
+      schedule.minimum += 0.5;
+    } else if (field === "halfCapacity") {
+      schedule.capacity += 0.5;
+    } else if (field === "halfAllocated") {
+      schedule.allocated += 0.5;
+    } else if (field === "model") {
+      model = { kind: "instalments" } as unknown as PaymentModel;
     }
     return { ...schedule, model };
   });
@@ -73,11 +105,24 @@ const windowCase = fc
       fc.bigInt({ min: -8n * QUOTE_LIFETIME, max: 8n * QUOTE_LIFETIME }),
     ),
     length: fc.bigInt({ min: 0n, max: 3n * QUOTE_LIFETIME }),
-    openOffset: fc.bigInt({ min: -2n * QUOTE_LIFETIME, max: 2n * QUOTE_LIFETIME }),
+    // Where `now` falls against the window: a microsecond around each end, or anywhere.
+    around: fc.oneof(
+      fc.constantFrom("open-1", "open", "open+1", "close-1", "close", "close+1"),
+      fc.bigInt({ min: -2n * QUOTE_LIFETIME, max: 2n * QUOTE_LIFETIME }),
+    ),
   })
-  .map(({ start, nowOffset, length, openOffset }) => {
+  .map(({ start, nowOffset, length, around }) => {
     const now = start + nowOffset;
-    const open = now + openOffset;
+    const shifts: Record<string, (length: bigint) => bigint> = {
+      "open-1": () => 1n,
+      open: () => 0n,
+      "open+1": () => -1n,
+      "close-1": (l) => 1n - l,
+      close: (l) => -l,
+      "close+1": (l) => -l - 1n,
+    };
+    const shift = typeof around === "bigint" ? around : (shifts[around]?.(length) ?? 0n);
+    const open = now + shift;
     return { start, now, open, close: open + length };
   });
 
@@ -108,7 +153,7 @@ function typescriptCampaign(schedule: Schedule, model: PaymentModel) {
       next: next === null ? null : { threshold: next.tier.threshold, price: next.tier.price, more: next.more },
       close:
         close.outcome === "failed"
-          ? { outcome: "failed", returned: afterFailure(schedule, model) }
+          ? { outcome: "failed", returned: refundable({ captured: upfront(schedule, model), reversed: 0 }, []) }
           : { outcome: "successful", finalPrice: close.finalPrice, ...afterSuccess(schedule, model, close.finalPrice) },
     });
   }
@@ -162,28 +207,40 @@ describe("the independent check in Python", () => {
   it("agrees on 5 000 instants around the windows' boundaries", () => {
     const ours = windows.map(({ start, now, open, close }) => ({
       quoteCurrent: quoteIsCurrent(start, now),
-      requestActive: requestIsActive(start, now),
+      requestActive: requestIsActive(requestExpiresAt(start), now),
       within: isWithin({ open, close }, now),
       mayCancel: mayCancel(close, now),
       inRoster: inCutoffRoster(now, close),
     }));
     expect(ours).toEqual(answers.windows);
     expect(ours.some((w) => w.quoteCurrent) && ours.some((w) => !w.quoteCurrent)).toBe(true);
+    // `now` at each end of the window, and a microsecond either side, come up often.
+    for (const at of [
+      (w: (typeof windows)[number]) => w.now === w.close,
+      (w: (typeof windows)[number]) => w.now === w.open,
+    ]) {
+      expect(windows.filter(at).length).toBeGreaterThan(300);
+    }
   });
 
   it("agrees on 1 000 sequences of refund requests: what's accepted and what's left (F12)", () => {
-    const ours = refundCases.map(({ captured, requests }) => {
+    const ours = refundCases.map(({ principal, requests }) => {
       const held: RefundInstruction[] = [];
       return requests.map(({ amount, state }) => {
+        const before = refundable(principal, held);
         let accepted = true;
         try {
-          held.push({ ...reserveRefund(captured, held, amount), state });
+          held.push({ ...reserveRefund(principal, held, amount), state });
         } catch {
           accepted = false;
         }
-        return { accepted, free: refundable(captured, held) };
+        return { accepted, free: refundable(principal, held), exact: amount === before, over: amount === before + 1 };
       });
     });
-    expect(ours).toEqual(answers.refunds);
+    expect(ours.map((steps) => steps.map(({ accepted, free }) => ({ accepted, free })))).toEqual(answers.refunds);
+    // A request of exactly what's left, and of a franc more, both come up often.
+    const steps = ours.flat();
+    expect(steps.filter((step) => step.exact).length).toBeGreaterThan(100);
+    expect(steps.filter((step) => step.over).length).toBeGreaterThan(100);
   });
 });

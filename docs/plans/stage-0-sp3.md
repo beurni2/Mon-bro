@@ -4,9 +4,9 @@ Branch `api/st0-sp3`, from `main` at `0e848ef`. Lane: api (`docs/plans/stage-0.m
 
 ## Goal
 
-`docs/MILESTONES.md`, Stage 0, "Spikes": prove the time module's windows (the 24-hour quote, the campaign's `[open, close)`, the request's seven days) and `packages/domain`'s money arithmetic (F07's table at N = 7, 10, 17, 19, 20, 24 and 30; F09; F12's cap). Prove them with property tests, and check them against an independent computation in Python. Show the dev clock moving `server_time` on `dev`, and a `prod` configuration refusing it (T5).
+`docs/MILESTONES.md`, Stage 0, "Spikes": prove the time module's windows (the 24-hour quote, the campaign's `[open, close)`, the request's seven days) and `packages/domain`'s money arithmetic (F07's table at N = 7, 10, 17, 19, 20, 24 and 30; F09; F12's cap). Prove them with property tests, and check them against a separate computation in Python. Show the dev clock moving `server_time` on `dev`, and a `prod` configuration refusing it (T5).
 
-Sources: spec §4 (seven days, the V1 default), §6 (the read contract: `confirmed_at ≤ now < confirmed_at + 24 h`), §10.1 and §10.2 (tiers and their rules, the fan example), §11 (the five-minute hold, a test default), §12 (`[open, close)`, the cutoff roster's holds "with an expiry strictly later than the closing instant", the final price), §13 (amounts and the worked figures); T1 to T5, T31, T32, T36, T38, T39, T41; F07, F09, F12; `docs/TECH-DESIGN.md` sections 3 and 9 (domain: Vitest and fast-check, pure).
+Sources: spec §4 (seven days, the V1 default), §6 (the read contract: `confirmed_at ≤ now < confirmed_at + 24 h`), §10.1 and §10.2 (tiers and their rules, the fan example), §11 (the five-minute hold, a test default), §12 (`[open, close)`, the cutoff roster's holds "with an expiry strictly later than the closing instant", the final price), §13 (amounts and the worked figures), §17 (what is outstanding: captured, less verified reversals and refunds held); T1 to T5, T31, T32, T36, T38, T39, T41; F07, F09, F12; `docs/TECH-DESIGN.md` sections 3 and 9 (domain: Vitest and fast-check, pure).
 
 ## What it builds
 
@@ -23,8 +23,8 @@ Pure functions on instants as whole epoch microseconds (`bigint`): Postgres's pr
 | `isWithin(window, now)` | `open ≤ now < close` | T3, spec §12 |
 | `mayCancel(cutoff, now)` | `now < cutoff`: at the cutoff, refused | T3 |
 | `inCutoffRoster(holdExpiresAt, close)` | a hold's expiry strictly later than the close | spec §12, step 1 |
-| `requestExpiresAt(publishedAt)` and `requestIsActive(publishedAt, now)` | seven days of 24 hours: `publishedAt ≤ now < publishedAt + 7 × 24 h` (branch time is UTC+0 with no daylight saving, so a calendar week is the same) | spec §4 |
-| `campaignTimeProblems({ open, close, cancellationCutoff, pickupStart })` | `open < close`, `open ≤ cutoff ≤ close`, the pickup after the close | T31, spec §10.2 |
+| `requestExpiresAt(from)` and `requestIsActive(expiresAt, now)` | the expiry is stored: seven days of 24 hours from the publication or the last extension, which renews it; active while `now < expiresAt` (branch time is UTC+0 with no daylight saving, so a calendar week is the same) | spec §4 |
+| `campaignTimeProblems({ open, close, cancellationCutoff, pickupStart, pickupEnd }, verificationWindow)` | coded problems: `open < close`, `open ≤ cutoff ≤ close`, the pickup starting no earlier than the close plus the verification window (finalization), and ending after it starts | T31, spec §10.2, §12 steps 3 and 4 |
 
 ### `packages/domain/src/money/` (`@monbro/domain/money`)
 
@@ -32,19 +32,18 @@ Amounts are whole francs as JavaScript numbers, each checked to be a safe intege
 
 | Function | Rule | Source |
 |---|---|---|
-| `scheduleProblems(schedule, model)` | the money terms of T31: the first tier at one buyer; thresholds unique, increasing, within capacity; prices positive whole francs, strictly falling; minimum between 1 and capacity; allocated ≥ capacity; a deposit positive and ≤ the lowest price | T31, spec §10.2 |
+| `scheduleProblems(schedule, model)` | coded problems (`{ code, detail }`) for the money terms of T31: the first tier at one buyer; thresholds unique, increasing, within capacity; prices positive whole francs, strictly falling; minimum between 1 and capacity; allocated ≥ capacity; counts whole; a deposit positive and ≤ the lowest price; a known payment model | T31, spec §10.2 |
 | `provisionalPrice(schedule, confirmed)` | the price of the greatest threshold ≤ `max(confirmed, 1)`: at zero, the opening maximum | spec §10.3, §11 |
 | `nextTier(schedule, confirmed)` | the next threshold above, its price and how many more buyers unlock it ("Three more unlock 12 000 F") | spec §10.3 |
 | `closeOutcome(schedule, n)` | `n < minimum`: failed; otherwise successful at the price of the greatest threshold ≤ `n` | T36, spec §12 step 4 |
 | `upfront(schedule, model)` | `D` for a deposit, `M` (the first tier's price) for full prepayment | spec §10.2 |
 | `afterSuccess(schedule, model, P)` | deposit: `P − D` at pickup, nothing returned; prepaid: `M − P` returned, nothing at pickup | T39, spec §13 |
-| `afterFailure(schedule, model)` | the whole upfront principal returned | T39, spec §13 |
-| `refundable(captured, instructions)` | the principal captured, less every refund instruction that holds money (any state but `voided`, which means verified as never paid) | T39, T41, F12 |
-| `reserveRefund(captured, instructions, amount)` | refuses an amount above `refundable` | T41, F12 |
+| `refundable({ captured, reversed }, instructions)` | spec §17: the principal captured, less verified reversals to the payer, less every refund instruction that holds money (any state but `resolved_unpaid`, the resolution verified as never paid). A failure, a cancellation or no supply returns this: all remaining principal | T39, T41, F12, spec §17 |
+| `reserveRefund(principal, instructions, amount)` | refuses an amount above `refundable` | T41, F12 |
 
 ### The independent check
 
-`packages/domain/src/money/independent.py`, run by `independent.test.ts` with `python3 -I`. The test generates cases with fast-check: tier tables, payment models, counts, refund sequences and instants around each boundary. It sends them to the script as JSON on standard input, and compares every answer. The script is written from the spec's text, not from the TypeScript. It walks the tiers from the top, uses Python's own integers, and does its time arithmetic with `datetime` and `timedelta`, which are exact to the microsecond. It runs in `ci`'s `unit` step with the rest of `@monbro/domain`'s tests. GitHub's `ubuntu-24.04` runner has Python 3.
+`packages/domain/src/independent.py`, run by `independent.test.ts` with `python3 -I`. The test generates cases with fast-check: tier tables, payment models, counts, refund sequences and instants around each boundary. It sends them to the script as JSON on standard input, and compares every answer. The script takes the same readings of the spec as the TypeScript, so it would share a misreading; what it checks is the arithmetic, done separately. It walks the tiers from the top, uses Python's own integers, and does its time arithmetic with `datetime` and `timedelta`, which are exact to the microsecond. It runs in `ci`'s `unit` step with the rest of `@monbro/domain`'s tests. GitHub's `ubuntu-24.04` runner has Python 3.
 
 ### The dev clock on `dev`
 
@@ -73,7 +72,7 @@ This needs the founder's yes, asked by decision card on 2026-12-08: the clock ne
     - for any refund sequence, the reserved total never exceeds the principal captured;
     - every window is half-open, with exact boundaries.
 - **Refusals**: invalid schedules (each T31 money rule broken alone), counts outside `0..capacity`, non-integer or unsafe amounts.
-- **Planted faults**, recorded in the report: `≤` for `<` at the 24-hour end, the price from the least threshold above N, a deposit allowed above the lowest price, a voided instruction still reserving, and others. Each must fail a test.
+- **Planted faults**, recorded in the report: `≤` for `<` at the 24-hour end, the price from the least threshold above N, a deposit allowed above the lowest price, an instruction resolved as never paid still reserving, and others. Each must fail a test.
 
 ## Not in this slice
 
@@ -81,4 +80,4 @@ Fees: spec §13 keeps them apart from principal, and the spike covers principal 
 
 ## Records
 
-This branch also records PR #29's merge (`0e848ef`) in the journal, and rewrites `docs/PROGRESS.md`'s api section, which still says slice 8c's PR 1 is in progress. It also writes `docs/plans/stage-0-deploy.md` section 7 as built (left over from PR #28: three `ops` deploys, `check-commit`, the step limits, `deploy-dev` run 48099430479).
+This branch also records PR #29's merge (`0e848ef`) in the journal, and rewrites `docs/PROGRESS.md`'s api section, which still says slice 8c's PR 1 is in progress. It also writes `docs/plans/stage-0-deploy.md` section 9, PR #28 as built (left over from PR #28: three `ops` deploys, `check-commit`, the step limits, `deploy-dev` run 48099430479).

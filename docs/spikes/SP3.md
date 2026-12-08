@@ -2,16 +2,18 @@
 
 Stage 0, slice 11, api lane, branch `api/st0-sp3` (`docs/plans/stage-0-sp3.md`). Written on 2026-12-08.
 
-**Result: the unknowns are retired.** Every figure in F07, F09 and F12 comes out of `@monbro/domain`, and so does every boundary of the 24-hour quote, the campaign's `[open, close)` and the request's seven days. Property tests hold over random valid schedules, and an independent Python computation agrees on every case. `dev`'s clock moved `server_time` forward on `dev`, and `prod`'s refusal of a dev clock is tested.
+**Result: the unknowns are retired.** Every figure in F07, F09 and F12 comes out of `@monbro/domain`, and so does every boundary of the 24-hour quote, the campaign's `[open, close)` and the request's seven days. Property tests hold over random valid schedules, and a separate Python computation of the same readings agrees on every case. `dev`'s clock moved `server_time` forward on `dev`, and `prod`'s refusal of a dev clock is tested.
 
 ## What was built
 
-- **`packages/domain/src/time/windows.ts`** (`@monbro/domain/time`): `quoteIsCurrent`, `isWithin`, `mayCancel`, `inCutoffRoster`, `requestIsActive` and `campaignTimeProblems`. Instants are whole epoch microseconds (`bigint`), the time module's precision, and `now` is always the server's time, passed in (T1).
+- **`packages/domain/src/time/windows.ts`** (`@monbro/domain/time`): `quoteIsCurrent`, `isWithin`, `mayCancel`, `inCutoffRoster`, `requestExpiresAt`, `requestIsActive` and `campaignTimeProblems`. Instants are whole epoch microseconds (`bigint`), the time module's precision, and `now` is always the server's time, passed in (T1).
+    - A request's expiry is stored: `requestExpiresAt(from)` is seven days after its publication or its last extension (spec §4: renewable), and `requestIsActive(expiresAt, now)` reads the stored value.
+    - `campaignTimeProblems` takes the verification window as an argument: the pickup starts no earlier than the close plus that window, when the close is final (spec §12, steps 3 and 4), and ends after it starts.
 - **`packages/domain/src/money/`** (`@monbro/domain/money`):
-    - `scheduleProblems`: T31's money rules;
+    - `scheduleProblems`: T31's money rules, each problem a code and a sentence (`tier.price.order`, `deposit.lowest`, `model`…), so a test names the rule it expects;
     - `provisionalPrice`, `nextTier` and `closeOutcome`: the tiers and the close;
-    - `upfront`, `afterSuccess` and `afterFailure`: deposit and prepayment;
-    - `refundable` and `reserveRefund`: the refund cap.
+    - `upfront` and `afterSuccess`: deposit and prepayment;
+    - `refundable` and `reserveRefund`: the refund cap. A failure, a cancellation or no supply returns `refundable`'s answer: all remaining principal (T39).
 
   Amounts are safe integers, only added, subtracted and compared (T38).
 - **`packages/domain/src/independent.py`**, driven by `independent.test.ts` in `ci`'s `unit` step.
@@ -34,40 +36,39 @@ The fan (spec §10.1): 15 000 F from 1 buyer, 13 500 from 10, 12 000 from 20, 10
 - **F09:** at 30, a deposit leaves 7 000 F, and prepayment returns 5 000 F and leaves 0, at the same 10 000 F.
 - **F08:** 29 at close gives 12 000 F.
 - **spec §10.3:** at 17 of 30 the price is 13 500 F, and "three more unlock 12 000 F".
-- **F12:** 15 000 F captured, 5 000 F in flight, and the merchant can't supply. Then 10 000 F more is due, 15 000 F in all, and one franc more is refused. Both stay reserved through every state until each is confirmed, or verified as never paid (`voided`).
+- **F12:** 15 000 F captured, 5 000 F in flight, and the merchant can't supply. Then 10 000 F more is due, 15 000 F in all, and one franc more is refused. Both stay reserved through every state, `exception` included, until each is confirmed, or resolved as verified never paid (`resolved_unpaid`, spec §17's resolution).
+- **spec §17:** 15 000 F captured and a verified reversal of 5 000 F to the payer, with 5 000 F in flight: 5 000 F is left to refund. A reversal of the whole 15 000 F leaves nothing, and one franc is refused.
 - **Windows:**
     - a quote confirmed at 08:40 is current until 08:39:59.999999 the next day, and excluded at 08:40:00 exactly;
-    - a request published on 2 December at 08:40 is active until the microsecond before 9 December at 08:40;
+    - a request published on 2 December at 08:40 is active until the microsecond before 9 December at 08:40, and an extension on 8 December at 10:00 renews it to 15 December at 10:00;
     - a campaign admits at its opening instant and refuses at its close;
     - a cancellation at the cutoff is refused;
-    - a hold that expires at the close is not in the cutoff roster.
+    - a hold that expires at the close is not in the cutoff roster;
+    - with a ten-minute verification window, a pickup starting a microsecond before the close plus ten minutes is refused (`pickup.start`), one at ten minutes passes, and one ending as it starts is refused (`pickup.end`).
 
 ## How it was checked
 
-- **Examples and refusals:** `money.test.ts` (17 tests) and `windows.test.ts` (9). Each T31 money rule broken alone is named. So are a count outside 0 to the capacity, an amount that isn't a whole franc, an unknown refund state, and holdings above the capture.
-- **Properties** (fast-check 4.11.0, 100 runs each, random valid schedules: capacities up to 60, up to seven tiers, prices up to about 2 000 000 F):
+- **Examples and refusals:** `money.test.ts` (18 tests) and `windows.test.ts` (10). Each T31 money rule broken alone is named by its code, including a fractional threshold, minimum, capacity or allocation, a price of 2⁵³ and an unknown payment model. So are a count outside 0 to the capacity, an amount that isn't a whole franc, an unknown refund state, and holdings above the capture.
+- **Properties** (fast-check 4.11.0, 100 runs each, random valid schedules: capacities mostly from 4 to 60, thresholds drawn as distinct counts from 2 to the capacity so that most schedules have several tiers (checked: over 600 of 1 000), prices up to about 2 000 000 F):
     - the final price is a tier's, never above the maximum, and never rises with N;
     - success holds exactly when N ≥ minimum;
     - each threshold gets its own tier's price;
     - deposit and prepaid buyers each pay exactly P in principal;
-    - refunds never hold more than the principal captured;
+    - refunds and verified reversals never hold more than the principal captured, with half the principals tiny so that the cap binds;
     - every window is exactly half-open.
-- **Independent check:** Python 3.13 in the session (3.12 on GitHub's runner), from the spec's text. It agrees on:
-    - validity for 3 000 schedules nudged at each rule's edge (both outcomes over 500 times each);
+- **Separate Python check:** Python 3.13 in the session (3.12 on GitHub's runner). It takes the same readings of the spec as the TypeScript, so it would share a misreading; what it checks is the arithmetic, done apart: tiers walked from the top, Python's integers, `datetime` and `timedelta`. It agrees on:
+    - validity for 3 000 schedules nudged at each rule's edge, fractional values and unknown models included (both outcomes over 500 times each);
     - every count of 402 valid schedules (the provisional price, the next tier, the close, what's due at pickup and what's returned);
-    - 5 000 instants clustered at the windows' boundaries;
-    - 1 000 sequences of refund requests.
-- **Planted faults:** 23 planted, all 23 caught. Among them:
-    - `≤` at the 24-hour end;
-    - six days for seven;
-    - a cancellation allowed at the cutoff;
-    - the price from the least threshold;
-    - failure at the minimum;
-    - a deposit a franc above the lowest price;
-    - a deposit not credited;
-    - a voided refund still reserving, an `exception` freeing its amount, and a franc over the cap.
+    - 5 000 instants clustered at the windows' boundaries (exactly at the open and at the close, over 300 times each);
+    - 1 000 sequences of refund requests with reversals (a request for exactly what's left, and one a franc over, over 100 times each).
+- **Planted faults:** 33 planted one at a time, all 33 caught by the tests (the harness swaps one line, runs `src/money`, `src/time` and `independent.test.ts`, and restores it):
+    - time: `≤` at the 24-hour end; the quote's lifetime a microsecond short; six days for seven; a request active at its expiry; a window's open exclusive; its close inclusive; a cancellation allowed at the cutoff; the roster keeping a hold that expires at the close; the pickup only after the close, not the verification window; a pickup ending as it starts;
+    - tiers and the close: the price from the least threshold; failure at the minimum; equal prices allowed; the first tier not at one; a threshold beyond the capacity; the next tier at zero buyers; the provisional price one buyer behind; a count above the capacity;
+    - terms: a deposit a franc above the lowest price; the allocation one short; a fractional threshold, minimum, capacity or allocation accepted; an unknown payment model accepted; `afterSuccess` not checking the model;
+    - deposit and prepayment: a deposit not credited; a prepaid return a franc short;
+    - refunds: an `exception` freeing its amount; a `resolved_unpaid` still reserving; verified reversals ignored; a franc over the cap; a refund of zero allowed.
 
-  The Python check alone catches 21 of the 23. The other two, a pickup at the close and a count above the capacity, are outside its scope.
+  The Python check alone catches 29 of the 33. The other four are outside its cases: the pickup only after the close, a pickup ending as it starts, a count above the capacity, and `afterSuccess` not checking the model.
 
 ## The dev clock on `dev`, and `prod`
 
@@ -85,11 +86,12 @@ The API on `dev` read the new offset at its next request, with no restart. `dev`
 ## Decisions
 
 - **Amounts are JavaScript safe integers, not `bigint`.** The contract carries them as JSON numbers. They're only added, subtracted and compared, and each is checked with `Number.isSafeInteger`, so no float arithmetic touches money. A campaign's amounts are far below 2⁵³.
-- **Instants are `bigint` microseconds.** That is Postgres's precision and the time module's, so a boundary compares exactly. The contract's millisecond instants convert without loss.
+- **Instants are `bigint` microseconds.** That is Postgres's precision and the time module's, so a boundary compares exactly. The contract's millisecond instants convert to microseconds exactly; the reverse truncates, so a boundary is compared in microseconds, never after rounding to milliseconds.
 - **Branch time doesn't change the windows.** Africa/Ouagadougou is UTC+0 with no daylight saving time, so "seven days" is 7 × 24 hours.
+- **`resolved_unpaid` is spec §17's resolution, when the partner verified that no money moved.** It's the only state that frees a refund's amount. A resolution found paid is `confirmed`, and a verified retry is a new instruction after the old one is `resolved_unpaid`. This names the spec's states; it decides nothing new.
 
 ## Left for later stages
 
 - **Fees** stay out of these sums (spec §13: separate, disclosed components).
-- **The close as a command** comes in Stage 6, with its races (`docs/TECH-DESIGN.md` section 9): its serialization, the roster, the verification window and the immutable close id.
+- **The close as a command** comes in Stage 6, with its races (`docs/TECH-DESIGN.md` section 9): its serialization, the roster, the verification window's length and the immutable close id.
 - **The read predicates** go into Stage 3's quote reads and reservations, and into Stage 2's requests.

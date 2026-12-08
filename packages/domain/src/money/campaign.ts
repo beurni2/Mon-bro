@@ -1,6 +1,8 @@
 // A Plan d'offre's money: its price tiers, its close and what each buyer pays or gets back
 // (T31, T32, T36, T38, T39; spec §10.1, §10.2, §12, §13; F07, F09). Product principal only: fees
-// are separate, disclosed components (spec §13) and never enter these sums.
+// are separate, disclosed components (spec §13) and never enter these sums. What a failure, a
+// cancellation or an inability to supply returns is all the remaining principal: `refundable`
+// (./refunds.ts), never a figure worked out here.
 //
 // Amounts are whole francs (XOF), each checked to be a safe integer, and only added, subtracted
 // and compared, so no floating-point arithmetic touches money (T38).
@@ -50,54 +52,72 @@ function count(value: number, name: string): number {
 }
 
 /**
- * What's wrong with a schedule and its payment model, in plain words; empty when nothing is
- * (T31, spec §10.2). The arithmetic below refuses a schedule with any problem.
+ * One way a schedule breaks T31's rules: a stable `code` for the contract's errors and the string
+ * files (T47), and a `detail` in plain English for logs and tests.
  */
-export function scheduleProblems(schedule: Schedule, model: PaymentModel): string[] {
-  const problems: string[] = [];
+export interface TermsProblem {
+  readonly code: string;
+  readonly detail: string;
+}
+
+/**
+ * What's wrong with a schedule and its payment model; empty when nothing is (T31, spec §10.2).
+ * The arithmetic below refuses a schedule with any problem.
+ */
+export function scheduleProblems(schedule: Schedule, model: PaymentModel): TermsProblem[] {
+  const problems: TermsProblem[] = [];
+  const add = (code: string, detail: string) => problems.push({ code, detail });
   const { tiers, capacity, minimum, allocated } = schedule;
-  if (!isFrancs(capacity) || capacity < 1) problems.push("the capacity must be a whole number of at least 1");
+  if (!isFrancs(capacity) || capacity < 1) add("capacity", "the capacity must be a whole number of at least 1");
   if (!isFrancs(minimum) || minimum < 1 || !(minimum <= capacity)) {
-    problems.push("the minimum must lie between 1 and the capacity");
+    add("minimum", "the minimum must be a whole number between 1 and the capacity");
   }
-  if (!isFrancs(allocated) || !(allocated >= capacity)) problems.push("the allocated stock must cover the capacity");
+  if (!isFrancs(allocated) || !(allocated >= capacity)) {
+    add("allocated", "the allocated stock must be a whole number that covers the capacity");
+  }
   if (tiers.length === 0) {
-    problems.push("there must be at least one tier");
+    add("tiers.none", "there must be at least one tier");
     return problems;
   }
   tiers.forEach((tier, i) => {
+    const n = String(i + 1);
     if (!isFrancs(tier.threshold) || tier.threshold < 1) {
-      problems.push(`tier ${String(i + 1)}'s threshold must be a whole number of at least 1`);
+      add("tier.threshold", `tier ${n}'s threshold must be a whole number of at least 1`);
     } else if (!(tier.threshold <= capacity)) {
-      problems.push(`tier ${String(i + 1)}'s threshold must be reachable within the capacity`);
+      add("tier.threshold.capacity", `tier ${n}'s threshold must be reachable within the capacity`);
     }
     if (!isFrancs(tier.price) || tier.price < 1) {
-      problems.push(`tier ${String(i + 1)}'s price must be a positive whole number of francs`);
+      add("tier.price", `tier ${n}'s price must be a positive whole number of francs`);
     }
     const before = tiers[i - 1];
     if (before !== undefined) {
       if (!(tier.threshold > before.threshold)) {
-        problems.push(`tier ${String(i + 1)}'s threshold must be greater than the one before`);
+        add("tier.threshold.order", `tier ${n}'s threshold must be greater than the one before`);
       }
-      if (!(tier.price < before.price))
-        problems.push(`tier ${String(i + 1)}'s price must be lower than the one before`);
+      if (!(tier.price < before.price)) add("tier.price.order", `tier ${n}'s price must be lower than the one before`);
     }
   });
-  if (tiers[0]?.threshold !== 1) problems.push("the first tier must start at one buyer");
+  if (tiers[0]?.threshold !== 1) add("tiers.first", "the first tier must start at one buyer");
   const lowest = tiers[tiers.length - 1]?.price;
+  // The model's kind as a string: data from outside can carry any.
+  const kind: string = (model as { readonly kind: string }).kind;
   if (model.kind === "deposit") {
     if (!isFrancs(model.deposit) || model.deposit < 1) {
-      problems.push("the deposit must be a positive whole number of francs");
+      add("deposit", "the deposit must be a positive whole number of francs");
     } else if (isFrancs(lowest) && !(model.deposit <= lowest)) {
-      problems.push("the deposit must be no more than the lowest tier's price");
+      add("deposit.lowest", "the deposit must be no more than the lowest tier's price");
     }
+  } else if (kind !== "prepaid") {
+    add("model", "the payment model must be a deposit or full prepayment");
   }
   return problems;
 }
 
 function valid(schedule: Schedule, model: PaymentModel = { kind: "prepaid" }): Schedule {
   const problems = scheduleProblems(schedule, model);
-  if (problems.length > 0) throw new RangeError(`money: the schedule is invalid: ${problems.join("; ")}`);
+  if (problems.length > 0) {
+    throw new RangeError(`money: the schedule is invalid: ${problems.map((p) => p.detail).join("; ")}`);
+  }
   return schedule;
 }
 
@@ -176,13 +196,4 @@ export function afterSuccess(schedule: Schedule, model: PaymentModel, finalPrice
   }
   if (model.kind === "deposit") return { dueAtPickup: finalPrice - model.deposit, returned: 0 };
   return { dueAtPickup: 0, returned: maximumPrice(schedule) - finalPrice };
-}
-
-/**
- * What a confirmed buyer gets back when the campaign fails below its minimum, the merchant cancels
- * or can't supply, and nothing was returned before: the whole upfront principal (T39, spec §13).
- * After an earlier partial return, `refundable` (./refunds.ts) gives what's left.
- */
-export function afterFailure(schedule: Schedule, model: PaymentModel): number {
-  return upfront(schedule, model);
 }

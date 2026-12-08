@@ -1,5 +1,4 @@
 export {
-  afterFailure,
   afterSuccess,
   closeOutcome,
   maximumPrice,
@@ -11,6 +10,7 @@ export {
   type CloseOutcome,
   type PaymentModel,
   type Schedule,
+  type TermsProblem,
   type Tier,
 } from "./campaign.ts";
-export { refundable, reserveRefund, type RefundInstruction, type RefundState } from "./refunds.ts";
+export { refundable, reserveRefund, type Principal, type RefundInstruction, type RefundState } from "./refunds.ts";

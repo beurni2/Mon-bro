@@ -32,7 +32,9 @@ function instant(value: bigint, name: string): bigint {
 
 /** Whether `now` lies in `window`: `open ≤ now < close` (T3). */
 export function isWithin(window: Window, now: bigint): boolean {
-  return instant(window.open, "open") <= instant(now, "now") && now < instant(window.close, "close");
+  const open = instant(window.open, "open");
+  const close = instant(window.close, "close");
+  return open <= instant(now, "now") && now < close;
 }
 
 /** When a retail price confirmed at `confirmedAt` stops being current (T2). */
@@ -45,14 +47,17 @@ export function quoteIsCurrent(confirmedAt: bigint, now: bigint): boolean {
   return isWithin({ open: confirmedAt, close: quoteExpiresAt(confirmedAt) }, now);
 }
 
-/** When a request published at `publishedAt` expires, unless it's extended (spec §4). */
-export function requestExpiresAt(publishedAt: bigint): bigint {
-  return instant(publishedAt, "publishedAt") + REQUEST_LIFETIME;
+/**
+ * A request's expiry, seven days from `from` (spec §4): its publication, whose expiry the request
+ * snapshots, or an extension, which renews the window from the server's time then.
+ */
+export function requestExpiresAt(from: bigint): bigint {
+  return instant(from, "from") + REQUEST_LIFETIME;
 }
 
-/** Whether a request published at `publishedAt` is still in its seven days (spec §4). */
-export function requestIsActive(publishedAt: bigint, now: bigint): boolean {
-  return isWithin({ open: publishedAt, close: requestExpiresAt(publishedAt) }, now);
+/** Whether a request whose stored expiry is `expiresAt` is still active: until it, never at it (spec §4, T3). */
+export function requestIsActive(expiresAt: bigint, now: bigint): boolean {
+  return instant(now, "now") < instant(expiresAt, "expiresAt");
 }
 
 /** Whether a buyer may still cancel: before the cutoff, never at it (T3, spec §12). */
@@ -75,23 +80,39 @@ export interface CampaignTimes {
   readonly close: bigint;
   readonly cancellationCutoff: bigint;
   readonly pickupStart: bigint;
+  readonly pickupEnd: bigint;
+}
+
+/** One way a campaign's instants break T31: a stable `code`, and a `detail` in plain English. */
+export interface TimesProblem {
+  readonly code: string;
+  readonly detail: string;
 }
 
 /**
- * What's wrong with a campaign's instants, in plain words; empty when nothing is (T31, spec §10.2):
- * it opens before it closes, its cancellation cutoff lies in `[open, close]`, and the pickup
- * follows the close.
+ * What's wrong with a campaign's instants; empty when nothing is (T31, spec §10.2, §12): it opens
+ * before it closes; its cancellation cutoff lies in `[open, close]`; and its pickup period follows
+ * finalization, which comes at the latest when the close's verification window ends
+ * (`verificationWindow`, agreed with the partner: ten minutes in the test fixture), and ends after
+ * it starts.
  */
-export function campaignTimeProblems(times: CampaignTimes): string[] {
+export function campaignTimeProblems(times: CampaignTimes, verificationWindow: bigint): TimesProblem[] {
   const open = instant(times.open, "open");
   const close = instant(times.close, "close");
   const cutoff = instant(times.cancellationCutoff, "cancellationCutoff");
-  const pickup = instant(times.pickupStart, "pickupStart");
-  const problems: string[] = [];
-  if (!(open < close)) problems.push("the campaign must open before it closes");
-  if (!(open <= cutoff && cutoff <= close)) {
-    problems.push("the cancellation cutoff must lie between the opening and the close");
+  const pickupStart = instant(times.pickupStart, "pickupStart");
+  const pickupEnd = instant(times.pickupEnd, "pickupEnd");
+  if (instant(verificationWindow, "verificationWindow") <= 0n) {
+    throw new RangeError("time: the verification window is a positive length of time");
   }
-  if (!(close < pickup)) problems.push("the pickup must start after the close");
+  const problems: TimesProblem[] = [];
+  if (!(open < close)) problems.push({ code: "close", detail: "the campaign must open before it closes" });
+  if (!(open <= cutoff && cutoff <= close)) {
+    problems.push({ code: "cutoff", detail: "the cancellation cutoff must lie between the opening and the close" });
+  }
+  if (!(pickupStart >= close + verificationWindow)) {
+    problems.push({ code: "pickup.start", detail: "the pickup must start after the close's verification window" });
+  }
+  if (!(pickupEnd > pickupStart)) problems.push({ code: "pickup.end", detail: "the pickup must end after it starts" });
   return problems;
 }
