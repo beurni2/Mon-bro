@@ -6,7 +6,7 @@ and each branch as an EAS Update, with its Expo Go link.
   python3 tools/ci/app_steps.py gate
   python3 tools/ci/app_steps.py kvm
   python3 tools/ci/app_steps.py maestro --dest DIR
-  python3 tools/ci/app_steps.py build --out DIR
+  python3 tools/ci/app_steps.py build --out DIR [--retry-mirror]
   python3 tools/ci/app_steps.py shoot --apk FILE --out DIR
   python3 tools/ci/app_steps.py sheets --folder DIR
   python3 tools/ci/app_steps.py publish --source DIR
@@ -24,7 +24,10 @@ the scripts it runs, and by hand):
 - `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256.
 - `build` runs `expo prebuild --platform android` and a Gradle release build of the same code, a
   standalone APK (signed with the debug key that prebuild's template gives release builds; for
-  the emulator's ABI only).
+  the emulator's ABI only). With `--retry-mirror`, which app.yml's `shots` job alone passes, a
+  build that failed to download something is tried once more from Google's copy of Maven Central
+  (`gradle`; ADR-034). Every other build reads Central itself, once: app-release's APK among them
+  (tools/ci/app_release_steps.py), which calls `gradle` without it.
 - `shoot`, inside the emulator: installs the APK, asks the app for its Lab's states (the mobile
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
   for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
@@ -323,19 +326,24 @@ def text_of(output):
     return output.decode("utf-8", "replace") if isinstance(output, bytes) else (output or "")
 
 
-def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT, now=time.monotonic, wait=time.sleep):
-    """Gradle's release build, its output printed when it ends. A build that failed to download a
-    plugin or a dependency is tried once more, after RETRY_WAIT seconds, with what it did download
-    kept and Maven Central read from Google's copy (MIRROR): Central refuses GitHub's shared runner
-    addresses for a while when they ask too much (runs 47919056266 and 47941210265), so the same
-    request again fails. A dependency that doesn't exist reads the same and costs one more
-    configuration phase. Any other failure stops at once. Every attempt shares one deadline,
+def gradle(run, cwd, env, *, retry_mirror=False, command=GRADLE, timeout=GRADLE_TIMEOUT, now=time.monotonic,
+           wait=time.sleep):
+    """Gradle's release build (`command`), its output printed when it ends. One attempt, reading
+    Maven Central itself, unless `retry_mirror` is asked for, which only the emulator's screenshot
+    APK does (app.yml's `shots` job, `build --retry-mirror`; ADR-034): a build that is signed,
+    uploaded or installed on a phone never reads Google's copy. With it, a build that failed to
+    download a plugin or a dependency is tried once more, after RETRY_WAIT seconds, with what it
+    did download kept and Maven Central read from Google's copy (MIRROR): Central refuses GitHub's
+    shared runner addresses for a while when they ask too much (runs 47919056266 and 47941210265),
+    so the same request again fails. A dependency that doesn't exist reads the same and costs one
+    more configuration phase. Any other failure stops at once. Every attempt shares one deadline,
     `timeout` from the first, and a build still running then is stopped with what it printed."""
     deadline = now() + timeout
-    command = GRADLE
+    attempts = 2 if retry_mirror else 1
+    args = list(command)
     for attempt in range(1, attempts + 1):
         try:
-            result = run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            result = run(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          timeout=max(1, deadline - now()))
         except subprocess.TimeoutExpired as expired:
             sys.stdout.write(text_of(expired.output))
@@ -348,20 +356,27 @@ def gradle(run, cwd, env, attempts=2, timeout=GRADLE_TIMEOUT, now=time.monotonic
             say(f"build: Gradle couldn't download something; trying again in {RETRY_WAIT} s with Maven "
                 f"Central read from Google's copy ({attempt + 1} of {attempts})")
             wait(RETRY_WAIT)
-            command = GRADLE + ["--init-script", MIRROR]
+            args = list(command) + ["--init-script", MIRROR]
             continue
         raise StepError(f"Gradle's build failed (exit {result.returncode}, attempt {attempt} of {attempts})")
 
 
-def build(out, run=subprocess.run, env=None):
-    """The standalone APK, for the emulator's x86_64 only, copied to out/app.apk."""
+def android_env(env=None):
+    """The environment for an Android build: the runner's (or `env`), Expo's QUIET, and Java 17
+    where the runner names one (JAVA_HOME_17_X64)."""
     env = {**(os.environ if env is None else env), **QUIET}
     if env.get("JAVA_HOME_17_X64"):
         env["JAVA_HOME"] = env["JAVA_HOME_17_X64"]
+    return env
+
+
+def build(out, run=subprocess.run, env=None, *, retry_mirror=False):
+    """The standalone APK, for the emulator's x86_64 only, copied to out/app.apk."""
+    env = android_env(env)
     package, _ = android_facts(app_config(run))
     run(["pnpm", "--dir", APP, "exec", "expo", "prebuild", "--platform", "android", "--no-install", "--clean"],
         check=True, env=env)
-    gradle(run, os.path.join(APP, "android"), env)
+    gradle(run, os.path.join(APP, "android"), env, retry_mirror=retry_mirror)
     apk = os.path.join(APP, "android", "app", "build", "outputs", "apk", "release", "app-release.apk")
     if not os.path.isfile(apk):
         raise StepError(f"the build made no {apk}")
@@ -767,12 +782,17 @@ def publish_preview(source, remote, branch, sha, run_url, token=None, attempts=5
 
 def main(argv, env=None):
     env = os.environ if env is None else env
-    parser = argparse.ArgumentParser(prog="app_steps.py")
+    # No abbreviations: `--retry-mirror` is asked for by its whole name or not at all (ADR-034).
+    parser = argparse.ArgumentParser(prog="app_steps.py", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("gate")
     sub.add_parser("kvm")
     sub.add_parser("maestro").add_argument("--dest", required=True)
-    sub.add_parser("build").add_argument("--out", required=True)
+    build_args = sub.add_parser("build", allow_abbrev=False)
+    build_args.add_argument("--out", required=True)
+    build_args.add_argument("--retry-mirror", action="store_true",
+                            help="a failed download is tried once more from Google's copy of Maven Central "
+                                 "(ADR-034: the emulator's screenshot APK alone)")
     shoot_args = sub.add_parser("shoot")
     shoot_args.add_argument("--apk", required=True)
     shoot_args.add_argument("--out", required=True)
@@ -803,7 +823,7 @@ def main(argv, env=None):
         elif args.command == "maestro":
             install_maestro(args.dest, path_file=env.get("GITHUB_PATH"))
         elif args.command == "build":
-            build(args.out)
+            build(args.out, retry_mirror=args.retry_mirror)
         elif args.command == "shoot":
             shoot(args.apk, args.out)
         elif args.command == "sheets":

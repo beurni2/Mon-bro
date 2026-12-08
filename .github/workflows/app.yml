@@ -90,9 +90,11 @@ jobs:
       - name: Maestro
         timeout-minutes: 10
         run: python3 tools/ci/app_steps.py maestro --dest "$RUNNER_TEMP/maestro"
+      # --retry-mirror: a second try from Google's copy of Maven Central, for this screenshot APK
+      # alone, which never leaves the job (ADR-034; app-release's builds read Central only).
       - name: the standalone Android build
         timeout-minutes: 45
-        run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app"
+        run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror
       - name: the Lab's states on the emulator
         timeout-minutes: 105  # the three displays for app_steps.py's MAX_STATES, and the emulator's start
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
