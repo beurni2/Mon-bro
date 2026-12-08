@@ -59,7 +59,8 @@ test("the list shows each locality and its zones, with their state, branches and
   const zones = ouaga.getByRole("table", { name: "Zones de Ouagadougou" });
   await expect(zones.getByRole("row")).toHaveCount(5);
   await expect(zones.getByRole("row").nth(4)).toContainText(/Pissy\s*Active\s*3\s*Désactiver Pissy/u);
-  await expect(ouaga.getByRole("button", { name: "Gérer la localité" })).toHaveAccessibleDescription("Ouagadougou");
+  // Each locality's button names its locality for assistive technology, after F26's words.
+  await expect(ouaga.getByRole("button", { name: "Gérer la localité Ouagadougou", exact: true })).toBeVisible();
   // A locality with no zone says so; French counts 0 in the singular.
   const bobo = page.getByRole("region", { name: "Bobo-Dioulasso" });
   await expect(bobo.getByText("0 zone · 0 boutique")).toBeVisible();
@@ -89,17 +90,24 @@ test("closing a zone previews who it affects, waits for a reason, then applies o
   await expect(scope).toContainText(/Boutiques concernées\s*3/u);
   await expect(scope).toContainText(/Acheteurs concernés\s*2/u);
   await expect(scope).toContainText(/Demandes ouvertes concernées\s*0/u);
-  await expect(scope).toContainText(/Boutique\s*Alimentation Wend · Pissy/u);
+  await expect(scope).toContainText(/Boutique\s*Alimentation Wend\s·\sPissy/u);
   const warning = page.getByRole("region", { name: "Nouvelles activités arrêtées dans cette zone" });
   await expect(warning).toContainText("Les acheteurs concernés se verront proposer d’autres zones.");
   await expect(page.getByRole("region", { name: "Revoir le changement" })).toContainText(
     /État de la zone\s*Active → Inactive/u,
   );
   await expect(page.getByText(/^Aperçu valable encore \d+\smin/u)).toBeVisible();
-  // F49: no reason yet, so the change can't be confirmed.
+  // F49: no reason yet, so the change can't be confirmed; the field is announced as invalid once
+  // it was left empty.
+  await expect(reasonField(page)).toHaveAttribute("aria-invalid", "false");
+  await reasonField(page).focus();
+  await reasonField(page).blur();
   await expect(reasonField(page)).toHaveAttribute("aria-invalid", "true");
   const confirm = page.getByRole("button", { name: "Désactiver la zone" });
   await expect(confirm).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Accès à la décision" })).toContainText(
+    /Administration · autorisation accordée\s*Chaque décision conserve le motif, l’auteur et l’heure\./u,
+  );
   expect((await sent("/v1/studio/geography-previews")).map((r) => [r.bearer, r.fields])).toEqual([
     ["mock-access-token-studio", { action: "archive_zone", target_id: "zone_pissy" }],
   ]);
@@ -108,7 +116,8 @@ test("closing a zone previews who it affects, waits for a reason, then applies o
 
   await reasonField(page).fill("  Fermeture de démonstration  ");
   await expect(confirm).toBeEnabled();
-  await confirm.click();
+  // A double press: whatever reaches the API carries one key, so the change is made once (T54).
+  await confirm.dblclick();
   await expect(title(page)).toHaveText("Changement appliqué");
   await expect(page.getByRole("region", { name: "Zone désactivée" })).toContainText(
     "Pissy est inactive : les nouvelles activités y sont arrêtées.",
@@ -117,10 +126,12 @@ test("closing a zone previews who it affects, waits for a reason, then applies o
   await expect(page.getByText("Motif · Démonstration du retrait d’une zone")).toBeVisible();
   await expect(page.getByText(/^Auteur/u)).toHaveCount(0);
   const changes = await sent("/v1/studio/geography-changes");
-  expect(changes.map((r) => r.fields)).toEqual([
-    { preview_id: "gpv_archive_pissy", reason: "Fermeture de démonstration" },
-  ]);
-  expect(changes[0]?.idempotencyKey).toMatch(UUID);
+  expect(changes.length).toBeGreaterThan(0);
+  for (const change of changes) {
+    expect(change.fields).toEqual({ preview_id: "gpv_archive_pissy", reason: "Fermeture de démonstration" });
+    expect(change.idempotencyKey).toMatch(UUID);
+  }
+  expect(new Set(changes.map((r) => r.idempotencyKey)).size).toBe(1);
   await page.getByRole("button", { name: "Revenir aux localités" }).click();
   await expect(title(page)).toHaveText("Localités et zones");
 });
@@ -134,7 +145,7 @@ test("opening a zone shows its effect and the branch waiting in it (F48)", async
   await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
   await expect(title(page)).toHaveText("Activer Ouaga 2000");
   await expect(page.getByRole("region", { name: "Aperçu du périmètre" })).toContainText(
-    /Boutique\s*Boutique Issa · Ouaga 2000/u,
+    /Boutique\s*Boutique Issa\s·\sOuaga 2000/u,
   );
   await expect(page.getByRole("region", { name: "Effet de l’activation" })).toContainText(
     "La zone sera proposée pour les nouvelles recherches et la découverte.",
@@ -215,7 +226,7 @@ test("a preview the API no longer takes asks for a new one, with the reason kept
   await page.getByRole("button", { name: "Désactiver la zone" }).click();
   await expect(title(page)).toHaveText("Revoir le changement de zone");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText(/^Pissy · Ouagadougou$/u)).toBeVisible();
+  await expect(page.getByText(/^Pissy\s·\sOuagadougou$/u)).toBeVisible();
   const stale = page.getByRole("region", { name: "Aperçu périmé" });
   await expect(stale).toContainText("Le délai de l’aperçu est dépassé ou les données ont changé.");
   await expect(stale).toContainText("Dernier aperçu · 2 décembre à 08:40");
@@ -256,6 +267,8 @@ test("a retry of the same change keeps its key; a changed reason gets a new one 
   const problem = page.getByRole("alert").filter({ hasText: "Changement non enregistré" });
   await expect(problem).toContainText("La demande n’a pas abouti. Rien n’a été modifié.");
   await expect(problem).toContainText(/Référence req_/u);
+  // The pressed button was disabled while the change ran: focus goes to what went wrong.
+  await expect(problem.getByRole("heading", { name: "Changement non enregistré" })).toBeFocused();
   await expect(title(page)).toHaveText("Désactiver Pissy");
   await shoot(page, "S01-changement-refuse", ["1280", "390"]);
   await confirm.click();
@@ -271,18 +284,57 @@ test("a retry of the same change keeps its key; a changed reason gets a new one 
   expect(keys[2]).not.toBe(keys[0]);
 });
 
-test("when the API doesn't answer a change, the page says nothing changed and keeps the reason", async ({
+test("a change that got no answer may have been made: the page says so, and its retry sends the same key", async ({
   page,
   context,
 }) => {
   await openGeography(page, context, { applyGeographyChange: "code=502" });
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await reasonField(page).fill("Fermeture de démonstration");
-  await page.getByRole("button", { name: "Désactiver la zone" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Changement non enregistré" })).toContainText(
-    "Le service ne répond pas. Rien n’a été modifié.",
+  const confirm = page.getByRole("button", { name: "Désactiver la zone" });
+  await confirm.click();
+  const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
+  await expect(problem).toContainText(
+    "Le service n’a pas répondu\u00a0: le changement a peut-être été enregistré. Confirmez à nouveau sans modifier le motif\u00a0: il ne sera enregistré qu’une fois.",
   );
+  await expect(problem).not.toContainText("Rien n’a été modifié");
   await expect(reasonField(page)).toHaveValue("Fermeture de démonstration");
+  await confirm.click();
+  await expect.poll(async () => (await sent("/v1/studio/geography-changes")).length).toBe(2);
+  const [first, second] = (await sent("/v1/studio/geography-changes")).map((r) => r.idempotencyKey);
+  expect(second).toBe(first);
+});
+
+test("a change already in place when its preview went stale says so, and never offers the opposite change", async ({
+  page,
+  context,
+}) => {
+  // Ouaga 2000 is closed when the page loads; by the time the change is sent, another operator (or a
+  // first attempt whose answer was lost) has opened it.
+  await openGeography(page, context, {
+    listStudioLocalities: "example=web-ouaga2000-closed",
+    previewGeographyChange: "example=web-open-ouaga2000",
+  });
+  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+  await reasonField(page).fill("Ouverture de la zone de démonstration.");
+  await mock(context, { applyGeographyChange: "code=409, example=STATE_CONFLICT" });
+  await page.getByRole("button", { name: "Activer la zone" }).click();
+  await expect(title(page)).toHaveText("Revoir le changement de zone");
+  const done = page.getByRole("region", { name: "Changement déjà en place" });
+  await expect(done).toContainText("Cette zone est déjà active.");
+  await expect(done).toContainText("L’historique indique qui a fait ce changement, quand et pourquoi.");
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Aperçu périmé" })).toHaveCount(0);
+  const actions = page.getByRole("region", { name: "Action disponible" });
+  await expect(actions.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
+    "href",
+    "/geographie/historique",
+  );
+  await accessible(page);
+  await shoot(page, "S01-changement-deja-en-place", ["1280", "390"]);
+  await actions.getByRole("button", { name: "Revenir aux localités" }).click();
+  await expect(title(page)).toHaveText("Localités et zones");
+  expect((await sent("/v1/studio/geography-previews")).length).toBe(1);
 });
 
 for (const [answer, words] of [
@@ -358,12 +410,28 @@ test("a change refused for want of the administrator's role says so, and leads b
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("region", { name: "Cette action est réservée aux administrateurs." })).toContainText(
-    /Votre rôle Support ne permet pas de faire ce changement\.\s*Rôle actif · Support/u,
+    /Votre rôle Support ne permet pas de faire ce changement\.\s*Rôle actif · Support\s*Référence req_/u,
   );
   await accessible(page);
   await shoot(page, "S14-reserve-aux-administrateurs");
   await page.getByRole("button", { name: "Revenir aux localités" }).click();
   await expect(title(page)).toHaveText("Localités et zones");
+});
+
+test("a change refused to an administrator says the service refused it, with its reference, not a missing role", async ({
+  page,
+  context,
+}) => {
+  await openGeography(page, context, { previewGeographyChange: "code=403, example=FORBIDDEN" });
+  await page.getByRole("button", { name: "Désactiver Pissy" }).click();
+  await expect(title(page)).toHaveText("Accès refusé");
+  const refused = page.getByRole("region", { name: "Le service a refusé ce changement." });
+  await expect(refused).toContainText(/Rôle actif · Administration\s*Référence req_/u);
+  await expect(refused).not.toContainText("ne permet pas");
+  await expect(page.getByRole("region", { name: "Si le refus continue" })).toContainText(
+    "Prévenez un administrateur en lui donnant la référence.",
+  );
+  await accessible(page);
 });
 
 test("the list's other states: loading, the API not answering, no locality yet", async ({ page, context }) => {
@@ -399,12 +467,12 @@ test("the history lists who changed what, when and why, and leads to the way bac
   await expect(title(page)).toHaveText("Historique des changements géographiques");
   const rows = page.getByRole("table", { name: "Changements, du plus récent au plus ancien" }).getByRole("row");
   await expect(rows.nth(1)).toContainText(
-    /Ben · 2\sdécembre à 09:05\s*Ouagadougou · Inactive → Active\s*Ouverture du périmètre de démonstration\./u,
+    /Ben\s·\s2\sdécembre à 09:05\s*Ouagadougou\s·\sInactive → Active\s*Ouverture du périmètre de démonstration\./u,
   );
-  await expect(rows.nth(2)).toContainText(/Opérateur · 1er\sdécembre à 17\sh\s*Pissy · Active → Inactive/u);
+  await expect(rows.nth(2)).toContainText(/Opérateur\s·\s1er\sdécembre à 17\sh\s*Pissy\s·\sActive → Inactive/u);
   const back = page.getByRole("region", { name: "Consulter ou revenir sur ce changement" });
   await expect(back).toContainText(
-    "Une action inverse passe par un nouvel aperçu des éléments actuellement concernés.",
+    /Dernier changement · Ouagadougou\s·\sInactive → Active\s*Une action inverse passe par un nouvel aperçu des éléments actuellement concernés\./u,
   );
   await expect(back.getByRole("link", { name: "Prévisualiser la désactivation" })).toHaveAttribute(
     "href",
@@ -425,10 +493,53 @@ test("the history lists who changed what, when and why, and leads to the way bac
 
 test("the history's way back opens the opposite change's preview", async ({ page, context }) => {
   await openGeography(page, context, { previewGeographyChange: "example=web-close-ouagadougou" });
+  await resetSeen();
   await page.goto("/geographie?apercu=deactivate_locality:loc_ouagadougou");
   await expect(title(page)).toHaveText("Désactiver Ouagadougou");
+  expect((await sent("/v1/studio/geography-previews")).map((r) => r.fields)).toEqual([
+    { action: "deactivate_locality", target_id: "loc_ouagadougou" },
+  ]);
   // A reload shows the list, not another preview.
   await expect.poll(() => new URL(page.url()).search).toBe("");
+});
+
+test("the way back's link opens no preview for support", async ({ page, context }) => {
+  await openGeography(page, context, { getStudioOverview: "example=web-support" });
+  await resetSeen();
+  await page.goto("/geographie?apercu=deactivate_locality:loc_ouagadougou");
+  await expect(title(page)).toHaveText("Localités et zones");
+  expect(await sent("/v1/studio/geography-previews")).toEqual([]);
+});
+
+test("when the overview can't give the roles, the geography and its changes stay offered, and the API decides", async ({
+  page,
+  context,
+}) => {
+  await openGeography(page, context, { getStudioOverview: "code=502" });
+  await expect(page.getByRole("link", { name: "Géographie" })).toBeVisible();
+  await expect(page.getByText(/^Consultation seule/u)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Désactiver Pissy" })).toBeVisible();
+  await page.getByRole("button", { name: "Désactiver Pissy" }).click();
+  await expect(title(page)).toHaveText("Désactiver Pissy");
+  // With no roles to name, the access card isn't shown.
+  await expect(page.getByRole("region", { name: "Accès à la décision" })).toHaveCount(0);
+});
+
+test("a history whose places can't be read shows their ids and says why, never a missing place", async ({
+  page,
+  context,
+}) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { listGeographyChanges: "example=web-history", listStudioLocalities: "code=502" });
+  await page.goto("/geographie/historique");
+  await expect(
+    page.getByText("Les noms des lieux sont indisponibles\u00a0: chaque changement montre l’identifiant de son lieu."),
+  ).toBeVisible();
+  const rows = page.getByRole("table", { name: "Changements, du plus récent au plus ancien" }).getByRole("row");
+  await expect(rows.nth(1)).toContainText("loc_ouagadougou · Inactive → Active");
+  await expect(page.getByText("Lieu inconnu")).toHaveCount(0);
+  // Without the place, there's no way back to offer.
+  await expect(page.getByRole("region", { name: "Consulter ou revenir sur ce changement" })).toHaveCount(0);
 });
 
 test("an empty history says so", async ({ page, context }) => {

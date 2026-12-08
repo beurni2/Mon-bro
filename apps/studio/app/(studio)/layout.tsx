@@ -28,7 +28,10 @@ const LATER: readonly (readonly [StringKey, IconName])[] = [
 
 /** The built destinations, once the viewer's roles are known. */
 async function KnownRailLinks() {
-  return <RailLinks geography={allows(await viewerRoles(), "listStudioLocalities")} />;
+  // Roles the overview couldn't give show every built destination: each page's own answer decides
+  // (docs/plans/stage-1-web.md, "The rail").
+  const roles = await viewerRoles();
+  return <RailLinks geography={roles === null || allows(roles, "listStudioLocalities")} />;
 }
 
 export default function StudioLayout({ children }: { readonly children: ReactNode }) {

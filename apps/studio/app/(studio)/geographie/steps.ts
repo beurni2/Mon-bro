@@ -6,8 +6,13 @@
 // - The change sends the preview's id and the trimmed reason, with the key kept while the body is
 //   the same (src/geography.ts keyFor), so a double press or a retry after a lost answer gets the
 //   first receipt, never a second change.
+// - A change that got no answer may have been made: the page says so, and a retry with the same
+//   reason sends the same key, so it gets the first receipt (./flow.tsx ProblemPanel).
 // - A preview the API no longer takes (expired, out of date, or not this operator's) shows "Aperçu
-//   périmé" (F29) with the reason kept; FORBIDDEN shows the refused state (F47) without signing out.
+//   périmé" (F29) with the reason kept, and the list read again: if the change is already in place
+//   (made by another operator, or by a first attempt whose answer was lost), the page says so
+//   rather than offering the opposite change (./flow.tsx StaleView). FORBIDDEN shows the refused
+//   state (F47) without signing out.
 // Each step says when the list must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on: an action forgets the session, a page goes through /deconnexion.
 // Studio's server calls the API with the session's token; the page gets back only what it shows.
@@ -76,6 +81,8 @@ export type GeographyState =
       readonly picked: Picked;
       readonly operation: "previewGeographyChange" | "applyGeographyChange";
       readonly roles: readonly StudioRole[] | null;
+      /** The refusal's request id, for an administrator to look up. */
+      readonly reference: string;
     };
 
 /** A step's result: the next state, or the session's end; and whether to read the list again. */
@@ -94,6 +101,65 @@ const ACTIONS: ReadonlySet<string> = new Set([
  * NOT_FOUND (gone, or another operator's). */
 const STALE: ReadonlySet<string> = new Set(["STATE_CONFLICT", "NOT_FOUND", "PREVIEW_STALE"]);
 
+/** The list, the step every flow starts and ends at. */
+export const LIST: GeographyState = { view: "list" };
+
+const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
+function previewedOf(value: unknown): Previewed | null {
+  if (!isRecord(value) || !isText(value["at"], 64) || !isRecord(value["body"])) return null;
+  const body = value["body"];
+  const impact = body["impact"];
+  const branches = body["affected_branches"];
+  const valid =
+    isText(body["preview_id"], 128) &&
+    ACTIONS.has(String(body["action"])) &&
+    isText(body["target_id"], 128) &&
+    isText(body["expires_at"], 64) &&
+    isText(body["server_time"], 64) &&
+    isRecord(impact) &&
+    ["branches", "buyers", "open_requests"].every((key) => Number.isSafeInteger(impact[key])) &&
+    Array.isArray(branches) &&
+    branches.every(
+      (branch) =>
+        isRecord(branch) &&
+        isText(branch["id"], 128) &&
+        isText(branch["name"], 512) &&
+        isRecord(branch["zone"]) &&
+        isText(branch["zone"]["name"], 512),
+    );
+  return valid ? { body: body as unknown as GeographyPreviewBody, at: value["at"] } : null;
+}
+
+/**
+ * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the
+ * page, and in the form without JavaScript), checked before it's used: a change's preview, or the
+ * stale preview it may retry from; anything else, or anything malformed, is the list. The API still
+ * decides what a preview id allows (T6).
+ */
+export function stateOf(value: unknown): GeographyState {
+  if (!isRecord(value)) return LIST;
+  const reason = value["reason"];
+  if (!isText(reason, REASON_MAX + 100)) return LIST;
+  if (value["view"] === "preview") {
+    const preview = previewedOf(value["preview"]);
+    const command = value["command"];
+    if (preview === null || !isRecord(command)) return LIST;
+    const key = command["key"];
+    const sentFor = command["sentFor"];
+    if (!isText(key, 64) || !(sentFor === null || isText(sentFor, 64))) return LIST;
+    return { view: "preview", preview, command: { key, sentFor }, reason };
+  }
+  if (value["view"] === "stale" && isRecord(value["picked"])) {
+    const picked = pickedOf(`${String(value["picked"]["action"])}:${String(value["picked"]["targetId"])}`);
+    if (picked === null) return LIST;
+    return { view: "stale", picked, preview: previewedOf(value["preview"]), reason };
+  }
+  return LIST;
+}
+
 /** "archive_zone:zone_pissy", as the page's buttons and links send it, or null. */
 export function pickedOf(value: string | null | undefined): Picked | null {
   const match = /^([a-z_]{1,32}):([A-Za-z0-9_-]{1,64})$/u.exec(value ?? "");
@@ -107,8 +173,19 @@ function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
 
 const next = (state: GeographyState, reread = false): Outcome => ({ ended: false, state, reread });
 
-async function refused(picked: Picked, operation: "previewGeographyChange" | "applyGeographyChange") {
-  return next({ view: "refused", picked, operation, roles: await viewerRoles() });
+async function refused(
+  picked: Picked,
+  operation: "previewGeographyChange" | "applyGeographyChange",
+  reference: string,
+) {
+  return next({ view: "refused", picked, operation, roles: await viewerRoles(), reference });
+}
+
+/** The first `length` UTF-16 units of `text`, never ending inside a surrogate pair. */
+export function clip(text: string, length: number): string {
+  const cut = text.slice(0, length);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 /** Previews a change. `from` is the step it was asked from: the list, or "Aperçu périmé" (whose
@@ -120,7 +197,7 @@ export async function previewChange(
   token: string,
   mock: string | undefined,
 ): Promise<Outcome> {
-  const kept = reason.slice(0, REASON_MAX);
+  const kept = clip(reason, REASON_MAX);
   const result = await call<GeographyPreviewBody>("previewGeographyChange", {
     method: "post",
     path: "/v1/studio/geography-previews",
@@ -137,7 +214,7 @@ export async function previewChange(
   }
   if (result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") return { ended: true };
-    if (result.error.code === "FORBIDDEN") return refused(picked, "previewGeographyChange");
+    if (result.error.code === "FORBIDDEN") return refused(picked, "previewGeographyChange", result.error.request_id);
     // The locality or zone isn't there any more: the list is read again.
     if (result.error.code === "NOT_FOUND") return next({ view: "list", problem: { kind: "gone" } }, true);
   }
@@ -155,7 +232,7 @@ export async function applyChange(
   token: string,
   mock: string | undefined,
 ): Promise<Outcome> {
-  const text = typed.slice(0, REASON_MAX + 100);
+  const text = clip(typed, REASON_MAX + 100);
   const reason = cleanReason(text);
   const kept = { view: "preview", preview: from.preview, reason: text } as const;
   if (reason === null) return next({ ...kept, command: from.command, reasonMissing: true });
@@ -178,7 +255,7 @@ export async function applyChange(
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(picked, "applyGeographyChange");
+    if (code === "FORBIDDEN") return refused(picked, "applyGeographyChange", result.error.request_id);
     // The geography may have moved: the list is read again behind "Aperçu périmé".
     if (STALE.has(code)) return next({ view: "stale", picked, preview: from.preview, reason: text }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.

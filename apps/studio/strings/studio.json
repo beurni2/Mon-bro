@@ -153,6 +153,8 @@
     "adminAction": "Cette action est réservée aux administrateurs.",
     "page": "Cet écran demande le rôle {roles}.",
     "action": "Cette action demande le rôle {roles}.",
+    "otherPage": "Le service a refusé l’ouverture de cet écran.",
+    "otherAction": "Le service a refusé ce changement.",
     "yoursPageOne": "Votre rôle {roles} ne permet pas d’ouvrir cet écran.",
     "yoursPageMany": "Vos rôles {roles} ne permettent pas d’ouvrir cet écran.",
     "yoursActionOne": "Votre rôle {roles} ne permet pas de faire ce changement.",
@@ -161,6 +163,8 @@
     "activeMany": "Rôles actifs · {roles}",
     "howTitle": "Pour obtenir cet accès",
     "how": "Un administrateur peut attribuer les droits nécessaires.",
+    "otherHowTitle": "Si le refus continue",
+    "otherHow": "Prévenez un administrateur en lui donnant la référence.",
     "back": "Revenir à la vue d’ensemble"
   },
   "geography": {
@@ -199,7 +203,7 @@
     "back": "Revenir aux localités",
     "preview": {
       "subtitleLocality": "Prévisualisation avant confirmation",
-      "subtitleZone": "{locality} · prévisualisation avant confirmation",
+      "subtitleZone": "{locality} · prévisualisation avant confirmation",
       "scope": "Aperçu du périmètre",
       "activeZones": "Zones actives concernées",
       "branches": "Boutiques concernées",
@@ -212,7 +216,7 @@
       "effect": {
         "activate_zone": "La zone sera proposée pour les nouvelles recherches et la découverte. Les boutiques autorisées pourront être trouvées dans cette zone.",
         "archive_zone": "La zone sera retirée de la nouvelle découverte et des choix pour de nouvelles recherches. Les retraits déjà acceptés et les dossiers en cours restent accessibles.",
-        "activate_locality": "Les zones déjà actives de la localité deviennent disponibles pour la découverte et les nouvelles recherches.",
+        "activate_locality": "Les zones déjà actives de la localité deviendront disponibles pour la découverte et les nouvelles recherches.",
         "deactivate_locality": "La découverte et les nouvelles activités seront arrêtées. Les transactions existantes conservent leurs enregistrements et leur accès de service."
       },
       "stopZone": "Nouvelles activités arrêtées dans cette zone",
@@ -236,7 +240,10 @@
         "deactivate_locality": "Désactiver la localité"
       },
       "saving": "Enregistrement…",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "accessTitle": "Accès à la décision",
+      "access": "{roles} · autorisation accordée",
+      "accessKept": "Chaque décision conserve le motif, l’auteur et l’heure."
     },
     "stale": {
       "titleZone": "Revoir le changement de zone",
@@ -246,7 +253,16 @@
       "previewedAt": "Dernier aperçu · {time}",
       "actions": "Action disponible",
       "again": "Prévisualiser à nouveau",
-      "apply": "Appliquer le changement"
+      "apply": "Appliquer le changement",
+      "doneTitle": "Changement déjà en place",
+      "done": {
+        "activate_zone": "Cette zone est déjà active.",
+        "archive_zone": "Cette zone est déjà inactive.",
+        "activate_locality": "Cette localité est déjà active.",
+        "deactivate_locality": "Cette localité est déjà inactive."
+      },
+      "doneBody": "L’historique indique qui a fait ce changement, quand et pourquoi.",
+      "history": "Consulter l’historique"
     },
     "applied": {
       "title": "Changement appliqué",
@@ -272,22 +288,26 @@
     "problem": {
       "previewTitle": "Aperçu indisponible",
       "applyTitle": "Changement non enregistré",
-      "gone": "Ce lieu n’est plus dans la géographie : la liste a été actualisée."
+      "gone": "Ce lieu n’est plus dans la géographie : la liste a été actualisée.",
+      "unknownTitle": "Réponse non reçue",
+      "unknown": "Le service n’a pas répondu : le changement a peut-être été enregistré. Confirmez à nouveau sans modifier le motif : il ne sera enregistré qu’une fois."
     },
     "history": {
       "title": "Historique des changements géographiques",
       "loading": "Chargement de l’historique…",
       "unavailableTitle": "Historique indisponible",
       "empty": "Aucun changement enregistré pour l’instant.",
+      "namesUnavailable": "Les noms des lieux sont indisponibles : chaque changement montre l’identifiant de son lieu.",
       "caption": "Changements, du plus récent au plus ancien",
       "who": "Qui et quand",
       "what": "Changement",
       "why": "Motif",
-      "whoWhen": "{name} · {time}",
+      "whoWhen": "{name} · {time}",
       "unnamed": "Opérateur",
-      "change": "{name} · {before} → {after}",
+      "change": "{name} · {before} → {after}",
       "inverseTitle": "Consulter ou revenir sur ce changement",
       "inverseBody": "Une action inverse passe par un nouvel aperçu des éléments actuellement concernés.",
+      "inverseOf": "Dernier changement · {change}",
       "inverse": {
         "open": "Prévisualiser l’activation",
         "close": "Prévisualiser la désactivation"

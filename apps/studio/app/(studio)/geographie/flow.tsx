@@ -6,7 +6,7 @@
 // - a change's preview (F27, F28; F48, F49): who it affects as counts, its effect, the reason;
 // - "Aperçu périmé" (F29), "Changement appliqué" (F30), and the refused state (F47).
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to
-// the title when the step changes.
+// the title when the step changes, and to what went wrong when a step fails and stays.
 // The preview counts down from the time the API gave it (T1): the seconds left when it answered,
 // then the browser's monotonic clock, never its date. At zero the page shows "Aperçu périmé"
 // itself, with the reason kept, as the API would.
@@ -25,6 +25,7 @@ import {
   secondsLeft,
   type GeographyAction,
 } from "../../../src/geography.ts";
+import { OPERATION_ROLES, roleNames, type StudioRole } from "../../../src/roles.ts";
 import { t, type StringKey } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
 import { useHydrated } from "../../use-hydrated.ts";
@@ -44,6 +45,8 @@ interface Shared {
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
+  /** The viewer's roles; null when the overview couldn't say. */
+  readonly roles: readonly StudioRole[] | null;
 }
 
 export function GeographyFlow({
@@ -52,6 +55,7 @@ export function GeographyFlow({
   refreshed,
   canChange,
   readOnly,
+  roles,
   initial = LIST,
 }: {
   readonly list: LocalityListBody;
@@ -61,6 +65,7 @@ export function GeographyFlow({
   readonly canChange: boolean;
   /** The viewer's roles are known and none may change the geography. */
   readonly readOnly: boolean;
+  readonly roles: readonly StudioRole[] | null;
   /** The step to start at: a preview opened from the history's link. */
   readonly initial?: GeographyState;
 }) {
@@ -68,16 +73,20 @@ export function GeographyFlow({
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<GeographyState["view"]>("list");
   useEffect(() => {
-    if (shown.current === state.view) return;
+    const failed = "problem" in state; // a state carries `problem` only when one happened
+    const moved = shown.current !== state.view;
     shown.current = state.view;
-    title.current?.focus();
-  }, [state.view]);
+    // The button pressed was disabled while the step ran, so focus would be lost: a step that
+    // failed and stayed shows what went wrong, a new step its title.
+    if (failed) document.getElementById("problem-title")?.focus();
+    else if (moved) title.current?.focus();
+  }, [state]);
   useEffect(() => {
     // A preview opened from the history's link: a reload shows the list, not another preview.
     if (initial.view !== "list") window.history.replaceState(null, "", "/geographie");
   }, [initial]);
 
-  const shared: Shared = { list, demo, act, pending, titleRef: title };
+  const shared: Shared = { list, demo, act, pending, titleRef: title, roles };
   switch (state.view) {
     case "list":
       return (
@@ -101,7 +110,7 @@ export function GeographyFlow({
       return (
         <>
           <PageHead demo={demo} title={t("refused.title")} titleRef={title} />
-          <Refused operation={state.operation} scope="action" roles={state.roles}>
+          <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="cancel" className="secondary-button">
                 {t("geography.back")}
@@ -118,7 +127,8 @@ function placeOf(list: LocalityListBody, picked: Picked) {
   const target = findTarget(list, picked.targetId);
   const name = target?.name ?? t("geography.unknownPlace");
   const locality = target?.locality ?? null;
-  return { target, name, locality, where: locality === null ? name : `${name} · ${locality}` };
+  // A no-break space keeps the separator with the name before it, whatever the width.
+  return { target, name, locality, where: locality === null ? name : `${name}\u00A0· ${locality}` };
 }
 
 const pickedFrom = (preview: Previewed): Picked => ({
@@ -131,17 +141,35 @@ const stateWord = (active: boolean) => t(active ? "geography.state.active" : "ge
 /** "1 zone", "4 zones": French keeps 0 and 1 singular. */
 const count = (n: number, one: StringKey, many: StringKey) => t(n > 1 ? many : one, { count: n });
 
-/** Why a step didn't go through: nothing changed, with the request's reference when there is one. */
-function ProblemPanel({ problem, step }: { readonly problem: Problem; readonly step: "preview" | "apply" }) {
+/** Why a step didn't go through, with the request's reference when there is one. A refusal or a
+ * failed preview changed nothing; a change that got no answer may have been made, and its retry
+ * with the same reason gets the first receipt (T54). */
+function ProblemPanel({
+  problem,
+  step,
+  level = 2,
+}: {
+  readonly problem: Problem;
+  readonly step: "preview" | "apply";
+  readonly level?: 2 | 3;
+}) {
+  const unknown = step === "apply" && problem.kind === "unreachable";
   return (
     <StatusPanel
       tone="critical"
       role="alert"
       titleId="problem-title"
-      title={t(step === "apply" ? "geography.problem.applyTitle" : "geography.problem.previewTitle")}
+      level={level}
+      title={t(
+        unknown
+          ? "geography.problem.unknownTitle"
+          : step === "apply"
+            ? "geography.problem.applyTitle"
+            : "geography.problem.previewTitle",
+      )}
     >
       {problem.kind === "gone" ? <p>{t("geography.problem.gone")}</p> : null}
-      {problem.kind === "unreachable" ? <p>{t("common.unchanged")}</p> : null}
+      {problem.kind === "unreachable" ? <p>{t(unknown ? "geography.problem.unknown" : "common.unchanged")}</p> : null}
       {problem.kind === "refused" ? (
         <>
           <p>{t("common.unchangedRefused")}</p>
@@ -251,10 +279,10 @@ function ListView({
               name="target"
               value={`${actionFor({ kind: "locality", active: locality.active })}:${locality.id}`}
               className="secondary-button"
-              aria-describedby={heading}
               disabled={pending}
             >
               {t("geography.manage")}
+              <span className="visually-hidden"> {locality.name}</span>
             </button>
           </div>
         ) : null}
@@ -325,7 +353,9 @@ function ScopeCard({ list, preview }: { readonly list: LocalityListBody; readonl
               <div key={branch.id} className="row">
                 <dt>{t("geography.preview.branch")}</dt>
                 <dd>
-                  {branch.name} · {branch.zone.name}
+                  {branch.name}
+                  {"\u00A0· "}
+                  {branch.zone.name}
                 </dd>
               </div>
             ))}
@@ -339,9 +369,12 @@ function ScopeCard({ list, preview }: { readonly list: LocalityListBody; readonl
 
 /** "Activer Ouagadougou", then where it is (F27; F48). */
 function ChangeHead({ list, demo, titleRef, picked }: Shared & { readonly picked: Picked }) {
-  const { name, locality } = placeOf(list, picked);
+  const { target, name, locality } = placeOf(list, picked);
+  // A place the list doesn't hold (yet) is named by its kind: "Activer la zone".
+  const heading =
+    target === null ? t(`geography.preview.confirm.${picked.action}`) : t(`geography.do.${picked.action}`, { name });
   return (
-    <PageHead demo={demo} title={t(`geography.do.${picked.action}`, { name })} titleRef={titleRef}>
+    <PageHead demo={demo} title={heading} titleRef={titleRef}>
       <p className="secondary">
         {locality === null || onLocality(picked.action)
           ? t("geography.preview.subtitleLocality")
@@ -376,6 +409,8 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
   const { preview } = state;
   const { act, pending, titleRef } = shared;
   const [reason, setReason] = useState(state.reason);
+  // F49 marks the empty field; it's announced as invalid once it was left empty or sent empty.
+  const [touched, setTouched] = useState(false);
   const left = useSecondsLeft(preview);
   const hydrated = useHydrated();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -393,6 +428,8 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
   const action: GeographyAction = preview.body.action;
   const open = opens(action);
   const empty = cleanReason(reason) === null;
+  const permitted: readonly StudioRole[] = OPERATION_ROLES.applyGeographyChange;
+  const granted = (shared.roles ?? []).filter((role) => permitted.includes(role));
   return (
     <>
       <ChangeHead {...shared} picked={picked} />
@@ -445,11 +482,14 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
                 required
                 className={empty ? "reason-field invalid" : "reason-field"}
                 placeholder={t("geography.preview.reasonPlaceholder")}
-                aria-invalid={empty}
+                aria-invalid={empty && (touched || state.reasonMissing === true)}
                 aria-describedby="reason-help reason-error"
                 value={reason}
                 onChange={(event) => {
                   setReason(event.target.value);
+                }}
+                onBlur={() => {
+                  setTouched(true);
                 }}
               />
               <p id="reason-help" className="secondary">
@@ -458,7 +498,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
               <p id="reason-error" className="field-error" role="alert">
                 {state.reasonMissing === true && empty ? t("geography.preview.reasonMissing") : null}
               </p>
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="apply" />}
+              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="apply" level={3} />}
               <p className="secondary with-icon">
                 <Icon name="clock" />
                 {t("geography.preview.validFor", { time: duration(left) })}
@@ -477,6 +517,15 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
               </button>
             </form>
           </section>
+          {granted.length === 0 ? null : (
+            // The operator's access, as handoff 1's F48 draws it (docs/plans/stage-1-web.md, the
+            // consequential-action panel).
+            <section className="card" aria-labelledby="access">
+              <h2 id="access">{t("geography.preview.accessTitle")}</h2>
+              <p>{t("geography.preview.access", { roles: roleNames(granted) })}</p>
+              <p className="secondary">{t("geography.preview.accessKept")}</p>
+            </section>
+          )}
         </div>
       </div>
     </>
@@ -484,8 +533,10 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
 }
 
 /** "Aperçu périmé" (F29): nothing changed; preview again, with the reason kept, before the change
- * can be applied. The change offered again is read from the list as it is now, which the server
- * read again behind this step. */
+ * can be applied. The change is checked against the list as it is now, which the server read
+ * again behind this step: if it's already in place (another operator's, or a first attempt whose
+ * answer was lost), the page says so and offers the history, never the opposite change with the
+ * reason typed for this one. */
 function StaleView({
   picked,
   preview,
@@ -499,7 +550,7 @@ function StaleView({
   readonly problem: Problem | undefined;
 }) {
   const { target, where } = placeOf(shared.list, picked);
-  const again = target === null ? null : actionFor(target);
+  const done = target !== null && actionFor(target) !== picked.action;
   return (
     <>
       <PageHead
@@ -512,39 +563,64 @@ function StaleView({
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
       <div className="recordgrid">
         <div className="stack">
-          {preview === null ? null : <ScopeCard list={shared.list} preview={preview} />}
-          <section className="card warn" aria-labelledby="stale">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="clock" />
-              </span>
-              <h2 id="stale" className="card-lead">
-                {t("geography.stale.title")}
-              </h2>
-            </div>
-            <p>{t("geography.stale.body")}</p>
-            {target === null ? <p>{t("geography.problem.gone")}</p> : null}
-            {preview === null ? null : (
-              <p className="secondary">{t("geography.stale.previewedAt", { time: preview.at })}</p>
-            )}
-          </section>
+          {done ? (
+            <section className="card confirmed" aria-labelledby="stale">
+              <div className="with-circle">
+                <span className="circle">
+                  <Icon name="check" />
+                </span>
+                <h2 id="stale" className="card-lead">
+                  {t("geography.stale.doneTitle")}
+                </h2>
+              </div>
+              <p>{t(`geography.stale.done.${picked.action}`)}</p>
+              <p className="secondary">{t("geography.stale.doneBody")}</p>
+            </section>
+          ) : (
+            <>
+              {preview === null ? null : <ScopeCard list={shared.list} preview={preview} />}
+              <section className="card warn" aria-labelledby="stale">
+                <div className="with-circle">
+                  <span className="circle">
+                    <Icon name="clock" />
+                  </span>
+                  <h2 id="stale" className="card-lead">
+                    {t("geography.stale.title")}
+                  </h2>
+                </div>
+                <p>{t("geography.stale.body")}</p>
+                {target === null ? <p>{t("geography.problem.gone")}</p> : null}
+                {preview === null ? null : (
+                  <p className="secondary">{t("geography.stale.previewedAt", { time: preview.at })}</p>
+                )}
+              </section>
+            </>
+          )}
         </div>
         <div className="stack">
           <section className="card" aria-labelledby="stale-actions">
             <h2 id="stale-actions">{t("geography.stale.actions")}</h2>
             <form action={shared.act} className="decision">
-              {target === null || again === null ? null : (
+              {done ? (
+                <Link className="secondary-button" href="/geographie/historique" prefetch={false}>
+                  {t("geography.stale.history")}
+                </Link>
+              ) : (
                 <>
-                  <input type="hidden" name="target" value={`${again}:${target.id}`} />
-                  <input type="hidden" name="reason" value={reason} />
-                  <button type="submit" name="intent" value="preview" className="primary" disabled={shared.pending}>
-                    {t("geography.stale.again")}
+                  {target === null ? null : (
+                    <>
+                      <input type="hidden" name="target" value={`${picked.action}:${target.id}`} />
+                      <input type="hidden" name="reason" value={reason} />
+                      <button type="submit" name="intent" value="preview" className="primary" disabled={shared.pending}>
+                        {t("geography.stale.again")}
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="primary" disabled>
+                    {t("geography.stale.apply")}
                   </button>
                 </>
               )}
-              <button type="button" className="primary" disabled>
-                {t("geography.stale.apply")}
-              </button>
               <button
                 type="submit"
                 name="intent"
@@ -552,7 +628,7 @@ function StaleView({
                 className="text-button centred"
                 disabled={shared.pending}
               >
-                {t("geography.preview.cancel")}
+                {t(done ? "geography.back" : "geography.preview.cancel")}
               </button>
             </form>
           </section>

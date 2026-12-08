@@ -6,7 +6,9 @@
 // désactivation" (F31) links here. A preview changes nothing (the contract's
 // previewGeographyChange), so a link may open one; only an administrator's link does.
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
-// (403) shows the refused state and keeps the session (F47; docs/plans/stage-1-web.md).
+// (403) shows the refused state and keeps the session (F47; docs/plans/stage-1-web.md). When the
+// overview can't say what the viewer's roles are, the changes are offered and the API decides
+// (the plan's "The rail"): a refusal then shows the refused state.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -53,7 +55,7 @@ export default async function GeographyPage({
     return (
       <>
         <PageHead demo={demo} title={t("refused.title")} />
-        <Refused operation="listStudioLocalities" scope="page" roles={roles} />
+        <Refused operation="listStudioLocalities" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
   }
@@ -79,7 +81,7 @@ export default async function GeographyPage({
     );
   }
 
-  const canChange = allows(roles, "previewGeographyChange");
+  const canChange = roles === null || allows(roles, "previewGeographyChange");
   let initial: GeographyState = { view: "list" };
   const picked = canChange && typeof asked === "string" ? pickedOf(asked) : null;
   if (picked !== null) {
@@ -94,7 +96,8 @@ export default async function GeographyPage({
       demo={demo}
       refreshed={answeredAt === undefined ? null : formatDateTime(answeredAt, { now: answeredAt })}
       canChange={canChange}
-      readOnly={roles !== null && !canChange}
+      readOnly={!canChange}
+      roles={roles}
       initial={initial}
     />
   );

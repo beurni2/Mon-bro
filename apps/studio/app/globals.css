@@ -61,6 +61,14 @@ dd {
   margin: 0;
 }
 
+/* A long French word in a title wraps with a hyphen, at 200 % text on a narrow screen, rather than
+   breaking anywhere (the page is lang="fr"); shorter words simply move to the next line. */
+h1,
+h2 {
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
+}
+
 h1 {
   font-size: var(--type-title-size);
   line-height: var(--type-title-line-height);
@@ -969,11 +977,15 @@ h3 {
   display: grid;
 }
 
+/* A value too long to sit beside its label moves under it, still to the right, rather than breaking
+   between its words (200 % text, 320 points). */
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--mon_bro-space-3);
+  column-gap: var(--mon_bro-space-3);
+  row-gap: var(--mon_bro-space-1);
   padding: 5px 0;
   border-bottom: 1px solid var(--row-rule);
 }
@@ -989,6 +1001,7 @@ h3 {
 }
 
 .row dd {
+  margin-left: auto;
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;

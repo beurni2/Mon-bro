@@ -2,11 +2,13 @@
 // refuses it for want of a role (FORBIDDEN; spec §32; docs/plans/stage-1-web.md, "Shared pieces"),
 // under the title "Accès refusé". The session stays signed in: only the overview, which opens to
 // every Studio role, signs a refused session out. It says which role is asked, the viewer's own
-// roles when known, and who can grant one, then the way back (ux §03).
+// roles when known, and who can grant one, then the way back (ux §03), with the refusal's reference.
+// When the viewer already holds a role that may do it, the refusal isn't about roles (the session,
+// or the API's own rule): it says only that the service refused, and to pass on the reference.
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { OPERATION_ROLES, roleNames, type StudioOperation, type StudioRole } from "../../src/roles.ts";
+import { allows, OPERATION_ROLES, roleNames, type StudioOperation, type StudioRole } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
 import { Icon } from "../icons.tsx";
 
@@ -14,21 +16,27 @@ export function Refused({
   operation,
   scope,
   roles,
+  reference,
   children,
 }: {
   readonly operation: StudioOperation;
   readonly scope: "page" | "action";
   readonly roles: readonly StudioRole[] | null;
+  /** The refusal's request id. */
+  readonly reference: string;
   /** The way back; the overview when none is given. */
   readonly children?: ReactNode;
 }) {
   const asked: readonly StudioRole[] = OPERATION_ROLES[operation];
   const adminOnly = asked.length === 1 && asked[0] === "admin";
-  const what = adminOnly
-    ? t(scope === "page" ? "refused.adminPage" : "refused.adminAction")
-    : t(scope === "page" ? "refused.page" : "refused.action", { roles: roleNames(asked, "either") });
-  const many = roles !== null && roles.length > 1;
   const page = scope === "page";
+  const held = allows(roles, operation);
+  const what = held
+    ? t(page ? "refused.otherPage" : "refused.otherAction")
+    : adminOnly
+      ? t(page ? "refused.adminPage" : "refused.adminAction")
+      : t(page ? "refused.page" : "refused.action", { roles: roleNames(asked, "either") });
+  const many = roles !== null && roles.length > 1;
   return (
     <>
       <section className="card neutral" aria-labelledby="refused-what">
@@ -40,29 +48,30 @@ export function Refused({
             {what}
           </h2>
         </div>
-        {roles === null ? null : (
-          <>
-            <p>
-              {t(
-                page
-                  ? many
-                    ? "refused.yoursPageMany"
-                    : "refused.yoursPageOne"
-                  : many
-                    ? "refused.yoursActionMany"
-                    : "refused.yoursActionOne",
-                { roles: roleNames(roles) },
-              )}
-            </p>
-            <p className="secondary">
-              {t(many ? "refused.activeMany" : "refused.activeOne", { roles: roleNames(roles) })}
-            </p>
-          </>
+        {roles === null || held ? null : (
+          <p>
+            {t(
+              page
+                ? many
+                  ? "refused.yoursPageMany"
+                  : "refused.yoursPageOne"
+                : many
+                  ? "refused.yoursActionMany"
+                  : "refused.yoursActionOne",
+              { roles: roleNames(roles) },
+            )}
+          </p>
         )}
+        {roles === null ? null : (
+          <p className="secondary">
+            {t(many ? "refused.activeMany" : "refused.activeOne", { roles: roleNames(roles) })}
+          </p>
+        )}
+        <p className="secondary">{t("common.reference", { reference })}</p>
       </section>
       <section className="card" aria-labelledby="refused-how">
-        <h2 id="refused-how">{t("refused.howTitle")}</h2>
-        <p>{t("refused.how")}</p>
+        <h2 id="refused-how">{t(held ? "refused.otherHowTitle" : "refused.howTitle")}</h2>
+        <p>{t(held ? "refused.otherHow" : "refused.how")}</p>
         <div className="decision">
           {children ?? (
             <Link className="secondary-button" href="/" prefetch={false}>

@@ -3,7 +3,8 @@
 // change is undone by the opposite one, which goes through a new preview of what it would affect
 // now: for an administrator, the newest change's card links to that preview (./../page.tsx,
 // `?apercu=`). Pages follow the API's cursor (`?curseur=`), opaque to Studio. Names come from the
-// geography as it is now; a locality or zone it no longer lists shows "Lieu inconnu".
+// geography as it is now; a locality or zone it no longer lists shows "Lieu inconnu", and when the
+// geography can't be read, each change shows its place's id under a notice saying why.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -51,14 +52,14 @@ export default async function GeographyHistoryPage({
   ]);
   const demo = showsFixtures();
 
-  if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
-    redirect("/deconnexion?motif=session");
-  }
+  const ended = (answer: typeof result | typeof places) =>
+    !answer.ok && answer.kind === "error" && answer.error.code === "UNAUTHENTICATED";
+  if (ended(result) || ended(places)) redirect("/deconnexion?motif=session");
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
         <PageHead demo={demo} title={t("refused.title")} />
-        <Refused operation="listGeographyChanges" scope="page" roles={roles} />
+        <Refused operation="listGeographyChanges" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
   }
@@ -89,10 +90,19 @@ export default async function GeographyHistoryPage({
   const answeredAt = result.answeredAt;
   const { items, next_cursor: next } = result.data;
   const targetOf = (id: string) => (places.ok ? findTarget(places.data, id) : null);
-  // The newest change's way back, on the first page, for those who may preview a change.
+  const placeName = (id: string) => (places.ok ? (targetOf(id)?.name ?? t("geography.unknownPlace")) : id);
+  const changeWords = (change: (typeof items)[number]) =>
+    t("geography.history.change", {
+      name: placeName(change.target_id),
+      before: stateWord(!opens(change.action)),
+      after: stateWord(opens(change.action)),
+    });
+  // The newest change's way back, on the first page, for those who may preview a change (or whose
+  // roles the overview couldn't give: the API decides).
   const newest = cursor === null ? items[0] : undefined;
   const newestTarget = newest === undefined ? null : targetOf(newest.target_id);
-  const inverse = newestTarget !== null && allows(roles, "previewGeographyChange") ? actionFor(newestTarget) : null;
+  const mayPreview = roles === null || allows(roles, "previewGeographyChange");
+  const inverse = newestTarget !== null && mayPreview ? actionFor(newestTarget) : null;
   return (
     <>
       <PageHead demo={demo} title={t("geography.history.title")}>
@@ -102,6 +112,7 @@ export default async function GeographyHistoryPage({
           </p>
         )}
       </PageHead>
+      {places.ok || items.length === 0 ? null : <p className="notice">{t("geography.history.namesUnavailable")}</p>}
       {items.length === 0 ? (
         <p className="card">{t("geography.history.empty")}</p>
       ) : (
@@ -122,7 +133,6 @@ export default async function GeographyHistoryPage({
           </thead>
           <tbody role="rowgroup">
             {items.map((change) => {
-              const open = opens(change.action);
               return (
                 <tr key={change.id} role="row">
                   <td role="cell" data-label={t("geography.history.who")}>
@@ -132,11 +142,7 @@ export default async function GeographyHistoryPage({
                     })}
                   </td>
                   <td role="cell" data-label={t("geography.history.what")}>
-                    {t("geography.history.change", {
-                      name: targetOf(change.target_id)?.name ?? t("geography.unknownPlace"),
-                      before: stateWord(!open),
-                      after: stateWord(open),
-                    })}
+                    {changeWords(change)}
                   </td>
                   <td role="cell" data-label={t("geography.history.why")}>
                     {change.reason}
@@ -147,9 +153,10 @@ export default async function GeographyHistoryPage({
           </tbody>
         </table>
       )}
-      {newestTarget === null || inverse === null ? null : (
+      {newest === undefined || newestTarget === null || inverse === null ? null : (
         <section className="card" aria-labelledby="inverse">
           <h2 id="inverse">{t("geography.history.inverseTitle")}</h2>
+          <p className="secondary">{t("geography.history.inverseOf", { change: changeWords(newest) })}</p>
           <p>{t("geography.history.inverseBody")}</p>
           <Link
             className="secondary-button"

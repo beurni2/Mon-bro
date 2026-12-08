@@ -10,6 +10,7 @@ export function StatusPanel({
   children,
   role,
   titleId = "status-title",
+  level = 2,
 }: {
   readonly tone: "neutral" | "critical";
   readonly title: string;
@@ -17,10 +18,16 @@ export function StatusPanel({
   readonly role?: "alert" | "status";
   /** The title's id, when a page shows more than one panel. */
   readonly titleId?: string;
+  /** The title's level: 3 inside a section that has its own heading. */
+  readonly level?: 2 | 3;
 }) {
+  const Heading = level === 3 ? "h3" : "h2";
   return (
     <section className={`panel status ${tone}`} role={role} aria-labelledby={titleId}>
-      <h2 id={titleId}>{title}</h2>
+      {/* Focusable, so a step that failed can take the focus there. */}
+      <Heading id={titleId} tabIndex={-1}>
+        {title}
+      </Heading>
       {children}
     </section>
   );

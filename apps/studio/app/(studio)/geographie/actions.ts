@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../src/cookies.ts";
 import { endSession } from "../../../src/sign-out.ts";
-import { applyChange, pickedOf, previewChange, type GeographyState, type Outcome } from "./steps.ts";
+import { applyChange, LIST, pickedOf, previewChange, stateOf, type GeographyState, type Outcome } from "./steps.ts";
 
 const field = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -26,17 +26,21 @@ async function settle(outcome: Outcome): Promise<GeographyState> {
 
 export async function geographyStep(previous: GeographyState, form: FormData): Promise<GeographyState> {
   const intent = field(form, "intent");
-  if (intent === "cancel") return { view: "list" };
+  if (intent === "cancel") return LIST;
+  // The step the form came from, as the browser sent it back: checked, never trusted (./steps.ts).
+  const from = stateOf(previous);
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const mock = await mockCookie();
   if (intent === "preview") {
     const picked = pickedOf(field(form, "target"));
     if (picked === null) return previous;
-    return settle(await previewChange(previous, picked, field(form, "reason"), session.access_token, mock));
+    return settle(await previewChange(from, picked, field(form, "reason"), session.access_token, mock));
   }
-  if (intent === "apply" && previous.view === "preview") {
-    return settle(await applyChange(previous, field(form, "reason"), session.access_token, mock));
+  if (intent === "apply" && from.view === "preview") {
+    return settle(await applyChange(from, field(form, "reason"), session.access_token, mock));
   }
+  // A form that no longer fits the step (a second press queued behind a change that went through)
+  // does nothing: the page keeps what it shows.
   return previous;
 }
