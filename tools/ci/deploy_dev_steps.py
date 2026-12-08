@@ -1,18 +1,33 @@
 #!/usr/bin/env python3
-"""The step deploy-dev.yml calls that ops.yml and ci.yml don't (docs/plans/stage-0-deploy.md,
-section 4; slice 8c). Adapted from Tadayo's tools/ci/deploy_dev_steps.py (beurni2/tadayo at
-9e4fda0, ADR-018): its wait-ci, its Http and its reading of ci's runs, unchanged but for this
-repository's name.
+"""The steps deploy-dev.yml calls that ops.yml and ci.yml don't, and the check before every job
+that changes what dev runs, in both workflows (docs/plans/stage-0-deploy.md, section 4; slice 8c).
+Adapted from Tadayo's tools/ci/deploy_dev_steps.py (beurni2/tadayo at 9e4fda0, ADR-018): its
+wait-ci, its check-head, its Http and its reading of ci's runs, but for this repository's name.
 
   python3 tools/ci/deploy_dev_steps.py <step>
 
-  wait-ci   waits for this commit's ci run on main (ci.yml, started by the same push) and passes
-            once it has passed; fails at once if it failed, and after CI_POLLS looks if it
-            hasn't finished
+  wait-ci       waits for this commit's ci run on main (ci.yml, started by the same push) and
+                passes once it has passed; fails at once if it failed, and after CI_POLLS looks if
+                it hasn't finished
+  check-commit  passes only while this run's commit is main's head and its ci run on main has
+                passed, both asked of GitHub once (a lost connection or a server error asked again,
+                API_TRIES times); a push's first attempt isn't asked about the head
 
 deploy-dev runs on every push to main. Its first job waits here for that commit's ci run, holding
 no secret but the job's read-only token (`actions: read`, for the runs); the jobs after it migrate
 dev, deploy the three apps and run the Supabase probe through ops_steps.py, as ops.yml's do.
+
+check-commit runs first in ops.yml's migrate and deploy jobs, so in deploy-dev's too, before
+anything changes dev, with the job's read-only token in its own step's environment. A re-run keeps
+its first attempt's commit, so without it a re-run of an older run, of either workflow, would put
+that commit's older code back on dev over a newer one's, and a run by hand would deploy main's
+head before, or without, its ci run passing (PR #28's review, findings 1 and 2). A push's first
+attempt doesn't ask about the head: the group ops-dev runs one run at a time and a newer push's run
+replaces an older one still waiting, so an older commit follows a newer one only if their runs
+reach the group out of order, which GitHub doesn't rule out for pushes seconds apart; the newer
+run then ends cancelled and is run again by hand (docs/LIMITATIONS.md, the concurrency row).
+Asking would fail every run whose commit main had left by the time one of its jobs began, leaving
+dev's schema ahead of its code until the newer run got there.
 
 Every request goes through Http, which never follows a redirect and has a timeout; the tests
 replace it and the sleep with fakes, so nothing here needs the network to be tested. Nothing this
@@ -40,8 +55,14 @@ REQUEST_SECONDS = 30
 # A main ci run took about 3 minutes on 2026-12-08. The last look comes 39 min 40 s after the
 # first; ci.yml's longest job limit and its `ci` job's fit in that (CiFitsTheWaitTest).
 CI_POLLS, CI_POLL_SECONDS = 120, 20
+# check-commit's two questions, each asked again after a lost connection or a server error: at
+# worst 4 * REQUEST_SECONDS + 3 * 10 seconds each (ops_steps_test's DeployLimitsTest counts them).
+API_TRIES, API_RETRY_SECONDS = 4, 10
 
 SHA = re.compile(r"[0-9a-f]{40}")
+ATTEMPT = re.compile(r"[1-9][0-9]*")
+# deploy-dev's runs are pushes' and ops's are by hand: check-commit runs in no other.
+EVENTS = ("push", "workflow_dispatch")
 OK_CONCLUSIONS = {"success", "cancelled", "skipped"}
 
 
@@ -94,6 +115,10 @@ class Steps:
     def value(self, name):
         return self.environ.get(name, "")
 
+    def github_headers(self, token):
+        return {"accept": "application/vnd.github+json", "authorization": f"Bearer {token}",
+                "x-github-api-version": "2022-11-28", "user-agent": USER_AGENT}
+
     def sha(self, step):
         sha = self.value("GITHUB_SHA")
         if not SHA.fullmatch(sha):
@@ -111,10 +136,7 @@ class Steps:
         sha = self.sha("wait-ci")
         if sha is None:
             return 1
-        path = (f"/repos/{REPOSITORY}/actions/workflows/ci.yml/runs"
-                f"?head_sha={sha}&branch={BRANCH}&event=push&per_page=100")
-        headers = {"accept": "application/vnd.github+json", "authorization": f"Bearer {token}",
-                   "x-github-api-version": "2022-11-28", "user-agent": USER_AGENT}
+        path, headers = runs_path(sha), self.github_headers(token)
         for poll in range(1, CI_POLLS + 1):
             try:
                 answer = self.http.request("GET", GITHUB_API, path, headers)
@@ -127,7 +149,7 @@ class Steps:
                     if answer.status < 500:
                         return 1
                 else:
-                    verdict = self.judge_runs(sha, json_of(answer))
+                    verdict = self.judge_runs("wait-ci", sha, json_of(answer))
                     if verdict is not None:
                         return verdict
             if poll < CI_POLLS:
@@ -136,38 +158,118 @@ class Steps:
               f"{CI_POLL_SECONDS} seconds apart; nothing was deployed")
         return 1
 
-    def judge_runs(self, sha, document):
+    def judge_runs(self, step, sha, document):
         """0 when the commit's ci runs have passed, 1 when one failed or none passed, None while
         they aren't all finished or there is none yet."""
         listed = document.get("workflow_runs") if isinstance(document, dict) else None
         if not isinstance(listed, list):
-            print("deploy-dev: wait-ci: GitHub's answer has no list of runs")
+            print(f"deploy-dev: {step}: GitHub's answer has no list of runs")
             return 1
         runs = [r for r in listed if isinstance(r, dict) and r.get("head_sha") == sha
                 and r.get("head_branch") == BRANCH and r.get("event") == "push"
                 and isinstance(r.get("id"), int) and not isinstance(r.get("id"), bool)]
         for run in runs:
             if run.get("status") == "completed" and run.get("conclusion") not in OK_CONCLUSIONS:
-                print(f"deploy-dev: wait-ci: {sha[:12]}'s ci run {run['id']} failed "
+                print(f"deploy-dev: {step}: {sha[:12]}'s ci run {run['id']} failed "
                       f"({run.get('conclusion')}); nothing is deployed")
                 return 1
         if not runs:
-            print(f"deploy-dev: wait-ci: no ci run for {sha[:12]} on {BRANCH} yet")
+            print(f"deploy-dev: {step}: no ci run for {sha[:12]} on {BRANCH} yet")
             return None
         waiting = [r for r in runs if r.get("status") != "completed"]
         if waiting:
-            print(f"deploy-dev: wait-ci: {sha[:12]}'s ci run {waiting[0]['id']} is {waiting[0].get('status')}")
+            print(f"deploy-dev: {step}: {sha[:12]}'s ci run {waiting[0]['id']} is {waiting[0].get('status')}")
             return None
         passed = [r for r in runs if r.get("conclusion") == "success"]
         if not passed:
-            print(f"deploy-dev: wait-ci: every ci run for {sha[:12]} was cancelled or skipped; "
+            print(f"deploy-dev: {step}: every ci run for {sha[:12]} was cancelled or skipped; "
                   "run ci again, then this workflow")
             return 1
-        print(f"deploy-dev: wait-ci: {sha[:12]}'s ci run {passed[0]['id']} passed")
+        print(f"deploy-dev: {step}: {sha[:12]}'s ci run {passed[0]['id']} passed")
         return 0
 
+    # check-commit
 
-STEPS = {"wait-ci": Steps.wait_ci}
+    def check_commit(self):
+        """0 while this run's commit is main's head (not asked on a push's first attempt) and its
+        ci run on main has passed; 1 otherwise, before anything changes dev."""
+        token = self.value("GITHUB_TOKEN")
+        if not token:
+            print("deploy-dev: check-commit has no GITHUB_TOKEN: its step gives it the job's token")
+            return 1
+        sha = self.sha("check-commit")
+        if sha is None:
+            return 1
+        attempt, event = self.value("GITHUB_RUN_ATTEMPT"), self.value("GITHUB_EVENT_NAME")
+        if not ATTEMPT.fullmatch(attempt) or event not in EVENTS:
+            print("deploy-dev: check-commit: GITHUB_RUN_ATTEMPT must be a run's attempt and GITHUB_EVENT_NAME "
+                  f"one of {', '.join(EVENTS)}")
+            return 1
+        headers = self.github_headers(token)
+        if event == "push" and attempt == "1":
+            print(f"deploy-dev: check-commit: the first attempt of {sha[:12]}'s push run, which the group "
+                  "orders, so main's head isn't asked")
+        else:
+            document = self.ask("check-commit", f"/repos/{REPOSITORY}/branches/{BRANCH}", headers,
+                                f"{BRANCH}'s head")
+            if document is None or self.judge_head(sha, document, event, attempt) != 0:
+                return 1
+        document = self.ask("check-commit", runs_path(sha), headers, f"{sha[:12]}'s ci runs")
+        if document is None:
+            return 1
+        verdict = self.judge_runs("check-commit", sha, document)
+        if verdict is None:
+            print(f"deploy-dev: check-commit: nothing changes dev until {sha[:12]}'s ci run on {BRANCH} "
+                  "has passed: start this again then")
+            return 1
+        return verdict
+
+    def ask(self, step, path, headers, what):
+        """GitHub's JSON answer to a GET, asked again after a lost connection or a server error;
+        None after saying why there is none."""
+        for attempt in range(1, API_TRIES + 1):
+            try:
+                answer = self.http.request("GET", GITHUB_API, path, headers)
+            except (OSError, http.client.HTTPException) as error:
+                problem = f"couldn't ask GitHub for {what} ({error})"
+            else:
+                if answer.status == 200:
+                    document = json_of(answer)
+                    if document is None:
+                        print(f"deploy-dev: {step}: GitHub's answer for {what} isn't JSON")
+                    return document
+                problem = f"GitHub answered HTTP {answer.status} to the request for {what}"
+                if answer.status < 500:
+                    print(f"deploy-dev: {step}: {problem}")
+                    return None
+            if attempt < API_TRIES:
+                print(f"deploy-dev: {step}: {problem}; asking again in {API_RETRY_SECONDS} seconds")
+                self.sleep(API_RETRY_SECONDS)
+            else:
+                print(f"deploy-dev: {step}: {problem}, {API_TRIES} times")
+        return None
+
+    def judge_head(self, sha, document, event, attempt):
+        commit = document.get("commit") if isinstance(document, dict) else None
+        head = commit.get("sha") if isinstance(commit, dict) else None
+        if not isinstance(head, str) or not SHA.fullmatch(head):
+            print(f"deploy-dev: check-commit: GitHub's answer about {BRANCH} names no commit")
+            return 1
+        if head != sha:
+            print(f"deploy-dev: check-commit: {BRANCH} is at {head[:12]} now, not {sha[:12]}, so this "
+                  f"{event} run (attempt {attempt}) changes nothing on dev: {head[:12]}'s own deploy-dev run "
+                  "deploys it (if that run ended cancelled, run it again)")
+            return 1
+        print(f"deploy-dev: check-commit: {sha[:12]} is {BRANCH}'s head")
+        return 0
+
+def runs_path(sha):
+    """The commit's ci runs started by a push to main."""
+    return (f"/repos/{REPOSITORY}/actions/workflows/ci.yml/runs"
+            f"?head_sha={sha}&branch={BRANCH}&event=push&per_page=100")
+
+
+STEPS = {"wait-ci": Steps.wait_ci, "check-commit": Steps.check_commit}
 
 
 def main(argv):

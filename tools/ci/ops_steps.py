@@ -24,7 +24,10 @@ gets the job, so a skipped job's secrets reach no runner; a step's `if:` would n
 the GitHub environment `dev`, which holds the secrets and lets only `main` use them.
 ops_steps_test.py reads ops.yml to hold it to that. deploy-dev.yml runs migrate, the three
 deploys and supabase-probe in jobs built the same way, each naming its script in OPS_SCRIPT, the
-job's own constant (deploy_dev_steps_test.py holds it to that). SECRETS is the environment's secret behind
+job's own constant (deploy_dev_steps_test.py holds it to that). The jobs of the scripts that
+change what dev runs, migrate and the deploys (Script.checks_commit), run deploy_dev_steps.py
+check-commit first, so neither workflow runs them from a commit that isn't main's head, a push's
+first attempt aside, or whose ci run on main hasn't passed (PR #28's review). SECRETS is the environment's secret behind
 each variable: the founder's names for the database keep a `DEV_` prefix that the scripts' don't
 have (DEV_DATABASE_ADMIN_URL is DATABASE_ADMIN_URL).
 
@@ -96,6 +99,10 @@ class Script:
     # Its job's timeout-minutes, in ops.yml and deploy-dev.yml: above the script's own limits added
     # up, so that the script stops itself, and says why, before GitHub stops the job.
     minutes: int = 20
+    # Whether its job runs tools/ci/deploy_dev_steps.py check-commit first, with the job's
+    # read-only token (`actions: read` too): the scripts that change what dev runs go only from
+    # main's head once its ci run has passed, never from an older commit's re-run.
+    checks_commit: bool = False
 
 
 # Every script that touches the database reads these three (tools/ops/src/run.ts, devDatabase).
@@ -104,7 +111,7 @@ DATABASE = ("DATABASE_ADMIN_URL", "DATABASE_APP_PASSWORD", PROJECT_REF)
 SCRIPTS = {
     "fly-apps": Script(("FLY_API_TOKEN_ORG",), {"OPS_ORG": Option("--org", False)}, flyctl=True),
     "bootstrap": Script(DATABASE + ("FLY_API_TOKEN_API",), flyctl=True),
-    "migrate": Script(DATABASE),
+    "migrate": Script(DATABASE, checks_commit=True),
     "dev-clock": Script(DATABASE, {"OPS_TO": Option("--to", False)}),
     "seed": Script(DATABASE),
     "keys": Script(("FLY_API_TOKEN_API", "FLY_API_TOKEN_STUDIO"), flyctl=True),
@@ -113,14 +120,15 @@ SCRIPTS = {
                     {"OPS_COMMAND": Option("--command", True), "OPS_NUMBER": Option("--number", True),
                      "OPS_ROLE": Option("--role", False)}),
     # tools/ops/src/deploy.ts also reads GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, which
-    # GitHub sets in every job, and checks them itself. Its limits add up to about 82 minutes: the
-    # build's 30, the push's 15, flyctl deploy's 15, the health check's 3 and a quarter, Studio's
-    # and the site's image check about 7 (web-image.ts), and 1 or 2 for each of its nine other
-    # commands. The steps before it take about 3 on GitHub's runners.
-    "deploy-api": Script(("FLY_API_TOKEN_API",), flyctl=True, arguments=("deploy", "--app=api"), minutes=95),
+    # GitHub sets in every job, and checks them itself. Its limits add up to about 83 minutes, and
+    # check-commit's and setup-flyctl's to about 7: ops_steps_test's DeployLimitsTest reads them
+    # from the sources and adds them up, with 10 minutes for the job's other steps.
+    "deploy-api": Script(("FLY_API_TOKEN_API",), flyctl=True, arguments=("deploy", "--app=api"),
+                         minutes=105, checks_commit=True),
     "deploy-studio": Script(("FLY_API_TOKEN_STUDIO",), flyctl=True, arguments=("deploy", "--app=studio"),
-                            minutes=95),
-    "deploy-site": Script(("FLY_API_TOKEN_SITE",), flyctl=True, arguments=("deploy", "--app=site"), minutes=95),
+                            minutes=105, checks_commit=True),
+    "deploy-site": Script(("FLY_API_TOKEN_SITE",), flyctl=True, arguments=("deploy", "--app=site"),
+                          minutes=105, checks_commit=True),
     "supabase-probe": Script(DATABASE + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY")),
 }
 # The `dev` environment's secret each variable is given from (docs/plans/stage-0-ops.md, section 4).

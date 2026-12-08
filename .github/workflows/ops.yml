@@ -8,7 +8,9 @@
 # secrets, from the GitHub environment `dev`, which lets only main use them. A deploy is one
 # script per app, so that its job holds only that app's deploy token (slice 8c,
 # docs/plans/stage-0-deploy.md); deploy-dev.yml runs migrate, the three deploys and supabase-probe
-# in jobs like these on every push to main.
+# in jobs like these on every push to main. Migrate's and the deploys' jobs first ask GitHub that
+# the run's commit is still main's head and that its ci run passed (deploy_dev_steps.py
+# check-commit), so a re-run of an older run, or a run before ci has passed, changes nothing.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: ops
 
@@ -154,11 +156,18 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -313,15 +322,22 @@ jobs:
     name: deploy-api
     if: inputs.script == 'deploy-api'
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 105
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -339,15 +355,22 @@ jobs:
     name: deploy-studio
     if: inputs.script == 'deploy-studio'
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 105
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -365,15 +388,22 @@ jobs:
     name: deploy-site
     if: inputs.script == 'deploy-site'
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 105
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:

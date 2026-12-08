@@ -132,11 +132,16 @@ class ScriptsTest(unittest.TestCase):
             if script.arguments:
                 self.assertEqual(script.variables, ("FLY_API_TOKEN_" + name.removeprefix("deploy-").upper(),))
 
-    def test_a_deploy_s_job_outlasts_its_own_limits_and_every_other_job_is_ops_yml_s_20_minutes(self):
-        # deploy.ts's limits add up to about 82 minutes (ops_steps.py says which), so that it stops
-        # itself, and removes its Docker login, before GitHub stops the job.
+    def test_the_scripts_that_change_what_dev_runs_check_the_commit_first(self):
+        # migrate and the deploys: never from an older commit's re-run, nor before ci has passed
+        # (PR #28's review, findings 1 and 2).
+        self.assertEqual([n for n, s in ops_steps.SCRIPTS.items() if s.checks_commit],
+                         ["migrate", "deploy-api", "deploy-studio", "deploy-site"])
+
+    def test_a_deploy_s_job_has_105_minutes_and_every_other_job_ops_yml_s_20(self):
+        # DeployLimitsTest says why 105.
         self.assertEqual({name: script.minutes for name, script in ops_steps.SCRIPTS.items() if script.minutes != 20},
-                         {"deploy-api": 95, "deploy-studio": 95, "deploy-site": 95})
+                         {"deploy-api": 105, "deploy-studio": 105, "deploy-site": 105})
 
     def test_the_pinned_project_is_a_project_reference(self):
         self.assertRegex(ops_steps.DEV_PROJECT_REF, r"\A[a-z]{20}\Z")
@@ -652,12 +657,18 @@ def pins():
 def script_job(name):
     """A script's job, as ops.yml runs it and deploy-dev.yml too, without what picks it (ops.yml's
     `if:`, deploy-dev.yml's `needs:` and OPS_SCRIPT): in `dev`, naming exactly its secrets, in its
-    run step alone."""
+    run step alone, and, for a script that changes what dev runs, check-commit first."""
     pinned = pins()
     script = ops_steps.SCRIPTS[name]
     steps = [{"uses": pinned["actions/checkout"], "with": {"persist-credentials": "false"}},
-             {"run": "python3 tools/ci/ops_steps.py check"},
-             {"uses": pinned["actions/setup-node"],
+             {"run": "python3 tools/ci/ops_steps.py check"}]
+    permissions = {"contents": "read"}
+    if script.checks_commit:
+        # Its own step, the job's read-only token alone in it, before anything is installed.
+        steps.append({"name": "check-commit", "env": {"GITHUB_TOKEN": "${{ github.token }}"},
+                      "run": "python3 tools/ci/deploy_dev_steps.py check-commit"})
+        permissions["actions"] = "read"
+    steps += [{"uses": pinned["actions/setup-node"],
               "with": {"node-version": "26", "package-manager-cache": "false"}},
              {"run": "python3 tools/ci/ci_steps.py setup-pnpm"},
              {"run": "python3 tools/ci/ci_steps.py install"}]
@@ -666,7 +677,7 @@ def script_job(name):
     steps.append({"name": name, "env": {v: secret_of(v) for v in script.variables},
                   "run": "python3 tools/ci/ops_steps.py run"})
     return {"name": name, "runs-on": "ubuntu-24.04", "timeout-minutes": str(script.minutes), "environment": "dev",
-            "permissions": {"contents": "read"}, "steps": steps}
+            "permissions": permissions, "steps": steps}
 
 
 def expected_jobs():
@@ -778,6 +789,7 @@ class WorkflowFileTest(unittest.TestCase):
         wanted = ["${{ inputs.%s }}" % name for name in ("script", "org", "to", "command", "number", "role")]
         for script in ops_steps.SCRIPTS.values():
             wanted += [secret_of(v) for v in script.variables]
+            wanted += ["${{ github.token }}"] * script.checks_commit
         self.assertEqual(found, sorted(wanted))
 
     def test_the_pins_are_ci_yml_s(self):
@@ -786,6 +798,81 @@ class WorkflowFileTest(unittest.TestCase):
         uses = re.findall(r"uses: (\S+)", self.text)
         self.assertEqual(len(uses), 2 * len(ops_steps.SCRIPTS))
         self.assertTrue(set(uses) <= set(pinned.values()))
+
+
+def ts_milliseconds(path, name):
+    """The value of `const <name> = <whole numbers multiplied>;` in a tools/ops source, in ms."""
+    with open(os.path.join(ROOT, "tools", "ops", "src", path), encoding="utf-8") as f:
+        found = re.findall(r"^(?:export )?const %s = ([0-9_]+(?: \* [0-9_]+)*);$" % name, f.read(), re.M)
+    if len(found) != 1:
+        raise ValueError(f"{path} has no single `const {name} = …;` this test can read")
+    value = 1
+    for factor in found[0].split(" * "):
+        value *= int(factor.replace("_", ""))
+    return value
+
+
+def ts_source(path):
+    with open(os.path.join(ROOT, "tools", "ops", "src", path), encoding="utf-8") as f:
+        return f.read()
+
+
+class DeployLimitsTest(unittest.TestCase):
+    """A deploy's job outlasts everything its steps may take, added up from the sources' own
+    limits, so that deploy.ts stops itself, says why and removes its Docker login before GitHub
+    stops the job (PR #28's review, finding 3). The commands are counted on the sources too, so a
+    new command, or a changed limit, fails here until the job's minutes are looked at again."""
+
+    def test_the_deploy_s_commands_are_these(self):
+        deploy, image = ts_source("deploy.ts"), ts_source("web-image.ts")
+        # git status, rev-parse and ls-files; the API's image.ts or the site's or Studio's build.
+        self.assertEqual(len(re.findall(r"await spawn\(", deploy)), 5)
+        # image rm and inspect, tag, push.
+        self.assertEqual(len(re.findall(r"await docker\(", deploy)), 4)
+        # auth docker, deploy, and machines list, which listMachines runs twice.
+        self.assertEqual(len(re.findall(r"fly\.run\(", deploy)), 3)
+        self.assertEqual(len(re.findall(r"await listMachines\(\)", deploy)), 2)
+        # inspect, the listing, run, port, stop, inspect, rm.
+        self.assertEqual(len(re.findall(r"await docker\(", image)), 7)
+        # The waits whose limits aren't named.
+        for text in ("AbortSignal.timeout(15_000)", "await sleep(5_000)"):
+            self.assertEqual(deploy.count(text), 1, text)
+        for text in ("AbortSignal.timeout(5_000)", "await sleep(1_000)", "(STOP_SECONDS + 20) * 1000"):
+            self.assertEqual(image.count(text), 1, text)
+
+    def test_a_deploy_s_job_outlasts_its_steps_limits_added_up(self):
+        quick, fly_quick, image_quick = (ts_milliseconds("deploy.ts", "QUICK_MS"), ts_milliseconds("fly.ts", "QUICK_MS"),
+                                         ts_milliseconds("web-image.ts", "QUICK_MS"))
+        stop = ts_milliseconds("web-image.ts", "STOP_SECONDS") * 1000
+        # Studio's and the site's, the longest: the API's image.ts, its check included, is one
+        # command under BUILD_MS, and there is no image check after it.
+        image_check = (6 * image_quick + ts_milliseconds("web-image.ts", "START_MS") + 5_000 + 1_000
+                       + stop + 20_000)
+        deploy = (3 * quick + 2 * quick + ts_milliseconds("deploy.ts", "BUILD_MS") + image_check
+                  + fly_quick + quick + ts_milliseconds("deploy.ts", "PUSH_MS")
+                  + ts_milliseconds("fly.ts", "DEPLOY_MS")
+                  + 2 * fly_quick + ts_milliseconds("deploy.ts", "HEALTH_MS") + 15_000 + 5_000)
+        self.assertEqual(round(deploy / 60_000), 83)  # what ops_steps.py's comment says
+        import deploy_dev_steps
+        tries, request, wait = (deploy_dev_steps.API_TRIES, deploy_dev_steps.REQUEST_SECONDS,
+                                deploy_dev_steps.API_RETRY_SECONDS)
+        check_commit = 2 * (tries * request + (tries - 1) * wait) * 1000
+        flyctl = ops_steps.DOWNLOAD_SECONDS * 1000
+        # Checkout, check, setup-node, setup-pnpm and install have no limits of their own: about 3
+        # minutes on GitHub's runners, so 10 here. If they overrun, GitHub stops the job before
+        # anything has reached Fly.
+        others = 10 * 60_000
+        for name, script in ops_steps.SCRIPTS.items():
+            if script.arguments:
+                with self.subTest(script=name):
+                    self.assertGreaterEqual(script.minutes * 60_000, deploy + check_commit + flyctl + others)
+
+    def test_the_reader_takes_a_product_and_refuses_anything_else(self):
+        with mock.patch("builtins.open", mock.mock_open(read_data="const A = 3 * 60 * 1_000;\nconst B = f(1);\n")):
+            self.assertEqual(ts_milliseconds("x.ts", "A"), 180_000)
+            for name in ("B", "C"):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    ts_milliseconds("x.ts", name)
 
 
 class UsageTest(unittest.TestCase):

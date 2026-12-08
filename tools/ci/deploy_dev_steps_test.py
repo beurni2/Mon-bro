@@ -2,10 +2,10 @@
 """Tests for tools/ci/deploy_dev_steps.py and .github/workflows/deploy-dev.yml.
 Run: python3 tools/ci/deploy_dev_steps_test.py
 Adapted from Tadayo's tools/ci/deploy_dev_steps_test.py (beurni2/tadayo at 9e4fda0, ADR-018): its
-wait-ci, Http and ci.yml tests, and its reading of the workflow.
+wait-ci, check-head, Http and ci.yml tests, and its reading of the workflow.
 
-wait-ci runs against a fake Http that answers from a script and records every request, and a fake
-sleep that counts, so nothing here needs the network or GitHub. WorkflowFileTest reads
+wait-ci and check-commit run against a fake Http that answers from a script and records every
+request, and a fake sleep that counts, so nothing here needs the network or GitHub. WorkflowFileTest reads
 deploy-dev.yml whole with ops_steps_test's strict reader and holds every key and value to the ones
 built here: after the wait, each job is ops.yml's job for its script (ops_steps_test.script_job),
 so each secret is named only in the one step that uses it, and the database's never in a job that
@@ -127,6 +127,14 @@ class WaitCiTest(unittest.TestCase):
             f"deploy-dev: wait-ci: {SHA[:12]}'s ci run 7 passed",
         ])
 
+    def test_a_passed_run_beside_one_still_running_is_waited_on(self):
+        code, out, http, sleeps = call("wait_ci", self.environ, sequence(
+            runs_answer(ci_run(7), ci_run(8, "in_progress", None)), runs_answer(ci_run(7), ci_run(8))))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sleeps.calls, [20])
+        self.assertEqual(out.splitlines(), [f"deploy-dev: wait-ci: {SHA[:12]}'s ci run 8 is in_progress",
+                                            f"deploy-dev: wait-ci: {SHA[:12]}'s ci run 7 passed"])
+
     def test_a_failed_run_fails_at_once_whatever_its_siblings(self):
         for conclusion in ("failure", "timed_out", "action_required", "startup_failure", "stale", "neutral", None):
             with self.subTest(conclusion=conclusion):
@@ -202,6 +210,122 @@ class WaitCiTest(unittest.TestCase):
         for respond in (sequence(runs_answer(ci_run(7))), sequence(answer(403, {"message": TOKEN})),
                         sequence(OSError("x"), runs_answer(ci_run(7, conclusion="failure")))):
             code, out, _, _ = call("wait_ci", self.environ, respond)
+            self.assertNotIn(TOKEN, out)
+
+
+BRANCH_PATH = "/repos/beurni2/Mon-bro/branches/main"
+RUNS_PATH = f"/repos/beurni2/Mon-bro/actions/workflows/ci.yml/runs?head_sha={SHA}&branch=main&event=push&per_page=100"
+
+
+def head(sha=SHA):
+    return answer(200, {"name": "main", "commit": {"sha": sha, "url": "https://api.github.com/x"}, "protected": True})
+
+
+class CheckCommitTest(unittest.TestCase):
+    """check-commit, first in migrate's and the deploys' jobs of ops.yml and deploy-dev.yml: an
+    older commit's re-run, or a commit whose ci run hasn't passed, changes nothing on dev (PR #28's
+    review, findings 1 and 2). Tadayo's check-head tests, adapted."""
+
+    rerun = {"GITHUB_TOKEN": TOKEN, "GITHUB_SHA": SHA, "GITHUB_EVENT_NAME": "push", "GITHUB_RUN_ATTEMPT": "2"}
+    by_hand = {**rerun, "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUN_ATTEMPT": "1"}
+    first_push = {**rerun, "GITHUB_RUN_ATTEMPT": "1"}
+
+    def test_a_re_run_or_a_run_by_hand_passes_at_main_s_head_once_ci_passed(self):
+        for environ in (self.rerun, self.by_hand, {**self.by_hand, "GITHUB_RUN_ATTEMPT": "3"}):
+            with self.subTest(environ=environ):
+                code, out, http, sleeps = call("check_commit", environ, sequence(head(), runs_answer(ci_run(7))))
+                self.assertEqual(code, 0, out)
+                self.assertEqual([(r["method"], r["host"], r["path"], r["body"]) for r in http.requests],
+                                 [("GET", "api.github.com", BRANCH_PATH, None), ("GET", "api.github.com", RUNS_PATH, None)])
+                for request in http.requests:
+                    self.assertEqual(request["headers"], {"accept": "application/vnd.github+json",
+                                                          "authorization": f"Bearer {TOKEN}",
+                                                          "x-github-api-version": "2022-11-28",
+                                                          "user-agent": "deploy-dev"})
+                self.assertEqual(out.splitlines(), [f"deploy-dev: check-commit: {SHA[:12]} is main's head",
+                                                    f"deploy-dev: check-commit: {SHA[:12]}'s ci run 7 passed"])
+                self.assertEqual(sleeps.calls, [])
+
+    def test_a_push_s_first_attempt_asks_only_about_ci(self):
+        code, out, http, sleeps = call("check_commit", self.first_push, sequence(runs_answer(ci_run(7))))
+        self.assertEqual(code, 0, out)
+        self.assertEqual([r["path"] for r in http.requests], [RUNS_PATH])
+        self.assertIn("main's head isn't asked", out)
+        code, out, http, _ = call("check_commit", self.first_push,
+                                  sequence(runs_answer(ci_run(7, conclusion="failure"))))
+        self.assertEqual(code, 1, out)
+
+    def test_another_head_fails_at_once_and_ci_isn_t_asked(self):
+        for environ in (self.rerun, self.by_hand):
+            with self.subTest(environ=environ):
+                code, out, http, sleeps = call("check_commit", environ, sequence(head(OTHER_SHA)))
+                self.assertEqual(code, 1, out)
+                self.assertEqual((len(http.requests), sleeps.calls), (1, []))
+                self.assertIn(f"main is at {OTHER_SHA[:12]} now, not {SHA[:12]}", out)
+                self.assertIn(f"attempt {environ['GITHUB_RUN_ATTEMPT']}) changes nothing on dev", out)
+                self.assertIn("run it again", out)
+
+    def test_ci_must_have_passed_and_is_looked_at_once(self):
+        for runs, said in (((), "no ci run for"), ((ci_run(7, "in_progress", None),), "ci run 7 is in_progress"),
+                           ((ci_run(7), ci_run(8, "queued", None)), "ci run 8 is queued"),
+                           ((ci_run(7, conclusion="failure"),), "ci run 7 failed (failure)"),
+                           ((ci_run(7, conclusion="cancelled"),), "was cancelled or skipped")):
+            with self.subTest(runs=runs):
+                code, out, http, sleeps = call("check_commit", self.by_hand, sequence(head(), runs_answer(*runs)))
+                self.assertEqual(code, 1, out)
+                self.assertEqual((len(http.requests), sleeps.calls), (2, []))
+                self.assertIn(said, out)
+        code, out, _, _ = call("check_commit", self.by_hand, sequence(head(), runs_answer(ci_run(7, "queued", None))))
+        self.assertIn("nothing changes dev until 0123456789ab's ci run on main has passed: start this again then", out)
+
+    def test_a_server_error_or_a_lost_connection_is_asked_again_and_a_refusal_is_not(self):
+        code, out, http, sleeps = call("check_commit", self.by_hand, sequence(
+            OSError("reset"), answer(502), head(), answer(503), runs_answer(ci_run(7))))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sleeps.calls, [10, 10, 10])
+        self.assertIn("couldn't ask GitHub for main's head (reset); asking again in 10 seconds", out)
+        for respond in (sequence(*[answer(503)] * 4), sequence(head(), *[answer(500)] * 4)):
+            code, out, http, sleeps = call("check_commit", self.by_hand, respond)
+            self.assertEqual(code, 1, out)
+            self.assertEqual(sleeps.calls, [10] * 3)
+            self.assertIn("4 times", out)
+        for status in (301, 401, 403, 404):
+            for respond in (sequence(answer(status)), sequence(head(), answer(status))):
+                with self.subTest(status=status):
+                    code, out, http, sleeps = call("check_commit", self.by_hand, respond)
+                    self.assertEqual(code, 1, out)
+                    self.assertEqual(sleeps.calls, [])
+                    self.assertIn(f"HTTP {status}", out)
+
+    def test_an_answer_that_names_no_commit_or_no_runs_fails(self):
+        for body in ({}, {"commit": None}, {"commit": {"sha": "abc"}}, {"commit": {"sha": SHA.upper()}}, []):
+            with self.subTest(body=body):
+                code, out, _, _ = call("check_commit", self.by_hand, sequence(answer(200, body)))
+                self.assertEqual(code, 1, out)
+                self.assertIn("names no commit", out)
+        code, out, _, _ = call("check_commit", self.by_hand, sequence(answer(200, b"<html>")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("GitHub's answer for main's head isn't JSON", out)
+        for body in ({"message": "x"}, {"workflow_runs": "x"}):
+            code, out, _, _ = call("check_commit", self.by_hand, sequence(head(), answer(200, body)))
+            self.assertEqual(code, 1, out)
+            self.assertIn("GitHub's answer has no list of runs", out)
+
+    def test_what_says_which_run_this_is_must_be_there_before_any_request(self):
+        broken = [{k: v for k, v in self.rerun.items() if k != name} for name in self.rerun]
+        broken += [{**self.rerun, "GITHUB_SHA": "main"}, {**self.rerun, "GITHUB_RUN_ATTEMPT": "0"},
+                   {**self.rerun, "GITHUB_RUN_ATTEMPT": "1 "}, {**self.rerun, "GITHUB_RUN_ATTEMPT": "x"},
+                   {**self.rerun, "GITHUB_EVENT_NAME": "pull_request"}, {**self.rerun, "GITHUB_EVENT_NAME": "schedule"}]
+        for environ in broken:
+            with self.subTest(environ=environ):
+                code, out, http, _ = call("check_commit", environ)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(http.requests, [])
+
+    def test_the_token_is_never_printed(self):
+        for respond in (sequence(head(), runs_answer(ci_run(7))), sequence(answer(403, {"message": TOKEN})),
+                        sequence(OSError("x"), head(OTHER_SHA))):
+            code, out, _, _ = call("check_commit", self.by_hand, respond)
             self.assertNotIn(TOKEN, out)
 
 
@@ -418,6 +542,7 @@ def workflow():
 # After the wait, in this order: the schema before the API that reads it, the API before Studio,
 # which calls it, and the probe once all three run (docs/plans/stage-0-deploy.md, section 4).
 CHAIN = ["migrate", "deploy-api", "deploy-studio", "deploy-site", "supabase-probe"]
+PROBE_IF = "${{ !cancelled() && needs.migrate.result == 'success' }}"
 
 
 def expected_jobs():
@@ -432,6 +557,10 @@ def expected_jobs():
     for name in CHAIN:
         jobs[name] = {**script_job(name), "needs": before, "env": {"OPS_SCRIPT": name}}
         before = name
+    # The probe whenever migrate has passed, a failed deploy or not: it checks the schema migrate
+    # left (PR #28's review, finding 4).
+    jobs["supabase-probe"]["needs"] = ["migrate", "deploy-site"]
+    jobs["supabase-probe"]["if"] = PROBE_IF
     return jobs
 
 
@@ -481,7 +610,7 @@ class WorkflowFileTest(unittest.TestCase):
         for name, job in self.document["jobs"].items():
             with self.subTest(job=name):
                 self.assertNotIn("concurrency", job)
-        self.assertIn("never re-run an\n# older commit's, which would put its older code back on dev", self.text)
+        self.assertIn("A re-run of an older\n# commit's run changes nothing on dev: check-commit", self.text)
 
     def test_its_jobs_and_steps_are_these_exactly(self):
         expected = expected_jobs()
@@ -496,29 +625,41 @@ class WorkflowFileTest(unittest.TestCase):
         for name in CHAIN:
             with self.subTest(job=name):
                 theirs = {k: v for k, v in ops[name].items() if k != "if"}
-                ours = {k: v for k, v in self.document["jobs"][name].items() if k not in ("needs", "env")}
+                ours = {k: v for k, v in self.document["jobs"][name].items() if k not in ("needs", "env", "if")}
                 self.assertEqual(ours, theirs)
 
     def test_the_database_s_secrets_and_the_fly_tokens_are_never_on_one_runner(self):
-        named = {name: {v for step in job["steps"] for v in step.get("env", {}).values()}
+        token = "${{ github.token }}"
+        named = {name: {v for step in job["steps"] for v in step.get("env", {}).values()} - {token}
                  for name, job in self.document["jobs"].items()}
-        self.assertEqual(named["ci"], {"${{ github.token }}"})
+        self.assertEqual(named["ci"], set())
         for name, values in named.items():
             with self.subTest(job=name):
                 fly = {v for v in values if "FLY_API_TOKEN" in v}
                 self.assertLessEqual(len(fly), 1)
                 if fly:
                     self.assertEqual(values, fly)
-        # The wait's job alone has the token, and only to read runs.
+        # The job's token is alone in wait-ci's and check-commit's steps, and only those jobs may
+        # read runs.
+        for name, job in self.document["jobs"].items():
+            for step in job["steps"]:
+                if token in step.get("env", {}).values():
+                    with self.subTest(job=name, step=step.get("name")):
+                        self.assertEqual(step["env"], {"GITHUB_TOKEN": token})
+                        self.assertIn(step["name"], ("wait-ci", "check-commit"))
         self.assertEqual([name for name, job in self.document["jobs"].items()
-                          if job["permissions"] != {"contents": "read"}], ["ci"])
+                          if job["permissions"] == {"contents": "read", "actions": "read"}],
+                         ["ci", "migrate", "deploy-api", "deploy-studio", "deploy-site"])
+        self.assertEqual([name for name, job in self.document["jobs"].items()
+                          if job["permissions"] == {"contents": "read"}], ["supabase-probe"])
 
     def test_every_expression_in_the_file_is_one_this_test_knows(self):
         found = sorted(re.findall(r"\$\{\{.*?\}\}", self.text))
         self.assertEqual(self.text.count("${{"), len(found))
-        wanted = ["${{ github.token }}"]
+        wanted = ["${{ github.token }}", PROBE_IF]
         for name in CHAIN:
             wanted += ["${{ secrets.%s }}" % ops_steps.SECRETS[v] for v in ops_steps.SCRIPTS[name].variables]
+            wanted += ["${{ github.token }}"] * ops_steps.SCRIPTS[name].checks_commit
         self.assertEqual(found, sorted(wanted))
 
     def test_the_pins_are_ci_yml_s(self):
@@ -529,13 +670,18 @@ class WorkflowFileTest(unittest.TestCase):
 
 
 class UsageTest(unittest.TestCase):
+    def test_each_step_s_name_runs_its_own_method(self):
+        self.assertEqual(steps_module.STEPS, {"wait-ci": steps_module.Steps.wait_ci,
+                                              "check-commit": steps_module.Steps.check_commit})
+
     def test_unknown_step(self):
-        for argv in (["deploy_dev_steps.py"], ["deploy_dev_steps.py", "deploy"], ["deploy_dev_steps.py", "wait-ci", "x"]):
+        for argv in (["deploy_dev_steps.py"], ["deploy_dev_steps.py", "deploy"], ["deploy_dev_steps.py", "wait-ci", "x"],
+                     ["deploy_dev_steps.py", "check_commit"]):
             with self.subTest(argv=argv):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     self.assertEqual(steps_module.main(argv), 2)
-                self.assertIn("steps: wait-ci", out.getvalue())
+                self.assertIn("steps: wait-ci, check-commit", out.getvalue())
 
 
 if __name__ == "__main__":

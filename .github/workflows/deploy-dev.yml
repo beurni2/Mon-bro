@@ -6,9 +6,9 @@
 # Thin on purpose: every step calls tools/ci/deploy_dev_steps.py, ops_steps.py or ci_steps.py,
 # where the logic and its tests live (deploy_dev_steps_test.py reads this file). The jobs after
 # the wait are ops.yml's own, each naming its script in OPS_SCRIPT, so a deploy passes the same
-# checks as a run by hand, and each holds only its own script's secrets, from the GitHub
-# environment `dev`, which lets only main use them: the database's never meet a Fly token on one
-# runner, nor one app's deploy token another's.
+# checks as a run by hand (check-commit among them), and each holds only its own script's secrets,
+# from the GitHub environment `dev`, which lets only main use them: the database's never meet a
+# Fly token on one runner, nor one app's deploy token another's.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: deploy-dev
 
@@ -24,9 +24,11 @@ permissions: {}
 # group and a newer one cancels it: a newer push's run replaces an older one still waiting, which
 # is what a deploy wants (the newer commit holds the older one's changes), but so would an ops run
 # started meanwhile, so ops scripts are started only while no deploy-dev run is running or
-# waiting. A run waiting on its ci holds the group too, for up to 40 minutes. If the run of the
-# commit at main's head ends cancelled, run it again once the group is free; never re-run an
-# older commit's, which would put its older code back on dev.
+# waiting. A run waiting on its ci holds the group too, for up to 45 minutes. If the run of the
+# commit at main's head ends cancelled, run it again once the group is free. A re-run of an older
+# commit's run changes nothing on dev: check-commit, first in every job that would, refuses any
+# commit but main's head on a re-run (not on a push's first attempt, which the group orders;
+# docs/LIMITATIONS.md says when it may not).
 concurrency:
   group: ops-dev
   cancel-in-progress: false
@@ -62,6 +64,7 @@ jobs:
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     env:
       OPS_SCRIPT: migrate
     steps:
@@ -69,6 +72,12 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -87,10 +96,11 @@ jobs:
     name: deploy-api
     needs: migrate
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 105
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     env:
       OPS_SCRIPT: deploy-api
     steps:
@@ -98,6 +108,12 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -115,10 +131,11 @@ jobs:
     name: deploy-studio
     needs: deploy-api
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 105
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     env:
       OPS_SCRIPT: deploy-studio
     steps:
@@ -126,6 +143,12 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -143,10 +166,11 @@ jobs:
     name: deploy-site
     needs: deploy-studio
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 105
     environment: dev
     permissions:
       contents: read
+      actions: read  # check-commit's look at ci's runs
     env:
       OPS_SCRIPT: deploy-site
     steps:
@@ -154,6 +178,12 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/ci/ops_steps.py check
+      # Main's head, unless this is a push's first attempt, and its ci run passed: never an older
+      # commit's re-run, nor a commit ci hasn't passed (deploy_dev_steps.py says why).
+      - name: check-commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
       # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
@@ -167,9 +197,14 @@ jobs:
           FLY_API_TOKEN_SITE: ${{ secrets.FLY_API_TOKEN_SITE }}
         run: python3 tools/ci/ops_steps.py run
 
+  # Whenever migrate has passed, even if a deploy failed: the probe is the check of the schema it
+  # left (T15).
   supabase-probe:
     name: supabase-probe
-    needs: deploy-site
+    needs:
+      - migrate
+      - deploy-site
+    if: ${{ !cancelled() && needs.migrate.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: dev
