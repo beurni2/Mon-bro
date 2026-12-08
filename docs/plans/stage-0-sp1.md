@@ -22,7 +22,7 @@ Branch `app/st0-sp1`, from `main` at `5f6c737`. The report is `docs/spikes/SP1.m
 ## The founder's steps (sent in the thread when both previews are up)
 
 1. On the iPhone, open Expo Go (58.0.8 on 6 December): the Profile tab shows the account that owns the project.
-2. Open branch A's preview by tapping its `exp://` link in the thread; if the tap doesn't open Expo Go, paste the link into Safari's address bar. Expo Go has no list of a project's branches: its Home keeps the links already opened (an Expo forum answer from Expo's staff; the report checks it). The report records which way works.
+2. Open branch A's preview by tapping its `exp://` link in the thread; if the tap doesn't open Expo Go, paste the link into Safari's address bar. An answer from Expo's staff on Expo's former forum says Expo Go has no list of a project's branches, only the links already opened; the report records what the founder sees. The report records which way works.
 3. Screenshot Bienvenue with the phone's clock showing. Then **Continuer avec mon numéro**, one of `dev`'s test numbers (the ones in the `dev` secret `DEV_TEST_CODES`) and its fixed code; screenshot the signed-in Accueil. No code goes in a screenshot.
 4. Open branch B's preview the same way: Bienvenue starts with "Aperçu B". Open A again: "Cherche mieux." again.
 5. If the founder has an Android phone: steps 1 to 4 with Expo Go from Google Play.
