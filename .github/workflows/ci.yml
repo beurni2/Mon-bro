@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # the guards compare the branch with origin/main
-          filter: blob:none  # the history without other commits' files (evidence's screenshots among them)
+          filter: blob:none  # no other commits' files (evidence's screenshots); the guards fetch those they read
           persist-credentials: false
       - run: python3 tools/ci/ci_steps.py guards
 

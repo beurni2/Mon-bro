@@ -1665,6 +1665,19 @@ class UsageTest(unittest.TestCase):
         # slice 10b, a CI-configuration PR of its own, set REQUIRE_TARGETS (docs/plans/stage-0.md; T58).
         self.assertTrue(ci_steps.REQUIRE_TARGETS)
 
+    def test_the_command_line_requires_every_target(self):
+        # What ci.yml runs: ci_steps.py in a checkout with no workspace, where `unit` must fail on
+        # its missing target rather than pass empty (so main() builds Steps with REQUIRE_TARGETS).
+        root = tempfile.mkdtemp(prefix="ci-steps-empty-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        os.makedirs(os.path.join(root, "tools", "ci"))
+        for name in ("ci_steps.py", "toolchain.py"):
+            shutil.copy(os.path.join(HERE, name), os.path.join(root, "tools", "ci", name))
+        result = subprocess.run([sys.executable, "-I", os.path.join("tools", "ci", "ci_steps.py"), "unit"],
+                                cwd=root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("is missing (every step needs its target, T58)", result.stdout)
+
     def test_every_target_is_in_the_repository(self):
         # So no step of `ci` fails for want of its target now that each needs one: each file is
         # there, each script in a workspace package, and in every package REQUIRED_IN names.
