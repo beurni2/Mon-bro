@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { buyer, call, label, operator, Places, versionNow } from "./places.ts";
+import { AT, buyer, call, label, operator, Places, versionNow, whileLocked } from "./places.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -96,6 +96,30 @@ describe("previewing a change (S01; ux §27)", () => {
     expect(await versionNow(kit)).toBe(before);
     const [still] = await kit.sql<{ active: boolean }[]>`SELECT active FROM app.zone WHERE id = ${place.zone}`;
     expect(still?.active).toBe(true);
+    const targets = [place.zone, place.locality];
+    const [written] = await kit.sql<{ changes: number; audits: number; events: number }[]>`
+      SELECT (SELECT count(*)::int FROM app.geography_change WHERE target_id = ANY(${targets})) AS changes,
+             (SELECT count(*)::int FROM app.audit_event WHERE target_id = ANY(${targets})) AS audits,
+             (SELECT count(*)::int FROM app.outbox_event WHERE aggregate_id = ANY(${targets})) AS events
+    `;
+    expect(written).toEqual({ changes: 0, audits: 0, events: 0 });
+  });
+
+  it("counts a buyer whose save commits while it waits on the geography's lock", async () => {
+    const admin = await operator(kit);
+    const place = await town(1);
+    const late = await buyer(kit);
+    const answer = await whileLocked(
+      kit,
+      () => preview(admin.access, "archive_zone", place.zone),
+      async (tx) => {
+        await tx`UPDATE app.app_user SET locality_id = ${place.locality} WHERE id = ${late.id}`;
+        await tx`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
+                 VALUES (${late.id}, ${place.zone}, ${place.locality}, ${AT})`;
+      },
+    );
+    expect(answer.statusCode).toBe(200);
+    expect(answer.json<Json>()["impact"]).toEqual({ branches: 0, buyers: 2, open_requests: 0 });
   });
 
   it("answers a target of another kind, or none, NOT_FOUND naming it; an action its target is already in, INVALID_REQUEST naming the action", async () => {
@@ -275,6 +299,30 @@ describe("applying a change (spec §19; T54)", () => {
     expect(answers.map((answer) => answer.statusCode)).toEqual([201, 201]);
     const [first, second] = answers;
     expect(first.body).toBe(second.body);
+    const [made] = await kit.sql<{ changes: number }[]>`
+      SELECT count(*)::int AS changes FROM app.geography_change WHERE preview_id = ${shown["preview_id"] as string}
+    `;
+    expect(made?.changes).toBe(1);
+  });
+
+  it("recounts after the geography's lock: a buyer who saved while it waited makes the preview stale", async () => {
+    const admin = await operator(kit);
+    const place = await town(1);
+    const shown = await previewed(admin.access, "archive_zone", place.zone);
+    const before = await versionNow(kit);
+    const late = await buyer(kit);
+    const answer = await whileLocked(
+      kit,
+      () => apply(admin.access, shown["preview_id"] as string, "Pendant une inscription"),
+      async (tx) => {
+        await tx`UPDATE app.app_user SET locality_id = ${place.locality} WHERE id = ${late.id}`;
+        await tx`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
+                 VALUES (${late.id}, ${place.zone}, ${place.locality}, ${AT})`;
+      },
+    );
+    expect(answer.statusCode).toBe(409);
+    expect(answer.json<Json>()).toMatchObject({ code: "PREVIEW_STALE" });
+    expect(await versionNow(kit)).toBe(before);
   });
 
   it("applies a preview once: two applies with their own keys racing get one change and one PREVIEW_STALE", async () => {
@@ -376,6 +424,22 @@ describe("applying a change (spec §19; T54)", () => {
     }
     const support = await operator(kit, "support");
     expect((await apply(support.access, shown["preview_id"] as string, "Support")).statusCode).toBe(403);
+  });
+
+  it("refuses a text holding U+0000, which the database can't keep, INVALID_REQUEST naming its field", async () => {
+    const admin = await operator(kit);
+    const place = await town();
+    const shown = await previewed(admin.access, "archive_zone", place.zone);
+    const before = await versionNow(kit);
+    const logged = kit.logs.length;
+    const reason = await apply(admin.access, shown["preview_id"] as string, "Motif\u0000caché");
+    expect(reason.statusCode).toBe(422);
+    expect(reason.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "reason" });
+    const cursor = await call(kit, "GET", "/v1/studio/geography-changes?cursor=%00", admin.access);
+    expect(cursor.statusCode).toBe(422);
+    expect(cursor.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "cursor" });
+    expect(await versionNow(kit)).toBe(before);
+    expect(kit.logs.slice(logged).join("\n")).not.toContain("unexpected_failure");
   });
 });
 

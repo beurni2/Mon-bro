@@ -81,12 +81,24 @@ export type Outcome =
     }
   | { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
 
-/** A command's receipt, for an operation that takes an `Idempotency-Key`. */
+/** What a check before a replay ends with: nothing, or the refusal to answer instead. */
+export type Refusing = { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts } | undefined;
+
+/**
+ * A command's receipt, for an operation that takes an `Idempotency-Key`. Its stored answer is the
+ * projected answer as first sent, kept for the caller's retries: a command whose answer carries a
+ * restricted value (a pickup code, a document's reference; T13) must not store it here as it is.
+ */
 export interface Receipt {
   readonly callerId: string;
   readonly operationId: string;
   readonly key: string;
   readonly hash: Buffer;
+  /**
+   * Asked before a stored answer is replayed: the command's policy again, at the server's time, so
+   * a caller who has lost access since gets the refusal, never the answer (T6, T7).
+   */
+  readonly mayReplay: (tx: postgres.TransactionSql) => Promise<Refusing>;
 }
 
 class Refused extends Error {
@@ -143,7 +155,11 @@ export async function runCommand(
     const answered = await deps.sql.begin(async (tx) => {
       if (receipt) {
         const reserved = await reserve(tx, receipt);
-        if (reserved.kind === "replay") return { status: reserved.status, text: reserved.answer };
+        if (reserved.kind === "replay") {
+          const refused = await receipt.mayReplay(tx);
+          if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
+          return { status: reserved.status, text: reserved.answer };
+        }
       }
       const outcome = await body(tx);
       if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});

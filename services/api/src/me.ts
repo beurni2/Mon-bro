@@ -44,7 +44,7 @@ async function readMe(tx: postgres.TransactionSql, userId: string): Promise<Reco
     FROM app.buyer_zone b
     JOIN app.zone z ON z.id = b.zone_id
     JOIN app.locality l ON l.id = z.locality_id
-    WHERE b.user_id = ${userId} ORDER BY z.name, z.id
+    WHERE b.user_id = ${userId} ORDER BY z.name COLLATE app.fr, z.id
   `;
   const zones = chosen.filter((zone) => zone.open);
   const archived = chosen.filter((zone) => !zone.open);
@@ -53,7 +53,7 @@ async function readMe(tx: postgres.TransactionSql, userId: string): Promise<Reco
     JOIN app.category c ON c.id = i.category_id
     LEFT JOIN app.category p ON p.id = c.parent_id
     WHERE i.user_id = ${userId} AND c.active AND (p.id IS NULL OR p.active)
-    ORDER BY c.name, c.id
+    ORDER BY c.name COLLATE app.fr, c.id
   `;
   return {
     id: user.id,

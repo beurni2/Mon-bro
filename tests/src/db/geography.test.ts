@@ -145,3 +145,23 @@ describe("categories and interests (spec §2, §26)", () => {
     });
   });
 });
+
+describe("names", () => {
+  it("sort in French by app.fr, whatever the database's own collation: accents with their letter", async () => {
+    const names = ["Vêtements", "Énergie solaire", "électronique", "Alimentation", "Zone 2"];
+    const french = await sql<{ name: string }[]>`
+      SELECT name FROM unnest(${names}::text[]) AS name ORDER BY name COLLATE app.fr
+    `;
+    expect(french.map((row) => row.name)).toEqual([
+      "Alimentation",
+      "électronique",
+      "Énergie solaire",
+      "Vêtements",
+      "Zone 2",
+    ]);
+    const bytes = await sql<{ name: string }[]>`
+      SELECT name FROM unnest(${names}::text[]) AS name ORDER BY name COLLATE "C"
+    `;
+    expect(bytes.map((row) => row.name)).not.toEqual(french.map((row) => row.name));
+  });
+});

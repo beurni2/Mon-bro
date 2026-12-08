@@ -5,7 +5,7 @@ import Type from "typebox";
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import type { Sql } from "postgres";
 import { describe, expect, it } from "vitest";
-import { buildApp } from "./app.ts";
+import { buildApp, nulField } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
 import { fakeClock } from "./time/testing.ts";
@@ -241,5 +241,16 @@ describe("every answer", () => {
       ["/v1/health", 200],
       ["(none)", 404],
     ]);
+  });
+});
+
+describe("a text the database can't keep", () => {
+  it("names the top-level field holding U+0000 at any depth, in a key or a value, and nothing otherwise", () => {
+    expect(nulField({ reason: "Motif\u0000" })).toBe("reason");
+    expect(nulField({ zone_ids: ["zon_a", "zon\u0000b"], locality_id: "loc_a" })).toBe("zone_ids");
+    expect(nulField({ deep: { list: [{ ["k\u0000"]: 1 }] } })).toBe("deep");
+    expect(nulField({ reason: "Motif", count: 2, list: [true, null] })).toBeUndefined();
+    expect(nulField(undefined)).toBeUndefined();
+    expect(nulField("\u0000")).toBeUndefined();
   });
 });

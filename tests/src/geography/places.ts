@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
+import type { TransactionSql } from "postgres";
 import type { Kit, Json } from "../identity/kit.ts";
 
 export const AT = "2026-12-02T08:00:00Z";
@@ -117,4 +118,41 @@ export async function versionNow(kit: Kit): Promise<number> {
   const [row] = await kit.sql<{ version: number }[]>`
     SELECT COALESCE(max(geography_version), 1)::int AS version FROM app.geography_change`;
   return row?.version ?? 1;
+}
+
+// The geography's lock as the API takes it (services/api/src/command.ts `lockGeography`): the bytes
+// of "monbro:g" as a bigint, which pg_locks shows split into its high and low halves.
+const GEOGRAPHY_LOCK = BigInt(`0x${Buffer.from("monbro:g").toString("hex")}`);
+const HIGH = Number(GEOGRAPHY_LOCK >> 32n);
+const LOW = Number(GEOGRAPHY_LOCK & 0xffffffffn);
+
+/**
+ * Runs `request` while another transaction holds the geography's lock whole, as a change does: once
+ * the request waits on the lock, `during` writes in that transaction, which then commits. A request
+ * that never waits fails here, so a command that drops its lock is caught.
+ */
+export async function whileLocked<T>(
+  kit: Kit,
+  request: () => Promise<T>,
+  during: (tx: TransactionSql) => Promise<void>,
+): Promise<T> {
+  const started: Promise<T>[] = [];
+  await kit.sql.begin(async (tx) => {
+    await tx`SELECT pg_catalog.pg_advisory_xact_lock(${GEOGRAPHY_LOCK.toString()}::pg_catalog.int8)`;
+    started.push(request());
+    for (let look = 0; ; look += 1) {
+      const [row] = await kit.sql<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks
+        WHERE locktype = 'advisory' AND NOT granted AND classid = ${HIGH}::pg_catalog.oid
+          AND objid = ${LOW}::pg_catalog.oid AND objsubid = 1
+      `;
+      if ((row?.waiting ?? 0) > 0) break;
+      if (look === 250) throw new Error("geography: the request never waited on the geography's lock");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    await during(tx);
+  });
+  const [answer] = started;
+  if (answer === undefined) throw new Error("geography: the request didn't start");
+  return answer;
 }

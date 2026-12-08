@@ -2,6 +2,11 @@
 -- interests (spec §2, §19, §25, §26, §31; T17, T54, T55, T59; docs/plans/stage-1-geography.md).
 -- The API's time module gives every instant, after the locks (T1); no column has a time default.
 
+-- French order for names, the same on every server: a database's own collation can be C, which
+-- puts "Énergie" after "Vêtements". ICU's French, which PostgreSQL's builds for ci and Supabase both
+-- carry; a server without ICU fails here, at the migration, not in an answer.
+CREATE COLLATION app.fr (provider = icu, locale = 'fr');
+
 -- A command's receipt (T54; docs/TECH-DESIGN.md section 6). Reserved as the command starts, under
 -- the caller's account, the operation and the key, with the SHA-256 of its method, path and
 -- canonical body; its answer is stored as the command commits, so a committed receipt always holds

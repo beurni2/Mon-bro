@@ -145,12 +145,18 @@ export async function plantWorld(
   const other = random("usr");
   const ownerName = nameSentinel("the owning buyer's name", ["buyer.owner"]);
   const otherName = nameSentinel("the other buyer's name", ["buyer.other"]);
+  // Each buyer's own id, which only that buyer's answers carry (Me.id): planted so that no answer
+  // to anyone else, Studio's included, names the buyer beside the zones they chose.
+  const ownerId: Sentinel = { label: "the owning buyer's id", forms: [owner], visibleTo: ["buyer.owner"] };
+  const otherId: Sentinel = { label: "the other buyer's id", forms: [other], visibleTo: ["buyer.other"] };
   const ownerPhone = phoneSentinel("the owning buyer's number");
   const otherPhone = phoneSentinel("the other buyer's number");
   // Each buyer's own zone choices, beside the zone they share: one open, one archived (spec §2, A14).
-  // A buyer's zone choices are theirs (CLAUDE.md), so each zone's name is planted for its buyer, and
-  // for Studio's admin and support, who see every zone of the geography (S01) but not who chose it.
-  // No cell lists this locality's zones publicly: the public list reads `listed`.
+  // A zone's name is geography, which S01 lists whole to Studio's admin and support; who chose which
+  // zone stays the buyer's (CLAUDE.md). So each name stands in for its buyer's choice: planted for
+  // that buyer and for those two Studio roles, with the buyers' ids planted for themselves alone, so
+  // no answer to anyone else can name a buyer beside the zones they chose. No cell lists this
+  // locality's zones publicly: the public list reads `listed`.
   const zoneSeers = (buyer: "buyer.owner" | "buyer.other"): Role[] => [buyer, "studio.support", "studio.admin"];
   const ownZones = {
     owner: {
@@ -179,6 +185,8 @@ export async function plantWorld(
     otherName,
     ownerPhone,
     otherPhone,
+    ownerId,
+    otherId,
     ...Object.values(ownZones).flatMap((own) => [own.open.name, own.archived.name]),
   ];
   const studioUsers = {} as Record<StudioWorldRole, string>;
@@ -228,17 +236,16 @@ export async function plantWorld(
 
   /**
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
-   * name is Studio's to see when `seenByStudio` (an operator named on a change, spec §19), and no
-   * one's otherwise.
+   * name is for `seenBy` alone (an operator named on a change, spec §19), and no one's otherwise.
    */
   async function makeStaff(
     role: "admin" | "support" | "finance",
     enrolled: boolean,
     label: string,
-    seenByStudio = false,
+    seenBy: readonly Role[] = [],
   ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
     const phone = signInNumber(`${label}'s number`);
-    const name = nameSentinel(`${label}'s name`, seenByStudio ? [...STUDIO] : []);
+    const name = nameSentinel(`${label}'s name`, seenBy);
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
     const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
@@ -256,7 +263,14 @@ export async function plantWorld(
 
   for (const role of STUDIO) {
     studioUsers[role] = (
-      await makeStaff(role.slice("studio.".length) as "admin" | "support" | "finance", true, role, true)
+      await makeStaff(
+        role.slice("studio.".length) as "admin" | "support" | "finance",
+        true,
+        role,
+        // The admin applies the matrix's changes, so its name is on them, which the history's
+        // readers see (GeographyChange.by; S01); no answer names support or finance.
+        role === "studio.admin" ? ["studio.admin", "studio.support"] : [],
+      )
     ).userId;
   }
 

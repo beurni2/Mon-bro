@@ -16,7 +16,7 @@ const LOCALITY = { country_code: "BF", time_zone: "Africa/Ouagadougou" } as cons
 
 export async function listLocalities(deps: Deps, _request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const rows = await deps.sql<{ id: string; name: string; active: boolean }[]>`
-    SELECT id, name, active FROM app.locality ORDER BY active DESC, name, id
+    SELECT id, name, active FROM app.locality ORDER BY active DESC, name COLLATE app.fr, id
   `;
   return send(reply, 200, "everyone", "LocalityList", {
     items: rows.map((row) => ({ id: row.id, name: row.name, ...LOCALITY, active: row.active })),
@@ -41,7 +41,7 @@ export async function listZones(deps: Deps, request: FastifyRequest, reply: Fast
     FROM (SELECT 1) AS one
     LEFT JOIN app.locality l ON l.id = ${localityId}
     LEFT JOIN app.zone z ON z.locality_id = l.id AND z.active AND l.active
-    ORDER BY z.name, z.id
+    ORDER BY z.name COLLATE app.fr, z.id
   `;
   const first = rows[0];
   if (!first || first.open !== true) return problem(reply, "LOCALITY_NOT_ACTIVE", { param: "locality_id" });
@@ -60,7 +60,7 @@ export async function listCategories(deps: Deps, _request: FastifyRequest, reply
     SELECT c.id, c.name, c.parent_id
     FROM app.category c LEFT JOIN app.category p ON p.id = c.parent_id
     WHERE c.active AND (p.id IS NULL OR p.active)
-    ORDER BY c.parent_id IS NOT NULL, c.name, c.id
+    ORDER BY c.parent_id IS NOT NULL, c.name COLLATE app.fr, c.id
   `;
   return send(reply, 200, "everyone", "CategoryList", {
     items: rows.map((row) => ({

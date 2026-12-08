@@ -1,6 +1,6 @@
 # Stage 1, api slice 3: geography, the buyer's profile and the command path
 
-Branch `api/st1-geography`, from `main` at `411328d`. Lane: api. `docs/plans/stage-1-api.md` section 4; the index `docs/plans/stage-1.md`.
+Branch `api/st1-geography`, from `main` at `8922859` (planned from `411328d`; the web lane's PR #41 merged in between, touching none of this slice's files). Lane: api. `docs/plans/stage-1-api.md` section 4; the index `docs/plans/stage-1.md`.
 
 ## Goal
 
@@ -47,7 +47,16 @@ A refusal writes nothing, its receipt included, so a retry is judged afresh. Mig
 - `tests/src/geography/public.test.ts`: the three public reads, as a guest and signed in, with the geography's version; LOCALITY_NOT_ACTIVE; an inactive category or one under an inactive parent left out.
 - `tests/src/geography/zones.test.ts`: `replaceMyZones`: the save, the version, the archived choice gone, each refusal, a change touching nothing but the city, `buyer_zone` and the version (T17), and the interests through `updateMe`.
 - `tests/src/geography/studio.test.ts`: preview and apply for each of the four actions, with the impact; a replay byte for byte, a changed body (IDEMPOTENCY_MISMATCH), another operator's preview, an expired one (the fake clock past 10 minutes), a moved version and a changed count (PREVIEW_STALE); the history's page and cursor; the audit and outbox rows; a buyer's `Me` after a zone's archive and a locality's close (A14); two applies of one preview racing: one 201, one PREVIEW_STALE.
-- **Privacy matrix**: a row per new route, as each role the world makes, with each state above that the matrix can make without moving its clock. Studio staff's names become Studio's to see (an `Operator`), and each buyer's own zones are Studio's too (S01 lists every zone); the listing cells read their own localities, so no public answer carries a buyer's planted zone. The harness gains a query per request and an audience per step (a preview made before an apply is scanned as Studio's). `projections.ts` and `scanner.ts` name the new schemas.
+- **Privacy matrix**: a row per new route, as each role the world makes, with each state above that the matrix can make without moving its clock. The admin who applies the matrix's changes has its name on them, so that name is for Studio's admin and support, the history's readers (an `Operator`); support's and finance's names stay no one's. A zone's name is geography, which S01 lists whole to admin and support, while who chose which zone stays the buyer's: each buyer's own zone names stand in for that buyer's choices, planted for the buyer and for those two roles, and each buyer's id is planted for that buyer alone, so no answer to anyone else can name a buyer beside the zones they chose. The listing cells read their own localities, so no public answer carries a buyer's planted zone. Interests can't be planted the same way: categories are listed whole to everyone (`listCategories`), and the interests are read only on the buyer's own account (`account.own`). The harness gains a query per request and an audience per step (a preview made before an apply is scanned as Studio's). `projections.ts` and `scanner.ts` name the new schemas.
+
+- **The geography's lock**: `tests/src/geography/places.ts` `whileLocked` holds it whole while a save, a preview or an apply waits on it, then commits a change: the save refuses the zone archived meanwhile, the preview counts the buyer who saved meanwhile, and the apply finds its preview stale. Each fails without its lock.
+
+## What the reviews added
+
+- A replay asks the command's policy again before it answers (`Receipt.mayReplay`), so a caller who lost access since gets the refusal (T6, T7); `tests/src/geography/command.test.ts`. A stored answer must never hold a restricted value as it is (a pickup code, a document's reference; T13): the first command that answers one stores it without.
+- Names sort by `app.fr`, ICU's French, made by migration 0005, so `ci`, the session and `dev` agree whatever each database's own collation.
+- The API refuses a body or query holding U+0000, which PostgreSQL's text can't keep, as INVALID_REQUEST naming its field (`services/api/src/app.ts` `nulField`), instead of a 500.
+- Left for later, each in section 1.2's "Next" of `docs/JOURNAL.md`: a retention window for receipts with the worker's first jobs; the append-only tables owned by a role other than `monbro_app` (an ADR, as T15 names `monbro_app` the owner); per-role Studio whitelists once a route answers support or finance a schema with admin-only fields; a `public.read` decision with Stage 7's public pages; a category's depth bounded when slice 6 writes categories (the reads look only at the direct parent).
 
 ## `dev`
 

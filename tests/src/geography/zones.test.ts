@@ -3,7 +3,7 @@
 // in the city; nothing else written; the interests from the open categories.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { buyer, call, label, operator, Places } from "./places.ts";
+import { buyer, call, label, operator, Places, whileLocked } from "./places.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -137,6 +137,23 @@ describe("saving the city and Mes zones (spec §2, §28)", () => {
     const saved = (await call(kit, "GET", "/v1/me", me.access)).json<Json>();
     expect(saved["zones"]).toEqual(won?.json<Json>()["zones"]);
     expect(saved["version"]).toBe(2);
+  });
+
+  it("waits for a geography change committing, then refuses the zone it archived, writing nothing (the geography's lock)", async () => {
+    const me = await buyer(kit);
+    const zone = await places.zone(city.id, true);
+    const answer = await whileLocked(
+      kit,
+      () => put(me.access, { locality_id: city.id, zone_ids: [zone.id] }, '"1"'),
+      async (tx) => {
+        await tx`UPDATE app.zone SET active = false WHERE id = ${zone.id}`;
+      },
+    );
+    expect(answer.statusCode).toBe(422);
+    expect(answer.json<Json>()).toMatchObject({ code: "ZONE_NOT_ACTIVE", param: "zone_ids" });
+    const saved = (await call(kit, "GET", "/v1/me", me.access)).json<Json>();
+    expect(saved["zones"]).toEqual([]);
+    expect(saved["version"]).toBe(1);
   });
 
   it("refuses a body the contract doesn't take: no zone, a zone twice, a field it doesn't name", async () => {

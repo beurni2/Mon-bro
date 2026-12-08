@@ -108,7 +108,7 @@ export async function listStudioLocalities(
       FROM (SELECT 1) AS one
       LEFT JOIN app.locality l ON true
       LEFT JOIN app.zone z ON z.locality_id = l.id
-      ORDER BY l.active DESC, l.name, l.id, z.name, z.id
+      ORDER BY l.active DESC, l.name COLLATE app.fr, l.id, z.name COLLATE app.fr, z.id
     `;
     return { rows };
   });
@@ -218,6 +218,11 @@ export async function applyGeographyChange(
     operationId: "applyGeographyChange",
     key,
     hash: requestHash(request.method, request.url, body),
+    mayReplay: async (tx: postgres.TransactionSql) => {
+      const now = await deps.clock.sample(tx);
+      const operator = studioActor(request, "applyGeographyChange", now);
+      return "refusal" in operator ? operator : undefined;
+    },
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
     await lockGeography(tx, "whole");
