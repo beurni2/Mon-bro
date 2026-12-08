@@ -1,0 +1,163 @@
+// The probe's settings and public-door layers, against a recording fake of Supabase
+// (supabase-probe.ts; T15). Its database layer runs against Postgres in tests/src/db/ops.test.ts.
+import { describe, expect, it } from "vitest";
+import { recordingFetch, type FetchCall } from "./fakes.ts";
+import { dataApiChecks, doorChecks, reportLine } from "./supabase-probe.ts";
+
+const REF = "abcdefghijklmnopqrst";
+const TOKEN = "a-made-up-access-token";
+const KEY = "sb_publishable_AbCdEf0123456789";
+
+describe("the Data API's settings", () => {
+  it.each([
+    ["no schema", "", true],
+    ["the platform's stand-in for none", "pg_pgrst_no_exposed_schemas", true],
+    ["spaces and commas only", " , ", true],
+  ])("pass when they expose %s", async (_, schemas, passes) => {
+    const { fetch, calls } = recordingFetch(() => ({ status: 200, json: { db_schema: schemas, jwt_secret: "kept" } }));
+    const [check] = await dataApiChecks(fetch, REF, TOKEN);
+    expect(check?.ok).toBe(passes);
+    expect(calls).toEqual([
+      {
+        url: `https://api.supabase.com/v1/projects/${REF}/postgrest`,
+        method: "GET",
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: undefined,
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "a schema exposed",
+      { status: 200, json: { db_schema: "public, app", jwt_secret: "kept" } },
+      "it exposes public, app",
+    ],
+    ["an odd name", { status: 200, json: { db_schema: "app; drop" } }, "it exposes a schema with an odd name"],
+    ["a refusal", { status: 401, json: { message: "Unauthorized" } }, "the Management API answered HTTP 401"],
+    ["no db_schema", { status: 200, json: { other: true } }, "the Management API's answer names no db_schema"],
+    ["no answer", undefined, "the Management API: no answer"],
+  ])("fail on %s, without a word of the body", async (_, answer, note) => {
+    const { fetch } = recordingFetch(() => answer);
+    const checks = await dataApiChecks(fetch, REF, TOKEN);
+    expect(checks).toEqual([{ name: "settings: the Data API exposes no schema", ok: false, note }]);
+    expect(reportLine(checks[0] ?? { name: "", ok: true })).not.toMatch(/kept|Unauthorized/u);
+  });
+});
+
+/** Supabase with every door shut, but for what `open` answers instead. */
+function project(open: (call: FetchCall) => { status: number; json?: unknown } | undefined = () => undefined) {
+  return recordingFetch((call) => {
+    const opened = open(call);
+    if (opened !== undefined) return opened;
+    const path = new URL(call.url).pathname;
+    if (path === "/auth/v1/settings") return { status: 200, json: { external: {} } };
+    if (path.startsWith("/rest/v1/")) return { status: 404, json: { message: "no Data API" } };
+    if (path === "/graphql/v1") return { status: 404, json: { message: "no Data API" } };
+    if (path === "/storage/v1/bucket") return { status: 200, json: [] };
+    return { status: 500 };
+  });
+}
+
+describe("the public doors", () => {
+  it("pass when each refuses or answers with nothing, and ask with the publishable key alone", async () => {
+    const { fetch, calls } = project();
+    const checks = await doorChecks(fetch, REF, KEY, ["session", "user_account"]);
+    expect(checks.map(reportLine)).toEqual([
+      "ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
+      "ok    doors: REST refuses app.session",
+      "ok    doors: REST refuses app.user_account",
+      "ok    doors: REST's root describes nothing",
+      "ok    doors: GraphQL answers with no data",
+      "ok    doors: Storage lists no bucket",
+    ]);
+    for (const call of calls) {
+      expect(call.url.startsWith(`https://${REF}.supabase.co/`)).toBe(true);
+      expect(call.headers["apikey"]).toBe(KEY);
+      expect(call.headers["authorization"]).toBe(`Bearer ${KEY}`);
+    }
+    expect(calls[1]?.url).toBe(`https://${REF}.supabase.co/rest/v1/session?select=*&limit=1`);
+    expect(calls[1]?.headers["accept-profile"]).toBe("app");
+    expect(calls[4]?.body).toBe(JSON.stringify({ query: "{ __typename }" }));
+  });
+
+  it("asks no door when the key isn't answered, since every refusal would prove nothing", async () => {
+    const { fetch, calls } = project((call) => (call.url.endsWith("/auth/v1/settings") ? { status: 401 } : undefined));
+    expect(await doorChecks(fetch, REF, KEY, ["session"])).toEqual([
+      {
+        name: "doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
+        ok: false,
+        note: "it answered HTTP 401; no door was asked",
+      },
+    ]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "REST gives a table's rows",
+      "/rest/v1/session",
+      { status: 200, json: [{ id: "x" }] },
+      "doors: REST refuses app.session",
+      "it returned rows",
+    ],
+    [
+      "REST answers a table oddly",
+      "/rest/v1/session",
+      { status: 200, json: { id: "x" } },
+      "doors: REST refuses app.session",
+      "it answered HTTP 200",
+    ],
+    [
+      "REST's root describes the API",
+      "/rest/v1/",
+      { status: 200, json: { paths: {} } },
+      "doors: REST's root describes nothing",
+      "it answered HTTP 200",
+    ],
+    [
+      "GraphQL answers with data",
+      "/graphql/v1",
+      { status: 200, json: { data: { __typename: "Query" } } },
+      "doors: GraphQL answers with no data",
+      "it answered with data",
+    ],
+    [
+      "Storage lists a bucket",
+      "/storage/v1/bucket",
+      { status: 200, json: [{ name: "x" }] },
+      "doors: Storage lists no bucket",
+      "it listed 1 bucket",
+    ],
+    [
+      "Storage answers oddly",
+      "/storage/v1/bucket",
+      { status: 400, json: { statusCode: "400" } },
+      "doors: Storage lists no bucket",
+      "it answered HTTP 400",
+    ],
+  ])("fail when %s", async (_, path, answer, name, note) => {
+    const { fetch } = project((call) => (new URL(call.url).pathname === path ? answer : undefined));
+    const checks = await doorChecks(fetch, REF, KEY, ["session"]);
+    expect(checks.filter((check) => !check.ok)).toEqual([{ name, ok: false, note }]);
+  });
+
+  it("takes Storage's own refusal as closed, and no answer as a failure", async () => {
+    const refused = project((call) =>
+      call.url.endsWith("/storage/v1/bucket")
+        ? { status: 400, json: { statusCode: "403", error: "Unauthorized" } }
+        : undefined,
+    );
+    expect((await doorChecks(refused.fetch, REF, KEY, [])).every((check) => check.ok)).toBe(true);
+    const silent = recordingFetch((call) =>
+      call.url.endsWith("/auth/v1/settings") ? { status: 200, json: {} } : undefined,
+    );
+    const checks = await doorChecks(silent.fetch, REF, KEY, ["session"]);
+    expect(checks.filter((check) => !check.ok).map((check) => check.note)).toEqual([
+      "no answer",
+      "no answer",
+      "no answer",
+      "no answer",
+    ]);
+  });
+});

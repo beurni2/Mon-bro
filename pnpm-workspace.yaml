@@ -1,12 +1,13 @@
 # The TypeScript workspace (docs/TECH-DESIGN.md section 3). Each lane adds its folders as they
-# arrive: services/api, tests, apps/mobile, apps/site, apps/studio. This file holds only
-# `packages` and `allowBuilds`, in the strict form tools/ci/ci_steps.py reads (T58).
+# arrive: services/api, tests, apps/mobile, apps/site, apps/studio, tools/ops. This file holds
+# only `packages` and `allowBuilds`, in the strict form tools/ci/ci_steps.py reads (T58).
 packages:
   - packages/*
   - services/api
   - tests
   - apps/site
   - apps/studio
+  - tools/ops
 # Dependencies' build scripts that never run (pnpm 12 refuses to install while one is unruled).
 # Only denials belong here: approving a build script is a CI-configuration PR (T58). Adapted from
 # Tadayo's pnpm-workspace.yaml (beurni2/tadayo at 9e4fda0, ADR-018).

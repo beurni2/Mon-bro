@@ -25,6 +25,8 @@ const COMMAND = ["node", "--disable-sigusr1", "src/server.ts"];
 /** A check that runs longer than this has hung: a module that blocks as it loads, say. */
 const RUN_TIMEOUT_MS = 120_000;
 /** Packages only a developer or a test uses: none may reach the image. */
+/** The one file in the image that isn't code or data: Supabase's root, which the pooler's TLS trusts (src/db/tls.ts). */
+const ROOT_CA = "/app/services/api/src/db/supabase-root-2021.crt";
 const DEV_TOOLS = ["vitest", "@stoplight", "eslint", "typescript", "prettier", "@types"];
 const SECRET_LIKE = /SECRET|TOKEN|PASSWORD|API_?KEY|SERVICE_?KEY|SESSION_KEY|TOTP_KEY|DATABASE_URL|DEV_TEST_CODES/i;
 
@@ -87,7 +89,7 @@ export function pinnedNode(dockerfile: string): string {
 export function strayFiles(listing: string): string[] {
   return listing
     .split("\n")
-    .filter((path) => path !== "")
+    .filter((path) => path !== "" && path !== ROOT_CA)
     .filter((path) => !/\.(?:ts|json|yaml)$/.test(path) || /\/\./.test(path));
 }
 
@@ -116,6 +118,16 @@ export function check(image: string): void {
   // app.ts builds the server from every route, so importing it loads every module the API serves from.
   const loaded = inside(image, ["node", "--input-type=module", "-e", 'await import("/app/services/api/src/app.ts")']);
   if (loaded.status !== 0) fail(`the API's modules don't load in the image: ${loaded.output.trim()}`);
+
+  // The pooler's TLS reads its root only when it first connects, so a missing or changed root would
+  // otherwise show only on dev.
+  const pinned = inside(image, [
+    "node",
+    "--input-type=module",
+    "-e",
+    'const tls = await import("/app/services/api/src/db/tls.ts"); tls.supabaseRootCa();',
+  ]);
+  if (pinned.status !== 0) fail(`Supabase's root isn't in the image as src/db/tls.ts pins it: ${pinned.output.trim()}`);
 
   const bare = inside(image, []);
   if (
@@ -146,7 +158,7 @@ export function check(image: string): void {
   if (secrets.length > 0) fail(`the image's settings name a secret: ${secrets.join(", ")}`);
 
   console.log(
-    `image: ${image} checked: runs \`${COMMAND.join(" ")}\` as node (uid ${uid}) on Node ${version}, loads the API, ` +
+    `image: ${image} checked: runs \`${COMMAND.join(" ")}\` as node (uid ${uid}) on Node ${version}, loads the API and Supabase's pinned root, ` +
       `refuses a bare start, holds no test, dev tool or stray file, can't change its files, and sets ${named.join(", ")}`,
   );
 }

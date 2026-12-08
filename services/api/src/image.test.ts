@@ -345,13 +345,15 @@ describe("Dockerfile.dockerignore", () => {
 });
 
 describe("strayFiles", () => {
-  it("finds what isn't TypeScript, JSON or YAML, and any dotfile, in the image's listing", () => {
+  it("finds what isn't TypeScript, JSON, YAML or Supabase's pinned root, and any dotfile, in the image's listing", () => {
     expect(
       strayFiles(
         [
           "/app/services/api/src/server.ts",
           "/app/packages/contracts/strings/fr.json",
           "/app/pnpm-workspace.yaml",
+          "/app/services/api/src/db/supabase-root-2021.crt",
+          "/app/services/api/src/db/other.crt",
           "/app/services/api/src/.env",
           "/app/services/api/src/notes.md",
           "/app/packages/contracts/src/.hidden/x.ts",
@@ -359,6 +361,7 @@ describe("strayFiles", () => {
         ].join("\n"),
       ),
     ).toEqual([
+      "/app/services/api/src/db/other.crt",
       "/app/services/api/src/.env",
       "/app/services/api/src/notes.md",
       "/app/packages/contracts/src/.hidden/x.ts",
