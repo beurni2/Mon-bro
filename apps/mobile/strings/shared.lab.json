@@ -1,0 +1,18 @@
+{
+  "lab": {
+    "title": "Lab",
+    "lead": "Les états de l’inventaire, avec les données de démonstration.",
+    "missing": "État inconnu : {id}",
+    "open": "{id}"
+  },
+  "components": {
+    "buttons": "Boutons",
+    "fields": "Champs",
+    "navigation": "Navigation",
+    "feedback": "Retours d’état",
+    "primary": "Principal",
+    "secondary": "Secondaire",
+    "text": "Texte",
+    "disabled": "Désactivé"
+  }
+}

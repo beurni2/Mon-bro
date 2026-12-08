@@ -1,8 +1,10 @@
 // The string files (ADR-028): every leaf is text, every placeholder is filled or refused.
 import buyer from "../strings/buyer.json";
 import pro from "../strings/pro.json";
+import lab from "../strings/shared.lab.json";
 import shared from "../strings/shared.json";
 import { fill, tb, tp, ts } from "../src/copy/index.ts";
+import { tl } from "../src/lab/copy.ts";
 
 function leaves(node: unknown, path = ""): [string, unknown][] {
   if (typeof node !== "object" || node === null) return [[path, node]];
@@ -24,6 +26,7 @@ test.each([
   ["buyer", buyer],
   ["pro", pro],
   ["shared", shared],
+  ["shared.lab", lab],
 ])("strings/%s.json holds only non-empty text", (_, file) => {
   for (const [key, value] of leaves(file)) {
     expect([key, typeof value]).toEqual([key, "string"]);
@@ -35,4 +38,5 @@ test("the lookups read the files", () => {
   expect(tb("tabs.home")).toBe(buyer.tabs.home);
   expect(tp("header.mode")).toBe(pro.header.mode);
   expect(ts("brand")).toBe(shared.brand);
+  expect(tl("lab.title")).toBe(lab.lab.title);
 });

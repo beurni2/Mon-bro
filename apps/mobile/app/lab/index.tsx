@@ -1,7 +1,7 @@
 // The Lab's list of states, for a developer at monbro://lab.
 import { Redirect, useRouter } from "expo-router";
 
-import { ts } from "../../src/copy/index.ts";
+import { tl } from "../../src/lab/copy.ts";
 import { LAB_ENABLED, STATES } from "../../src/lab/registry.tsx";
 import { Link } from "../../src/ui/Link.tsx";
 import { Screen } from "../../src/ui/Screen.tsx";
@@ -11,12 +11,12 @@ export default function Lab() {
   const router = useRouter();
   if (!LAB_ENABLED) return <Redirect href="/" />;
   return (
-    <Screen title={ts("lab.title")}>
-      <Txt variant="sub">{ts("lab.lead")}</Txt>
+    <Screen title={tl("lab.title")}>
+      <Txt variant="sub">{tl("lab.lead")}</Txt>
       {STATES.map((s) => (
         <Link
           key={s.id}
-          label={ts("lab.open", { id: s.id })}
+          label={tl("lab.open", { id: s.id })}
           onPress={() => {
             router.push(`/lab/${s.id}`);
           }}
