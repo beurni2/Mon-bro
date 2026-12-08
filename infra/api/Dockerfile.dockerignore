@@ -1,0 +1,21 @@
+# The context of infra/api/Dockerfile, which Docker's builder reads from beside the Dockerfile. The
+# repository holds the design renders, the journal and whatever a session leaves in the tree, so this
+# is an allowlist: only what the Dockerfile copies goes (docs/plans/stage-0-image.md).
+# services/api/src/image.test.ts checks that each COPY is allowed here and that nothing else is.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/contracts/package.json
+!packages/contracts/src
+!packages/contracts/strings
+!services/api/package.json
+!services/api/src
+
+# What runs in no process of the image: tests, their doubles, what a machine installs for itself, and
+# any dotfile a working tree holds in the folders above (`.env.local`, an editor's swap file).
+**/*.test.ts
+**/testing.ts
+**/node_modules
+**/.*
