@@ -9,8 +9,8 @@ Written on 8 December 2026 by the api thread, which keeps this index, as it kept
 | Lane | Plan | Its branch until merged | Slices |
 |---|---|---|---|
 | api | `docs/plans/stage-1-api.md` | `api/st1-plan` | The contract's gaps; geography and the buyer's profile, with the command path; merchants, branches, staff roles and capabilities; uploads, the worker and verification (after an ADR on the Storage key, with a freeze PR for `ops`); the catalog and the stock ledger; invitations, revocation and feature switches |
-| app | `docs/plans/stage-1-app.md` | `app/st1-plan` | The data layer; B03 and the launch; Home's first form and Moi; Espace Pro's set-up (M01 to M03); catalog and stock (M07, M11); storefront and staff (M20, M21); handoff 2's design PR |
-| web | `docs/plans/stage-1-web.md` | `web/st1-plan` | Studio's geography (S01), catalog (S02), verification (S03) and controls (S14), each on the mock first, then on `dev` |
+| app | `docs/plans/stage-1-app.md` | On `main` (PR #36, `91876cf`) | The data layer; B03 and the launch; Home's first form and Moi; Espace Pro's set-up (M01 to M03); catalog and stock (M07, M11); storefront and staff (M20, M21); handoff 2's design PR |
+| web | `docs/plans/stage-1-web.md` | On `main` (PR #37, `544aed9`) | Studio's geography (S01), verification (S03), catalog (S02) and controls (S14), each on the mock first, then on `dev` |
 
 ## 2. The order across lanes
 
@@ -25,7 +25,7 @@ The app and web lanes build every screen on the contract's mock first, so nothin
 | 6. Catalog and stock | Variants, proposals, the stock ledger; Studio's S02 | Slice 6 (M07, M11) | S02 |
 | 7. Invitations and switches | Staff invitations and revocation; feature switches; Studio's staff and merchants | Slice 7 (M20, M21) | S14 |
 
-The web lane asked for S02 before S03. S03's routes come first because a catalog proposal and a stock line belong to a merchant's branch, and an upload to a merchant: merchants (slice 4) come before uploads and verification (slice 5), and both before the catalog (slice 6). S02 stays on the mock until slice 6.
+The web lane first asked for S02 before S03; its plan on `main` now follows this order. S03's routes come first because a catalog proposal and a stock line belong to a merchant's branch, and an upload to a merchant: merchants (slice 4) come before uploads and verification (slice 5), and both before the catalog (slice 6). S02 stays on the mock until slice 6.
 
 ## 3. Freezes
 
@@ -61,4 +61,4 @@ Nothing else to add in GitHub, Fly, Expo or Apple for Stage 1.
 
 ## 6. Design handoff 2
 
-The app lane writes it for all three lanes: `docs/design/handoff-2/brief.md` on `app/st1-plan`, one block to paste. It asks for 54 frames and three questions: the states Stage 0 built from components, the Stage 1 app states handoff 1 didn't draw, the web lane's Stage 0 sign-in and overview frames, and 22 of Studio's Stage 1 states that handoff 1 didn't draw, from the web lane's list, whose names the app and web lanes agreed (2026-12-08). The export comes back attached in the app thread; the app lane's design PR brings it into `design/reference/`, and the web lane builds its Studio states from those frames.
+The app lane writes it for all three lanes: `docs/design/handoff-2/brief.md` on `main` (PR #36), one block to paste. It asks for 54 frames and three questions: the states Stage 0 built from components, the Stage 1 app states handoff 1 didn't draw, the web lane's Stage 0 sign-in and overview frames, and 22 of Studio's Stage 1 states that handoff 1 didn't draw, from the web lane's list, whose names the app and web lanes agreed (2026-12-08). The export comes back attached in the app thread; the app lane's design PR brings it into `design/reference/`, and the web lane builds its Studio states from those frames.

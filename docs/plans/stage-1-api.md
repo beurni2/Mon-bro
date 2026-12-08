@@ -14,8 +14,8 @@ Written on 8 December 2026 by the api thread, after the founder passed Gate 0 (2
     - `dev` on Fly and Supabase, deployed by `deploy-dev` on every merge to `main`, with the Supabase probe after each deploy (24 checks). `ops seed` applies the files of `db/seed/`, which doesn't exist yet.
 - **The contract** (`packages/contracts`, PR #6) already holds every Stage 1 operation but the ones slice 2 adds: 52 operations and 134 schemas, with the specs' fixtures behind the Prism mock. The app and web lanes build on the mock first and move each flow to `dev` as this lane lands its routes.
 - **What the other lanes asked for, in order** (the coordinator, 2026-12-08):
-    - the app lane (20:09 UTC): (1) geography and the buyer's profile; (2) Pro registration and verification; (3) catalog and stock; (4) staff. Its plan (`docs/plans/stage-1-app.md` on `app/st1-plan`, slice 7) also asks for a public preview of a branch's storefront, served by the API so that no whitelist lives in the app (T9);
-    - the web lane (20:11 UTC): (1) Studio's geography (S01); (2) catalog review and merges (S02); (3) verification (S03); (4) switches and staff (S14) (`docs/plans/stage-1-web.md` on `web/st1-plan`).
+    - the app lane (20:09 UTC): (1) geography and the buyer's profile; (2) Pro registration and verification; (3) catalog and stock; (4) staff. Its plan (`docs/plans/stage-1-app.md` on `main`, PR #36, slice 7) also asks for a public preview of a branch's storefront, served by the API so that no whitelist lives in the app (T9);
+    - the web lane (20:11 UTC): (1) Studio's geography (S01); (2) catalog review and merges (S02); (3) verification (S03); (4) switches and staff (S14). Its plan (`docs/plans/stage-1-web.md` on `main`, PR #37) now takes verification (S03) before catalog (S02), in this lane's order.
 - **The web lane's contract gaps** (its plan, section 7; answered through the coordinator at 20:33 UTC): items 1 to 4 of section 3 below are slice 2; enforcement after approval (restricting an approved merchant) and appeals (spec §19) go to Stage 8, with spec §19's remaining queues; request-information on a catalog proposal is FQ33.
 
 ## 2. The slices, in order
@@ -149,4 +149,4 @@ Studio's smoke tests (`apps/studio/e2e`, against the mock in `ci`'s `web-smoke`)
 
 ## 11. Design handoff
 
-None from this lane. Handoff 2 is the app lane's (`docs/design/handoff-2/brief.md` on `app/st1-plan`), for all three lanes; it includes 22 of Studio's Stage 1 states from the web lane's list.
+None from this lane. Handoff 2 is the app lane's (`docs/design/handoff-2/brief.md` on `main`, PR #36), for all three lanes; it includes 22 of Studio's Stage 1 states from the web lane's list.
