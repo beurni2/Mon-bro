@@ -32,8 +32,10 @@ Its x86_64 processor, on GitHub's runner, is much faster than a low-end phone's 
 
 ## Result (8 December 2026)
 
-Done on the emulator alone: `docs/spikes/SP2.md`; no Android phone (step 3), FQ32. Three runs of `sp2-try` (48119658822, 48125280653, 48130231568), their logs on `evidence` at `app/st0-sp2-check/<sha>/sp2/log.md`. Home was painted within 3 seconds at p75 on every emulator (1544 to 2933 ms from the tap), a floor and not a phone's time; Android's own start of the app dominates, not the bundle, images or API. What changed from the plan as the runs went:
+Done on the emulator alone: `docs/spikes/SP2.md`; no Android phone (step 3), FQ32. Four runs of `sp2-try` (48119658822, 48125280653, 48130231568, 48139846305), their logs on `evidence` at `app/st0-sp2-check/<sha>/sp2/log.md`. Home was painted within 3 seconds at p75 on every emulator timed from the tap (1544 to 2933 ms at p75, runs 2 to 4), a floor and not a phone's time; the native start (Android's process and the app's own native start-up, before React Native starts) dominates, not the bundle, images or API. What changed from the plan as the runs went:
 - The time is measured from the tap (`logcat`'s `START u0` line) to the probe's line, as well as from React Native's start: the native start before React Native turned out to be most of it.
-- `ram-size` and API 35's image gave 2.5 GB whatever was asked, so the 2 GB profile is Android 12's image (API 31) with `-memory 2048`.
+- Runs 1 to 3 dropped the caches before stopping the app, so its files likely stayed cached (the kernel keeps a live process's pages); the review of `1419984` found it, and run 4 stops the app first.
+- `ram-size` and `-memory 2048` on API 35's image gave 2560 MB, so the 2 GB profile is Android 12's image (API 31) with `-memory 2048`.
 - `-netspeed` and `-netdelay` did nothing measurable, and netem on the runner didn't visibly shape the traffic either; Home makes no request in Stage 0, so the 1.5 Mbps and 250 ms profile is left for when Home reads the API (`docs/LIMITATIONS.md`).
 - The probe's resource count can't count requests (it stayed 0 after `fetch` calls); Home's 0 bytes rests on its code.
+- A Lab state's link skips the app's own launch (the stored session's read, then Bienvenue or the redirect to Accueil); that path is timed when Home reads the API.
