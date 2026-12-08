@@ -154,7 +154,12 @@ test("signs in with the code, keeps the tokens in secure storage and drops the v
   expect(result.current.session).toEqual({ status: "signedIn", phoneSuffix: "27" });
   expect(SecureStore.__items.has("mb.signin.pending")).toBe(false);
   const stored = SecureStore.__items.get("mb.session") ?? "";
-  expect(JSON.parse(stored)).toEqual({ ...session, phone_suffix: "27", api: "https://monbro-api-dev.fly.dev" });
+  expect(JSON.parse(stored)).toEqual({
+    ...session,
+    phone_suffix: "27",
+    api: "https://monbro-api-dev.fly.dev",
+    cache_tag: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown,
+  });
   expect(stored).not.toContain("00000027");
 });
 

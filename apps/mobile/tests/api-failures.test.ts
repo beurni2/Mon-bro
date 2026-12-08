@@ -18,7 +18,7 @@ const refused = (
   retryAfter,
 });
 
-test("offline, and anything that isn't the contract's answer, read plainly", () => {
+test("offline, and anything that isn't the contract's answer (a 401 without its body too), read plainly", () => {
   expect(failureOf({ kind: "offline" })).toEqual({ kind: "offline" });
   expect(failureOf(refused(502, null))).toEqual({ kind: "unavailable" });
   expect(failureOf(refused(200, null))).toEqual({ kind: "unavailable" });
@@ -33,7 +33,7 @@ test("a missing object and one that isn't the caller's are the same failure (T7)
 
 test("each code with the facts its body gives", () => {
   expect(failureOf(refused(401, "UNAUTHENTICATED"))).toEqual({ kind: "signedOut" });
-  expect(failureOf(refused(401, null))).toEqual({ kind: "signedOut" });
+  expect(failureOf(refused(401, null))).toEqual({ kind: "unavailable" });
   expect(failureOf(refused(403, "FORBIDDEN"))).toEqual({ kind: "forbidden" });
   expect(failureOf(refused(409, "VERSION_CONFLICT", { current_version: 4 }))).toEqual({
     kind: "versionConflict",
@@ -51,18 +51,38 @@ test("each code with the facts its body gives", () => {
     code: "ZONE_NOT_ACTIVE",
     param: "zone_ids",
     missing: [],
+    attemptsLeft: null,
   });
   expect(failureOf(refused(422, "VERIFICATION_INCOMPLETE", { missing: ["branch_photo", "branch_hours"] }))).toEqual({
     kind: "rule",
     code: "VERIFICATION_INCOMPLETE",
     param: null,
     missing: ["branch_photo", "branch_hours"],
+    attemptsLeft: null,
   });
   expect(failureOf(refused(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }))).toEqual({
     kind: "rule",
     code: "MEDIA_NOT_READY",
     param: "photo_upload_ids",
     missing: [],
+    attemptsLeft: null,
+  });
+});
+
+test("a wrong code gives the attempts left the server counted, and only a whole number of them", () => {
+  expect(failureOf(refused(422, "CODE_INVALID", { attempts_left: 2 }))).toEqual({
+    kind: "rule",
+    code: "CODE_INVALID",
+    param: null,
+    missing: [],
+    attemptsLeft: 2,
+  });
+  expect(failureOf(refused(422, "TOTP_INVALID", { attempts_left: "2" }))).toEqual({
+    kind: "rule",
+    code: "TOTP_INVALID",
+    param: null,
+    missing: [],
+    attemptsLeft: null,
   });
 });
 
@@ -89,5 +109,6 @@ test("a fact of the wrong type is left out, never trusted", () => {
     code: "VERIFICATION_INCOMPLETE",
     param: null,
     missing: ["branch_photo"],
+    attemptsLeft: null,
   });
 });

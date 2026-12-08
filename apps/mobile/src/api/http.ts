@@ -15,7 +15,7 @@ export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type QueryValue = string | number | boolean | readonly string[] | undefined;
 
-export type Request = {
+export type ApiRequest = {
   method: Method;
   /** The contract's path, with `{name}` for each parameter: `/v1/branches/{branch_id}/stock`. */
   path: string;
@@ -48,6 +48,7 @@ export function urlOf(
   const filled = path.replace(/\{([a-z_]+)\}/g, (_, name: string) => {
     const value = params[name];
     if (value === undefined || value === "") throw new Error(`no value for {${name}} in ${path}`);
+    if (value === "." || value === "..") throw new Error(`{${name}} can't be "${value}" in ${path}`);
     return encodeURIComponent(value);
   });
   const pairs: string[] = [];
@@ -74,7 +75,11 @@ function retryAfterOf(response: Response): number | null {
   return Number.isInteger(seconds) && seconds > 0 ? seconds : null;
 }
 
-export async function send(request: Request, fetcher: Fetch = fetch, base: string | null = API_URL): Promise<Answer> {
+export async function send(
+  request: ApiRequest,
+  fetcher: Fetch = fetch,
+  base: string | null = API_URL,
+): Promise<Answer> {
   if (base === null) return { kind: "refused", status: 0, error: null, retryAfter: null };
   const url = urlOf(base, request.path, request.params, request.query);
   const headers: Record<string, string> = { ...request.headers };

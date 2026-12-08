@@ -5,6 +5,11 @@
 // deleted, never trusted. On iOS every entry stays on this phone: never in a backup, never on a new
 // phone, so the installation a session is bound to can't move with it. Sign-out clears the
 // account's part (T13).
+//
+// The session's entry changes one write at a time (`locked`), and each sign-in or sign-out starts a
+// new generation: a refresh's tokens are saved only into the session they renew, still stored and
+// of the same generation, so a sign-out during a refresh is never undone and another account's
+// session is never written over (src/api/session.ts).
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
@@ -33,7 +38,13 @@ export type StoredSession = {
   phone_suffix: string;
   /** The API that issued it: a build pointed elsewhere never sends it there. */
   api: string;
+  /** A random id made at sign-in: the cache saved on the phone belongs to it (src/api/cache.ts). A
+   * session stored before it existed gets one at launch (`tagSession`). */
+  cache_tag?: string;
 };
+
+/** A stored session with the generation it was read in. */
+export type HeldSession = { session: StoredSession; generation: number };
 
 export type Pending = { phone: string; challenge: Challenge; receivedAt: number };
 
@@ -96,8 +107,68 @@ async function read<T>(key: string, shape: (value: unknown) => value is T): Prom
   return null;
 }
 
-export const readSession = () => read(SESSION, isStoredSession);
-export const saveSession = (session: StoredSession) => SecureStore.setItemAsync(SESSION, JSON.stringify(session), KEEP);
+let generation = 0;
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Runs one change to the session's entry after the ones before it, never interleaved with them. */
+function locked<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work, work);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+const writeSession = (session: StoredSession) => SecureStore.setItemAsync(SESSION, JSON.stringify(session), KEEP);
+
+export const readSession = () => locked(() => read(SESSION, isStoredSession));
+
+/** The stored session, with its generation. */
+export const readHeld = () =>
+  locked(async (): Promise<HeldSession | null> => {
+    const session = await read(SESSION, isStoredSession);
+    return session ? { session, generation } : null;
+  });
+
+/** Signing in: the new session is stored, in a new generation. */
+export const saveSession = (session: StoredSession) =>
+  locked(async () => {
+    generation += 1;
+    await writeSession(session);
+  });
+
+/** At launch: the stored session, given a cache tag if it was stored before tags existed. */
+export const tagSession = (tag: () => string) =>
+  locked(async () => {
+    const session = await read(SESSION, isStoredSession);
+    if (!session || session.cache_tag) return session;
+    const tagged = { ...session, cache_tag: tag() };
+    await writeSession(tagged);
+    return tagged;
+  });
+
+type Renewal = Pick<StoredSession, "access_token" | "access_expires_at" | "refresh_token" | "refresh_expires_at">;
+
+/** A refresh's new tokens, saved only if the session they renew is still the one stored: the same
+ * generation, and the refresh token that was sent. Answers whether they were saved. */
+export const renewSession = (renewed: number, sent: string, tokens: Renewal) =>
+  locked(async () => {
+    if (renewed !== generation) return false;
+    const stored = await read(SESSION, isStoredSession);
+    if (!stored || stored.refresh_token !== sent) return false;
+    await writeSession({ ...stored, ...tokens });
+    return true;
+  });
+
+/** The server ended this session: cleared, as a sign-out clears it, only if it's still the one
+ * stored. Answers whether it was. */
+export const endSession = (ended: number, sent: string) =>
+  locked(async () => {
+    if (ended !== generation) return false;
+    const stored = await read(SESSION, isStoredSession);
+    if (!stored || stored.refresh_token !== sent) return false;
+    generation += 1;
+    await Promise.all([SecureStore.deleteItemAsync(SESSION), SecureStore.deleteItemAsync(PENDING)]);
+    return true;
+  });
 
 /** A verification left before the code was entered, kept until its code expires (the server's two
  * times give its life, never more than PENDING_MAX_MS), then deleted. */
@@ -127,6 +198,8 @@ export const saveRevocation = (tokens: Tokens) =>
   );
 export const clearRevocation = () => SecureStore.deleteItemAsync(REVOKE);
 
-export async function clearAccount() {
-  await Promise.all([SecureStore.deleteItemAsync(SESSION), SecureStore.deleteItemAsync(PENDING)]);
-}
+export const clearAccount = () =>
+  locked(async () => {
+    generation += 1;
+    await Promise.all([SecureStore.deleteItemAsync(SESSION), SecureStore.deleteItemAsync(PENDING)]);
+  });

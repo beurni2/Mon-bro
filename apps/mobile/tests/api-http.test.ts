@@ -25,6 +25,9 @@ test("the path's parameters are encoded and the query is added, arrays repeated"
   ).toBe("https://api.test/v1/branches/a%2Fb%20c/stock?limit=20&zone_id=z1&zone_id=z2");
   expect(urlOf(BASE, "/v1/me", {}, { cursor: undefined })).toBe("https://api.test/v1/me");
   expect(() => urlOf(BASE, "/v1/branches/{branch_id}", {}, {})).toThrow("branch_id");
+  // A parameter of "." or ".." would make the address name another path once normalised.
+  expect(() => urlOf(BASE, "/v1/branches/{branch_id}/stock", { branch_id: ".." }, {})).toThrow("branch_id");
+  expect(() => urlOf(BASE, "/v1/branches/{branch_id}/stock", { branch_id: "." }, {})).toThrow("branch_id");
 });
 
 test("a JSON answer comes back with the server's time from its body", async () => {

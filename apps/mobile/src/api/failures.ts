@@ -3,7 +3,8 @@
 // does for sign-in. NOT_FOUND already means "missing, or not yours to see" on the server (T7), so
 // the app reads both as `missing` and can't tell them apart either. A fact in the body that isn't
 // what the contract says is left out, never trusted; an answer that isn't the contract's at all is
-// `unavailable`. The server's wait is shown as given, never invented.
+// `unavailable`, a 401 without the contract's body (an intermediary's page) among them. The server's
+// wait and the attempts left are shown as given, never invented.
 import type { ErrorCodeName } from "@monbro/contracts";
 
 import type { Answer } from "./http.ts";
@@ -32,7 +33,7 @@ export type Failure =
   | { kind: "stockConflict"; available: number | null }
   | { kind: "rateLimited"; waitSeconds: number | null }
   | { kind: "invalid"; param: string | null }
-  | { kind: "rule"; code: RuleCode; param: string | null; missing: string[] };
+  | { kind: "rule"; code: RuleCode; param: string | null; missing: string[]; attemptsLeft: number | null };
 
 const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 const whole = (value: unknown, min: number): number | null =>
@@ -41,7 +42,6 @@ const isRule = (code: string): code is RuleCode => (RULE_CODES as readonly strin
 
 export function failureOf(answer: Exclude<Answer, { kind: "ok" }>): Failure {
   if (answer.kind === "offline") return { kind: "offline" };
-  if (answer.status === 401) return { kind: "signedOut" };
   const error = answer.error;
   if (error === null) return { kind: "unavailable" };
   const facts = error as Record<string, unknown>;
@@ -73,6 +73,7 @@ export function failureOf(answer: Exclude<Answer, { kind: "ok" }>): Failure {
         missing: Array.isArray(facts.missing)
           ? facts.missing.filter((item): item is string => text(item) !== null)
           : [],
+        attemptsLeft: whole(facts.attempts_left, 0),
       };
   }
 }

@@ -12,13 +12,16 @@ const online = (state: State) => state.isConnected !== false && state.isInternet
 /** Starts listening; returns the function that stops. */
 export function watchNetwork(): () => void {
   onlineManager.setEventListener((setOnline) => {
+    // The first reading is used only if no change has been heard before it arrives.
+    let heard = false;
     Network.getNetworkStateAsync().then(
       (state) => {
-        setOnline(online(state));
+        if (!heard) setOnline(online(state));
       },
       () => undefined,
     );
     const subscription = Network.addNetworkStateListener((state) => {
+      heard = true;
       setOnline(online(state));
     });
     return () => {
@@ -30,9 +33,11 @@ export function watchNetwork(): () => void {
   };
 }
 
+// One subscribe function for every render: a new one each time would make React unsubscribe and
+// subscribe again, and onlineManager tears its listener down when it has none left.
+const subscribe = (listener: () => void) => onlineManager.subscribe(listener);
+const isOnline = () => onlineManager.isOnline();
+
 export function useOnline(): boolean {
-  return useSyncExternalStore(
-    (listener) => onlineManager.subscribe(listener),
-    () => onlineManager.isOnline(),
-  );
+  return useSyncExternalStore(subscribe, isOnline);
 }

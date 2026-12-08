@@ -2,7 +2,7 @@
 // (T1), which an offline screen shows as its last refresh (T52), or a FailureError carrying the
 // contract's failure (src/api/failures.ts).
 import { failureOf, type Failure } from "./failures.ts";
-import type { Request } from "./http.ts";
+import type { ApiRequest } from "./http.ts";
 import type { Send } from "./session.ts";
 
 export type Fetched<T> = { data: T; at: string | null };
@@ -19,7 +19,7 @@ export class FailureError extends Error {
  * fails its guard is `unavailable`. */
 export async function fetched<T>(
   send: Send,
-  request: Request,
+  request: ApiRequest,
   guard: (value: unknown) => value is T,
 ): Promise<Fetched<T>> {
   const answer = await send(request);
