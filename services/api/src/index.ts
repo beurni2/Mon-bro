@@ -2,6 +2,7 @@
 // (ADR-024).
 export { buildApp, BODY_LIMIT, type AppOptions } from "./app.ts";
 export { NO_STORE } from "./answers.ts";
+export { errorKind } from "./health.ts";
 export { GUEST, STAFF_ROLES, STUDIO_ROLES } from "./authz/actor.ts";
 export type { Actor, Guest, Person, StaffGrant, StaffRole, StudioRole, StudioStaff } from "./authz/actor.ts";
 export {
@@ -14,13 +15,30 @@ export {
   type Request,
 } from "./authz/decide.ts";
 export { project, WHITELISTS, type Audience } from "./authz/projections.ts";
-export { API_POOL, connect, databaseTarget, type DatabaseTarget } from "./db/connection.ts";
-export { applyMigration, closedProblems, migrate, pendingMigrations, readMigrations } from "./db/migrate.ts";
+export {
+  API_POOL,
+  connect,
+  databaseTarget,
+  POOLER_APP_USER,
+  SESSION_POOLER_HOST,
+  SESSION_POOLER_PORT,
+  type DatabaseTarget,
+} from "./db/connection.ts";
+export { poolerTls, SUPABASE_ROOT_CA_PATH, supabaseRootCa, type PinnedTls } from "./db/tls.ts";
+export {
+  applyMigration,
+  closedProblems,
+  describe as describeDatabaseError,
+  migrate,
+  pendingMigrations,
+  readMigrations,
+} from "./db/migrate.ts";
 export type { AppliedMigration, MigrationFile } from "./db/migrate.ts";
 export type { Deps } from "./deps.ts";
 export { newId } from "./ids.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
 export { LIMITS } from "./auth/limits.ts";
+export { readKey, readTestCodes } from "./auth/config.ts";
 export {
   runStaffCommand,
   STAFF_COMMANDS,

@@ -1,0 +1,379 @@
+// The one entry for every `ops` script (docs/plans/stage-0-ops.md section 2):
+// `node tools/ops/src/main.ts <script> [--option value …]`. Each script reads its variables from the
+// environment, takes its options from the arguments, and prints lines through `say`, which main.ts
+// runs through the redactor (output.ts). Every effect on the world comes through the context's
+// `connect`, `spawn` and `fetch`, so a test gives each a fake. A script acts on `dev` and nothing
+// else (environment.ts). Adapted from Tadayo's tools/ops/src/run.ts (beurni2/tadayo at 9e4fda0,
+// ADR-018).
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import {
+  describeDatabaseError,
+  errorKind,
+  migrate,
+  prepareClock,
+  readKey,
+  readTestCodes,
+  runStaffCommand,
+  STAFF_COMMANDS,
+  StaffCommandError,
+  type StaffCommand,
+} from "@monbro/api";
+import type postgres from "postgres";
+import { runBootstrap } from "./bootstrap.ts";
+import { devClock, instantMicroseconds, instantText } from "./dev-clock.ts";
+import {
+  adminDatabase,
+  appDatabaseUrl,
+  DEV_APP_NAMES,
+  DEV_APPS,
+  pgEnv,
+  projectRef,
+  readVariables,
+  type DatabaseParts,
+} from "./environment.ts";
+import { createApp, existingApps, flyFor, organizations, SLUG, stageSecrets } from "./fly.ts";
+import { OpsError } from "./ops-error.ts";
+import { seed } from "./seed.ts";
+import type { Spawn } from "./spawn.ts";
+import { databaseChecks, dataApiChecks, doorChecks, reportLine, type Check } from "./supabase-probe.ts";
+
+export interface OpsContext {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly args: readonly string[];
+  /** The repository's root: where `db/` is. */
+  readonly repo: string;
+  readonly spawn: Spawn;
+  readonly fetch: typeof fetch;
+  /** Opens a connection as `monbro_app` (main.ts gives the API's own, services/api/src/db/connection.ts). */
+  readonly connect: (url: string) => postgres.Sql;
+  /** `bytes` random bytes: the keys' source. */
+  readonly random: (bytes: number) => Buffer;
+  readonly say: (line: string) => void;
+  /** Tells the redactor of a secret the script made, so no line can print it. */
+  readonly hold: (value: string) => void;
+}
+
+interface Script {
+  readonly about: string;
+  readonly run: (ctx: OpsContext) => Promise<void>;
+}
+
+/** The arguments as options, or an OpsError that names what's wrong; no positional argument is taken. */
+function optionsOf<Spec extends Record<string, { type: "string" }>>(
+  args: readonly string[],
+  spec: Spec,
+  script: string,
+) {
+  try {
+    return parseArgs({ args: [...args], options: spec, strict: true, allowPositionals: false }).values;
+  } catch (error) {
+    throw new OpsError(`${script}: ${error instanceof Error ? error.message : "the arguments aren't understood"}`);
+  }
+}
+
+// ---- The database.
+
+interface DevDatabase {
+  readonly admin: DatabaseParts;
+  /** `monbro_app`'s URL, built (environment.ts, `appDatabaseUrl`) and held back from every line. */
+  readonly appUrl: string;
+  readonly password: string;
+}
+
+/**
+ * `dev`'s database from DATABASE_ADMIN_URL, DATABASE_APP_PASSWORD and SUPABASE_PROJECT_REF. Only
+ * `bootstrap` connects with the admin URL; the other scripts read it for the pooler's host.
+ */
+function devDatabase(ctx: OpsContext): DevDatabase {
+  const variables = readVariables(ctx.env, ["DATABASE_ADMIN_URL", "DATABASE_APP_PASSWORD", "SUPABASE_PROJECT_REF"]);
+  const ref = projectRef(variables.SUPABASE_PROJECT_REF);
+  const admin = adminDatabase(variables.DATABASE_ADMIN_URL, ref);
+  const appUrl = appDatabaseUrl(admin, ref, variables.DATABASE_APP_PASSWORD);
+  ctx.hold(appUrl);
+  return { admin, appUrl, password: variables.DATABASE_APP_PASSWORD };
+}
+
+/** Node's codes for a server certificate the pin refused, and its name check's. */
+const CERTIFICATE = /CERT|SELF_SIGNED|ISSUER|HOSTNAME|ALTNAME|UNABLE_TO_VERIFY|INVALID_CA|UNSPECIFIED/u;
+
+/** Why a connection failed, without the driver's words, which can quote what was sent. */
+function connectionFailure(error: unknown): string {
+  const kind = errorKind(error);
+  if (CERTIFICATE.test(kind)) {
+    return `the pooler's certificate didn't check out against Supabase's root (${kind}), so no password was sent`;
+  }
+  const code = (error as { code?: unknown } | null)?.code;
+  const named = typeof code === "string" && /^[0-9A-Z]{5}$/u.test(code) ? describeDatabaseError(error) : kind;
+  return `${named}. Has ops bootstrap run, and does DATABASE_APP_PASSWORD hold the password it set?`;
+}
+
+/** Runs `body` on a connection as `monbro_app`, after one query that shows the connection itself works. */
+async function asApp<T>(
+  ctx: OpsContext,
+  script: string,
+  url: string,
+  body: (sql: postgres.Sql) => Promise<T>,
+): Promise<T> {
+  const sql = ctx.connect(url);
+  try {
+    let me: string | undefined;
+    try {
+      me = (await sql<{ me: string }[]>`SELECT current_user AS me`)[0]?.me;
+    } catch (error) {
+      throw new OpsError(`${script}: couldn't connect as monbro_app: ${connectionFailure(error)}`);
+    }
+    if (me !== "monbro_app") throw new OpsError(`${script}: the connection is not monbro_app's`);
+    return await body(sql);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+// ---- The scripts.
+
+const flyAppsScript: Script = {
+  about:
+    "make each of monbro-api-dev, monbro-site-dev and monbro-studio-dev that's missing, with no Machine (--org <slug> when the token sees several organizations)",
+  async run(ctx) {
+    const { org } = optionsOf(ctx.args, { org: { type: "string" } }, "fly-apps");
+    if (org !== undefined && !SLUG.test(org)) {
+      throw new OpsError("fly-apps: --org takes an organization's slug: lowercase letters, digits and hyphens");
+    }
+    const fly = flyFor(ctx.spawn, ctx.env, "org");
+    const there = await existingApps(fly);
+    const missing = DEV_APP_NAMES.filter((app) => !there.has(app));
+    for (const app of DEV_APP_NAMES) if (there.has(app)) ctx.say(`fly-apps: ${app} is there`);
+    if (missing.length === 0) return;
+    let slug = org;
+    if (slug === undefined) {
+      const slugs = await organizations(fly);
+      if (slugs.length !== 1) {
+        throw new OpsError(
+          `fly-apps: the token sees ${String(slugs.length)} organizations; say which with --org <slug>`,
+        );
+      }
+      slug = slugs[0] ?? "";
+    }
+    for (const app of missing) {
+      await createApp(fly, app, slug);
+      ctx.say(`fly-apps: made ${app} in ${slug}, with no Machine`);
+    }
+  },
+};
+
+const bootstrapScript: Script = {
+  about:
+    "give monbro_app its password and make the schema app (db/bootstrap.sql), check monbro_app logs in, and stage DATABASE_URL on monbro-api-dev",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "bootstrap");
+    const db = devDatabase(ctx);
+    // Read before anything changes, so a missing token fails the run before the database is touched.
+    const fly = flyFor(ctx.spawn, ctx.env, "api");
+    await runBootstrap({
+      pgEnv: pgEnv(db.admin),
+      password: db.password,
+      file: join(ctx.repo, "db", "bootstrap.sql"),
+      spawn: ctx.spawn,
+    });
+    ctx.say("bootstrap: db/bootstrap.sql ran: monbro_app has the password, and owns the schema app");
+    await asApp(ctx, "bootstrap", db.appUrl, () => Promise.resolve());
+    ctx.say("bootstrap: monbro_app logs in through the session pooler, under the pinned root");
+    const staged = await stageSecrets(fly, { DATABASE_URL: db.appUrl });
+    ctx.say(`bootstrap: staged ${staged.join(", ")} on ${DEV_APPS.api.name}, for its next deploy`);
+  },
+};
+
+const migrateScript: Script = {
+  about: "apply db/migrations to dev as monbro_app",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "migrate");
+    const db = devDatabase(ctx);
+    const applied = await asApp(ctx, "migrate", db.appUrl, (sql) =>
+      migrate(sql, join(ctx.repo, "db", "migrations"), ctx.say),
+    );
+    ctx.say(applied.length === 0 ? "migrate: nothing to apply" : `migrate: ${String(applied.length)} applied`);
+  },
+};
+
+const seedScript: Script = {
+  about: "apply the files in db/seed, each in its own transaction, as monbro_app",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "seed");
+    const db = devDatabase(ctx);
+    await asApp(ctx, "seed", db.appUrl, (sql) => seed(sql, join(ctx.repo, "db", "seed"), ctx.say));
+  },
+};
+
+const devClockScript: Script = {
+  about: "make app.dev_clock if it's missing, and with --to <instant> move it forward to then",
+  async run(ctx) {
+    const { to } = optionsOf(ctx.args, { to: { type: "string" } }, "dev-clock");
+    const target = to === undefined ? undefined : instantMicroseconds(to);
+    const db = devDatabase(ctx);
+    const makeSql = await readFile(join(ctx.repo, "db", "dev", "dev_clock.sql"), "utf8");
+    const report = await asApp(ctx, "dev-clock", db.appUrl, (sql) =>
+      sql.begin((tx) => devClock(tx, target === undefined ? { makeSql } : { makeSql, to: target })),
+    );
+    ctx.say(`dev-clock: ${report.made ? "made app.dev_clock" : "app.dev_clock was there"}`);
+    ctx.say(
+      `dev-clock: Postgres reads ${instantText(report.postgresNow)}, and dev's clock ` +
+        `${instantText(report.postgresNow + report.offset)}, ${String(report.offset / 1_000_000n)} seconds ahead`,
+    );
+  },
+};
+
+/** A 32-byte key in base64url, as the API (`readKey`) and Studio read theirs. */
+function newKey(ctx: OpsContext, name: string): string {
+  const key = ctx.random(32).toString("base64url");
+  ctx.hold(key);
+  try {
+    readKey(name, key);
+  } catch {
+    throw new OpsError(`keys: the ${name} made isn't one the API would take, so nothing is staged`);
+  }
+  return key;
+}
+
+const keysScript: Script = {
+  about:
+    "make SESSION_KEY and TOTP_KEY and stage them on monbro-api-dev, and MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, printing none; running it again signs everyone out",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "keys");
+    const api = flyFor(ctx.spawn, ctx.env, "api");
+    const studio = flyFor(ctx.spawn, ctx.env, "studio");
+    const session = newKey(ctx, "SESSION_KEY");
+    const totp = newKey(ctx, "TOTP_KEY");
+    const cookie = newKey(ctx, "MONBRO_STUDIO_COOKIE_KEY");
+    if (new Set([session, totp, cookie]).size !== 3)
+      throw new OpsError("keys: two keys came out the same, so nothing is staged");
+    const onApi = await stageSecrets(api, { SESSION_KEY: session, TOTP_KEY: totp });
+    ctx.say(`keys: staged ${onApi.join(", ")} on ${DEV_APPS.api.name}, for its next deploy`);
+    const onStudio = await stageSecrets(studio, { MONBRO_STUDIO_COOKIE_KEY: cookie });
+    ctx.say(`keys: staged ${onStudio.join(", ")} on ${DEV_APPS.studio.name}, for its next deploy`);
+  },
+};
+
+/** DEV_TEST_CODES, checked as the API checks it at start (services/api/src/auth/config.ts). */
+function testCodes(ctx: Pick<OpsContext, "env">, script: string): Map<string, string> {
+  const { DEV_TEST_CODES: listed } = readVariables(ctx.env, ["DEV_TEST_CODES"]);
+  try {
+    return readTestCodes(listed);
+  } catch (error) {
+    // readTestCodes names the pair by its position, never its value.
+    throw new OpsError(`${script}: ${error instanceof Error ? error.message : "DEV_TEST_CODES isn't a list of pairs"}`);
+  }
+}
+
+const testCodesScript: Script = {
+  about: "check DEV_TEST_CODES as the API does, and stage it on monbro-api-dev",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "test-codes");
+    const codes = testCodes(ctx, "test-codes");
+    const fly = flyFor(ctx.spawn, ctx.env, "api");
+    const listed = [...codes].map(([phone, code]) => `${phone}:${code}`).join(",");
+    ctx.hold(listed);
+    await stageSecrets(fly, { DEV_TEST_CODES: listed });
+    ctx.say(
+      `test-codes: staged DEV_TEST_CODES (${String(codes.size)} ${codes.size === 1 ? "number" : "numbers"}) on ${DEV_APPS.api.name}, for its next deploy`,
+    );
+  },
+};
+
+/**
+ * The `position`-th number of DEV_TEST_CODES, from 1. The staff number comes from the secret, by its
+ * position, never from an input: a workflow's inputs are public in a public repository (T13).
+ */
+export function nthTestNumber(ctx: Pick<OpsContext, "env">, position: string): string {
+  if (!/^[1-9][0-9]{0,2}$/u.test(position)) {
+    throw new OpsError("staff: --number takes the position of a number in DEV_TEST_CODES, from 1");
+  }
+  const phones = [...testCodes(ctx, "staff").keys()];
+  const phone = phones[Number(position) - 1];
+  if (phone === undefined)
+    throw new OpsError(`staff: DEV_TEST_CODES lists ${String(phones.length)} numbers, not ${position}`);
+  return phone;
+}
+
+const isCommand = (value: string | undefined): value is StaffCommand =>
+  value !== undefined && (STAFF_COMMANDS as readonly string[]).includes(value);
+
+const staffScript: Script = {
+  about: `run the staff-grant script as monbro_app: --command ${STAFF_COMMANDS.join("|")} --number <n> (the n-th number of DEV_TEST_CODES) [--role admin|support|finance]`,
+  async run(ctx) {
+    const options = optionsOf(
+      ctx.args,
+      { command: { type: "string" }, number: { type: "string" }, role: { type: "string" } },
+      "staff",
+    );
+    if (!isCommand(options.command)) throw new OpsError(`staff: --command takes ${STAFF_COMMANDS.join(", ")}`);
+    const position = options.number;
+    if (position === undefined)
+      throw new OpsError("staff: --number takes the position of a number in DEV_TEST_CODES, from 1");
+    const phone = nthTestNumber(ctx, position);
+    const db = devDatabase(ctx);
+    const command = options.command;
+    const lines = await asApp(ctx, "staff", db.appUrl, async (sql) => {
+      const clock = await prepareClock("dev", sql);
+      try {
+        return await runStaffCommand({ sql, clock }, command, phone, options.role);
+      } catch (error) {
+        if (error instanceof StaffCommandError) throw new OpsError(`staff: ${error.message}`);
+        throw new OpsError(
+          `staff: failed (${describeDatabaseError(error)}); its one transaction was most likely rolled back, so check before running it again`,
+        );
+      }
+    });
+    for (const line of lines) ctx.say(`staff: ${line}`);
+  },
+};
+
+const supabaseProbeScript: Script = {
+  about:
+    "check that dev's Supabase project is closed: its Data API's settings, its database as monbro_app reads it, and its public doors",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "supabase-probe");
+    const variables = readVariables(ctx.env, [
+      "SUPABASE_ACCESS_TOKEN",
+      "SUPABASE_PUBLISHABLE_KEY",
+      "SUPABASE_PROJECT_REF",
+    ]);
+    const ref = projectRef(variables.SUPABASE_PROJECT_REF);
+    const db = devDatabase(ctx);
+    const checks: Check[] = [...(await dataApiChecks(ctx.fetch, ref, variables.SUPABASE_ACCESS_TOKEN, ctx.hold))];
+    const report = await asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql));
+    checks.push(...report.checks);
+    checks.push(...(await doorChecks(ctx.fetch, ref, variables.SUPABASE_PUBLISHABLE_KEY, report.tables)));
+    for (const check of checks) ctx.say(`supabase-probe: ${reportLine(check)}`);
+    const failed = checks.filter((check) => !check.ok).length;
+    if (failed > 0) throw new OpsError(`supabase-probe: ${String(failed)} of ${String(checks.length)} checks failed`);
+    ctx.say(`supabase-probe: all ${String(checks.length)} checks passed`);
+  },
+};
+
+/** Every script, by the name it's run with. */
+export const SCRIPTS: Readonly<Record<string, Script>> = {
+  bootstrap: bootstrapScript,
+  "dev-clock": devClockScript,
+  "fly-apps": flyAppsScript,
+  keys: keysScript,
+  migrate: migrateScript,
+  seed: seedScript,
+  staff: staffScript,
+  "supabase-probe": supabaseProbeScript,
+  "test-codes": testCodesScript,
+};
+
+/** Runs the script `name`, or throws an OpsError: an unknown name lists the ones there are. */
+export async function runScript(name: string | undefined, ctx: OpsContext): Promise<void> {
+  const script = name !== undefined && Object.hasOwn(SCRIPTS, name) ? SCRIPTS[name] : undefined;
+  if (!script) {
+    const lines = Object.entries(SCRIPTS).map(([key, value]) => `  ${key}: ${value.about}`);
+    throw new OpsError(
+      `ops: ${name === undefined ? "name a script" : "no script has that name"}; they are:\n${lines.join("\n")}`,
+    );
+  }
+  await script.run(ctx);
+}

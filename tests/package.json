@@ -10,6 +10,7 @@
   "dependencies": {
     "@monbro/api": "workspace:*",
     "@monbro/contracts": "workspace:*",
+    "@monbro/ops": "workspace:*",
     "fastify": "5.12.8",
     "postgres": "4.2.0",
     "typebox": "1.4.8"
