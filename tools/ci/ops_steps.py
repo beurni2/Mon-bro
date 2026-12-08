@@ -31,9 +31,16 @@ come from one environment, so a matching pair from another project would pass th
 review, finding 1). A project's reference isn't secret: it is the first label of the project's
 own address, https://<ref>.supabase.co.
 
-A run is main's, so that main's reviewed files run with the secrets. GitHub's environment `dev`
-refuses a job from any other branch; the check here says so plainly before a step needs a secret.
-A branch's own copy of ops.yml or of this file could drop the check, but not the environment's rule.
+A run is main's, so that only what has reached main runs with the secrets. GitHub's environment
+`dev` refuses a job from any other branch (its one deployment rule, the branch `main`); the check
+here says so plainly before a step needs a secret. A branch's own copy of ops.yml or of this file
+could drop the check, but not the environment's rule. What reaches main is reviewed by process, not
+by GitHub: the ruleset asks for a pull request with no approval, and the founder approves each in
+its thread (ADR-013, ADR-014), so anyone who can merge to main can run ops.
+
+One run at a time: the workflow's concurrency group keeps a started run from being cancelled, but
+GitHub keeps one waiting run per group, and a newer one cancels it. So a script is started only
+once the run before it has finished (docs/JOURNAL.md section 1.2 says the order).
 
 Tests: python3 tools/ci/ops_steps_test.py
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
@@ -242,11 +249,17 @@ class Steps:
                   "empty in this run (is it set? Settings, Environments, dev)")
         if missing:
             return 1
-        if PROJECT_REF in SCRIPTS[name].variables and self.value(PROJECT_REF) != DEV_PROJECT_REF:
+        ref = self.value(PROJECT_REF)
+        if PROJECT_REF in SCRIPTS[name].variables:
             # The value itself isn't printed: GitHub masks it as a secret anyway.
-            print(f"ops: {name}: SUPABASE_PROJECT_REF isn't monbro-dev's project, so nothing runs "
-                  "(ops acts only on dev; tools/ci/ops_steps.py DEV_PROJECT_REF)")
-            return 1
+            if ref != ref.strip():
+                print(f"ops: {name}: SUPABASE_PROJECT_REF has a space or a line break at an end, so "
+                      "nothing runs: set the `dev` environment's secret again without it")
+                return 1
+            if ref != DEV_PROJECT_REF:
+                print(f"ops: {name}: SUPABASE_PROJECT_REF isn't monbro-dev's project, so nothing runs "
+                      "(ops acts only on dev; tools/ci/ops_steps.py DEV_PROJECT_REF)")
+                return 1
         cmd = ["node", os.path.join("tools", "ops", "src", "main.ts"), name]
         for variable, option in SCRIPTS[name].options.items():
             given = self.value(variable)

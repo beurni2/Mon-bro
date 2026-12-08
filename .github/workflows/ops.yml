@@ -62,7 +62,9 @@ on:
 
 permissions: {}
 
-# One script acts on dev at a time, and a run that has begun is never cancelled.
+# One script acts on dev at a time, and a run that has begun is never cancelled. GitHub keeps one
+# waiting run per group and a newer one cancels it, so start a script only once the run before it
+# has finished (tools/ci/ops_steps.py).
 concurrency:
   group: ops-dev
   cancel-in-progress: false

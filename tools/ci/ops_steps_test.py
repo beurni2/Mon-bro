@@ -242,7 +242,7 @@ class RunTest(unittest.TestCase):
         readers = [n for n, s in ops_steps.SCRIPTS.items() if ops_steps.PROJECT_REF in s.variables]
         self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "staff", "supabase-probe"])
         for name in readers:
-            for other in ("abcdefghijklmnopqrst", DEV[:-1] + "a", DEV.upper(), f" {DEV}", f"{DEV}\n", DEV[:19]):
+            for other in ("abcdefghijklmnopqrst", DEV[:-1] + "a", DEV.upper(), DEV[:19], DEV + "a"):
                 with self.subTest(script=name, other=other):
                     environ = self.environ(name, **REQUIRED.get(name, {}))
                     environ[ops_steps.PROJECT_REF] = other
@@ -252,6 +252,19 @@ class RunTest(unittest.TestCase):
                                           "nothing runs (ops acts only on dev; tools/ci/ops_steps.py DEV_PROJECT_REF)\n")
                     self.assertNotIn(other.strip(), out)
                     self.assertEqual(shell.commands, [])
+
+    def test_a_padded_project_is_named_as_padded(self):
+        # A secret pasted with a line break says so, rather than sending its reader to look for
+        # another project; it still runs nothing.
+        for padded in (f"{DEV}\n", f" {DEV}", f"{DEV} ", f"\t{DEV}"):
+            with self.subTest(padded=padded):
+                environ = self.environ("migrate")
+                environ[ops_steps.PROJECT_REF] = padded
+                code, out, shell = call("run", environ)
+                self.assertEqual(code, 1)
+                self.assertEqual(out, "ops: migrate: SUPABASE_PROJECT_REF has a space or a line break at an end, so "
+                                      "nothing runs: set the `dev` environment's secret again without it\n")
+                self.assertEqual(shell.commands, [])
 
     def test_run_refuses_what_check_refuses(self):
         for environ in (
@@ -698,8 +711,11 @@ class WorkflowFileTest(unittest.TestCase):
         self.assertEqual(["OPS_" + key.upper() for key in self.document["on"]["workflow_dispatch"]["inputs"]],
                          ["OPS_SCRIPT", *ops_steps.INPUTS])
 
-    def test_one_run_at_a_time_and_none_cancelled(self):
+    def test_one_run_at_a_time_and_none_cancelled_once_started(self):
+        # A waiting run is still replaced by a newer one (GitHub keeps one per group), so the
+        # file says to start a script only once the run before it has finished.
         self.assertEqual(self.document["concurrency"], {"group": "ops-dev", "cancel-in-progress": "false"})
+        self.assertIn("start a script only once the run before it\n# has finished", self.text)
 
     def test_each_script_has_its_own_job_in_dev_with_its_own_secrets_and_nothing_else(self):
         jobs = self.document["jobs"]
