@@ -68,14 +68,26 @@ export function Notice({ icon = "info", children }: { icon?: IconName; children:
   );
 }
 
-/** Why a step couldn't go through when no field is at fault (offline, a wait, the service down):
- * critical text on the neutral panel with a critical edge, and an alert for assistive tech. */
-export function FailureNotice({ children, testID }: { children: string; testID?: string | undefined }) {
+/** Why a step couldn't go through when no field is at fault (offline, a wait, the service down), as
+ * sheet 12's recoverable error draws it (components-12-retours-d-etat.png): the neutral panel with a
+ * critical edge, the warning triangle (or the offline one) in its circle and the words in ink, so
+ * the state never rides on colour alone (ux §22, T49); an alert for assistive tech. */
+export function FailureNotice({
+  icon = "warning",
+  children,
+  testID,
+}: {
+  icon?: "warning" | "offline";
+  children: string;
+  testID?: string | undefined;
+}) {
   return (
     <View testID={testID} accessibilityRole="alert" style={[styles.card, styles.neutral, styles.failure]}>
-      <View style={styles.inline}>
-        <Icon name="info" color={color.critical} />
-        <Txt tone="critical" style={styles.headText}>
+      <View style={styles.head}>
+        <View style={styles.circle}>
+          <Icon name={icon} color={color.forest} />
+        </View>
+        <Txt variant="strong" style={styles.headText}>
           {children}
         </Txt>
       </View>

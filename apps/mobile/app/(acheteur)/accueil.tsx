@@ -1,5 +1,14 @@
+import { useRouter } from "expo-router";
+
 import { Home } from "../../src/screens/Home.tsx";
 
 export default function Accueil() {
-  return <Home />;
+  const router = useRouter();
+  return (
+    <Home
+      onPlans={(kind) => {
+        router.navigate({ pathname: "/bons-plans", params: { kind } });
+      }}
+    />
+  );
 }

@@ -4,13 +4,17 @@
 // keyboard and large text (ux §02, "Sticky actions respect safe areas, keyboard and large text").
 // Expo's Android apps are edge-to-edge, so the window doesn't resize for the keyboard: the padding
 // behaviour lifts the dock on both platforms (Expo's keyboard-handling guide).
-import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { createContext, useContext, useRef, type ReactNode } from "react";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "./Icon.tsx";
 import { color, hairline, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
+
+/** Set by the Lab for its "-bas" states: the body opens scrolled to its end, so the `app`
+ * workflow's viewport shots show the foot of a long screen too. Nothing else sets it. */
+export const OpensAtEnd = createContext(false);
 
 type Props = {
   title?: string;
@@ -26,6 +30,8 @@ type Props = {
 
 export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed }: Props) {
   const insets = useSafeAreaInsets();
+  const atEnd = useContext(OpensAtEnd);
+  const scroll = useRef<ScrollViewInstance>(null);
   return (
     <KeyboardAvoidingView testID={testID} style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       {header}
@@ -50,7 +56,19 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
           <View style={styles.hit} />
         </View>
       ) : null}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scroll}
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={
+          atEnd
+            ? () => {
+                scroll.current?.scrollToEnd({ animated: false });
+              }
+            : undefined
+        }
+      >
         {children}
       </ScrollView>
       {dock ? (

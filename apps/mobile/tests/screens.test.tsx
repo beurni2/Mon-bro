@@ -1,7 +1,7 @@
 // Every Lab state renders from its fixtures, every control has a role and a name (T51), no
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
-import { render, screen, type RenderResult } from "@testing-library/react-native";
+import { fireEvent, render, screen, type RenderResult } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 import type { TestInstance } from "test-renderer";
 
@@ -11,6 +11,8 @@ import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
+import { labelScale, TabBarView } from "../src/ui/TabBar.tsx";
+import { buyerTabs } from "../src/nav/tabs.ts";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -155,5 +157,49 @@ describe("Moi", () => {
     await show("B29-moi-invite");
     expect(screen.getByTestId("me-sign-in")).toBeTruthy();
     expect(screen.queryByTestId("me-pro")).toBeNull();
+  });
+});
+
+describe("tab bar", () => {
+  test("one scale fits the widest label in an item, never below 0.6, and none when all fit", () => {
+    expect(labelScale(80, [60, 70])).toBe(1);
+    expect(labelScale(80, [60, 100])).toBeCloseTo(0.8);
+    expect(labelScale(80, [400])).toBe(0.6);
+    expect(labelScale(0, [100])).toBe(1);
+  });
+
+  test("with large text, every label shrinks by the same amount", async () => {
+    const items = buyerTabs();
+    await render(<TabBarView items={items} active="accueil" onSelect={noop} />);
+    const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
+    // The unseen measuring copies: "Recherches" is the widest, at 120 points in bold at 200 %.
+    const copies = screen.getAllByText(items[1]?.label ?? "", { includeHiddenElements: true });
+    for (const item of items) {
+      const [copy] = screen.getAllByText(item.label, { includeHiddenElements: true });
+      await fireEvent(copy as TestInstance, "layout", layout(item.label === items[1]?.label ? 120 : 70));
+    }
+    await fireEvent(screen.getByTestId(`tab-${items[0]?.name ?? ""}`), "layout", layout(86));
+    expect(copies).toHaveLength(2);
+    const sizes = items.map((item) => {
+      const shown = screen.getAllByText(item.label).at(-1) as TestInstance;
+      const flat = ([] as unknown[]).concat(shown.props.style).flat(3) as ({ fontSize?: number } | null)[];
+      return flat.reduce<number | undefined>((size, style) => style?.fontSize ?? size, undefined);
+    });
+    expect(new Set(sizes).size).toBe(1);
+    expect(sizes[0]).toBeCloseTo(12 * (80 / 120));
+  });
+});
+
+describe("failures", () => {
+  test("a refusal no field caused shows on its own panel, read as an alert", async () => {
+    await show("B02-numero-hors-ligne");
+    const panel = screen.getByTestId("signin-failure");
+    expect(panel.props.accessibilityRole).toBe("alert");
+    expect(screen.getByText(tb("signin.offline"))).toBeTruthy();
+    await show("B02-numero-trop-d-essais");
+    expect(screen.getByText(tb("signin.rateLimited", { time: "00:42" }))).toBeTruthy();
+    await show("B02-code-incomplet");
+    expect(screen.queryByTestId("signin-failure")).toBeNull();
+    expect(screen.getByText(tb("signin.codeIncomplete"))).toBeTruthy();
   });
 });

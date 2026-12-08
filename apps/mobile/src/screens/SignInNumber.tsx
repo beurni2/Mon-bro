@@ -75,7 +75,11 @@ export function SignInNumber({
         hint={tb("signin.numberHint")}
         testID="signin-phone"
       />
-      {message && !onField(error) ? <FailureNotice testID="signin-failure">{message}</FailureNotice> : null}
+      {message && !onField(error) ? (
+        <FailureNotice icon={error === "offline" ? "offline" : "warning"} testID="signin-failure">
+          {message}
+        </FailureNotice>
+      ) : null}
       <Link label={tb("signin.lost")} onPress={onLost} testID="signin-lost" />
       <Spacer />
       <Txt variant="sub">{tb("signin.termsLead")}</Txt>

@@ -1,6 +1,7 @@
 // The outline pictograms Claude Design drew for handoffs 0 and 1 (24-unit grid, 1.8 stroke, round
 // caps), copied path for path from design/reference/claude-design/handoff-0/editable/
-// C18-11-navigation.html and handoff-1/editable/F05 to F09 (ux §02: "a consistent outline").
+// C18-11-navigation.html and C19-12-retours-detat.html, and handoff-1/editable/F05 to F09 (ux §02:
+// "a consistent outline").
 // Decorative: the words beside each icon carry the meaning (T49).
 import Svg, { Path } from "react-native-svg";
 
@@ -18,6 +19,8 @@ export const ICONS = {
   list: "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1",
   bag: "M4 8h16l-1 13H5Z M8 9V7a4 4 0 0 1 8 0v2",
   shop: "M4 8l2-5h12l2 5v3H4Z M5 12v9h14v-9 M9 20v-6h6v6",
+  warning: "m12 3 10 18H2Z M12 9v5 M12 17v.1",
+  offline: "m3 3 18 18 M2 9c2-2 4-3 7-3 M12 6c4 0 7 1 10 3 M5 13c2-2 6-3 9-2 M9 17c2-2 5-2 7 0 M12 20h.1",
 } as const;
 
 export type IconName = keyof typeof ICONS;

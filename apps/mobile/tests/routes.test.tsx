@@ -65,6 +65,31 @@ test("a guest sees Bienvenue as a new guest; browsing opens Accueil", async () =
   expect(screen.queryByText(tb("welcome.returningBody"))).toBeNull();
 });
 
+test('Accueil\'s "Voir tout" and its "Les bons plans" card open Bons plans on that kind of plan', async () => {
+  const router = await renderRouter(app, { initialUrl: "/accueil" });
+  const selected = (kind: "offers" | "buying") =>
+    screen.getByTestId(`plans-${kind}`).props.accessibilityState as { selected: boolean };
+
+  // Each "Voir tout" says to a screen reader which plans it shows.
+  expect(await screen.findByLabelText(tb("home.offersAllLabel"))).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText(tb("home.buyingAllLabel")));
+  expect(router.getPathname()).toBe("/bons-plans");
+  expect(selected("buying").selected).toBe(true);
+  expect(screen.getByText(tb("home.noBuying"))).toBeTruthy();
+
+  // The segment rewrites the route's kind, so the next "Voir tout" still lands where it says.
+  await fireEvent.press(screen.getByTestId("plans-offers"));
+  expect(selected("offers").selected).toBe(true);
+  await fireEvent.press(screen.getByTestId("tab-accueil"));
+  await fireEvent.press(await screen.findByTestId("home-buying-all"));
+  expect(selected("buying").selected).toBe(true);
+
+  await fireEvent.press(screen.getByTestId("tab-accueil"));
+  await fireEvent.press(await screen.findByTestId("home-plans"));
+  expect(router.getPathname()).toBe("/bons-plans");
+  expect(selected("offers").selected).toBe(true);
+});
+
 test("signing in: the code step shows the number by its last two digits, Back returns to the number, and Accueil can't go back into sign-in", async () => {
   type Handler = Parameters<typeof BackHandler.addEventListener>[1];
   const backs: Handler[] = [];

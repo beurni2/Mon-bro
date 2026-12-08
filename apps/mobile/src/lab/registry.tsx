@@ -1,6 +1,7 @@
 // What each Lab state renders (states.json lists them for the `app` workflow; registry.test.ts
 // keeps the two in step). Screens get the fixtures as props and inert callbacks: the Lab shows
-// states, it doesn't run flows.
+// states, it doesn't run flows. A "-bas" state is its screen opened at the foot of its body, as the
+// `app` workflow shoots only the first 844 points.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -12,8 +13,9 @@ import { Plans } from "../screens/Plans.tsx";
 import { ProEmpty, type ProTab } from "../screens/Pro.tsx";
 import { Searches } from "../screens/Searches.tsx";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
-import { SignInNumber } from "../screens/SignInNumber.tsx";
+import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
 import { Welcome } from "../screens/Welcome.tsx";
+import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import { fixtures } from "../../fixtures/lab.ts";
@@ -52,6 +54,34 @@ const code = (props: Partial<SignInCodeProps>) => (
   />
 );
 
+const number = (props: Partial<SignInNumberProps>) => (
+  <SignInNumber
+    phone={fixtures.phone}
+    busy={false}
+    error={null}
+    waitLeft={0}
+    onPhone={noop}
+    onSubmit={noop}
+    onBack={noop}
+    onLost={noop}
+    onTerms={noop}
+    onPrivacy={noop}
+    {...props}
+  />
+);
+
+const home = () => (
+  <WithTabs active="accueil">
+    <Home name={fixtures.name} zones={fixtures.zones} onPlans={noop} />
+  </WithTabs>
+);
+
+const welcome = (variant: "new" | "returning" | "link") => (
+  <Welcome variant={variant} choices={fixtures.guestChoices} link={fixtures.link} onSignIn={noop} onBrowse={noop} />
+);
+
+const atEnd = (state: ReactNode) => <OpensAtEnd.Provider value>{state}</OpensAtEnd.Provider>;
+
 const pro = (tab: ProTab, route: string) => (
   <WithTabs active={route} pro>
     <ProEmpty tab={tab} onBack={noop} />
@@ -59,35 +89,25 @@ const pro = (tab: ProTab, route: string) => (
 );
 
 export const REGISTRY: Record<string, () => ReactNode> = {
-  "B01-nouvel-invite": () => <Welcome variant="new" onSignIn={noop} onBrowse={noop} />,
-  "B01-invite-de-retour": () => (
-    <Welcome variant="returning" choices={fixtures.guestChoices} onSignIn={noop} onBrowse={noop} />
-  ),
-  "B01-lien-conserve": () => <Welcome variant="link" link={fixtures.link} onSignIn={noop} onBrowse={noop} />,
-  "B02-numero": () => (
-    <SignInNumber
-      phone={fixtures.phone}
-      busy={false}
-      error={null}
-      waitLeft={0}
-      onPhone={noop}
-      onSubmit={noop}
-      onBack={noop}
-      onLost={noop}
-      onTerms={noop}
-      onPrivacy={noop}
-    />
-  ),
+  "B01-nouvel-invite": () => welcome("new"),
+  "B01-nouvel-invite-bas": () => atEnd(welcome("new")),
+  "B01-invite-de-retour": () => welcome("returning"),
+  "B01-invite-de-retour-bas": () => atEnd(welcome("returning")),
+  "B01-lien-conserve": () => welcome("link"),
+  "B01-lien-conserve-bas": () => atEnd(welcome("link")),
+  "B02-numero": () => number({}),
+  "B02-numero-bas": () => atEnd(number({})),
+  "B02-numero-hors-ligne": () => number({ error: "offline" }),
+  "B02-numero-trop-d-essais": () => number({ error: "rateLimited", waitLeft: 42 }),
   "B02-code": () => code({}),
+  "B02-code-incomplet": () => code({ code: fixtures.code.slice(0, 3), error: "incomplete" }),
   "B02-code-invalide": () => code({ error: "invalid" }),
+  "B02-code-indisponible": () => code({ error: "unavailable" }),
   "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
   "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
   "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true, linkKept: true }),
-  "B04-peu-d-offres": () => (
-    <WithTabs active="accueil">
-      <Home name={fixtures.name} zones={fixtures.zones} />
-    </WithTabs>
-  ),
+  "B04-peu-d-offres": home,
+  "B04-peu-d-offres-bas": () => atEnd(home()),
   "B08-aucune-recherche": () => (
     <WithTabs active="recherches">
       <Searches />
@@ -96,6 +116,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-aucun-plan-dans-tes-zones": () => (
     <WithTabs active="bons-plans">
       <Plans kind="offers" onKind={noop} />
+    </WithTabs>
+  ),
+  "B15-aucun-plan-d-achat": () => (
+    <WithTabs active="bons-plans">
+      <Plans kind="buying" onKind={noop} />
     </WithTabs>
   ),
   "B29-moi": () => (

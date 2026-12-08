@@ -1,6 +1,6 @@
 // B15 · Bons plans / Aucun plan dans tes zones: the segment between Plans d'offre and Plans
 // d'achat as handoff 0's sheet 11 draws it (selection marked by fill, check and label, T49), and
-// each type's empty state in the words of F19 (ux §01, §10).
+// each type's empty state in the words and icons of F19 (ux §01, §10).
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -41,11 +41,11 @@ export function Plans({ kind, onKind }: { kind: PlanKind; onKind: (kind: PlanKin
         })}
       </View>
       {kind === "offers" ? (
-        <StatusCard icon="tag" title={tb("home.noOffers")}>
+        <StatusCard icon="shop" title={tb("home.noOffers")}>
           <Txt>{tb("home.noOffersBody")}</Txt>
         </StatusCard>
       ) : (
-        <StatusCard icon="person" title={tb("home.noBuying")}>
+        <StatusCard icon="bag" title={tb("home.noBuying")}>
           <Txt>{tb("home.noBuyingBody")}</Txt>
         </StatusCard>
       )}

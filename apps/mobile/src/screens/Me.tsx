@@ -1,4 +1,4 @@
-// Moi in Stage 0: who is signed in (the number by its last two digits only, as F16 shows it), the
+// Moi in Stage 0: who is signed in (F16's Profil, the number by its last two digits only), the
 // way into Espace Pro (ux §01: "Switch modes from Moi"), and signing out; a guest gets the way to
 // sign in. Reservations, payments, savings, favourites and preferences join as their stages build
 // them (ux §01, §15). Built from the components; for the next handoff to draw.
@@ -8,7 +8,6 @@ import { tb } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
 export type MeProps =
@@ -54,7 +53,5 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 12,
     paddingVertical: 6,
-    borderBottomWidth: 0,
-    borderColor: hairline.row,
   },
 });

@@ -1,21 +1,28 @@
 // B04 · Accueil in Stage 0, from handoff 1's F19 (B04 / Peu d'offres): the B and the greeting, the three ways
 // to shop, then Les Plans d'offre, Les Plans d'achat and Le Prix du Jour, each with its honest empty
-// state (ux §04, "Home composition"; T53). The actions F19 draws (the search field, "Trouve-moi ça",
-// "Voir tout", "Élargir la recherche", "Créer un Plan d'achat", "Demander le prix") arrive with the
-// stages that build them; Stage 0 draws none that would lead nowhere.
-import { StyleSheet, View } from "react-native";
+// state (ux §04, "Home composition"; T53). "Voir tout" beside each kind of plan and the "Les bons
+// plans" card open the Bons plans tab on that kind. The other actions F19 draws (the search field,
+// "Trouve-moi ça", "Comparer", "Élargir la recherche", "Créer un Plan d'achat", "Demander le prix")
+// arrive with the stages that build them; Stage 0 draws none that would lead nowhere.
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { Card, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
+import type { PlanKind } from "./Plans.tsx";
 
-export type HomeProps = { name?: string | undefined; zones?: readonly string[] | undefined };
+export type HomeProps = {
+  name?: string | undefined;
+  zones?: readonly string[] | undefined;
+  onPlans: (kind: PlanKind) => void;
+};
 
-export function Home({ name, zones }: HomeProps) {
+export function Home({ name, zones, onPlans }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -44,16 +51,49 @@ export function Home({ name, zones }: HomeProps) {
         <Txt variant="strong">{tb("welcome.priceTitle")}</Txt>
         <Txt variant="sub">{tb("welcome.priceLead")}</Txt>
       </Card>
-      <Card>
-        <Txt variant="strong">{tb("welcome.plansTitle")}</Txt>
-        <Txt variant="sub">{tb("welcome.plansLead")}</Txt>
-      </Card>
-      <Txt variant="section">{tb("home.offersTitle")}</Txt>
+      <Pressable
+        onPress={() => {
+          onPlans("offers");
+        }}
+        accessibilityRole="link"
+        testID="home-plans"
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <Card>
+          <Txt variant="strong">{tb("welcome.plansTitle")}</Txt>
+          <Txt variant="sub">{tb("welcome.plansLead")}</Txt>
+        </Card>
+      </Pressable>
+      <View style={styles.section}>
+        <Txt variant="section" style={styles.shrink}>
+          {tb("home.offersTitle")}
+        </Txt>
+        <Link
+          label={tb("home.seeAll")}
+          accessibilityLabel={tb("home.offersAllLabel")}
+          onPress={() => {
+            onPlans("offers");
+          }}
+          testID="home-offers-all"
+        />
+      </View>
       <StatusCard icon="shop" title={tb("home.noOffers")}>
         <Txt>{tb("home.noOffersBody")}</Txt>
         {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
       </StatusCard>
-      <Txt variant="section">{tb("home.buyingTitle")}</Txt>
+      <View style={styles.section}>
+        <Txt variant="section" style={styles.shrink}>
+          {tb("home.buyingTitle")}
+        </Txt>
+        <Link
+          label={tb("home.seeAll")}
+          accessibilityLabel={tb("home.buyingAllLabel")}
+          onPress={() => {
+            onPlans("buying");
+          }}
+          testID="home-buying-all"
+        />
+      </View>
       <StatusCard icon="bag" title={tb("home.noBuying")}>
         <Txt>{tb("home.noBuyingBody")}</Txt>
       </StatusCard>
@@ -71,4 +111,7 @@ const styles = StyleSheet.create({
   hello: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
+  // F19's `.spread` heading: the section's title, and "Voir tout" at the end of its line.
+  section: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  pressed: { opacity: 0.7 },
 });

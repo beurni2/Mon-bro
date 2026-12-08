@@ -1,7 +1,7 @@
 // Buttons as handoff 0's sheets 02a to 02c draw them (components-02a/b/c in design/reference/
 // components/): 48-point minimum, radius 12, forest fill, surface outline or text only; pressed
 // shows an inner ring and an underline; disabled is cream with a dashed edge, never colour alone
-// (T49); busy keeps the width and says so to a screen reader (ux §03).
+// (T49); busy shows the spinner beside the busy label, and says so to a screen reader (ux §03).
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -51,7 +51,7 @@ export function Button({ label, onPress, kind = "primary", disabled, busy, busyL
               disabled && kind === "text" ? styles.strike : null,
             ]}
           >
-            {label}
+            {busy && busyLabel ? busyLabel : label}
           </Txt>
         </>
       )}

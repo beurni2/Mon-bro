@@ -9,8 +9,11 @@ export function Link({
   onPress,
   testID,
   align = "start",
+  accessibilityLabel,
 }: {
   label: string;
+  /** What a screen reader says when the visible words need their context ("Voir tout"). */
+  accessibilityLabel?: string | undefined;
   onPress?: (() => void) | undefined;
   testID?: string | undefined;
   align?: "start" | "center";
@@ -20,6 +23,7 @@ export function Link({
       testID={testID}
       onPress={onPress}
       accessibilityRole={onPress ? "link" : "text"}
+      accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [styles.link, align === "center" && styles.center, pressed && styles.pressed]}
     >
       <Txt variant="strong" tone="forest" style={styles.label}>

@@ -45,7 +45,12 @@ export function SignInCode(props: SignInCodeProps) {
   const { suffix, code, busy, error, waitLeft, resending, resendIn, resumed } = props;
   const message = error ? failureText(error, "code", waitLeft) : undefined;
   useAnnounce(error, message);
-  const notice = message && !onField(error) ? <FailureNotice testID="signin-failure">{message}</FailureNotice> : null;
+  const notice =
+    message && !onField(error) ? (
+      <FailureNotice icon={error === "offline" ? "offline" : "warning"} testID="signin-failure">
+        {message}
+      </FailureNotice>
+    ) : null;
   const sentTo = (
     <Txt variant="sub" accessibilityLabel={tb("signin.sentToLabel", { suffix })}>
       {tb("signin.sentTo", { suffix })}
