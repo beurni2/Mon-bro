@@ -1,0 +1,458 @@
+{
+  "package": "Mon Bro · Design handoff 0",
+  "reference_date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "png_scale": 2,
+  "artboards": [
+    {
+      "key": "F01",
+      "group": "frames",
+      "title": "B04 / Entrée",
+      "width": 390,
+      "height": 1335,
+      "png": "png/frames/F01-b04-entree.png",
+      "html": "editable/F01-b04-entree.html",
+      "page": 1
+    },
+    {
+      "key": "F02",
+      "group": "frames",
+      "title": "B04 / Suite",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F02-b04-suite.png",
+      "html": "editable/F02-b04-suite.html",
+      "page": 2
+    },
+    {
+      "key": "F03",
+      "group": "frames",
+      "title": "B09 / Comparer",
+      "width": 390,
+      "height": 1216,
+      "png": "png/frames/F03-b09-comparer.png",
+      "html": "editable/F03-b09-comparer.html",
+      "page": 3
+    },
+    {
+      "key": "F04",
+      "group": "frames",
+      "title": "B11 / Plusieurs prix",
+      "width": 390,
+      "height": 1024,
+      "png": "png/frames/F04-b11-plusieurs-prix.png",
+      "html": "editable/F04-b11-plusieurs-prix.html",
+      "page": 4
+    },
+    {
+      "key": "F05",
+      "group": "frames",
+      "title": "B15 / Plans d'offre",
+      "width": 390,
+      "height": 1768,
+      "png": "png/frames/F05-b15-plans-d-offre.png",
+      "html": "editable/F05-b15-plans-d-offre.html",
+      "page": 5
+    },
+    {
+      "key": "F06",
+      "group": "frames",
+      "title": "B15 / Plans d'achat",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F06-b15-plans-d-achat.png",
+      "html": "editable/F06-b15-plans-d-achat.html",
+      "page": 6
+    },
+    {
+      "key": "F07",
+      "group": "frames",
+      "title": "B16 / Paliers / Acompte",
+      "width": 390,
+      "height": 876,
+      "png": "png/frames/F07-b16-paliers-acompte.png",
+      "html": "editable/F07-b16-paliers-acompte.html",
+      "page": 7
+    },
+    {
+      "key": "F08",
+      "group": "frames",
+      "title": "B16 / Paiement intégral",
+      "width": 390,
+      "height": 876,
+      "png": "png/frames/F08-b16-paiement-integral.png",
+      "html": "editable/F08-b16-paiement-integral.html",
+      "page": 8
+    },
+    {
+      "key": "F09",
+      "group": "frames",
+      "title": "B16 / Paliers / Acompte / 320",
+      "width": 320,
+      "height": 933,
+      "png": "png/frames/F09-b16-paliers-acompte-320.png",
+      "html": "editable/F09-b16-paliers-acompte-320.html",
+      "page": 9
+    },
+    {
+      "key": "F10",
+      "group": "frames",
+      "title": "B16 / Paliers / Acompte / 200 %",
+      "width": 390,
+      "height": 2603,
+      "png": "png/frames/F10-b16-paliers-acompte-200.png",
+      "html": "editable/F10-b16-paliers-acompte-200.html",
+      "page": 10
+    },
+    {
+      "key": "F11",
+      "group": "frames",
+      "title": "B17 / Acompte / Consentement à donner",
+      "width": 390,
+      "height": 1046,
+      "png": "png/frames/F11-b17-acompte-consentement-a-donner.png",
+      "html": "editable/F11-b17-acompte-consentement-a-donner.html",
+      "page": 11
+    },
+    {
+      "key": "F12",
+      "group": "frames",
+      "title": "B17 / Acompte / Consentement accepté",
+      "width": 390,
+      "height": 1018,
+      "png": "png/frames/F12-b17-acompte-consentement-accepte.png",
+      "html": "editable/F12-b17-acompte-consentement-accepte.html",
+      "page": 12
+    },
+    {
+      "key": "F13",
+      "group": "frames",
+      "title": "B19 / Paiement en vérification",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F13-b19-paiement-en-verification.png",
+      "html": "editable/F13-b19-paiement-en-verification.html",
+      "page": 13
+    },
+    {
+      "key": "F14",
+      "group": "frames",
+      "title": "B21 / Prix final / Remboursement en cours",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F14-b21-prix-final-remboursement-en-cours.png",
+      "html": "editable/F14-b21-prix-final-remboursement-en-cours.html",
+      "page": 14
+    },
+    {
+      "key": "F15",
+      "group": "frames",
+      "title": "B33 / Détail",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F15-b33-detail.png",
+      "html": "editable/F15-b33-detail.html",
+      "page": 15
+    },
+    {
+      "key": "F16",
+      "group": "frames",
+      "title": "B34 / Propositions",
+      "width": 390,
+      "height": 1185,
+      "png": "png/frames/F16-b34-propositions.png",
+      "html": "editable/F16-b34-propositions.html",
+      "page": 16
+    },
+    {
+      "key": "F17",
+      "group": "frames",
+      "title": "B34 / Hors de tes zones",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F17-b34-hors-de-tes-zones.png",
+      "html": "editable/F17-b34-hors-de-tes-zones.html",
+      "page": 17
+    },
+    {
+      "key": "F18",
+      "group": "frames",
+      "title": "B35 / Mes plans",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F18-b35-mes-plans.png",
+      "html": "editable/F18-b35-mes-plans.html",
+      "page": 18
+    },
+    {
+      "key": "F19",
+      "group": "frames",
+      "title": "M04 / Tableau de bord",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F19-m04-tableau-de-bord.png",
+      "html": "editable/F19-m04-tableau-de-bord.html",
+      "page": 19
+    },
+    {
+      "key": "F20",
+      "group": "frames",
+      "title": "M08 / Confirmer mes prix",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F20-m08-confirmer-mes-prix.png",
+      "html": "editable/F20-m08-confirmer-mes-prix.html",
+      "page": 20
+    },
+    {
+      "key": "F21",
+      "group": "frames",
+      "title": "M17 / Retrait / Acquittement",
+      "width": 390,
+      "height": 820,
+      "png": "png/frames/F21-m17-retrait-acquittement.png",
+      "html": "editable/F21-m17-retrait-acquittement.html",
+      "page": 21
+    },
+    {
+      "key": "F22",
+      "group": "frames",
+      "title": "S10 / Remboursement / Bureau",
+      "width": 1280,
+      "height": 800,
+      "png": "png/frames/F22-s10-remboursement-bureau.png",
+      "html": "editable/F22-s10-remboursement-bureau.html",
+      "page": 22
+    },
+    {
+      "key": "F23",
+      "group": "frames",
+      "title": "W01 / Campagne",
+      "width": 390,
+      "height": 875,
+      "png": "png/frames/F23-w01-campagne.png",
+      "html": "editable/F23-w01-campagne.html",
+      "page": 23
+    },
+    {
+      "key": "C01",
+      "group": "sheets",
+      "title": "01a / Typographie",
+      "width": 390,
+      "height": 932,
+      "png": "png/sheets/C01-01a-typographie.png",
+      "html": "editable/C01-01a-typographie.html",
+      "page": 24
+    },
+    {
+      "key": "C02",
+      "group": "sheets",
+      "title": "01b / Couleurs",
+      "width": 390,
+      "height": 1676,
+      "png": "png/sheets/C02-01b-couleurs.png",
+      "html": "editable/C02-01b-couleurs.html",
+      "page": 25
+    },
+    {
+      "key": "C03",
+      "group": "sheets",
+      "title": "02a / Bouton principal",
+      "width": 390,
+      "height": 1070,
+      "png": "png/sheets/C03-02a-bouton-principal.png",
+      "html": "editable/C03-02a-bouton-principal.html",
+      "page": 26
+    },
+    {
+      "key": "C04",
+      "group": "sheets",
+      "title": "02b / Bouton secondaire",
+      "width": 390,
+      "height": 712,
+      "png": "png/sheets/C04-02b-bouton-secondaire.png",
+      "html": "editable/C04-02b-bouton-secondaire.html",
+      "page": 27
+    },
+    {
+      "key": "C05",
+      "group": "sheets",
+      "title": "02c / Bouton texte",
+      "width": 390,
+      "height": 712,
+      "png": "png/sheets/C05-02c-bouton-texte.png",
+      "html": "editable/C05-02c-bouton-texte.html",
+      "page": 28
+    },
+    {
+      "key": "C06",
+      "group": "sheets",
+      "title": "03a / Offre privée et Prix du Jour",
+      "width": 390,
+      "height": 1203,
+      "png": "png/sheets/C06-03a-offre-privee-et-prix-du-jour.png",
+      "html": "editable/C06-03a-offre-privee-et-prix-du-jour.html",
+      "page": 29
+    },
+    {
+      "key": "C07",
+      "group": "sheets",
+      "title": "03b / Plans collectifs",
+      "width": 390,
+      "height": 1018,
+      "png": "png/sheets/C07-03b-plans-collectifs.png",
+      "html": "editable/C07-03b-plans-collectifs.html",
+      "page": 30
+    },
+    {
+      "key": "C08",
+      "group": "sheets",
+      "title": "04 / Récapitulatif des montants",
+      "width": 390,
+      "height": 374,
+      "png": "png/sheets/C08-04-recapitulatif-des-montants.png",
+      "html": "editable/C08-04-recapitulatif-des-montants.html",
+      "page": 31
+    },
+    {
+      "key": "C09",
+      "group": "sheets",
+      "title": "05 / Zones et boutique",
+      "width": 390,
+      "height": 1545,
+      "png": "png/sheets/C09-05-zones-et-boutique.png",
+      "html": "editable/C09-05-zones-et-boutique.html",
+      "page": 32
+    },
+    {
+      "key": "C10",
+      "group": "sheets",
+      "title": "06a / Paliers de prix",
+      "width": 390,
+      "height": 801,
+      "png": "png/sheets/C10-06a-paliers-de-prix.png",
+      "html": "editable/C10-06a-paliers-de-prix.html",
+      "page": 33
+    },
+    {
+      "key": "C11",
+      "group": "sheets",
+      "title": "06b / Paliers à 200 %",
+      "width": 390,
+      "height": 1227,
+      "png": "png/sheets/C11-06b-paliers-a-200.png",
+      "html": "editable/C11-06b-paliers-a-200.html",
+      "page": 34
+    },
+    {
+      "key": "C12",
+      "group": "sheets",
+      "title": "07a / Paiement et remboursement",
+      "width": 390,
+      "height": 1290,
+      "png": "png/sheets/C12-07a-paiement-et-remboursement.png",
+      "html": "editable/C12-07a-paiement-et-remboursement.html",
+      "page": 35
+    },
+    {
+      "key": "C13",
+      "group": "sheets",
+      "title": "07b / Clôture et résultat",
+      "width": 390,
+      "height": 1268,
+      "png": "png/sheets/C13-07b-cloture-et-resultat.png",
+      "html": "editable/C13-07b-cloture-et-resultat.html",
+      "page": 36
+    },
+    {
+      "key": "C14",
+      "group": "sheets",
+      "title": "08 / Sélection et consentement",
+      "width": 390,
+      "height": 950,
+      "png": "png/sheets/C14-08-selection-et-consentement.png",
+      "html": "editable/C14-08-selection-et-consentement.html",
+      "page": 37
+    },
+    {
+      "key": "C15",
+      "group": "sheets",
+      "title": "09 / Galerie produit",
+      "width": 390,
+      "height": 1226,
+      "png": "png/sheets/C15-09-galerie-produit.png",
+      "html": "editable/C15-09-galerie-produit.html",
+      "page": 38
+    },
+    {
+      "key": "C16",
+      "group": "sheets",
+      "title": "10a / Texte et montant",
+      "width": 390,
+      "height": 1488,
+      "png": "png/sheets/C16-10a-texte-et-montant.png",
+      "html": "editable/C16-10a-texte-et-montant.html",
+      "page": 39
+    },
+    {
+      "key": "C17",
+      "group": "sheets",
+      "title": "10b / Numéro et code",
+      "width": 390,
+      "height": 1990,
+      "png": "png/sheets/C17-10b-numero-et-code.png",
+      "html": "editable/C17-10b-numero-et-code.html",
+      "page": 40
+    },
+    {
+      "key": "C18",
+      "group": "sheets",
+      "title": "11 / Navigation",
+      "width": 390,
+      "height": 2561,
+      "png": "png/sheets/C18-11-navigation.png",
+      "html": "editable/C18-11-navigation.html",
+      "page": 41
+    },
+    {
+      "key": "C19",
+      "group": "sheets",
+      "title": "12 / Retours d’état",
+      "width": 390,
+      "height": 1758,
+      "png": "png/sheets/C19-12-retours-detat.png",
+      "html": "editable/C19-12-retours-detat.html",
+      "page": 42
+    },
+    {
+      "key": "C20",
+      "group": "sheets",
+      "title": "13a / Studio · 1280",
+      "width": 1280,
+      "height": 3327,
+      "png": "png/sheets/C20-13a-studio-1280.png",
+      "html": "editable/C20-13a-studio-1280.html",
+      "page": 43
+    },
+    {
+      "key": "C21",
+      "group": "sheets",
+      "title": "13b / Studio · 390",
+      "width": 390,
+      "height": 3768,
+      "png": "png/sheets/C21-13b-studio-390.png",
+      "html": "editable/C21-13b-studio-390.html",
+      "page": 44
+    },
+    {
+      "key": "C22",
+      "group": "sheets",
+      "title": "14 / Page publique",
+      "width": 390,
+      "height": 512,
+      "png": "png/sheets/C22-14-page-publique.png",
+      "html": "editable/C22-14-page-publique.html",
+      "page": 45
+    }
+  ]
+}
