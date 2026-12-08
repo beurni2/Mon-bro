@@ -1,5 +1,5 @@
 // The public site's smoke tests (ci's `web-smoke` step; docs/TECH-DESIGN.md section 9): the built
-// site (`next start`) in Chromium. The site calls no API in Stage 0.
+// site, run as its image runs it (the standalone server, scripts/start.ts), in Chromium. The site calls no API in Stage 0.
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;

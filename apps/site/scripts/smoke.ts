@@ -10,6 +10,7 @@ function run(command: string, args: readonly string[]): void {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-if (!existsSync(".next/BUILD_ID")) run("pnpm", ["run", "build"]);
+// The standalone server `pnpm start` runs (scripts/start.ts): a build from before it is built again.
+if (!existsSync(".next/standalone/apps/site/server.js")) run("pnpm", ["run", "build"]);
 if (process.env["CI"] === "true") run("pnpm", ["exec", "playwright", "install", "chromium"]);
 run("pnpm", ["exec", "playwright", "test", ...process.argv.slice(2)]);
