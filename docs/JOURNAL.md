@@ -388,7 +388,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-08 20:34 UTC, web/st1-plan
+**Updated:** 2026-12-08 20:37 UTC, web/st1-plan
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
 - **PRs:** slice 9 (web), PR #8, merged as `72675a1`; PR #11 (Studio from handoff 1's F46 and F47), `d4858d3`; slice 10 (web), PR #12 (the `web` workflow), `b223a6e`; PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), `b4f9e74`; PR #14 (Studio's sealed cookies, ADR-033), `aee51b0`; PR #24 (both apps' standalone output for slice 8c's images), `bc0c061`; PR #31 (the journal's record of PR #24 and of Gate 0's web line), approved by the founder by decision card at 17:40 UTC on 2026-12-08 and merged as `095aa90` at the head approved; `ci` green on `main` (run 48121142341). This branch, `web/st1-plan`, from `main` at `dd5b9f2`: the web lane's Stage 1 plan, `docs/plans/stage-1-web.md`, documents only (section 4.3, `to open`).
@@ -398,14 +398,14 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 - On `main`: `apps/site` (the placeholder home, the legal and support pages' places, FQ28) and `apps/studio` (S01 / Connexion and S01 / Bureau from handoff 1's F46 and F47, every way out revoking the session, the sign-in steps and session sealed under `MONBRO_STUDIO_COOKIE_KEY` and checked at startup; ADR-033); the copy rule `monbro/no-inline-copy` (ADR-028); Studio 50 unit and 48 smoke tests, the site 26 and 5, the smoke tests run against each app's standalone server as its image runs it (`apps/<app>/scripts/start.ts`). The `web` workflow puts the touched apps' screenshots on `evidence` under `<branch>/<short-sha>/web/`.
 - On `dev` (every merge to `main` redeploys): https://monbro-site-dev.fly.dev and https://monbro-studio-dev.fly.dev, checked from the session on 2026-12-08 at 16:07 UTC against `3b5641f`. Gate 0's web line: the founder signed in to Studio on `dev` with the second factor and sent a screenshot of S01 / Bureau refreshed at 16:23 UTC (the session saw only that screenshot; Studio holds no session before the second factor, T21). The founder passed Gate 0 at 20:06 UTC on 2026-12-08 (cited by the coordinator; the api lane records it in `docs/GATES.md`).
 
-**In progress:** `web/st1-plan`: `docs/plans/stage-1-web.md` (four slices, their states, tests and known differences, the mock's answers, handoff 2's Studio states under the app lane's names, the needs from api, app and the founder, the risks) and `docs/PROGRESS.md`'s web section, reviewed by a fresh subagent and every finding fixed (the log entry of 2026-12-08 20:34 UTC). Sent through the coordinator: the branch name, the api routes' order (20:12 UTC) and the plan's six contract gaps (after the review); to the app lane: the agreed Studio names, the rewording of handoff 2's item 33 and the shared words.
+**In progress:** `web/st1-plan`: `docs/plans/stage-1-web.md` and `docs/PROGRESS.md`'s web section, reviewed by a fresh subagent with every finding fixed (the 20:34 UTC entry), then brought up to the other lanes' answers (the entry of 20:37 UTC): the api lane's contract changes (`api/st1-contract`) and slice order, handoff 2's 22 Stage 1 Studio names (items 26 to 47), and the shared words agreed with the app lane (FQ34's defaults).
 
 **Next, in order:**
 1. This branch: run `python3 tools/ci/journal_check.py --branch`, then `git push -u origin web/st1-plan`; wait for `ci` green on the last push (`gh api "repos/beurni2/Mon-bro/actions/runs?head_sha=$(git rev-parse HEAD)"`); open the PR through `gh api repos/beurni2/Mon-bro/pulls -X POST` from `.github/pull_request_template.md` (`gh pr` fails), with the plan in its Plan section and the review's findings, assign it to beurni2, record its number in a journal commit, tell the app lane it's on GitHub, and ask the founder with a decision card. Done when it is squash-merged at the head the founder approved, `ci` is green on `main`, and the coordinator is told.
-2. `web/st1-studio-geography`, from `main` (`git fetch origin && git switch -c web/st1-studio-geography origin/main`): slice 1 of `docs/plans/stage-1-web.md` (S01's geography, the rail's Stage 1 destinations, the shared queue, preview and write pieces), tests first (`apps/studio/src/geography.test.ts`, `apps/studio/e2e/geography.spec.ts`), against the mock (`pnpm --filter @monbro/contracts mock`). Done when its states are snapshotted beside F48 and F49, the inventory's S01 rows say "built" or "built from components", `ci` and `web` are green, and the founder approves the PR.
-3. Then slices 2 (`web/st1-studio-catalog`), 3 (`web/st1-studio-verification`) and 4 (`web/st1-studio-controls`), each the same way; and each screen checked on `dev` once the api lane's routes for it are deployed (the plan's section 3, "Ends when").
+2. `web/st1-studio-geography`, from `main` (`git fetch origin && git switch -c web/st1-studio-geography origin/main`): slice 1 of `docs/plans/stage-1-web.md` (S01's geography, Géographie in the rail, the shared queue, preview and write pieces), tests first (`apps/studio/src/geography.test.ts`, `apps/studio/e2e/geography.spec.ts`), against the mock (`pnpm --filter @monbro/contracts mock`); it takes in `api/st1-contract` (PREVIEW_STALE, `environment`) if that merges first. Done when its states are snapshotted beside F48 and F49, the inventory's S01 rows say "built" or "built from components", `ci` and `web` are green, and the founder approves the PR.
+3. Then slices 2 (`web/st1-studio-verification`, S03), 3 (`web/st1-studio-catalog`, S02) and 4 (`web/st1-studio-controls`, S14), in the api lane's order, each the same way; and each screen checked on `dev` once the api lane's routes for it are deployed (the plan's section 3, "Ends when").
 
-**Blocked or waiting:** slice 4's merchant and branch switches wait for their scope names in the contract (the plan's section 7, api item 3); slices 2 and 3's words wait for the app lane's agreement (app item 2). Nothing blocks slice 1.
+**Blocked or waiting:** merchant and branch switches in slice 4 wait for `listStudioMerchants`, in the api lane's last Stage 1 slice; slice 3's proposal page waits for `getStudioCatalogProposal` (`api/st1-contract`). Nothing blocks slice 1.
 
 ---
 
@@ -1824,6 +1824,17 @@ Sent the coordinator the six contract gaps for the api lane; agreed the 22 names
 **Verified:** Handoff 2's names read from `git show origin/app/st1-plan:docs/design/handoff-2/brief.md` and its inventory rows; the Error schema (`packages/contracts/src/errors.ts`: no cause on STATE_CONFLICT); Studio's sign-in snapshot names (`apps/studio/e2e/signin.spec.ts`); `python3 tools/ci/journal_check.py --branch`.
 **Not verified:** `ci` on this commit (next push); the api and app lanes' answers.
 **Decisions and questions:** Studio follows the contract where a frame goes further; six contract gaps asked of the api lane, each with a default (the plan's section 7). No FQ or ADR.
+**Next:** push, `ci` green, the PR (section 1.4).
+
+#### 2026-12-08 20:37 UTC · web · web/st1-plan · PR none
+**Did:** Brought `docs/plans/stage-1-web.md` up to the other lanes' answers:
+- **api** (through the coordinator, 20:35 UTC): `api/st1-contract`, the api lane's first Stage 1 PR, adds `getStudioCatalogProposal`, the codes PREVIEW_STALE, UNITS_COMMITTED and PAID_JOINS_LOCKED (STATE_CONFLICT kept for "already decided"), `scope_name` on the switches and `environment` on the overview; `listStudioMerchants` comes in its last Stage 1 slice; enforcement and appeals in Stage 8; a request for information on a proposal is FQ33. The plan uses them, and its slices follow the api lane's order: S01, then S03 (`web/st1-studio-verification`), then S02 (`web/st1-studio-catalog`), then S14.
+- **app** (20:33 and 20:36 UTC): handoff 2's item 40 ("S03 / Document protégé") reworded as a link; its Stage 1 Studio items are now 26 to 47; the five sets of shared words agreed (section 7, app item 2), the defaults going to the founder as FQ34.
+Section 1.4, `docs/PROGRESS.md`.
+**Why:** The plan said what the contract lacked; the lanes answered before the PR opened.
+**Verified:** None beyond reading: the messages, and `python3 tools/ci/journal_check.py --branch`.
+**Not verified:** `ci` on this commit (next push); `api/st1-contract` and FQ34 aren't on GitHub's `main` yet.
+**Decisions and questions:** Slice order changed to the api lane's. FQ33 and FQ34 are the api and app lanes' records; their defaults stand.
 **Next:** push, `ci` green, the PR (section 1.4).
 
 ---
