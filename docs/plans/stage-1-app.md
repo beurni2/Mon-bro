@@ -50,9 +50,10 @@ Every state below, at 390 and 320 points and 200 % text, beside its frame (or it
 
 1. **Handoff 2** (section 6): paste it into Claude Design, in the project that made handoffs 0 and 1, and attach the export in the app thread. Nothing waits for it: until it's back, those states are built from the component sheet.
 2. **FQ30** (the pool's French label, M11), before slice 6 merges; its default, "Alloué au Plan d'offre", stands until then.
-3. **Expo Go checks** on the iPhone, slice by slice once its endpoints are on `dev`, with the steps in each PR. `dev`'s test numbers already cover a second account for M21's invitation; nothing to add.
-4. **M02 on `dev`:** a blank test picture as the document, never a real identity document.
-5. Nothing to add in GitHub, Expo, Apple or the secrets for the app's Stage 1.
+3. **FQ34** (the words for the statuses and labels that neither the specs nor handoff 1 name, shared with Studio and agreed with the web lane), before slice 5 merges; its defaults stand until then.
+4. **Expo Go checks** on the iPhone, slice by slice once its endpoints are on `dev`, with the steps in each PR. `dev`'s test numbers already cover a second account for M21's invitation; nothing to add.
+5. **M02 on `dev`:** a blank test picture as the document, never a real identity document.
+6. Nothing to add in GitHub, Expo, Apple or the secrets for the app's Stage 1.
 
 ## 6. Design handoff 2
 
