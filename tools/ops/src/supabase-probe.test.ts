@@ -87,6 +87,24 @@ describe("the public doors", () => {
     expect(calls[4]?.body).toBe(JSON.stringify({ query: "{ __typename }" }));
   });
 
+  it("pass, saying so, when REST and GraphQL answer PostgREST's 503 PGRST002, as with the Data API off", async () => {
+    // What PostgREST 16.7 answered to every path, the root included, run locally on a schema list naming
+    // only `pg_pgrst_no_exposed_schemas`, and what `dev`'s REST tables and GraphQL answered (2026-12-08).
+    const noCache = { status: 503, json: { code: "PGRST002", details: null, hint: null, message: "Retrying." } };
+    const { fetch } = project((call) => {
+      const path = new URL(call.url).pathname;
+      return path.startsWith("/rest/v1/") || path === "/graphql/v1" ? noCache : undefined;
+    });
+    const why = "HTTP 503, PGRST002: PostgREST has no schema cache, so it serves nothing";
+    expect((await doorChecks(fetch, REF, KEY, ["session"])).map(reportLine)).toEqual([
+      "ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
+      `ok    doors: REST refuses app.session (${why})`,
+      `ok    doors: REST's root refuses the publishable key (${why})`,
+      `ok    doors: GraphQL answers with no data (${why})`,
+      "ok    doors: Storage lists no bucket to the publishable key",
+    ]);
+  });
+
   it("asks no door when the key isn't answered, since every refusal would prove nothing", async () => {
     const { fetch, calls } = project((call) => (call.url.endsWith("/auth/v1/settings") ? { status: 401 } : undefined));
     expect(await doorChecks(fetch, REF, KEY, ["session"])).toEqual([
@@ -117,9 +135,30 @@ describe("the public doors", () => {
     [
       "REST fails with a server error, which proves nothing",
       "/rest/v1/session",
-      { status: 503, json: { code: "PGRST002" } },
+      { status: 503, json: { code: "PGRST001" } },
       "doors: REST refuses app.session",
       "it answered HTTP 503, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST answers 503 with no body",
+      "/rest/v1/session",
+      { status: 503 },
+      "doors: REST refuses app.session",
+      "it answered HTTP 503, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST names PGRST002 with another status than PostgREST's 503",
+      "/rest/v1/session",
+      { status: 500, json: { code: "PGRST002" } },
+      "doors: REST refuses app.session",
+      "it answered HTTP 500, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "Storage answers PostgREST's 503 PGRST002, which isn't Storage's refusal",
+      "/storage/v1/bucket",
+      { status: 503, json: { code: "PGRST002" } },
+      "doors: Storage lists no bucket to the publishable key",
+      "it answered HTTP 503",
     ],
     [
       "REST's root fails with a server error",

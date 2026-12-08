@@ -12,9 +12,11 @@
 // - `doorChecks`: Supabase's three public doors, REST, GraphQL and Storage, asked with the
 //   publishable key. REST refuses (a 4xx) the root and every table of `app`, since any answer at all
 //   means the schema is served; GraphQL refuses or answers with no data; Storage refuses or lists
-//   nothing. A server error (5xx) proves nothing either way, so it fails the check. First, a
-//   control: Auth's public settings must answer the key, so a refusal below isn't merely a key the
-//   gateway doesn't know.
+//   nothing. A server error (5xx) proves nothing either way, so it fails the check, with one
+//   exception: PostgREST's own 503 with code PGRST002, its answer to every request while it holds no
+//   schema cache, which is what REST and GraphQL answer with the Data API off (`noSchemaCache`).
+//   First, a control: Auth's public settings must answer the key, so a refusal below isn't merely a
+//   key the gateway doesn't know.
 //
 // Stage 0's probe runs on the runner, since nothing on `dev` holds the service key yet; the checks
 // that need it (a probe user, a test object, the controls that show a refusal would have seen
@@ -36,11 +38,12 @@ export interface Check {
 
 /** One line of the report for a check: what it was, and why it failed. */
 export function reportLine(check: Check): string {
-  if (check.ok) return `ok    ${check.name}`;
+  if (check.ok) return `ok    ${check.name}${check.note === undefined ? "" : ` (${check.note})`}`;
   return `FAIL  ${check.name}${check.note === undefined ? "" : `: ${check.note}`}`;
 }
 
-const pass = (name: string): Check => ({ name, ok: true });
+const pass = (name: string, note?: string): Check =>
+  note === undefined ? { name, ok: true } : { name, ok: true, note };
 const fail = (name: string, note: string): Check => ({ name, ok: false, note });
 
 interface Reply {
@@ -210,6 +213,17 @@ const refused = (reply: Reply) => reply.status >= 400 && reply.status < 500;
 const serverError = (reply: Reply) =>
   reply.status >= 500 ? `${answered(reply)}, a server error, which proves nothing: run the probe again` : undefined;
 
+/**
+ * PostgREST's answer to every request while it holds no schema cache: HTTP 503, code PGRST002. With
+ * the Data API off, Supabase keeps PostgREST running on a stand-in schema list,
+ * `pg_pgrst_no_exposed_schemas`, that names no schema in the database, so PostgREST never loads a
+ * cache and serves nothing, the root included (docs/LIMITATIONS.md, 2026-12-08). That is a closed
+ * door, and its check passes saying so; any other 5xx still proves nothing. It can't hide a schema
+ * served: a PostgREST that serves one has a cache, and `dataApiChecks` reads the list itself.
+ */
+const noSchemaCache = (reply: Reply) => reply.status === 503 && field(reply.json, "code") === "PGRST002";
+const NO_SCHEMA_CACHE = "HTTP 503, PGRST002: PostgREST has no schema cache, so it serves nothing";
+
 export async function doorChecks(
   fetcher: typeof fetch,
   ref: string,
@@ -230,8 +244,19 @@ export async function doorChecks(
   }
   checks.push(pass(control));
 
-  async function door(name: string, path: string, init: RequestInit, open: (reply: Reply) => string | undefined) {
+  /** One door: `open` says why its answer is open, or nothing when it is closed. REST and GraphQL are PostgREST. */
+  async function door(
+    name: string,
+    path: string,
+    init: RequestInit,
+    open: (reply: Reply) => string | undefined,
+    postgrest = true,
+  ) {
     const reply = await ask(fetcher, `${base}${path}`, init);
+    if (postgrest && reply !== undefined && noSchemaCache(reply)) {
+      checks.push(pass(name, NO_SCHEMA_CACHE));
+      return;
+    }
     const why = reply === undefined ? NO_ANSWER : open(reply);
     checks.push(why === undefined ? pass(name) : fail(name, why));
   }
@@ -269,13 +294,19 @@ export async function doorChecks(
       return typeof data === "object" && data !== null ? "it answered with data" : undefined;
     },
   );
-  await door("doors: Storage lists no bucket to the publishable key", "/storage/v1/bucket", { headers }, (reply) => {
-    if (refusedByStorage(reply)) return undefined;
-    if (reply.status === 200 && Array.isArray(reply.json)) {
-      const count = reply.json.length;
-      return count === 0 ? undefined : `it listed ${String(count)} ${count === 1 ? "bucket" : "buckets"}`;
-    }
-    return answered(reply);
-  });
+  await door(
+    "doors: Storage lists no bucket to the publishable key",
+    "/storage/v1/bucket",
+    { headers },
+    (reply) => {
+      if (refusedByStorage(reply)) return undefined;
+      if (reply.status === 200 && Array.isArray(reply.json)) {
+        const count = reply.json.length;
+        return count === 0 ? undefined : `it listed ${String(count)} ${count === 1 ? "bucket" : "buckets"}`;
+      }
+      return answered(reply);
+    },
+    false,
+  );
   return checks;
 }

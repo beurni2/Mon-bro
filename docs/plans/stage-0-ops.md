@@ -8,6 +8,8 @@ Guard 1 (`tools/ci/ci_config_guard.py`, T58) lets a branch that changes `.github
 1. **`api/st0-ops-scripts`** (this plan, no freeze): the database link through Supabase's session pooler with TLS pinned to Supabase's root, and `tools/ops`, the scripts `ops` runs, with their tests. Nothing runs against `dev` yet.
 2. **`api/st0-ops`** (a CI-configuration PR, under a freeze the coordinator declares): `.github/workflows/ops.yml` and `tools/ci/ops_steps.py`, with their tests. Once it merges, the founder adds the secrets below and `ops` runs on `main` against `dev`, step by step.
 
+A third, **`api/st0-ops-probe`** (no freeze), came from `ops`'s first runs on `dev`: the probe takes PostgREST's answer with the Data API off as closed, and the runs are recorded (section 7).
+
 The Fly deploys, `fly.toml` and the web apps' images are slice 8c's (`api/st0-deploy-dev`).
 
 Sources: spec §32, §33; `docs/TECH-DESIGN.md` sections 1, 3, 8, 10 and 11; ADR-005, ADR-011, ADR-012, ADR-018 (Tadayo's `docs/plans/api-b0-deploy.md`, `api-b0-pooler-ca.md`, `tools/ops/src/` and `packages/domain/src/db/ssl.ts` at `9e4fda0`), ADR-020, ADR-024, ADR-033; T1, T3, T13, T15, T56, T57, T58; `docs/plans/stage-0-schema.md` ("For slice 8b"), `docs/plans/stage-0-identity.md` (the staff-grant script).
@@ -51,7 +53,7 @@ One entry, `node tools/ops/src/main.ts <script> [--option value]`, run by `ops` 
 **The probe** (T15), from the runner, three layers of named checks; it passes only if all do, and says statuses and counts, never a key or a body:
 - the Data API: the Management API's PostgREST configuration exposes no schema (`db_schema` empty, or the platform's stand-in for none, `pg_pgrst_no_exposed_schemas`). Its answer also carries the project's JWT secret, which goes to the redactor before anything else is read;
 - the database, as `monbro_app`: nothing in `app` is open to `anon`, `authenticated`, `service_role` or PUBLIC (`closedProblems`); none of those roles is a member of `monbro_app`; `authenticator` has no `pgrst.db_schemas` setting of its own;
-- the public doors, with the publishable key: first a control, Auth's public settings answering the key (else no door is asked, since a refusal of an unknown key proves nothing); then REST's root and each table of `app` refuse (a 4xx: any answer, even an empty list, is the schema served), GraphQL (`{ __typename }`) refuses or answers with no data, and Storage's bucket list refuses or lists nothing. A 5xx fails its check, since a server that failed shows nothing about the door;
+- the public doors, with the publishable key: first a control, Auth's public settings answering the key (else no door is asked, since a refusal of an unknown key proves nothing); then REST's root and each table of `app` refuse (a 4xx: any answer, even an empty list, is the schema served), GraphQL (`{ __typename }`) refuses or answers with no data, and Storage's bucket list refuses or lists nothing. A 5xx fails its check, since a server that failed shows nothing about the door, except PostgREST's 503 with code `PGRST002` at REST and GraphQL, its answer to every request while it has no schema cache, which is what the Data API off answers (section 7): that check passes and says so;
 - and, on Supabase, Storage's `buckets` and `objects` have row-level security on and no policy (the database layer).
 The Stage 0 probe runs from the runner because nothing on `dev` holds the service key yet: Storage arrives with uploads, and so does `SUPABASE_SERVICE_KEY` on Fly (TECH-DESIGN section 11). The checks that need it (a probe user, a test object, and that no bucket is public, since the publishable key sees no bucket under row-level security either way) come with it; `dev` has no bucket until then.
 
@@ -77,7 +79,7 @@ Nothing until PR 2 (`api/st0-ops`) merges, except, if convenient, steps 1 to 6, 
 7. After PR 2 merges, Fly: Fly's dashboard → your organization's menu → Tokens → create an organization token, name "Mon Bro dev setup", the shortest expiry offered → `FLY_API_TOKEN_ORG`. Then I run `ops fly-apps`.
 8. Then, for each of `monbro-api-dev`, `monbro-site-dev` and `monbro-studio-dev`: the app → Tokens → create a deploy token → `FLY_API_TOKEN_API`, `FLY_API_TOKEN_SITE`, `FLY_API_TOKEN_STUDIO`. Then delete the organization token in Fly and `FLY_API_TOKEN_ORG` in GitHub.
 
-Then, each run by me through REST (or from the Actions tab, if REST is refused), in order: `bootstrap`, `migrate`, `dev-clock`, `seed`, `keys`, `test-codes`, `staff --command grant --number 1 --role admin`, `supabase-probe`. The dev clock comes before the seeds: it isn't made on a database that holds rows. The Fly secrets are staged for slice 8c's first deploy; the founder types none of them.
+Then, each run by me through REST (or from the Actions tab, if REST is refused), one at a time, each once the one before has finished (GitHub keeps one waiting run per concurrency group, and a newer one cancels it), in order: `bootstrap`, `migrate`, `dev-clock`, `seed`, `keys`, `test-codes`, `staff --command grant --number 1 --role admin`, `supabase-probe`. The dev clock comes before the seeds: it isn't made on a database that holds rows. The Fly secrets are staged for slice 8c's first deploy; the founder types none of them.
 
 Departures from `docs/plans/stage-0.md` section 5, items 4 and 5, which said the names were proposals, and from `docs/TECH-DESIGN.md` section 11 (ADR-035, proposed with PR #20): `DEV_DATABASE_APP_PASSWORD` replaces a typed `DEV_DATABASE_URL` (the URL is built, so nothing has to be escaped by hand); `SUPABASE_PUBLISHABLE_KEY` and the temporary `FLY_API_TOKEN_ORG` are new; `SUPABASE_SERVICE_KEY` waits for Storage; the Fly secrets are staged by `ops`, not typed.
 
@@ -101,6 +103,22 @@ Two fresh reviewers (general; privacy and security), given the diff and the sour
 8. **(general, low) A database test claimed more than it checked.** Fixed: it runs the failing bootstrap with another password and checks `monbro_app`'s stored password is unchanged; renamed. A planted bootstrap without its `BEGIN` now fails it.
 9. **(general, low) The departure from TECH-DESIGN section 11 had no ADR.** Fixed: ADR-035 (proposed), and section 11's Supabase and Fly rows.
 10. **(security, low) Every database script holds the admin URL, though only `bootstrap` connects with it.** Answered: the others read it for the pooler's host, which the reference doesn't give; keeping it to one step would need another variable from the founder. It reaches only our scripts on the runner and the redactor holds it.
+
+## 7. On `dev` (8 December 2026), and the probe's doors with the Data API off (PR 3)
+
+`ops` ran on `main` (`07bd9b7`), one script at a time, each run's job log read:
+- dry run of `fly-apps` before any Fly token (run 47983955161): the check, the install and `flyctl` 0.5.28's checksum passed on the runner; it stopped at the missing `FLY_API_TOKEN_ORG`, as it should;
+- `fly-apps` (47984632552): made `monbro-api-dev`, `monbro-site-dev` and `monbro-studio-dev` in the organization `mon-bro`, with no Machine;
+- `bootstrap` (47986067800): `db/bootstrap.sql` ran; `monbro_app` logs in through the session pooler under the pinned root; `DATABASE_URL` staged on `monbro-api-dev`;
+- `migrate` (47986169030): 0001 to 0004 applied; `dev-clock` (47986307752): made, 0 seconds ahead; `seed` (47986410148): `db/seed` holds no seed yet;
+- `keys` (47986496051): `SESSION_KEY` and `TOTP_KEY` staged on `monbro-api-dev`, `MONBRO_STUDIO_COOKIE_KEY` on `monbro-studio-dev`;
+- `test-codes` (47986746024): `DEV_TEST_CODES` (2 numbers) staged on `monbro-api-dev`;
+- `staff --command grant --number 1 --role admin` (47986847512): made the account ending 01 and granted it admin; its second factor isn't enrolled (enrolment open until 2026-12-08 16:29 UTC; Studio isn't deployed until 8c, and `staff` reopens it);
+- `supabase-probe` (47986944117, again 47987110473): 9 of 24 checks passed, the settings and database layers, Auth's control, REST's root (a 4xx) and Storage; REST's 14 tables and GraphQL answered HTTP 503 both times.
+
+Why: with the Data API off, Supabase keeps PostgREST running on a stand-in schema list, `pg_pgrst_no_exposed_schemas`, that names no schema in the database (supabase.com/docs/guides/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist); PostgREST can't build a schema cache when a listed schema is missing, and answers 503 `PGRST002` meanwhile (supabase.com/docs/guides/troubleshooting/postgrest-error-pgrst002-could-not-query-the-database-for-the-schema-cache-c396e9; postgrest.org's error reference). Reproduced here: PostgREST 16.7 (Docker) on the session's Postgres, its schema list `pg_pgrst_no_exposed_schemas`, answered `{"code":"PGRST002",…}` with 503 to a table with `Accept-Profile: app`, to the root and to `/rpc/graphql`. `dev`'s root answers a 4xx, so Supabase's gateway refuses it before PostgREST.
+
+So the probe's rule in section 2 was too narrow: it failed the closed door itself. Fixed (`noSchemaCache`, `tools/ops/src/supabase-probe.ts`): at REST (tables and root) and GraphQL, a 503 whose body's `code` is `PGRST002` passes, and its line says why ("HTTP 503, PGRST002: PostgREST has no schema cache, so it serves nothing"); any other 5xx still fails, a 503 without that code too, and Storage isn't PostgREST, so it doesn't take that answer. It can't hide a schema served: a PostgREST that serves one has a cache, and the settings layer reads the list itself. Tests: the earlier case of a 503 that proves nothing now names `PGRST001` (PostgREST's other 503, no database connection), and new cases: a 503 with no body and a 500 naming `PGRST002` fail, Storage answering `PGRST002` fails, and REST and GraphQL answering `PGRST002` pass with the reason on each line. Planted: the status test widened to any 5xx, and the exception left off at REST and GraphQL; each caught. Once merged: `ops supabase-probe` again on `main`.
 
 ## Not in this slice
 
