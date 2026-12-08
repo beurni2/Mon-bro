@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { tb, ts } from "../copy/index.ts";
+import { tb } from "../copy/index.ts";
 import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { ProHeader } from "../screens/Pro.tsx";
 import { Button } from "../ui/Button.tsx";
@@ -16,6 +16,7 @@ import { TabBarView } from "../ui/TabBar.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { fixtures } from "../../fixtures/lab.ts";
+import { tl } from "./copy.ts";
 
 const noop = () => undefined;
 
@@ -48,27 +49,27 @@ export function ComponentsSheet({ part }: { part: "buttons" | "fields" | "naviga
     <ScrollView style={[styles.root, { paddingTop: insets.top }]} contentContainerStyle={styles.body}>
       {part === "buttons" ? (
         <>
-          <Txt variant="title">{ts("components.buttons")}</Txt>
-          <Specimen label={ts("components.primary")}>
+          <Txt variant="title">{tl("components.buttons")}</Txt>
+          <Specimen label={tl("components.primary")}>
             <Button label={tb("signin.numberSubmit")} onPress={noop} />
             <Button label={tb("signin.codeSubmit")} busy busyLabel={tb("signin.busy")} />
           </Specimen>
-          <Specimen label={ts("components.secondary")}>
+          <Specimen label={tl("components.secondary")}>
             <Button kind="secondary" label={tb("signin.resend")} onPress={noop} />
             <Button kind="secondary" icon="clock" disabled label={tb("signin.resendIn", { time: "00:42" })} />
           </Specimen>
-          <Specimen label={ts("components.text")}>
+          <Specimen label={tl("components.text")}>
             <Button kind="text" label={tb("welcome.browse")} onPress={noop} />
             <Button kind="text" disabled label={tb("welcome.resume")} />
           </Specimen>
-          <Specimen label={ts("components.disabled")}>
+          <Specimen label={tl("components.disabled")}>
             <Button disabled label={tb("signin.lostSubmit")} />
           </Specimen>
         </>
       ) : null}
       {part === "fields" ? (
         <>
-          <Txt variant="title">{ts("components.fields")}</Txt>
+          <Txt variant="title">{tl("components.fields")}</Txt>
           <Specimen label={tb("signin.numberLabel")}>
             <PhoneField {...phoneProps} value="" hint={tb("signin.numberHint")} />
             <PhoneField {...phoneProps} value={fixtures.phone} />
@@ -83,7 +84,7 @@ export function ComponentsSheet({ part }: { part: "buttons" | "fields" | "naviga
       ) : null}
       {part === "navigation" ? (
         <>
-          <Txt variant="title">{ts("components.navigation")}</Txt>
+          <Txt variant="title">{tl("components.navigation")}</Txt>
           {buyerTabs().map((tab) => (
             <Specimen key={tab.name} label={tab.label}>
               <TabBarView items={buyerTabs()} active={tab.name} onSelect={noop} />
@@ -102,7 +103,7 @@ export function ComponentsSheet({ part }: { part: "buttons" | "fields" | "naviga
       ) : null}
       {part === "feedback" ? (
         <>
-          <Txt variant="title">{ts("components.feedback")}</Txt>
+          <Txt variant="title">{tl("components.feedback")}</Txt>
           <Specimen label={tb("signin.interruptedPanel")}>
             <StatusCard icon="clock" title={tb("signin.interruptedPanel")}>
               <Txt>{tb("signin.interruptedBody")}</Txt>

@@ -258,6 +258,13 @@ test("a Lab state opens at its link, marked ready for the screenshot", async () 
   expect(screen.getByTestId("signin-code-screen")).toBeTruthy();
 });
 
+test("a link the app has no screen for opens the app's start", async () => {
+  const router = await renderRouter(app, { initialUrl: "/nulle-part/123" });
+  expect(await screen.findByTestId("welcome")).toBeTruthy();
+  expect(router.getPathname()).toBe("/");
+  await router.unmount();
+});
+
 test("the terms and the help open the site's pages (FQ28)", async () => {
   const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   await renderRouter(app, { initialUrl: "/connexion" });
