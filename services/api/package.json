@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "build": "node scripts/image.ts",
-    "start": "node src/main.ts",
+    "start": "node src/server.ts",
     "ops:staff": "node src/ops/staff-main.ts"
   },
   "dependencies": {

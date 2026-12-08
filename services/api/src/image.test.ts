@@ -7,12 +7,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pinnedNode } from "../scripts/image.ts";
+import { devToolPaths, pinnedNode, strayFiles } from "../scripts/image.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const DOCKERFILE = "infra/api/Dockerfile";
 const IGNORE = "infra/api/Dockerfile.dockerignore";
+const INSTALL =
+  '/usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --prod --filter "@monbro/api..."';
 
 interface Instruction {
   readonly name: string;
@@ -132,7 +134,11 @@ describe("Dockerfile", () => {
     const version = pinnedNode(read(DOCKERFILE));
     // .nvmrc names a major (ci and the workflows take its newest release); the image moves by hand.
     expect(version.split(".")[0]).toBe(read(".nvmrc").trim());
-    expect(stages().map((stage) => stage[0]?.args)).toEqual(["${NODE_IMAGE} AS deps", "${NODE_IMAGE}"]);
+    // x86-64 Linux, as Fly's machines are, so the checked pnpm binary is the one that runs.
+    expect(stages().map((stage) => stage[0]?.args)).toEqual([
+      "--platform=linux/amd64 ${NODE_IMAGE} AS deps",
+      "--platform=linux/amd64 ${NODE_IMAGE}",
+    ]);
   });
 
   it("installs pnpm and its x86-64 Linux binary only from the tarballs the lockfile pins, and runs nothing else but the frozen install", () => {
@@ -168,7 +174,7 @@ describe("Dockerfile", () => {
           `&& printf '%s\\n' "${integrity("pnpm")} ${wrapper}" "${integrity("@pnpm/exe.linux-x64")} ${binary}" ` +
           `| sha512sum --check --strict --quiet ` +
           `&& npm install --global --offline ./${wrapper} ./${binary} && rm ${wrapper} ${binary}`,
-        'pnpm install --frozen-lockfile --prod --filter "@monbro/api..."',
+        INSTALL,
       ],
       // The image itself runs nothing as it's built.
       [],
@@ -177,6 +183,12 @@ describe("Dockerfile", () => {
 
   it("copies the workspace's files and the manifests of the API and the packages it needs before it installs", () => {
     const [deps = []] = stages();
+    const names = deps.map((instruction) => instruction.name);
+    const install = deps.findIndex((instruction) => instruction.name === "RUN" && instruction.args === INSTALL);
+    expect(install).toBeGreaterThan(0);
+    // Every manifest is in place before the install reads them, and nothing is copied after it.
+    expect(names.lastIndexOf("COPY")).toBeLessThan(install);
+    expect(names.indexOf("COPY")).toBeGreaterThan(names.indexOf("RUN"));
     const sources = copies(deps).flatMap((copy) => copy.sources);
     expect(sources).toEqual([
       "package.json",
@@ -219,13 +231,23 @@ describe("Dockerfile", () => {
       .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith("/testing.ts"));
     expect(code.length).toBeGreaterThan(20);
     for (const path of code) {
-      for (const match of read(path).matchAll(/(?:from|import\()\s*"(\.{1,2}\/[^"]+)"/g)) {
+      // `from "…"`, `import("…")` and a bare `import "…"` for a module's side effects.
+      for (const match of read(path).matchAll(/(?:from|import\(|import)\s*"(\.{1,2}\/[^"]+)"/g)) {
         const target = relative(ROOT, resolve(ROOT, dirname(path), match[1] ?? ""));
         expect(inImage(target), `${path} imports ${String(match[1])}`).toBe(true);
         // A test double imported by served code would be left out of the image, and the API wouldn't start.
         expect(target.endsWith("/testing.ts"), `${path} imports ${target}`).toBe(false);
       }
     }
+  });
+
+  it("has exactly the instructions each stage needs, in order", () => {
+    // A new instruction (an ADD, a HEALTHCHECK, an ENTRYPOINT, a second RUN) must come with a test.
+    expect(stages().map((stage) => stage.map((instruction) => instruction.name))).toEqual([
+      ["FROM", "WORKDIR", "RUN", "COPY", "COPY", "COPY", "RUN"],
+      ["FROM", "ENV", "WORKDIR", "COPY", "COPY", "COPY", "COPY", "USER", "WORKDIR", "EXPOSE", "CMD"],
+    ]);
+    expect(dockerfile()[0]?.name).toBe("ARG");
   });
 
   it("runs the API as node, in production, from its folder, with the command a bare run starts", () => {
@@ -241,10 +263,12 @@ describe("Dockerfile", () => {
     ]);
     expect(image.filter((instruction) => instruction.name === "WORKDIR").at(-1)?.args).toBe("/app/services/api");
     const command = JSON.parse(image.find((instruction) => instruction.name === "CMD")?.args ?? "[]") as string[];
-    expect(command).toEqual(["node", "--disable-sigusr1", "src/main.ts"]);
-    expect(existsSync(join(ROOT, "services/api/src/main.ts"))).toBe(true);
-    // main.ts listens on PORT, 8080 unless set.
-    expect(read("services/api/src/main.ts")).toContain('process.env["PORT"] ?? "8080"');
+    expect(command).toEqual(["node", "--disable-sigusr1", "src/server.ts"]);
+    expect(existsSync(join(ROOT, "services/api/src/server.ts"))).toBe(true);
+    // server.ts listens on PORT, 8080 unless set.
+    expect(read("services/api/src/server.ts")).toContain('process.env["PORT"] ?? "8080"');
+    // No ENTRYPOINT of its own: the base's docker-entrypoint.sh runs the command (scripts/image.ts checks it).
+    expect(names).not.toContain("ENTRYPOINT");
     expect(image.filter((instruction) => instruction.name === "EXPOSE").map((instruction) => instruction.args)).toEqual(
       ["8080"],
     );
@@ -267,20 +291,21 @@ describe("Dockerfile", () => {
 });
 
 describe("Dockerfile.dockerignore", () => {
-  it("is an allowlist: everything out, then exactly what the Dockerfile copies, then tests, their doubles and node_modules", () => {
+  it("is an allowlist: everything out, then exactly what the Dockerfile copies, then tests, their doubles, node_modules and dotfiles", () => {
     const copied = stages()
       .flatMap(copies)
       .filter((copy) => copy.from === undefined)
       .flatMap((copy) => copy.sources);
     expect([...allowed()].sort()).toEqual([...new Set(copied)].sort());
     expect(new Set(allowed()).size).toBe(allowed().length);
-    // Everything out first, and no exclusion after the allowlist but the last three.
+    // Everything out first, and no exclusion after the allowlist but the last four.
     expect(rules()).toEqual([
       "*",
       ...allowed().map((path) => `!${path}`),
       "**/*.test.ts",
       "**/testing.ts",
       "**/node_modules",
+      "**/.*",
     ]);
   });
 
@@ -308,5 +333,51 @@ describe("Dockerfile.dockerignore", () => {
   it("sits beside the Dockerfile, named after it, where Docker's builder reads it in place of the root's", () => {
     expect(IGNORE).toBe(`${DOCKERFILE}.dockerignore`);
     expect(existsSync(join(ROOT, IGNORE))).toBe(true);
+  });
+
+  it("has a root .dockerignore that lets nothing in, for a builder that reads only the root's", () => {
+    const root = read(".dockerignore")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(root).toEqual(["*"]);
+  });
+});
+
+describe("strayFiles", () => {
+  it("finds what isn't TypeScript, JSON or YAML, and any dotfile, in the image's listing", () => {
+    expect(
+      strayFiles(
+        [
+          "/app/services/api/src/server.ts",
+          "/app/packages/contracts/strings/fr.json",
+          "/app/pnpm-workspace.yaml",
+          "/app/services/api/src/.env",
+          "/app/services/api/src/notes.md",
+          "/app/packages/contracts/src/.hidden/x.ts",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "/app/services/api/src/.env",
+      "/app/services/api/src/notes.md",
+      "/app/packages/contracts/src/.hidden/x.ts",
+    ]);
+  });
+});
+
+describe("devToolPaths", () => {
+  it("looks for each dev tool as pnpm stores it and under its own name, in every node_modules folder", () => {
+    const paths = devToolPaths();
+    for (const pattern of [
+      "-path '*/node_modules/vitest'",
+      "-path '*/node_modules/.pnpm/vitest@*'",
+      "-path '*/node_modules/@types'",
+      "-path '*/node_modules/.pnpm/@types+*'",
+      "-path '*/node_modules/typescript'",
+      "-path '*/node_modules/.pnpm/@stoplight+*'",
+    ]) {
+      expect(paths).toContain(pattern);
+    }
   });
 });
