@@ -1,15 +1,17 @@
 # app-release: the app's release builds (docs/TECH-DESIGN.md sections 2, 10 and 11;
 # docs/plans/stage-0.md, slice 10): the iPhone build archived, checked and uploaded to App Store
-# Connect, Apple's processing state read back, and an Android APK. Run by hand only, on a chosen
-# branch.
+# Connect, Apple's processing state read back, and an Android APK. Run by hand only: a dry run on
+# any branch, an upload from main alone (docs/DECISIONS.md ADR-036).
 # Thin on purpose: every step calls tools/ci/app_release_steps.py, where the logic and its tests
 # live (app_release_steps_test.py reads this file).
 # - ios-build archives and checks with no secret at all: it runs the workspace's tools (Expo CLI,
 #   Metro, CocoaPods and the pods' scripts).
-# - ios-sign runs only on an upload of prod, on a fresh runner with a fresh checkout, in the
-#   environment `release`, which holds the App Store Connect API key. It takes the archive as one
-#   tar file it checks member by member, runs no file of the build's, and gives the key to its
-#   export, upload and processing steps alone.
+# - ios-sign runs only on an upload of prod from main, on a fresh GitHub-hosted runner with a fresh
+#   checkout, in the environment `release`, which holds the App Store Connect API key (ADR-036
+#   asks for the environment itself to be limited to main too); app_release_steps.py refuses any
+#   other ref or runner before it reads the key. It takes the archive as one tar file it checks
+#   member by member, runs no file of the build's, and gives the key to its export, upload and
+#   processing steps alone.
 # - android builds a universal APK and attaches it to the run; Gradle reads Maven Central
 #   itself, never Google's copy (ADR-034).
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
@@ -86,15 +88,16 @@ jobs:
       - run: python3 -I tools/ci/app_release_steps.py pack
         timeout-minutes: 5
       # The archive alone, signed ad hoc, for the sign job: nothing that holds a secret.
-      - if: ${{ inputs.upload && inputs.environment == 'prod' }}
+      - if: ${{ inputs.upload && inputs.environment == 'prod' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: archive-${{ github.run_attempt }}
           path: ${{ runner.temp }}/app-release-out/MonBro.xcarchive.tar
           if-no-files-found: error
           retention-days: 1
-      # CocoaPods' and xcodebuild's whole logs, which the steps print only in part.
-      - if: failure()
+      # CocoaPods' and xcodebuild's whole logs, which the steps print only in part, and the
+      # Podfile.lock CocoaPods resolved: kept from every run, passed or not.
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ios-build-logs-${{ github.run_attempt }}
@@ -110,10 +113,10 @@ jobs:
   ios-sign:
     name: ios-sign
     needs: ios-build
-    if: ${{ inputs.upload && inputs.environment == 'prod' }}
+    if: ${{ inputs.upload && inputs.environment == 'prod' && github.ref == 'refs/heads/main' }}
     runs-on: xcode-27
     environment: release
-    timeout-minutes: 120  # a backstop above the sum of the steps' own
+    timeout-minutes: 150  # a backstop above the sum of the steps' own
     permissions:
       contents: read
     steps:
@@ -147,7 +150,8 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       - run: python3 -I tools/ci/app_release_steps.py processing
-        timeout-minutes: 60  # above app_release_steps.py's PROCESSING_MINUTES
+        # PROCESSING_MINUTES, and room for a last round of asking that began just before it.
+        timeout-minutes: 70
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -156,7 +160,7 @@ jobs:
   android:
     name: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 90  # a backstop above the sum of the steps' own
+    timeout-minutes: 110  # a backstop above the sum of the steps' own
     permissions:
       contents: read
     steps:
@@ -174,7 +178,7 @@ jobs:
       - run: python3 tools/ci/ci_steps.py install
         timeout-minutes: 15
       - run: python3 -I tools/ci/app_release_steps.py android
-        timeout-minutes: 50  # above app_steps.py's GRADLE_TIMEOUT
+        timeout-minutes: 70  # above app_release_steps.py's ANDROID_TIMEOUT, Gradle's hour for four ABIs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: android-apk-${{ inputs.environment }}-${{ github.run_attempt }}

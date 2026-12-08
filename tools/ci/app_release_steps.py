@@ -17,8 +17,10 @@ variables, never as text in a command:
                        Lab in a native bundle; never uploaded. Both point at dev's API (the app's
                        default) until prod exists.
   RELEASE_UPLOAD       true: sign the prod archive for App Store Connect, upload it and read
-                       Apple's processing state. false: a dry run, which builds and checks and
-                       touches nothing at Apple.
+                       Apple's processing state, only in a run of `main` (GITHUB_REF), so only
+                       reviewed code that the founder approved holds the key (ADR-036). false: a
+                       dry run, on any branch, which builds and checks and touches nothing at
+                       Apple.
 
 Three jobs. The App Store Connect API key never shares a machine with the build: the build runs
 the workspace's tools (Expo CLI, Metro, CocoaPods, the pods' scripts), so its job holds no secret.
@@ -29,10 +31,11 @@ an upload of prod, in the GitHub environment `release`, which holds the key.
   ios-build  (GitHub's Xcode 27 image, no secret)
   plan       Reads the inputs, the run's build number and the app's static config (version and
              bundle id), says what the run will do, and fails before any build when something
-             is missing or misshapen, or when an upload of dev is asked for.
+             is missing or misshapen, or when an upload is asked for of dev or outside `main`.
   toolchain  The pinned Xcode (XCODE_VERSION, selected by its path), or fails.
   prebuild   `expo prebuild --platform ios` for the environment, the run's build number written
-             as CFBundleVersion (prebuild writes "1"), then `pod install`.
+             as CFBundleVersion (prebuild writes "1"), then `pod install`, whose Podfile.lock
+             (each pod's version and checksum) is kept with the logs the workflow attaches.
   archive    `xcodebuild archive` for a generic iPhone, in the Release configuration, signed ad
              hoc (CODE_SIGN_IDENTITY=-): no certificate, profile or account. The bundle phase runs
              Metro and Hermes with the environment's variables and writes the bundle's composed
@@ -41,7 +44,8 @@ an upload of prod, in the GitHub environment `release`, which holds the key.
              holds no other; the app carries no other app, extension or service bundle; its
              bundle id, version and build number are the run's; it names its icon and holds the
              120-pixel iPhone icon file App Store Connect asks for (ITMS-90022); its entitlements
-             are only what signing adds; and its embedded bundle passes the release check
+             are only what signing adds, in its signature and in any .xcent file the app holds;
+             and its embedded bundle passes the release check
              (apps/mobile/scripts/release-check.mts: for prod, no Lab file in its source map and
              none of the Lab's marks in its bytes; for dev, with --lab, every mark there).
   pack       Puts the archive in one tar file for the sign job. Only folders and plain files go
@@ -51,8 +55,9 @@ an upload of prod, in the GitHub environment `release`, which holds the key.
   toolchain  As above, on the new runner.
   unpack     Reads the tar the build job made, which is data from a job that ran other people's
              code: the downloaded folder must hold that one plain file, every member must be a
-             folder or a plain file inside MonBro.xcarchive, and it is unpacked into a folder the
-             download never touched.
+             folder or a plain file inside MonBro.xcarchive (no link, device or sparse file), at
+             most MAX_MEMBERS of them and MAX_BYTES in all, and it is unpacked, without owners or
+             set-id bits, into a folder the download never touched.
   check      As above, again, on the unpacked archive, so the archive signed is the one this job
              read. The source map stayed behind, so the release check reads the bundle's bytes.
   export     `xcodebuild -exportArchive` to a folder, signed by Xcode's automatic signing with the
@@ -60,34 +65,45 @@ an upload of prod, in the GitHub environment `release`, which holds the key.
              the team that App Store Connect's record of the bundle id names (its seedId; no
              variable holds the team). Then reads the exported app: a profile, the team's
              application identifier, no get-task-allow, nothing signing doesn't add.
-  upload     `xcodebuild -exportArchive` with `destination: upload`.
+  upload     `xcodebuild -exportArchive` with `destination: upload`: signed again from the same
+             archive with the same inputs, as Xcode gives no way to upload the checked .ipa
+             itself without another tool; Apple's own checks follow in processing.
   processing Reads the upload and the build back through App Store Connect's API until Apple
              has decided, and prints Apple's state, with Apple's errors and warnings when it
              holds the build (FQ26). Fails when Apple refuses it, or hasn't decided in
-             PROCESSING_MINUTES.
+             PROCESSING_MINUTES from the step's start; an API that doesn't answer for a while
+             counts as undecided, and the workflow's limit leaves room for a last round of asking
+             that began just before the deadline.
 
   android    (Ubuntu) `expo prebuild --platform android` and Gradle's assembleRelease, one
              universal APK for all four ABIs (TECH-DESIGN section 2), reading Maven Central
-             itself, once (app_steps.gradle without its mirror
-             retry; ADR-034); the release check over the APK's index.android.bundle (with its
-             source map); the APK copied out for the workflow to attach. Signed with the debug
-             key prebuild's template gives release builds: an APK to install by hand, never for
-             a store (Google Play's upload key waits for Stage 5, FQ24).
+             itself, once (app_steps.gradle without its mirror retry; ADR-034), within
+             ANDROID_TIMEOUT; the release check over the APK's
+             index.android.bundle (with its source map); the APK copied out for the workflow to
+             attach. Signed with the debug key prebuild's template gives release builds: an APK
+             to install by hand, never for a store (the App Bundle waits for Google Play's upload
+             key in Stage 5; FQ24, ADR-036). Gradle's own output is printed as Gradle writes it,
+             unquoted (app_steps.gradle), in a job that holds no secret.
 
 The build number is `<run number>.<run attempt>`, so no two runs, and no two attempts of one,
 upload the same number. Re-running the sign job alone gives it a later attempt than the archive's,
 and it finds no archive of its own attempt: re-run all jobs.
 
-The key. Only export, upload and processing are given it. Before any command runs, the three
-values are taken out of the process's environment (take_environment), so no child process
+The key. Only export, upload and processing are given it, only in a run of `main`, and only on
+one of GitHub's own runners (RUNNER_ENVIRONMENT), never a self-hosted one that took the label.
+Before any command runs, the three values are taken out of the process's environment
+(take_environment), so no child process
 inherits them: xcodebuild gets the key as a file and the two ids as arguments, and the API's token
 is signed by `openssl` from that file. The file exists only for the length of one command, or of
 one request to the API, in a folder of the runner's temporary directory that only its owner can
 read, and the step fails if it is still there afterwards. No step prints the key or a token, and
-nothing that holds them is uploaded. The ids, and anything shaped like a token, are replaced in
-what the steps say and in every line of a command's output, whatever their case (redact): GitHub's
-own masking matches a secret's exact text only. A command's output is printed quoted (quoted), so
-no line of it is read by the runner as a workflow command.
+nothing that holds them is uploaded. The ids (the issuer's with or without its hyphens), the team
+once it is read, an Apple certificate's holder, a quoted team name, e-mail addresses and anything
+shaped like a token are replaced in what the steps say and in every line of a command's output,
+whatever their case (redact): GitHub's own masking matches a secret's exact text only, and the
+repository's logs are public. The API's token rides only on the request to Apple, never on a
+redirect. A command is printed on one line after "+ ", and its output quoted (quoted), so no line
+of either is read by the runner as a workflow command.
 
 Adapted from Tadayo's tools/ci/ios_release_steps.py (beurni2/tadayo at 9e4fda0, ADR-018), read and
 never run: the two jobs, the ad hoc archive, the tar handed over as data, the key's file, the
@@ -101,6 +117,7 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 
 import base64
 import contextlib
+import http.client
 import json
 import os
 import plistlib
@@ -150,6 +167,8 @@ TEAM_ID = re.compile(r"[A-Z0-9]{10}")
 KEY_ID = re.compile(r"[A-Z0-9]{10}")
 ISSUER_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 RUN_NUMBER = re.compile(r"[1-9][0-9]{0,8}")
+APP_ID = re.compile(r"[1-9][0-9]{0,19}")
+MAIN = "refs/heads/main"  # the only ref an upload runs from (ADR-036)
 VERSION = re.compile(r"(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})")
 KEY_START = "-----BEGIN PRIVATE KEY-----"
 # What export, upload and processing are given, and no child process may inherit.
@@ -157,10 +176,18 @@ KEY_NAMES = ("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8")
 # A token signed with the key, as App Store Connect's API takes one.
 TOKEN = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
 HIDDEN = "***"
+# What xcodebuild's signing lines can say of the people behind the team.
+HOLDER = re.compile(r"(Apple (?:Distribution|Development)|iPhone (?:Distribution|Developer)): [^\n(\"]*")
+TEAM_NAME = re.compile(r"([Tt]eam \")[^\"\n]*(\")")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 UNREADABLE = (OSError, ValueError, KeyError, plistlib.InvalidFileException,
               xml.parsers.expat.ExpatError, zipfile.BadZipFile, tarfile.TarError)
 # Python's own check of a tar member, where this Python has it (3.12, and later 3.9s).
 DATA_ONLY = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+# The tar's members and size, well above an archive's (350 entries and 195 MB in run 48056545821).
+MAX_MEMBERS = 50_000
+MAX_BYTES = 4 * 1024 ** 3
+PLAIN_TYPES = (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 LOG_TAIL = 80
 # What a build log's reader needs from xcodebuild's thousands of lines.
@@ -173,13 +200,18 @@ API = "https://api.appstoreconnect.apple.com"
 API_TIMEOUT = 30
 TOKEN_SECONDS = 10 * 60  # Apple takes at most 20 minutes; each request gets a fresh one
 POLL_SECONDS = 30
-PROCESSING_MINUTES = 50  # below the step's timeout in app-release.yml
+# Below the step's timeout in app-release.yml by more than a last round of requests can take
+# (two of them, each TRIES times API_TIMEOUT, with the waits between).
+PROCESSING_MINUTES = 45
 TRIES = 5  # requests in a row that may fail on the way (a 5xx, 429, a dropped connection)
 
 # The Android APK: universal, all four ABIs (TECH-DESIGN section 2), so it installs on a 32-bit
 # phone as on the emulator.
 ANDROID_GRADLE = ["./gradlew", "--no-daemon", "--stacktrace", "assembleRelease",
                   "-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64"]
+# Four ABIs took 19 and 28 minutes on GitHub (run 48056545821), against 10 to 14 for the
+# emulator's one, so the universal build gets its own limit, under the step's in app-release.yml.
+ANDROID_TIMEOUT = 60 * 60
 ANDROID_APK = "android/app/build/outputs/apk/release/app-release.apk"
 ANDROID_MAP = "android/app/build/generated/sourcemaps/react/release/index.android.bundle.map"
 ANDROID_BUNDLE = "assets/index.android.bundle"
@@ -284,9 +316,17 @@ def unsafe_member(member):
     parts = member.name.split("/")
     if member.name.startswith("/") or ".." in parts or parts[0] != ARCHIVE_NAME:
         return f"{member.name!r} is outside {ARCHIVE_NAME}"
-    if not (member.isdir() or member.isreg()):
+    if member.type not in PLAIN_TYPES:
         return f"{member.name!r} is neither a folder nor a plain file"
     return None
+
+
+def plain_member(member):
+    """The member as it is unpacked: its own mode alone, no owner, no set-id bits."""
+    member.mode &= 0o755
+    member.uid = member.gid = 0
+    member.uname = member.gname = ""
+    return member
 
 
 def quoted(line):
@@ -391,8 +431,9 @@ def api_get(path, query, token, opener=urllib.request.urlopen):
     """GET App Store Connect's `path` with `query`; its JSON answer, or ApiError naming Apple's
     error (never the token)."""
     url = API + path + ("?" + urllib.parse.urlencode(query) if query else "")
-    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token,
-                                                   "Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    # Never sent on to wherever a redirect points.
+    request.add_unredirected_header("Authorization", "Bearer " + token)
     try:
         with opener(request, timeout=API_TIMEOUT) as answer:
             body = answer.read()
@@ -405,8 +446,8 @@ def api_get(path, query, token, opener=urllib.request.urlopen):
             said = ""
         raise ApiError(f"App Store Connect answered {error.code} to {path}" + (f": {said}" if said else ""),
                        passing=error.code == 429 or error.code >= 500, missing=error.code == 404) from None
-    except (urllib.error.URLError, OSError) as error:
-        reason = getattr(error, "reason", error)
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+        reason = getattr(error, "reason", type(error).__name__)
         raise ApiError(f"App Store Connect couldn't be reached for {path} ({reason})", passing=True) from None
     try:
         value = json.loads(body)
@@ -441,7 +482,8 @@ class Shell:
         self.redact = lambda text: text
 
     def run(self, cmd, env=None, cwd=None, log=None):
-        shown_cmd = self.redact("+ " + " ".join(cmd))
+        # The command on one line, quoted like its output.
+        shown_cmd = self.redact("+ " + " ".join(" ".join(arg.splitlines()) for arg in cmd)).replace("##[", "## [")
         print(shown_cmd, flush=True)
         try:
             out = None
@@ -491,6 +533,7 @@ class Steps:
         self.out = os.path.join(temp, "app-release-out")
         self.incoming = os.path.join(temp, "app-release-in")
         self.key_dir = os.path.join(temp, "app-release-key")
+        self.team_id = None  # redacted too, once team() has read it
         shell.redact = self.redact
 
     # Helpers
@@ -502,10 +545,18 @@ class Steps:
 
     def redact(self, text):
         """`text` without the key's ids, in any case, or anything shaped like a token."""
+        values = []
         for name, shape in (("ASC_KEY_ID", KEY_ID), ("ASC_ISSUER_ID", ISSUER_ID)):
             value = self.environ.get(name, "")
             if shape.fullmatch(value):
-                text = re.sub(re.escape(value), HIDDEN, text, flags=re.IGNORECASE)
+                values += [value, value.replace("-", "")]
+        if self.team_id:
+            values.append(self.team_id)
+        for value in values:
+            text = re.sub(re.escape(value), HIDDEN, text, flags=re.IGNORECASE)
+        text = HOLDER.sub(lambda found: f"{found.group(1)}: {HIDDEN} ", text)
+        text = TEAM_NAME.sub(lambda found: f"{found.group(1)}{HIDDEN}{found.group(2)}", text)
+        text = EMAIL.sub(HIDDEN, text)
         return TOKEN.sub(HIDDEN, text)
 
     def path(self, *parts):
@@ -522,7 +573,17 @@ class Steps:
         if upload == "true" and environment not in UPLOADS:
             raise ValueError(f"a {environment} build is never uploaded: it keeps the Lab, and only a "
                              "prod build, without it, goes to Apple")
+        if upload == "true" and self.environ.get("GITHUB_REF") != MAIN:
+            raise ValueError(f"an upload runs from main alone, and this run is of "
+                             f"{self.environ.get('GITHUB_REF') or 'no ref'!r}: a dry run builds any branch")
         return environment, upload == "true"
+
+    def signing_runner(self):
+        """Raises ValueError unless this is one of GitHub's own runners: the key never goes to a
+        self-hosted machine that took the xcode-27 label."""
+        if self.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+            raise ValueError("the key is used on GitHub's own runners alone, and RUNNER_ENVIRONMENT is "
+                             f"{self.environ.get('RUNNER_ENVIRONMENT')!r}")
 
     def build_number(self):
         number = self.environ.get("GITHUB_RUN_NUMBER", "")
@@ -626,7 +687,8 @@ class Steps:
                  if table(table(entry).get("attributes")).get("identifier") == BUNDLE_ID}
         if len(seeds) != 1 or not TEAM_ID.fullmatch(str(next(iter(seeds)))):
             raise ValueError(f"App Store Connect has no single record of {BUNDLE_ID} with a team id")
-        return str(seeds.pop())
+        self.team_id = str(seeds.pop())
+        return self.team_id
 
     def app_id(self):
         answer = self.get("/v1/apps", {"filter[bundleId]": BUNDLE_ID, "fields[apps]": "bundleId",
@@ -635,6 +697,8 @@ class Steps:
                if table(table(entry).get("attributes")).get("bundleId") == BUNDLE_ID]
         if len(ids) != 1:
             raise ValueError(f"App Store Connect has {len(ids)} app records for {BUNDLE_ID}, not one")
+        if not APP_ID.fullmatch(ids[0]):
+            raise ValueError(f"App Store Connect's id for {BUNDLE_ID} isn't digits")
         return ids[0]
 
     def ios(self, *parts):
@@ -760,6 +824,13 @@ class Steps:
             self.say("prebuild", "pod install failed")
             self.tail("pods.log")
             return code
+        # What CocoaPods resolved, each pod's version and checksum, kept with the logs: prebuild
+        # --clean writes the iOS project afresh, so no Podfile.lock is committed to pin them.
+        if not os.path.isfile(self.ios("Podfile.lock")):
+            self.say("prebuild", "pod install wrote no Podfile.lock")
+            return 1
+        os.makedirs(os.path.dirname(self.log("Podfile.lock")), exist_ok=True)
+        shutil.copyfile(self.ios("Podfile.lock"), self.log("Podfile.lock"))
         self.say("prebuild", f"{PROJECT}.xcworkspace for {environment}, build {build}")
         return 0
 
@@ -860,6 +931,12 @@ class Steps:
             problems.append(f"the app holds no {ICON_PIXELS}-pixel iPhone icon file among the ones "
                             f"its Info.plist names ({sizes or 'none'})")
         problems += [f"the app: {p}" for p in entitlement_problems(self.entitlements(app))]
+        # Entitlements a file in the archive could hand the export, besides the signature's.
+        for folder, _, names in os.walk(app):
+            for name in sorted(n for n in names if n.endswith(".xcent")):
+                path = os.path.join(folder, name)
+                shown = os.path.relpath(path, app)
+                problems += [f"{shown}: {p}" for p in entitlement_problems(self.read_plist(path))]
         return problems
 
     def pack(self):
@@ -898,17 +975,21 @@ class Steps:
                 return 1
             os.makedirs(self.out, exist_ok=True)
             with tarfile.open(packed_path, "r:") as packed:
-                members = packed.getmembers()
+                members = []
+                for member in packed:
+                    members.append(member)
+                    if len(members) > MAX_MEMBERS:
+                        self.say("unpack", f"refused: more than {MAX_MEMBERS} members")
+                        return 1
                 problems = [p for p in map(unsafe_member, members) if p]
+                total = sum(member.size for member in members)
+                if total > MAX_BYTES:
+                    problems.append(f"its members hold {total} bytes, more than {MAX_BYTES}")
                 if problems:
                     self.say("unpack", "refused: " + "; ".join(problems[:10]))
                     return 1
                 for member in members:
-                    # Its own mode alone: no owner, no set-id bits.
-                    member.mode &= 0o755
-                    member.uid = member.gid = 0
-                    member.uname = member.gname = ""
-                    packed.extract(member, self.out, numeric_owner=True, **DATA_ONLY)
+                    packed.extract(plain_member(member), self.out, numeric_owner=True, **DATA_ONLY)
         except UNREADABLE as error:
             self.say("unpack", f"the build job's archive can't be read: {error}")
             return 1
@@ -924,6 +1005,7 @@ class Steps:
             if not upload:
                 self.say("export", "a dry run: skipped")
                 return 0
+            self.signing_runner()
             team = self.team()
         except (OSError, ValueError, RuntimeError, ApiError) as error:
             self.say("export", str(error))
@@ -976,6 +1058,7 @@ class Steps:
             if not upload:
                 self.say("upload", "a dry run: skipped")
                 return 0
+            self.signing_runner()
             team = self.team()
             build = self.build_number()
         except (OSError, ValueError, RuntimeError, ApiError) as error:
@@ -1017,23 +1100,26 @@ class Steps:
 
     def processing(self):
         """Apple's verdict on the uploaded build: the upload's state (with Apple's errors and
-        warnings) and the build's processing state, read every POLL_SECONDS until Apple decides."""
+        warnings) and the build's processing state, read every POLL_SECONDS until Apple decides.
+        The API not answering for a while counts as not decided yet."""
         try:
             _, upload = self.inputs()
             if not upload:
                 self.say("processing", "a dry run: skipped")
                 return 0
+            self.signing_runner()
             build = self.build_number()
             version = self.app_version()
-            app_id = self.app_id()
-        except (OSError, ValueError, RuntimeError, ApiError) as error:
+        except (OSError, ValueError) as error:
             self.say("processing", str(error))
             return 1
         deadline = self.now() + PROCESSING_MINUTES * 60
-        uploads_readable, last, warnings = True, None, []
+        app_id, uploads_readable, last, warnings = None, True, None, []
         while True:
+            upload_state = build_state = None
             try:
-                upload_state = None
+                if app_id is None:
+                    app_id = self.app_id()
                 if uploads_readable:
                     try:
                         upload_state = read_upload(self.get(
@@ -1042,15 +1128,20 @@ class Steps:
                              "fields[buildUploads]": "cfBundleShortVersionString,cfBundleVersion,state,uploadedDate",
                              "limit": "20"}), build, version)
                     except ApiError as error:
-                        if not error.missing:
+                        if error.passing:
                             raise
-                        uploads_readable = False
+                        uploads_readable = False  # an extra: the build's own state still decides
                         self.say("processing", f"{error}: reading the build alone")
                 build_state = read_build(self.get(
                     "/v1/builds", {"filter[app]": app_id, "filter[version]": build,
                                    "filter[preReleaseVersion.version]": version,
                                    "fields[builds]": "version,processingState", "limit": "20"}), build)
-            except (ValueError, RuntimeError, ApiError) as error:
+            except ApiError as error:
+                if not error.passing:
+                    self.say("processing", str(error))
+                    return 1
+                self.say("processing", f"{error}: not decided yet, as far as this run can tell")
+            except (ValueError, RuntimeError) as error:
                 self.say("processing", str(error))
                 return 1
             if upload_state is not None:
@@ -1108,7 +1199,8 @@ class Steps:
             return code
         try:
             # One attempt, reading Maven Central itself (ADR-034): never the mirror's retry.
-            self.gradle(subprocess.run, self.path(APP, "android"), env, command=ANDROID_GRADLE)
+            self.gradle(subprocess.run, self.path(APP, "android"), env, command=ANDROID_GRADLE,
+                        timeout=ANDROID_TIMEOUT)
         except app_steps.StepError as error:
             self.say("android", str(error))
             return 1

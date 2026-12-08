@@ -326,7 +326,7 @@ def text_of(output):
     return output.decode("utf-8", "replace") if isinstance(output, bytes) else (output or "")
 
 
-def gradle(run, cwd, env, retry_mirror=False, command=GRADLE, timeout=GRADLE_TIMEOUT, now=time.monotonic,
+def gradle(run, cwd, env, *, retry_mirror=False, command=GRADLE, timeout=GRADLE_TIMEOUT, now=time.monotonic,
            wait=time.sleep):
     """Gradle's release build (`command`), its output printed when it ends. One attempt, reading
     Maven Central itself, unless `retry_mirror` is asked for, which only the emulator's screenshot
@@ -370,7 +370,7 @@ def android_env(env=None):
     return env
 
 
-def build(out, run=subprocess.run, env=None, retry_mirror=False):
+def build(out, run=subprocess.run, env=None, *, retry_mirror=False):
     """The standalone APK, for the emulator's x86_64 only, copied to out/app.apk."""
     env = android_env(env)
     package, _ = android_facts(app_config(run))
@@ -782,12 +782,13 @@ def publish_preview(source, remote, branch, sha, run_url, token=None, attempts=5
 
 def main(argv, env=None):
     env = os.environ if env is None else env
-    parser = argparse.ArgumentParser(prog="app_steps.py")
+    # No abbreviations: `--retry-mirror` is asked for by its whole name or not at all (ADR-034).
+    parser = argparse.ArgumentParser(prog="app_steps.py", allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("gate")
     sub.add_parser("kvm")
     sub.add_parser("maestro").add_argument("--dest", required=True)
-    build_args = sub.add_parser("build")
+    build_args = sub.add_parser("build", allow_abbrev=False)
     build_args.add_argument("--out", required=True)
     build_args.add_argument("--retry-mirror", action="store_true",
                             help="a failed download is tried once more from Google's copy of Maven Central "

@@ -180,24 +180,51 @@ class Workflows(unittest.TestCase):
     # ADR-034: the second try from Google's copy of Central is asked for in one place, the build
     # of the emulator's screenshot APK; no other workflow, job or script asks for it.
     def test_only_the_shots_build_asks_for_the_mirror(self):
-        found = []
-        for path in sorted(glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml"))):
+        found, builds = [], []
+        paths = glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")) + \
+            glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yaml"))
+        for path in sorted(paths):
             name = os.path.basename(path)
-            for job, body in self.jobs(self.read(name)).items():
-                for line in body.splitlines():
-                    if "retry-mirror" in line or "gradle-mirror" in line or "init-script" in line:
-                        found.append((name, job, line.strip()))
-        self.assertEqual([(name, job) for name, job, line in found if not line.startswith("#")],
-                         [("app.yml", "shots")])
-        self.assertIn('run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror',
-                      self.jobs(self.read("app.yml"))["shots"])
+            text = self.read(name)
+            body = text[text.index("\njobs:\n") + len("\njobs:\n"):]
+            parts = re.split(r"^  ([A-Za-z0-9_-]+):\n", body, flags=re.M)
+            for job, job_body in ((parts[i], parts[i + 1]) for i in range(1, len(parts), 2)):
+                for line in job_body.splitlines():
+                    if line.strip().startswith("#"):
+                        continue
+                    if "retry" in line and "mirror" in line or "gradle-mirror" in line or "init-script" in line:
+                        found.append((name, job))
+                    if "app_steps.py build" in line:
+                        builds.append((name, job, line.strip()))
+        self.assertEqual(found, [("app.yml", "shots")])
+        self.assertEqual(builds, [("app.yml", "shots",
+                                   'run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror')])
         for path in sorted(glob.glob(os.path.join(HERE, "*.py"))):
             if os.path.basename(path) == "app_steps.py" or path.endswith("_test.py"):
                 continue
             with open(path, encoding="utf-8") as f:
                 text = f.read()
-            for word in ("retry_mirror=True", "retry-mirror", "MIRROR", "gradle-mirror"):
+            for word in ("retry_mirror", "retry-mirror", "MIRROR", "gradle-mirror"):
                 self.assertNotIn(word, text, f"{os.path.basename(path)}: {word}")
+
+    def test_the_mirror_is_asked_for_by_its_whole_name_and_by_keyword_alone(self):
+        env = {"GITHUB_REF_TYPE": "branch", "GITHUB_REF_NAME": "app/x", "GITHUB_SHA": SHA,
+               "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1"}
+        for abbreviation in ("--re", "--retry", "--retry-m"):
+            with self.subTest(argument=abbreviation):
+                with contextlib.redirect_stderr(io.StringIO()), mock.patch.object(app_steps, "build") as build:
+                    with self.assertRaises(SystemExit) as stopped:
+                        app_steps.main(["build", "--out", "/tmp/x", abbreviation], env=env)
+                self.assertEqual(stopped.exception.code, 2)
+                build.assert_not_called()
+        with mock.patch.object(app_steps, "build") as build, mock.patch.dict(os.environ, {}):
+            app_steps.main(["build", "--out", "/tmp/x", "--retry-mirror"], env=env)
+            app_steps.main(["build", "--out", "/tmp/x"], env=env)
+        self.assertEqual([c.kwargs for c in build.call_args_list], [{"retry_mirror": True}, {"retry_mirror": False}])
+        with self.assertRaises(TypeError):
+            app_steps.gradle(lambda *a, **k: None, "apps/mobile/android", {}, True)
+        with self.assertRaises(TypeError):
+            app_steps.build("/tmp/x", lambda *a, **k: None, {}, True)
 
 
 class Gate(Scratch):

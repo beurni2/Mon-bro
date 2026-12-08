@@ -10,6 +10,7 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -24,6 +25,8 @@ import tarfile
 import tempfile
 import unittest
 import urllib.error
+import urllib.request
+from unittest import mock
 import zipfile
 import zlib
 
@@ -127,8 +130,10 @@ class FakeApi:
     def __init__(self, routes):
         self.routes = {path: list(answers) for path, answers in routes.items()}
         self.requests = []
+        self.objects = []
 
     def __call__(self, request, timeout=None):
+        self.objects.append(request)
         path = request.full_url.split("?")[0][len(steps_module.API):]
         query = request.full_url.split("?")[1] if "?" in request.full_url else ""
         self.requests.append((path, query, request.get_header("Authorization")))
@@ -150,8 +155,10 @@ class Scratch(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "apps", "mobile"))
         os.makedirs(self.temp)
         self.write_app_json()
+        # As GitHub's runner sets them for a run of main.
         self.environ = {"RUNNER_TEMP": self.temp, "RELEASE_ENVIRONMENT": "prod", "RELEASE_UPLOAD": "false",
-                        "GITHUB_RUN_NUMBER": "12", "GITHUB_RUN_ATTEMPT": "1"}
+                        "GITHUB_RUN_NUMBER": "12", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": "refs/heads/main",
+                        "RUNNER_ENVIRONMENT": "github-hosted"}
         self.child = {"PATH": "/usr/bin:/bin", "EXPO_PUBLIC_MONBRO_API_URL": "https://elsewhere.example"}
         self.slept = []
         self.clock = [1_800_000_000.0]
@@ -288,9 +295,20 @@ class Helpers(unittest.TestCase):
         self.assertIsNone(steps_module.unsafe_member(member("MonBro.xcarchive", tarfile.DIRTYPE)))
         for bad in (member("/etc/x"), member("MonBro.xcarchive/../x"), member("Other/x"),
                     member("MonBro.xcarchive/link", tarfile.SYMTYPE), member("MonBro.xcarchive/h", tarfile.LNKTYPE),
-                    member("MonBro.xcarchive/fifo", tarfile.FIFOTYPE)):
-            with self.subTest(member=bad.name):
+                    member("MonBro.xcarchive/fifo", tarfile.FIFOTYPE), member("MonBro.xcarchive/c", tarfile.CHRTYPE),
+                    member("MonBro.xcarchive/b", tarfile.BLKTYPE), member("MonBro.xcarchive/s", tarfile.GNUTYPE_SPARSE),
+                    member("MonBro.xcarchive/k", tarfile.CONTTYPE)):
+            with self.subTest(member=bad.name, kind=bad.type):
                 self.assertIsNotNone(steps_module.unsafe_member(bad))
+
+    def test_unpacked_members_keep_their_own_mode_alone(self):
+        info = tarfile.TarInfo("MonBro.xcarchive/tool")
+        info.mode, info.uid, info.gid, info.uname, info.gname = 0o6777, 501, 20, "builder", "staff"
+        plain = steps_module.plain_member(info)
+        self.assertEqual((plain.mode, plain.uid, plain.gid, plain.uname, plain.gname), (0o755, 0, 0, "", ""))
+        info = tarfile.TarInfo("MonBro.xcarchive/Info.plist")
+        info.mode = 0o644
+        self.assertEqual(steps_module.plain_member(info).mode, 0o644)
 
     def test_quoted_lines_start_no_workflow_command(self):
         self.assertEqual(steps_module.quoted("::add-mask::x\n"), "| ::add-mask::x")
@@ -334,13 +352,18 @@ class Helpers(unittest.TestCase):
                 self.assertIn("said", str(raised.exception))
                 self.assertNotIn(token, str(raised.exception))
                 self.assertEqual((raised.exception.passing, raised.exception.missing), (passing, missing))
-        with self.assertRaises(steps_module.ApiError) as raised:
-            steps_module.api_get("/v1/apps", {}, token, opener=FakeApi({"/v1/apps": [urllib.error.URLError("down")]}))
-        self.assertTrue(raised.exception.passing)
+        for dropped in (urllib.error.URLError("down"), http.client.RemoteDisconnected("gone"), TimeoutError()):
+            with self.subTest(dropped=type(dropped).__name__):
+                with self.assertRaises(steps_module.ApiError) as raised:
+                    steps_module.api_get("/v1/apps", {}, token, opener=FakeApi({"/v1/apps": [dropped]}))
+                self.assertTrue(raised.exception.passing)
         api = FakeApi({"/v1/apps": [{"data": []}]})
         self.assertEqual(steps_module.api_get("/v1/apps", {"filter[bundleId]": "com.monbro.app"}, token, opener=api),
                          {"data": []})
         self.assertEqual(api.requests, [("/v1/apps", "filter%5BbundleId%5D=com.monbro.app", "Bearer " + token)])
+        # The token is never sent on to wherever a redirect points.
+        self.assertIn("Authorization", api.objects[0].unredirected_hdrs)
+        self.assertNotIn("Authorization", api.objects[0].headers)
 
 
 class Inputs(Scratch):
@@ -371,10 +394,31 @@ class Inputs(Scratch):
                 self.write_app_json(version, bundle_id)
                 self.assertEqual(self.run_step("plan")[0], 1)
 
+    def test_an_upload_runs_from_main_alone_and_a_dry_run_from_any_branch(self):
+        for ref in ("refs/heads/app/st0-release", "refs/heads/main2", "refs/tags/v0.1.0", "refs/pull/30/merge", ""):
+            with self.subTest(ref=ref):
+                code, out = self.run_step("plan", RELEASE_UPLOAD="true", GITHUB_REF=ref)
+                self.assertEqual(code, 1)
+                self.assertIn("an upload runs from main alone", out)
+                self.assertEqual(self.run_step("plan", GITHUB_REF=ref)[0], 0)
+
+    def test_a_message_is_one_redacted_line_that_starts_no_workflow_command(self):
+        steps = self.steps(ASC_KEY_ID=KEY_ID)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            steps.say("upload", f"failed for {KEY_ID}\n::error::x ##[warning]y")
+        self.assertEqual(out.getvalue(), "app-release: upload: failed for *** ::error::x ## [warning]y\n")
+
     def test_the_ids_and_tokens_never_show(self):
         steps = self.steps(ASC_KEY_ID=KEY_ID, ASC_ISSUER_ID=ISSUER)
         text = f"key {KEY_ID.lower()} issuer {ISSUER.upper()} token eyJabcdefghij.eyJabcdefghij.abcdefghijkl"
         self.assertEqual(steps.redact(text), "key *** issuer *** token ***")
+        self.assertEqual(steps.redact("issuer " + ISSUER.replace("-", "")), "issuer ***")
+        # The team, once read, and what Xcode prints of the account: a certificate's holder, the
+        # team's name, an address.
+        steps.team_id = TEAM
+        self.assertEqual(steps.redact(f'team {TEAM.lower()}: "Apple Distribution: Some Person ({TEAM})", '
+                                      'Team "Some Company", someone@example.com'),
+                         'team ***: "Apple Distribution: *** (***)", Team "***", ***')
 
 
 class Key(Scratch):
@@ -465,8 +509,13 @@ class Build(Scratch):
         with open(os.path.join(folder, "Info.plist"), "wb") as f:
             plistlib.dump({"CFBundleVersion": "1", "CFBundleShortVersionString": VERSION}, f)
 
+    def pods(self, cmd, env):
+        """What pod install writes that the step keeps."""
+        with open(os.path.join(self.root, "apps", "mobile", "ios", "Podfile.lock"), "w", encoding="utf-8") as f:
+            f.write("PODS:\n  - hermes-engine (0.88.1)\n")
+
     def test_prebuild_writes_the_build_number_then_installs_the_pods(self):
-        shell = FakeShell(effects={"pnpm": self.prebuilt})
+        shell = FakeShell(effects={"pnpm": self.prebuilt, "pod": self.pods})
         code, out = self.run_step("prebuild", shell=shell)
         self.assertEqual(code, 0, out)
         self.assertEqual(shell.commands, [["pnpm", "--dir", "apps/mobile", "exec", "expo", "prebuild", "--platform", "ios",
@@ -479,6 +528,14 @@ class Build(Scratch):
             self.assertEqual(env["DEVELOPER_DIR"], steps_module.DEVELOPER_DIR)
         with open(os.path.join(self.root, "apps", "mobile", "ios", "MonBro", "Info.plist"), "rb") as f:
             self.assertEqual(plistlib.load(f)["CFBundleVersion"], BUILD)
+        # What CocoaPods resolved goes with the logs.
+        with open(os.path.join(self.temp, "app-release-out", "logs", "Podfile.lock"), encoding="utf-8") as f:
+            self.assertIn("hermes-engine (0.88.1)", f.read())
+
+    def test_pods_that_leave_no_lock_fail(self):
+        code, out = self.run_step("prebuild", shell=FakeShell(effects={"pnpm": self.prebuilt}))
+        self.assertEqual(code, 1)
+        self.assertIn("pod install wrote no Podfile.lock", out)
 
     def test_prebuild_stops_on_a_failure_or_another_version(self):
         shell = FakeShell(codes={"pnpm": 1})
@@ -495,7 +552,7 @@ class Build(Scratch):
         self.assertEqual(self.run_step("prebuild", shell=shell)[0], 1)
 
     def test_the_dev_build_keeps_the_lab(self):
-        shell = FakeShell(effects={"pnpm": self.prebuilt})
+        shell = FakeShell(effects={"pnpm": self.prebuilt, "pod": self.pods})
         self.assertEqual(self.run_step("prebuild", shell=shell, RELEASE_ENVIRONMENT="dev")[0], 0)
         self.assertEqual(shell.envs[0]["EXPO_PUBLIC_MONBRO_ENV"], "dev")
 
@@ -592,6 +649,19 @@ class Check(Scratch):
         self.assertEqual(code, 1)
         self.assertIn("can't be read", out)
 
+    def test_an_entitlements_file_in_the_app_is_checked_too(self):
+        _, app = self.make_archive()
+        os.makedirs(os.path.join(app, "Frameworks", "Extra.framework"))
+        with open(os.path.join(app, "Frameworks", "Extra.framework", "Extra.xcent"), "wb") as f:
+            plistlib.dump({"aps-environment": "production"}, f)
+        code, out = self.run_step("check", shell=self.fake())
+        self.assertEqual(code, 1)
+        self.assertIn("Frameworks/Extra.framework/Extra.xcent: it holds entitlements the app doesn't declare: aps-environment", out)
+        with open(os.path.join(app, "Frameworks", "Extra.framework", "Extra.xcent"), "wb") as f:
+            plistlib.dump({"application-identifier": "x", "get-task-allow": False}, f)
+        code, out = self.run_step("check", shell=self.fake())
+        self.assertEqual(code, 0, out)
+
     def test_a_missing_archive_fails_plainly(self):
         code, out = self.run_step("check", shell=self.fake())
         self.assertEqual(code, 1)
@@ -654,6 +724,25 @@ class PackAndUnpack(Scratch):
         self.assertEqual(code, 1)
         self.assertIn("not the one file", out)
 
+    def test_unpack_refuses_too_many_members_or_too_many_bytes(self):
+        def file(name, data=b"xx"):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            return info, data
+        with mock.patch.object(steps_module, "MAX_MEMBERS", 2):
+            self.write_tar([file(f"MonBro.xcarchive/{name}") for name in "abc"])
+            code, out = self.run_step("unpack")
+        self.assertEqual(code, 1)
+        self.assertIn("more than 2 members", out)
+        shutil.rmtree(os.path.join(self.temp, "app-release-in"))
+        with mock.patch.object(steps_module, "MAX_BYTES", 3):
+            self.write_tar([file("MonBro.xcarchive/a"), file("MonBro.xcarchive/b")])
+            code, out = self.run_step("unpack")
+        self.assertEqual(code, 1)
+        self.assertIn("4 bytes, more than 3", out)
+        # Nothing is unpacked before every member has been looked at.
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "app-release-out", "MonBro.xcarchive")))
+
     def test_set_id_bits_and_owners_are_dropped(self):
         info = tarfile.TarInfo("MonBro.xcarchive/tool")
         info.size, info.mode, info.uid = 1, 0o6777, 501
@@ -695,6 +784,21 @@ class SignAndUpload(Scratch):
                 self.assertEqual(code, 0)
                 self.assertIn("a dry run: skipped", out)
                 self.assertEqual(shell.commands, [])
+
+    def test_the_key_is_never_used_off_main_or_on_a_machine_of_its_own(self):
+        self.make_archive()
+        for step in ("export", "upload", "processing"):
+            for name, value, words in (("GITHUB_REF", "refs/heads/app/st0-release", "an upload runs from main alone"),
+                                       ("GITHUB_REF", "refs/tags/v0.1.0", "an upload runs from main alone"),
+                                       ("RUNNER_ENVIRONMENT", "self-hosted", "on GitHub's own runners alone"),
+                                       ("RUNNER_ENVIRONMENT", "", "on GitHub's own runners alone")):
+                with self.subTest(step=step, **{name: value}):
+                    shell, api = FakeShell(), FakeApi({})
+                    code, out = self.run_step(step, shell=shell, api=api, **dict(self.keys, **{name: value}))
+                    self.assertEqual(code, 1)
+                    self.assertIn(words, out)
+                    self.assertEqual((shell.commands, api.requests), ([], []))
+                    self.assertFalse(os.path.lexists(os.path.join(self.temp, "app-release-key")))
 
     def test_export_signs_for_the_team_with_the_key_as_a_file_for_that_command_alone(self):
         self.make_archive()
@@ -803,9 +907,43 @@ class Processing(Scratch):
     def test_a_build_apple_hasnt_decided_on_in_time_fails(self):
         code, out, summary, _ = self.run_processing([self.upload("PROCESSING")], [self.build("PROCESSING")])
         self.assertEqual(code, 1)
-        self.assertIn("Apple hadn't decided on build 12.1 after 50 minutes", out)
+        self.assertIn(f"Apple hadn't decided on build 12.1 after {steps_module.PROCESSING_MINUTES} minutes", out)
         self.assertEqual(sum(self.slept), steps_module.PROCESSING_MINUTES * 60)
         self.assertIn("hadn't decided", summary)
+
+    def test_apple_not_answering_counts_as_undecided_until_the_deadline(self):
+        code, out, summary, _ = self.run_processing([503], [503])
+        self.assertEqual(code, 1)
+        self.assertIn("answered 503 to /v1/apps/6700000001/buildUploads: X said: not decided yet", out)
+        self.assertIn("hadn't decided", summary)
+        # The deadline counts from the step's start; a last round of asking may run past it, by at
+        # most three requests' tries (the workflow's limit leaves room for them).
+        self.assertGreaterEqual(sum(self.slept), steps_module.PROCESSING_MINUTES * 60)
+        self.assertLessEqual(sum(self.slept), steps_module.PROCESSING_MINUTES * 60
+                             + 3 * steps_module.TRIES * steps_module.POLL_SECONDS)
+
+    def test_the_app_record_is_asked_for_again_when_apple_doesnt_answer(self):
+        api = FakeApi({"/v1/apps": [503] * steps_module.TRIES + [self.apps],
+                       "/v1/apps/6700000001/buildUploads": [self.upload("COMPLETE")], "/v1/builds": [self.build("VALID")]})
+        code, out = self.run_step("processing", api=api, **self.keys)
+        self.assertEqual(code, 0, out)
+        self.assertIn("answered 503 to /v1/apps: X said: not decided yet", out)
+
+    def test_a_refused_upload_listing_leaves_the_build_to_decide_but_a_refused_build_fails(self):
+        code, out, _, _ = self.run_processing([403], [self.build("VALID")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("answered 403 to /v1/apps/6700000001/buildUploads: X said: reading the build alone", out)
+        code, out, _, _ = self.run_processing([self.upload("PROCESSING")], [403])
+        self.assertEqual(code, 1)
+        self.assertIn("answered 403 to /v1/builds", out)
+        self.assertNotIn("not decided yet", out)
+
+    def test_an_app_id_that_isnt_digits_fails(self):
+        api = FakeApi({"/v1/apps": [{"data": [{"id": "67/../x", "attributes": {"bundleId": "com.monbro.app"}}]}]})
+        code, out = self.run_step("processing", api=api, **self.keys)
+        self.assertEqual(code, 1)
+        self.assertIn("isn't digits", out)
+        self.assertEqual([path for path, _, _ in api.requests], ["/v1/apps"])
 
     def test_no_single_app_record_fails(self):
         api = FakeApi({"/v1/apps": [{"data": []}]})
@@ -836,7 +974,8 @@ class Android(Scratch):
         code, out = self.run_step("android", shell=shell, gradle=self.built(), JAVA_HOME_17_X64="/jdk17")
         self.assertEqual(code, 0, out)
         (cwd, env, kwargs), = self.gradle_calls
-        self.assertEqual(kwargs, {"command": steps_module.ANDROID_GRADLE})  # never retry_mirror
+        # Never retry_mirror, and an hour for the four ABIs.
+        self.assertEqual(kwargs, {"command": steps_module.ANDROID_GRADLE, "timeout": steps_module.ANDROID_TIMEOUT})
         self.assertIn("-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64", steps_module.ANDROID_GRADLE)
         self.assertEqual(cwd, os.path.join(self.root, "apps", "mobile", "android"))
         self.assertEqual(env["EXPO_PUBLIC_MONBRO_ENV"], "prod")
@@ -871,12 +1010,108 @@ class Android(Scratch):
         self.assertIn("attempt 1 of 1", out)
 
 
+class RealShell(unittest.TestCase):
+    """The shell main uses, running real commands: everything it prints is redacted, and no line
+    of it can be read as a workflow command."""
+
+    def setUp(self):
+        self.top = tempfile.mkdtemp(prefix="app-release-shell-")
+        self.addCleanup(shutil.rmtree, self.top, ignore_errors=True)
+        self.shell = steps_module.Shell(self.top)
+        steps = steps_module.Steps(self.top, self.shell, environ={"ASC_KEY_ID": KEY_ID, "ASC_ISSUER_ID": ISSUER,
+                                                                   "RUNNER_TEMP": self.top},
+                                   child_environ=dict(os.environ))
+        steps.team_id = TEAM
+
+    def python(self, lines, code=0):
+        script = "import sys\n" + "".join(f"sys.stdout.write({line!r})\n" for line in lines) + f"sys.exit({code})\n"
+        return [sys.executable, "-I", "-c", script]
+
+    def test_what_a_command_prints_is_redacted_and_quoted(self):
+        token = "eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJ4In0.c2lnbmF0dXJlLWJ5dGVz"
+        cmd = self.python([f"key {KEY_ID.lower()} issuer {ISSUER.replace('-', '')} team {TEAM}\n",
+                           f'Signing Identity: "Apple Distribution: Some Person ({TEAM})"\n',
+                           'Team "Some Company", someone@example.com\n',
+                           f"Bearer {token}\n",
+                           "ok\r::add-mask::abc\n",
+                           "::error::x and ##[warning]y\n"])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.shell.run(cmd), 0)
+        printed = out.getvalue()
+        for value in (KEY_ID, ISSUER.replace("-", ""), TEAM, "Some Person", "Some Company", "someone@example.com", token):
+            self.assertNotIn(value.lower(), printed.lower())
+        lines = printed.splitlines()
+        self.assertTrue(lines[0].startswith("+ "), lines[0])  # the command, on one line
+        for line in lines[1:]:
+            self.assertTrue(line.startswith("| "), line)
+        self.assertNotIn("##[", printed)
+        self.assertIn("| ::add-mask::abc\n", printed)
+
+    def test_with_a_log_it_keeps_everything_and_prints_what_matters(self):
+        log = os.path.join(self.top, "logs", "build.log")
+        cmd = self.python(["compiling\n", f"error: no profile for team {TEAM}\n", "** ARCHIVE FAILED **\n"], code=65)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.shell.run(cmd, log=log), 65)
+        printed = out.getvalue().splitlines()[1:]
+        self.assertEqual(printed, ["| error: no profile for team ***", "| ** ARCHIVE FAILED **"])
+        with open(log, encoding="utf-8") as f:
+            kept = f.read()
+        self.assertTrue(kept.startswith("+ "))
+        self.assertTrue(kept.endswith("compiling\nerror: no profile for team ***\n** ARCHIVE FAILED **\n"))
+        self.assertNotIn(TEAM, kept)
+
+    def test_a_missing_tool_answers_127(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.shell.run(["no-such-tool-for-app-release"]), 127)
+        self.assertIn("no-such-tool-for-app-release isn't installed", out.getvalue())
+        self.assertEqual(self.shell.capture(["no-such-tool-for-app-release"])[0], 127)
+
+
 class Main(unittest.TestCase):
     def test_usage(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(steps_module.main(["app_release_steps.py"]), 2)
             self.assertEqual(steps_module.main(["app_release_steps.py", "nonsense"]), 2)
         self.assertIn("steps: plan, toolchain, prebuild", out.getvalue())
+
+    @unittest.skipUnless(os.name == "posix", "a shell script stands in for openssl")
+    def test_main_takes_the_key_out_of_the_process_before_any_command_starts(self):
+        """main as the workflow runs it, with a stand-in openssl on PATH that records what it was
+        given and fails, so the step stops before any request."""
+        top = tempfile.mkdtemp(prefix="app-release-main-")
+        self.addCleanup(shutil.rmtree, top, ignore_errors=True)
+        tools = os.path.join(top, "bin")
+        os.makedirs(tools)
+        saw = os.path.join(top, "openssl-saw")
+        with open(os.path.join(tools, "openssl"), "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\nenv > "$OPENSSL_SAW"\n[ -f "$4" ] && echo "the key file is there" >> "$OPENSSL_SAW"\nexit 1\n')
+        os.chmod(os.path.join(tools, "openssl"), 0o755)
+        body = "TESTKEYBODYTESTKEYBODY"
+        environ = {"PATH": tools + os.pathsep + "/usr/bin:/bin", "OPENSSL_SAW": saw, "RUNNER_TEMP": top,
+                   "RELEASE_ENVIRONMENT": "prod", "RELEASE_UPLOAD": "true", "GITHUB_REF": "refs/heads/main",
+                   "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_RUN_NUMBER": "12", "GITHUB_RUN_ATTEMPT": "1",
+                   "ASC_KEY_ID": KEY_ID, "ASC_ISSUER_ID": ISSUER,
+                   "ASC_KEY_P8": f"-----BEGIN PRIVATE KEY-----\n{body}\n-----END PRIVATE KEY-----\n"}
+        opener = mock.Mock(side_effect=AssertionError("no request goes out without a token"))
+        with mock.patch.dict(os.environ, environ, clear=True), \
+                mock.patch.object(steps_module.Steps.__init__, "__defaults__",
+                                  (None, None, opener) + steps_module.Steps.__init__.__defaults__[3:]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = steps_module.main(["app_release_steps.py", "export"])
+            left = {name: os.environ.get(name) for name in steps_module.KEY_NAMES}
+        self.assertEqual(code, 1)
+        self.assertEqual(left, dict.fromkeys(steps_module.KEY_NAMES))
+        opener.assert_not_called()
+        self.assertIn("openssl couldn't sign the API's token with ASC_KEY_P8", out.getvalue())
+        for value in (KEY_ID, ISSUER, body):
+            self.assertNotIn(value, out.getvalue())
+        with open(saw, encoding="utf-8") as f:
+            seen = f.read()
+        self.assertIn("the key file is there", seen)  # while openssl signs, and only then
+        self.assertIn("RUNNER_TEMP=" + top, seen)
+        for name in steps_module.KEY_NAMES:
+            self.assertNotIn(name, seen)
+        self.assertFalse(os.path.lexists(os.path.join(top, "app-release-key")))
 
 
 class Workflow(unittest.TestCase):
@@ -915,7 +1150,8 @@ class Workflow(unittest.TestCase):
 
     def test_the_key_reaches_three_steps_of_the_sign_job_alone(self):
         sign = self.jobs["ios-sign"]
-        self.assertIn("    needs: ios-build\n    if: ${{ inputs.upload && inputs.environment == 'prod' }}\n", sign)
+        self.assertIn("    needs: ios-build\n    if: ${{ inputs.upload && inputs.environment == 'prod' && "
+                      "github.ref == 'refs/heads/main' }}\n", sign)
         self.assertIn("    environment: release\n", sign)
         with_key = [step for step in self.steps_of("ios-sign") if "secrets." in step]
         self.assertEqual([re.search(r"app_release_steps\.py (\w+)", step).group(1) for step in with_key],
@@ -929,6 +1165,12 @@ class Workflow(unittest.TestCase):
         # The sign job installs nothing and runs nothing of the workspace's but the release check.
         for word in ("ci_steps.py", "pnpm", "run: |", "prebuild", "archive\n", "android"):
             self.assertNotIn(word, sign, word)
+        uses = [re.search(r"uses: ([\w./-]+)@", step).group(1) for step in self.steps_of("ios-sign") if "uses: " in step]
+        self.assertEqual(uses, ["actions/checkout", "actions/setup-node", "actions/download-artifact"])
+        # Every step of it runs, in order, and a failure stops the job.
+        for step in self.steps_of("ios-sign"):
+            self.assertNotRegex(step, r"(?m)^\s*(- )?if:", step)
+        self.assertNotIn("continue-on-error", self.text)
 
     def test_each_job_runs_its_steps_in_order(self):
         def runs(job):
@@ -952,8 +1194,20 @@ class Workflow(unittest.TestCase):
         def minutes(job, name):
             item = [s for s in self.steps_of(job) if f"app_release_steps.py {name}" in s][0]
             return int(re.search(r"timeout-minutes: (\d+)", item).group(1))
-        self.assertGreater(minutes("ios-sign", "processing"), steps_module.PROCESSING_MINUTES + 5)
-        self.assertGreater(minutes("android", "android") * 60, app_steps.GRADLE_TIMEOUT)
+        # Processing waits PROCESSING_MINUTES from its start, then a last round may ask three
+        # resources, each up to TRIES times, each try up to API_TIMEOUT then POLL_SECONDS.
+        last_round = 3 * steps_module.TRIES * (steps_module.API_TIMEOUT + steps_module.POLL_SECONDS)
+        self.assertGreaterEqual(minutes("ios-sign", "processing") * 60,
+                                steps_module.PROCESSING_MINUTES * 60 + last_round + 5 * 60)
+        # Gradle's hour, with prebuild and the release check around it.
+        self.assertGreaterEqual(minutes("android", "android") * 60, steps_module.ANDROID_TIMEOUT + 10 * 60)
+        self.assertGreater(steps_module.ANDROID_TIMEOUT, app_steps.GRADLE_TIMEOUT)
+        # Each job's own limit is above the sum of its steps', with room for the actions' steps.
+        for job, body in self.jobs.items():
+            with self.subTest(job=job):
+                own = int(re.search(r"^    timeout-minutes: (\d+)", body, flags=re.M).group(1))
+                steps = sum(int(m) for m in re.findall(r"^        timeout-minutes: (\d+)", body, flags=re.M))
+                self.assertGreaterEqual(own, steps + 10)
 
     def test_the_ios_jobs_run_on_the_xcode_27_image_actionlint_is_told_of(self):
         for job in ("ios-build", "ios-sign"):
@@ -966,12 +1220,19 @@ class Workflow(unittest.TestCase):
 
     def test_the_archive_goes_from_build_to_sign_as_one_artifact_of_the_attempt(self):
         build, sign = self.jobs["ios-build"], self.jobs["ios-sign"]
-        self.assertIn("    - if: ${{ inputs.upload && inputs.environment == 'prod' }}\n"[4:], build)
+        self.assertIn("      - if: ${{ inputs.upload && inputs.environment == 'prod' && github.ref == 'refs/heads/main' }}\n"
+                      "        uses: actions/upload-artifact@", build)
         self.assertIn("          name: archive-${{ github.run_attempt }}\n"
                       f"          path: ${{{{ runner.temp }}}}/app-release-out/{steps_module.PACKED_NAME}\n", build)
         self.assertIn("          name: archive-${{ github.run_attempt }}\n"
                       "          path: ${{ runner.temp }}/app-release-in\n", sign)
         self.assertIn("          path: ${{ runner.temp }}/app-release-out/android\n", self.jobs["android"])
+
+    def test_the_build_logs_and_podfile_lock_are_kept_from_every_run(self):
+        self.assertIn("      - if: always()\n        uses: actions/upload-artifact@", self.jobs["ios-build"])
+        self.assertIn("          name: ios-build-logs-${{ github.run_attempt }}\n"
+                      "          path: ${{ runner.temp }}/app-release-out/logs\n", self.jobs["ios-build"])
+        self.assertEqual(self.text.count("always()"), 1)
 
     def test_every_action_is_pinned_and_no_checkout_keeps_its_token(self):
         for line in self.text.splitlines():
