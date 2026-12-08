@@ -3,7 +3,7 @@
 import type { Sql } from "postgres";
 import type { AuthConfig } from "./auth/config.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
-import type { Clock } from "./time/clock.ts";
+import type { Clock, Environment } from "./time/clock.ts";
 
 export interface Deps {
   /** The connection pool, as `monbro_app` (./db/connection.ts). */
@@ -14,4 +14,6 @@ export interface Deps {
   readonly auth: AuthConfig;
   /** Where codes go (./auth/sms.ts). */
   readonly sms: SmsAdapter;
+  /** `dev` or `prod` (ADR-004): MONBRO_ENV, the value the clock was prepared with (./server.ts). */
+  readonly environment: Environment;
 }

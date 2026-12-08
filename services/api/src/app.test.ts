@@ -33,6 +33,7 @@ function app(options: { up?: boolean } = {}) {
       clock: fakeClock("2026-12-02T08:40:00.123456Z"),
       auth: testAuth(),
       sms: recordingSms(),
+      environment: "dev",
     },
     { logStream: { write: (line) => lines.push(line) } },
   );
@@ -51,7 +52,13 @@ describe("the API's routes", () => {
 
   it("are registered exactly as openapi.json declares the built operations, and nothing else", async () => {
     const instance = buildApp(
-      { sql: pool(), clock: fakeClock("2026-12-02T08:40:00Z"), auth: testAuth(), sms: recordingSms() },
+      {
+        sql: pool(),
+        clock: fakeClock("2026-12-02T08:40:00Z"),
+        auth: testAuth(),
+        sms: recordingSms(),
+        environment: "dev",
+      },
       { logLevel: "silent" },
     );
     await instance.ready();

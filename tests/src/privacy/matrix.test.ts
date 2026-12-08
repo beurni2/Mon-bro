@@ -38,7 +38,7 @@ function build(database: "answers" | "unreachable"): Promise<Target> {
   const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
   if (pool !== sql) pools.push(pool);
   const app = buildApp(
-    { sql: pool, clock, auth, sms },
+    { sql: pool, clock, auth, sms, environment: "dev" },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   return Promise.resolve({ app, logs });

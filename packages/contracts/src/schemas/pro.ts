@@ -15,6 +15,7 @@ import {
   noteText,
   phoneNumber,
   phoneSuffix,
+  serverTime,
   version,
   ZoneRef,
 } from "../common.ts";
@@ -122,6 +123,54 @@ export const Branch = named(
     hours: Type.Array(OpeningHours),
     photos: Type.Array(PublicPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
     version: version(),
+  }),
+);
+
+export const StorefrontPhoto = named(
+  "StorefrontPhoto",
+  "A branch photo on its public storefront: the public derivative alone, stripped of its metadata (ADR-010; T14), without the id the shop's own forms use.",
+  Type.Object({
+    url: Type.String({ format: "uri", pattern: "^https://", description: "The public derivative." }),
+    width: Type.Integer({ minimum: 1 }),
+    height: Type.Integer({ minimum: 1 }),
+  }),
+);
+
+export const PublicStorefront = named(
+  "PublicStorefront",
+  "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark) refuses phone numbers where it's written (T13).",
+  Type.Object({
+    public_id: id(
+      "The storefront's stable opaque id: its page is `/boutique/<public_id>` from Stage 2 (docs/TECH-DESIGN.md section 7; T16). It names nothing else and grants nothing.",
+    ),
+    business_name: Type.String({ description: "The merchant's business name." }),
+    name: Type.String({ description: 'The branch\'s name, shown with its zone: "Maison Awa · Gounghin".' }),
+    locality: LocalityRef,
+    zone: ZoneRef,
+    address: Type.String({ description: "The physical address, as the shop wrote it." }),
+    landmark: opt(Type.String({ description: "A landmark that helps find it." })),
+    hours: Type.Array(OpeningHours),
+    photos: Type.Array(StorefrontPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
+    category_ids: Type.Array(id(), {
+      description: "The categories the merchant sells, named by `GET /v1/categories`.",
+    }),
+    standing: Type.Enum(["verified", "restricted", "closed"], {
+      description:
+        "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16).",
+    }),
+  }),
+);
+
+export const StorefrontPreview = named(
+  "StorefrontPreview",
+  "What guests see of the branch, for its owner or a manager there (M20 / Aperçu public): the server's own public projection, so the app keeps no whitelist of its own (T9).",
+  Type.Object({
+    storefront: PublicStorefront,
+    published: Type.Boolean({
+      description:
+        "Whether guests can open it: false until the merchant's verification is approved (spec §18, §32: public active storefronts), and until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed.",
+    }),
+    server_time: serverTime(),
   }),
 );
 
