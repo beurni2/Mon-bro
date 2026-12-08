@@ -78,6 +78,8 @@ export function configProblems(app: WebApp, inspected: unknown): string[] {
 
 /** The shell script run inside the image: one line per finding, each `<kind> <path>`. */
 export const LISTING = [
+  // A find that can't read a folder writes a line no kind names, which fails the check.
+  `exec 2>&1`,
   `find /app \\( -name '.env*' -o -name '*.test.*' \\) -print | sed 's/^/stray /'`,
   `find /app ! -user root -print | sed 's/^/owner /'`,
   `find /app -perm -o+w ! -type l -print | sed 's/^/writable /'`,
@@ -136,11 +138,14 @@ export async function checkWebImage(input: WebImageCheck): Promise<string[]> {
   }
   const problems = configProblems(app, config);
 
+  // Listed as root, so every folder can be read: the server's own user is checked above.
   const listed = await docker([
     "run",
     "--rm",
     "--network",
     "none",
+    "--user",
+    "root",
     "--entrypoint",
     "sh",
     image,

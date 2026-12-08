@@ -17,7 +17,6 @@
 !packages/design-tokens/generated
 !packages/domain/src
 !apps/studio/next.config.ts
-!apps/studio/next-env.d.ts
 !apps/studio/tsconfig.json
 !apps/studio/proxy.ts
 !apps/studio/instrumentation.ts

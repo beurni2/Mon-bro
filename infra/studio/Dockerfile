@@ -32,13 +32,13 @@ COPY packages/design-tokens/package.json packages/design-tokens/
 COPY packages/domain/package.json packages/domain/
 COPY apps/studio/package.json apps/studio/
 RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --filter monbro --filter "@monbro/studio..."
-# The sources the build reads: no test, no test configuration, no dotfile (the allowlist).
+# The sources the build reads, each tracked by git: no test, no test configuration, no dotfile (the
+# allowlist). next-env.d.ts is git-ignored, so `next build` writes it here.
 COPY packages/contracts/src packages/contracts/src
 COPY packages/contracts/strings packages/contracts/strings
 COPY packages/design-tokens/generated packages/design-tokens/generated
 COPY packages/domain/src packages/domain/src
 COPY apps/studio/next.config.ts apps/studio/next.config.ts
-COPY apps/studio/next-env.d.ts apps/studio/next-env.d.ts
 COPY apps/studio/tsconfig.json apps/studio/tsconfig.json
 COPY apps/studio/proxy.ts apps/studio/proxy.ts
 COPY apps/studio/instrumentation.ts apps/studio/instrumentation.ts

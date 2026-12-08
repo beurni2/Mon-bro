@@ -30,10 +30,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/design-tokens/package.json packages/design-tokens/
 COPY apps/site/package.json apps/site/
 RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --filter monbro --filter "@monbro/site..."
-# The sources the build reads: no test, no test configuration, no dotfile (the allowlist).
+# The sources the build reads, each tracked by git: no test, no test configuration, no dotfile (the
+# allowlist). next-env.d.ts is git-ignored, so `next build` writes it here.
 COPY packages/design-tokens/generated packages/design-tokens/generated
 COPY apps/site/next.config.ts apps/site/next.config.ts
-COPY apps/site/next-env.d.ts apps/site/next-env.d.ts
 COPY apps/site/tsconfig.json apps/site/tsconfig.json
 COPY apps/site/proxy.ts apps/site/proxy.ts
 COPY apps/site/app apps/site/app

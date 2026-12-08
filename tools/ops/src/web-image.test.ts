@@ -68,8 +68,13 @@ describe("what the image holds", () => {
     expect(problems.join(" ")).not.toMatch(/\/app/u);
   });
 
-  it("refuses a line it doesn't know rather than passing it", () => {
+  it("refuses a line it doesn't know rather than passing it: a find's error among them", () => {
     expect(listingProblems("something else")).toEqual(["its listing has lines the check doesn't know"]);
+    expect(listingProblems("find: '/app/x': Permission denied")).toEqual([
+      "its listing has lines the check doesn't know",
+    ]);
+    // The script sends its errors to the lines the check reads.
+    expect(LISTING.startsWith("exec 2>&1; ")).toBe(true);
   });
 
   it("looks for every dev tool by its package folder, not by any folder of that name", () => {
@@ -116,6 +121,8 @@ describe("checkWebImage", () => {
       "--rm",
       "--network",
       "none",
+      "--user",
+      "root",
       "--entrypoint",
       "sh",
       "monbro-studio:build",

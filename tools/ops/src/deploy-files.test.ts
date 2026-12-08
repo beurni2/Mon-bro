@@ -4,6 +4,7 @@
 // services/api/src/image.test.ts) and the workspace. Adapted from Tadayo's
 // tools/ops/src/deploy-files.test.ts (beurni2/tadayo at 9e4fda0, ADR-018).
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -132,6 +133,23 @@ const ENV_ALLOWED: Readonly<Record<DevApp, readonly string[]>> = {
 const SECRET_LIKE = /KEY|TOKEN|SECRET|PASSWORD|DATABASE|CODES|PRIVATE/u;
 const API_DOCKERFILE = "infra/api/Dockerfile";
 
+/** The files git tracks: all a fresh checkout holds, and so all a deploy's context can read. */
+const tracked = () =>
+  execFileSync("git", ["-C", ROOT, "ls-files", "-z"], { encoding: "utf8" })
+    .split("\0")
+    .filter((path) => path !== "");
+
+describe.each(["api", "site", "studio"] as const)("infra/%s/Dockerfile's sources", (app) => {
+  it("are each a file git tracks, or a folder holding one: a fresh checkout has nothing else", () => {
+    const files = tracked();
+    const sources = stages(`infra/${app}/Dockerfile`).flatMap(contextSources);
+    expect(sources.length).toBeGreaterThan(5);
+    for (const source of sources) {
+      expect(files.includes(source) || files.some((path) => path.startsWith(`${source}/`)), source).toBe(true);
+    }
+  });
+});
+
 describe.each(APPS)("infra/%s/fly.toml", (app) => {
   const path = `infra/${app}/fly.toml`;
   const toml = () => flyToml(path);
@@ -250,9 +268,8 @@ describe.each(WEB)("infra/%s/Dockerfile", (app) => {
     ]);
   });
 
-  it("copies sources that exist, none a test, a dotfile or a folder of installed packages", () => {
+  it("copies sources none of which is a test, a dotfile or a folder of installed packages", () => {
     for (const source of contextSources(build)) {
-      expect(existsSync(join(ROOT, source)), source).toBe(true);
       expect(source).not.toMatch(/(^|\/)\.|\.test\.tsx?$|node_modules|e2e|playwright|vitest/u);
     }
     // Every workspace package the app builds with brings its sources.

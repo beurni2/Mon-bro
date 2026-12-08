@@ -36,14 +36,16 @@ Their check (`tools/ops/src/web-image.ts`, run by `deploy` and testable alone), 
 
 ## 3. `tools/ops`'s `deploy`
 
-`node tools/ops/src/main.ts deploy --app api|site|studio`, in this order, each step stopping the rest on failure, nothing printed but statuses, names and digests (T57):
-1. the checkout is clean and its `HEAD` is the commit named in `GITHUB_SHA` (the workflow's), so the image is the commit's;
-2. builds the image (the API's through `services/api/scripts/image.ts`, which also checks it; the others with `docker build --file infra/<app>/Dockerfile .`, then `web-image.ts`'s check);
-3. `flyctl auth docker` with that app's token only (`FLY_API_TOKEN_API`, `_SITE`, `_STUDIO`), tags the image `registry.fly.io/monbro-<app>-dev:sha-<commit>`, pushes it, and reads the pushed digest;
-4. `flyctl deploy --config infra/<app>/fly.toml --app monbro-<app>-dev --image <that tag> --ha=false --wait-timeout 10m0s`, under a 15-minute limit;
-5. reads the Machines back (`flyctl machines list --json`): each started one runs that digest, else it fails naming the Machine;
-6. asks the app's public health path over HTTPS until it answers 200, or fails.
-`fly.ts` gains the exact argument lists it runs, tested against the recording fake, as slice 8b's are. `docker` runs through `spawn.ts` with an environment of its own (no token: `flyctl auth docker` writes Docker's configuration in a temporary `DOCKER_CONFIG`).
+`node tools/ops/src/main.ts deploy --app api|site|studio`, in this order, each step stopping the rest on failure, nothing printed but statuses, names, digests and, when a step fails, the last 20 lines its program wrote, through the redactor (T57):
+1. the checkout is clean, git ignores no file where the image's context reads (the `!` paths of `infra/<app>/Dockerfile.dockerignore`, less what its own rules drop), and its `HEAD` is the commit named in `GITHUB_SHA` (the workflow's), so the image is the commit's;
+2. no image is left under the local tag (`monbro-<app>:build`), then the image is built (the API's through `services/api/scripts/image.ts`, which also checks it; the others with `docker build --file infra/<app>/Dockerfile .`, then `web-image.ts`'s check);
+3. `flyctl auth docker` with that app's token only (`FLY_API_TOKEN_API`, `_SITE`, `_STUDIO`), with `HOME` and `DOCKER_CONFIG` a folder of the run's, removed at the end; the login must then be in that folder's `config.json`, with no credential helper named;
+4. tags the image `registry.fly.io/monbro-<app>-dev:sha-<commit>-run-<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>`, pushes it, and reads the pushed digest. A tag is never pushed twice, so Fly's API can't answer for it from a cache with another push's image (rebuilding a commit gives another digest: Next's build id);
+5. `flyctl deploy --config infra/<app>/fly.toml --app monbro-<app>-dev --image <that tag> --remote-only --ha=false --wait-timeout 10m0s`, under a 15-minute limit. `--remote-only` has flyctl resolve the image through Fly's API alone, never the local daemon, which it prefers when `CI` is set;
+6. reads the Machines back (`flyctl machines list --json`): there is at least one, and every one, started or stopped, has that digest, else it fails naming the Machine. flyctl updates a stopped Machine and leaves it stopped (v0.5.28's `shouldSkipLaunch`), and the site and Studio stop when idle;
+7. asks the app's public health path over HTTPS until it answers 200, which starts a stopped Machine, or fails;
+8. lists the Machines again: every one has the digest and at least one is started.
+`fly.ts` gains the exact argument lists it runs, compared argument by argument, tested against the recording fake, as slice 8b's are. `docker` runs through `spawn.ts` with an environment of its own (no token: only `DOCKER_CONFIG` once logged in).
 
 ## 4. `deploy-dev` (PR 2)
 
@@ -58,15 +60,32 @@ On a push to `main`, after `ci` on that commit is green (Tadayo's `wait-ci`), in
 
 ## 6. Not verified until PR 2 runs on `main`
 
-A deploy token pushing to Fly's registry; flyctl's deploy of a pushed tag; the Machines' digests as Fly's API reports them; the three hosts' health over HTTPS. If the token can't push, the fallback is Fly's builder (`fly deploy --remote-only`), with the image it made checked after by digest, and an ADR.
+A deploy token pushing to Fly's registry; flyctl's deploy of a pushed tag; the Machines' digests as Fly's API reports them, for stopped Machines too; the three hosts' health over HTTPS; that GitHub's runner has no Docker credential helper (the login check fails the deploy if it has). Deploying `<tag>@<digest>` would pin the image in flyctl's own call, but whether Fly's API resolves that form isn't documented, so the deploy uses a fresh tag and checks the digest after. If the token can't push, the fallback is Fly's builder (`fly deploy --remote-only`), with the image it made checked after by digest, and an ADR.
 
 ## 7. PR 1 as built and verified (`api/st0-deploy-files`)
 
 - **The images**, built in the session from copies that trust the proxy's certificate (`docs/LIMITATIONS.md`, as for the API's), with the web lane's standalone setting applied locally while its PR #24 was open: the site's (407 MB, its app 38 MB) answered `/`, `/conditions` and `/aide` with 200 and an unknown path with 404; Studio's answered `/connexion` with 200 and `/` with 303; each stopped on SIGTERM with 143. `checkWebImage` passed both, and refused seven images made to break it: run as root, a `.env` file, a `vitest` folder, another command, a file anyone may write, `SESSION_KEY` set in the image, a file another user owns. Matching Next's own `typescript` folders by name alone was a false positive, so dev tools are found by their package folder under `node_modules`.
-- **Tests** (`pnpm --filter @monbro/ops test`, 217): `deploy.test.ts` 17, `deploy-files.test.ts` 34, `web-image.test.ts` 16, with `fly.test.ts` (the deploy's argument lists, `DOCKER_CONFIG`, the timeout) and `run.test.ts` (an unknown app, an option given twice). Planted and caught: in `deploy.ts`, the digest comparison, the none-started check, the folder's removal, the clean-checkout and `HEAD` checks, the health wait, a token in Docker's environment, the redirect rule (caught once the test read the option); in the files, a `[build]` section, a secret in `[env]`, another health path, another port, another base digest, an extra allowed path, `USER root`, a missing manifest, another region.
+- **Tests** (`pnpm --filter @monbro/ops test`, 217 at `00fce52`; after the review, section 8): `deploy.test.ts` 17, `deploy-files.test.ts` 34, `web-image.test.ts` 16, with `fly.test.ts` (the deploy's argument lists, `DOCKER_CONFIG`, the timeout) and `run.test.ts` (an unknown app, an option given twice). Planted and caught: in `deploy.ts`, the digest comparison, the none-started check, the folder's removal, the clean-checkout and `HEAD` checks, the health wait, a token in Docker's environment, the redirect rule (caught once the test read the option); in the files, a `[build]` section, a secret in `[env]`, another health path, another port, another base digest, an extra allowed path, `USER root`, a missing manifest, another region.
 - **Found while testing:** `parseArgs` keeps the last of an option given twice, so `deploy --app api --app site` would have deployed the site. Every script now refuses an option given twice (`run.ts` `optionsOf`).
 - **The web lane's notes** (relayed 2026-12-08 11:05 UTC; `docs/PROGRESS.md`'s web section): the server path, the copies beside it, `HOSTNAME=0.0.0.0`, and no `.env*` in the output. Each is in the Dockerfiles above and in their check.
 
+## 8. Review (PR 1)
+
+One fresh reviewer (privacy, security and general), given the diff and the sources, of `00fce52`. No leak found: each token reaches only flyctl for its own app, and no image or `fly.toml` holds a secret. Each finding, and what was done:
+1. **(high) Both Dockerfiles copied `apps/<app>/next-env.d.ts`, which `.gitignore` ignores:** a fresh checkout lacks it, so the site's and Studio's builds would stop on the runner. The session's builds worked only because a local build had written it. Fixed: the copies and their allowlist lines dropped (`next build` writes the file); `deploy-files.test.ts` now requires every source of the three images to be a file git tracks, or a folder holding one (planted back, caught); `deploy` refuses a checkout where git ignores a file the context would read.
+2. **(high) flyctl updates a stopped Machine and leaves it stopped** (v0.5.28's `shouldSkipLaunch`, read): with the site and Studio stopping when idle, every deploy after the first would have failed "no Machine is started", and a stopped Machine on an old image wasn't checked. Fixed: every Machine, started or stopped, must have the pushed digest, and at least one must exist; after the health path answers (which starts one), a second listing must show one started, all on the digest (section 3).
+3. **(low) A re-run of a commit pushed the same tag with a new digest,** which a cached answer from Fly's API could resolve to the earlier one (flyctl's own comment, "Web can cache even tag@digest"). Fixed: the tag carries the run and its attempt, so no tag is pushed twice.
+4. **(low) A failing build or deploy said only its exit code,** and `why()` kept flyctl's first lines, its progress. Fixed: the last 20 lines a failing step wrote are printed, through the redactor.
+5. **(low) The registry login's place was assumed:** a credential helper would keep it outside the folder, and flyctl writes `$HOME/.docker/config.json` if it can't run `docker`. Fixed: flyctl's `HOME` is the run's folder and `DOCKER_CONFIG` its `.docker`, the same file either way; the login must be in it, with no helper named.
+6. **(low) A stale `monbro-<app>:build` could be pushed.** Fixed: the tag is removed before the build, and the deploy stops if an image is still there; a test ties `LOCAL_TAG.api` to `scripts/image.ts`'s `TAG`.
+7. **(nit) `**/.*` will drop Stage 5's `.well-known/` link files** from the site's image. Noted below for that change.
+8. **(nit) flyctl resolves the image through Fly's API only because `CI` doesn't reach it.** Fixed: `--remote-only`, in `deployArgs` and the allowlist.
+9. **(nit) `allowed()` compared joined strings,** so `["auth docker"]` passed. Fixed: argument by argument, tested.
+10. **(nit) A `find` that couldn't read a folder never failed the image's listing.** Fixed: the listing runs as root, and its errors go to the lines the check reads, where an unknown line fails it.
+11. **(nit) `docs/PROGRESS.md` said "every Machine" when the code checked started ones.** True now (finding 2).
+
+Also found while fixing: `contextRules` let `!../x` through (its `..` check read `!..`); its test caught it, fixed. Nine planted mutations of the new guards, each caught.
+
 ## Not in this slice
 
-The worker (its first job); `prod` and `deploy-prod` (Gate D); the founder's domain (FQ15); the web images in `ci` on every branch (after slice 10b, in its own CI-configuration PR).
+The worker (its first job); `prod` and `deploy-prod` (Gate D); the founder's domain (FQ15); the web images in `ci` on every branch (after slice 10b, in its own CI-configuration PR). Stage 5's app-link files in the site's `public/.well-known/`: the site's allowlist drops every dotfile (`**/.*`), so that change adds an explicit exception and a test.

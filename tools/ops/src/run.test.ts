@@ -420,7 +420,7 @@ describe("deploy", () => {
 
   it("passes the app to deploy, which checks the checkout first", async () => {
     const result = await run("deploy", ["--app", "studio"], {
-      env: { ...ENV, GITHUB_SHA: "0".repeat(40) },
+      env: { ...ENV, GITHUB_SHA: "0".repeat(40), GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1" },
       spawn: (call) => ok(call.args.includes("status") ? "M x\n" : ""),
     });
     expect(result.error?.message).toBe("deploy: refused: the checkout has changes or untracked files");

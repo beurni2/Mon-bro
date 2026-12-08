@@ -37,8 +37,19 @@ const SECRET_VALUE = /^[A-Za-z0-9+/=:@.,_-]{1,4096}$/u;
 const QUICK_MS = 120_000;
 /** A rolling deploy: the image pulled, each Machine replaced and its checks passed. */
 export const DEPLOY_MS = 15 * 60 * 1000;
-/** An image's tag in an app's repository: the 40 hex digits of the commit it was built from. */
-export const COMMIT_TAG = /^sha-[0-9a-f]{40}$/u;
+/**
+ * An image's tag in an app's repository: the commit it was built from, and the workflow run and
+ * attempt that built it. A tag is never pushed twice, so Fly's API can't answer for it from a cache
+ * with an earlier push's image (a rebuild of one commit makes another digest: Next's build id).
+ */
+export const BUILD_TAG = /^sha-[0-9a-f]{40}-run-[0-9]{1,20}-[0-9]{1,4}$/u;
+
+/** The build an image is tagged with: its commit, and the workflow run and attempt that built it. */
+export interface Build {
+  readonly commit: string;
+  readonly run: string;
+  readonly attempt: string;
+}
 
 export type FlyScope = "org" | DevApp;
 
@@ -48,11 +59,17 @@ export interface Fly {
   readonly run: (args: readonly string[], input?: string, timeoutMs?: number) => Promise<Spawned>;
 }
 
-/** The registry's repository of one of `dev`'s apps, and a commit's tag in it. */
-export const imageTag = (app: DevApp, commit: string) => `registry.fly.io/${DEV_APPS[app].name}:sha-${commit}`;
+/** The registry's repository of one of `dev`'s apps, and one build's tag in it. */
+export const imageTag = (app: DevApp, build: Build) =>
+  `registry.fly.io/${DEV_APPS[app].name}:sha-${build.commit}-run-${build.run}-${build.attempt}`;
 
-/** `flyctl deploy`'s arguments for `app`: its fly.toml (by an absolute path) and one commit's image. */
-export function deployArgs(app: DevApp, repo: string, commit: string): string[] {
+/**
+ * `flyctl deploy`'s arguments for `app`: its fly.toml (by an absolute path) and one build's image.
+ * `--remote-only` has flyctl resolve the image through Fly's API alone, never from the local Docker
+ * daemon, which it would otherwise prefer when `CI` is set and push again under a tag of its own
+ * (flyctl v0.5.28's deploy_build.go, `NewDockerDaemonType`); with `--image` it builds nothing.
+ */
+export function deployArgs(app: DevApp, repo: string, build: Build): string[] {
   return [
     "deploy",
     "--config",
@@ -60,7 +77,8 @@ export function deployArgs(app: DevApp, repo: string, commit: string): string[] 
     "--app",
     DEV_APPS[app].name,
     "--image",
-    imageTag(app, commit),
+    imageTag(app, build),
+    "--remote-only",
     "--ha=false",
     "--wait-timeout",
     "10m0s",
@@ -70,11 +88,14 @@ export function deployArgs(app: DevApp, repo: string, commit: string): string[] 
 const isAppName = (value: string | undefined): value is DevAppName =>
   value !== undefined && (DEV_APP_NAMES as readonly string[]).includes(value);
 
+/** True when `args` is exactly `expected`, argument by argument. */
+const exactly = (args: readonly string[], expected: readonly string[]) =>
+  args.length === expected.length && args.every((arg, index) => arg === expected[index]);
+
 /** True for an argument list `scope`'s token may be used for, and no other. */
 export function allowed(scope: FlyScope, args: readonly string[]): boolean {
-  const call = args.join(" ");
   if (scope === "org") {
-    if (call === "orgs list --json" || call === "apps list --json") return true;
+    if (exactly(args, ["orgs", "list", "--json"]) || exactly(args, ["apps", "list", "--json"])) return true;
     const [verb, action, app, flag, org, ...rest] = args;
     return (
       verb === "apps" &&
@@ -87,8 +108,8 @@ export function allowed(scope: FlyScope, args: readonly string[]): boolean {
     );
   }
   const name = DEV_APPS[scope].name;
-  if (call === `secrets import --stage -a ${name}` || call === "auth docker") return true;
-  if (call === `machines list --app ${name} --json`) return true;
+  if (exactly(args, ["secrets", "import", "--stage", "-a", name]) || exactly(args, ["auth", "docker"])) return true;
+  if (exactly(args, ["machines", "list", "--app", name, "--json"])) return true;
   const [verb, configFlag, config, appFlag, app, imageFlag, image, ...rest] = args;
   const configPath = `/infra/${scope}/fly.toml`;
   return (
@@ -103,8 +124,8 @@ export function allowed(scope: FlyScope, args: readonly string[]): boolean {
     imageFlag === "--image" &&
     image !== undefined &&
     image.startsWith(`registry.fly.io/${name}:`) &&
-    COMMIT_TAG.test(image.slice(`registry.fly.io/${name}:`.length)) &&
-    rest.join(" ") === "--ha=false --wait-timeout 10m0s"
+    BUILD_TAG.test(image.slice(`registry.fly.io/${name}:`.length)) &&
+    exactly(rest, ["--remote-only", "--ha=false", "--wait-timeout", "10m0s"])
   );
 }
 

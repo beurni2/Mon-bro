@@ -12,7 +12,6 @@
 !apps/site/package.json
 !packages/design-tokens/generated
 !apps/site/next.config.ts
-!apps/site/next-env.d.ts
 !apps/site/tsconfig.json
 !apps/site/proxy.ts
 !apps/site/app
