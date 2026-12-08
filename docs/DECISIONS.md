@@ -351,7 +351,7 @@ Consequences:
 - To undo: narrow `paths` and `TRIGGERS` together; restore the first job's rule; drop the init script and the retry's `--init-script` in `tools/ci/app_steps.py` `gradle`; each in a CI-configuration PR (T58).
 Links: PR #16; PR #17's review (`docs/plans/stage-0-image.md`, "Review", on `api/st0-image`); `docs/plans/stage-0.md` slice 7; ADR-026, ADR-032; T58. Approved by the founder with PR #19 (merged as `05a0585`) on 2026-12-08.
 
-## ADR-035 · `dev`'s database secrets as the admin URL and the app's password, and a passing Fly organization token · 2026-12-08 · proposed
+## ADR-035 · `dev`'s database secrets as the admin URL and the app's password, and a passing Fly organization token · 2026-12-08 · approved
 Context: `docs/TECH-DESIGN.md` section 11 keeps "the session pooler's database URLs in the GitHub environments" and "a deploy token per app in each GitHub environment". Slice 8b's `ops` scripts (PR #20, `api/st0-ops-scripts`; `docs/plans/stage-0-ops.md`) store them otherwise, and PR #20's review asked for the departure to be an ADR. The founder already added the secrets named below (2026-12-08 02:56 UTC), from `docs/plans/stage-0-ops.md` section 4.
 Decision:
 - **The database.** The `dev` environment holds `DEV_DATABASE_ADMIN_URL`, the session pooler's URL as `postgres` copied from Supabase, and `DEV_DATABASE_APP_PASSWORD`, `monbro_app`'s password (20 to 128 letters, digits and hyphens), not a second URL. `ops` builds `monbro_app`'s URL from the admin URL's host, the project reference and that password (`tools/ops/src/environment.ts` `appDatabaseUrl`), gives the password to `monbro_app` as a SCRAM verifier (`ops bootstrap`), and stages the URL on `monbro-api-dev` as `DATABASE_URL`, unprinted. Nobody types or escapes a URL with a password in it, and the API's URL exists only in Fly's secrets.
@@ -364,4 +364,4 @@ Consequences:
 - The organization token is a step that must be finished: until it is deleted, `dev` holds a token that can make apps. `docs/plans/stage-0-ops.md` section 4 step 8 says so.
 - `prod` follows the same pattern when it is made, under its own environment.
 - To undo: store `DEV_DATABASE_URL` as a secret, read it in `ops` instead of building it, and drop `appDatabaseUrl`; make the apps by hand and drop `fly-apps` and `FLY_API_TOKEN_ORG`.
-Links: PR #20; `docs/plans/stage-0-ops.md` sections 2 and 4; `docs/plans/stage-0.md` section 5, items 4 and 5; ADR-012, ADR-020; T13, T15, T57.
+Links: PR #20; `docs/plans/stage-0-ops.md` sections 2 and 4; `docs/plans/stage-0.md` section 5, items 4 and 5; ADR-012, ADR-020; T13, T15, T57. Approved by the founder with PR #20 (merged as `a0f3bc7`) on 2026-12-08.

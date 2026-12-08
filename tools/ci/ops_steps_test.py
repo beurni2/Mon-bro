@@ -1,0 +1,742 @@
+#!/usr/bin/env python3
+"""Tests for tools/ci/ops_steps.py. Run: python3 tools/ci/ops_steps_test.py
+Adapted from Tadayo's tools/ci/ops_steps_test.py (beurni2/tadayo at 9e4fda0, ADR-018), whose strict
+YAML reader is taken unchanged.
+
+The steps run against a fake environment and a fake shell that records the commands, and, in
+ProcessTest, as the workflow runs them: as a process, with a fake node on PATH. setup-flyctl is
+given a fake download that writes an archive made here, so the checksum, the archive's member and
+the job's PATH file are tested without the network; the real release's SHA-256 was read once, when
+the version was chosen (docs/LIMITATIONS.md, flyctl's row). WorkflowFileTest reads
+.github/workflows/ops.yml whole, with a strict reader of the YAML it uses, and holds every key and
+value to the ones built from SCRIPTS and SECRETS: each of its scripts' jobs runs in the environment
+`dev` and names exactly its secrets.
+CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+"""
+
+import contextlib
+import hashlib
+import io
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import ops_steps  # noqa: E402
+
+MAIN = {"GITHUB_REF": "refs/heads/main"}
+# A value for each script's required options, so that it passes.
+REQUIRED = {"staff": {"OPS_COMMAND": "grant", "OPS_NUMBER": "1"}}
+DEV = ops_steps.DEV_PROJECT_REF
+
+
+class FakeShell:
+    def __init__(self, code=0):
+        self.code = code
+        self.commands = []
+
+    def run(self, cmd):
+        self.commands.append(list(cmd))
+        return self.code
+
+
+def variables_of(name):
+    """A value for each variable the script reads, monbro-dev's reference for the project."""
+    return {variable: DEV if variable == ops_steps.PROJECT_REF else f"value-of-{variable}"
+            for variable in ops_steps.SCRIPTS[name].variables}
+
+
+def call(step, environ, shell=None, fetch=None):
+    """Runs one step; returns (exit code, what it printed, the shell)."""
+    shell = shell or FakeShell()
+    steps = ops_steps.Steps(ROOT, shell, environ=environ,
+                            fetch=fetch or (lambda url, path: (_ for _ in ()).throw(AssertionError("no fetch"))))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = getattr(steps, step)()
+    return code, out.getvalue(), shell
+
+
+class ScriptsTest(unittest.TestCase):
+    """SCRIPTS is docs/plans/stage-0-ops.md, section 2's table (tools/ops/src/run.ts)."""
+
+    def test_the_scripts_and_what_each_reads(self):
+        database = ("DATABASE_ADMIN_URL", "DATABASE_APP_PASSWORD", "SUPABASE_PROJECT_REF")
+        self.assertEqual({name: script.variables for name, script in ops_steps.SCRIPTS.items()}, {
+            "fly-apps": ("FLY_API_TOKEN_ORG",),
+            # bootstrap stages DATABASE_URL on monbro-api-dev with that app's token.
+            "bootstrap": database + ("FLY_API_TOKEN_API",),
+            "migrate": database,
+            "dev-clock": database,
+            "seed": database,
+            # SESSION_KEY and TOTP_KEY on monbro-api-dev, MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev.
+            "keys": ("FLY_API_TOKEN_API", "FLY_API_TOKEN_STUDIO"),
+            "test-codes": ("DEV_TEST_CODES", "FLY_API_TOKEN_API"),
+            # The number is the n-th of DEV_TEST_CODES, never an input (a public page).
+            "staff": database + ("DEV_TEST_CODES",),
+            "supabase-probe": database + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY"),
+        })
+        # In the order they first run on a new dev (docs/plans/stage-0-ops.md, section 4).
+        self.assertEqual(list(ops_steps.SCRIPTS), ["fly-apps", "bootstrap", "migrate", "dev-clock", "seed",
+                                                   "keys", "test-codes", "staff", "supabase-probe"])
+
+    def test_the_options_each_takes(self):
+        options = {name: {variable: (option.flag, option.required)
+                          for variable, option in script.options.items()}
+                   for name, script in ops_steps.SCRIPTS.items()}
+        self.assertEqual(options, {
+            "fly-apps": {"OPS_ORG": ("--org", False)},
+            "bootstrap": {}, "migrate": {}, "seed": {}, "keys": {}, "test-codes": {}, "supabase-probe": {},
+            "dev-clock": {"OPS_TO": ("--to", False)},
+            # --role is for grant and revoke only, which the script itself checks.
+            "staff": {"OPS_COMMAND": ("--command", True), "OPS_NUMBER": ("--number", True),
+                      "OPS_ROLE": ("--role", False)},
+        })
+        for script in ops_steps.SCRIPTS.values():
+            for variable, option in script.options.items():
+                self.assertEqual(ops_steps.FLAGS[variable], option.flag)
+        self.assertEqual(set(ops_steps.FLAGS), set(ops_steps.INPUTS))
+
+    def test_the_scripts_that_call_flyctl(self):
+        self.assertEqual(sorted(n for n, s in ops_steps.SCRIPTS.items() if s.flyctl),
+                         ["bootstrap", "fly-apps", "keys", "test-codes"])
+        # A script that reads a Fly token calls flyctl, and the other way round.
+        for name, script in ops_steps.SCRIPTS.items():
+            self.assertEqual(script.flyctl, any(v.startswith("FLY_API_TOKEN_") for v in script.variables), name)
+
+    def test_the_pinned_project_is_a_project_reference(self):
+        self.assertRegex(ops_steps.DEV_PROJECT_REF, r"\A[a-z]{20}\Z")
+
+
+class CheckTest(unittest.TestCase):
+    def test_every_script_passes_from_main_with_what_it_needs(self):
+        for name in ops_steps.SCRIPTS:
+            with self.subTest(script=name):
+                code, out, _ = call("check", {**MAIN, "OPS_SCRIPT": name, **REQUIRED.get(name, {})})
+                self.assertEqual(code, 0, out)
+                self.assertEqual(out, f"ops: {name}, from main\n")
+
+    def test_a_run_from_another_ref_is_refused(self):
+        for ref in ("refs/heads/api/st0-ops", "refs/heads/mainx", "refs/tags/main", "main", ""):
+            with self.subTest(ref=ref):
+                code, out, _ = call("check", {"GITHUB_REF": ref, "OPS_SCRIPT": "migrate"})
+                self.assertEqual(code, 1)
+                self.assertIn("ops: runs only from main", out)
+                self.assertIn(repr(ref), out)
+        code, out, _ = call("check", {"OPS_SCRIPT": "migrate"})
+        self.assertEqual(code, 1)
+        self.assertIn("ops: runs only from main", out)
+
+    def test_an_unknown_script_is_refused(self):
+        for name in ("", "deploy", "migrate ", "MIGRATE", "../migrate", "fly-app-create"):
+            with self.subTest(script=name):
+                code, out, _ = call("check", {**MAIN, "OPS_SCRIPT": name})
+                self.assertEqual(code, 1)
+                self.assertIn(f"ops: {name!r} isn't one of the scripts: fly-apps, bootstrap", out)
+
+    def test_an_input_the_script_doesnt_take_is_refused(self):
+        for name, script in ops_steps.SCRIPTS.items():
+            for variable in ops_steps.INPUTS:
+                if variable in script.options:
+                    continue
+                with self.subTest(script=name, input=variable):
+                    code, out, _ = call("check", {**MAIN, "OPS_SCRIPT": name, **REQUIRED.get(name, {}),
+                                                  variable: "x"})
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"ops: {name} takes no {ops_steps.FLAGS[variable]}, and one was given", out)
+
+    def test_a_missing_required_option_is_refused(self):
+        for missing, flag in (("OPS_COMMAND", "--command"), ("OPS_NUMBER", "--number")):
+            with self.subTest(option=flag):
+                given = {k: v for k, v in REQUIRED["staff"].items() if k != missing}
+                code, out, _ = call("check", {**MAIN, "OPS_SCRIPT": "staff", **given})
+                self.assertEqual(code, 1)
+                self.assertIn(f"ops: staff needs {flag}: give it in the run's inputs", out)
+
+    def test_every_problem_is_said(self):
+        code, out, _ = call("check", {**MAIN, "OPS_SCRIPT": "staff", "OPS_ORG": "x", "OPS_TO": "y"})
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), [
+            "ops: staff takes no --org, and one was given",
+            "ops: staff takes no --to, and one was given",
+            "ops: staff needs --command: give it in the run's inputs",
+            "ops: staff needs --number: give it in the run's inputs",
+        ])
+
+
+class RunTest(unittest.TestCase):
+    def environ(self, name, **inputs):
+        return {**MAIN, "OPS_SCRIPT": name, **variables_of(name), **inputs}
+
+    def test_each_script_runs_with_its_options_each_as_one_argument(self):
+        cases = [
+            ("fly-apps", {}, []),
+            ("fly-apps", {"OPS_ORG": "mon-bro"}, ["--org=mon-bro"]),
+            ("bootstrap", {}, []),
+            ("migrate", {}, []),
+            ("dev-clock", {}, []),
+            ("dev-clock", {"OPS_TO": "2026-12-20T06:59:00Z"}, ["--to=2026-12-20T06:59:00Z"]),
+            # A value that starts with dashes stays the value of its option.
+            ("dev-clock", {"OPS_TO": "--number=2"}, ["--to=--number=2"]),
+            ("seed", {}, []),
+            ("keys", {}, []),
+            ("test-codes", {}, []),
+            ("staff", {"OPS_COMMAND": "grant", "OPS_NUMBER": "1", "OPS_ROLE": "admin"},
+             ["--command=grant", "--number=1", "--role=admin"]),
+            ("staff", {"OPS_COMMAND": "unlock", "OPS_NUMBER": "2"}, ["--command=unlock", "--number=2"]),
+            ("supabase-probe", {}, []),
+        ]
+        # Every script has a case, so a script added without one fails here.
+        self.assertEqual({name for name, _, _ in cases}, set(ops_steps.SCRIPTS))
+        for name, inputs, options in cases:
+            with self.subTest(script=name, inputs=inputs):
+                code, out, shell = call("run", self.environ(name, **inputs))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(shell.commands,
+                                 [["node", os.path.join("tools", "ops", "src", "main.ts"), name, *options]])
+
+    def test_the_script_s_exit_code_is_the_step_s(self):
+        code, _, _ = call("run", self.environ("migrate"), shell=FakeShell(code=3))
+        self.assertEqual(code, 3)
+
+    def test_a_missing_variable_names_its_secret_and_nothing_runs(self):
+        environ = self.environ("bootstrap")
+        del environ["DATABASE_APP_PASSWORD"]
+        environ["FLY_API_TOKEN_API"] = ""
+        code, out, shell = call("run", environ)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), [
+            "ops: bootstrap has no DATABASE_APP_PASSWORD: the `dev` environment's secret DEV_DATABASE_APP_PASSWORD "
+            "is empty in this run (is it set? Settings, Environments, dev)",
+            "ops: bootstrap has no FLY_API_TOKEN_API: the `dev` environment's secret FLY_API_TOKEN_API "
+            "is empty in this run (is it set? Settings, Environments, dev)",
+        ])
+        self.assertEqual(shell.commands, [])
+
+    def test_every_variable_has_its_secret(self):
+        self.assertEqual(ops_steps.SECRETS, {
+            "DATABASE_ADMIN_URL": "DEV_DATABASE_ADMIN_URL",
+            "DATABASE_APP_PASSWORD": "DEV_DATABASE_APP_PASSWORD",
+            "SUPABASE_PROJECT_REF": "SUPABASE_PROJECT_REF",
+            "SUPABASE_ACCESS_TOKEN": "SUPABASE_ACCESS_TOKEN",
+            "SUPABASE_PUBLISHABLE_KEY": "SUPABASE_PUBLISHABLE_KEY",
+            "DEV_TEST_CODES": "DEV_TEST_CODES",
+            "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
+            "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",
+            "FLY_API_TOKEN_STUDIO": "FLY_API_TOKEN_STUDIO",
+        })
+        self.assertEqual(set(ops_steps.SECRETS), {v for s in ops_steps.SCRIPTS.values() for v in s.variables})
+
+    def test_another_project_is_refused_without_naming_it(self):
+        # Every script that reads the project, against any reference but monbro-dev's (PR #20's
+        # review, finding 1): another project's, one letter off, padded, empty of letters.
+        readers = [n for n, s in ops_steps.SCRIPTS.items() if ops_steps.PROJECT_REF in s.variables]
+        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "staff", "supabase-probe"])
+        for name in readers:
+            for other in ("abcdefghijklmnopqrst", DEV[:-1] + "a", DEV.upper(), f" {DEV}", f"{DEV}\n", DEV[:19]):
+                with self.subTest(script=name, other=other):
+                    environ = self.environ(name, **REQUIRED.get(name, {}))
+                    environ[ops_steps.PROJECT_REF] = other
+                    code, out, shell = call("run", environ)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, f"ops: {name}: SUPABASE_PROJECT_REF isn't monbro-dev's project, so "
+                                          "nothing runs (ops acts only on dev; tools/ci/ops_steps.py DEV_PROJECT_REF)\n")
+                    self.assertNotIn(other.strip(), out)
+                    self.assertEqual(shell.commands, [])
+
+    def test_run_refuses_what_check_refuses(self):
+        for environ in (
+            {**self.environ("migrate"), "GITHUB_REF": "refs/heads/api/st0-ops"},
+            {**self.environ("migrate"), "OPS_SCRIPT": "deploy"},
+            self.environ("migrate", OPS_TO="x"),
+            self.environ("staff"),
+            self.environ("keys", OPS_NUMBER="1"),
+        ):
+            with self.subTest(environ={k: v for k, v in environ.items() if k.startswith(("OPS_", "GITHUB_"))}):
+                code, out, shell = call("run", environ)
+                self.assertEqual(code, 1)
+                self.assertTrue(out.startswith("ops: "))
+                self.assertEqual(shell.commands, [])
+
+
+def archive(members):
+    """A .tar.gz holding the given members: {name: bytes} for files, {name: None} for folders."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name)
+            if data is None:
+                info.type = tarfile.DIRTYPE
+                tar.addfile(info)
+            else:
+                info.size = len(data)
+                info.mode = 0o644
+                tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+class SetupFlyctlTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.temp)
+        self.github_path = os.path.join(self.temp, "github_path")
+        open(self.github_path, "w").close()
+        self.fetched = []
+
+    def environ(self, name="fly-apps"):
+        return {"OPS_SCRIPT": name, "RUNNER_TEMP": self.temp, "GITHUB_PATH": self.github_path}
+
+    def fetch_bytes(self, data):
+        def fetch(url, path):
+            self.fetched.append(url)
+            with open(path, "wb") as f:
+                f.write(data)
+        return fetch
+
+    def setup(self, data, environ=None, sha=None):
+        """Runs setup-flyctl with a download that writes data, and data's SHA-256 (or sha) as the
+        one expected."""
+        digest = sha or hashlib.sha256(data).hexdigest()
+        with mock.patch.object(ops_steps, "FLYCTL_SHA256", digest):
+            return call("setup_flyctl", environ or self.environ(), fetch=self.fetch_bytes(data))
+
+    def folder(self):
+        return os.path.join(self.temp, f"flyctl-{ops_steps.FLYCTL_VERSION}")
+
+    def test_the_pinned_release(self):
+        self.assertEqual(ops_steps.FLYCTL_VERSION, "0.5.28")
+        self.assertEqual(ops_steps.FLYCTL_URL,
+                         "https://github.com/superfly/flyctl/releases/download/v0.5.28/flyctl_0.5.28_Linux_x86_64.tar.gz")
+        self.assertEqual(ops_steps.FLYCTL_SHA256, "e3a9b1e019f027358f007e438c86fd574078028d4dc5a94b73b4943fe5dba443")
+
+    def test_flyctl_goes_on_the_job_s_path(self):
+        binary = b"\x7fELF flyctl"
+        code, out, _ = self.setup(archive({"flyctl": binary}))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fetched, [ops_steps.FLYCTL_URL])
+        path = os.path.join(self.folder(), "flyctl")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), binary)
+        self.assertTrue(os.stat(path).st_mode & stat.S_IXUSR)
+        self.assertEqual(sorted(os.listdir(self.folder())), ["flyctl"])  # the archive is gone
+        with open(self.github_path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), self.folder() + "\n")
+        self.assertIn("flyctl 0.5.28 (SHA-256 checked) is on the job's PATH", out)
+
+    def test_every_script_that_calls_flyctl_gets_it(self):
+        for name in ("fly-apps", "bootstrap", "keys", "test-codes"):
+            with self.subTest(script=name):
+                code, out, _ = self.setup(archive({"flyctl": b"bin"}), environ=self.environ(name))
+                self.assertEqual(code, 0, out)
+
+    def test_only_the_member_named_flyctl_is_taken(self):
+        code, out, _ = self.setup(archive({"README.md": b"read me", "flyctl": b"bin", "../escape": b"no"}))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(os.listdir(self.folder())), ["flyctl"])
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "escape")))
+
+    def test_an_archive_with_another_checksum_isn_t_used(self):
+        data = archive({"flyctl": b"bin"})
+        code, out, _ = self.setup(data, sha="0" * 64)
+        self.assertEqual(code, 1)
+        self.assertIn(f"has SHA-256 {hashlib.sha256(data).hexdigest()}, not {'0' * 64}, so it isn't used", out)
+        self.assertEqual(os.listdir(self.folder()), [])  # nothing of it is kept
+        with open(self.github_path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "")
+
+    def test_an_archive_without_the_file_is_refused(self):
+        for members in ({"README.md": b"x"}, {"flyctl": None}, {"bin/flyctl": b"x"}):
+            with self.subTest(members=list(members)):
+                code, out, _ = self.setup(archive(members))
+                self.assertEqual(code, 1)
+                self.assertIn("the archive has no file named flyctl", out)
+                with open(self.github_path, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), "")
+
+    def test_a_failed_download_is_said(self):
+        def fetch(url, path):
+            raise OSError("the network is down")
+        code, out, _ = call("setup_flyctl", self.environ(), fetch=fetch)
+        self.assertEqual(code, 1)
+        self.assertIn("couldn't download flyctl 0.5.28: the network is down", out)
+
+    def test_nothing_is_installed_for_a_script_that_doesn_t_call_it(self):
+        for name in ("migrate", "dev-clock", "seed", "staff", "supabase-probe"):
+            with self.subTest(script=name):
+                code, out, _ = call("setup_flyctl", self.environ(name))  # its fetch fails the test
+                self.assertEqual(code, 0)
+                self.assertIn(f"{name} doesn't call flyctl, so none is installed", out)
+        with open(self.github_path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "")
+
+    def test_it_needs_the_job_s_path_file_and_a_script(self):
+        environ = self.environ()
+        del environ["GITHUB_PATH"]
+        code, out, _ = call("setup_flyctl", environ)
+        self.assertEqual(code, 1)
+        self.assertIn("GITHUB_PATH isn't set", out)
+        code, out, _ = call("setup_flyctl", self.environ("deploy"))
+        self.assertEqual(code, 1)
+        self.assertIn("isn't one of the scripts", out)
+
+
+class ProcessTest(unittest.TestCase):
+    """ops_steps.py run as the workflow runs it: its exit status is what stops the job, and the real
+    Shell starts node with the command as a list, never through a shell."""
+
+    def setUp(self):
+        self.temp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.temp)
+        self.args_file = os.path.join(self.temp, "args")
+        # A fake node: it writes each argument it was given, each ended by a NUL, and exits 3.
+        node = os.path.join(self.temp, "node")
+        with open(node, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\nprintf \'%s\\0\' "$@" > "$OPS_TEST_ARGS"\nexit 3\n')
+        os.chmod(node, 0o755)
+
+    def process(self, step, environ):
+        env = {"PATH": self.temp + os.pathsep + "/usr/bin:/bin", "OPS_TEST_ARGS": self.args_file, **environ}
+        return subprocess.run([sys.executable, "-I", "-B", os.path.join(HERE, "ops_steps.py"), step],
+                              env=env, capture_output=True, text=True, timeout=60)
+
+    def test_a_refusal_is_the_process_s_failure(self):
+        done = self.process("check", {"GITHUB_REF": "refs/heads/api/st0-ops", "OPS_SCRIPT": "migrate"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("ops: runs only from main", done.stdout)
+        done = self.process("run", {**MAIN, "OPS_SCRIPT": "migrate", "SUPABASE_PROJECT_REF": DEV,
+                                    "DATABASE_APP_PASSWORD": "p"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("the `dev` environment's secret DEV_DATABASE_ADMIN_URL is empty", done.stdout)
+        done = self.process("run", {**MAIN, "OPS_SCRIPT": "migrate", "SUPABASE_PROJECT_REF": "abcdefghijklmnopqrst",
+                                    "DATABASE_APP_PASSWORD": "p", "DATABASE_ADMIN_URL": "u"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("isn't monbro-dev's project, so nothing runs", done.stdout)
+        self.assertFalse(os.path.exists(self.args_file))  # node never started
+        done = self.process("check", {**MAIN, "OPS_SCRIPT": "migrate"})
+        self.assertEqual(done.returncode, 0, done.stdout)
+
+    def test_an_input_reaches_node_as_one_argument_and_its_exit_code_is_the_step_s(self):
+        marker = os.path.join(self.temp, "ran")
+        value = f"$(touch {marker}) `touch {marker}`; touch {marker} --number=1 x"
+        done = self.process("run", {**MAIN, "OPS_SCRIPT": "dev-clock", "OPS_TO": value, "DATABASE_ADMIN_URL": "u",
+                                    "DATABASE_APP_PASSWORD": "p", "SUPABASE_PROJECT_REF": DEV})
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        with open(self.args_file, "rb") as f:
+            args = f.read().split(b"\0")[:-1]
+        self.assertEqual([a.decode() for a in args],
+                         [os.path.join("tools", "ops", "src", "main.ts"), "dev-clock", "--to=" + value])
+        self.assertFalse(os.path.exists(marker))
+
+
+def workflow():
+    with open(os.path.join(ROOT, ".github", "workflows", "ops.yml"), encoding="utf-8") as f:
+        return f.read()
+
+
+def secret_of(variable):
+    """The expression a step's env gives a script's variable from."""
+    return "${{ secrets.%s }}" % ops_steps.SECRETS[variable]
+
+
+KEY = re.compile(r"[A-Za-z0-9_-]+")
+
+
+FOLDED = re.compile(r"(?:^|[ -])[A-Za-z0-9_-]+: >-$")
+
+
+def significant_lines(text):
+    """(line number, indent, content) for each line that isn't blank or a comment, its comment cut
+    (a `#` after a space or at the start), except in a folded value: YAML reads every line of a
+    block scalar as its text, a `#` or a blank line among them, so those lines are taken whole,
+    and one holding a `#`, a blank line inside one, or one indented unlike the first, fails. A tab
+    fails (YAML refuses one in indentation), and so does a line ending in a space."""
+    found = []
+    lines = text.splitlines()
+    folded = None  # (the key's indent, the first line's indent) while a folded value is read
+    for number, line in enumerate(lines, 1):
+        if "\t" in line:
+            raise ValueError(f"line {number}: a tab")
+        if line != line.rstrip():
+            raise ValueError(f"line {number}: ends in a space")
+        indent = len(line) - len(line.lstrip(" "))
+        if folded and not line:
+            later = next((rest for rest in lines[number:] if rest), "")
+            if len(later) - len(later.lstrip(" ")) > folded[0]:
+                raise ValueError(f"line {number}: a blank line inside a folded value")
+            folded = None
+            continue
+        if folded and indent > folded[0]:
+            if "#" in line:
+                raise ValueError(f"line {number}: a `#` inside a folded value, which YAML reads as text")
+            if folded[1] is None:
+                folded = (folded[0], indent)
+            elif indent != folded[1]:
+                raise ValueError(f"line {number}: a folded value's line indented unlike its first")
+            found.append((number, indent, line.strip()))
+            continue
+        folded = None
+        content = re.split(r"(?:^| )#", line, maxsplit=1)[0].rstrip()
+        if content.strip():
+            found.append((number, len(content) - len(content.lstrip(" ")), content.strip()))
+            if FOLDED.search(content):
+                folded = (indent, None)
+    return found
+
+
+def scalar(number, text):
+    """A plain scalar, '' or a quoted string with no quote inside; anything else fails."""
+    if text == "{}":
+        return {}
+    if text.startswith("'"):
+        if len(text) < 2 or not text.endswith("'") or "'" in text[1:-1]:
+            raise ValueError(f"line {number}: a quoted value this reader doesn't take: {text!r}")
+        return text[1:-1]
+    if text[0] in "\"[]{}&*!|>%@`,?:-<" or ": " in text or text.endswith(":"):
+        raise ValueError(f"line {number}: a value this reader doesn't take: {text!r}")
+    return text
+
+
+def parse_yaml(text):
+    """A workflow file as dicts, lists and strings, read strictly: block mappings and sequences,
+    plain and single-quoted scalars, `{}`, folded `>-` scalars (their lines taken whole, as YAML
+    takes them: significant_lines) and comments, and nothing else. Any other line, a duplicate key,
+    or a line indented where nothing can be, fails, so no line of the file goes unread or is read
+    otherwise than YAML reads it."""
+    lines = significant_lines(text)
+    position = 0
+
+    def block(indent):
+        nonlocal position
+        number, at, content = lines[position]
+        if at != indent:
+            raise ValueError(f"line {number}: indented {at}, where {indent} was expected")
+        if content == "-" or content.startswith("- "):
+            return sequence(indent)
+        return mapping(indent)
+
+    def value_after(number, indent, rest):
+        """The value of a key whose text after the colon is rest."""
+        nonlocal position
+        if rest == ">-":
+            words = []
+            while position < len(lines) and lines[position][1] > indent:
+                words.append(lines[position][2])
+                position += 1
+            if not words:
+                raise ValueError(f"line {number}: a folded value with no text")
+            return " ".join(words)
+        if rest:
+            return scalar(number, rest)
+        if position >= len(lines) or lines[position][1] <= indent:
+            raise ValueError(f"line {number}: a key with no value")
+        return block(lines[position][1])
+
+    def mapping(indent, first=None):
+        nonlocal position
+        found = {}
+        while position < len(lines) or first:
+            if first:
+                number, content = first
+                first = None
+            else:
+                number, at, content = lines[position]
+                if at < indent:
+                    break
+                if at > indent:
+                    raise ValueError(f"line {number}: indented {at}, where {indent} was expected")
+                if content == "-" or content.startswith("- "):
+                    break
+                position += 1
+            key, colon, rest = content.partition(":")
+            if not colon or not KEY.fullmatch(key) or (rest and not rest.startswith(" ")):
+                raise ValueError(f"line {number}: not a `key: value` this reader takes: {content!r}")
+            if key in found:
+                raise ValueError(f"line {number}: {key} twice")
+            found[key] = value_after(number, indent, rest.strip())
+        return found
+
+    def sequence(indent):
+        nonlocal position
+        found = []
+        while position < len(lines):
+            number, at, content = lines[position]
+            if at < indent:
+                break
+            if at > indent or not (content == "-" or content.startswith("- ")):
+                raise ValueError(f"line {number}: expected an item of the list at indent {indent}")
+            position += 1
+            item = content[2:].strip()
+            if not item:
+                raise ValueError(f"line {number}: an empty item")
+            if re.match(r"[A-Za-z0-9_-]+:(?: |$)", item):
+                found.append(mapping(indent + 2, first=(number, item)))
+            else:
+                found.append(scalar(number, item))
+        return found
+
+    document = block(0)
+    if position != len(lines):
+        raise ValueError(f"line {lines[position][0]}: left unread")
+    return document
+
+
+def pins():
+    """The actions ci.yml uses, by name: ops.yml must use the same commits."""
+    with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+        found = dict(re.findall(r"uses: ([a-z-]+/[a-z-]+)@([0-9a-f]{40})", f.read()))
+    return {name: f"{name}@{sha}" for name, sha in found.items()}
+
+
+def expected_jobs():
+    """Every job of ops.yml, exactly, built from SCRIPTS and SECRETS."""
+    pinned = pins()
+    jobs = {}
+    for name, script in ops_steps.SCRIPTS.items():
+        steps = [{"uses": pinned["actions/checkout"], "with": {"persist-credentials": "false"}},
+                 {"run": "python3 tools/ci/ops_steps.py check"},
+                 {"uses": pinned["actions/setup-node"],
+                  "with": {"node-version": "26", "package-manager-cache": "false"}},
+                 {"run": "python3 tools/ci/ci_steps.py setup-pnpm"},
+                 {"run": "python3 tools/ci/ci_steps.py install"}]
+        if script.flyctl:
+            steps.append({"run": "python3 tools/ci/ops_steps.py setup-flyctl"})
+        steps.append({"name": name, "env": {v: secret_of(v) for v in script.variables},
+                      "run": "python3 tools/ci/ops_steps.py run"})
+        jobs[name] = {"name": name, "if": f"inputs.script == '{name}'", "runs-on": "ubuntu-24.04",
+                      "timeout-minutes": "20", "environment": "dev", "permissions": {"contents": "read"},
+                      "steps": steps}
+    return jobs
+
+
+class YamlReaderTest(unittest.TestCase):
+    """The reader WorkflowFileTest stands on: what it reads, and that it refuses what it can't."""
+
+    def test_it_reads_the_subset(self):
+        self.assertEqual(parse_yaml("a: 1  # c\n# c\nb:\n  c: ''\n\n  d: {}\n  e: >-  # c\n    x\n    y\n  # c\nf:\n"
+                                    "  - g\n  - h: i\n    j: 'k'\n  - l: >-\n      m\n\n"),
+                         {"a": "1", "b": {"c": "", "d": {}, "e": "x y"}, "f": ["g", {"h": "i", "j": "k"}, {"l": "m"}]})
+
+    def test_it_refuses_what_it_can_t_read(self):
+        for text in ("a: 1\na: 2\n", "a:\n  b: 1\n   c: 2\n", "a: [1]\n", "a: \"x\"\n", "a: |\n  x\n", "a: >\n  x\n",
+                     "a: &x 1\n", "a: *x\n", "<<: x\n", "a: 'x'y'\n", "a:\n\tb: 1\n", "a: b: c\n", "a:\n",
+                     "- a\nb: 1\n", "a:b\n", "'a': 1\n", "a: 1\n  b: 2\n", "a: 1 \n",
+                     "a: >-\n  x #y\n", "a: >-\n  x\n  #y\n", "a: >-\n  #\n  x\n", "- a: >-\n    x #y\n",
+                     "a: >-\n  x\n\n  y\n", "a: >-\n  x\n    y\n", "a: >-\n    x\n  y\n"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    parse_yaml(text)
+
+    def test_it_reads_ops_yml_as_a_yaml_library_would(self):
+        # ci's runner has one: the ubuntu-24.04 image's python3-yaml, which `python3 -I` imports. It
+        # isn't pinned, so on ci its absence fails the test rather than skipping it; elsewhere,
+        # without one, the test is skipped.
+        try:
+            import yaml
+        except ImportError:
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                self.fail("no yaml library on ci's runner: the image's python3-yaml has gone, so "
+                          "install one before this step or say in docs/LIMITATIONS.md why not")
+            self.skipTest("no yaml library here")
+
+        def text(value):
+            if isinstance(value, dict):
+                return {k: text(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [text(v) for v in value]
+            return str(value).lower() if isinstance(value, bool) else str(value)
+        theirs = yaml.safe_load(workflow())
+        theirs["on"] = theirs.pop(True)  # YAML 1.1 reads the key `on` as true
+        self.assertEqual(text(theirs), parse_yaml(workflow()))
+
+
+class WorkflowFileTest(unittest.TestCase):
+    """ops.yml, read whole: every key and value is the one this test builds from SCRIPTS and
+    SECRETS, the inputs' descriptions aside, so a script's job runs in `dev` and names exactly its
+    secrets, and nothing else anywhere names one (docs/TECH-DESIGN.md section 11)."""
+
+    def setUp(self):
+        self.text = workflow()
+        self.document = parse_yaml(self.text)
+
+    def test_the_file_holds_these_keys_and_no_other(self):
+        self.assertEqual(list(self.document), ["name", "on", "permissions", "concurrency", "env", "defaults", "jobs"])
+        self.assertEqual(self.document["name"], "ops")
+        self.assertEqual(self.document["permissions"], {})
+        self.assertEqual(self.document["defaults"], {"run": {"shell": "bash"}})
+
+    def test_it_runs_only_by_hand_with_these_inputs(self):
+        inputs = self.document["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(list(self.document["on"]), ["workflow_dispatch"])
+        self.assertEqual(list(self.document["on"]["workflow_dispatch"]), ["inputs"])
+        descriptions = {name: given.pop("description") for name, given in inputs.items()}
+        optional = {"type": "string", "required": "false", "default": ""}
+        self.assertEqual(inputs, {
+            "script": {"type": "choice", "required": "true", "options": list(ops_steps.SCRIPTS)},
+            "org": optional, "to": optional, "command": optional, "number": optional, "role": optional,
+        })
+        for name, description in descriptions.items():
+            with self.subTest(input=name):
+                self.assertTrue(description)
+                self.assertNotIn("${{", description)
+        # The page that starts a run is public: --number is a position, never a phone number.
+        self.assertIn("never the number itself", descriptions["number"])
+
+    def test_the_inputs_reach_the_steps_as_variables_only(self):
+        self.assertEqual(self.document["env"], {
+            "OPS_SCRIPT": "${{ inputs.script }}", "OPS_ORG": "${{ inputs.org }}", "OPS_TO": "${{ inputs.to }}",
+            "OPS_COMMAND": "${{ inputs.command }}", "OPS_NUMBER": "${{ inputs.number }}",
+            "OPS_ROLE": "${{ inputs.role }}"})
+        self.assertEqual(["OPS_" + key.upper() for key in self.document["on"]["workflow_dispatch"]["inputs"]],
+                         ["OPS_SCRIPT", *ops_steps.INPUTS])
+
+    def test_one_run_at_a_time_and_none_cancelled(self):
+        self.assertEqual(self.document["concurrency"], {"group": "ops-dev", "cancel-in-progress": "false"})
+
+    def test_each_script_has_its_own_job_in_dev_with_its_own_secrets_and_nothing_else(self):
+        jobs = self.document["jobs"]
+        expected = expected_jobs()
+        self.assertEqual(list(jobs), list(expected))
+        for name in expected:
+            with self.subTest(job=name):
+                self.assertEqual(jobs[name], expected[name])
+
+    def test_every_expression_in_the_file_is_one_this_test_knows(self):
+        # The same check, counted on the file's own text, apart from the reader above: every
+        # `${{ … }}` in the file, comments included (none needs one), as often as the jobs and the
+        # inputs' variables need it.
+        found = sorted(re.findall(r"\$\{\{.*?\}\}", self.text))
+        self.assertEqual(self.text.count("${{"), len(found))
+        wanted = ["${{ inputs.%s }}" % name for name in ("script", "org", "to", "command", "number", "role")]
+        for script in ops_steps.SCRIPTS.values():
+            wanted += [secret_of(v) for v in script.variables]
+        self.assertEqual(found, sorted(wanted))
+
+    def test_the_pins_are_ci_yml_s(self):
+        pinned = pins()
+        self.assertEqual(sorted(pinned), ["actions/checkout", "actions/setup-node"])
+        uses = re.findall(r"uses: (\S+)", self.text)
+        self.assertEqual(len(uses), 2 * len(ops_steps.SCRIPTS))
+        self.assertTrue(set(uses) <= set(pinned.values()))
+
+
+class UsageTest(unittest.TestCase):
+    def test_unknown_step(self):
+        for argv in (["ops_steps.py"], ["ops_steps.py", "deploy"], ["ops_steps.py", "run", "x"]):
+            with self.subTest(argv=argv):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(ops_steps.main(argv), 2)
+                self.assertIn("steps: check, setup-flyctl, run", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
