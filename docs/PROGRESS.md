@@ -25,9 +25,11 @@ Keep this current. It's the short view, and the first file the next session read
     - Slice 10, PR #25 (`c1c5a35`, production builds without the Lab, checked on every push; version 0.1.0) and PR #27 (`5d95c4e`, the `app-release` workflow; ADR-036). From `main`, after the founder's yes: Mon Bro 0.1.0, build 2.1, uploaded to App Store Connect, Apple's state VALID (run 48096526730).
     - Slice 10's record, PR #30, merged at 17:20 UTC (`5f6c737`): the upload in the journal, TECH-DESIGN's `app-release` rows per ADR-036, FQ31 answered (iPhone builds declare only exempt encryption).
     - Slice 11's SP1, PR #33, merged at 18:32 UTC (`9b679b7`): the preview loop proved on the founder's iPhone (`docs/spikes/SP1.md`).
-- **In progress:** slice 11's SP2 (`app/st0-sp2`), its report written and reviewed (`docs/spikes/SP2.md`): on the emulator alone (no Android phone, FQ32), Home painted within 3 s at p75 on the six emulators timed from the tap (1.5 to 2.9 s), a floor and not a phone's time; the native start (before React Native starts) dominates, not the bundle, images or API.
-- **Next:** SP2's review and PR, then the founder's approval. Gate 0's report (the api lane's) waits for SP2 and SP3.
-- **Needs from the other lanes:** none; SP2's temporary workflow lives on a branch that never merges, so it needs no freeze.
+    - Slice 11's SP2, PR #34, merged at 20:02 UTC (`dd5b9f2`): on the emulator alone (no Android phone, FQ32), Home painted within 3 s at p75 on the six emulators timed from the tap, a floor; the native start dominates (`docs/spikes/SP2.md`).
+    - Gate 0 passed by the founder at 20:06 UTC; Stage 1 started.
+- **In progress:** Stage 1's plan (`app/st1-plan`): `docs/plans/stage-1-app.md`, eight slices from the data layer to Espace Pro's staff, and handoff 2's brief for all three lanes (`docs/design/handoff-2/brief.md`, 54 frames), the Studio names agreed with the web lane.
+- **Next:** the plan's review and PR, the founder's approval, then handoff 2 to the founder to paste; then slice 2, the data layer (`app/st1-data`).
+- **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock); the web lane's Studio state names checked against handoff 2's brief before the founder sends it.
 
 ## web lane
 
