@@ -1,9 +1,12 @@
 // The phone number field (handoff 1's B02 / Numéro, F04, which settles handoff 0's D2): the +226
 // prefix labelled beside the digits, which show in pairs as they're typed; paste and autofill
-// accepted with or without the prefix (ux §04).
-import { useState } from "react";
+// accepted with or without the prefix (ux §04). No `maxLength`: a pasted "+226 70 00 00 27" is
+// longer than the field's eight digits, and `nationalDigits` keeps the number from it. When the
+// number is refused, focus comes back to the field (ux §03).
+import { type ComponentRef, useId, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 
+import { useFocusOnError } from "./a11y.ts";
 import { nationalDigits, pairs } from "./fields.ts";
 import { color, font, radius, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -34,9 +37,12 @@ export function PhoneField({
   testID,
 }: Props) {
   const [focused, setFocused] = useState(Boolean(autoFocus));
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const labelId = useId();
+  useFocusOnError(error, input);
   return (
     <View style={styles.stack}>
-      <Txt variant="strong" nativeID="phone-label">
+      <Txt variant="strong" nativeID={labelId}>
         {label}
       </Txt>
       <View style={[styles.ring, focused && !error && styles.ringOn]}>
@@ -45,6 +51,7 @@ export function PhoneField({
             {country}
           </Txt>
           <TextInput
+            ref={input}
             testID={testID}
             value={pairs(value)}
             onChangeText={(text) => {
@@ -62,15 +69,14 @@ export function PhoneField({
             textContentType="telephoneNumber"
             autoComplete="tel"
             returnKeyType="next"
-            maxLength={14}
             accessibilityLabel={label}
-            accessibilityLabelledBy="phone-label"
+            accessibilityLabelledBy={labelId}
             style={styles.input}
           />
         </View>
       </View>
       {error ? (
-        <Txt variant="sub" tone="critical" accessibilityLiveRegion="polite">
+        <Txt variant="sub" tone="critical">
           {error}
         </Txt>
       ) : hint ? (

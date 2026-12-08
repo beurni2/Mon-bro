@@ -1,11 +1,8 @@
-// What the tests stand in for: the safe areas, the phone's secure and ordinary storage, and the
-// random id. Each test file gets its own empty storage.
+// What the tests stand in for: the safe areas, the phone's secure storage, and the random id. Each
+// test file gets its own empty storage.
 jest.mock(
   "react-native-safe-area-context",
   () => jest.requireActual<{ default: unknown }>("react-native-safe-area-context/jest/mock").default,
-);
-jest.mock("@react-native-async-storage/async-storage", () =>
-  jest.requireActual<object>("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
 jest.mock("expo-secure-store", () => {
   const items = new Map<string, string>();

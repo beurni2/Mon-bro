@@ -2,12 +2,50 @@
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
 import { render, screen, type RenderResult } from "@testing-library/react-native";
+import { AccessibilityInfo } from "react-native";
 import type { TestInstance } from "test-renderer";
 
 import { fixtures } from "../fixtures/lab.ts";
 import { tb } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
+import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
+import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
+
+const noop = () => undefined;
+const code = (props: Partial<SignInCodeProps>) => (
+  <SignInCode
+    suffix={fixtures.phoneSuffix}
+    code=""
+    busy={false}
+    error={null}
+    waitLeft={0}
+    resending={false}
+    resendIn={0}
+    resumed={false}
+    onCode={noop}
+    onSubmit={noop}
+    onResend={noop}
+    onChangeNumber={noop}
+    onHelp={noop}
+    autoFocus={false}
+    {...props}
+  />
+);
+const number = (props: Partial<SignInNumberProps>) => (
+  <SignInNumber
+    phone={fixtures.phone}
+    busy={false}
+    error={null}
+    waitLeft={0}
+    onPhone={noop}
+    onSubmit={noop}
+    onBack={noop}
+    onLost={noop}
+    onTerms={noop}
+    {...props}
+  />
+);
 
 function texts(node: TestInstance | null): string[] {
   if (!node) return [];
@@ -65,9 +103,43 @@ describe("B02", () => {
     expect(screen.getByText(tb("signin.resendIn", { time: "00:42" }))).toBeTruthy();
   });
 
-  test("a wrong code says so in one message", async () => {
+  test("a wrong code says so in one message, on the field", async () => {
     await show("B02-code-invalide");
     expect(screen.getByText(tb("signin.codeInvalid"))).toBeTruthy();
+    expect(screen.queryByTestId("signin-failure")).toBeNull();
+    expect(screen.getByTestId("signin-code").props.accessibilityHint).toBe(tb("signin.codeInvalid"));
+  });
+
+  test("a rate limit shows the server's wait apart from the field, and holds both buttons", async () => {
+    await render(<>{code({ error: "rateLimited", waitLeft: 600 })}</>);
+    expect(screen.getByTestId("signin-failure").props.accessibilityRole).toBe("alert");
+    expect(screen.getByText(tb("signin.rateLimited", { time: "10:00" }))).toBeTruthy();
+    expect(screen.getByTestId("signin-code-submit").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId("signin-resend").props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test("a rate limit without a wait says later, and holds nothing", async () => {
+    await render(<>{number({ error: "rateLimited", waitLeft: 0 })}</>);
+    expect(screen.getByText(tb("signin.rateLimitedLater"))).toBeTruthy();
+    expect(screen.getByTestId("signin-number-submit").props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  test("offline is said once, to the screen reader too, apart from the field", async () => {
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    said.mockClear();
+    const view = await render(<>{number({ error: null })}</>);
+    expect(said).not.toHaveBeenCalled();
+    await view.rerender(<>{number({ error: "offline" })}</>);
+    await view.rerender(<>{number({ error: "offline", phone: "0000002" })}</>);
+    expect(said.mock.calls).toEqual([[tb("signin.offline")]]);
+    expect(screen.getByTestId("signin-failure")).toBeTruthy();
+    said.mockRestore();
+  });
+
+  test("an interrupted verification says the link is kept only when one is", async () => {
+    await render(<>{code({ resumed: true })}</>);
+    expect(screen.getByText(tb("signin.interruptedBodyNumber"))).toBeTruthy();
+    expect(screen.queryByText(tb("signin.interruptedBody"))).toBeNull();
   });
 });
 

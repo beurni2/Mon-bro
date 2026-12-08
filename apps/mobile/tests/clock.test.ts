@@ -1,6 +1,7 @@
 // The resend wait comes from the server's times (T1, T21): the phone's wall clock can be hours off
 // and the wait is the same.
-import { countdown, secondsUntil } from "../src/signin/clock.ts";
+import { waitText } from "../src/screens/failures.ts";
+import { countdown, secondsLeft, secondsUntil } from "../src/signin/clock.ts";
 
 const serverTime = "2026-12-08T08:00:00.000Z";
 const resendAt = "2026-12-08T08:00:42.000Z";
@@ -30,5 +31,25 @@ describe("countdown", () => {
     expect(countdown(60)).toBe("01:00");
     expect(countdown(0)).toBe("00:00");
     expect(countdown(-3)).toBe("00:00");
+  });
+});
+
+describe("secondsLeft", () => {
+  test("counts a rate limit's wait down from where it was anchored, never below zero", () => {
+    expect(secondsLeft(null, 5)).toBe(0);
+    expect(secondsLeft(600_000, 0)).toBe(600);
+    expect(secondsLeft(600_000, 599_001)).toBe(1);
+    expect(secondsLeft(600_000, 600_000)).toBe(0);
+    expect(secondsLeft(600_000, 700_000)).toBe(0);
+  });
+});
+
+describe("waitText", () => {
+  test("a wait under an hour reads as the frame's countdown, a longer one in whole hours", () => {
+    expect(waitText(42)).toBe("00:42");
+    expect(waitText(3599)).toBe("59:59");
+    expect(waitText(3600)).toBe("1 h");
+    expect(waitText(3601)).toBe("2 h");
+    expect(waitText(86_400)).toBe("24 h");
   });
 });

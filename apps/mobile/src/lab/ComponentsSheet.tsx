@@ -91,7 +91,7 @@ export function ComponentsSheet({ part }: { part: "buttons" | "fields" | "naviga
           ))}
           <Specimen label={tb("me.proTitle")}>
             <ProHeader />
-            <ProHeader business="Maison Awa" branch="Gounghin" />
+            <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} />
           </Specimen>
           {proTabs().map((tab) => (
             <Specimen key={`pro-${tab.name}`} label={tab.label}>

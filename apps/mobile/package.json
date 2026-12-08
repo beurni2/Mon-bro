@@ -14,8 +14,6 @@
   "dependencies": {
     "@expo-google-fonts/source-sans-3": "0.4.2",
     "@monbro/design-tokens": "workspace:*",
-    "@monbro/domain": "workspace:*",
-    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",

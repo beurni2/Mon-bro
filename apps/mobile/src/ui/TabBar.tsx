@@ -95,6 +95,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
+    // Keeps neighbouring labels apart when large text shrinks them to fit (the 200 % shots of fe6c9fe).
+    paddingHorizontal: 3,
   },
   bar: { position: "absolute", top: 0, width: 24, height: 3, borderRadius: 3, backgroundColor: color.forest },
   label: { textAlign: "center" },

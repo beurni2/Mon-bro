@@ -1,10 +1,10 @@
 // The app's routes as a person moves through them (Expo Router's testing library over app/): launch
-// as a guest or signed in, browsing, Espace Pro open only to an account, leaving it back to Moi,
-// signing out, and a Lab state at its link.
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, renderRouter, screen } from "expo-router/testing-library";
+// as a guest or signed in, browsing, signing in through B02 (with Android's Back on the code step),
+// Espace Pro open only to an account, leaving it back to Moi, signing out, and a Lab state at its
+// link.
+import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { join } from "node:path";
-import { Linking } from "react-native";
+import { BackHandler, Linking } from "react-native";
 
 import { tb } from "../src/copy/index.ts";
 
@@ -22,14 +22,15 @@ const urlOf = (input: string | URL | Request) =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
 let fetched: { url: string; headers: unknown }[];
+let answers: Response[];
 
-beforeEach(async () => {
+beforeEach(() => {
   SecureStore.__items.clear();
-  await AsyncStorage.clear();
   fetched = [];
+  answers = [];
   jest.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     fetched.push({ url: urlOf(input), headers: init?.headers });
-    return Promise.resolve(new Response(null, { status: 204 }));
+    return Promise.resolve(answers.shift() ?? new Response(null, { status: 204 }));
   });
 });
 
@@ -39,7 +40,7 @@ afterEach(() => {
 
 const signIn = () => SecureStore.__items.set("mb.session", JSON.stringify(session));
 
-test("a new guest sees Bienvenue; browsing opens Accueil and is remembered", async () => {
+test("a guest sees Bienvenue as a new guest; browsing opens Accueil", async () => {
   const first = await renderRouter(app, { initialUrl: "/" });
   expect(await screen.findByTestId("welcome")).toBeTruthy();
   expect(screen.getByText(tb("welcome.browse"))).toBeTruthy();
@@ -47,8 +48,66 @@ test("a new guest sees Bienvenue; browsing opens Accueil and is remembered", asy
   expect(first.getPathname()).toBe("/accueil");
   await first.unmount();
 
+  // Until B03 keeps a guest's choices (Stage 1), nothing claims they were kept.
   await renderRouter(app, { initialUrl: "/" });
-  expect(await screen.findByText(tb("welcome.resume"))).toBeTruthy();
+  expect(await screen.findByText(tb("welcome.browse"))).toBeTruthy();
+  expect(screen.queryByText(tb("welcome.returningBody"))).toBeNull();
+});
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+test("signing in: the code step shows the number by its last two digits, Back returns to the number, and Accueil can't go back into sign-in", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const backs: Handler[] = [];
+  const listen = BackHandler.addEventListener.bind(BackHandler);
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((name, handler) => {
+    backs.push(handler);
+    const sub = listen(name, handler);
+    return {
+      remove: () => {
+        backs.splice(backs.indexOf(handler), 1);
+        sub.remove();
+      },
+    };
+  });
+  const challenge = {
+    challenge_id: "00000000-0000-4000-8000-000000000001",
+    phone_suffix: "27",
+    expires_at: "2026-12-08T08:10:00.000Z",
+    resend_available_at: "2026-12-08T08:00:42.000Z",
+    server_time: "2026-12-08T08:00:00.000Z",
+  };
+  const router = await renderRouter(app, { initialUrl: "/" });
+  await fireEvent.press(await screen.findByTestId("welcome-sign-in"));
+  answers.push(json(202, challenge));
+  const phoneField = await screen.findByTestId("signin-phone");
+  // Navigation listens for Back too; the code step adds its own, which Android calls first.
+  const before = backs.length;
+  await fireEvent.changeText(phoneField, "70 00 00 27");
+  await fireEvent.press(screen.getByTestId("signin-number-submit"));
+  await screen.findByTestId("signin-code-screen");
+  expect(screen.getByText(tb("signin.sentTo", { suffix: "27" }))).toBeTruthy();
+  // Nowhere on the code step, in a text, a label or a value, is the whole number.
+  const tree = JSON.stringify(screen.toJSON());
+  for (const whole of ["70000027", "70 00 00 27", "+22670000027"]) expect(tree).not.toContain(whole);
+
+  expect(backs).toHaveLength(before + 1);
+  let handled: boolean | undefined;
+  await act(() => {
+    handled = backs.at(-1)?.({ type: "hardwareBackPress", timeStamp: 0 });
+  });
+  expect(handled).toBe(true);
+  expect(await screen.findByTestId("signin-number")).toBeTruthy();
+  expect(backs).toHaveLength(before);
+
+  answers.push(json(202, challenge), json(200, { step: "signed_in", session }));
+  await fireEvent.press(screen.getByTestId("signin-number-submit"));
+  await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
+  await fireEvent.press(screen.getByTestId("signin-code-submit"));
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(router.getPathname()).toBe("/accueil");
+  expect(testRouter.canGoBack()).toBe(false);
 });
 
 test("a signed-in buyer launches into Accueil", async () => {

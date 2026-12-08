@@ -29,7 +29,7 @@ export function Home({ name, zones }: HomeProps) {
           <View style={styles.scope}>
             <Icon name="pin" color={color.forest} size={20} />
             <Txt variant="strong" tone="forest" style={styles.semibold}>
-              {tb("home.zones", { count: zones.length })}
+              {zones.length === 1 ? tb("home.zonesOne") : tb("home.zones", { count: zones.length })}
             </Txt>
           </View>
         ) : null}

@@ -2,10 +2,13 @@
 // so a pasted or autofilled code fills them at once (ux §22, "Each segmented input accepts paste as
 // one logical value"). An empty cell shows F05's dot; a typed digit shows itself, as Studio's code
 // does (its D5), so a buyer checks it against the SMS. Focus rings the group in forest; invalid
-// rings it and edges the cells in critical red, with the reason below (F06).
+// rings it and edges the cells in critical red, with the reason below (F06), and takes focus back
+// (ux §03). The input under the cells is nearly transparent rather than invisible, so iOS still
+// offers the code from the SMS and VoiceOver still reaches it (to check on a phone).
 import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
+import { useFocusOnError } from "./a11y.ts";
 import { digitsOnly } from "./fields.ts";
 import { color, font, radius } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -14,7 +17,6 @@ type Props = {
   label: string;
   value: string;
   onChange: (code: string) => void;
-  onComplete?: (code: string) => void;
   error?: string | undefined;
   hint?: string | undefined;
   progressLabel: (count: number) => string;
@@ -22,19 +24,10 @@ type Props = {
   testID?: string;
 };
 
-export function CodeField({
-  label,
-  value,
-  onChange,
-  onComplete,
-  error,
-  hint,
-  progressLabel,
-  autoFocus,
-  testID,
-}: Props) {
+export function CodeField({ label, value, onChange, error, hint, progressLabel, autoFocus, testID }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(Boolean(autoFocus));
+  useFocusOnError(error, input);
   const cells = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
   return (
     <View style={styles.stack}>
@@ -65,9 +58,7 @@ export function CodeField({
           testID={testID}
           value={value}
           onChangeText={(text) => {
-            const code = digitsOnly(text, 6);
-            onChange(code);
-            if (code.length === 6) onComplete?.(code);
+            onChange(digitsOnly(text, 6));
           }}
           onFocus={() => {
             setFocused(true);
@@ -79,7 +70,6 @@ export function CodeField({
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="sms-otp"
-          maxLength={6}
           caretHidden
           accessibilityLabel={label}
           accessibilityValue={{ text: progressLabel(value.length) }}
@@ -88,7 +78,7 @@ export function CodeField({
         />
       </Pressable>
       {error ? (
-        <Txt variant="sub" tone="critical" accessibilityLiveRegion="polite">
+        <Txt variant="sub" tone="critical">
           {error}
         </Txt>
       ) : hint ? (
@@ -116,5 +106,5 @@ const styles = StyleSheet.create({
   },
   next: { borderWidth: 2, borderColor: color.forest },
   invalid: { borderColor: color.critical },
-  hidden: { ...StyleSheet.absoluteFill, opacity: 0, color: "transparent", fontFamily: font.regular },
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0.01, color: "transparent", fontFamily: font.regular },
 });

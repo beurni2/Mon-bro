@@ -1,0 +1,18 @@
+{
+  "sdk": 58,
+  "expoGo": "The founder's Expo Go from the App Store, 58.0.8, read on 6 December 2026 (docs/plans/stage-0-workspace.md)",
+  "packages": {
+    "expo-constants": "Expo's app constants, which Expo Router reads",
+    "expo-crypto": "The installation's random id (src/session/storage.ts)",
+    "expo-font": "Source Sans 3, loaded before the first screen (app/_layout.tsx)",
+    "expo-linking": "The Lab's links and the site's pages",
+    "expo-router": "The routes (app/), the app's navigation (ux §01)",
+    "expo-secure-store": "The session's tokens, the installation id and a pending verification (TECH-DESIGN section 4)",
+    "expo-status-bar": "The status bar's text colour",
+    "expo-updates": "EAS Update previews in Expo Go (journal 0.2)",
+    "react-native": "React Native itself",
+    "react-native-safe-area-context": "The safe areas (src/ui/Screen.tsx, src/ui/TabBar.tsx)",
+    "react-native-screens": "Expo Router's native screens",
+    "react-native-svg": "The brand's wordmark and B, and the icons (src/ui/)"
+  }
+}

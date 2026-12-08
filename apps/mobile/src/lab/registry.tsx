@@ -36,7 +36,8 @@ const code = (props: Partial<SignInCodeProps>) => (
     code=""
     busy={false}
     error={null}
-    retryAfter={null}
+    waitLeft={0}
+    resending={false}
     resendIn={0}
     resumed={false}
     onCode={noop}
@@ -66,7 +67,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       phone={fixtures.phone}
       busy={false}
       error={null}
-      retryAfter={null}
+      waitLeft={0}
       onPhone={noop}
       onSubmit={noop}
       onBack={noop}
@@ -78,7 +79,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B02-code-invalide": () => code({ error: "invalid" }),
   "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
   "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
-  "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true }),
+  "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true, linkKept: true }),
   "B04-peu-d-offres": () => (
     <WithTabs active="accueil">
       <Home name={fixtures.name} zones={fixtures.zones} />

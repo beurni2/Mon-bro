@@ -1,5 +1,6 @@
 // B02's controller against the contract's answers (src/signin/useSignIn.ts; spec §32, T13, T21):
-// the calls it makes, what it keeps on the phone, the server's resend wait, and the failures.
+// the calls it makes, what it keeps on the phone, the server's resend wait and rate-limit waits, and
+// the failures, with the contract's own statuses (packages/contracts/src/operations/identity.ts).
 import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
@@ -32,6 +33,14 @@ let answers: (() => Promise<Response>)[];
 const json = (status: number, body: unknown) => () =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 const offline = () => Promise.reject(new TypeError("Network request failed"));
+/** A network that never answers: only the app's own timeout ends the call. */
+let hanging: AbortSignal | null = null;
+const hang = () =>
+  new Promise<Response>((_, reject) => {
+    hanging?.addEventListener("abort", () => {
+      reject(new DOMException("Aborted", "AbortError"));
+    });
+  });
 
 beforeEach(() => {
   SecureStore.__items.clear();
@@ -39,6 +48,7 @@ beforeEach(() => {
   answers = [];
   jest.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     calls.push({ url: urlOf(input), body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null });
+    hanging = init?.signal ?? null;
     const next = answers.shift();
     if (!next) throw new Error("unexpected call");
     return next();
@@ -77,7 +87,7 @@ async function settle() {
 async function toCode() {
   const hook = await setup();
   await settle();
-  answers.push(json(200, challenge));
+  answers.push(json(202, challenge));
   await act(() => {
     hook.result.current.flow.setPhone("00000027");
   });
@@ -146,7 +156,7 @@ test("signs in with the code, keeps the tokens in secure storage and drops the v
 
 test("a wrong code clears the cells and says so", async () => {
   const { result } = await toCode();
-  answers.push(json(400, { code: "CODE_INVALID", message: "x", request_id: "r", attempts_left: 4 }));
+  answers.push(json(422, { code: "CODE_INVALID", message: "x", request_id: "r", attempts_left: 4 }));
   await act(() => {
     result.current.flow.setCode("000000");
   });
@@ -172,10 +182,154 @@ test("offline, the number stays and the screen says so", async () => {
   expect(result.current.flow.state).toMatchObject({ step: "number", phone: "00000027", busy: false, error: "offline" });
 });
 
-test("too many tries shows the server's wait", async () => {
+async function askWith(answer: () => Promise<Response>) {
+  const hook = await setup();
+  await settle();
+  answers.push(answer);
+  await act(() => {
+    hook.result.current.flow.setPhone("00000027");
+  });
+  await act(() => {
+    hook.result.current.flow.submitPhone();
+  });
+  await settle();
+  return hook;
+}
+
+const limited = (seconds?: number) =>
+  json(429, {
+    code: "RATE_LIMITED",
+    message: "x",
+    request_id: "r",
+    ...(seconds ? { retry_after_seconds: seconds } : {}),
+  });
+
+test("too many tries holds the number until the server's wait has run, then lets it through", async () => {
+  const { result } = await askWith(limited(600));
+  expect(result.current.flow.state).toMatchObject({ step: "number", error: "rateLimited", busy: false });
+  expect(result.current.flow.waitLeft).toBe(600);
+  await act(() => {
+    result.current.flow.submitPhone();
+  });
+  expect(calls).toHaveLength(1);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(599_000);
+  });
+  expect(result.current.flow.waitLeft).toBe(1);
+  expect(result.current.flow.state).toMatchObject({ error: "rateLimited" });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+  expect(result.current.flow.waitLeft).toBe(0);
+  expect(result.current.flow.state).toMatchObject({ error: null, blockedUntil: null });
+  answers.push(json(202, challenge));
+  await act(() => {
+    result.current.flow.submitPhone();
+  });
+  await settle();
+  expect(calls).toHaveLength(2);
+  expect(result.current.flow.state).toMatchObject({ step: "code" });
+});
+
+test("too many tries without a wait blocks nothing and invents none", async () => {
+  const { result } = await askWith(limited());
+  expect(result.current.flow.state).toMatchObject({ error: "rateLimited", blockedUntil: null });
+  expect(result.current.flow.waitLeft).toBe(0);
+});
+
+test("a resend refused for too many tries holds the code step too", async () => {
+  const { result } = await toCode();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(42_000);
+  });
+  answers.push(limited(3600));
+  await act(() => {
+    result.current.flow.resend();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "code", resending: false, error: "rateLimited" });
+  expect(result.current.flow.waitLeft).toBe(3600);
+  await act(() => {
+    result.current.flow.setCode("482916");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  await act(() => {
+    result.current.flow.resend();
+  });
+  expect(calls).toHaveLength(2);
+});
+
+test("a new code is asked for once the resend wait is over, for the same number", async () => {
+  const { result } = await toCode();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(42_000);
+  });
+  const next = {
+    ...challenge,
+    challenge_id: "00000000-0000-4000-8000-000000000002",
+    server_time: "2026-12-08T08:00:42.000Z",
+    resend_available_at: "2026-12-08T08:01:24.000Z",
+  };
+  answers.push(json(202, next));
+  await act(() => {
+    result.current.flow.resend();
+  });
+  await settle();
+  expect(calls[1]).toEqual(calls[0]);
+  expect(result.current.flow.state).toMatchObject({ step: "code", challenge: next, resending: false });
+  expect(result.current.flow.resendIn).toBe(42);
+});
+
+test("an expired code reads like a wrong one (F06)", async () => {
+  const { result } = await toCode();
+  answers.push(json(422, { code: "CODE_EXPIRED", message: "x", request_id: "r" }));
+  await act(() => {
+    result.current.flow.setCode("482916");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "code", code: "", error: "invalid" });
+});
+
+test("a captive portal's page with status 200 is the service failing, not a crash", async () => {
+  const { result } = await askWith(() =>
+    Promise.resolve(new Response("<html>Wi-Fi</html>", { status: 200, headers: { "content-type": "text/html" } })),
+  );
+  expect(result.current.flow.state).toMatchObject({ step: "number", busy: false, error: "unavailable" });
+});
+
+test("a 2xx answer of another shape is refused too", async () => {
+  const { result } = await toCode();
+  answers.push(json(200, { step: "second_factor", token: "x" }));
+  await act(() => {
+    result.current.flow.setCode("482916");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "code", busy: false, error: "unavailable" });
+  expect(result.current.onDone).not.toHaveBeenCalled();
+});
+
+test("a network that never answers gives up after 20 seconds, as offline", async () => {
+  const { result } = await askWith(hang);
+  expect(result.current.flow.state).toMatchObject({ busy: true });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(result.current.flow.state).toMatchObject({ step: "number", busy: false, error: "offline" });
+});
+
+test("a failure under the call still settles the step", async () => {
+  const store = jest.requireMock<{ getItemAsync: jest.Mock }>("expo-secure-store");
   const { result } = await setup();
   await settle();
-  answers.push(json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 600 }));
+  store.getItemAsync.mockRejectedValueOnce(new Error("keystore"));
   await act(() => {
     result.current.flow.setPhone("00000027");
   });
@@ -183,7 +337,24 @@ test("too many tries shows the server's wait", async () => {
     result.current.flow.submitPhone();
   });
   await settle();
-  expect(result.current.flow.state).toMatchObject({ error: "rateLimited", retryAfter: 600 });
+  expect(result.current.flow.state).toMatchObject({ step: "number", busy: false, error: "unavailable" });
+  expect(calls).toHaveLength(0);
+});
+
+test("the number can't be changed while the code is being checked", async () => {
+  const { result } = await toCode();
+  answers.push(hang);
+  await act(() => {
+    result.current.flow.setCode("482916");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  await act(() => {
+    result.current.flow.changeNumber();
+  });
+  expect(result.current.flow.state).toMatchObject({ step: "code", busy: true });
+  expect(SecureStore.__items.has("mb.signin.pending")).toBe(true);
 });
 
 test("an answer that isn't JSON is the service failing, not a crash", async () => {

@@ -68,6 +68,21 @@ export function Notice({ icon = "info", children }: { icon?: IconName; children:
   );
 }
 
+/** Why a step couldn't go through when no field is at fault (offline, a wait, the service down):
+ * critical text on the neutral panel with a critical edge, and an alert for assistive tech. */
+export function FailureNotice({ children, testID }: { children: string; testID?: string | undefined }) {
+  return (
+    <View testID={testID} accessibilityRole="alert" style={[styles.card, styles.neutral, styles.failure]}>
+      <View style={styles.inline}>
+        <Icon name="info" color={color.critical} />
+        <Txt tone="critical" style={styles.headText}>
+          {children}
+        </Txt>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: color.surface,
@@ -78,6 +93,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   neutral: { borderLeftWidth: 3, borderLeftColor: color.control },
+  failure: { borderLeftColor: color.critical },
   hero: { backgroundColor: color.forest, borderColor: color.forest, padding: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   headText: { flex: 1 },

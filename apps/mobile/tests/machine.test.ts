@@ -1,6 +1,6 @@
 // B02's steps (src/signin/machine.ts; ux §04, spec §32, T21).
 import type { Challenge } from "../src/session/api.ts";
-import { failureOf, initial, reduce, type Event, type State } from "../src/signin/machine.ts";
+import { blocked, failureOf, initial, reduce, type Event, type State } from "../src/signin/machine.ts";
 
 const challenge: Challenge = {
   challenge_id: "00000000-0000-4000-8000-000000000001",
@@ -14,7 +14,12 @@ const run = (events: Event[], from: State = initial()) => events.reduce(reduce, 
 
 describe("the number step", () => {
   test("refuses anything but eight digits before calling the API", () => {
-    expect(run([{ type: "phone", phone: "0000002" }, { type: "submitPhone" }])).toMatchObject({
+    expect(
+      run([
+        { type: "phone", phone: "0000002" },
+        { type: "submitPhone", at: 0 },
+      ]),
+    ).toMatchObject({
       step: "number",
       busy: false,
       error: "invalid",
@@ -22,38 +27,75 @@ describe("the number step", () => {
   });
 
   test("a valid number goes busy once; a second tap does nothing", () => {
-    const busy = run([{ type: "phone", phone: "00000027" }, { type: "submitPhone" }]);
+    const busy = run([
+      { type: "phone", phone: "00000027" },
+      { type: "submitPhone", at: 0 },
+    ]);
     expect(busy).toMatchObject({ step: "number", busy: true, error: null });
-    expect(reduce(busy, { type: "submitPhone" })).toBe(busy);
+    expect(reduce(busy, { type: "submitPhone", at: 0 })).toBe(busy);
   });
 
   test("typing clears the last error", () => {
-    const failed = run([{ type: "phone", phone: "1" }, { type: "submitPhone" }]);
+    const failed = run([
+      { type: "phone", phone: "1" },
+      { type: "submitPhone", at: 0 },
+    ]);
     expect(reduce(failed, { type: "phone", phone: "12" })).toMatchObject({ error: null });
   });
 
-  test("a refusal keeps the number and says why, with the server's wait", () => {
+  test("a refusal keeps the number and holds it for the server's wait, anchored when it arrived", () => {
     const state = run([
       { type: "phone", phone: "00000027" },
-      { type: "submitPhone" },
-      { type: "failed", failure: "rateLimited", retryAfter: 600 },
+      { type: "submitPhone", at: 1_000 },
+      { type: "failed", failure: "rateLimited", waitSeconds: 600, at: 2_000 },
     ]);
     expect(state).toMatchObject({
       step: "number",
       phone: "00000027",
       busy: false,
       error: "rateLimited",
-      retryAfter: 600,
+      blockedUntil: 602_000,
     });
+    expect(blocked(state, 601_999)).toBe(true);
+    expect(reduce(state, { type: "submitPhone", at: 601_999 })).toBe(state);
+    expect(reduce(state, { type: "phone", phone: "00000028" })).toMatchObject({ error: "rateLimited" });
+    expect(reduce(state, { type: "waitOver", at: 601_999 })).toBe(state);
+    expect(reduce(state, { type: "waitOver", at: 602_000 })).toMatchObject({ error: null, blockedUntil: null });
+  });
+
+  test("a rate limit without a wait blocks nothing", () => {
+    const state = run([
+      { type: "phone", phone: "00000027" },
+      { type: "submitPhone", at: 0 },
+      { type: "failed", failure: "rateLimited", at: 0 },
+    ]);
+    expect(state).toMatchObject({ error: "rateLimited", blockedUntil: null });
+    expect(reduce(state, { type: "submitPhone", at: 1 })).toMatchObject({ busy: true });
+  });
+
+  test("only a rate limit sets a wait", () => {
+    const state = run([
+      { type: "phone", phone: "00000027" },
+      { type: "submitPhone", at: 0 },
+      { type: "failed", failure: "unavailable", waitSeconds: 600, at: 0 },
+    ]);
+    expect(state).toMatchObject({ error: "unavailable", blockedUntil: null });
   });
 });
 
 describe("the code step", () => {
   const atCode = run([
     { type: "phone", phone: "00000027" },
-    { type: "submitPhone" },
+    { type: "submitPhone", at: 0 },
     { type: "challenge", challenge, receivedAt: 5 },
   ]);
+  const checking = run(
+    [
+      { type: "code", code: "482916" },
+      { type: "submitCode", at: 6 },
+    ],
+    atCode,
+  );
 
   test("the challenge opens the code step, anchored on the server's time", () => {
     expect(atCode).toMatchObject({
@@ -67,13 +109,33 @@ describe("the code step", () => {
   });
 
   test("the code is sent only when it has six digits", () => {
-    expect(run([{ type: "code", code: "48291" }, { type: "submitCode" }], atCode)).toMatchObject({ busy: false });
-    expect(run([{ type: "code", code: "482916" }, { type: "submitCode" }], atCode)).toMatchObject({ busy: true });
+    expect(
+      run(
+        [
+          { type: "code", code: "48291" },
+          { type: "submitCode", at: 0 },
+        ],
+        atCode,
+      ),
+    ).toMatchObject({ busy: false });
+    expect(
+      run(
+        [
+          { type: "code", code: "482916" },
+          { type: "submitCode", at: 0 },
+        ],
+        atCode,
+      ),
+    ).toMatchObject({ busy: true });
   });
 
   test("a wrong or expired code clears the cells and shows one message (F06)", () => {
     const state = run(
-      [{ type: "code", code: "482916" }, { type: "submitCode" }, { type: "failed", failure: "invalid" }],
+      [
+        { type: "code", code: "482916" },
+        { type: "submitCode", at: 0 },
+        { type: "failed", failure: "invalid", at: 0 },
+      ],
       atCode,
     );
     expect(state).toMatchObject({ step: "code", code: "", busy: false, error: "invalid" });
@@ -81,7 +143,11 @@ describe("the code step", () => {
 
   test("going offline keeps the code typed", () => {
     const state = run(
-      [{ type: "code", code: "482916" }, { type: "submitCode" }, { type: "failed", failure: "offline" }],
+      [
+        { type: "code", code: "482916" },
+        { type: "submitCode", at: 0 },
+        { type: "failed", failure: "offline", at: 0 },
+      ],
       atCode,
     );
     expect(state).toMatchObject({ code: "482916", error: "offline" });
@@ -89,6 +155,41 @@ describe("the code step", () => {
 
   test("changing the number goes back to the number, keeping it", () => {
     expect(reduce(atCode, { type: "changeNumber" })).toEqual(initial("00000027"));
+  });
+
+  test("while the code is checked, nothing else starts: no resend, no change of number", () => {
+    expect(reduce(checking, { type: "changeNumber" })).toBe(checking);
+    expect(reduce(checking, { type: "resend", at: 7 })).toBe(checking);
+  });
+
+  test("a resend is its own busy state, and it holds the code's button", () => {
+    const resending = reduce(atCode, { type: "resend", at: 7 });
+    expect(resending).toMatchObject({ resending: true, busy: false });
+    expect(
+      run(
+        [
+          { type: "code", code: "482916" },
+          { type: "submitCode", at: 8 },
+        ],
+        resending,
+      ),
+    ).toMatchObject({
+      busy: false,
+    });
+    expect(reduce(resending, { type: "changeNumber" })).toBe(resending);
+    expect(reduce(resending, { type: "failed", failure: "offline", at: 9 })).toMatchObject({
+      resending: false,
+      error: "offline",
+    });
+  });
+
+  test("a rate limit's wait outlives a change of number", () => {
+    const limited = reduce(atCode, { type: "failed", failure: "rateLimited", waitSeconds: 60, at: 10 });
+    expect(reduce(limited, { type: "changeNumber" })).toMatchObject({
+      step: "number",
+      error: "rateLimited",
+      blockedUntil: 60_010,
+    });
   });
 
   test("a resumed challenge says so (Vérification interrompue)", () => {
@@ -99,7 +200,8 @@ describe("the code step", () => {
     const done = reduce(atCode, { type: "signedIn" });
     expect(done).toEqual({ step: "done" });
     expect(reduce(done, { type: "challenge", challenge, receivedAt: 6 })).toBe(done);
-    expect(reduce(done, { type: "failed", failure: "offline" })).toBe(done);
+    expect(reduce(done, { type: "failed", failure: "offline", at: 0 })).toBe(done);
+    expect(reduce(done, { type: "waitOver", at: 0 })).toBe(done);
   });
 });
 

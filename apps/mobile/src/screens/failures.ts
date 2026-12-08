@@ -1,17 +1,24 @@
 // The words for each way a sign-in step can fail (B02; ux §23). A wrong or expired code reads the
-// same either way (F06), and no message says whether a number has an account (T21).
+// same either way (F06), and no message says whether a number has an account (T21). A rate limit
+// shows the server's wait as it runs down, and "plus tard" when the server gave none: the app
+// never invents a wait.
 import { tb } from "../copy/index.ts";
 import type { Failure } from "../signin/machine.ts";
 import { countdown } from "../signin/clock.ts";
 
-export function failureText(failure: Failure, step: "number" | "code", retryAfter: number | null): string {
+/** A wait as the buyer reads it: "00:42" under an hour (F07's shape), whole hours ("24 h") above. */
+export function waitText(seconds: number): string {
+  return seconds < 3600 ? countdown(seconds) : tb("signin.waitHours", { count: Math.ceil(seconds / 3600) });
+}
+
+export function failureText(failure: Failure, step: "number" | "code", waitLeft: number): string {
   switch (failure) {
     case "invalid":
       return step === "number" ? tb("signin.numberInvalid") : tb("signin.codeInvalid");
     case "offline":
       return tb("signin.offline");
     case "rateLimited":
-      return tb("signin.rateLimited", { time: countdown(retryAfter ?? 60) });
+      return waitLeft > 0 ? tb("signin.rateLimited", { time: waitText(waitLeft) }) : tb("signin.rateLimitedLater");
     case "unavailable":
       return tb("signin.unavailable");
   }

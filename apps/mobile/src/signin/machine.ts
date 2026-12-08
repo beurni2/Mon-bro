@@ -1,47 +1,73 @@
 // B02's steps as a pure reducer (ux §04; spec §32; T21): the number, then the code. It holds what
 // the screen shows and nothing the screen doesn't need: the code is dropped once it's sent, and no
 // answer says whether the number has an account.
+//
+// A rate limit's wait is the server's (`retry_after_seconds`, T1): it's anchored on the phone when
+// the refusal arrives and counted down from there, and nothing can be sent until it ends
+// (`waitOver`). A refusal without a wait blocks nothing and invents none ("Réessaie plus tard.").
 import type { Challenge } from "../session/api.ts";
 import { toE164 } from "../ui/fields.ts";
 import type { ServerAnchor } from "./clock.ts";
 
 export type Failure = "invalid" | "offline" | "rateLimited" | "unavailable";
 
+type Shared = {
+  phone: string;
+  /** Submitting the number or the code. */
+  busy: boolean;
+  error: Failure | null;
+  /** The phone's clock (ms) when a rate limit's wait ends; null when nothing waits. */
+  blockedUntil: number | null;
+};
+
 export type State =
-  | { step: "number"; phone: string; busy: boolean; error: Failure | null; retryAfter: number | null }
-  | {
+  | ({ step: "number" } & Shared)
+  | ({
       step: "code";
-      phone: string;
       challenge: Challenge;
       anchor: ServerAnchor;
       code: string;
-      busy: boolean;
-      error: Failure | null;
-      retryAfter: number | null;
+      /** Asking for a new code; apart from `busy` so the right button shows it. */
+      resending: boolean;
       /** Reopened after the app was left mid-verification (B02 / Vérification interrompue). */
       resumed: boolean;
-    }
+    } & Shared)
   | { step: "done" };
 
 export type Event =
   | { type: "phone"; phone: string }
-  | { type: "submitPhone" }
+  | { type: "submitPhone"; at: number }
   | { type: "challenge"; challenge: Challenge; receivedAt: number; resumed?: boolean }
-  | { type: "failed"; failure: Failure; retryAfter?: number | null }
+  | { type: "failed"; failure: Failure; waitSeconds?: number | null | undefined; at: number }
+  | { type: "waitOver"; at: number }
   | { type: "code"; code: string }
-  | { type: "submitCode" }
-  | { type: "resend" }
+  | { type: "submitCode"; at: number }
+  | { type: "resend"; at: number }
   | { type: "changeNumber" }
   | { type: "signedIn" };
 
-export const initial = (phone = ""): State => ({ step: "number", phone, busy: false, error: null, retryAfter: null });
+export const initial = (phone = ""): State => ({
+  step: "number",
+  phone,
+  busy: false,
+  error: null,
+  blockedUntil: null,
+});
+
+/** A rate limit's wait hasn't been declared over: its message stays while the buyer types. */
+const waiting = (state: State): boolean => state.step !== "done" && state.blockedUntil !== null;
+
+/** Whether a rate limit's wait still runs at `at`. */
+export const blocked = (state: State, at: number): boolean =>
+  state.step !== "done" && state.blockedUntil !== null && at < state.blockedUntil;
 
 export function reduce(state: State, event: Event): State {
   switch (event.type) {
     case "phone":
-      return state.step === "number" ? { ...state, phone: event.phone, error: null } : state;
+      if (state.step !== "number") return state;
+      return { ...state, phone: event.phone, error: waiting(state) ? state.error : null };
     case "submitPhone":
-      if (state.step !== "number" || state.busy) return state;
+      if (state.step !== "number" || state.busy || blocked(state, event.at)) return state;
       return toE164(state.phone) ? { ...state, busy: true, error: null } : { ...state, error: "invalid" };
     case "challenge":
       if (state.step === "done") return state;
@@ -52,28 +78,45 @@ export function reduce(state: State, event: Event): State {
         anchor: { serverTime: event.challenge.server_time, receivedAt: event.receivedAt },
         code: "",
         busy: false,
+        resending: false,
         error: null,
-        retryAfter: null,
+        blockedUntil: null,
         resumed: Boolean(event.resumed),
       };
-    case "failed":
+    case "failed": {
       if (state.step === "done") return state;
-      return {
+      const wait = event.failure === "rateLimited" && event.waitSeconds ? event.waitSeconds : 0;
+      const settled = {
         ...state,
         busy: false,
         error: event.failure,
-        retryAfter: event.retryAfter ?? null,
-        ...(state.step === "code" && event.failure === "invalid" ? { code: "" } : {}),
+        blockedUntil: wait > 0 ? event.at + wait * 1000 : null,
       };
+      if (settled.step !== "code") return settled;
+      return { ...settled, resending: false, code: event.failure === "invalid" ? "" : settled.code };
+    }
+    case "waitOver":
+      if (state.step === "done" || state.blockedUntil === null || event.at < state.blockedUntil) return state;
+      return { ...state, blockedUntil: null, error: state.error === "rateLimited" ? null : state.error };
     case "code":
-      return state.step === "code" ? { ...state, code: event.code, error: null } : state;
+      if (state.step !== "code") return state;
+      return { ...state, code: event.code, error: waiting(state) ? state.error : null };
     case "submitCode":
-      if (state.step !== "code" || state.busy || state.code.length !== 6) return state;
+      if (state.step !== "code" || state.busy || state.resending || state.code.length !== 6) return state;
+      if (blocked(state, event.at)) return state;
       return { ...state, busy: true, error: null };
     case "resend":
-      return state.step === "code" && !state.busy ? { ...state, busy: true, error: null } : state;
+      if (state.step !== "code" || state.busy || state.resending || blocked(state, event.at)) return state;
+      return { ...state, resending: true, error: null };
     case "changeNumber":
-      return state.step === "code" ? initial(state.phone) : state;
+      if (state.step !== "code" || state.busy || state.resending) return state;
+      return {
+        step: "number",
+        phone: state.phone,
+        busy: false,
+        error: waiting(state) ? state.error : null,
+        blockedUntil: state.blockedUntil,
+      };
     case "signedIn":
       return { step: "done" };
   }

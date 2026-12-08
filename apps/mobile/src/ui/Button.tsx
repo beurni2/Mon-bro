@@ -2,7 +2,6 @@
 // components/): 48-point minimum, radius 12, forest fill, surface outline or text only; pressed
 // shows an inner ring and an underline; disabled is cream with a dashed edge, never colour alone
 // (T49); busy keeps the width and says so to a screen reader (ux §03).
-import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -19,7 +18,6 @@ type Props = {
   icon?: IconName;
   hint?: string;
   testID?: string;
-  children?: ReactNode;
 };
 
 export function Button({ label, onPress, kind = "primary", disabled, busy, busyLabel, icon, hint, testID }: Props) {

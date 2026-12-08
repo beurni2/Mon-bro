@@ -1,8 +1,12 @@
 // B02 / Numéro, from handoff 1's F04: "Ton numéro, et c’est parti.", the +226 field, "J’ai perdu
 // mon numéro", the terms line, and "Recevoir mon code" in the dock. F04's "Numéro fictif pour cette
 // maquette." is the mock-up's note, not the screen's: the field's hint says what to type instead.
+// A refused number is the field's error; offline, a rate limit or the service down shows apart,
+// and a rate limit's wait holds the button until it ends.
 import { tb } from "../copy/index.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
+import { FailureNotice } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { PhoneField } from "../ui/PhoneField.tsx";
 import { Screen, Spacer } from "../ui/Screen.tsx";
@@ -14,7 +18,8 @@ export type SignInNumberProps = {
   phone: string;
   busy: boolean;
   error: Failure | null;
-  retryAfter: number | null;
+  /** Seconds left on a rate limit's wait, from the server's `retry_after_seconds`; 0 when none. */
+  waitLeft: number;
   onPhone: (digits: string) => void;
   onSubmit: () => void;
   onBack: () => void;
@@ -26,13 +31,15 @@ export function SignInNumber({
   phone,
   busy,
   error,
-  retryAfter,
+  waitLeft,
   onPhone,
   onSubmit,
   onBack,
   onLost,
   onTerms,
 }: SignInNumberProps) {
+  const message = error ? failureText(error, "number", waitLeft) : undefined;
+  useAnnounce(error, message);
   return (
     <Screen
       testID="signin-number"
@@ -45,6 +52,7 @@ export function SignInNumber({
           onPress={onSubmit}
           busy={busy}
           busyLabel={tb("signin.busy")}
+          disabled={waitLeft > 0}
           testID="signin-number-submit"
         />
       }
@@ -58,10 +66,11 @@ export function SignInNumber({
         value={phone}
         onChange={onPhone}
         onSubmit={onSubmit}
-        error={error ? failureText(error, "number", retryAfter) : undefined}
+        error={error === "invalid" ? message : undefined}
         hint={tb("signin.numberHint")}
         testID="signin-phone"
       />
+      {message && error !== "invalid" ? <FailureNotice testID="signin-failure">{message}</FailureNotice> : null}
       <Link label={tb("signin.lost")} onPress={onLost} testID="signin-lost" />
       <Spacer />
       <Txt variant="sub">{tb("signin.termsLead")}</Txt>

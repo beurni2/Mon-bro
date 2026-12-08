@@ -1,10 +1,12 @@
 // The session as the screens see it: still reading, a guest, or signed in (with only the number's
 // last two digits, for Moi). Signing out clears the account's tokens and any verification in
-// progress (docs/TECH-DESIGN.md section 4).
+// progress (docs/TECH-DESIGN.md section 4). At launch, a verification whose code has expired is
+// deleted, whether or not sign-in is opened. Refreshing and expiring the session come with the
+// first authenticated routes (Stage 1): until then the token is sent only to sign out.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { signOut as apiSignOut } from "./api.ts";
-import { clearAccount, readSession, saveSession, type StoredSession } from "./storage.ts";
+import { clearAccount, readPending, readSession, saveSession, type StoredSession } from "./storage.ts";
 
 export type SessionState = { status: "loading" } | { status: "guest" } | { status: "signedIn"; phoneSuffix: string };
 
@@ -21,6 +23,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
 
   useEffect(() => {
     if (initial) return;
+    readPending().catch(() => undefined);
     let live = true;
     readSession().then(
       (stored) => {
