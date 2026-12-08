@@ -385,25 +385,24 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-08 10:59 UTC, web/st0-standalone
+**Updated:** 2026-12-08 17:19 UTC, web/st0-gate0-part
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (Studio from handoff 1's F46 and F47), merged at 16:53 UTC as `d4858d3`. Slice 10 (web), PR #12 (the `web` workflow), merged at 17:52 UTC as `b223a6e`. PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), merged at 18:17 UTC as `b4f9e74`. PR #14 (Studio's sealed cookies, ADR-033), approved by the founder by decision card and merged at 19:00 UTC on 2026-12-07 as `aee51b0` at the head he approved (`9006afe`); `ci` and `web` green on `main` (runs 47897346880, 47897347058; `evidence` under `main/aee51b0/web/`). This branch, `web/st0-standalone`, PR #24, from `main` at `438ffd8`, asked for by the api lane through the coordinator for slice 8c (section 4.3).
+- **PRs:** slice 9 (web), PR #8, merged as `72675a1`; PR #11 (Studio from handoff 1's F46 and F47), `d4858d3`; slice 10 (web), PR #12 (the `web` workflow), `b223a6e`; PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), `b4f9e74`; PR #14 (Studio's sealed cookies, ADR-033), `aee51b0`; PR #24 (both apps' standalone output for slice 8c's images, the smoke tests on the standalone server), approved by the founder by decision card and merged at 11:15 UTC on 2026-12-08 as `bc0c061` at the head approved (`9261635`); `ci` and `web` green on `main` (runs 48047921069, 48047921015). This branch, `web/st0-gate0-part`, from `main` at `0e848ef`: the journal and `docs/PROGRESS.md` only, recording the web lane's part of Gate 0 (section 4.3, "to open").
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified):**
-- On `main`: `apps/site` (the placeholder home, the legal and support pages' places, FQ28) and `apps/studio` (S01 / Connexion and S01 / Bureau from handoff 1's F46 and F47, PR #9's sign-in contract, every way out revoking the session, the sign-in steps and session sealed under `MONBRO_STUDIO_COOKIE_KEY` and checked at startup by `instrumentation.ts`; ADR-033); the copy rule `monbro/no-inline-copy` (ADR-028); Studio 50 unit and 48 smoke tests, the site 26 and 5. Studio's sign-in matches slice 6's API (PR #15): the installation on all four calls, no caller address, a locked second factor's RATE_LIMITED shown as the lock (`src/steps.ts` `failure`).
-- On `main`, the `web` workflow (`.github/workflows/web.yml`, logic in `tools/ci/web_evidence.py`): the touched apps' smoke-test screenshots and contact sheets on `evidence` under `<branch>/<short-sha>/web/`.
-- On this branch: both apps' `next.config.ts` set `output: "standalone"` and `outputFileTracingRoot` to the repository's root, so `.next/standalone/apps/<app>/server.js` runs with only the files it traces; `pnpm start` (`apps/<app>/scripts/start.ts`) copies `public/` and `.next/static` beside it and runs it on localhost, so the smoke tests (site 5, Studio 48) and the `web` workflow check what the image will run. A copy of each standalone folder outside the repository serves its pages, CSS and fonts; Studio there refuses to start without its key.
+- On `main`: `apps/site` (the placeholder home, the legal and support pages' places, FQ28) and `apps/studio` (S01 / Connexion and S01 / Bureau from handoff 1's F46 and F47, every way out revoking the session, the sign-in steps and session sealed under `MONBRO_STUDIO_COOKIE_KEY` and checked at startup; ADR-033); the copy rule `monbro/no-inline-copy` (ADR-028); Studio 50 unit and 48 smoke tests, the site 26 and 5, the smoke tests run against each app's standalone server as its image runs it (`apps/<app>/scripts/start.ts`). The `web` workflow puts the touched apps' screenshots on `evidence` under `<branch>/<short-sha>/web/`.
+- On `dev` (deployed from `main` at `3b5641f` by deploy-dev run 48099430479, with every later merge redeploying): https://monbro-site-dev.fly.dev and https://monbro-studio-dev.fly.dev. Checked from the session on 2026-12-08 at 16:07 UTC: the site's four pages and `/robots.txt` answer 200; Studio's `/` answers 303 to `/connexion`, which answers 200 with its CSP, HSTS, `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-store`; screenshots at 390 and 1280 points, none scrolling sideways.
+- **Gate 0's line "Studio's sign-in with its second factor, and the site's placeholder on `dev`":** the founder signed in to Studio on `dev` at 16:23 UTC on 2026-12-08 with the `dev` test number ending 01 and its second factor, and sent a screenshot of S01 / Bureau: "Vos rôles : Administration", "Dernière actualisation · 8 décembre à 16:23", every figure 0, no "Démonstration" badge (so the real API, not the mock). The web lane's write-up, that screenshot, the contact sheets and the screenshots are in the project's files (`gate-0/web/`); the api lane puts them under `gates/` on `evidence` with the Gate 0 report.
 
-**In progress:** PR #24, opened at 10:58 UTC after its review (the log entry of 10:53 UTC); `ci` and `web` green on `5b65c0b` (runs 48044277960, 48044277964, both running the smoke tests through `node scripts/start.ts`; `evidence` under `web/st0-standalone/5b65c0b/web/`).
+**In progress:** this branch.
 
 **Next, in order:**
-1. Push this commit. Done when `ci` is green on it (`web` doesn't run: the commit touches only `docs/`).
-2. PR #24 (https://github.com/beurni2/Mon-bro/pull/24): ask the founder to approve it with a decision card. Done when the founder has approved it and it is merged at that head; then tell the coordinator, for the api lane's slice 8c.
-3. The web lane's part of Gate 0 (`docs/MILESTONES.md`, "Gate 0 evidence"): once the api lane's slices 8b and 8c have merged, sign in to Studio on `dev` with a test number and its second factor, screenshot both apps there at 390 and 1280 points, and write the web lane's part of the Gate 0 report. Done when that part is on `evidence` under `gates/` or handed to the lane that finishes last.
+1. Push (`git push -u origin web/st0-gate0-part`), the review, then the PR. Done when it is merged at the head the founder approved.
+2. After Gate 0 (the founder's answer, recorded in `docs/GATES.md` by the lane that posts the report): Stage 1's web slices (`docs/MILESTONES.md`, Stage 1), starting with a plan in `docs/plans/`. Handoff 1's Studio frames for them are on `main` in `design/reference/screens/` (F48 `S01-activer-une-zone`, F49 `S01-desactiver`, F50 and F51 for S02, F52 to F54 for S03, F55 and F56 for S14; `design/reference/INVENTORY.md`).
 
-**Blocked or waiting:** step 3 waits for the api lane's slices 8b and 8c. Stage 1's web slices wait for Gate 0.
+**Blocked or waiting:** step 2 waits for Gate 0.
 
 ---
 
@@ -1656,6 +1655,14 @@ Inventory notes for the differences that stay (the frames draw focused fields; F
 **Decisions and questions:** None.
 **Next:** `ci` green, then ask the founder to approve PR #24 (section 1.4).
 
+#### 2026-12-08 17:19 UTC · web · web/st0-gate0-part · PR none
+**Did:** Recorded the web lane's part of Gate 0 and PR #24's merge: section 1.4 rewritten; `docs/PROGRESS.md`'s web section; section 4.3's row for this branch.
+**Why:** The web lane's block on `main` still said PR #24 was in progress (the coordinator asked each lane to keep its own block); Gate 0's web line is now shown on `dev`.
+**Verified:** On `dev` from the session, 2026-12-08 16:07 UTC: the site's `/`, `/aide`, `/conditions`, `/confidentialite`, `/robots.txt` 200; Studio's `/` 303 to `/connexion`, `/connexion` 200 with its headers; the API's `/v1/health` 200; ten Playwright screenshots (390 and 1280 points, none scrolling sideways). The founder's screenshot of Studio's overview on `dev` after the sign-in with the second factor (16:23 UTC).
+**Not verified:** The sign-in's steps themselves, which only the founder saw (the session saw the screenshot); Studio's other states on `dev` (the smoke tests cover them against the mock); a 2 GB Android, TalkBack and VoiceOver.
+**Decisions and questions:** None.
+**Next:** push, the review, the PR (section 1.4).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -1699,6 +1706,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
+| to open | `web/st0-gate0-part` | The journal's section 1.4 and `docs/PROGRESS.md`'s web section: PR #24's merge and the web lane's part of Gate 0 on `dev` | To come | The web lane's Gate 0 files in the project's files (`gate-0/web/`), for `gates/` on `evidence`; `ci` on the last push, linked in the PR |
 | PR #24 | `web/st0-standalone` | Both web apps' standalone output, traced from the repository's root, for slice 8c's images; `pnpm start` runs the standalone server, so the smoke tests check what ships; `docs/PROGRESS.md`'s notes for the images | One review of the uncommitted change (0 must-fix, 3 should-fix, 3 nits), all fixed or answered, in the 2026-12-08 10:53 entry | `evidence` under `web/st0-standalone/5b65c0b/web/`; `ci` and `web` runs on `5b65c0b` (48044277960, 48044277964), and the last commit's run linked in the PR |
 | PR #14 | `web/st0-studio-cookies` | Studio's sign-in steps and session sealed with AES-256-GCM under `MONBRO_STUDIO_COOKIE_KEY` (ADR-033), answering PR #8's privacy review; ADR-032 marked approved | One privacy and security review of `8ce99e0` (0 must-fix, 4 should-fix, 6 nits), all fixed or answered, in the 2026-12-07 18:44 entry | `evidence` under `web/st0-studio-cookies/8ce99e0/web/`; `evidence` under `web/st0-studio-cookies/c961c66/web/`; `ci` and `web` runs on `8ce99e0` (47890950087, 47890949848) and `c961c66` (47894163100, 47894163251), and the last commit's runs linked in the PR |
 | PR #13 | `web/st0-tech-design-web` | `docs/TECH-DESIGN.md` section 10's `web` row aligned with PR #12's workflow, and ADR-032 recording its departures (a rulebook PR); section 1.1's web lines; `docs/PROGRESS.md`'s web section | One review of `defaf27` (0 blockers, 2 should-fix, 5 nits), all fixed or answered, in the 2026-12-07 18:04 entry | None: documents only; `ci` on the last push, linked in the PR |
