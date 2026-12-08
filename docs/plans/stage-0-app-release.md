@@ -33,6 +33,12 @@ Sources: `docs/TECH-DESIGN.md` section 2 ("The `app-release` workflow, run by ha
 - **ADR-034's rule**: `tools/ci/app_steps.py`'s `gradle` gets the Google-mirror retry only when asked (`retry_mirror=True`, off by default), and only `app.yml`'s shots job asks for it, with a test.
 - **The first upload** creates the distribution certificate and profile that Apple keeps for the team, so it waits for the founder's yes in the app thread; the dry run comes first. Apple's state (or error) printed by that run is slice 10's evidence, quoted in the journal and in Gate 0's report.
 
+## Result (8 December 2026)
+
+- Part 1: PR #25, merged as `c1c5a35`. Part 2: PR #27, merged as `5d95c4e`, with ADR-036 (approved) for its departures from TECH-DESIGN sections 2 and 10, whose rows the app lane's `app/st0-release-record` PR rewrites.
+- From `main`: the dry run (run 48087880934: the build jobs green, the sign job skipped as a dry run's is) and, after the founder's yes and the founder's review of the environment `release`, the first upload (run 48096526730): Mon Bro 0.1.0, build 2.1, "Apple's state for build 2.1: VALID", its upload COMPLETE, no error or warning. That is the slice's done line.
+- Unverified until the founder looks: whether build 2.1 reaches TestFlight (FQ26). FQ31, the export-compliance declaration, is asked with the record PR.
+
 ## Snapshots
 
 None: part 1 changes no screen, and the `app` workflow's run on the branch shows the Lab unchanged.

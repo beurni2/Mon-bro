@@ -10,7 +10,11 @@
     "icon": "./assets/icon.png",
     "backgroundColor": "#FAF8F2",
     "runtimeVersion": { "policy": "sdkVersion" },
-    "ios": { "bundleIdentifier": "com.monbro.app", "supportsTablet": false },
+    "ios": {
+      "bundleIdentifier": "com.monbro.app",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false }
+    },
     "android": { "package": "com.monbro.app" },
     "plugins": ["expo-router"]
   }
