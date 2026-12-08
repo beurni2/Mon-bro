@@ -55,7 +55,7 @@ One branch and one PR per slice, each from `main`. "Freeze" marks a workflow PR:
 | 11 | app | `app/st0-sp1` | SP1, the preview loop | 7, 8c, 9 | `docs/spikes/SP1.md` |
 | 11 | app | `app/st0-sp2` | SP2, the low-end phone (this plan gives SP2 to the app thread: it measures the app's Home on the `app` workflow's emulator) | 9 | `docs/spikes/SP2.md` |
 | 11 | api | `api/st0-sp3` | SP3, time and money | 5 | `docs/spikes/SP3.md` |
-| 12 | app | `app/st0-handoff-0` | Handoff 0's design PR, once the founder has the export back | The export (§5, item 7) | `docs/design/handoff-0/check.md`, and the files in `design/reference/` |
+| 12 | app | `app/st0-handoff-0` | Handoff 0's design PR, once the founder has the export back; it brings handoff 1's delivery in too, as both arrived before either reached `main` (taken first by the app thread, on 2026-12-08, so that slice 9 builds from the frames) | The export (§5, item 7) | `docs/design/handoff-0/check.md`, `docs/design/handoff-1/check.md`, and the files in `design/reference/` |
 
 Gate 0 follows, with the evidence `docs/MILESTONES.md` lists, gathered by the lane that finishes last.
 

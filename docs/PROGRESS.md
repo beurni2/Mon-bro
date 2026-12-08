@@ -19,10 +19,10 @@ Keep this current. It's the short view, and the first file the next session read
 
 ## app lane
 
-- **Done:**
-- **In progress:**
-- **Next:**
-- **Needs from the other lanes:**
+- **Done:** started on 2026-12-08 at 00:49 UTC, once slice 7 (PR #16) merged.
+- **In progress:** the design PR `app/st0-handoff-0`: handoffs 0 and 1 into `design/reference/` (slice 12, taken first).
+- **Next:** slice 9 (`app/st0-shell`), B01 and B02 from handoff 1's frames; then slices 10 and 11 (`docs/plans/stage-0.md`).
+- **Needs from the other lanes:** none.
 
 ## web lane
 
