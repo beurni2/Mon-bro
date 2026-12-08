@@ -734,7 +734,7 @@
       "get": {
         "operationId": "getBranch",
         "summary": "Read a branch",
-        "description": "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). The public storefront is its own read, in Stage 7.",
+        "description": "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). Guests' storefront (W03) comes in Stage 2; its owner previews it at `GET /v1/branches/{branch_id}/storefront-preview`.",
         "parameters": [
           {
             "name": "branch_id",
@@ -909,7 +909,7 @@
       "patch": {
         "operationId": "updateBranch",
         "summary": "Change a branch's details",
-        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos.",
+        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "branch_id",
@@ -1746,6 +1746,7 @@
                     "summary": "Maison Awa · Gounghin as guests see it",
                     "value": {
                       "storefront": {
+                        "public_id": "bq_7Rk2Lm9Xa4",
                         "business_name": "Maison Awa",
                         "name": "Maison Awa",
                         "locality": {
@@ -1795,17 +1796,86 @@
                             "closes": "19:00"
                           }
                         ],
-                        "photos": []
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified"
                       },
-                      "public": true,
-                      "hidden_because": [],
+                      "published": true,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "closed": {
+                    "summary": "Boutique Awa · Pissy after Pissy was archived: published, and closed",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_5Tn4Vd2Ye8",
+                        "business_name": "Maison Awa",
+                        "name": "Boutique Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        },
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "closed"
+                      },
+                      "published": true,
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
                   "not_verified": {
-                    "summary": "Comptoir Issa · Patte d’Oie, hidden until its verification is approved",
+                    "summary": "Comptoir Issa · Patte d’Oie, not published until its verification is approved",
                     "value": {
                       "storefront": {
+                        "public_id": "bq_3Hw8Pz1Qc6",
                         "business_name": "Comptoir Issa",
                         "name": "Comptoir Issa",
                         "locality": {
@@ -1854,12 +1924,13 @@
                             "closes": "19:00"
                           }
                         ],
-                        "photos": []
+                        "photos": [],
+                        "category_ids": [
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified"
                       },
-                      "public": false,
-                      "hidden_because": [
-                        "not_verified"
-                      ],
+                      "published": false,
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -3571,7 +3642,7 @@
       "post": {
         "operationId": "createMerchant",
         "summary": "Register a merchant and its first branch",
-        "description": "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant.",
+        "description": "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -4002,7 +4073,7 @@
       "patch": {
         "operationId": "updateMerchant",
         "summary": "Change a merchant's details",
-        "description": "For its owner (M20).",
+        "description": "For its owner (M20). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -4229,7 +4300,7 @@
       "post": {
         "operationId": "createBranch",
         "summary": "Add a branch",
-        "description": "For its owner (M20; spec §2: one active zone per branch).",
+        "description": "For its owner (M20; spec §2: one active zone per branch). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -10189,7 +10260,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Studio's reason, with rejected."
+            "description": "Studio's reason, with rejected only: a note on an accept or a match stays in Studio."
           },
           "created_at": {
             "type": "string",
@@ -10615,7 +10686,10 @@
           },
           "scope_name": {
             "type": "string",
-            "description": "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\"."
+            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+          },
+          "scope_zone": {
+            "$ref": "#/components/schemas/ZoneRef"
           },
           "enabled": {
             "type": "boolean"
@@ -10667,7 +10741,10 @@
           },
           "scope_name": {
             "type": "string",
-            "description": "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\"."
+            "description": "The scope's own name when the change was made, kept with the audit record (T59): the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+          },
+          "scope_zone": {
+            "$ref": "#/components/schemas/ZoneRef"
           },
           "enabled": {
             "type": "boolean"
@@ -10760,7 +10837,10 @@
           },
           "scope_name": {
             "type": "string",
-            "description": "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\"."
+            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+          },
+          "scope_zone": {
+            "$ref": "#/components/schemas/ZoneRef"
           },
           "enabled": {
             "type": "boolean"
@@ -11174,7 +11254,7 @@
             "items": {
               "$ref": "#/components/schemas/ZoneRef"
             },
-            "description": "Zones the person chose that are no longer open for new activity: Studio archived the zone or closed its locality (spec §2, A14). Mes zones offers replacements for them (B29); they leave this list when Mes zones are next saved (`PUT /v1/me/zones`), which takes only open zones. Existing requests, memberships and reservations keep their snapshots (T17)."
+            "description": "Zones the person chose that are no longer open for new activity: Studio archived the zone or closed its locality (spec §2, A14). The app offers replacements: in Mes zones (B29) while another zone is open, or by asking for a city and zones again (B03) when none is, since the profile is then incomplete. They leave this list when Mes zones are next saved (`PUT /v1/me/zones`), which takes only open zones. Existing requests, memberships and reservations keep their snapshots (T17)."
           },
           "interest_category_ids": {
             "type": "array",
@@ -11187,7 +11267,7 @@
           },
           "profile_complete": {
             "type": "boolean",
-            "description": "True once the person has a name, a city and at least one open zone (ux §04)."
+            "description": "True once the person has a name, a city and at least one open zone (ux §04). It turns false again when Studio archives the last of them or closes the city (`archived_zones`)."
           },
           "version": {
             "type": "integer",
@@ -11767,18 +11847,26 @@
         }
       },
       "PublicStorefront": {
-        "description": "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9): never the business phone, a member of staff, a document, Studio's correspondence or the merchant's or branch's own id.",
+        "description": "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark) refuses phone numbers where it's written (T13).",
         "type": "object",
         "required": [
+          "public_id",
           "business_name",
           "name",
           "locality",
           "zone",
           "address",
           "hours",
-          "photos"
+          "photos",
+          "category_ids",
+          "standing"
         ],
         "properties": {
+          "public_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The storefront's stable opaque id: its page is `/boutique/<public_id>` from Stage 2 (docs/TECH-DESIGN.md section 7; T16). It names nothing else and grants nothing."
+          },
           "business_name": {
             "type": "string",
             "description": "The merchant's business name."
@@ -11810,9 +11898,27 @@
           "photos": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PublicPhoto"
+              "$ref": "#/components/schemas/StorefrontPhoto"
             },
             "description": "Empty shows the labelled missing-photo state (FQ19)."
+          },
+          "category_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "description": "The categories the merchant sells, named by `GET /v1/categories`."
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "restricted",
+              "closed"
+            ],
+            "description": "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16)."
           }
         }
       },
@@ -12665,34 +12771,46 @@
         },
         "additionalProperties": false
       },
+      "StorefrontPhoto": {
+        "description": "A branch photo on its public storefront: the public derivative alone, stripped of its metadata (ADR-010; T14), without the id the shop's own forms use.",
+        "type": "object",
+        "required": [
+          "url",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The public derivative."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
       "StorefrontPreview": {
-        "description": "What guests would see of the branch, for its owner or a manager there (M20 / Aperçu public): the server's own public projection, so the app keeps no whitelist of its own (T9).",
+        "description": "What guests see of the branch, for its owner or a manager there (M20 / Aperçu public): the server's own public projection, so the app keeps no whitelist of its own (T9).",
         "type": "object",
         "required": [
           "storefront",
-          "public",
-          "hidden_because",
+          "published",
           "server_time"
         ],
         "properties": {
           "storefront": {
             "$ref": "#/components/schemas/PublicStorefront"
           },
-          "public": {
+          "published": {
             "type": "boolean",
-            "description": "Whether guests can see it now: only an approved merchant's branch, in an open zone of an open locality, is public (spec §32: public active storefronts)."
-          },
-          "hidden_because": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "not_verified",
-                "zone_closed"
-              ]
-            },
-            "uniqueItems": true,
-            "description": "Why it isn't public, while it isn't: the merchant's verification isn't approved, or the branch's zone or locality is closed. Empty when public."
+            "description": "Whether guests can open it: false until the merchant's verification is approved (spec §18, §32: public active storefronts), and until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed."
           },
           "server_time": {
             "type": "string",
@@ -12760,7 +12878,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "The decision's reason: always with rejected, as the shop reads it."
+            "description": "The decision's reason, as the operator wrote it. With rejected, it's always there and the shop reads it (`CatalogProposal.reason`); with accepted or matched, it's an audit note the shop never sees."
           },
           "decided_at": {
             "type": "string",
@@ -14147,10 +14265,10 @@
         }
       },
       "UNITS_COMMITTED": {
-        "summary": "The duplicate variant has units reserved or pooled for a Plan d’offre at some branch, and those promises point at it: nothing was previewed or merged (T22).",
+        "summary": "The duplicate variant has units reserved, or allocated to a Plan d’offre, at some branch, and those promises point at it: nothing was previewed or merged (T22).",
         "value": {
           "code": "UNITS_COMMITTED",
-          "message": "Fusion impossible tant que des unités sont réservées ou engagées dans un Plan d’offre.",
+          "message": "Fusion impossible tant que des unités sont réservées ou allouées à un Plan d’offre.",
           "request_id": "req_mock_0001"
         }
       },

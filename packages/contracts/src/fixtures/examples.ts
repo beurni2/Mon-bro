@@ -191,16 +191,23 @@ const pendingVerification = {
 
 const founderOperator = { user_id: people.founder.id };
 
-// A branch's public storefront (W03, T9): only these fields, never its ids, phone, staff or documents.
-const storefrontOf = (b: ReturnType<typeof branchDetail>, businessName: string, landmark?: string) => ({
-  business_name: businessName,
+// A branch's public storefront (W03; T9, T16): only these fields, never its own ids, a phone, its
+// staff or documents. Photos as their public derivatives, without the shop's ids.
+const storefrontOf = (
+  b: ReturnType<typeof branchDetail>,
+  fields: { public_id: string; business_name: string; category_ids: string[]; standing: string; landmark?: string },
+) => ({
+  public_id: fields.public_id,
+  business_name: fields.business_name,
   name: b.name,
   locality: b.locality,
   zone: b.zone,
   address: b.address,
-  ...(landmark === undefined ? {} : { landmark }),
+  ...(fields.landmark === undefined ? {} : { landmark: fields.landmark }),
   hours: b.hours,
-  photos: b.photos,
+  photos: [],
+  category_ids: fields.category_ids,
+  standing: fields.standing,
 });
 
 const studioProposal = {
@@ -462,18 +469,40 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     maison_awa: {
       summary: "Maison Awa · Gounghin as guests see it",
       value: {
-        storefront: storefrontOf(maisonAwaGounghin, merchants.maisonAwa.business_name, "Repère fictif"),
-        public: true,
-        hidden_because: [],
+        storefront: storefrontOf(maisonAwaGounghin, {
+          public_id: "bq_7Rk2Lm9Xa4",
+          business_name: merchants.maisonAwa.business_name,
+          category_ids: maisonAwa.category_ids,
+          standing: "verified",
+          landmark: "Repère fictif",
+        }),
+        published: true,
+        server_time: SERVER_TIME,
+      },
+    },
+    closed: {
+      summary: "Boutique Awa · Pissy after Pissy was archived: published, and closed",
+      value: {
+        storefront: storefrontOf(boutiqueAwaPissy, {
+          public_id: "bq_5Tn4Vd2Ye8",
+          business_name: merchants.maisonAwa.business_name,
+          category_ids: maisonAwa.category_ids,
+          standing: "closed",
+        }),
+        published: true,
         server_time: SERVER_TIME,
       },
     },
     not_verified: {
-      summary: "Comptoir Issa · Patte d’Oie, hidden until its verification is approved",
+      summary: "Comptoir Issa · Patte d’Oie, not published until its verification is approved",
       value: {
-        storefront: storefrontOf(comptoirIssaPatteDoie, merchants.comptoirIssa.business_name),
-        public: false,
-        hidden_because: ["not_verified"],
+        storefront: storefrontOf(comptoirIssaPatteDoie, {
+          public_id: "bq_3Hw8Pz1Qc6",
+          business_name: merchants.comptoirIssa.business_name,
+          category_ids: [categories.alimentation.id],
+          standing: "verified",
+        }),
+        published: false,
         server_time: SERVER_TIME,
       },
     },

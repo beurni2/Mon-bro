@@ -18,6 +18,7 @@ import {
   serverTime,
   VariantRef,
   version,
+  ZoneRef,
 } from "../common.ts";
 import { VerificationItem } from "../errors.ts";
 import { named, opt, tagged } from "../registry.ts";
@@ -176,7 +177,12 @@ export const StudioCatalogProposal = named(
     possible_duplicates: Type.Array(VariantRef),
     created_at: instant("When it was proposed."),
     variant: opt(VariantRef),
-    reason: opt(Type.String({ description: "The decision's reason: always with rejected, as the shop reads it." })),
+    reason: opt(
+      Type.String({
+        description:
+          "The decision's reason, as the operator wrote it. With rejected, it's always there and the shop reads it (`CatalogProposal.reason`); with accepted or matched, it's an audit note the shop never sees.",
+      }),
+    ),
     decided_at: opt(instant("When Studio decided.")),
     decided_by: opt(Operator),
   }),
@@ -394,8 +400,9 @@ export const FeatureSwitch = named(
     scope_id: id("The locality, zone, merchant or branch."),
     scope_name: Type.String({
       description:
-        "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\".",
+        "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone.",
     }),
+    scope_zone: opt(ZoneRef),
     enabled: Type.Boolean(),
     version: version(),
     changed_at: instant("When it last changed."),
@@ -429,8 +436,9 @@ export const FeatureSwitchPreview = named(
     scope_id: id(),
     scope_name: Type.String({
       description:
-        "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\".",
+        "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone.",
     }),
+    scope_zone: opt(ZoneRef),
     enabled: Type.Boolean(),
     impact: Impact,
     expires_at: instant("When the preview can no longer be applied."),
@@ -448,8 +456,9 @@ export const FeatureSwitchChange = named(
     scope_id: id(),
     scope_name: Type.String({
       description:
-        "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\".",
+        "The scope's own name when the change was made, kept with the audit record (T59): the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone.",
     }),
+    scope_zone: opt(ZoneRef),
     enabled: Type.Boolean(),
     reason: Type.String(),
     by: Operator,

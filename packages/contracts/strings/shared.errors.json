@@ -9,7 +9,7 @@
     "STOCK_CONFLICT": "Le stock disponible ne permet pas ce mouvement.",
     "STATE_CONFLICT": "Cette action n’est plus possible dans l’état actuel.",
     "PREVIEW_STALE": "Cet aperçu n’est plus à jour. Refaire l’aperçu avant d’appliquer.",
-    "UNITS_COMMITTED": "Fusion impossible tant que des unités sont réservées ou engagées dans un Plan d’offre.",
+    "UNITS_COMMITTED": "Fusion impossible tant que des unités sont réservées ou allouées à un Plan d’offre.",
     "PAID_JOINS_LOCKED": "Activation bloquée. Le partenaire et les preuves requises doivent être validés.",
     "MEDIA_NOT_READY": "Un fichier n’est pas encore prêt ou a été refusé.",
     "CODE_INVALID": "Ce code est incorrect.",

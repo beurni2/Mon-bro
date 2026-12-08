@@ -381,6 +381,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       "DocumentReadUrl.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
+      "StorefrontPhoto.url",
       "UploadTicket.upload_url",
     ]);
   });
@@ -396,30 +397,42 @@ describe("the projection rules (T9, T13, T14)", () => {
     ]);
   });
 
-  it("shows a branch to guests only through the public storefront's own fields (W03; T9)", () => {
-    expect(
-      properties({ $ref: "#/components/schemas/PublicStorefront" }).filter((p) => p.startsWith("PublicStorefront.")),
-    ).toEqual([
-      "PublicStorefront.business_name",
-      "PublicStorefront.name",
-      "PublicStorefront.locality",
-      "PublicStorefront.zone",
-      "PublicStorefront.address",
-      "PublicStorefront.landmark",
-      "PublicStorefront.hours",
-      "PublicStorefront.photos",
-    ]);
+  it("shows a branch to guests only through the public storefront's own fields, at every depth (W03; T9, T16)", () => {
+    // Every field under PublicStorefront, its nested schemas included, so nothing added to a shared
+    // schema (a zone, the hours) reaches guests unseen.
+    expect(properties({ $ref: "#/components/schemas/PublicStorefront" }).sort()).toEqual(
+      [
+        "PublicStorefront.public_id",
+        "PublicStorefront.business_name",
+        "PublicStorefront.name",
+        "PublicStorefront.locality",
+        "LocalityRef.id",
+        "LocalityRef.name",
+        "PublicStorefront.zone",
+        "ZoneRef.id",
+        "ZoneRef.name",
+        "PublicStorefront.address",
+        "PublicStorefront.landmark",
+        "PublicStorefront.hours",
+        "OpeningHours.day",
+        "OpeningHours.opens",
+        "OpeningHours.closes",
+        "PublicStorefront.photos",
+        "StorefrontPhoto.url",
+        "StorefrontPhoto.width",
+        "StorefrontPhoto.height",
+        "PublicStorefront.category_ids",
+        "PublicStorefront.standing",
+      ].sort(),
+    );
     const preview = properties({ $ref: "#/components/schemas/StorefrontPreview" });
     expect(preview.filter((p) => p.startsWith("StorefrontPreview."))).toEqual([
       "StorefrontPreview.storefront",
-      "StorefrontPreview.public",
-      "StorefrontPreview.hidden_because",
+      "StorefrontPreview.published",
       "StorefrontPreview.server_time",
     ]);
-    // Nothing under it names a person, a phone, a grant, a document or the merchant's verification.
-    expect(preview.filter((p) => /phone|member|grant|staff|document|verification|owner|merchant_id/iu.test(p))).toEqual(
-      [],
-    );
+    const standing = ((schemas.PublicStorefront as JsonObject).properties as JsonObject).standing as JsonObject;
+    expect(standing.enum).toEqual(["verified", "restricted", "closed"]);
   });
 
   it("keeps a buyer's archived zones beside their open ones, not on the shared ZoneRef (spec §2, A14)", () => {
@@ -435,6 +448,9 @@ describe("the projection rules (T9, T13, T14)", () => {
   it("names each switch's scope for Studio, and the API's environment on the overview (S14; T44)", () => {
     for (const name of ["FeatureSwitch", "FeatureSwitchPreview", "FeatureSwitchChange"]) {
       expect((schemas[name] as JsonObject).required, name).toContain("scope_name");
+      const zone = ((schemas[name] as JsonObject).properties as JsonObject).scope_zone as JsonObject;
+      expect(refName(zone), name).toBe("ZoneRef");
+      expect((schemas[name] as JsonObject).required, name).not.toContain("scope_zone");
     }
     const environment = ((schemas.StudioOverview as JsonObject).properties as JsonObject).environment as JsonObject;
     expect(environment.enum).toEqual(["dev", "prod"]);

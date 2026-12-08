@@ -169,11 +169,12 @@ export const Me = named(
     }),
     archived_zones: Type.Array(ZoneRef, {
       description:
-        "Zones the person chose that are no longer open for new activity: Studio archived the zone or closed its locality (spec §2, A14). Mes zones offers replacements for them (B29); they leave this list when Mes zones are next saved (`PUT /v1/me/zones`), which takes only open zones. Existing requests, memberships and reservations keep their snapshots (T17).",
+        "Zones the person chose that are no longer open for new activity: Studio archived the zone or closed its locality (spec §2, A14). The app offers replacements: in Mes zones (B29) while another zone is open, or by asking for a city and zones again (B03) when none is, since the profile is then incomplete. They leave this list when Mes zones are next saved (`PUT /v1/me/zones`), which takes only open zones. Existing requests, memberships and reservations keep their snapshots (T17).",
     }),
     interest_category_ids: Type.Array(id(), { description: "Optional interests, by category (B03)." }),
     profile_complete: Type.Boolean({
-      description: "True once the person has a name, a city and at least one open zone (ux §04).",
+      description:
+        "True once the person has a name, a city and at least one open zone (ux §04). It turns false again when Studio archives the last of them or closes the city (`archived_zones`).",
     }),
     version: version("The profile's version: `PATCH /v1/me` and `PUT /v1/me/zones` take it in `If-Match`."),
     created_at: instant("When the account was created."),

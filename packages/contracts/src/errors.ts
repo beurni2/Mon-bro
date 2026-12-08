@@ -46,7 +46,7 @@ export const ERRORS = {
   ],
   UNITS_COMMITTED: [
     409,
-    "The duplicate variant has units reserved or pooled for a Plan d’offre at some branch, and those promises point at it: nothing was previewed or merged (T22).",
+    "The duplicate variant has units reserved, or allocated to a Plan d’offre, at some branch, and those promises point at it: nothing was previewed or merged (T22).",
   ],
   PAID_JOINS_LOCKED: [
     409,

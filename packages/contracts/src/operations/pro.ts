@@ -23,7 +23,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/merchants",
     summary: "Register a merchant and its first branch",
     description:
-      "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant.",
+      "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
     idempotent: true,
     body: p.MerchantCreate,
     ok: { status: 201, json: p.Merchant },
@@ -44,7 +44,8 @@ export const PRO_OPERATIONS: Operation[] = [
     method: "patch",
     path: "/v1/merchants/{merchant_id}",
     summary: "Change a merchant's details",
-    description: "For its owner (M20).",
+    description:
+      "For its owner (M20). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
     versioned: true,
     body: p.MerchantChange,
     ok: { status: 200, json: p.Merchant },
@@ -67,7 +68,8 @@ export const PRO_OPERATIONS: Operation[] = [
     method: "post",
     path: "/v1/merchants/{merchant_id}/branches",
     summary: "Add a branch",
-    description: "For its owner (M20; spec §2: one active zone per branch).",
+    description:
+      "For its owner (M20; spec §2: one active zone per branch). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
     idempotent: true,
     body: p.BranchCreate,
     ok: { status: 201, json: p.Branch },
@@ -79,7 +81,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}",
     summary: "Read a branch",
     description:
-      "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). The public storefront is its own read, in Stage 7.",
+      "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). Guests' storefront (W03) comes in Stage 2; its owner previews it at `GET /v1/branches/{branch_id}/storefront-preview`.",
     ok: { status: 200, json: p.Branch },
   },
   {
@@ -87,7 +89,8 @@ export const PRO_OPERATIONS: Operation[] = [
     method: "patch",
     path: "/v1/branches/{branch_id}",
     summary: "Change a branch's details",
-    description: "For its owner or a manager there (M20): name, address, landmark, hours and photos.",
+    description:
+      "For its owner or a manager there (M20): name, address, landmark, hours and photos. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
     versioned: true,
     body: p.BranchChange,
     ok: { status: 200, json: p.Branch },

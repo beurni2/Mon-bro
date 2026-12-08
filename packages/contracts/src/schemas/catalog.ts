@@ -129,7 +129,11 @@ export const CatalogProposal = named(
     }),
     status: CatalogProposalStatus,
     variant: opt(VariantRef),
-    reason: opt(Type.String({ description: "Studio's reason, with rejected." })),
+    reason: opt(
+      Type.String({
+        description: "Studio's reason, with rejected only: a note on an accept or a match stays in Studio.",
+      }),
+    ),
     created_at: instant("When it was proposed."),
     decided_at: opt(instant("When Studio decided.")),
   }),

@@ -125,9 +125,27 @@ export async function plantWorld(
   const otherName = nameSentinel("the other buyer's name", ["buyer.other"]);
   const ownerPhone = phoneSentinel("the owning buyer's number");
   const otherPhone = phoneSentinel("the other buyer's number");
+  // Each buyer's own zone choices, beside the zone they share: one open, one archived (spec §2, A14).
+  // A buyer's zone choices are theirs (CLAUDE.md), so each zone's name is planted for its buyer alone.
+  const ownZones = {
+    owner: {
+      open: { id: random("zon"), name: nameSentinel("a zone only the owning buyer chose", ["buyer.owner"]) },
+      archived: { id: random("zon"), name: nameSentinel("an archived zone the owning buyer chose", ["buyer.owner"]) },
+    },
+    other: {
+      open: { id: random("zon"), name: nameSentinel("a zone only the other buyer chose", ["buyer.other"]) },
+      archived: { id: random("zon"), name: nameSentinel("an archived zone the other buyer chose", ["buyer.other"]) },
+    },
+  };
   const phones: string[] = [ownerPhone.e164, otherPhone.e164];
   const installations: string[] = [];
-  const sentinels: Sentinel[] = [ownerName, otherName, ownerPhone, otherPhone];
+  const sentinels: Sentinel[] = [
+    ownerName,
+    otherName,
+    ownerPhone,
+    otherPhone,
+    ...Object.values(ownZones).flatMap((own) => [own.open.name, own.archived.name]),
+  ];
   const studioUsers = {} as Record<StudioWorldRole, string>;
 
   /** A number that signs in: planted, with its code fixed and planted too. */
@@ -145,15 +163,22 @@ export async function plantWorld(
              VALUES (${locality}, ${random("Ville")}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
     await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
              VALUES (${zone}, ${locality}, ${random("Zone")}, true, ${AT}, ${AT})`;
-    for (const [id, name, phone] of [
-      [owner, ownerName.name, ownerPhone.e164],
-      [other, otherName.name, otherPhone.e164],
+    for (const own of Object.values(ownZones)) {
+      await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+               VALUES (${own.open.id}, ${locality}, ${own.open.name.name}, true, ${AT}, ${AT}),
+                      (${own.archived.id}, ${locality}, ${own.archived.name.name}, false, ${AT}, ${AT})`;
+    }
+    for (const [id, name, phone, own] of [
+      [owner, ownerName.name, ownerPhone.e164, ownZones.owner],
+      [other, otherName.name, otherPhone.e164, ownZones.other],
     ] as const) {
       await tx`INSERT INTO app.app_user (id, display_name, locality_id, version, created_at, updated_at)
                VALUES (${id}, ${name}, ${locality}, 1, ${AT}, ${AT})`;
       await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at) VALUES (${id}, ${phone}, ${AT})`;
-      await tx`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
-               VALUES (${id}, ${zone}, ${locality}, ${AT})`;
+      for (const chosen of [zone, own.open.id, own.archived.id]) {
+        await tx`INSERT INTO app.buyer_zone (user_id, zone_id, locality_id, created_at)
+                 VALUES (${id}, ${chosen}, ${locality}, ${AT})`;
+      }
     }
   });
 
@@ -235,7 +260,7 @@ export async function plantWorld(
     async remove() {
       await removeAccounts(sql, phones, installations);
       await sql.begin(async (tx) => {
-        await tx`DELETE FROM app.zone WHERE id = ${zone}`;
+        await tx`DELETE FROM app.zone WHERE locality_id = ${locality}`;
         await tx`DELETE FROM app.locality WHERE id = ${locality}`;
       });
     },
