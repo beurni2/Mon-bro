@@ -38,7 +38,19 @@ export const ERRORS = {
   ],
   STATE_CONFLICT: [
     409,
-    "The record isn't in a state that allows this now (a grant already revoked, a verification already decided, a preview that's out of date): nothing was written.",
+    "The record isn't in a state that allows this now (a grant already revoked, a verification or a proposal already decided): nothing was written. A preview's own refusals have their codes below.",
+  ],
+  PREVIEW_STALE: [
+    409,
+    "The preview can't be applied: it expired, or what it counted changed since. Preview again; nothing was written (ux §27).",
+  ],
+  UNITS_COMMITTED: [
+    409,
+    "The duplicate variant has units reserved, or allocated to a Plan d’offre, at some branch, and those promises point at it: nothing was previewed or merged (T22).",
+  ],
+  PAID_JOINS_LOCKED: [
+    409,
+    "Paid joins stay off outside `dev` until a contracted partner's evidence is recorded: nothing was previewed or switched (T44).",
   ],
   MEDIA_NOT_READY: [409, "An upload it names isn't ready: still being checked, or refused. `param` names the field."],
   CODE_INVALID: [

@@ -18,7 +18,7 @@ The app and web lanes build every screen on the contract's mock first, so nothin
 
 | api slice (in order) | On `dev` it serves | App slices that move to `dev` | Web slices that move to `dev` |
 |---|---|---|---|
-| 2. The contract's gaps | Nothing on `dev`: the mock gains `getStudioCatalogProposal`, the new error codes, switch scope names, `environment`, archived zones on `Me` and the storefront preview | (the mock) B29's recovery, M20's preview | (the mock) S02's deep links, S14's scope names |
+| 2. The contract's gaps | On `dev`, `environment` on Studio's overview and archived zones on `Me`; the mock gains `getStudioCatalogProposal`, the new error codes, switch scope names, the merchant picker and the storefront preview | (the mock and `dev`) B29's and B03's replacement zones; (the mock) M20's preview | (the mock) S02's deep links, S14's scope names; (`dev`) the overview's environment |
 | 3. Geography, profile, command path | Localities, zones, categories, the buyer's profile and Mes zones; Studio's geography | Slice 3 (B03), slice 4 (Home, Moi) | S01 |
 | 4. Merchants and branches | Merchants, branches, roles and capabilities; the storefront preview | Slice 5's M01 and M03 | |
 | 5. Uploads and verification | Signed uploads, checked and stripped by the worker; verification; Studio's S03 | Slice 5's M02; slice 7's photos | S03 |

@@ -734,7 +734,7 @@
       "get": {
         "operationId": "getBranch",
         "summary": "Read a branch",
-        "description": "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). The public storefront is its own read, in Stage 7.",
+        "description": "For the merchant's owner and the branch's own staff (M20); another branch's staff get NOT_FOUND (spec §18, §32; T7). Guests' storefront (W03) comes in Stage 2; its owner previews it at `GET /v1/branches/{branch_id}/storefront-preview`.",
         "parameters": [
           {
             "name": "branch_id",
@@ -909,7 +909,7 @@
       "patch": {
         "operationId": "updateBranch",
         "summary": "Change a branch's details",
-        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos.",
+        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "branch_id",
@@ -1641,6 +1641,338 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/storefront-preview": {
+      "get": {
+        "operationId": "getStorefrontPreview",
+        "summary": "Preview a branch's public storefront",
+        "description": "For its owner or a manager there (M20 / Aperçu public): the branch exactly as guests would see it, through the same public projection the storefront page uses (W03; T9), and whether they can see it now. Other staff there get FORBIDDEN.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview a branch's public storefront",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPreview"
+                },
+                "examples": {
+                  "maison_awa": {
+                    "summary": "Maison Awa · Gounghin as guests see it",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_7Rk2Lm9Xa4",
+                        "business_name": "Maison Awa",
+                        "name": "Maison Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        "address": "Adresse fictive, Gounghin",
+                        "landmark": "Repère fictif",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified"
+                      },
+                      "published": true,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "closed": {
+                    "summary": "Boutique Awa · Pissy after Pissy was archived: published, and closed",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_5Tn4Vd2Ye8",
+                        "business_name": "Maison Awa",
+                        "name": "Boutique Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        },
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "closed"
+                      },
+                      "published": true,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "not_verified": {
+                    "summary": "Comptoir Issa · Patte d’Oie, not published until its verification is approved",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_3Hw8Pz1Qc6",
+                        "business_name": "Comptoir Issa",
+                        "name": "Comptoir Issa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_patte_doie",
+                          "name": "Patte d’Oie"
+                        },
+                        "address": "Adresse fictive, Patte d’Oie",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified"
+                      },
+                      "published": false,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -2610,6 +2942,41 @@
                           "name": "Patte d’Oie"
                         }
                       ],
+                      "archived_zones": [],
+                      "interest_category_ids": [
+                        "cat_electronique"
+                      ],
+                      "profile_complete": true,
+                      "version": 3,
+                      "created_at": "2026-11-20T10:00:00Z"
+                    }
+                  },
+                  "pissy_archived": {
+                    "summary": "Ben after Studio archived Pissy: Mes zones offers a replacement (spec §2, A14)",
+                    "value": {
+                      "id": "usr_ben",
+                      "phone_suffix": "01",
+                      "display_name": "Ben",
+                      "locality": {
+                        "id": "loc_ouagadougou",
+                        "name": "Ouagadougou"
+                      },
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_patte_doie",
+                          "name": "Patte d’Oie"
+                        }
+                      ],
+                      "archived_zones": [
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
                       "interest_category_ids": [
                         "cat_electronique"
                       ],
@@ -2624,6 +2991,7 @@
                       "id": "usr_new",
                       "phone_suffix": "06",
                       "zones": [],
+                      "archived_zones": [],
                       "interest_category_ids": [],
                       "profile_complete": false,
                       "version": 1,
@@ -2756,6 +3124,7 @@
                           "name": "Patte d’Oie"
                         }
                       ],
+                      "archived_zones": [],
                       "interest_category_ids": [
                         "cat_electronique"
                       ],
@@ -3146,6 +3515,7 @@
                           "name": "Pissy"
                         }
                       ],
+                      "archived_zones": [],
                       "interest_category_ids": [],
                       "profile_complete": true,
                       "version": 5,
@@ -3272,7 +3642,7 @@
       "post": {
         "operationId": "createMerchant",
         "summary": "Register a merchant and its first branch",
-        "description": "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant.",
+        "description": "Registers the business and its first branch, with the caller as owner (M01; spec §18). It stays a draft until submitted for verification. The first branch's photos are added once it exists, since an upload names its merchant. A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3703,7 +4073,7 @@
       "patch": {
         "operationId": "updateMerchant",
         "summary": "Change a merchant's details",
-        "description": "For its owner (M20).",
+        "description": "For its owner (M20). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -3930,7 +4300,7 @@
       "post": {
         "operationId": "createBranch",
         "summary": "Add a branch",
-        "description": "For its owner (M20; spec §2: one active zone per branch).",
+        "description": "For its owner (M20; spec §2: one active zone per branch). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -5473,6 +5843,238 @@
         }
       }
     },
+    "/v1/studio/catalog-proposals/{proposal_id}": {
+      "get": {
+        "operationId": "getStudioCatalogProposal",
+        "summary": "Examine a proposed product",
+        "description": "One proposal with its photos, possible duplicates and, once decided, the decision (S02), for a link that opens it directly with its queue behind it (ux §01). Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Examine a proposed product",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCatalogProposal"
+                },
+                "examples": {
+                  "waiting": {
+                    "summary": "Alimentation Wend's rice in a 5 kg sack, waiting",
+                    "value": {
+                      "id": "cpr_riz_5kg",
+                      "merchant": {
+                        "id": "mer_alimentation_wend",
+                        "business_name": "Alimentation Wend"
+                      },
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_alimentation",
+                        "product_name": "Riz parfumé",
+                        "brand": "Marque du Marché",
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 5,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "specs": []
+                      },
+                      "photos": [],
+                      "status": "submitted",
+                      "possible_duplicates": [
+                        {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "label": "Riz parfumé · Marque du Marché · sac de 25 kg"
+                        }
+                      ],
+                      "created_at": "2026-12-01T16:05:00Z"
+                    }
+                  },
+                  "rejected": {
+                    "summary": "Rejected, with the reason the shop reads",
+                    "value": {
+                      "id": "cpr_riz_5kg",
+                      "merchant": {
+                        "id": "mer_alimentation_wend",
+                        "business_name": "Alimentation Wend"
+                      },
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "proposed": {
+                        "category_id": "cat_alimentation",
+                        "product_name": "Riz parfumé",
+                        "brand": "Marque du Marché",
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 5,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "specs": []
+                      },
+                      "photos": [],
+                      "status": "rejected",
+                      "possible_duplicates": [
+                        {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "label": "Riz parfumé · Marque du Marché · sac de 25 kg"
+                        }
+                      ],
+                      "created_at": "2026-12-01T16:05:00Z",
+                      "reason": "Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.",
+                      "decided_at": "2026-12-02T08:40:00Z",
+                      "decided_by": {
+                        "user_id": "usr_founder"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/catalog-proposals/{proposal_id}/decisions": {
       "post": {
         "operationId": "decideCatalogProposal",
@@ -5516,13 +6118,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CatalogProposal"
+                  "$ref": "#/components/schemas/StudioCatalogProposal"
                 },
                 "examples": {
                   "accepted": {
                     "summary": "Accepted as a new variant",
                     "value": {
                       "id": "cpr_riz_5kg",
+                      "merchant": {
+                        "id": "mer_alimentation_wend",
+                        "business_name": "Alimentation Wend"
+                      },
                       "branch": {
                         "id": "br_alimentation_wend_pissy",
                         "merchant_id": "mer_alimentation_wend",
@@ -5548,12 +6154,21 @@
                       },
                       "photos": [],
                       "status": "accepted",
+                      "possible_duplicates": [
+                        {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "label": "Riz parfumé · Marque du Marché · sac de 25 kg"
+                        }
+                      ],
                       "created_at": "2026-12-01T16:05:00Z",
                       "variant": {
                         "id": "var_riz_parfume_marque_du_marche_5kg",
                         "label": "Riz parfumé · Marque du Marché · sac de 5 kg"
                       },
-                      "decided_at": "2026-12-02T08:40:00Z"
+                      "decided_at": "2026-12-02T08:40:00Z",
+                      "decided_by": {
+                        "user_id": "usr_founder"
+                      }
                     }
                   }
                 }
@@ -5854,7 +6469,7 @@
       "post": {
         "operationId": "applyFeatureSwitch",
         "summary": "Make a previewed feature switch",
-        "description": "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). Paid joins stay off outside `dev` until the partner's evidence is recorded: STATE_CONFLICT (T44). Studio roles: admin.",
+        "description": "Applies the preview with the operator's reason: versioned, audited, and undone by switching back (S14). A preview that's expired, or whose switch changed since, answers PREVIEW_STALE. Paid joins stay off outside `dev` until the partner's evidence is recorded, checked again here: PAID_JOINS_LOCKED (T44). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -5894,6 +6509,7 @@
                       "key": "buying_plans",
                       "scope": "locality",
                       "scope_id": "loc_ouagadougou",
+                      "scope_name": "Ouagadougou",
                       "enabled": false,
                       "reason": "Pause pendant la mise à jour",
                       "by": {
@@ -5968,7 +6584,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, PREVIEW_STALE, PAID_JOINS_LOCKED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -5983,8 +6599,11 @@
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
                   },
-                  "STATE_CONFLICT": {
-                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
+                  },
+                  "PAID_JOINS_LOCKED": {
+                    "$ref": "#/components/examples/PAID_JOINS_LOCKED"
                   }
                 }
               }
@@ -6090,6 +6709,7 @@
                           "key": "buying_plans",
                           "scope": "locality",
                           "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
                           "enabled": false,
                           "reason": "Pause pendant la mise à jour",
                           "by": {
@@ -6201,7 +6821,7 @@
       "post": {
         "operationId": "previewFeatureSwitch",
         "summary": "Preview a feature switch",
-        "description": "Counts who a switch would affect (S14; spec §19). Changes nothing. Studio roles: admin.",
+        "description": "Counts who a switch would affect (S14; spec §19). Changes nothing. Turning paid joins on outside `dev` before a contracted partner's evidence is recorded answers PAID_JOINS_LOCKED here already, before any reason is typed (T44). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -6237,6 +6857,7 @@
                       "key": "buying_plans",
                       "scope": "locality",
                       "scope_id": "loc_ouagadougou",
+                      "scope_name": "Ouagadougou",
                       "enabled": false,
                       "impact": {
                         "branches": 7,
@@ -6306,6 +6927,26 @@
                 "examples": {
                   "NOT_FOUND": {
                     "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PAID_JOINS_LOCKED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "PAID_JOINS_LOCKED": {
+                    "$ref": "#/components/examples/PAID_JOINS_LOCKED"
                   }
                 }
               }
@@ -6388,6 +7029,7 @@
                           "key": "requests",
                           "scope": "locality",
                           "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
@@ -6396,6 +7038,7 @@
                           "key": "daily_prices",
                           "scope": "locality",
                           "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
@@ -6404,6 +7047,7 @@
                           "key": "buying_plans",
                           "scope": "locality",
                           "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
@@ -6412,6 +7056,7 @@
                           "key": "offer_plans",
                           "scope": "locality",
                           "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
                           "enabled": true,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
@@ -6420,9 +7065,19 @@
                           "key": "paid_joins",
                           "scope": "locality",
                           "scope_id": "loc_ouagadougou",
+                          "scope_name": "Ouagadougou",
                           "enabled": false,
                           "version": 1,
                           "changed_at": "2026-11-15T09:00:00Z"
+                        },
+                        {
+                          "key": "offer_plans",
+                          "scope": "zone",
+                          "scope_id": "zone_pissy",
+                          "scope_name": "Pissy",
+                          "enabled": false,
+                          "version": 1,
+                          "changed_at": "2026-11-28T17:00:00Z"
                         }
                       ]
                     }
@@ -6521,7 +7176,7 @@
       "post": {
         "operationId": "applyGeographyChange",
         "summary": "Make a previewed geography change",
-        "description": "Applies the preview, with the operator's reason, as a versioned and audited change (spec §19). A closed zone takes no new activity; existing requests, memberships and reservations keep their snapshots, and affected buyers are offered replacement zones (spec §2; T17). A preview that's expired or out of date answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Applies the preview, with the operator's reason, as a versioned and audited change (spec §19). A closed zone takes no new activity; existing requests, memberships and reservations keep their snapshots, and affected buyers are offered replacement zones (spec §2; T17). A preview that's expired, or whose geography changed since, answers PREVIEW_STALE. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -6633,7 +7288,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, PREVIEW_STALE",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -6648,8 +7303,8 @@
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
                   },
-                  "STATE_CONFLICT": {
-                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
                   }
                 }
               }
@@ -7208,6 +7863,191 @@
         }
       }
     },
+    "/v1/studio/merchants": {
+      "get": {
+        "operationId": "listStudioMerchants",
+        "summary": "Find a merchant",
+        "description": "Merchants by business name, each with its branches, for picking a switch's merchant or branch scope (S14). By name, then id. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Words of the business name: \"awa\".",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Find a merchant",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioMerchantPage"
+                },
+                "examples": {
+                  "awa": {
+                    "summary": "Searching for “awa”",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "mer_maison_awa",
+                          "business_name": "Maison Awa",
+                          "branches": [
+                            {
+                              "id": "br_maison_awa_gounghin",
+                              "merchant_id": "mer_maison_awa",
+                              "name": "Maison Awa",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            {
+                              "id": "br_boutique_awa_pissy",
+                              "merchant_id": "mer_maison_awa",
+                              "name": "Boutique Awa",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No merchant by that name",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/overview": {
       "get": {
         "operationId": "getStudioOverview",
@@ -7254,6 +8094,7 @@
                           "open": 0
                         }
                       ],
+                      "environment": "dev",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
@@ -7279,6 +8120,7 @@
                           "open": 1
                         }
                       ],
+                      "environment": "dev",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -7506,7 +8348,7 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, STATE_CONFLICT. Studio roles: admin.",
+        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -7621,7 +8463,7 @@
             }
           },
           "409": {
-            "description": "STATE_CONFLICT",
+            "description": "UNITS_COMMITTED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -7633,8 +8475,8 @@
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
-                  "STATE_CONFLICT": {
-                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  "UNITS_COMMITTED": {
+                    "$ref": "#/components/examples/UNITS_COMMITTED"
                   }
                 }
               }
@@ -7690,7 +8532,7 @@
       "post": {
         "operationId": "mergeVariants",
         "summary": "Merge a duplicate variant",
-        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired or out of date, or a duplicate that has units reserved or pooled since, answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired, or whose variants or stock changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -7808,7 +8650,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, PREVIEW_STALE, UNITS_COMMITTED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -7823,8 +8665,11 @@
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
                   },
-                  "STATE_CONFLICT": {
-                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
+                  },
+                  "UNITS_COMMITTED": {
+                    "$ref": "#/components/examples/UNITS_COMMITTED"
                   }
                 }
               }
@@ -9415,7 +10260,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Studio's reason, with rejected."
+            "description": "Studio's reason, with rejected only: a note on an accept or a match stays in Studio."
           },
           "created_at": {
             "type": "string",
@@ -9781,6 +10626,9 @@
           "IDEMPOTENCY_MISMATCH",
           "STOCK_CONFLICT",
           "STATE_CONFLICT",
+          "PREVIEW_STALE",
+          "UNITS_COMMITTED",
+          "PAID_JOINS_LOCKED",
           "MEDIA_NOT_READY",
           "CODE_INVALID",
           "CODE_EXPIRED",
@@ -9819,6 +10667,7 @@
           "key",
           "scope",
           "scope_id",
+          "scope_name",
           "enabled",
           "version",
           "changed_at"
@@ -9834,6 +10683,13 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The locality, zone, merchant or branch."
+          },
+          "scope_name": {
+            "type": "string",
+            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+          },
+          "scope_zone": {
+            "$ref": "#/components/schemas/ZoneRef"
           },
           "enabled": {
             "type": "boolean"
@@ -9852,13 +10708,14 @@
         }
       },
       "FeatureSwitchChange": {
-        "description": "A switch made: versioned, audited, and undone by another change (S14: rollback path). Turning paid joins on outside `dev` is refused with STATE_CONFLICT until the partner's evidence is recorded (T44).",
+        "description": "A switch made: versioned, audited, and undone by another change (S14: rollback path). Turning paid joins on outside `dev` is refused with PAID_JOINS_LOCKED until the partner's evidence is recorded (T44).",
         "type": "object",
         "required": [
           "id",
           "key",
           "scope",
           "scope_id",
+          "scope_name",
           "enabled",
           "reason",
           "by",
@@ -9881,6 +10738,13 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
+          },
+          "scope_name": {
+            "type": "string",
+            "description": "The scope's own name when the change was made, kept with the audit record (T59): the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+          },
+          "scope_zone": {
+            "$ref": "#/components/schemas/ZoneRef"
           },
           "enabled": {
             "type": "boolean"
@@ -9948,6 +10812,7 @@
           "key",
           "scope",
           "scope_id",
+          "scope_name",
           "enabled",
           "impact",
           "expires_at",
@@ -9969,6 +10834,13 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
+          },
+          "scope_name": {
+            "type": "string",
+            "description": "The scope's own name now: the locality's or the zone's, the merchant's business name, or the branch's name, which Studio shows with its zone, `scope_zone`, present with a branch alone."
+          },
+          "scope_zone": {
+            "$ref": "#/components/schemas/ZoneRef"
           },
           "enabled": {
             "type": "boolean"
@@ -10340,12 +11212,13 @@
         }
       },
       "Me": {
-        "description": "The signed-in buyer's own profile: their name, their city and their zones (Mes zones). The phone shows only its last two digits (T13).",
+        "description": "The signed-in buyer's own profile: their name, their city and their zones (Mes zones), open and archived. The phone shows only its last two digits (T13).",
         "type": "object",
         "required": [
           "id",
           "phone_suffix",
           "zones",
+          "archived_zones",
           "interest_category_ids",
           "profile_complete",
           "version",
@@ -10374,7 +11247,14 @@
             "items": {
               "$ref": "#/components/schemas/ZoneRef"
             },
-            "description": "Mes zones: the default for browsing and new requests. Changing them changes no existing request, plan membership or reservation (T17)."
+            "description": "Mes zones that are open: the default for browsing and new requests. Changing them changes no existing request, plan membership or reservation (T17)."
+          },
+          "archived_zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZoneRef"
+            },
+            "description": "Zones the person chose that are no longer open for new activity: Studio archived the zone or closed its locality (spec §2, A14). The app offers replacements: in Mes zones (B29) while another zone is open, or by asking for a city and zones again (B03) when none is, since the profile is then incomplete. They leave this list when Mes zones are next saved (`PUT /v1/me/zones`), which takes only open zones. Existing requests, memberships and reservations keep their snapshots (T17)."
           },
           "interest_category_ids": {
             "type": "array",
@@ -10387,7 +11267,7 @@
           },
           "profile_complete": {
             "type": "boolean",
-            "description": "True once the person has a name, a city and at least one zone (ux §04)."
+            "description": "True once the person has a name, a city and at least one open zone (ux §04). It turns false again when Studio archives the last of them or closes the city (`archived_zones`)."
           },
           "version": {
             "type": "integer",
@@ -10963,6 +11843,82 @@
           "height": {
             "type": "integer",
             "minimum": 1
+          }
+        }
+      },
+      "PublicStorefront": {
+        "description": "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark) refuses phone numbers where it's written (T13).",
+        "type": "object",
+        "required": [
+          "public_id",
+          "business_name",
+          "name",
+          "locality",
+          "zone",
+          "address",
+          "hours",
+          "photos",
+          "category_ids",
+          "standing"
+        ],
+        "properties": {
+          "public_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The storefront's stable opaque id: its page is `/boutique/<public_id>` from Stage 2 (docs/TECH-DESIGN.md section 7; T16). It names nothing else and grants nothing."
+          },
+          "business_name": {
+            "type": "string",
+            "description": "The merchant's business name."
+          },
+          "name": {
+            "type": "string",
+            "description": "The branch's name, shown with its zone: \"Maison Awa · Gounghin\"."
+          },
+          "locality": {
+            "$ref": "#/components/schemas/LocalityRef"
+          },
+          "zone": {
+            "$ref": "#/components/schemas/ZoneRef"
+          },
+          "address": {
+            "type": "string",
+            "description": "The physical address, as the shop wrote it."
+          },
+          "landmark": {
+            "type": "string",
+            "description": "A landmark that helps find it."
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningHours"
+            }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontPhoto"
+            },
+            "description": "Empty shows the labelled missing-photo state (FQ19)."
+          },
+          "category_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "description": "The categories the merchant sells, named by `GET /v1/categories`."
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "restricted",
+              "closed"
+            ],
+            "description": "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16)."
           }
         }
       },
@@ -11815,8 +12771,57 @@
         },
         "additionalProperties": false
       },
+      "StorefrontPhoto": {
+        "description": "A branch photo on its public storefront: the public derivative alone, stripped of its metadata (ADR-010; T14), without the id the shop's own forms use.",
+        "type": "object",
+        "required": [
+          "url",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The public derivative."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "StorefrontPreview": {
+        "description": "What guests see of the branch, for its owner or a manager there (M20 / Aperçu public): the server's own public projection, so the app keeps no whitelist of its own (T9).",
+        "type": "object",
+        "required": [
+          "storefront",
+          "published",
+          "server_time"
+        ],
+        "properties": {
+          "storefront": {
+            "$ref": "#/components/schemas/PublicStorefront"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether guests can open it: false until the merchant's verification is approved (spec §18, §32: public active storefronts), and until then `storefront` shows it as it will read once approved. A closed branch stays published, with `standing` closed."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "StudioCatalogProposal": {
-        "description": "A proposed product, as Studio reviews it (S02), with the existing variants that may be the same.",
+        "description": "A proposed product, as Studio reviews it (S02), with the existing variants that may be the same and, once decided, the decision: `variant` is the one accepted or matched.",
         "type": "object",
         "required": [
           "id",
@@ -11867,6 +12872,22 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When it was proposed."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantRef"
+          },
+          "reason": {
+            "type": "string",
+            "description": "The decision's reason, as the operator wrote it. With rejected, it's always there and the shop reads it (`CatalogProposal.reason`); with accepted or matched, it's an audit note the shop never sees."
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When Studio decided."
+          },
+          "decided_by": {
+            "$ref": "#/components/schemas/Operator"
           }
         }
       },
@@ -11941,6 +12962,52 @@
           }
         }
       },
+      "StudioMerchant": {
+        "description": "A merchant and its branches, for picking a switch's scope (S14). Nothing of its verification, owner or staff.",
+        "type": "object",
+        "required": [
+          "id",
+          "business_name",
+          "branches"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "business_name": {
+            "type": "string"
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchRef"
+            }
+          }
+        }
+      },
+      "StudioMerchantPage": {
+        "description": "A page of merchants, by business name, then id.",
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioMerchant"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          }
+        }
+      },
       "StudioOverview": {
         "description": "Studio's overview (S01): the operator's roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\".",
         "type": "object",
@@ -11949,6 +13016,7 @@
           "localities",
           "active_branches",
           "queues",
+          "environment",
           "server_time"
         ],
         "properties": {
@@ -11988,6 +13056,14 @@
             "items": {
               "$ref": "#/components/schemas/StudioQueue"
             }
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "dev",
+              "prod"
+            ],
+            "description": "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so."
           },
           "server_time": {
             "type": "string",
@@ -12639,7 +13715,7 @@
         }
       },
       "VariantMergePreviewRequest": {
-        "description": "Preview merging a duplicate variant into another. Both are active and different; while the duplicate has units reserved or pooled at any branch, the preview and the merge answer STATE_CONFLICT, since those promises point at it.",
+        "description": "Preview merging a duplicate variant into another. Both are active and different; while the duplicate has units reserved or pooled at any branch, the preview and the merge answer UNITS_COMMITTED, since those promises point at it.",
         "type": "object",
         "required": [
           "source_variant_id",
@@ -13173,10 +14249,34 @@
         }
       },
       "STATE_CONFLICT": {
-        "summary": "The record isn't in a state that allows this now (a grant already revoked, a verification already decided, a preview that's out of date): nothing was written.",
+        "summary": "The record isn't in a state that allows this now (a grant already revoked, a verification or a proposal already decided): nothing was written. A preview's own refusals have their codes below.",
         "value": {
           "code": "STATE_CONFLICT",
           "message": "Cette action n’est plus possible dans l’état actuel.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "PREVIEW_STALE": {
+        "summary": "The preview can't be applied: it expired, or what it counted changed since. Preview again; nothing was written (ux §27).",
+        "value": {
+          "code": "PREVIEW_STALE",
+          "message": "Cet aperçu n’est plus à jour. Refaire l’aperçu avant d’appliquer.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "UNITS_COMMITTED": {
+        "summary": "The duplicate variant has units reserved, or allocated to a Plan d’offre, at some branch, and those promises point at it: nothing was previewed or merged (T22).",
+        "value": {
+          "code": "UNITS_COMMITTED",
+          "message": "Fusion impossible tant que des unités sont réservées ou allouées à un Plan d’offre.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "PAID_JOINS_LOCKED": {
+        "summary": "Paid joins stay off outside `dev` until a contracted partner's evidence is recorded: nothing was previewed or switched (T44).",
+        "value": {
+          "code": "PAID_JOINS_LOCKED",
+          "message": "Activation bloquée. Le partenaire et les preuves requises doivent être validés.",
           "request_id": "req_mock_0001"
         }
       },
