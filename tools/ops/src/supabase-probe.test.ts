@@ -2,7 +2,7 @@
 // (supabase-probe.ts; T15). Its database layer runs against Postgres in tests/src/db/ops.test.ts.
 import { describe, expect, it } from "vitest";
 import { recordingFetch, type FetchCall } from "./fakes.ts";
-import { dataApiChecks, doorChecks, reportLine } from "./supabase-probe.ts";
+import { dataApiChecks, doorChecks, probeChecks, reportLine, type DatabaseReport } from "./supabase-probe.ts";
 
 const REF = "abcdefghijklmnopqrst";
 const TOKEN = "a-made-up-access-token";
@@ -10,14 +10,18 @@ const KEY = "sb_publishable_AbCdEf0123456789";
 
 describe("the Data API's settings", () => {
   it.each([
-    ["no schema", "", true],
-    ["the platform's stand-in for none", "pg_pgrst_no_exposed_schemas", true],
-    ["spaces and commas only", " , ", true],
-  ])("pass when they expose %s", async (_, schemas, passes) => {
+    ["no schema", "", "db_schema names no schema"],
+    [
+      "the platform's stand-in for none",
+      "pg_pgrst_no_exposed_schemas",
+      "db_schema is the platform's stand-in for none",
+    ],
+    ["spaces and commas only", " , ", "db_schema names no schema"],
+  ])("pass when they expose %s, saying which", async (_, schemas, note) => {
     const { fetch, calls } = recordingFetch(() => ({ status: 200, json: { db_schema: schemas, jwt_secret: "kept" } }));
     const held: string[] = [];
     const [check] = await dataApiChecks(fetch, REF, TOKEN, (value) => held.push(value));
-    expect(check?.ok).toBe(passes);
+    expect(check).toEqual({ name: "settings: the Data API exposes no schema", ok: true, note });
     expect(held).toEqual(["kept"]);
     expect(calls).toEqual([
       {
@@ -65,10 +69,20 @@ function project(open: (call: FetchCall) => { status: number; json?: unknown } |
   });
 }
 
+// What PostgREST 16.7 answered to every path, the root included, run locally on a schema list naming
+// only `pg_pgrst_no_exposed_schemas` (2026-12-08). `dev`'s REST tables and GraphQL answered 503 then;
+// the probe didn't print the code yet.
+const noCache = { status: 503, json: { code: "PGRST002", details: null, hint: null, message: "Retrying." } };
+const postgrestWithoutCache = (call: FetchCall) => {
+  const path = new URL(call.url).pathname;
+  return path.startsWith("/rest/v1/") || path === "/graphql/v1" ? noCache : undefined;
+};
+const withoutCache = "HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema";
+
 describe("the public doors", () => {
   it("pass when REST and GraphQL refuse and Storage lists nothing, asked with the publishable key alone", async () => {
     const { fetch, calls } = project();
-    const checks = await doorChecks(fetch, REF, KEY, ["session", "user_account"]);
+    const checks = await doorChecks(fetch, REF, KEY, ["session", "user_account"], true);
     expect(checks.map(reportLine)).toEqual([
       "ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
       "ok    doors: REST refuses app.session",
@@ -87,9 +101,31 @@ describe("the public doors", () => {
     expect(calls[4]?.body).toBe(JSON.stringify({ query: "{ __typename }" }));
   });
 
+  it("pass, saying so, when REST and GraphQL answer PostgREST's 503 PGRST002 and every check before passed", async () => {
+    const { fetch } = project(postgrestWithoutCache);
+    const why = withoutCache;
+    expect((await doorChecks(fetch, REF, KEY, ["session"], true)).map(reportLine)).toEqual([
+      "ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
+      `ok    doors: REST refuses app.session (${why})`,
+      `ok    doors: REST's root refuses the publishable key (${why})`,
+      `ok    doors: GraphQL answers with no data (${why})`,
+      "ok    doors: Storage lists no bucket to the publishable key",
+    ]);
+  });
+
+  it("fail on PostgREST's 503 PGRST002 when a check before failed, since an open PostgREST answers it too while it has no cache", async () => {
+    const { fetch } = project(postgrestWithoutCache);
+    const nothing = "it answered HTTP 503, code PGRST002, a server error, which proves nothing: run the probe again";
+    expect((await doorChecks(fetch, REF, KEY, ["session"], false)).filter((check) => !check.ok)).toEqual([
+      { name: "doors: REST refuses app.session", ok: false, note: nothing },
+      { name: "doors: REST's root refuses the publishable key", ok: false, note: nothing },
+      { name: "doors: GraphQL answers with no data", ok: false, note: nothing },
+    ]);
+  });
+
   it("asks no door when the key isn't answered, since every refusal would prove nothing", async () => {
     const { fetch, calls } = project((call) => (call.url.endsWith("/auth/v1/settings") ? { status: 401 } : undefined));
-    expect(await doorChecks(fetch, REF, KEY, ["session"])).toEqual([
+    expect(await doorChecks(fetch, REF, KEY, ["session"], true)).toEqual([
       {
         name: "doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
         ok: false,
@@ -117,9 +153,51 @@ describe("the public doors", () => {
     [
       "REST fails with a server error, which proves nothing",
       "/rest/v1/session",
-      { status: 503, json: { code: "PGRST002" } },
+      { status: 503, json: { code: "PGRST001" } },
+      "doors: REST refuses app.session",
+      "it answered HTTP 503, code PGRST001, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "GraphQL answers PostgREST's other 503",
+      "/graphql/v1",
+      { status: 503, json: { code: "PGRST001" } },
+      "doors: GraphQL answers with no data",
+      "it answered HTTP 503, code PGRST001, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST's root names PGRST002 with a 500",
+      "/rest/v1/",
+      { status: 500, json: { code: "PGRST002" } },
+      "doors: REST's root refuses the publishable key",
+      "it answered HTTP 500, code PGRST002, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST answers a 503 whose code isn't PostgREST's, printing no word of it",
+      "/rest/v1/session",
+      { status: 503, json: { code: "a secret word" } },
       "doors: REST refuses app.session",
       "it answered HTTP 503, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST answers 503 with no body",
+      "/rest/v1/session",
+      { status: 503 },
+      "doors: REST refuses app.session",
+      "it answered HTTP 503, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "REST names PGRST002 with another status than PostgREST's 503",
+      "/rest/v1/session",
+      { status: 500, json: { code: "PGRST002" } },
+      "doors: REST refuses app.session",
+      "it answered HTTP 500, code PGRST002, a server error, which proves nothing: run the probe again",
+    ],
+    [
+      "Storage answers PostgREST's 503 PGRST002, which isn't Storage's refusal",
+      "/storage/v1/bucket",
+      { status: 503, json: { code: "PGRST002" } },
+      "doors: Storage lists no bucket to the publishable key",
+      "it answered HTTP 503",
     ],
     [
       "REST's root fails with a server error",
@@ -172,7 +250,7 @@ describe("the public doors", () => {
     ],
   ])("fail when %s", async (_, path, answer, name, note) => {
     const { fetch } = project((call) => (new URL(call.url).pathname === path ? answer : undefined));
-    const checks = await doorChecks(fetch, REF, KEY, ["session"]);
+    const checks = await doorChecks(fetch, REF, KEY, ["session"], true);
     expect(checks.filter((check) => !check.ok)).toEqual([{ name, ok: false, note }]);
   });
 
@@ -182,16 +260,83 @@ describe("the public doors", () => {
         ? { status: 400, json: { statusCode: "403", error: "Unauthorized" } }
         : undefined,
     );
-    expect((await doorChecks(refused.fetch, REF, KEY, [])).every((check) => check.ok)).toBe(true);
+    expect((await doorChecks(refused.fetch, REF, KEY, [], true)).every((check) => check.ok)).toBe(true);
     const silent = recordingFetch((call) =>
       call.url.endsWith("/auth/v1/settings") ? { status: 200, json: {} } : undefined,
     );
-    const checks = await doorChecks(silent.fetch, REF, KEY, ["session"]);
+    const checks = await doorChecks(silent.fetch, REF, KEY, ["session"], true);
     expect(checks.filter((check) => !check.ok).map((check) => check.note)).toEqual([
       "no answer",
       "no answer",
       "no answer",
       "no answer",
+    ]);
+  });
+});
+
+describe("the whole probe", () => {
+  const closedDatabase: DatabaseReport = {
+    checks: [{ name: "database: nothing in app is open to anon, authenticated, service_role or PUBLIC", ok: true }],
+    tables: ["session"],
+  };
+  /** Supabase with the Data API's settings answering `schemas`, and PostgREST without a cache. */
+  const supabase = (schemas: string) =>
+    project((call) =>
+      call.url.startsWith("https://api.supabase.com/")
+        ? { status: 200, json: { db_schema: schemas } }
+        : postgrestWithoutCache(call),
+    );
+  const secrets = { accessToken: TOKEN, publishableKey: KEY };
+
+  it("asks the settings, then the database, then the doors, and passes PGRST002 when all before passed", async () => {
+    const { fetch, calls } = supabase("pg_pgrst_no_exposed_schemas");
+    const order: string[] = [];
+    const checks = await probeChecks(
+      fetch,
+      REF,
+      secrets,
+      () => undefined,
+      () => {
+        order.push(`database after ${String(calls.length)} calls`);
+        return Promise.resolve(closedDatabase);
+      },
+    );
+    expect(order).toEqual(["database after 1 calls"]);
+    expect(checks.map(reportLine)).toEqual([
+      "ok    settings: the Data API exposes no schema (db_schema is the platform's stand-in for none)",
+      "ok    database: nothing in app is open to anon, authenticated, service_role or PUBLIC",
+      "ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'",
+      `ok    doors: REST refuses app.session (${withoutCache})`,
+      `ok    doors: REST's root refuses the publishable key (${withoutCache})`,
+      `ok    doors: GraphQL answers with no data (${withoutCache})`,
+      "ok    doors: Storage lists no bucket to the publishable key",
+    ]);
+  });
+
+  it.each([
+    ["the settings expose a schema", "app", closedDatabase],
+    [
+      "a database check failed",
+      "",
+      {
+        checks: [{ name: "database: x", ok: false, note: "authenticator's own setting exposes 1 schema" }],
+        tables: ["session"],
+      },
+    ],
+  ])("fails PGRST002 at every PostgREST door when %s", async (_, schemas, database) => {
+    const { fetch } = supabase(schemas);
+    const checks = await probeChecks(
+      fetch,
+      REF,
+      secrets,
+      () => undefined,
+      () => Promise.resolve(database),
+    );
+    const doors = checks.filter((check) => check.name.startsWith("doors: ") && !check.ok).map((check) => check.name);
+    expect(doors).toEqual([
+      "doors: REST refuses app.session",
+      "doors: REST's root refuses the publishable key",
+      "doors: GraphQL answers with no data",
     ]);
   });
 });

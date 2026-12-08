@@ -1,5 +1,5 @@
-// Studio's smoke tests (ci's `web-smoke` step; docs/TECH-DESIGN.md section 9): the built app
-// (`next start`) against the contract's Prism mock on its own port, in Chromium, through a test-only
+// Studio's smoke tests (ci's `web-smoke` step; docs/TECH-DESIGN.md section 9): the built app, run
+// as its image runs it (the standalone server, scripts/start.ts), against the contract's Prism mock on its own port, in Chromium, through a test-only
 // front (e2e/api-front.ts) that records the bearer tokens Studio sends and can hold an answer. Each
 // test picks the mock's fixture through the `mb_mock` cookie, which only MONBRO_MOCK=1 with a local
 // API honours (src/config.ts). Studio seals its cookies with the test key in e2e/key.ts, so the tests

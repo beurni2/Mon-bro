@@ -12,9 +12,11 @@
 // - `doorChecks`: Supabase's three public doors, REST, GraphQL and Storage, asked with the
 //   publishable key. REST refuses (a 4xx) the root and every table of `app`, since any answer at all
 //   means the schema is served; GraphQL refuses or answers with no data; Storage refuses or lists
-//   nothing. A server error (5xx) proves nothing either way, so it fails the check. First, a
-//   control: Auth's public settings must answer the key, so a refusal below isn't merely a key the
-//   gateway doesn't know.
+//   nothing. A server error (5xx) proves nothing either way, so it fails the check, with one
+//   exception: PostgREST's own 503 with code PGRST002, its answer while it holds no schema cache,
+//   counts as closed at REST and GraphQL when every check before the doors passed, so no list
+//   exposes a schema (`noSchemaCache`). First, a control: Auth's public settings must answer the key, so a refusal below isn't merely a
+//   key the gateway doesn't know.
 //
 // Stage 0's probe runs on the runner, since nothing on `dev` holds the service key yet; the checks
 // that need it (a probe user, a test object, the controls that show a refusal would have seen
@@ -34,13 +36,14 @@ export interface Check {
   readonly note?: string;
 }
 
-/** One line of the report for a check: what it was, and why it failed. */
+/** One line of the report for a check: what it was, and what was seen (why it failed, or how it passed). */
 export function reportLine(check: Check): string {
-  if (check.ok) return `ok    ${check.name}`;
+  if (check.ok) return `ok    ${check.name}${check.note === undefined ? "" : ` (${check.note})`}`;
   return `FAIL  ${check.name}${check.note === undefined ? "" : `: ${check.note}`}`;
 }
 
-const pass = (name: string): Check => ({ name, ok: true });
+const pass = (name: string, note?: string): Check =>
+  note === undefined ? { name, ok: true } : { name, ok: true, note };
 const fail = (name: string, note: string): Check => ({ name, ok: false, note });
 
 interface Reply {
@@ -111,7 +114,9 @@ export async function dataApiChecks(
   const schemas = field(reply.json, "db_schema");
   if (typeof schemas !== "string") return [fail(DATA_API, "the Management API's answer names no db_schema")];
   const exposed = schemasOf(schemas);
-  return exposed.length === 0 ? [pass(DATA_API)] : [fail(DATA_API, `it exposes ${exposed.map(plainName).join(", ")}`)];
+  if (exposed.length > 0) return [fail(DATA_API, `it exposes ${exposed.map(plainName).join(", ")}`)];
+  const standIn = schemas.split(",").some((name) => name.trim() === "pg_pgrst_no_exposed_schemas");
+  return [pass(DATA_API, standIn ? "db_schema is the platform's stand-in for none" : "db_schema names no schema")];
 }
 
 // ---- The database, as `monbro_app`.
@@ -207,14 +212,39 @@ const answered = (reply: Reply) => `it answered HTTP ${String(reply.status)}`;
 
 /** A refusal is a 4xx. A 5xx is a server that failed, which shows nothing about the door. */
 const refused = (reply: Reply) => reply.status >= 400 && reply.status < 500;
-const serverError = (reply: Reply) =>
-  reply.status >= 500 ? `${answered(reply)}, a server error, which proves nothing: run the probe again` : undefined;
+
+/** PostgREST's own error code, when the body has one: a code, never a word of the message (T57). */
+function postgrestCode(reply: Reply): string | undefined {
+  const code = field(reply.json, "code");
+  return typeof code === "string" && /^PGRST\d{3}$/u.test(code) ? code : undefined;
+}
+
+const serverError = (reply: Reply) => {
+  if (reply.status < 500) return undefined;
+  const code = postgrestCode(reply);
+  return `${answered(reply)}${code === undefined ? "" : `, code ${code}`}, a server error, which proves nothing: run the probe again`;
+};
+
+/**
+ * PostgREST's answer to every request, the root included, while it holds no schema cache: HTTP 503,
+ * code PGRST002. With the Data API off, Supabase keeps PostgREST running on a stand-in schema list,
+ * `pg_pgrst_no_exposed_schemas`, that names no schema in the database, so it never loads a cache
+ * (docs/LIMITATIONS.md, 2026-12-08). But any PostgREST without a cache answers the same, an open one
+ * restarting or cut from its database too, so the answer alone proves nothing: it counts as closed
+ * only when `settingsClosed`, every check before the doors having passed (the project's list and
+ * `authenticator`'s own exposing no schema, nothing in `app` open). Then a PostgREST that loads a
+ * cache loads one with no schema of ours in it. Any other 5xx still proves nothing.
+ */
+const noSchemaCache = (reply: Reply) => reply.status === 503 && postgrestCode(reply) === "PGRST002";
+const NO_SCHEMA_CACHE = "HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema";
 
 export async function doorChecks(
   fetcher: typeof fetch,
   ref: string,
   publishableKey: string,
   tables: readonly string[],
+  /** Every check before the doors passed: the settings and the database expose no schema. */
+  settingsClosed: boolean,
 ): Promise<Check[]> {
   const base = `https://${projectRef(ref)}.supabase.co`;
   // A publishable key is no JWT: the gateway takes it in `apikey`, and in `Authorization` only as the
@@ -230,8 +260,19 @@ export async function doorChecks(
   }
   checks.push(pass(control));
 
-  async function door(name: string, path: string, init: RequestInit, open: (reply: Reply) => string | undefined) {
+  /** One door: `open` says why its answer is open, or nothing when it is closed. REST and GraphQL are PostgREST. */
+  async function door(
+    name: string,
+    path: string,
+    init: RequestInit,
+    open: (reply: Reply) => string | undefined,
+    postgrest: boolean,
+  ) {
     const reply = await ask(fetcher, `${base}${path}`, init);
+    if (postgrest && settingsClosed && reply !== undefined && noSchemaCache(reply)) {
+      checks.push(pass(name, NO_SCHEMA_CACHE));
+      return;
+    }
     const why = reply === undefined ? NO_ANSWER : open(reply);
     checks.push(why === undefined ? pass(name) : fail(name, why));
   }
@@ -248,10 +289,15 @@ export async function doorChecks(
           return reply.json.length === 0 ? "it answered with a list, so app is served" : "it returned rows";
         return serverError(reply) ?? answered(reply);
       },
+      true,
     );
   }
-  await door("doors: REST's root refuses the publishable key", "/rest/v1/", { headers }, (reply) =>
-    refused(reply) ? undefined : (serverError(reply) ?? answered(reply)),
+  await door(
+    "doors: REST's root refuses the publishable key",
+    "/rest/v1/",
+    { headers },
+    (reply) => (refused(reply) ? undefined : (serverError(reply) ?? answered(reply))),
+    true,
   );
   await door(
     "doors: GraphQL answers with no data",
@@ -268,14 +314,40 @@ export async function doorChecks(
       const data = field(reply.json, "data");
       return typeof data === "object" && data !== null ? "it answered with data" : undefined;
     },
+    true,
   );
-  await door("doors: Storage lists no bucket to the publishable key", "/storage/v1/bucket", { headers }, (reply) => {
-    if (refusedByStorage(reply)) return undefined;
-    if (reply.status === 200 && Array.isArray(reply.json)) {
-      const count = reply.json.length;
-      return count === 0 ? undefined : `it listed ${String(count)} ${count === 1 ? "bucket" : "buckets"}`;
-    }
-    return answered(reply);
-  });
+  await door(
+    "doors: Storage lists no bucket to the publishable key",
+    "/storage/v1/bucket",
+    { headers },
+    (reply) => {
+      if (refusedByStorage(reply)) return undefined;
+      if (reply.status === 200 && Array.isArray(reply.json)) {
+        const count = reply.json.length;
+        return count === 0 ? undefined : `it listed ${String(count)} ${count === 1 ? "bucket" : "buckets"}`;
+      }
+      return answered(reply);
+    },
+    false,
+  );
+  return checks;
+}
+
+/**
+ * The whole probe, in order: the settings, the database (as `readDatabase` reads it), then the doors,
+ * told whether every check before them passed, which PostgREST's no-cache answer needs (`noSchemaCache`).
+ */
+export async function probeChecks(
+  fetcher: typeof fetch,
+  ref: string,
+  secrets: { readonly accessToken: string; readonly publishableKey: string },
+  hold: (value: string) => void,
+  readDatabase: () => Promise<DatabaseReport>,
+): Promise<Check[]> {
+  const checks = await dataApiChecks(fetcher, ref, secrets.accessToken, hold);
+  const report = await readDatabase();
+  checks.push(...report.checks);
+  const settingsClosed = checks.every((check) => check.ok);
+  checks.push(...(await doorChecks(fetcher, ref, secrets.publishableKey, report.tables, settingsClosed)));
   return checks;
 }
