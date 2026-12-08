@@ -29,12 +29,13 @@ there, each runs, and the root scripts `lint`, `typecheck`, `format:check` and `
 exist (pnpm fails on a missing one). Once package.json is there, a pnpm-workspace.yaml that lists
 no package, or whose patterns match none, fails every package step.
 
-REQUIRE_TARGETS is False until every target has arrived (Stage 0's slice 9). The CI-configuration
-PR that sets it True makes every step fail when its target is missing (T58), and makes `app`,
-`web` and `web-smoke` fail unless each package REQUIRED_IN names has the step's script: one web
-app's build isn't both (docs/TECH-DESIGN.md section 10). Until then, the
-ratchet keeps a target from going away once it has arrived: a branch fails when a target present
-where it left main (`git merge-base origin/main HEAD`) is missing from it. A file counts by its
+REQUIRE_TARGETS is True since Stage 0's slice 10b, once every target had arrived (the slices 9):
+every step fails when its target is missing (T58), and `app`, `web` and `web-smoke` fail unless
+each package REQUIRED_IN names has the step's script: one web app's build isn't both
+(docs/TECH-DESIGN.md section 10). While it was False, steps passed empty without their targets,
+and the ratchet, which still runs, kept a target from going away once it had arrived: a branch
+fails when a target present where it left main (`git merge-base origin/main HEAD`) is missing
+from it. A file counts by its
 path, and a script once per package that has it, by the package's `name`, so no package can lose a
 script that another keeps; the ratchet fails if a workspace package has no `name`, or shares one
 with another. A target is retired on purpose only by adding it to RETIRED_TARGETS, in a
@@ -113,7 +114,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import toolchain  # noqa: E402
 
-REQUIRE_TARGETS = False  # True once every target has arrived (Stage 0's slice 9; T58)
+REQUIRE_TARGETS = True  # every target has arrived (Stage 0's slices 9; set by slice 10b, T58)
 
 ADMIN_URL = "postgresql://supabase_admin:postgres@localhost:5432/postgres"
 BOOTSTRAP_URL = "postgresql://postgres:postgres@localhost:5432/postgres"
