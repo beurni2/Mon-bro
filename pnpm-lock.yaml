@@ -412,6 +412,9 @@ importers:
       '@monbro/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
+      '@monbro/ops':
+        specifier: workspace:*
+        version: link:../tools/ops
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -421,6 +424,15 @@ importers:
       typebox:
         specifier: 1.4.8
         version: 1.4.8
+
+  tools/ops:
+    dependencies:
+      '@monbro/api':
+        specifier: workspace:*
+        version: link:../../services/api
+      postgres:
+        specifier: 4.2.0
+        version: 4.2.0
 
 packages:
 

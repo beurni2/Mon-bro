@@ -1,8 +1,8 @@
-// The API's process (docs/TECH-DESIGN.md section 6). It reads its configuration from the
-// environment: MONBRO_ENV (`dev` or `prod`, nothing else: the clock refuses anything else, T5),
-// DATABASE_URL (as `monbro_app`, a secret: never logged, T57), the sign-in's SESSION_KEY, TOTP_KEY
-// and, on `dev` only, DEV_TEST_CODES (./auth/config.ts), and PORT. Slice 8a builds the image around
-// it, and slice 8b gives it `dev`'s configuration. `prod` has no SMS provider until FQ11, so it
+// The API's process, ADR-024's `server.ts` (docs/TECH-DESIGN.md sections 3 and 6; `main.ts` until
+// slice 8a). It reads its configuration from the environment: MONBRO_ENV (`dev` or `prod`, nothing
+// else: the clock refuses anything else, T5), DATABASE_URL (as `monbro_app`, a secret: never logged,
+// T57), the sign-in's SESSION_KEY, TOTP_KEY and, on `dev` only, DEV_TEST_CODES (./auth/config.ts),
+// and PORT. The image runs it (infra/api/Dockerfile), and slice 8b gives it `dev`'s configuration. `prod` has no SMS provider until FQ11, so it
 // refuses to start: it would answer every code request and send nothing.
 
 import { buildApp } from "./app.ts";
@@ -12,10 +12,10 @@ import { connect } from "./db/connection.ts";
 import { prepareClock } from "./time/clock.ts";
 
 const url = process.env["DATABASE_URL"];
-if (!url) throw new Error("main: DATABASE_URL is missing");
+if (!url) throw new Error("server: DATABASE_URL is missing");
 const environment = process.env["MONBRO_ENV"];
-if (environment !== "dev" && environment !== "prod") throw new Error("main: MONBRO_ENV must be dev or prod");
-if (environment === "prod") throw new Error("main: prod has no SMS provider until FQ11 is answered (ADR-008)");
+if (environment !== "dev" && environment !== "prod") throw new Error("server: MONBRO_ENV must be dev or prod");
+if (environment === "prod") throw new Error("server: prod has no SMS provider until FQ11 is answered (ADR-008)");
 const auth = readAuthConfig(environment, process.env);
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);

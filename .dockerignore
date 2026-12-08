@@ -1,0 +1,5 @@
+# Nothing from the root. Each image's context is the allowlist beside its Dockerfile
+# (infra/api/Dockerfile.dockerignore), which Docker's builder reads in place of this file; a builder
+# that reads only this one gets an empty context and fails, rather than sending the whole tree
+# (docs/plans/stage-0-image.md). A new Dockerfile brings its own `<Dockerfile>.dockerignore`.
+*

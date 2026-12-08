@@ -204,7 +204,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 | Workflow | When it runs | What it does |
 |---|---|---|
 | `ci` (required) | Every push to every branch except `evidence`. No `pull_request` trigger | See below |
-| `app` | Pushes that change `apps/mobile/**`, `packages/**` or `design/reference/**`, and by hand for the full set. Not a required check | Section 2: the Android build, the emulator, Maestro's screenshots, the contact sheets, the push to `evidence`. A first job skips the rest while `main` has no app; once the app is on `main`, it fails instead (T58) |
+| `app` | Pushes, except to `evidence`, that change `apps/mobile/**`, `packages/**`, `design/reference/**`, the workspace's root files (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.nvmrc`) or its own file and scripts, and by hand for the full set. Not a required check (ADR-034) | Section 2: the Android build (a failed download tried once more, with time left, with Maven Central read from Google's copy, ADR-034), the emulator, Maestro's screenshots, the contact sheets, the push to `evidence`. On a branch without the app, a first job skips the rest while neither `main` nor the branch has ever had it, and fails once either has (T58) |
 | `app-preview` | By hand, on a branch | The EAS Update for that branch, and its Expo Go link (section 2) |
 | `app-ios` | By hand | iPhone simulator screenshots |
 | `app-release` | By hand, on a chosen branch | Section 2. Checks that a production build holds no Lab and no fixtures |
@@ -221,6 +221,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 - the privacy matrix and the leak scanner;
 - the app's Jest tests, `expo export` for both platforms, and the Expo Go check (T61);
 - both web apps' builds and their Playwright smoke tests;
+- the API's image, built from `infra/api/Dockerfile` and checked by running it (`services/api`'s `build` script, `scripts/image.ts`; ADR-024, `docs/plans/stage-0.md` slice 8a);
 - the copy lint over every string file;
 - every `tools/ci/*_test.py`, the journal tools' among them.
 
@@ -247,8 +248,8 @@ The founder creates these, and adds the keys when you ask, naming exactly which 
 | Apple Developer Program and App Store Connect (the founder has them) | The bundle id (FQ16) and the app record "Mon Bro"; uploads from Stage 0; TestFlight once the founder's builds reach testers (FQ26); the APNs key in Stage 5 | `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` in the `release` environment; the APNs key in Fly secrets |
 | Google Play Console (FQ24, by Stage 5) | Internal testing | A service account's key in the `release` environment |
 | Firebase (Stage 5, FQ12) | FCM, for Android push | Its service account in Fly secrets |
-| Supabase (Pro) | `monbro-dev`, later `monbro-prod`, in Paris: Postgres and Storage | The session pooler's database URLs in the GitHub environments; the access token only where jobs on `main` get it; the service key only in Fly secrets |
-| Fly.io | The API and worker, the site and Studio | A deploy token per app in each GitHub environment |
+| Supabase (Pro) | `monbro-dev`, later `monbro-prod`, in Paris: Postgres and Storage | In each GitHub environment, the session pooler's URL as `postgres` and `monbro_app`'s password, from which `ops` builds the API's URL and stages it in Fly secrets (ADR-035); the access token only where jobs on `main` get it; the service key only in Fly secrets |
+| Fly.io | The API and worker, the site and Studio | A deploy token per app in each GitHub environment, and an organization token only until `ops` has made the apps (ADR-035) |
 | An SMS provider (FQ11) | Sign-in codes to real phones | Fly secrets |
 | The payment partner (FQ21) | Real money, once contracted | `prod`'s Fly secrets only |
 | A domain (FQ15) | The public pages, app links, and the API and Studio hosts | Its registrar's DNS |

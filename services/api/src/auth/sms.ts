@@ -2,7 +2,7 @@
 // the only adapter that runs is `dev`'s: its listed test numbers have fixed codes, which the
 // founder knows, and nothing is sent to anyone; any other number gets a random code that's never
 // sent, with the same answer (T21). `prod` has no adapter until FQ11, and refuses to start without
-// one (main.ts). An adapter is given the number and the code only; it never logs either (T13).
+// one (server.ts). An adapter is given the number and the code only; it never logs either (T13).
 
 import type { AuthConfig } from "./config.ts";
 import { newCode } from "./tokens.ts";

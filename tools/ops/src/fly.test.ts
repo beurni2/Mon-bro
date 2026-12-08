@@ -1,0 +1,167 @@
+// What the scripts ask of `flyctl` (fly.ts), against a recording fake: no session can run `flyctl`.
+import { existsSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { failed, ok, recordingSpawn } from "./fakes.ts";
+import { allowed, createApp, existingApps, flyFor, organizations, stageSecrets } from "./fly.ts";
+
+const ENV = {
+  FLY_API_TOKEN_ORG: "org-token-value",
+  FLY_API_TOKEN_API: "api-token-value",
+  FLY_API_TOKEN_STUDIO: "studio-token-value",
+  HOME: "/home/runner",
+  DATABASE_ADMIN_URL: "not for flyctl",
+  PATH: "/usr/bin",
+};
+
+describe("the calls each token may make", () => {
+  it.each([
+    ["org", ["orgs", "list", "--json"], true],
+    ["org", ["apps", "list", "--json"], true],
+    ["org", ["apps", "create", "monbro-api-dev", "--org", "mon-bro"], true],
+    ["org", ["apps", "create", "monbro-studio-dev", "--org", "personal"], true],
+    ["org", ["apps", "create", "monbro-api", "--org", "mon-bro"], false],
+    ["org", ["apps", "create", "monbro-api-dev"], false],
+    ["org", ["apps", "create", "monbro-api-dev", "--org", "Mon Bro"], false],
+    ["org", ["apps", "create", "monbro-api-dev", "--org", "mon-bro", "--network", "x"], false],
+    ["org", ["apps", "destroy", "monbro-api-dev", "--yes"], false],
+    ["org", ["secrets", "import", "--stage", "-a", "monbro-api-dev"], false],
+    ["org", ["orgs", "list"], false],
+    ["api", ["secrets", "import", "--stage", "-a", "monbro-api-dev"], true],
+    ["api", ["secrets", "import", "--stage", "-a", "monbro-studio-dev"], false],
+    ["api", ["secrets", "import", "-a", "monbro-api-dev"], false],
+    ["api", ["secrets", "import", "--stage", "-a", "monbro-api-dev", "-a", "other"], false],
+    ["api", ["secrets", "list", "-a", "monbro-api-dev"], false],
+    ["api", ["apps", "list", "--json"], false],
+    ["studio", ["secrets", "import", "--stage", "-a", "monbro-studio-dev"], true],
+    ["site", ["secrets", "import", "--stage", "-a", "monbro-site-dev"], true],
+  ] as const)("%s: %j is %s", (scope, args, yes) => {
+    expect(allowed(scope, args)).toBe(yes);
+  });
+});
+
+describe("flyFor", () => {
+  it("reads only its scope's token, and names a missing one", () => {
+    expect(() => flyFor(recordingSpawn().spawn, ENV, "site")).toThrow(/^set FLY_API_TOKEN_SITE$/u);
+    expect(() => flyFor(recordingSpawn().spawn, {}, "org")).toThrow(/^set FLY_API_TOKEN_ORG$/u);
+  });
+
+  it("gives flyctl its token as FLY_API_TOKEN and HOME, nothing else, in an empty folder of its own", async () => {
+    const { spawn, calls } = recordingSpawn((call) => {
+      expect(existsSync(call.options.cwd ?? "")).toBe(true);
+      return ok("{}");
+    });
+    await flyFor(spawn, ENV, "org").run(["orgs", "list", "--json"]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.command).toBe("flyctl");
+    expect(calls[0]?.options.env).toEqual({ FLY_API_TOKEN: "org-token-value", HOME: "/home/runner" });
+    expect(calls[0]?.options.cwd).toMatch(/monbro-fly-/u);
+    expect(existsSync(calls[0]?.options.cwd ?? "")).toBe(false);
+  });
+
+  it("refuses a call its token isn't for before any process starts", async () => {
+    const { spawn, calls } = recordingSpawn();
+    await expect(flyFor(spawn, ENV, "api").run(["apps", "destroy", "monbro-api-dev"])).rejects.toThrow(
+      /FLY_API_TOKEN_API isn't used for that call/u,
+    );
+    await expect(
+      flyFor(spawn, ENV, "org").run(["secrets", "import", "--stage", "-a", "monbro-api-dev"]),
+    ).rejects.toThrow(/FLY_API_TOKEN_ORG isn't used/u);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("what the scripts read of flyctl's answers", () => {
+  it("lists the organizations by slug", async () => {
+    const { spawn } = recordingSpawn(() => ok('{"personal":"Me","mon-bro":"Mon Bro"}'));
+    expect(await organizations(flyFor(spawn, ENV, "org"))).toEqual(["mon-bro", "personal"]);
+    const broken = recordingSpawn(() => ok("[]"));
+    await expect(organizations(flyFor(broken.spawn, ENV, "org"))).rejects.toThrow(/isn't one it can read/u);
+    const none = recordingSpawn(() => ok("null\n"));
+    expect(await organizations(flyFor(none.spawn, ENV, "org"))).toEqual([]);
+  });
+
+  it("finds which of dev's apps exist by their Name, and refuses a list it can't read", async () => {
+    const list = JSON.stringify([
+      { ID: "monbro-api-dev", Name: "monbro-api-dev", Organization: { Slug: "mon-bro" } },
+      { ID: "something-else", Name: "something-else" },
+    ]);
+    const { spawn } = recordingSpawn(() => ok(list));
+    expect([...(await existingApps(flyFor(spawn, ENV, "org")))]).toEqual(["monbro-api-dev"]);
+    for (const empty of ["[]\n", "null\n"]) {
+      const none = recordingSpawn(() => ok(empty));
+      expect([...(await existingApps(flyFor(none.spawn, ENV, "org")))], empty).toEqual([]);
+    }
+    for (const answer of ['{"Name":"monbro-api-dev"}', '[{"name":"monbro-api-dev"}]', "not json", ""]) {
+      const odd = recordingSpawn(() => ok(answer));
+      await expect(existingApps(flyFor(odd.spawn, ENV, "org")), answer).rejects.toThrow(/list of apps/u);
+    }
+    const down = recordingSpawn(() => failed("Error: unauthorized"));
+    await expect(existingApps(flyFor(down.spawn, ENV, "org"))).rejects.toThrow(
+      /couldn't list the apps: exit code 1: Error: unauthorized/u,
+    );
+  });
+
+  it("makes an app in the organization named, and says why it couldn't", async () => {
+    const { spawn, calls } = recordingSpawn();
+    await createApp(flyFor(spawn, ENV, "org"), "monbro-site-dev", "mon-bro");
+    expect(calls[0]?.args).toEqual(["apps", "create", "monbro-site-dev", "--org", "mon-bro"]);
+    const taken = recordingSpawn(() => failed("Error: Name has already been taken"));
+    await expect(createApp(flyFor(taken.spawn, ENV, "org"), "monbro-site-dev", "mon-bro")).rejects.toThrow(
+      /couldn't make monbro-site-dev: exit code 1: Error: Name has already been taken/u,
+    );
+  });
+});
+
+describe("staging secrets", () => {
+  it("sends NAME=VALUE lines on standard input, with the app's own token, and nothing on the command line", async () => {
+    const { spawn, calls } = recordingSpawn();
+    const names = await stageSecrets(flyFor(spawn, ENV, "api"), {
+      TOTP_KEY: "t".repeat(43),
+      SESSION_KEY: "s".repeat(43),
+    });
+    expect(names).toEqual(["SESSION_KEY", "TOTP_KEY"]);
+    expect(calls[0]?.args).toEqual(["secrets", "import", "--stage", "-a", "monbro-api-dev"]);
+    expect(calls[0]?.options.env).toEqual({ FLY_API_TOKEN: "api-token-value", HOME: "/home/runner" });
+    expect(calls[0]?.options.input).toBe(`SESSION_KEY=${"s".repeat(43)}\nTOTP_KEY=${"t".repeat(43)}\n`);
+    expect(calls[0]?.args.join(" ")).not.toContain("sss");
+  });
+
+  it("stages a database URL as written", async () => {
+    const { spawn, calls } = recordingSpawn();
+    const url =
+      "postgresql://monbro_app.abcdefghijklmnopqrst:abcdef-ghijkl-mnopqr@aws-1-eu-west-3.pooler.supabase.com:5432/postgres";
+    await stageSecrets(flyFor(spawn, ENV, "api"), { DATABASE_URL: url });
+    expect(calls[0]?.options.input).toBe(`DATABASE_URL=${url}\n`);
+  });
+
+  it("refuses a value flyctl wouldn't read back as written, naming it and not quoting it", async () => {
+    for (const value of ["has#hash", "has space", '"quoted"', "line\nbreak", "'single'", ""]) {
+      const { spawn, calls } = recordingSpawn();
+      let message = "";
+      try {
+        await stageSecrets(flyFor(spawn, ENV, "api"), { SESSION_KEY: value });
+      } catch (error) {
+        message = error instanceof Error ? error.message : "";
+      }
+      expect(message, JSON.stringify(value)).toBe(
+        "SESSION_KEY's value isn't one flyctl's import reads back as written",
+      );
+      expect(calls).toHaveLength(0);
+    }
+    await expect(stageSecrets(flyFor(recordingSpawn().spawn, ENV, "api"), { "bad name": "x" })).rejects.toThrow(
+      /isn't a secret's name/u,
+    );
+  });
+
+  it("isn't done with the organization's token, and says why flyctl refused", async () => {
+    await expect(stageSecrets(flyFor(recordingSpawn().spawn, ENV, "org"), { A: "b" })).rejects.toThrow(
+      /with an app's deploy token/u,
+    );
+    const refused = recordingSpawn(() => failed("Error: app not found"));
+    await expect(
+      stageSecrets(flyFor(refused.spawn, ENV, "studio"), { MONBRO_STUDIO_COOKIE_KEY: "k".repeat(43) }),
+    ).rejects.toThrow(
+      /couldn't stage MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev: exit code 1: Error: app not found/u,
+    );
+  });
+});
