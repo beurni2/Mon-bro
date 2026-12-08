@@ -15,7 +15,9 @@
         5. every audit-map row is still there;
         6. the "Updated" line changed in the state block of each lane that added entries
            (shared: 1.1, api: 1.2, app: 1.3, web: 1.4).
-      It needs a full checkout (fetch-depth: 0). A branch with no counted commits passes.
+      It needs the whole history (fetch-depth: 0). A blobless checkout (filter: blob:none)
+      fetches each older journal on demand, and fails if a fetch fails. A branch with no
+      counted commits passes.
 
   python3 tools/ci/journal_check.py --all
       Checks the journal as it is: its sections, and every entry's heading and fields. For
@@ -53,11 +55,13 @@ def git(*args):
 
 
 def journal_at(rev):
-    """The journal's text at a revision, or None where it doesn't exist."""
-    try:
-        return git("show", f"{rev}:{JOURNAL}")
-    except RuntimeError:
+    """The journal's text at a revision, or None where it doesn't exist. Whether it exists comes
+    from the trees alone, so a journal that can't be read (a blobless checkout whose fetch on
+    demand failed) raises, and main() reports it: it is never taken for an absent journal."""
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", f"{rev}:{JOURNAL}"],
+                      capture_output=True).returncode != 0:
         return None
+    return git("show", f"{rev}:{JOURNAL}")
 
 
 def scan(text):

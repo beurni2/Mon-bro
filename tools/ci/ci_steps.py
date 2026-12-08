@@ -6,12 +6,13 @@
 Adapted from Tadayo's tools/ci/ci_steps.py (beurni2/tadayo at 9e4fda0, ADR-018): the same steps,
 less Swift, with Mon Bro's targets, role names and the root workspace itself as a target.
 
-.github/workflows/ci.yml stays thin: each of its steps calls one step here. A step whose target
-arrives in a later slice finds it instead of naming it, and passes while it is absent, so the
-slices that bring the targets turn their steps on without touching tools/ci/ (guard 1). TARGETS is
-the one list of them, and each step reads its own target from it:
+.github/workflows/ci.yml stays thin: each of its steps calls one step here. Each step finds its
+target instead of naming it. Until every target had arrived, a step passed while its target was
+absent, so the slices that brought them turned their steps on without touching tools/ci/
+(guard 1). Since slice 10b, every step needs its target (REQUIRE_TARGETS, below). TARGETS is the
+one list of them, and each step reads its own target from it:
 
-  step          target (TARGETS)                               arrives in
+  step          target (TARGETS)                               arrived in
   install       package.json at the root (the workspace)       slice 3
   unit          a workspace package's `test` script            slice 3
   openapi       a workspace package's `openapi:check` script   slice 4
@@ -23,22 +24,25 @@ the one list of them, and each step reads its own target from it:
   web           a workspace package's `build` script           slice 9 (web)
   web-smoke     a workspace package's `test:smoke` script      slice 9 (web): Playwright smoke
 
-The root workspace (`install`'s target) gates the steps that need it: setup-pnpm, install, lint,
-typecheck, format, copy-lint and audit pass empty while package.json is absent, and once it is
-there, each runs, and the root scripts `lint`, `typecheck`, `format:check` and `lint:copy` must
-exist (pnpm fails on a missing one). Once package.json is there, a pnpm-workspace.yaml that lists
-no package, or whose patterns match none, fails every package step.
+The root workspace (`install`'s target) gates the steps that need it: without package.json,
+setup-pnpm, install, lint, typecheck, format, copy-lint and audit fail (before slice 10b they
+passed empty). With it, each runs, and the root scripts `lint`, `typecheck`, `format:check` and
+`lint:copy` must exist (pnpm fails on a missing one). A pnpm-workspace.yaml that lists no package,
+or whose patterns match none, fails every package step.
 
-REQUIRE_TARGETS is False until every target has arrived (Stage 0's slice 9). The CI-configuration
-PR that sets it True makes every step fail when its target is missing (T58), and makes `app`,
-`web` and `web-smoke` fail unless each package REQUIRED_IN names has the step's script: one web
-app's build isn't both (docs/TECH-DESIGN.md section 10). Until then, the
-ratchet keeps a target from going away once it has arrived: a branch fails when a target present
-where it left main (`git merge-base origin/main HEAD`) is missing from it. A file counts by its
-path, and a script once per package that has it, by the package's `name`, so no package can lose a
-script that another keeps; the ratchet fails if a workspace package has no `name`, or shares one
-with another. A target is retired on purpose only by adding it to RETIRED_TARGETS, in a
-CI-configuration PR of its own (T58). The other steps always have their targets:
+REQUIRE_TARGETS is True since Stage 0's slice 10b, once every target had arrived (the slices 9):
+every step fails when its target is missing (T58), and `app`, `web` and `web-smoke` fail unless
+each package REQUIRED_IN names has the step's script: one web app's build isn't both
+(docs/TECH-DESIGN.md section 10). While it was False, steps passed empty without their targets,
+and the ratchet, which still runs, kept a target from going away once it had arrived: a branch
+fails when a target present where it left main (`git merge-base origin/main HEAD`) is missing
+from it. A file counts by its path, and a script once per package that has it, by the package's
+`name`, so no package can lose a script that another keeps; the ratchet fails if a workspace
+package has no `name`, or shares one with another. A target is retired on purpose only in a
+CI-configuration PR of its own (T58): one package's script by adding it to RETIRED_TARGETS, and
+taking the package out of REQUIRED_IN where it is listed there; a whole step's target by taking
+out the step and its TARGETS entry, since every step needs its target. The other steps always have
+their targets:
 
   setup-pnpm    checks that the runner's `node` and the repository's .nvmrc (when present) are
                 toolchain.NODE_MAJOR, then installs the pnpm that package.json's `packageManager`
@@ -113,7 +117,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import toolchain  # noqa: E402
 
-REQUIRE_TARGETS = False  # True once every target has arrived (Stage 0's slice 9; T58)
+REQUIRE_TARGETS = True  # every target has arrived (Stage 0's slices 9; set by slice 10b, T58)
 
 ADMIN_URL = "postgresql://supabase_admin:postgres@localhost:5432/postgres"
 BOOTSTRAP_URL = "postgresql://postgres:postgres@localhost:5432/postgres"
@@ -140,7 +144,8 @@ GRANT anon, authenticated, service_role, pg_monitor, pg_read_all_data, pg_signal
   TO postgres WITH ADMIN OPTION;
 """
 NOT_SUPERUSER_SQL = "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
-# The targets that arrive in later slices: (step, kind, target, the slice that brings it).
+# Each step's target: (step, kind, target, the slice that brought it). Every step needs its own
+# (REQUIRE_TARGETS).
 TARGETS = [
     ("install", "file", "package.json", "slice 3"),
     ("unit", "script", "test", "slice 3"),
@@ -405,7 +410,7 @@ class Steps:
 
     def workspace_missing(self, step):
         """None when the root workspace (package.json) is here; else the exit code of the step,
-        which passes empty until REQUIRE_TARGETS (`absent`)."""
+        which fails while REQUIRE_TARGETS is True (`absent`)."""
         (_, manifest, slice_name), = targets_of("install")
         if os.path.isfile(self.path(manifest)):
             return None
