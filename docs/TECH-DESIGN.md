@@ -204,7 +204,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 | Workflow | When it runs | What it does |
 |---|---|---|
 | `ci` (required) | Every push to every branch except `evidence`. No `pull_request` trigger | See below |
-| `app` | Pushes that change `apps/mobile/**`, `packages/**` or `design/reference/**`, and by hand for the full set. Not a required check | Section 2: the Android build, the emulator, Maestro's screenshots, the contact sheets, the push to `evidence`. A first job skips the rest while `main` has no app; once the app is on `main`, it fails instead (T58) |
+| `app` | Pushes, except to `evidence`, that change `apps/mobile/**`, `packages/**`, `design/reference/**`, the workspace's root files (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.nvmrc`) or its own file and scripts, and by hand for the full set. Not a required check (ADR-034) | Section 2: the Android build (a failed download tried once more with Maven Central read from Google's copy, ADR-034), the emulator, Maestro's screenshots, the contact sheets, the push to `evidence`. A first job skips the rest while neither `main` nor the branch has ever had the app; once either has, it fails instead (T58) |
 | `app-preview` | By hand, on a branch | The EAS Update for that branch, and its Expo Go link (section 2) |
 | `app-ios` | By hand | iPhone simulator screenshots |
 | `app-release` | By hand, on a chosen branch | Section 2. Checks that a production build holds no Lab and no fixtures |
@@ -221,6 +221,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 - the privacy matrix and the leak scanner;
 - the app's Jest tests, `expo export` for both platforms, and the Expo Go check (T61);
 - both web apps' builds and their Playwright smoke tests;
+- the API's image, built from `infra/api/Dockerfile` and checked by running it (`services/api`'s `build` script, `scripts/image.ts`; ADR-024, `docs/plans/stage-0.md` slice 8a);
 - the copy lint over every string file;
 - every `tools/ci/*_test.py`, the journal tools' among them.
 
