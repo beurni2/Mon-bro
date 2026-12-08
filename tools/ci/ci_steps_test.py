@@ -116,19 +116,27 @@ PLACEHOLDER = b"# pnpm's native binary replaces this file during installation\n"
 BINARY = b"the binary\n"
 TARBALLS = {"pnpm-12.26.0.tgz": tgz({"package/pnpm": PLACEHOLDER}),
             "pnpm-exe.linux-x64-12.26.0.tgz": tgz({"package/pnpm": BINARY})}
+# The arm64 macOS runner's: the same wrapper, and its own binary.
+MAC_BINARY = b"the macOS binary\n"
+MAC_TARBALLS = {"pnpm-12.26.0.tgz": TARBALLS["pnpm-12.26.0.tgz"],
+                "pnpm-exe.darwin-arm64-12.26.0.tgz": tgz({"package/pnpm": MAC_BINARY})}
 
 
 def sri(data):
     return "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
 
 
-def lockfile(wrapper=TARBALLS["pnpm-12.26.0.tgz"], binary=TARBALLS["pnpm-exe.linux-x64-12.26.0.tgz"]):
+def lockfile(wrapper=TARBALLS["pnpm-12.26.0.tgz"], binary=TARBALLS["pnpm-exe.linux-x64-12.26.0.tgz"],
+             mac=MAC_TARBALLS["pnpm-exe.darwin-arm64-12.26.0.tgz"]):
     return ("---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    packageManagerDependencies:\n"
             "      pnpm:\n        specifier: 12.26.0\n        version: 12.26.0\n\npackages:\n\n"
+            f"  '@pnpm/exe.darwin-arm64@12.26.0':\n    resolution: {{integrity: {sri(mac)}}}\n"
+            "    cpu: [arm64]\n    os: [darwin]\n\n"
             f"  '@pnpm/exe.linux-x64@12.26.0':\n    resolution: {{integrity: {sri(binary)}}}\n"
             "    cpu: [x64]\n    os: [linux]\n\n"
             f"  pnpm@12.26.0:\n    resolution: {{integrity: {sri(wrapper)}}}\n    hasBin: true\n\n"
-            "snapshots:\n\n  '@pnpm/exe.linux-x64@12.26.0': {}\n\n  pnpm@12.26.0: {}\n\n"
+            "snapshots:\n\n  '@pnpm/exe.darwin-arm64@12.26.0': {}\n\n"
+            "  '@pnpm/exe.linux-x64@12.26.0': {}\n\n  pnpm@12.26.0: {}\n\n"
             "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n")
 
 
@@ -652,12 +660,12 @@ class RootStepsTest(StepsTest):
         self.step("install")
         self.assertEqual(self.shell.commands, [["pnpm", "install", "--frozen-lockfile"]])
 
-    def setup_pnpm(self, shell=None, path=None):
-        """setup-pnpm on x86-64 Linux, with PATH the fake npm's global bin (or `path`)."""
+    def setup_pnpm(self, shell=None, path=None, here=("Linux", "x86_64")):
+        """setup-pnpm on x86-64 Linux (or `here`), with PATH the fake npm's global bin (or `path`)."""
         shell = shell or PackingShell()
         shell.prefix = os.path.join(self.repo.top, "npm-global")
-        with mock.patch("platform.system", return_value="Linux"), \
-                mock.patch("platform.machine", return_value="x86_64"):
+        with mock.patch("platform.system", return_value=here[0]), \
+                mock.patch("platform.machine", return_value=here[1]):
             code, out = self.step("setup-pnpm", shell=shell,
                                   environ={"PATH": shell.bin if path is None else path})
         return code, out, shell
@@ -747,20 +755,46 @@ class RootStepsTest(StepsTest):
         with open(os.path.join(root, "package.json"), encoding="utf-8") as f:
             version = ci_steps.PACKAGE_MANAGER.match(json.load(f)["packageManager"]).group(1)
         with open(os.path.join(root, "pnpm-lock.yaml"), encoding="utf-8") as f:
-            digests = ci_steps.pnpm_digests(f.read(), version)
-        self.assertEqual(sorted(digests), sorted(ci_steps.PNPM_PACKAGES))
-        self.assertTrue(all(len(digest) == 64 for digest in digests.values()))
+            lock = f.read()
+        for binary in ci_steps.PNPM_BINARIES.values():
+            with self.subTest(binary=binary):
+                digests = ci_steps.pnpm_digests(lock, version, binary)
+                self.assertEqual(sorted(digests), sorted([ci_steps.PNPM_WRAPPER, binary]))
+                self.assertTrue(all(len(digest) == 64 for digest in digests.values()))
 
-    def test_setup_pnpm_runs_on_x86_64_linux_alone(self):
-        for system, machine in [("Linux", "aarch64"), ("Darwin", "x86_64"), ("Darwin", "arm64")]:
+    def test_setup_pnpm_runs_on_x86_64_linux_and_arm64_macos_alone(self):
+        self.assertEqual(sorted(ci_steps.PNPM_BINARIES), [("Darwin", "arm64"), ("Linux", "x86_64")])
+        for system, machine in [("Linux", "aarch64"), ("Darwin", "x86_64"), ("Windows", "AMD64")]:
             with self.subTest(platform=(system, machine)):
                 shell = PackingShell()
                 with mock.patch("platform.system", return_value=system), \
                         mock.patch("platform.machine", return_value=machine):
                     code, out = self.step("setup-pnpm", shell=shell)
                 self.assertEqual(code, 1)
-                self.assertIn("x86-64 Linux only", out)
+                self.assertIn("x86-64 Linux and arm64 macOS only", out)
                 self.assertEqual(shell.commands, [])
+
+    # app-release builds the iPhone app on GitHub's arm64 macOS runner (app_release_steps.py).
+    def test_setup_pnpm_on_arm64_macos_takes_and_checks_the_macos_binary(self):
+        code, out, shell = self.setup_pnpm(PackingShell(MAC_TARBALLS, installs=MAC_BINARY),
+                                           here=("Darwin", "arm64"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(shell.commands, [
+            ["npm", "pack", "--loglevel=error", "--pack-destination", shell.folder,
+             "pnpm@12.26.0", "@pnpm/exe.darwin-arm64@12.26.0"],
+            ["npm", "install", "--global", "--offline", os.path.join(shell.folder, "pnpm-12.26.0.tgz"),
+             os.path.join(shell.folder, "pnpm-exe.darwin-arm64-12.26.0.tgz")]])
+
+    def test_setup_pnpm_on_arm64_macos_refuses_the_linux_binary_or_an_unpinned_one(self):
+        cases = {"the Linux binary installed": PackingShell(MAC_TARBALLS, installs=BINARY),
+                 "a tarball the lockfile doesn't pin": PackingShell(
+                     dict(MAC_TARBALLS, **{"pnpm-exe.darwin-arm64-12.26.0.tgz": b"other\n"}),
+                     installs=MAC_BINARY)}
+        for name, shell in cases.items():
+            with self.subTest(case=name):
+                code, out, _ = self.setup_pnpm(shell, here=("Darwin", "arm64"))
+                self.assertEqual(code, 1, out)
+                self.assertIn("@pnpm/exe.darwin-arm64@12.26.0", out)
 
     # After the install, the `pnpm` every later step runs must be the checked binary (round 2 of
     # Tadayo PR #156's review): an npm that skips the wrapper's install script (npm 12 blocks install
