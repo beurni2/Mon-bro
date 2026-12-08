@@ -1,6 +1,6 @@
 # Handoff 1: brief
 
-The brief as the founder pasted it into Claude Design on 7 December 2026, from `docs/plans/stage-0.md` section 6 with the notes from handoff 0's check (kept in the project's files as `design/handoff-1/handoff-1-paste-this.txt`). The founder chose, in the api thread at 12:34 UTC, to send it at once, in the Claude Design project that made handoff 0, before handoff 0's component sheet was on `main` as the plan's section 6 asks: a departure, recorded here and in `docs/design/handoff-1/check.md`.
+The brief as the founder pasted it into Claude Design on 7 December 2026, from `docs/plans/stage-0.md` section 6 with the notes from handoff 0's check (the text the api thread gave the founder to paste). The founder chose, in the api thread at 12:34 UTC, to send it at once, in the Claude Design project that made handoff 0, before handoff 0's component sheet was on `main` as the plan's section 6 asks: a departure, recorded here and in `docs/design/handoff-1/check.md`.
 
 ```
 Design handoff 1: Mon Bro's sign-in, preferences, first Home states, Espace Pro's set-up, and Founder Studio's first screens

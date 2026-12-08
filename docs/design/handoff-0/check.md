@@ -1,12 +1,12 @@
 # Handoff 0: the check of Claude Design's delivery
 
-First checked by the api thread on 7 December 2026 (its draft, kept in the project's files as `design/handoff-0/check-draft.md`), against `docs/design/handoff-0/brief.md` and `docs/DESIGN-HANDOFF.md`. Brought into the repository and checked again by the app lane on 8 December 2026, in the design PR `app/st0-handoff-0`, which brings handoffs 0 and 1 in together: the founder sent both before either was on `main`, and one PR keeps `design/reference/INVENTORY.md` from conflicting with itself.
+First checked by the api thread on 7 December 2026 (its draft check, kept with the founder's attachment outside the repository), against `docs/design/handoff-0/brief.md` and `docs/DESIGN-HANDOFF.md`. Brought into the repository and checked again by the app lane on 8 December 2026, in the design PR `app/st0-handoff-0`, which brings handoffs 0 and 1 in together: the founder sent both before either was on `main`, and one PR keeps `design/reference/INVENTORY.md` from conflicting with itself.
 
 ## The file
 
 - `Mon_Bro_Design_Handoff_0.zip`, attached by the founder on 7 December 2026 at 12:26 UTC. SHA-256 `fb56980045233ffbe2f4bf09c8d91fbb42802104d008fce45b536ddd68031b74`, 10.8 MB.
 - 100 entries, 14.3 MB unpacked. No links, absolute paths or `.git`, so nothing was skipped.
-- Kept as it arrived in the project's files, `design/handoff-0/delivery/Mon_Bro_Design_Handoff_0.zip`, and unpacked as it arrived into `design/reference/claude-design/handoff-0/` by the app lane's design PR (`app/st0-handoff-0`, 8 December 2026): the zip's SHA-256 checked again there, and the same number of files on disk.
+- Kept as it arrived, outside the repository, with the founder's other attachments, and unpacked as it arrived into `design/reference/claude-design/handoff-0/` by the app lane's design PR (`app/st0-handoff-0`, 8 December 2026): the zip's SHA-256 checked again there, and the same number of files on disk.
 - What it holds:
     - `index.html` and `manifest.json`: the 45 artboards, each with its title, size, PNG, HTML and PDF page;
     - `DECISIONS.md` and `decisions.html`: the answers to the brief's four questions, and the demo data chosen;
@@ -109,9 +109,10 @@ First checked by the api thread on 7 December 2026 (its draft, kept in the proje
 
 - **Checked the zip again:** its SHA-256 matches the line above, and it unpacked to the number of files `manifest.json` and the draft give, with no links.
 - **Named the files** by `docs/DESIGN-HANDOFF.md`'s naming rule, from each artboard's title in `manifest.json`: a frame "<id> / <state>" became `screens/<slug>.png`, a narrow or 200 % frame `screens/<slug>-320.png` or `-200.png`, and a sheet "<group> / <name>" `components/components-<slug>.png`. Every title matched an inventory state's slug, so no state was added.
-- **Copied the delivered PNGs as they are,** rather than rendering the HTML again: each is exactly twice its artboard in `manifest.json` (the script asserted it for every file), drawn by Claude Design with the three Source Sans 3 files the delivery includes, so no font could be substituted. Nothing in a frame was changed.
+- **Copied the delivered PNGs as they are,** rather than rendering the HTML again: each is exactly twice its artboard in `manifest.json` (the naming script below asserted it for every file). They are Claude Design's own renders: the PDF embeds only Source Sans 3 and the HTML loads only the three files in `fonts/` (the api thread's check, item 4), and B01 / Nouvel invité and B02 / Numéro were looked at; no frame was rendered again in the session, so no font could be swapped in by it. Nothing in a frame was changed.
 - **Kept the full-length frames** (handoff 0's D5): heights follow each frame's scroll, not 844 points. The `app` workflow's contact sheets scale them.
 - **Marked the states** in `design/reference/INVENTORY.md`: `received 0`, with the frame's file and its key; the states already `built` from a frame kept their status, with the file now named.
+- **One more difference, D6, found by this PR's review:** every amount in the delivery's HTML (202 of them) puts a narrow no-break space (U+202F) before "F" and "F CFA", where T48 puts a no-break space (U+00A0) there and the narrow one only between the groups of digits. So item 6's "386 of 386" counts the spaces between groups, not the one before the currency. Handoff 1's check finds the same in F20 (its D1). The build writes every amount through `formatAmount` and `formatAmountShort` (`@monbro/domain/format`), never from a frame's text.
 - **The differences above** are written into the rows they touch, and are for the build: the rule wins until the founder decides. D2 is resolved by handoff 1's B02 / Numéro, which shows the digits as they're typed.
 
 ## The files
@@ -163,3 +164,34 @@ First checked by the api thread on 7 December 2026 (its draft, kept in the proje
 | C20 | 13a / Studio · 1280 | `components/components-13a-studio-1280.png` (2560×6654) | `dbbbd3382a354119` |
 | C21 | 13b / Studio · 390 | `components/components-13b-studio-390.png` (780×7536) | `500305a0526b9289` |
 | C22 | 14 / Page publique | `components/components-14-page-publique.png` (780×1024) | `5a77b95698c1809e` |
+
+## The naming script
+
+Run from the repository root with both deliveries unpacked (`python3 -I place.py /tmp/placed.json`); it wrote `screens/` and `components/` for both handoffs, and the review of this PR ran it again on a copy and got the same bytes.
+
+```python
+# Names handoffs 0 and 1's PNGs by docs/DESIGN-HANDOFF.md's naming rule (app/st0-handoff-0).
+# Run from the repository root: python3 -I docs/design/handoff-0/tools/place.py
+import json,unicodedata,re,shutil,struct,sys,hashlib
+def slug(t):
+    sid,_,rest=t.partition(' / ')
+    rest=rest.replace('200 %','200')
+    r=unicodedata.normalize('NFKD',rest); r=''.join(c for c in r if not unicodedata.combining(c)).lower()
+    r=re.sub(r'[^a-z0-9]+','-',r).strip('-')
+    return sid+('-'+r if r else '')
+def dims(p):
+    b=open(p,'rb').read(24); return struct.unpack('>II',b[16:24])
+out=[]
+for n in (0,1):
+  base=f'design/reference/claude-design/handoff-{n}/'
+  m=json.load(open(base+'manifest.json'))
+  for a in m['artboards']:
+    src=base+a['png']; w,h=dims(src)
+    assert (w,h)==(a['width']*2,a['height']*2),(src,w,h)
+    if a['group']=='frames': dst='design/reference/screens/'+slug(a['title'])+'.png'
+    else: dst='design/reference/components/components-'+slug(a['title'])+'.png'
+    shutil.copyfile(src,dst)
+    out.append((n,a['key'],a['title'],dst,w,h,hashlib.sha256(open(dst,'rb').read()).hexdigest()))
+json.dump(out,open(sys.argv[1] if len(sys.argv)>1 else '/tmp/placed.json','w'),ensure_ascii=False,indent=0)
+print(len(out))
+```

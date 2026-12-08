@@ -166,7 +166,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other reading would write every time in the "h" form: "2 décembre à 8 h 40", "Aujourd’hui à 9 h 05".
     - Needed by: Stage 1, when the first dates reach a screen.
 - **FQ30. The French name for a Plan d'offre's stock pool.**
-    - Spec §09 sets units aside for a Plan d'offre from a branch's stock, and M11 shows them beside the ordinary reservations and the free units. Handoff 1's M11 frames (F36 to F39) call them "Pool du Plan d'offre", an English word; the specs give no French label (`docs/design/handoff-1/check.md`, D4).
-    - **Default:** "Réservé au Plan d’offre" for the count's label, and "Stock du Plan d’offre" where a heading names the units themselves. The copy lint keeps the product name capitalised (ADR-030).
-    - The other readings: "Lot du Plan d’offre", "Stock dédié", or the founder's own words.
+    - Spec §09 sets units aside for a Plan d'offre from a branch's stock ("30 allocated to a merchant offering plan"), and M11 shows them beside the ordinary reservations and the free units. Handoff 1's M11 frames (F36 to F39) call them "Pool du Plan d'offre", an English word; the specs give no French label (`docs/design/handoff-1/check.md`, D4).
+    - **Default:** "Alloué au Plan d’offre" for the count's label, as spec §09 says "allocated" and the frames already say "Allocation refusée"; "Stock du Plan d’offre" where a heading names the units themselves. The copy lint keeps the product name capitalised (ADR-030).
+    - The other readings: "Réservé au Plan d’offre" (close to the frames' "Réservations ordinaires" beside it), "Lot du Plan d’offre", "Stock dédié", or the founder's own words.
     - Needed by: Stage 1, when M11 is built.

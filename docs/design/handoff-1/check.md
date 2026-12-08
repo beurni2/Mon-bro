@@ -1,6 +1,6 @@
 # Handoff 1: the check of Claude Design's delivery
 
-First checked by the api thread on 7 December 2026 (its draft, kept in the project's files as `design/handoff-1/check-draft.md`), against `docs/design/handoff-1/brief.md` and `docs/DESIGN-HANDOFF.md`. Brought into the repository and checked again by the app lane on 8 December 2026, in the design PR `app/st0-handoff-0`, which brings handoffs 0 and 1 in together: the founder sent both before either was on `main`, and one PR keeps `design/reference/INVENTORY.md` from conflicting with itself.
+First checked by the api thread on 7 December 2026 (its draft check, kept with the founder's attachment outside the repository), against `docs/design/handoff-1/brief.md` and `docs/DESIGN-HANDOFF.md`. Brought into the repository and checked again by the app lane on 8 December 2026, in the design PR `app/st0-handoff-0`, which brings handoffs 0 and 1 in together: the founder sent both before either was on `main`, and one PR keeps `design/reference/INVENTORY.md` from conflicting with itself. Studio's frames (F46 to F56) are the web lane's to build from.
 
 The departure from `docs/plans/stage-0.md` section 6: handoff 1 was sent before handoff 0's component sheet was on `main` (the founder's choice, 7 December 2026, 12:34 UTC). It was drawn in the Claude Design project that made handoff 0, from `main`'s specs (`source-manifest.json`: 7 of 7 files at `main`'s blobs), so it builds on the same component sheet.
 
@@ -8,7 +8,7 @@ The departure from `docs/plans/stage-0.md` section 6: handoff 1 was sent before 
 
 - `Mon_Bro_Design_Handoff_1.zip`, attached by the founder on 7 December 2026 at 15:05 UTC. SHA-256 `7e2b1508ac5dafa3544666934d9feaaef005b50354a02aa432c030f3fcdce960`, 13.3 MB.
 - 133 entries, 17.2 MB unpacked. No links, absolute paths or `.git`, so nothing was skipped.
-- Kept as it arrived in the project's files, `design/handoff-1/delivery/Mon_Bro_Design_Handoff_1.zip`, and unpacked as it arrived into `design/reference/claude-design/handoff-1/` by the app lane's design PR (`app/st0-handoff-0`, 8 December 2026): the zip's SHA-256 checked again there, and the same number of files on disk.
+- Kept as it arrived, outside the repository, with the founder's other attachments, and unpacked as it arrived into `design/reference/claude-design/handoff-1/` by the app lane's design PR (`app/st0-handoff-0`, 8 December 2026): the zip's SHA-256 checked again there, and the same number of files on disk.
 - What it holds:
     - `index.html` and `manifest.json`: the 61 artboards, each with its title, size, PNG, HTML, PDF page, where Android's Back goes, and its text scale;
     - `LIRE-MOI.md` and `notes.html`: the answers to the brief's two questions, the corrections from handoff 0, and the demo data;
@@ -76,7 +76,7 @@ The departure from `docs/plans/stage-0.md` section 6: handoff 1 was sent before 
 
 - **Checked the zip again:** its SHA-256 matches the line above, and it unpacked to the number of files `manifest.json` and the draft give, with no links.
 - **Named the files** by `docs/DESIGN-HANDOFF.md`'s naming rule, from each artboard's title in `manifest.json`: a frame "<id> / <state>" became `screens/<slug>.png`, a narrow or 200 % frame `screens/<slug>-320.png` or `-200.png`. Every title matched an inventory state's slug, so no state was added.
-- **Copied the delivered PNGs as they are,** rather than rendering the HTML again: each is exactly twice its artboard in `manifest.json` (the script asserted it for every file), drawn by Claude Design with the three Source Sans 3 files the delivery includes, so no font could be substituted. Nothing in a frame was changed.
+- **Copied the delivered PNGs as they are,** rather than rendering the HTML again: each is exactly twice its artboard in `manifest.json` (the naming script in `docs/design/handoff-0/check.md` asserted it for every file). They are Claude Design's own renders: the PDF embeds only Source Sans 3 and the HTML loads only the three files in `fonts/` (the api thread's check, item 4), and B01 / Nouvel invité and B02 / Numéro were looked at; no frame was rendered again in the session, so no font could be swapped in by it. Nothing in a frame was changed.
 - **Kept the full-length frames** (handoff 0's D5): heights follow each frame's scroll, not 844 points. The `app` workflow's contact sheets scale them.
 - **Marked the states** in `design/reference/INVENTORY.md`: `received 1`, with the frame's file and its key; the states already `built` from a frame kept their status, with the file now named.
 - **The differences above** are written into the rows they touch, and are for the build: the rule wins until the founder decides. D4 is FQ30 in `docs/QUESTIONS.md`.

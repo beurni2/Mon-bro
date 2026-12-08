@@ -258,7 +258,7 @@ ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Successful depo
 |---|---|---|---|---|---|---|
 | B21 / Prix final / Remboursement en cours | `B21-prix-final-remboursement-en-cours` | Successful prepaid, refund owed (render) | `ux-v1/B21-prix-final-remboursement-en-cours.png` | `screens/B21-prix-final-remboursement-en-cours.png`, F14 of handoff 0 | received 0 | KD8, KD15; In handoff 0's brief |
 | B21 / Prix final / Acompte | `B21-prix-final-acompte` | Successful deposit |  | | spec only | "À payer au retrait" = P − D (T39) |
-| B21 / Minimum non atteint | `B21-minimum-non-atteint` | Minimum missed |  | | spec only |  |
+| B21 / Minimum non atteint | `B21-minimum-non-atteint` | Minimum missed |  |  | spec only | Handoff 0's D3 (sheet C13): its "doit être remboursé" names a refund before the partner's evidence; the build names the amount to be returned without the refund's words (T47; `docs/design/handoff-0/check.md`) |
 | B21 / Annulé par la boutique | `B21-annule-par-la-boutique` | Merchant canceled |  | | spec only |  |
 
 ### B22 · Reservations (Réservations)
@@ -429,7 +429,7 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Capture business and 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
 | M01 / Entreprise | `M01-entreprise` | Business | | `screens/M01-entreprise.png`, F21 of handoff 1 | received 1 | |
-| M01 / Première boutique | `M01-premiere-boutique` | First branch | | `screens/M01-premiere-boutique.png`, F22 of handoff 1 | received 1 | |
+| M01 / Première boutique | `M01-premiere-boutique` | First branch |  | `screens/M01-premiere-boutique.png`, F22 of handoff 1 | received 1 | Handoff 1's D3: hours as "08:00"; the build writes FQ29's "8 h" unless the founder says otherwise |
 | M01 / Dossier incomplet | `M01-dossier-incomplet` | Incomplete application saved | | `screens/M01-dossier-incomplet.png`, F23 of handoff 1 | received 1 | |
 
 ### M02 · Verification (Vérification)
@@ -569,7 +569,7 @@ ux §26, §17 · app lane · Stage 6. The spec's variants: Show verification, im
 |---|---|---|---|---|---|---|
 | M15 / Vérification en cours | `M15-verification-en-cours` | Verification |  | | spec only |  |
 | M15 / Réussi | `M15-reussi` | Success |  | | spec only |  |
-| M15 / Minimum non atteint | `M15-minimum-non-atteint` | Failure |  | | spec only |  |
+| M15 / Minimum non atteint | `M15-minimum-non-atteint` | Failure |  |  | spec only | Handoff 0's D3 (sheet C13): its "doit être remboursé" names a refund before the partner's evidence; the build names the amount to be returned without the refund's words (T47; `docs/design/handoff-0/check.md`) |
 | M15 / Exceptions | `M15-exceptions` | Exception cases |  | | spec only |  |
 
 ### M16 · Fulfillment board (Ventes)
@@ -621,9 +621,9 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Edit profile, hours, 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M20 / Fiche | `M20-fiche` | Profile and address |  | `screens/M20-fiche.png`, F40 of handoff 1 | received 1 | Handoff 1's D3: hours as "08:00"; the build writes FQ29's "8 h" unless the founder says otherwise |
-| M20 / Horaires | `M20-horaires` | Hours |  | `screens/M20-horaires.png`, F41 of handoff 1 | received 1 | Handoff 1's D3 (as M20 / Fiche) |
-| M20 / Aperçu public | `M20-apercu-public` | Preview public display |  | `screens/M20-apercu-public.png`, F42 of handoff 1 | received 1 | Handoff 1's D3 (as M20 / Fiche) |
+| M20 / Fiche | `M20-fiche` | Profile and address |  | `screens/M20-fiche.png`, F40 of handoff 1 | received 1 |  |
+| M20 / Horaires | `M20-horaires` | Hours |  | `screens/M20-horaires.png`, F41 of handoff 1 | received 1 | Handoff 1's D3 (as M01 / Première boutique) |
+| M20 / Aperçu public | `M20-apercu-public` | Preview public display |  | `screens/M20-apercu-public.png`, F42 of handoff 1 | received 1 | Handoff 1's D3 (as M01 / Première boutique) |
 
 ### M21 · Staff (Équipe)
 
