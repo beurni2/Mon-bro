@@ -86,6 +86,15 @@ One fresh reviewer (privacy, security and general), given the diff and the sourc
 
 Also found while fixing: `contextRules` let `!../x` through (its `..` check read `!..`); its test caught it, fixed. Nine planted mutations of the new guards, each caught.
 
+## 9. PR 2 as built and verified (`api/st0-deploy-dev`, PR #28)
+
+Written after the merge, in slice 11's branch, as guard 1 kept PR 2 to CI configuration.
+
+- **Three `ops` scripts, not one.** Section 4 planned one `deploy` script with an `app` input. PR 2 built `deploy-api`, `deploy-studio` and `deploy-site` instead, each `node tools/ops/src/main.ts deploy --app=<app>` (`tools/ci/ops_steps.py` `Script.arguments`), each holding only its own app's deploy token. So no job ever holds two apps' tokens, and an input can't pick the wrong one.
+- **`check-commit` first in every job** (`tools/ci/deploy_dev_steps.py`, added after the two reviews): with the job's token alone and `actions: read`, before anything is installed or any secret read. It refuses unless the commit's `ci` run on `main` passed and the commit is `main`'s head. It asks for the head on every run by hand, every re-run and every attempt of `deploy-dev`'s `migrate`; only a push's first attempt of the jobs after `migrate` skips that question (`AFTER_MIGRATE`). So an older run or re-run can't put older code back on `dev`, and `ops` by hand runs only from `main`'s head once its `ci` passed.
+- **Limits.** Every step before a script's has its own `timeout-minutes` (checkout 5, check 2, check-commit 6, setup-node 5, setup-pnpm 5, install 10, setup-flyctl 5: 38 in all). A deploy's job has 125 minutes, since `deploy.ts`'s own limits add up to about 83 (`ops_steps_test.py` `DeployLimitsTest`). The probe needs `migrate` and `deploy-site`, and runs whenever `migrate` passed.
+- **On `dev`.** The merge's run, `deploy-dev` 48099430479, passed every job in 10 minutes. `check-commit` read `main` with a read-only token; `migrate` had nothing to apply; each image was built, checked, pushed with its own app's token and deployed; every Machine ran the pushed digest; each health path answered 200 over HTTPS (Fly gave the apps their addresses on this first deploy); the probe passed 24 of 24. PR #29's merge ran it again green (48113415023).
+
 ## Not in this slice
 
 The worker (its first job); `prod` and `deploy-prod` (Gate D); the founder's domain (FQ15); the web images in `ci` on every branch (after slice 10b, in its own CI-configuration PR). Stage 5's app-link files in the site's `public/.well-known/`: the site's allowlist drops every dotfile (`**/.*`), so that change adds an explicit exception and a test.
