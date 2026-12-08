@@ -19,8 +19,9 @@ Keep this current. It's the short view, and the first file the next session read
 ## app lane
 
 - **Done:** started on 2026-12-08 at 00:49 UTC, once slice 7 (PR #16) merged.
-- **In progress:** the design PR `app/st0-handoff-0`: handoffs 0 and 1 into `design/reference/` (slice 12, taken first).
-- **Next:** slice 9 (`app/st0-shell`), B01 and B02 from handoff 1's frames; then slices 10 and 11 (`docs/plans/stage-0.md`).
+    - Slice 12, PR #18, merged at 01:4x UTC (`be482d2`): handoffs 0 and 1 in `design/reference/` (the deliveries, 84 frames, 22 component sheets, the inventory, the two checks, FQ30).
+- **In progress:** slice 9, `app/st0-shell` (`docs/plans/stage-0-app-shell.md`): the Expo app at SDK 58 with B01 and B02 built from handoff 1's frames, Accueil's Stage 0 state, the four tabs' empty states, Espace Pro's switch in Moi, the Lab (23 states) and the Expo Go check (T61). Next: the `app` workflow's screenshots, the Expo Go preview, the review and the PR.
+- **Next:** slice 10 (`app/st0-release`, under a freeze), then slice 11 (SP1, SP2) (`docs/plans/stage-0.md`).
 - **Needs from the other lanes:** none.
 
 ## web lane

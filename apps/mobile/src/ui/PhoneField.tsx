@@ -1,0 +1,111 @@
+// The phone number field (handoff 1's B02 / Numéro, F04, which settles handoff 0's D2): the +226
+// prefix labelled beside the digits, which show in pairs as they're typed; paste and autofill
+// accepted with or without the prefix (ux §04).
+import { useState } from "react";
+import { StyleSheet, TextInput, View } from "react-native";
+
+import { nationalDigits, pairs } from "./fields.ts";
+import { color, font, radius, touch } from "./theme.ts";
+import { Txt } from "./Txt.tsx";
+
+type Props = {
+  label: string;
+  country: string;
+  countryLabel: string;
+  value: string;
+  onChange: (digits: string) => void;
+  onSubmit?: () => void;
+  error?: string | undefined;
+  hint?: string | undefined;
+  autoFocus?: boolean;
+  testID?: string;
+};
+
+export function PhoneField({
+  label,
+  country,
+  countryLabel,
+  value,
+  onChange,
+  onSubmit,
+  error,
+  hint,
+  autoFocus,
+  testID,
+}: Props) {
+  const [focused, setFocused] = useState(Boolean(autoFocus));
+  return (
+    <View style={styles.stack}>
+      <Txt variant="strong" nativeID="phone-label">
+        {label}
+      </Txt>
+      <View style={[styles.ring, focused && !error && styles.ringOn]}>
+        <View style={[styles.field, error ? styles.invalid : null]}>
+          <Txt variant="fine" accessibilityLabel={countryLabel}>
+            {country}
+          </Txt>
+          <TextInput
+            testID={testID}
+            value={pairs(value)}
+            onChangeText={(text) => {
+              onChange(nationalDigits(text));
+            }}
+            onSubmitEditing={onSubmit}
+            onFocus={() => {
+              setFocused(true);
+            }}
+            onBlur={() => {
+              setFocused(false);
+            }}
+            autoFocus={autoFocus}
+            keyboardType="phone-pad"
+            textContentType="telephoneNumber"
+            autoComplete="tel"
+            returnKeyType="next"
+            maxLength={14}
+            accessibilityLabel={label}
+            accessibilityLabelledBy="phone-label"
+            style={styles.input}
+          />
+        </View>
+      </View>
+      {error ? (
+        <Txt variant="sub" tone="critical" accessibilityLiveRegion="polite">
+          {error}
+        </Txt>
+      ) : hint ? (
+        <Txt variant="sub">{hint}</Txt>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: 8 },
+  ring: { borderRadius: radius.control + 4, borderWidth: 2, borderColor: "transparent", padding: 2, margin: -4 },
+  ringOn: { borderColor: color.forest },
+  field: {
+    minHeight: touch,
+    borderWidth: 1,
+    borderColor: color.control,
+    borderRadius: radius.control,
+    backgroundColor: color.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  invalid: { borderWidth: 2, borderColor: color.critical },
+  input: {
+    flexGrow: 1,
+    minWidth: 120,
+    fontFamily: font.semibold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: color.ink,
+    fontVariant: ["tabular-nums"],
+    padding: 0,
+  },
+});

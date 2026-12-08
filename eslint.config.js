@@ -41,6 +41,12 @@ export default tseslint.config(
       ...reactHooks.configs.flat["recommended-latest"].rules,
     },
   },
+  // React's rules of hooks over the Expo app too (apps/mobile, Stage 0 slice 9).
+  {
+    files: ["apps/mobile/**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    rules: reactHooks.configs.flat["recommended-latest"].rules,
+  },
   // No copy written straight into the apps' components (ADR-028; tools/lint/no-inline-copy.js).
   {
     files: ["apps/**/*.tsx"],

@@ -1,0 +1,26 @@
+{
+  "header": {
+    "mode": "Espace Pro",
+    "noBranch": "Aucune boutique active"
+  },
+  "tabs": {
+    "home": "Accueil",
+    "requests": "Demandes",
+    "offers": "Offres",
+    "sales": "Ventes",
+    "shop": "Boutique"
+  },
+  "back": "Revenir à mes achats",
+  "empty": {
+    "homeTitle": "Rien à traiter pour le moment",
+    "homeBody": "Les retraits du jour, les exceptions et les recherches sans réponse apparaîtront ici, en premier.",
+    "requestsTitle": "Aucune demande",
+    "requestsBody": "Les recherches des acheteurs de vos zones apparaîtront ici.",
+    "offersTitle": "Aucune offre",
+    "offersBody": "Vos offres privées et vos Plans d’offre apparaîtront ici.",
+    "salesTitle": "Aucune vente",
+    "salesBody": "Vos réservations, vos retraits et vos ventes apparaîtront ici.",
+    "shopTitle": "Aucune boutique",
+    "shopBody": "Votre entreprise, vos boutiques, votre catalogue et votre stock apparaîtront ici après votre inscription."
+  }
+}

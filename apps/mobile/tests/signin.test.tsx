@@ -1,0 +1,216 @@
+// B02's controller against the contract's answers (src/signin/useSignIn.ts; spec §32, T13, T21):
+// the calls it makes, what it keeps on the phone, the server's resend wait, and the failures.
+import { act, renderHook } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+
+import { SessionProvider, useSession } from "../src/session/SessionProvider.tsx";
+import { useSignIn } from "../src/signin/useSignIn.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+const challenge = {
+  challenge_id: "00000000-0000-4000-8000-000000000001",
+  phone_suffix: "27",
+  expires_at: "2026-12-08T08:10:00.000Z",
+  resend_available_at: "2026-12-08T08:00:42.000Z",
+  server_time: "2026-12-08T08:00:00.000Z",
+};
+const session = {
+  access_token: "access-sentinel-7f3a",
+  access_expires_at: "2026-12-08T09:00:00.000Z",
+  refresh_token: "refresh-sentinel-91c2",
+  refresh_expires_at: "2027-01-07T08:00:00.000Z",
+};
+
+const urlOf = (input: string | URL | Request) =>
+  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+type Call = { url: string; body: unknown };
+let calls: Call[];
+let answers: (() => Promise<Response>)[];
+
+const json = (status: number, body: unknown) => () =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+const offline = () => Promise.reject(new TypeError("Network request failed"));
+
+beforeEach(() => {
+  SecureStore.__items.clear();
+  calls = [];
+  answers = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    calls.push({ url: urlOf(input), body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null });
+    const next = answers.shift();
+    if (!next) throw new Error("unexpected call");
+    return next();
+  });
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) jest.spyOn(console, level);
+  // The phone's clock is three hours behind the server's: nothing below may depend on it.
+  jest.useFakeTimers({ now: new Date("2026-12-08T05:00:00.000Z") });
+});
+
+afterEach(() => {
+  // Nothing about the number, the code or a token reaches the console (T13).
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    const said = JSON.stringify((console[level] as jest.Mock).mock.calls);
+    for (const secret of ["00000027", "482916", session.access_token, session.refresh_token]) {
+      expect(said).not.toContain(secret);
+    }
+  }
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+function setup() {
+  const onDone = jest.fn();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <SessionProvider initial={{ status: "guest" }}>{children}</SessionProvider>
+  );
+  return renderHook(() => ({ flow: useSignIn(onDone), session: useSession().session, onDone }), { wrapper });
+}
+
+async function settle() {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(0);
+  });
+}
+
+async function toCode() {
+  const hook = await setup();
+  await settle();
+  answers.push(json(200, challenge));
+  await act(() => {
+    hook.result.current.flow.setPhone("00000027");
+  });
+  await act(() => {
+    hook.result.current.flow.submitPhone();
+  });
+  await settle();
+  return hook;
+}
+
+test("asks for a code with the number in +226 form and this installation's id", async () => {
+  const { result } = await toCode();
+  expect(calls).toEqual([
+    {
+      url: "https://monbro-api-dev.fly.dev/v1/auth/code",
+      body: { phone: "+22600000027", installation_id: "00000000-0000-4000-8000-0000000000aa" },
+    },
+  ]);
+  expect(result.current.flow.state).toMatchObject({ step: "code", challenge, resumed: false });
+});
+
+test("the resend wait is the server's 42 seconds, whatever the phone's clock says", async () => {
+  const { result } = await toCode();
+  expect(result.current.flow.resendIn).toBe(42);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(result.current.flow.resendIn).toBe(32);
+  await act(() => {
+    result.current.flow.resend();
+  });
+  expect(calls).toHaveLength(1);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(32_000);
+  });
+  expect(result.current.flow.resendIn).toBe(0);
+});
+
+test("signs in with the code, keeps the tokens in secure storage and drops the verification", async () => {
+  const { result } = await toCode();
+  expect(SecureStore.__items.has("mb.signin.pending")).toBe(true);
+  answers.push(json(200, { step: "signed_in", session }));
+  await act(() => {
+    result.current.flow.setCode("482916");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  await settle();
+  expect(calls[1]).toEqual({
+    url: "https://monbro-api-dev.fly.dev/v1/auth/verify",
+    body: {
+      challenge_id: challenge.challenge_id,
+      code: "482916",
+      installation_id: "00000000-0000-4000-8000-0000000000aa",
+      client: "app",
+    },
+  });
+  expect(result.current.onDone).toHaveBeenCalledTimes(1);
+  expect(result.current.session).toEqual({ status: "signedIn", phoneSuffix: "27" });
+  expect(SecureStore.__items.has("mb.signin.pending")).toBe(false);
+  const stored = SecureStore.__items.get("mb.session") ?? "";
+  expect(JSON.parse(stored)).toEqual({ ...session, phone_suffix: "27" });
+  expect(stored).not.toContain("00000027");
+});
+
+test("a wrong code clears the cells and says so", async () => {
+  const { result } = await toCode();
+  answers.push(json(400, { code: "CODE_INVALID", message: "x", request_id: "r", attempts_left: 4 }));
+  await act(() => {
+    result.current.flow.setCode("000000");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "code", code: "", error: "invalid" });
+  expect(result.current.onDone).not.toHaveBeenCalled();
+});
+
+test("offline, the number stays and the screen says so", async () => {
+  const { result } = await setup();
+  await settle();
+  answers.push(offline);
+  await act(() => {
+    result.current.flow.setPhone("00000027");
+  });
+  await act(() => {
+    result.current.flow.submitPhone();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "number", phone: "00000027", busy: false, error: "offline" });
+});
+
+test("too many tries shows the server's wait", async () => {
+  const { result } = await setup();
+  await settle();
+  answers.push(json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 600 }));
+  await act(() => {
+    result.current.flow.setPhone("00000027");
+  });
+  await act(() => {
+    result.current.flow.submitPhone();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ error: "rateLimited", retryAfter: 600 });
+});
+
+test("an answer that isn't JSON is the service failing, not a crash", async () => {
+  const { result } = await setup();
+  await settle();
+  answers.push(() => Promise.resolve(new Response("<html>502</html>", { status: 502 })));
+  await act(() => {
+    result.current.flow.setPhone("00000027");
+  });
+  await act(() => {
+    result.current.flow.submitPhone();
+  });
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ error: "unavailable" });
+});
+
+test("a verification left halfway resumes, until its code expires", async () => {
+  const receivedAt = Date.now();
+  SecureStore.__items.set("mb.signin.pending", JSON.stringify({ phone: "00000027", challenge, receivedAt }));
+  const { result } = await setup();
+  await settle();
+  expect(result.current.flow.state).toMatchObject({ step: "code", resumed: true });
+
+  // Ten minutes later (the code's life, by the server's two times), it's gone.
+  jest.setSystemTime(receivedAt + 10 * 60 * 1000);
+  const later = await setup();
+  await settle();
+  expect(later.result.current.flow.state).toMatchObject({ step: "number" });
+  expect(SecureStore.__items.has("mb.signin.pending")).toBe(false);
+});

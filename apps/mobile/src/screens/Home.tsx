@@ -1,0 +1,69 @@
+// B04 · Accueil in Stage 0, from handoff 1's F19 (B04 / Peu d'offres): the greeting, the three ways
+// to shop, then Les Plans d'offre, Les Plans d'achat and Le Prix du Jour, each with its honest empty
+// state (ux §04, "Home composition"; T53). The actions F19 draws (the search field, "Trouve-moi ça",
+// "Voir tout", "Élargir la recherche", "Créer un Plan d'achat", "Demander le prix") arrive with the
+// stages that build them; Stage 0 draws none that would lead nowhere.
+import { StyleSheet, View } from "react-native";
+
+import { tb } from "../copy/index.ts";
+import { Card, StatusCard } from "../ui/Card.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { color, touch } from "../ui/theme.ts";
+import { Txt } from "../ui/Txt.tsx";
+
+export type HomeProps = { name?: string | undefined; zones?: readonly string[] | undefined };
+
+export function Home({ name, zones }: HomeProps) {
+  return (
+    <Screen testID="home" tabbed>
+      <View style={styles.spread}>
+        <Txt variant="section" style={styles.shrink}>
+          {name ? tb("home.greeting", { name }) : tb("home.greetingGuest")}
+        </Txt>
+        {zones && zones.length > 0 ? (
+          <View style={styles.scope}>
+            <Icon name="pin" color={color.forest} size={20} />
+            <Txt variant="strong" tone="forest" style={styles.semibold}>
+              {tb("home.zones", { count: zones.length })}
+            </Txt>
+          </View>
+        ) : null}
+      </View>
+      <Card tone="hero">
+        <Txt variant="title" tone="cream">
+          {tb("home.heroTitle")}
+        </Txt>
+        <Txt tone="cream">{tb("home.heroBody")}</Txt>
+      </Card>
+      <Card>
+        <Txt variant="strong">{tb("welcome.priceTitle")}</Txt>
+        <Txt variant="sub">{tb("welcome.priceLead")}</Txt>
+      </Card>
+      <Card>
+        <Txt variant="strong">{tb("welcome.plansTitle")}</Txt>
+        <Txt variant="sub">{tb("welcome.plansLead")}</Txt>
+      </Card>
+      <Txt variant="section">{tb("home.offersTitle")}</Txt>
+      <StatusCard icon="tag" title={tb("home.noOffers")}>
+        <Txt>{tb("home.noOffersBody")}</Txt>
+        {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
+      </StatusCard>
+      <Txt variant="section">{tb("home.buyingTitle")}</Txt>
+      <StatusCard icon="person" title={tb("home.noBuying")}>
+        <Txt>{tb("home.noBuyingBody")}</Txt>
+      </StatusCard>
+      <Txt variant="section">{tb("home.pricesTitle")}</Txt>
+      <StatusCard icon="clock" title={tb("home.noPrices")}>
+        <Txt>{tb("home.noPricesBody")}</Txt>
+      </StatusCard>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  spread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  shrink: { flexShrink: 1 },
+  scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
+  semibold: { fontFamily: "SourceSans3_600SemiBold" },
+});

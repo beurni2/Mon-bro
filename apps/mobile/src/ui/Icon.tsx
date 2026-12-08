@@ -1,0 +1,42 @@
+// The outline pictograms Claude Design drew for handoffs 0 and 1 (24-unit grid, 1.8 stroke, round
+// caps), copied path for path from design/reference/claude-design/handoff-0/editable/
+// C18-11-navigation.html and handoff-1/editable/F05 to F09 (ux §02: "a consistent outline").
+// Decorative: the words beside each icon carry the meaning (T49).
+import Svg, { Path } from "react-native-svg";
+
+export const ICONS = {
+  back: "m14 5-7 7 7 7",
+  check: "m4 12 5 5L20 6",
+  lock: "M4 10h16v11H4Z M8 10V7a4 4 0 1 1 8 0v3",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 6v6l4 2",
+  info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 11v6 M12 7v.1",
+  home: "m3 10 9-7 9 7v10h-6v-6H9v6H3Z",
+  search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
+  tag: "M3 3h9l9 9-9 9-9-9Z M8 8h.01",
+  person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z M4 21a8 8 0 0 1 16 0",
+  pin: "M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  list: "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1",
+  bag: "M4 8h16l-1 13H5Z M8 9V7a4 4 0 0 1 8 0v2",
+  shop: "M4 8l2-5h12l2 5v3H4Z M5 12v9h14v-9 M9 20v-6h6v6",
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color: string }) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Path d={ICONS[name]} />
+    </Svg>
+  );
+}

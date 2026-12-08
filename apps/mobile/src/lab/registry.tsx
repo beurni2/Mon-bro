@@ -1,0 +1,121 @@
+// What each Lab state renders (states.json lists them for the `app` workflow; registry.test.ts
+// keeps the two in step). Screens get the fixtures as props and inert callbacks: the Lab shows
+// states, it doesn't run flows.
+import type { ReactNode } from "react";
+import { View } from "react-native";
+
+import { buyerTabs, proTabs } from "../nav/tabs.ts";
+import { Home } from "../screens/Home.tsx";
+import { LostNumber } from "../screens/LostNumber.tsx";
+import { Me } from "../screens/Me.tsx";
+import { Plans } from "../screens/Plans.tsx";
+import { ProEmpty, type ProTab } from "../screens/Pro.tsx";
+import { Searches } from "../screens/Searches.tsx";
+import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
+import { SignInNumber } from "../screens/SignInNumber.tsx";
+import { Welcome } from "../screens/Welcome.tsx";
+import { TabBarView } from "../ui/TabBar.tsx";
+import { ComponentsSheet } from "./ComponentsSheet.tsx";
+import { fixtures } from "../../fixtures/lab.ts";
+import states from "./states.json";
+
+const noop = () => undefined;
+
+function WithTabs({ children, active, pro }: { children: ReactNode; active: string; pro?: boolean }) {
+  return (
+    <View style={{ flex: 1 }}>
+      {children}
+      <TabBarView items={pro ? proTabs() : buyerTabs()} active={active} onSelect={noop} />
+    </View>
+  );
+}
+
+const code = (props: Partial<SignInCodeProps>) => (
+  <SignInCode
+    suffix={fixtures.phoneSuffix}
+    code=""
+    busy={false}
+    error={null}
+    retryAfter={null}
+    resendIn={0}
+    resumed={false}
+    onCode={noop}
+    onSubmit={noop}
+    onResend={noop}
+    onChangeNumber={noop}
+    onHelp={noop}
+    {...props}
+  />
+);
+
+const pro = (tab: ProTab, route: string) => (
+  <WithTabs active={route} pro>
+    <ProEmpty tab={tab} onBack={noop} />
+  </WithTabs>
+);
+
+export const REGISTRY: Record<string, () => ReactNode> = {
+  "B01-nouvel-invite": () => <Welcome variant="new" onSignIn={noop} onBrowse={noop} />,
+  "B01-invite-de-retour": () => (
+    <Welcome variant="returning" choices={fixtures.guestChoices} onSignIn={noop} onBrowse={noop} />
+  ),
+  "B01-lien-conserve": () => <Welcome variant="link" link={fixtures.link} onSignIn={noop} onBrowse={noop} />,
+  "B02-numero": () => (
+    <SignInNumber
+      phone={fixtures.phone}
+      busy={false}
+      error={null}
+      retryAfter={null}
+      onPhone={noop}
+      onSubmit={noop}
+      onBack={noop}
+      onLost={noop}
+      onTerms={noop}
+    />
+  ),
+  "B02-code": () => code({ code: fixtures.code }),
+  "B02-code-invalide": () => code({ error: "invalid" }),
+  "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
+  "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
+  "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true }),
+  "B04-peu-d-offres": () => (
+    <WithTabs active="accueil">
+      <Home name={fixtures.name} zones={fixtures.zones} />
+    </WithTabs>
+  ),
+  "B08-aucune-recherche": () => (
+    <WithTabs active="recherches">
+      <Searches />
+    </WithTabs>
+  ),
+  "B15-aucun-plan-dans-tes-zones": () => (
+    <WithTabs active="bons-plans">
+      <Plans kind="offers" onKind={noop} />
+    </WithTabs>
+  ),
+  "B29-moi": () => (
+    <WithTabs active="moi">
+      <Me signedIn phoneSuffix={fixtures.phoneSuffix} onPro={noop} onSignOut={noop} />
+    </WithTabs>
+  ),
+  "B29-moi-invite": () => (
+    <WithTabs active="moi">
+      <Me signedIn={false} onSignIn={noop} />
+    </WithTabs>
+  ),
+  "M04-rien-a-traiter": () => pro("home", "accueil"),
+  "M05-aucune-demande": () => pro("requests", "demandes"),
+  "M06-aucune-offre": () => pro("offers", "offres"),
+  "M16-aucune-vente": () => pro("sales", "ventes"),
+  "M20-aucune-boutique": () => pro("shop", "boutique"),
+  "components-boutons": () => <ComponentsSheet part="buttons" />,
+  "components-champs": () => <ComponentsSheet part="fields" />,
+  "components-navigation": () => <ComponentsSheet part="navigation" />,
+  "components-retours": () => <ComponentsSheet part="feedback" />,
+};
+
+export type LabState = { id: string; reference?: string };
+export const STATES: readonly LabState[] = states;
+
+/** The Lab exists only in builds that point at `dev` or the mock (docs/TECH-DESIGN.md section 2). */
+export const LAB_ENABLED = process.env.EXPO_PUBLIC_MONBRO_ENV !== "prod";

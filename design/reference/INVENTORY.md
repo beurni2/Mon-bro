@@ -2,7 +2,7 @@
 
 Every screen family of the UI/UX specification (ux §24 to §27) and each of its states, with its render, its final frame, its status and its stage. Statuses and naming: `docs/DESIGN-HANDOFF.md`, "The inventory" and "Naming rule". Keep it current in the same commit as the change, and never delete a row (ADR-021).
 
-**Counts on 8 December 2026:** 72 families and 287 states (235 app, 52 web): 5 render, 3 render · differs, 194 spec only, 3 new, 1 deferred, 75 received (21 received 0, from handoff 0's 23 key screens; 54 received 1, from handoff 1's 61 frames), 4 built from components (S01 / Connexion's number, SMS code, enrolment and locked account, which F46 doesn't draw, by the web lane's `web/st0-studio-frames`), 2 built (S01 / Connexion and S01 / Bureau, from handoff 1's F46 and F47, by the same branch). Handoffs 0 and 1 entered the repository together through the app lane's design PR `app/st0-handoff-0`: their deliveries in `claude-design/handoff-0/` and `claude-design/handoff-1/`, their 84 frames in `screens/` (77 states, with 7 narrow or 200 % frames named `-320` and `-200` beside their state's), and handoff 0's 22 component sheets in `components/` (`docs/design/handoff-0/check.md`, `docs/design/handoff-1/check.md`). Every frame is full-length rather than 844 points high (handoff 0's D5): the contact sheets scale them. The 28 renders cover 28 states; 20 of them now also have a final frame, which wins over the render.
+**Counts on 8 December 2026:** 72 families and 294 states (242 app, 52 web): 5 render, 3 render · differs, 192 spec only, 3 new, 1 deferred, 65 received (21 received 0, from handoff 0's 23 key screens; 44 received 1, from handoff 1's 61 frames), 13 built from components (S01 / Connexion's number, SMS code, enrolment and locked account, which F46 doesn't draw, by the web lane's `web/st0-studio-frames`; and nine Stage 0 empty states of the app's tabs and Espace Pro, by the app lane's `app/st0-shell`), 12 built (S01 / Connexion and S01 / Bureau, from handoff 1's F46 and F47, by the same web branch; B01's three states, B02's six and B04 / Peu d'offres, from handoff 1's F01 to F09 and F19, by `app/st0-shell`). The seven app rows `app/st0-shell` added are first-use empty states (spec §22) its tabs needed. Handoffs 0 and 1 entered the repository together through the app lane's design PR `app/st0-handoff-0`: their deliveries in `claude-design/handoff-0/` and `claude-design/handoff-1/`, their 84 frames in `screens/` (77 states, with 7 narrow or 200 % frames named `-320` and `-200` beside their state's), and handoff 0's 22 component sheets in `components/` (`docs/design/handoff-0/check.md`, `docs/design/handoff-1/check.md`). Every frame is full-length rather than 844 points high (handoff 0's D5): the contact sheets scale them. The 28 renders cover 28 states; 20 of them now also have a final frame, which wins over the render.
 
 Every async screen also has spec §22's states, snapshotted for each family even where its row doesn't list them: loading, first-use empty, filtered empty, offline with the last refresh, retryable failure, permission denied, and unavailable or deleted. Every state is snapshotted at 390 points, 320 points and 200% text (T51).
 
@@ -40,9 +40,9 @@ ux §24 · app lane · Stage 0. The spec's variants: New guest, returning guest,
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B01 / Nouvel invité | `B01-nouvel-invite` | New guest | | `screens/B01-nouvel-invite.png`, F01 of handoff 1 | received 1 | |
-| B01 / Invité de retour | `B01-invite-de-retour` | Returning guest | | `screens/B01-invite-de-retour.png`, F02 of handoff 1 | received 1 | |
-| B01 / Lien conservé | `B01-lien-conserve` | Preserved link | | `screens/B01-lien-conserve.png`, F03 of handoff 1 | received 1 | A shared link survives sign-in (T19) |
+| B01 / Nouvel invité | `B01-nouvel-invite` | New guest | | `screens/B01-nouvel-invite.png`, F01 of handoff 1 | built | Built by `app/st0-shell` (slice 9): `apps/mobile/src/screens/Welcome.tsx`, Lab state `B01-nouvel-invite`; the frame's "Retour Android" line is the handoff's annotation, not shipped |
+| B01 / Invité de retour | `B01-invite-de-retour` | Returning guest | | `screens/B01-invite-de-retour.png`, F02 of handoff 1 | built | Built by `app/st0-shell`: the guest's choices line waits for B03 (Stage 1), so the app shows this variant without it until then; the Lab shows it from fixtures |
+| B01 / Lien conservé | `B01-lien-conserve` | Preserved link | | `screens/B01-lien-conserve.png`, F03 of handoff 1 | built | A shared link survives sign-in (T19); Built by `app/st0-shell`, in the Lab only: no route keeps a shared link before the public pages and app links (Stages 4 and 5) |
 
 ### B02 · Sign in (Connexion)
 
@@ -50,12 +50,12 @@ ux §24 · app lane · Stage 0. The spec's variants: Invalid code, resend timer,
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B02 / Numéro | `B02-numero` | Phone entry (ux §04) | | `screens/B02-numero.png`, F04 of handoff 1 | received 1 | +226 prefix labelled |
-| B02 / Code | `B02-code` | Code entry, masked destination (ux §04) | | `screens/B02-code.png`, F05 of handoff 1, with `screens/B02-code-320.png` (F57) and `screens/B02-code-200.png` (F58) | received 1 | |
-| B02 / Code invalide | `B02-code-invalide` | Invalid code | | `screens/B02-code-invalide.png`, F06 of handoff 1 | received 1 | |
-| B02 / Renvoi en attente | `B02-renvoi-en-attente` | Resend timer | | `screens/B02-renvoi-en-attente.png`, F07 of handoff 1 | received 1 | The timer comes from the server (T21) |
-| B02 / Numéro perdu | `B02-numero-perdu` | Lost number | | `screens/B02-numero-perdu.png`, F08 of handoff 1 | received 1 | Recovery path (spec §32) |
-| B02 / Vérification interrompue | `B02-verification-interrompue` | Interrupted verification | | `screens/B02-verification-interrompue.png`, F09 of handoff 1 | received 1 | |
+| B02 / Numéro | `B02-numero` | Phone entry (ux §04) | | `screens/B02-numero.png`, F04 of handoff 1 | built | +226 prefix labelled; Built by `app/st0-shell`: `src/screens/SignInNumber.tsx`; the frame's "Numéro fictif pour cette maquette" note isn't shipped; the number's hint and the refusals (invalid, offline, too many tries, unavailable) are new copy; "Conditions et confidentialité" opens the site's `/conditions` (FQ28) |
+| B02 / Code | `B02-code` | Code entry, masked destination (ux §04) | | `screens/B02-code.png`, F05 of handoff 1, with `screens/B02-code-320.png` (F57) and `screens/B02-code-200.png` (F58) | built | Built by `app/st0-shell`: `src/screens/SignInCode.tsx`; the six cells show the digits typed; "Besoin d’aide ?" opens the site's `/aide` (FQ28) |
+| B02 / Code invalide | `B02-code-invalide` | Invalid code | | `screens/B02-code-invalide.png`, F06 of handoff 1 | built | Built by `app/st0-shell`: a wrong or expired code clears the cells and shows one message (`src/signin/machine.ts`) |
+| B02 / Renvoi en attente | `B02-renvoi-en-attente` | Resend timer | | `screens/B02-renvoi-en-attente.png`, F07 of handoff 1 | built | The timer comes from the server (T21); Built by `app/st0-shell`: the wait is counted from the answer's `server_time` (`src/signin/clock.ts`) |
+| B02 / Numéro perdu | `B02-numero-perdu` | Lost number | | `screens/B02-numero-perdu.png`, F08 of handoff 1 | built | Recovery path (spec §32); Built by `app/st0-shell`: recovery has no route in Stage 0's contract, so "Commencer la récupération" stays disabled with its reason beside it; "Contacter l’assistance" opens the site's `/aide` |
+| B02 / Vérification interrompue | `B02-verification-interrompue` | Interrupted verification | | `screens/B02-verification-interrompue.png`, F09 of handoff 1 | built | Built by `app/st0-shell`: a verification left before the code was entered is kept in secure storage until its code expires, and resumes here |
 
 ### B03 · Preferences (Préférences)
 
@@ -80,7 +80,7 @@ ux §24, §05 · app lane · Stage 1. The spec's variants: Pending debit, pickup
 | B04 / Suite | `B04-suite` | Home further down (render) | `ux-v1/B04-suite.png` | `screens/B04-suite.png`, F02 of handoff 0 | received 0 | KD3, KD15; In handoff 0's brief |
 | B04 / Paiement en attente | `B04-paiement-en-attente` | Pending debit |  | | spec only | First on Home (T53) |
 | B04 / Retrait du jour | `B04-retrait-du-jour` | Pickup due |  | | spec only | First on Home (T53) |
-| B04 / Peu d'offres | `B04-peu-d-offres` | Sparse market | | `screens/B04-peu-d-offres.png`, F19 of handoff 1 | received 1 | Honest empty state (T53) |
+| B04 / Peu d'offres | `B04-peu-d-offres` | Sparse market | | `screens/B04-peu-d-offres.png`, F19 of handoff 1 | built | Honest empty state (T53); Built by `app/st0-shell`: `src/screens/Home.tsx`, Accueil's Stage 0 state; the frame's actions for features not built yet are left out rather than shown as dead ends |
 | B04 / Données anciennes | `B04-donnees-anciennes` | Stale data |  | `screens/B04-donnees-anciennes.png`, F20 of handoff 1 | received 1 | Last refresh shown (T52); Handoff 1's D1: the card amounts use a narrow no-break space before "F"; the build uses `formatAmountShort` (T48) |
 
 ### B05 · Global search (Recherche)
@@ -131,6 +131,7 @@ ux §24, §06 · app lane · Stage 2. The spec's variants: No replies, new reply
 | B08 / Fermée | `B08-fermee` | Closed |  | | spec only |  |
 | B08 / Expirée | `B08-expiree` | Expired |  | | spec only |  |
 | B08 / Rouverte | `B08-rouverte` | Reopen |  | | spec only | Only on explicit renewal (T26) |
+| B08 / Aucune recherche | `B08-aucune-recherche` | First-use empty (spec §22) |  | | built from components | Built from components by `app/st0-shell`: Recherches before any request (Trouve-moi ça joins in Stage 2); for the next handoff |
 
 ### B09 · Offer compare and thread (Comparer les offres)
 
@@ -186,7 +187,7 @@ ux §24, §10 · app lane · Stage 6. The spec's variants: Empty zones, either p
 |---|---|---|---|---|---|---|
 | B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | `screens/B15-plans-d-offre.png`, F05 of handoff 0 | received 0 | KD1, KD2, KD15; In handoff 0's brief; Handoff 0's D1: the rice and solar-kit cards show placeholders ("À confirmer"); the build gives each card the first card's anatomy with fixture values and the exact variant (`docs/design/handoff-0/check.md`) |
 | B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | `screens/B15-plans-d-achat.png`, F06 of handoff 0 | received 0 | KD15; Stage 7; In handoff 0's brief |
-| B15 / Aucun plan dans tes zones | `B15-aucun-plan-dans-tes-zones` | Empty zones |  | | spec only | Create stays available |
+| B15 / Aucun plan dans tes zones | `B15-aucun-plan-dans-tes-zones` | Empty zones |  | | built from components | Create stays available; Built from components by `app/st0-shell`: Bons plans' Stage 0 state, both segments; creating a Plan d'achat joins in Stage 7, so its action isn't shown yet; for the next handoff |
 | B15 / Plan clôturé | `B15-plan-cloture` | Closed object |  | | spec only |  |
 | B15 / Filtres restaurés | `B15-filtres-restaures` | Restored filters |  | | spec only |  |
 
@@ -350,6 +351,8 @@ ux §25, §15 · app lane · Stage 1. The spec's variants: Unsaved changes, dele
 | B29 / Modifications non enregistrées | `B29-modifications-non-enregistrees` | Unsaved changes | | `screens/B29-modifications-non-enregistrees.png`, F17 of handoff 1 | received 1 | |
 | B29 / Suppression du compte | `B29-suppression-du-compte` | Deletion impact |  | | spec only | Stage 8 (spec §32) |
 | B29 / Récupération nécessaire | `B29-recuperation-necessaire` | Recovery required | | `screens/B29-recuperation-necessaire.png`, F18 of handoff 1 | received 1 | |
+| B29 / Moi | `B29-moi` | Signed in, Stage 0 |  | | built from components | Built from components by `app/st0-shell`: the number by its last two digits, the way into Espace Pro (ux §01) and signing out; the rest of B29 (F16) joins with its stages; for the next handoff |
+| B29 / Moi, invité | `B29-moi-invite` | Guest, Stage 0 |  | | built from components | Built from components by `app/st0-shell`: the way to sign in; for the next handoff |
 
 ### B30 · Support (Aide)
 
@@ -463,7 +466,7 @@ ux §26, §16 · app lane · Stage 2. The spec's variants: Show branch work and 
 |---|---|---|---|---|---|---|
 | M04 / Tableau de bord | `M04-tableau-de-bord` | Dashboard (render) | `ux-v1/M04-tableau-de-bord.png` | `screens/M04-tableau-de-bord.png`, F19 of handoff 0 | received 0 | KD11, KD15; In handoff 0's brief |
 | M04 / Caissier | `M04-caissier` | A cashier's permitted view |  | | spec only | T20 |
-| M04 / Rien à traiter | `M04-rien-a-traiter` | No pending work |  | | spec only |  |
+| M04 / Rien à traiter | `M04-rien-a-traiter` | No pending work |  | | built from components | Built from components by `app/st0-shell`: Espace Pro's Accueil in Stage 0, with "Revenir à mes achats"; for the next handoff |
 
 ### M05 · Demandes (Demandes)
 
@@ -476,6 +479,7 @@ ux §26, §16 · app lane · Stage 2. The spec's variants: Filter routed leads a
 | M05 / À reconfirmer | `M05-a-reconfirmer` | Stale |  | | spec only |  |
 | M05 / Expirée | `M05-expiree` | Expired |  | | spec only |  |
 | M05 / Déjà répondu | `M05-deja-repondu` | Already answered |  | | spec only |  |
+| M05 / Aucune demande | `M05-aucune-demande` | First-use empty (spec §22) |  | | built from components | Built from components by `app/st0-shell`: Espace Pro's Demandes before routing exists (Stage 2); for the next handoff |
 
 ### M06 · Private offer (Offre privée)
 
@@ -489,6 +493,7 @@ ux §26, §16 · app lane · Stage 2. The spec's variants: Compose, preview, edi
 | M06 / Refusée | `M06-refusee` | Decline |  | | spec only |  |
 | M06 / À reconfirmer | `M06-a-reconfirmer` | Reconfirmation |  | | spec only |  |
 | M06 / Conversation | `M06-conversation` | Reply |  | | spec only |  |
+| M06 / Aucune offre | `M06-aucune-offre` | First-use empty (spec §22) |  | | built from components | Built from components by `app/st0-shell`: Espace Pro's Offres tab before any offer; for the next handoff |
 
 ### M07 · Catalog (Catalogue)
 
@@ -581,6 +586,7 @@ ux §26, §17 · app lane · Stage 2. The spec's variants: Filter ready/collecte
 | M16 / À remettre | `M16-a-remettre` | Ready |  | | spec only |  |
 | M16 / Remis | `M16-remis` | Collected |  | | spec only |  |
 | M16 / Contestés | `M16-contestes` | Disputed |  | | spec only |  |
+| M16 / Aucune vente | `M16-aucune-vente` | First-use empty (spec §22) |  | | built from components | Built from components by `app/st0-shell`: Espace Pro's Ventes before any reservation; for the next handoff |
 
 ### M17 · Pickup (Remise)
 
@@ -624,6 +630,7 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Edit profile, hours, 
 | M20 / Fiche | `M20-fiche` | Profile and address |  | `screens/M20-fiche.png`, F40 of handoff 1 | received 1 |  |
 | M20 / Horaires | `M20-horaires` | Hours |  | `screens/M20-horaires.png`, F41 of handoff 1 | received 1 | Handoff 1's D3 (as M01 / Première boutique) |
 | M20 / Aperçu public | `M20-apercu-public` | Preview public display |  | `screens/M20-apercu-public.png`, F42 of handoff 1 | received 1 | Handoff 1's D3 (as M01 / Première boutique) |
+| M20 / Aucune boutique | `M20-aucune-boutique` | First-use empty (spec §22) |  | | built from components | Built from components by `app/st0-shell`: Espace Pro's Boutique before M01's onboarding (Stage 1); for the next handoff |
 
 ### M21 · Staff (Équipe)
 
