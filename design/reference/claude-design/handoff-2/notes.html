@@ -1,0 +1,233 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon Bro · Notes de handoff 2</title><style>@font-face{font-family:SS3;src:url('fonts/SourceSans3-Regular.ttf')}@font-face{font-family:SS3;src:url('fonts/SourceSans3-Bold.ttf');font-weight:700}*{box-sizing:border-box}body{margin:0;background:#FAF8F2;color:#172D25;font:17px/1.5 SS3,sans-serif}main{max-width:1060px;margin:auto;padding:24px 24px 64px}h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:22px 0 8px}h2{font-size:26px;padding-top:24px;margin:20px 0 6px}header{border-bottom:2px solid #14533C;padding-bottom:18px}header svg{display:block;max-width:126px;height:auto}a{color:#14533C;text-underline-offset:3px}a:focus-visible{outline:2px solid #14533C;outline-offset:2px}nav,.files{display:flex;gap:16px;align-items:center;flex-wrap:wrap}nav a,.files a{min-height:48px;display:inline-flex;align-items:center}.board{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #14533c38;padding:8px 0}.files{gap:12px;font-size:15px}.dim{font-size:14px;color:#4C6255}strong{font-weight:700}table{border-collapse:collapse;width:100%;background:#FFFEFA}td,th{padding:10px;border:1px solid #718577;text-align:left;vertical-align:top}article{max-width:900px}code{overflow-wrap:anywhere}@media(max-width:600px){main{padding:16px}.board{align-items:flex-start;flex-direction:column;gap:0}.files{gap:16px}td,th{padding:6px}}</style></head><body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 101" width="505" height="101" role="img"><title>Mon Bro wordmark</title><g fill="#14533C" fill-rule="evenodd" transform=""><path d="M38.64 100 20.5 27.98H19.96Q21.23 46.37 21.23 56.57V100H0V0H31.91L50.41 71H50.89L69.03 0H101V100H78.98V56.16Q78.98 52.74 79.07 48.56Q79.16 44.39 79.89 28.11H79.34L61.45 100Z"/><path d="M146 29.5C169 29.5 182 44.3 182 65C182 86 167.7 101 146 101C124.5 101 110 86.8 110 66C110 44.7 124 29.5 146 29.5ZM146 47C136.5 47 131.5 54.3 131.5 65.5C131.5 77.4 136.6 84 146 84C155.6 84 161 77 161 65.5C161 54.6 155.4 47 146 47Z"/><path d="M233.02 100V62.21Q233.02 55.3 231.11 51.79Q229.2 48.27 224.97 48.27Q219.15 48.27 216.57 53.1Q213.98 57.93 213.98 69.67V100H191V30.72H208.34L211.22 39.28H212.57Q215.51 34.39 220.71 31.95Q225.91 29.5 232.67 29.5Q243.72 29.5 249.86 36.16Q256 42.83 256 54.94V100Z"/><path d="M292 0H345Q348 0 350 2L364 16Q366 18 366 21V27Q366 29 364 31L349 46H354Q358 46 361 49L377 65Q379 67 379 70V78Q379 81 377 83L362 98Q360 100 356 100H292Q285 100 285 93V7Q285 0 292 0ZM312 14H338Q343.5 14 343.5 19.5V32Q343.5 38 338 38H312Q307 38 307 32V19.5Q307 14 312 14ZM313 56H343Q351 56 351 64V79Q351 87.5 343 87.5H313Q305.5 87.5 305.5 80V64Q305.5 56 313 56Z"/><path d="M386 31H403Q405 31 405 33V42Q411 30.5 425 30.5H432L429 49H424Q407 49 407 69V100H386V31Z"/><path d="M469 29.5C492 29.5 505 44.3 505 65C505 86 490.7 101 469 101C447.5 101 433 86.8 433 66C433 44.7 447 29.5 469 29.5ZM469 47C459.5 47 454.5 54.3 454.5 65.5C454.5 77.4 459.6 84 469 84C478.6 84 484 77 484 65.5C484 54.6 478.4 47 469 47Z"/></g></svg><nav><a href="index.html">Revenir aux écrans</a></nav></header><article><h1 id="mon-bro-design-handoff-2">Mon Bro — Design handoff 2</h1>
+<p>54 états dans l’ordre du brief. Le dossier contient les PNG en
+résolution double, le PDF avec son texte natif, les fontes Source Sans 3
+et les maquettes HTML modifiables. Les signets du PDF et le manifeste
+reprennent les titres exacts.</p>
+<p>Ouvrez <code>index.html</code> après décompression pour accéder à
+chaque état. Les vues mobiles partent de 390 × 844 points. Les variantes
+étroites font 320 points. Les pages longues sont exportées sur toute
+leur hauteur, comme permis dans le brief. Les 27 vues Studio de bureau
+font 1 280 × 800 points. La ligne « Retour Android » annote le retour
+système et sa destination.</p>
+<h2 id="lentrée-espace-pro-dans-moi">1. L’entrée Espace Pro dans
+Moi</h2>
+<p>L’entrée conserve la même position pour tous les comptes connectés,
+sous <strong>Mes préférences</strong> et au-dessus de <strong>Me
+déconnecter</strong>. La carte porte le titre <strong>Espace
+Pro</strong>, la ligne « Crée ou gère ton activité. » et l’action
+<strong>Accéder à Espace Pro</strong>.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Situation du compte</th>
+<th>Destination après l’action</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Première entreprise à créer</td>
+<td>M01 / Entreprise, puis première boutique.</td>
+</tr>
+<tr class="even">
+<td>Dossier d’inscription déjà commencé</td>
+<td>Reprise du dossier et de ses éléments enregistrés.</td>
+</tr>
+<tr class="odd">
+<td>Accès à une entreprise et à une boutique</td>
+<td>Accueil Pro de la dernière boutique autorisée, avec contrôle du rôle
+actif.</td>
+</tr>
+<tr class="even">
+<td>Invitation en attente pour le numéro vérifié</td>
+<td>M21 / Invitation reçue avant l’ouverture des activités
+accordées.</td>
+</tr>
+</tbody>
+</table>
+<p>Le libellé de l’entrée fonctionne avant comme après la création d’une
+entreprise. Les permissions de la boutique déterminent les activités
+disponibles une fois dans Espace Pro.</p>
+<p>Le Moi d’une visite sans compte présente la connexion et les zones
+temporaires sur ce téléphone. La connexion conserve ces choix publics.
+Le compte connecté affiche le numéro masqué, avec seulement les deux
+derniers chiffres lisibles.</p>
+<h2 id="les-tab-bars-à-200">2. Les tab bars à 200 %</h2>
+<p>Les libellés suivent la taille de texte demandée. Le rôle compact de
+12 points devient 24 points à 200 %.</p>
+<ul>
+<li><strong>Acheteur, quatre destinations</strong> — deux colonnes sur
+deux rangées, dans l’ordre Accueil, Recherches, Bons plans, Moi.</li>
+<li><strong>Espace Pro, cinq destinations</strong> — trois destinations
+sur la première rangée, deux sur la seconde, dans l’ordre Accueil,
+Demandes, Offres, Ventes, Boutique.</li>
+</ul>
+<p>L’icône, le texte, la graisse et le repère de destination active se
+conservent. Chaque zone interactive mesure au moins 48 points. Le
+contenu peut défiler au-dessus de la navigation. Les états 48 et 49
+montrent les deux compositions sur des pages longues, avec leurs
+libellés agrandis.</p>
+<h2 id="les-chiffres-des-codes-studio">3. Les chiffres des codes
+Studio</h2>
+<p>Retenir les <strong>chiffres visibles</strong> pour les six cellules
+Studio, conformément au comportement actuel du build. La saisie, la
+correction, le collage et le remplissage automatique portent sur une
+seule valeur logique. Les destinations de téléphone restent masquées sur
+les étapes de code.</p>
+<p>Les exemples de Studio utilisent <strong>000027</strong>,
+explicitement fictif. L’état B02 / Code / Indisponible reprend la
+présentation masquée de handoff 1 pour le code acheteur.</p>
+<p>La séquence Studio reste numéro, code SMS, puis application
+d’authentification. Le compte qui doit configurer son second facteur
+passe par l’enrôlement après le téléphone vérifié. La validation du code
+de l’application termine cette configuration. Un code incorrect ou
+expiré garde le message de handoff 1 près du champ. Un compte bloqué
+présente le déblocage par un administrateur comme étape nécessaire.</p>
+<h3 id="enrôlement-de-démonstration">Enrôlement de démonstration</h3>
+<p>Le QR est un véritable motif de QR vectoriel, portant le texte « MON
+BRO - QR DE DEMONSTRATION - AUCUN COMPTE ». La clé affichée consiste en
+groupes <strong>DEMO</strong>. Ce QR et cette clé illustrent la mise en
+page de l’enrôlement et ne configurent aucun compte.</p>
+<p>L’écran porte les deux textes demandés, « À ajouter avant le 2
+décembre à 08:50. » et « La clé ne s’affiche qu’une fois. Ne la copiez
+nulle part ailleurs. ». En produit, le serveur fournit la clé et
+l’échéance de la configuration en cours. Les exports de maquette
+utilisent exclusivement les données de démonstration indiquées.</p>
+<h2 id="états-vides-erreurs-et-accès">États vides, erreurs et accès</h2>
+<ul>
+<li>B01 utilise « Bon retour sur Mon Bro ! », sans inférer le
+genre.</li>
+<li>B02 conserve le numéro après un défaut de connexion. Le délai de
+limitation et le renvoi viennent du serveur.</li>
+<li>Quand le serveur indique un délai, le panneau affiche « Trop
+d’essais. Réessaie dans 00:42. ». En l’absence de délai, il affiche «
+Trop d’essais. Réessaie plus tard. ». Le deuxième texte est une variante
+du même panneau.</li>
+<li>Le code saisi reste dans le formulaire ouvert pendant
+l’indisponibilité du service. La reprise après interruption conserve le
+numéro et remet le champ de code en attente de saisie.</li>
+<li>B08 présente l’emplacement des futures recherches. Les listes vides
+de B15 conservent l’action <strong>Créer un Plan d’achat</strong>.</li>
+<li>L’accès au stock refusé explique le rôle requis et le droit que le
+propriétaire peut accorder.</li>
+<li>L’invitation indique Maison Awa, Gounghin, le rôle Caisse, les trois
+activités accordées et une fin d’accès <strong>Sans date de
+fin</strong>. L’accès commence après l’acceptation par le compte du
+numéro invité vérifié.</li>
+<li>Les files Studio distinguent <strong>Aucun dossier à
+traiter</strong> de <strong>Aucun résultat pour ces filtres</strong>,
+avec l’actualisation ou l’effacement des filtres adaptés.</li>
+</ul>
+<h2 id="géographie-catalogue-et-preuves">Géographie, catalogue et
+preuves</h2>
+<h3 id="géographie">Géographie</h3>
+<p>Le périmètre de démonstration contient une localité, Ouagadougou,
+quatre zones et six boutiques. Gounghin compte deux boutiques, Pissy
+deux, Patte d’Oie une et Ouaga 2000 une.</p>
+<p>Les aperçus d’activation et de désactivation indiquent quatre zones
+actives concernées, six boutiques et zéro opportunité publiée pour le
+scénario Stage 1. Les états Active et Inactive sont des alternatives de
+scénario. Les aperçus exposent des comptes et leur effet. L’historique
+porte le nom de l’opérateur, son rôle, l’heure, le changement et le
+motif.</p>
+<p>Un aperçu expiré ou rendu périmé par un changement de données demande
+un nouvel aperçu. La décision ne peut être appliquée qu’après cette
+actualisation. Une action inverse part aussi d’un nouvel aperçu. La
+désactivation conserve les enregistrements et le service des
+transactions existantes.</p>
+<h3 id="catalogue-et-stock-engagé">Catalogue et stock engagé</h3>
+<p>Les propositions suivent les décisions prévues dans le dépôt. Elles
+peuvent être ajoutées au catalogue, rattachées à une référence existante
+ou refusées avec un motif visible de la boutique.</p>
+<p>La cible de fusion se choisit avant l’aperçu. La fusion bloquée
+reprend le stock de télévision de build §09, avec 50 unités physiques, 5
+réservations ordinaires, 30 unités <strong>Alloué au Plan
+d’offre</strong> et 15 libres. La fusion attend la résolution des unités
+engagées. Après une fusion permise, les identifiants et libellés
+historiques restent rattachés aux prix, offres et transactions.</p>
+<h3 id="documents-protégés-et-conflits">Documents protégés et
+conflits</h3>
+<p>Le motif de consultation précède la préparation du lien. Le lien prêt
+est accompagné de son échéance et d’une action <strong>Ouvrir hors de
+Studio</strong>. Le document est représenté par son nom et un composant
+de fichier. Son contenu s’ouvre dans une fenêtre extérieure à Studio. À
+expiration, la nouvelle demande repasse par la confirmation du
+motif.</p>
+<p>Un conflit de version demande de recharger le dossier avant de
+décider. Le motif déjà saisi reste disponible pour lecture. La
+confirmation est bloquée sur l’aperçu périmé.</p>
+<h3 id="interrupteurs-et-administration">Interrupteurs et
+administration</h3>
+<p>L’aperçu d’un interrupteur décrit la portée, les comptes concernés et
+l’effet, puis mène au motif et à la confirmation. L’historique propose
+une prévisualisation du retour en arrière. Les participations payantes
+hors dev portent l’état <strong>Désactivées</strong>.</p>
+<p>Le rôle Support voit un refus explicite sur l’écran réservé à
+l’administration, avec un retour aux dossiers. Le pied du rail y affiche
+<strong>Ben · Support</strong>. Les autres rails Studio affichent
+<strong>Ben · Administration</strong>.</p>
+<h2 id="typographie-française">Typographie française</h2>
+<p>Le texte visible applique les séparateurs du brief.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Usage</th>
+<th>Caractère</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Avant F, !, ?, les deux-points et le point-virgule</td>
+<td>Espace insécable U+00A0.</td>
+</tr>
+<tr class="even">
+<td>Entre les groupes de trois chiffres</td>
+<td>Espace fine insécable U+202 F.</td>
+</tr>
+<tr class="odd">
+<td>Entre F et CFA</td>
+<td>Espace insécable U+00A0.</td>
+</tr>
+<tr class="even">
+<td>Heure entière et h</td>
+<td>Espace insécable U+00A0, par exemple 18 h.</td>
+</tr>
+<tr class="odd">
+<td>Heure avec minutes</td>
+<td>Forme 08:40, avec les chiffres réunis.</td>
+</tr>
+</tbody>
+</table>
+<p>L’exemple monétaire devient <strong>15 000 F CFA</strong>. Les
+horaires d’ouverture emploient <strong>8 h</strong> et
+<strong>18 h</strong>. Les noms Plan d’achat, Plan d’offre et Prix du
+Jour gardent leurs majuscules. La composition réutilise les couleurs et
+les composants des handoffs précédents. Les trois fontes Regular,
+Semibold et Bold et leur licence SIL OFL sont dans
+<code>fonts/</code>.</p>
+<h2 id="données-de-maquette-et-contrôles">Données de maquette et
+contrôles</h2>
+<p>Le jour du scénario est le mercredi 2 décembre 2026 à Ouagadougou.
+Les numéros 00 00 00 27 et les destinations masquées sont fictifs.
+L’invitation utilise une autre terminaison fictive, 42. Les délais
+00:42, l’expiration de lien à 09:10, les motifs de revue et les valeurs
+de files illustrent les états. Les états d’accès, d’activation, de refus
+et de fusion représentent des alternatives.</p>
+<p>Le dossier reprend le dépôt <a
+href="https://github.com/beurni2/Mon-bro">beurni2/Mon-bro</a>. Les
+chemins et versions des sources sont répertoriés dans
+<code>source-manifest.json</code>. Les fichiers de marque et les
+composants des handoffs 0 et 1 fournissent la base visuelle.</p>
+<p>Le manifeste associe chaque titre à son PNG, sa source HTML, sa page
+PDF, ses dimensions, son échelle de texte et son retour Android. Les
+contrôles portent sur les 54 titres et leur ordre, le texte natif, les
+fontes, les PNG à 2×, les cibles de 48 points, le débordement
+horizontal, la saisie des codes et la ponctuation.</p>
+</article></main></body></html>
