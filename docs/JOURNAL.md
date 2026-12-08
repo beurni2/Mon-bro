@@ -232,7 +232,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.1 Shared (the api lane keeps this block)
 
-**Updated:** 2026-12-07 23:38 UTC, api/st0-app-ci
+**Updated:** 2026-12-08 00:12 UTC, api/st0-app-ci
 
 - **Stage:** Stage 0. Slices 1 (PR #1), 1b (the plan, PR #2), 2 (`ci`, PR #3), 3 (the workspace, the design tokens and the copy lint, PR #4), FQ27's answer (PR #5), 4 (the contract and its mock, PR #6), the api lane's formatter for the web lane (PR #7), Studio's sign-in in the contract (PR #9) and 5 (the schema, the time and authorization modules, the API's first route and the privacy matrix, PR #10) merged, and the web lane's slices 9 (PR #8) and 10 (the `web` workflow, PR #12), Studio from handoff 1's F46 and F47 (PR #11) `docs/TECH-DESIGN.md`'s web row with ADR-032 (PR #13) and Studio's sealed cookies with ADR-033 (PR #14; section 1.4), and slice 6, the phone sign-in (PR #15). Slice 7, the `app` and `app-preview` workflows, is on `api/st0-app-ci` under a freeze the coordinator declared at 20:04 UTC (section 1.2). Next gate: Gate 0 (`docs/MILESTONES.md`).
 - **Lanes:** the api thread since 2026-12-06, the one session until the web thread started on 2026-12-07, after PR #6 merged (its slice 9 merged as PR #8; it keeps section 1.4). The app thread starts after slice 7 (ADR-014). From then on the api lane writes its own work in section 1.2 and the log's section 3.2, and keeps this block.
@@ -287,7 +287,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.2 api lane
 
-**Updated:** 2026-12-07 23:38 UTC, api/st0-app-ci
+**Updated:** 2026-12-08 00:12 UTC, api/st0-app-ci
 
 - **PRs:**
     - Slice 7 (`api/st0-app-ci`, a CI-configuration PR under the coordinator's freeze of 20:04 UTC): the `app` and `app-preview` workflows (`.github/workflows/app.yml`, `app-preview.yml`) with their logic in `tools/ci/app_steps.py` and its tests, and `tools/ci/web_evidence.py`'s push shared with them. Proved on `api/st0-app-check`, which adds a minimal Expo app at SDK 58 and never merges. [PR #16](https://github.com/beurni2/Mon-bro/pull/16), opened at `4d7ccdc` with `ci` green; a fresh review's findings fixed or answered (entry 22:22), and a fresh check of those fixes answered (22:43), and the launcher dialog handled (the entry after it); not yet approved.
@@ -1019,6 +1019,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Verified:** in the session: `tools/ci/app_steps_test.py` 67 tests (four planted mutations of the retry, each caught), every `tools/ci/*_test.py` through `ci_steps.py tools-tests`; `actionlint`, `yamllint` and `zizmor` on `app.yml`: no findings. The init script with Gradle 8.14.3 on a composite like React Native's (an included plugin build applying the foojay plugin, a project on Central, a `maven { url }` on `repo1`): resolved, with no request to Central (`--info`); without it, the same build failed on Central's 429.
 **Not verified:** the script under Gradle 9.4.1, the version the app builds with (its download host is closed to the session): the next `app` run shows it only if Central refuses its first attempt. The cause of the runners' two failures was not in their logs; Central's 429 is the likely one.
 **Decisions and questions:** Google's copy calls itself "not an officially supported Google product", so it serves only the second attempt, for an APK that only the emulator's screenshots use, built in a job with no secret.
+**Next:** Push both branches and read the runs, then the founder's approval (section 1.2).
+
+#### 2026-12-08 00:12 UTC · api · api/st0-app-ci · PR #16
+**Did:** `tools/ci/gradle-mirror.init.gradle`: Google's copy of Central is added first to every build's plugin repositories (`beforeSettings`), and Gradle's plugin portal is put back after it where the settings named no plugin repository (`settingsEvaluated`). `test_the_mirror_script_points_only_central_at_googles_copy` checks both. `docs/LIMITATIONS.md`'s Gradle row rewritten with what run 47946438185 showed.
+**Why:** at `00d4166` (run 47946438185) the first attempt's `--stacktrace` showed Central's 429, and the second attempt, through Google's copy, built React Native's and Expo's plugin builds, then failed on the settings' classpath (`kotlin-stdlib`, `javapoet`, `gson`, `guava`): Expo's `settings.gradle` names no plugin repository, so Gradle used only its plugin portal, which sends what it doesn't host to Central (a 303 to repo.maven.apache.org, seen from the session too) and met the 429 there.
+**Verified:** in the session: `tools/ci/app_steps_test.py` 67 tests (removing either new part of the script fails them), every `tools/ci/*_test.py`. With Gradle 8.14.3 and `--info`, on a root settings file with no plugin repository applying a settings plugin from an included build, and on the earlier React-Native-shaped build: both resolved, with no request to Central and the portal asked only for the foojay plugin, where the root's classpath had gone through the portal before; a project plugin only on the portal (`com.github.ben-manes.versions`) resolved, and failed without the portal put back.
+**Not verified:** the script under Gradle 9.4.1 (the next `app` run, if Central refuses its first attempt); the app's own projects past settings, which the last run didn't reach on its retry.
+**Decisions and questions:** None.
 **Next:** Push both branches and read the runs, then the founder's approval (section 1.2).
 
 ### 3.3 app lane

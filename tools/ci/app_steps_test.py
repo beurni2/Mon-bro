@@ -669,6 +669,13 @@ class Build(Scratch):
         for container in ("settings.pluginManagement.repositories", "settings.dependencyResolutionManagement.repositories",
                           "project.buildscript.repositories", "project.repositories"):
             self.assertIn(f"useMirror({container})", script)
+        # The plugin portal redirects what it doesn't host to Central (run 47946438185): Google's copy goes
+        # first among the plugin repositories, and the portal, Gradle's default, comes back after it.
+        before = script[script.index("beforeSettings {"):script.index("settingsEvaluated {")]
+        self.assertLess(before.index("settings.pluginManagement.repositories.maven {"), before.index("useMirror("))
+        self.assertIn("repository.url = mirror", before)
+        after = script[script.index("settingsEvaluated {"):script.index("allprojects {")]
+        self.assertIn("if (repositories.names == [mirrorName] as Set) {\n        repositories.gradlePluginPortal()", after)
         self.assertNotIn("http://", script)
 
     def test_the_attempts_share_one_deadline(self):
