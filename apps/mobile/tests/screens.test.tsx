@@ -202,6 +202,20 @@ describe("tab bar", () => {
   });
 });
 
+describe("Accueil", () => {
+  test('"Voir tout" takes a share of its heading\'s line, not the width of its words, and sits at its end', async () => {
+    await show("B04-peu-d-offres");
+    for (const id of ["home-offers-all", "home-buying-all"]) {
+      const link = screen.getByTestId(id);
+      const flat = ([] as unknown[]).concat(link.props.style).flat(3) as ({ flex?: number } | null | false)[];
+      expect(flat.some((style) => style && style.flex === 2)).toBe(true);
+      const [words] = screen.getAllByText(tb("home.seeAll"));
+      const text = ([] as unknown[]).concat(words?.props.style).flat(3) as ({ textAlign?: string } | null | false)[];
+      expect(text.some((style) => style && style.textAlign === "right")).toBe(true);
+    }
+  });
+});
+
 describe("failures", () => {
   test("a refusal no field caused shows on its own panel, read as an alert", async () => {
     await show("B02-numero-hors-ligne");

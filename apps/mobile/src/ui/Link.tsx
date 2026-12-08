@@ -18,7 +18,8 @@ export function Link({
   accessibilityLabel?: string | undefined;
   onPress?: (() => void) | undefined;
   testID?: string | undefined;
-  align?: "start" | "center";
+  /** "end" fills the width the parent gives and sets the words at its end ("Voir tout"). */
+  align?: "start" | "center" | "end";
 }) {
   return (
     <Pressable
@@ -26,9 +27,15 @@ export function Link({
       onPress={onPress}
       accessibilityRole={onPress ? "link" : "text"}
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.link, align === "center" && styles.center, style, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.link,
+        align === "center" && styles.center,
+        align === "end" && styles.end,
+        style,
+        pressed && styles.pressed,
+      ]}
     >
-      <Txt variant="strong" tone="forest" style={styles.label}>
+      <Txt variant="strong" tone="forest" style={[styles.label, align === "end" && styles.endText]}>
         {label}
       </Txt>
     </Pressable>
@@ -38,6 +45,8 @@ export function Link({
 const styles = StyleSheet.create({
   link: { minHeight: touch, minWidth: touch, justifyContent: "center", alignSelf: "flex-start" },
   center: { alignSelf: "center" },
+  end: { alignSelf: "auto" },
+  endText: { textAlign: "right" },
   pressed: { opacity: 0.7 },
   label: { fontFamily: "SourceSans3_600SemiBold" },
 });

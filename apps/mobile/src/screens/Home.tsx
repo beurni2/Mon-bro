@@ -75,6 +75,7 @@ export function Home({ name, zones, onPlans }: HomeProps) {
             onPlans("offers");
           }}
           testID="home-offers-all"
+          align="end"
           style={styles.seeAll}
         />
       </View>
@@ -93,6 +94,7 @@ export function Home({ name, zones, onPlans }: HomeProps) {
             onPlans("buying");
           }}
           testID="home-buying-all"
+          align="end"
           style={styles.seeAll}
         />
       </View>
@@ -113,10 +115,11 @@ const styles = StyleSheet.create({
   hello: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
-  // F19's `.spread` heading: the section's title, and "Voir tout" whole at the end of its line; with
-  // large text the title wraps instead (a wrapping row cut "Voir tout" to "Voir" at 200 %, bab0c15).
-  section: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  sectionTitle: { flex: 1 },
-  seeAll: { flexShrink: 0, alignSelf: "center" },
+  // F19's `.spread` heading: the section's title, and "Voir tout" at the end of its line. Each gets a
+  // share of the line, so neither is sized by its own words: Android cut a content-sized "Voir tout"
+  // to "Voir" at 200 % (bab0c15, d97fbe4); with large text, each wraps within its share.
+  section: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { flex: 3 },
+  seeAll: { flex: 2 },
   pressed: { opacity: 0.7 },
 });
