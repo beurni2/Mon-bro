@@ -5,7 +5,9 @@
 import type { Static } from "typebox";
 import type {
   ApiError,
+  CategoryList,
   CodeChallenge,
+  DocumentReadUrl,
   GeographyChange,
   GeographyChangePage,
   GeographyPreview,
@@ -15,6 +17,8 @@ import type {
   SignInStep,
   StudioLocalityList,
   StudioOverview,
+  StudioVerification,
+  StudioVerificationPage,
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
@@ -30,6 +34,10 @@ export type LocalityListBody = Static<typeof StudioLocalityList>;
 export type GeographyPreviewBody = Static<typeof GeographyPreview>;
 export type GeographyChangeBody = Static<typeof GeographyChange>;
 export type GeographyChangePageBody = Static<typeof GeographyChangePage>;
+export type VerificationPageBody = Static<typeof StudioVerificationPage>;
+export type VerificationBody = Static<typeof StudioVerification>;
+export type DocumentReadUrlBody = Static<typeof DocumentReadUrl>;
+export type CategoryListBody = Static<typeof CategoryList>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -43,7 +51,12 @@ export type OperationId =
   | "listStudioLocalities"
   | "previewGeographyChange"
   | "applyGeographyChange"
-  | "listGeographyChanges";
+  | "listGeographyChanges"
+  | "listStudioVerifications"
+  | "getStudioVerification"
+  | "createDocumentReadUrl"
+  | "decideVerification"
+  | "listCategories";
 
 export type ApiResult<T> =
   | {

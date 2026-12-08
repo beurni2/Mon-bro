@@ -764,7 +764,7 @@ h3 {
   line-height: var(--type-secondary-line-height);
 }
 
-/* F47's badge: "Démonstration" when Studio runs on the contract's mock. */
+/* F47's badge, which names the environment on `dev` (handoff 2's check, D2). */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -1001,7 +1001,9 @@ h3 {
 }
 
 .row dd {
+  min-width: 0;
   margin-left: auto;
+  overflow-wrap: break-word;
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1083,6 +1085,149 @@ h3 {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--mon_bro-space-2) var(--mon_bro-space-4);
+}
+
+/* S03's verification, as handoff 2's F38 to F44 and handoff 1's F52 to F54 draw it. */
+
+/* F38's filters: pills of 48 points; the one applied has a forest edge of 2 points and a check, so
+   it reads by shape and not only colour. */
+.chips {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mon_bro-space-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--mon_bro-touch-target);
+  padding: 0 var(--mon_bro-space-4);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 99px;
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.chip:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.chip[aria-current="page"] {
+  padding: 0 calc(var(--mon_bro-space-4) - 1px);
+  border: 2px solid var(--mon_bro-forest);
+  color: var(--mon_bro-forest);
+}
+
+/* F53's and F54's choices: a 48-point line per box, its words beside it. */
+.choices {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: var(--mon_bro-space-1);
+  padding: 0;
+}
+
+/* A legend that is its card's title (F53's "Pièces à compléter", F54's "Décision concernant la
+   boutique"): set as the cards' h2. */
+.choices .legend-title {
+  margin-bottom: var(--mon_bro-space-2);
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  font-weight: 700;
+}
+
+.choices + .choices,
+.choices + .decision {
+  margin-top: var(--mon_bro-space-3);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-3);
+  min-height: var(--mon_bro-touch-target);
+  cursor: pointer;
+}
+
+.choice input {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+  margin: 0;
+  accent-color: var(--mon_bro-forest);
+}
+
+/* A document's title, as large as a card's (F39, F52). */
+.doc-title {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  font-weight: 700;
+}
+
+/* The labelled missing-photo state (FQ19) and F40's placeholder for a document: a dashed box with
+   its pictogram and its words, never an image. */
+.photo-missing,
+.doc-placeholder {
+  display: grid;
+  justify-items: center;
+  gap: var(--mon_bro-space-1);
+  padding: var(--mon_bro-space-4);
+  border: 1px dashed var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+  text-align: center;
+}
+
+.photo-links {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--mon_bro-space-4);
+}
+
+/* The dossier's history, oldest first, a rule between its steps. */
+.history-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+}
+
+.history-list li {
+  display: grid;
+  gap: 2px;
+  padding: var(--mon_bro-space-2) 0;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.history-list li:last-child {
+  border-bottom: 0;
+}
+
+/* F53's "Informations demandées": the status the shop will be in, as a badge. */
+.card > .status-badge {
+  align-self: flex-start;
+}
+
+/* F44's reason typed, as typed, its lines kept. */
+.kept-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.link-button.centred-link {
+  justify-content: center;
 }
 
 @media (max-width: 959px) {

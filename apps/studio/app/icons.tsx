@@ -1,8 +1,10 @@
 // Studio's pictograms, as handoff 1's frames draw them (Claude Design's
 // Mon_Bro_Design_Handoff_1.zip: editable/F46-s01-connexion.html and F47-s01-bureau.html, and the
 // clock of F07-b02-renvoi-en-attente.html's waiting resend, and the warning of
-// F49-s01-desactiver.html; and handoff 2's F47-s14-reserve-aux-administrateurs.html for the lock;
-// they use handoff 0's icon set): 24-point strokes in the text's colour, beside a word that says the same,
+// F49-s01-desactiver.html; and handoff 2's F47-s14-reserve-aux-administrateurs.html for the lock,
+// F38-s03-file-filtree.html for the filter and the chevron, F39-s03-motif-d-ouverture.html for the
+// document, F42-s03-refuser.html for the information; and handoff 0's F05-b15-plans-d-offre.html for
+// the missing photo; they use handoff 0's icon set): 24-point strokes in the text's colour, beside a word that says the same,
 // so they're hidden from assistive technology.
 const PATHS = {
   markets: "M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
@@ -16,6 +18,11 @@ const PATHS = {
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 6v6l4 2",
   warning: "m12 3 10 18H2Z M12 9v5 M12 17v.1",
   lock: "M4 10h16v11H4Z M8 10V7a4 4 0 1 1 8 0v3",
+  document: "M5 2h9l5 5v15H5Z M14 2v6h5 M8 13h8 M8 17h6",
+  filter: "M3 5h18l-7 8v7l-4-2v-5Z",
+  chevron: "m9 5 7 7-7 7",
+  info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 11v6 M12 7v.1",
+  photo: "M3 4h18v16H3Z M4 17l6-6 4 4 3-3 4 4 M16 8h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -1,12 +1,14 @@
 // Who is looking at Studio: the overview's answer, asked once per page load (React's `cache`), so
 // the rail and the page share one call (docs/plans/stage-1-web.md, "Shared pieces"). The roles in
 // it decide which destinations and actions Studio shows (src/roles.ts); the API still decides what
-// each call may do (T6).
+// each call may do (T6). The overview also names the API's environment, which every page's head shows
+// on `dev` (handoff 2's check, D2).
 import { cache } from "react";
 
 import { call, type ApiResult, type OverviewBody } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
 import type { StudioRole } from "./roles.ts";
+import { t } from "./strings.ts";
 
 /** The overview for this request's session, or null without one. */
 export const overview = cache(async (): Promise<ApiResult<OverviewBody> | null> => {
@@ -24,4 +26,11 @@ export const overview = cache(async (): Promise<ApiResult<OverviewBody> | null> 
 export async function viewerRoles(): Promise<readonly StudioRole[] | null> {
   const result = await overview();
   return result?.ok === true ? result.data.viewer_roles : null;
+}
+
+/** The environment's badge for the page's head: "Environnement dev" when the API says it's `dev`,
+ * none on `prod` or when the overview didn't answer (handoff 2's check, D2). */
+export async function environmentBadge(): Promise<string | null> {
+  const result = await overview();
+  return result?.ok === true && result.data.environment === "dev" ? t("environment.dev") : null;
 }

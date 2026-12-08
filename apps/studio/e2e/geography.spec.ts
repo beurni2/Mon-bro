@@ -106,7 +106,7 @@ test("closing a zone previews who it affects, waits for a reason, then applies o
   const confirm = page.getByRole("button", { name: "Désactiver la zone" });
   await expect(confirm).toBeDisabled();
   await expect(page.getByRole("region", { name: "Accès à la décision" })).toContainText(
-    /Administration · autorisation accordée\s*Chaque décision conserve le motif, l’auteur et l’heure\./u,
+    /Administration\s·\sautorisation accordée\s*Chaque décision conserve le motif, l’auteur et l’heure\./u,
   );
   expect((await sent("/v1/studio/geography-previews")).map((r) => [r.bearer, r.fields])).toEqual([
     ["mock-access-token-studio", { action: "archive_zone", target_id: "zone_pissy" }],
@@ -410,7 +410,7 @@ test("a change refused for want of the administrator's role says so, and leads b
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("region", { name: "Cette action est réservée aux administrateurs." })).toContainText(
-    /Votre rôle Support ne permet pas de faire ce changement\.\s*Rôle actif · Support\s*Référence req_/u,
+    /Votre rôle Support ne permet pas d’effectuer cette action\.\s*Rôle actif · Support\s*Référence req_/u,
   );
   await accessible(page);
   await shoot(page, "S14-reserve-aux-administrateurs");
@@ -425,7 +425,7 @@ test("a change refused to an administrator says the service refused it, with its
   await openGeography(page, context, { previewGeographyChange: "code=403, example=FORBIDDEN" });
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await expect(title(page)).toHaveText("Accès refusé");
-  const refused = page.getByRole("region", { name: "Le service a refusé ce changement." });
+  const refused = page.getByRole("region", { name: "Le service a refusé cette action." });
   await expect(refused).toContainText(/Rôle actif · Administration\s*Référence req_/u);
   await expect(refused).not.toContainText("ne permet pas");
   await expect(page.getByRole("region", { name: "Si le refus continue" })).toContainText(
