@@ -320,10 +320,10 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-08 01:08 UTC, app/st0-handoff-0
+**Updated:** 2026-12-08 01:12 UTC, app/st0-handoff-0
 
 - **Started:** the app thread, on 2026-12-08 at 00:49 UTC, after PR #16 (slice 7) merged and the founder said to start it. It keeps this block, the log's section 3.3 and PR table 4.2, and the design line below, which the api lane held until now.
-- **PRs:** the design PR `app/st0-handoff-0` (to open), bringing handoffs 0 and 1 into `design/reference/` together: slice 12, taken first so that slice 9 builds B01 and B02 from handoff 1's frames. A fresh review of `fb7a07f` (1 must-fix, 7 should-fix, 9 nits) is fixed or answered (log entry 2026-12-08 01:08).
+- **PRs:** [PR #18](https://github.com/beurni2/Mon-bro/pull/18), the design PR `app/st0-handoff-0`, opened at `cbfde9f` with `ci` green (run 47960004572), bringing handoffs 0 and 1 into `design/reference/` together: slice 12, taken first so that slice 9 builds B01 and B02 from handoff 1's frames. A fresh review of `fb7a07f` (1 must-fix, 7 should-fix, 9 nits) is fixed or answered (log entry 2026-12-08 01:08).
 - **What exists and works (verified):** on this branch:
     - the deliveries as they arrived in `design/reference/claude-design/handoff-0/` (100 files) and `handoff-1/` (133), both zips' SHA-256 matching the api thread's checks, and byte-identical to the zips (the review's `diff -r`);
     - 84 final frames in `design/reference/screens/` (handoff 0's 23, handoff 1's 61), named by inventory slug from each artboard's title, 7 of them narrow or 200 % (`-320`, `-200`), each exactly twice its artboard and byte-identical to its delivered PNG;
@@ -335,11 +335,11 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
     - frames in `screens/`: 84 (77 states). Component sheets in `components/`: 22. Built: 2, and 4 built from components;
     - for the next handoff (Stage 1's, from the app lane): the S01 frames F46 and F47 don't draw (`docs/plans/stage-0-web-studio-frames.md`, "For the next handoff"); and what Claude Design should correct in later frames: a no-break space (U+00A0) before "F", the narrow one only between digit groups (handoff 0's D6, handoff 1's D1); a no-break space before "!" and "?" (handoff 0's D4, handoff 1's D2); no refund's words before the partner's evidence (handoff 0's D3); whole hours as "8 h" (handoff 1's D3); FQ30's label for the pool (handoff 1's D4).
 - **Next, in order:**
-    1. Push `app/st0-handoff-0` after `python3 tools/ci/journal_check.py --branch`; `ci` green; a contact sheet of the frames on `evidence` under `app/st0-handoff-0/<short-sha>/design/`; open the PR through REST (`gh api repos/beurni2/Mon-bro/pulls -X POST`, as `gh pr` needs GraphQL) from `.github/pull_request_template.md`; ask the founder to approve; squash-merge at the approved head with a clean message.
+    1. PR #18: the founder approves it in the thread (by decision card); check it's still mergeable and `ci` green at its head, then squash-merge at that head with a clean message (`gh api -X PUT repos/beurni2/Mon-bro/pulls/18/merge -f merge_method=squash -f sha=<head> -f commit_title=… -f commit_message=…`), check `ci` on `main`, and tell the coordinator.
     2. Slice 9, `app/st0-shell` from `main`: write its plan first (`docs/plans/stage-0-app-shell.md`), then the Expo app at SDK 58 (`docs/plans/stage-0.md` slice 9): B01 and B02 built from handoff 1's F01 to F09 (`screens/B01-*.png`, `screens/B02-*.png`), the four tabs' empty states, Espace Pro's switch, the Lab. Done when `ci` and `app` are green with the Lab's screenshots on `evidence`.
     3. Slice 10 (`app/st0-release`, a freeze), slice 11 (SP1, SP2).
     4. In a rulebook PR of its own, later: `docs/DESIGN-HANDOFF.md`'s "The handoffs so far" table (still "to send once handoff 0's sheet is on `main`").
-- **Blocked or waiting:** the founder's approval of the design PR, once open. `design/reference/claude-design/README.md` ("Nothing has been delivered yet"), `components/README.md` ("Empty until handoff 0's design PR") and `screens/README.md` (780 × 1688) are stale, and ADR-021 doesn't let them change: the PR asks the founder whether Claude Code may keep its own READMEs in `design/reference/` current.
+- **Blocked or waiting:** the founder's approval of PR #18. `design/reference/claude-design/README.md` ("Nothing has been delivered yet"), `components/README.md` ("Empty until handoff 0's design PR") and `screens/README.md` (780 × 1688) are stale, and ADR-021 doesn't let them change: the PR asks the founder whether Claude Code may keep its own READMEs in `design/reference/` current.
 
 ### 1.4 web lane
 
@@ -1037,6 +1037,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 
 ### 3.3 app lane
 
+#### 2026-12-08 01:12 UTC · app · app/st0-handoff-0 · PR #18
+**Did:** Opened [PR #18](https://github.com/beurni2/Mon-bro/pull/18) through REST from `.github/pull_request_template.md`, with the review's findings and the evidence links; assigned it to the founder (a review request answers 422, as the founder authors the PRs). Put five contact sheets of the frames and sheets on `evidence` under `app/st0-handoff-0/cbfde9f/design/` (commit `e197c57`). Section 1.3 and PR table 4.2 rewritten with the number.
+**Why:** CLAUDE.md, "The journal", step 5: the PR's number in its row.
+**Verified:** `ci` green on `cbfde9f` (run 47960004572; `app` skipped its jobs at its gate, as no app exists); `python3 tools/ci/journal_check.py --branch`. I looked at the buyer contact sheet.
+**Not verified:** `ci` on this journal-only commit (next push).
+**Decisions and questions:** None.
+**Next:** section 1.3, step 1 (the founder's approval of PR #18).
+
 #### 2026-12-08 01:08 UTC · app · app/st0-handoff-0 · PR none
 **Did:** Recorded a fresh subagent's review of `fb7a07f` (it read the branch, re-ran the naming script, diffed both unpacked deliveries against the zips) and fixed or answered every finding.
 - Must-fix, fixed: handoff 1's D3 (hours "08:00") moved from M20 / Fiche to M01 / Première boutique, where F22 shows it.
@@ -1280,7 +1288,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `app/st0-handoff-0` | Handoffs 0 and 1 into `design/reference/`: the deliveries, 84 frames, 22 component sheets, 77 inventory states marked received, the two checks (handoff 0's with D6 and the naming script) and handoff 1's brief, FQ30; section 0.8's two departures | One review of `fb7a07f` (1 must-fix, 7 should-fix, 9 nits), all fixed or answered, in its log entry | A contact sheet on `evidence` under `app/st0-handoff-0/<short-sha>/design/`; `ci` on the last push, linked in the PR |
+| PR #18 | `app/st0-handoff-0` | Handoffs 0 and 1 into `design/reference/`: the deliveries, 84 frames, 22 component sheets, 77 inventory states marked received, the two checks (handoff 0's with D6 and the naming script) and handoff 1's brief, FQ30; section 0.8's two departures | One review of `fb7a07f` (1 must-fix, 7 should-fix, 9 nits), all fixed or answered, in the 2026-12-08 01:08 entry | `evidence` under `app/st0-handoff-0/cbfde9f/design/` (five contact sheets); `ci` run 47960004572 on `cbfde9f`, and the last commit's run linked in the PR |
 
 ### 4.3 Pull requests: the web lane
 
