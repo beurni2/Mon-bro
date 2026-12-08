@@ -1,0 +1,26 @@
++ node tools/ops/src/main.ts supabase-probe
+supabase-probe: ok    settings: the Data API exposes no schema (db_schema names no schema)
+supabase-probe: ok    database: nothing in app is open to anon, authenticated, service_role or PUBLIC
+supabase-probe: ok    database: none of anon, authenticated, service_role and authenticator belongs to monbro_app
+supabase-probe: ok    database: app has tables for REST to be asked for
+supabase-probe: ok    database: Storage's buckets and objects have row-level security and no policy
+supabase-probe: ok    database: the role the Data API connects as has no setting of its own that exposes a schema
+supabase-probe: ok    doors: Auth's public settings answer the publishable key, so the refusals below are the doors'
+supabase-probe: ok    doors: REST refuses app.app_user (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.buyer_zone (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.dev_clock (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.locality (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.schema_migrations (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.second_factor_token (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.session (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.session_token (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.sign_in_code (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.sign_in_limit (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.studio_role (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.studio_second_factor (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.user_phone (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST refuses app.zone (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: REST's root refuses the publishable key
+supabase-probe: ok    doors: GraphQL answers with no data (HTTP 503, PGRST002: PostgREST holds no schema cache, and no list exposes a schema)
+supabase-probe: ok    doors: Storage lists no bucket to the publishable key
+supabase-probe: all 24 checks passed

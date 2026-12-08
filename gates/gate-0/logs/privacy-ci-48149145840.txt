@@ -1,0 +1,20 @@
+##[group]Run python3 tools/ci/ci_steps.py privacy
+python3 tools/ci/ci_steps.py privacy
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+##[endgroup]
+ci: privacy: `test:privacy` in tests
++ pnpm -r --workspace-concurrency=1 run test:privacy
+Scope: 9 of 10 workspace projects
+##[group]@monbro/tests : test:privacy tests
+$ vitest run --config vitest.privacy.config.ts
+
+ RUN  v5.1.2 /home/runner/work/Mon-bro/Mon-bro/tests
+
+ ✓ src/privacy/scanner.test.ts (14 tests) 252ms
+ ✓ src/privacy/harness.test.ts (15 tests) 709ms
+ ✓ src/privacy/matrix.test.ts (4 tests) 2347ms
+   ✓ the privacy matrix (4)
+     ✓ finds nothing wrong in any cell, answer or log line 2197ms
+
+ Test Files  3 passed (3)
+      Tests  33 passed (33)
