@@ -38,7 +38,7 @@ import { createApp, existingApps, flyFor, organizations, SLUG, stageSecrets } fr
 import { OpsError } from "./ops-error.ts";
 import { seed } from "./seed.ts";
 import type { Spawn } from "./spawn.ts";
-import { databaseChecks, dataApiChecks, doorChecks, reportLine, type Check } from "./supabase-probe.ts";
+import { databaseChecks, probeChecks, reportLine } from "./supabase-probe.ts";
 
 export interface OpsContext {
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -342,10 +342,13 @@ const supabaseProbeScript: Script = {
     ]);
     const ref = projectRef(variables.SUPABASE_PROJECT_REF);
     const db = devDatabase(ctx);
-    const checks: Check[] = [...(await dataApiChecks(ctx.fetch, ref, variables.SUPABASE_ACCESS_TOKEN, ctx.hold))];
-    const report = await asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql));
-    checks.push(...report.checks);
-    checks.push(...(await doorChecks(ctx.fetch, ref, variables.SUPABASE_PUBLISHABLE_KEY, report.tables)));
+    const checks = await probeChecks(
+      ctx.fetch,
+      ref,
+      { accessToken: variables.SUPABASE_ACCESS_TOKEN, publishableKey: variables.SUPABASE_PUBLISHABLE_KEY },
+      ctx.hold,
+      () => asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql)),
+    );
     for (const check of checks) ctx.say(`supabase-probe: ${reportLine(check)}`);
     const failed = checks.filter((check) => !check.ok).length;
     if (failed > 0) throw new OpsError(`supabase-probe: ${String(failed)} of ${String(checks.length)} checks failed`);
