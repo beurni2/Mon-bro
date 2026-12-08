@@ -31,6 +31,7 @@ test("an answer missing what the screens rely on is refused", () => {
   expect(isMe({ ...me, id: undefined })).toBe(false);
   expect(isMe({ ...me, zones: "Gounghin" })).toBe(false);
   expect(isMe({ ...me, zones: [{ id: "zone_gounghin" }] })).toBe(false);
+  expect(isMe({ ...me, archived_zones: undefined })).toBe(false);
   expect(isMe({ ...me, version: "3" })).toBe(false);
   expect(isMe({ ...me, profile_complete: "yes" })).toBe(false);
   expect(isMe(null)).toBe(false);

@@ -44,6 +44,7 @@ export const labAnswers = {
     display_name: "Ben",
     locality: { id: "loc_ouagadougou", name: "Ouagadougou" },
     zones: [gounghin, pissy, patteDoie],
+    archived_zones: [],
     interest_category_ids: [],
     profile_complete: true,
     version: 3,

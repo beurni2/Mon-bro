@@ -28,6 +28,7 @@ export function isMe(value: unknown): value is MeBody {
     (value.display_name === undefined || typeof value.display_name === "string") &&
     (value.locality === undefined || isRef(value.locality)) &&
     isListOf(value.zones, isRef) &&
+    isListOf(value.archived_zones, isRef) &&
     isListOf(value.interest_category_ids, isText) &&
     typeof value.profile_complete === "boolean" &&
     isWhole(value.version, 1)
