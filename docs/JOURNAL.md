@@ -385,10 +385,10 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-08 17:23 UTC, web/st0-gate0-part
+**Updated:** 2026-12-08 17:29 UTC, web/st0-gate0-part
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), PR #8, merged as `72675a1`; PR #11 (Studio from handoff 1's F46 and F47), `d4858d3`; slice 10 (web), PR #12 (the `web` workflow), `b223a6e`; PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), `b4f9e74`; PR #14 (Studio's sealed cookies, ADR-033), `aee51b0`; PR #24 (both apps' standalone output for slice 8c's images, the smoke tests on the standalone server), approved by the founder by decision card and merged at 11:15 UTC on 2026-12-08 as `bc0c061` at the head approved (`9261635`); `ci` and `web` green on `main` (runs 48047921069, 48047921015). This branch, `web/st0-gate0-part`, from `main` at `0e848ef`: the journal and `docs/PROGRESS.md` only, recording the web lane's part of Gate 0 (section 4.3, "to open").
+- **PRs:** slice 9 (web), PR #8, merged as `72675a1`; PR #11 (Studio from handoff 1's F46 and F47), `d4858d3`; slice 10 (web), PR #12 (the `web` workflow), `b223a6e`; PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), `b4f9e74`; PR #14 (Studio's sealed cookies, ADR-033), `aee51b0`; PR #24 (both apps' standalone output for slice 8c's images, the smoke tests on the standalone server), approved by the founder by decision card and merged at 11:15 UTC on 2026-12-08 as `bc0c061` at the head approved (`9261635`); `ci` and `web` green on `main` (runs 48047921069, 48047921015). This branch, `web/st0-gate0-part`, PR #31, from `main` at `0e848ef` (with `main` at `5f6c737` merged in): the journal and `docs/PROGRESS.md` only, recording the web lane's part of Gate 0 (section 4.3).
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified):**
@@ -396,7 +396,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 - On `dev` (the checks below and the founder's sign-in ran against `main` at `3b5641f`, deployed by deploy-dev run 48099430479; every merge redeploys, and `dev` has run `0e848ef` since deploy-dev run 48113415023): https://monbro-site-dev.fly.dev and https://monbro-studio-dev.fly.dev. Checked from the session on 2026-12-08 at 16:07 UTC: the site's four pages and `/robots.txt` answer 200; Studio's `/` answers 303 to `/connexion`, which answers 200 with its CSP, HSTS, `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-store`; screenshots at 390 and 1280 points, none scrolling sideways.
 - **Gate 0's line "Studio's sign-in with its second factor, and the site's placeholder on `dev`":** the founder signed in to Studio on `dev`, following the steps posted in the web thread (the `dev` test number ending 01, its test code, then the authenticator's code), answered "done", and sent a screenshot of S01 / Bureau refreshed at 16:23 UTC on 2026-12-08. The session saw only that screenshot; it shows the second factor passed because Studio holds no session before it (T21): "Vos rôles : Administration", "Dernière actualisation · 8 décembre à 16:23", every figure 0, no "Démonstration" badge (so the real API, not the mock). The web lane's write-up, that screenshot (the phone's status bar cropped off), the contact sheets and the screenshots are in the project's files (`gate-0/web/`); the api lane puts them under `gates/` on `evidence` with the Gate 0 report.
 
-**In progress:** this branch.
+**In progress:** PR #31, opened at 17:28 UTC after its review (the log entry of 17:23 UTC); `ci` green on `9272efd` (run 48117694730).
 
 **Next, in order:**
 1. This branch: run `python3 tools/ci/journal_check.py --branch` before each push, then `git push origin web/st0-gate0-part`; wait for `ci` green on the last push (`gh api "repos/beurni2/Mon-bro/actions/runs?head_sha=$(git rev-parse HEAD)"`); open the PR through `gh api repos/beurni2/Mon-bro/pulls -X POST` from `.github/pull_request_template.md` (`gh pr` fails), with the review's findings (the log entry of 17:23 UTC), assign it to beurni2, record its number in a journal commit, and ask the founder with a decision card. Done when it is squash-merged at the head the founder approved, `ci` is green on `main`, and the coordinator is told.
@@ -1699,6 +1699,14 @@ Inventory notes for the differences that stay (the frames draw focused fields; F
 **Decisions and questions:** None.
 **Next:** push, `ci` green, then the PR (section 1.4).
 
+#### 2026-12-08 17:29 UTC · web · web/st0-gate0-part · PR #31
+**Did:** Opened PR #31 from `.github/pull_request_template.md` (the review's six findings and their fixes), assigned to the founder; merged `main` at `5f6c737` (PR #30) into the branch, without conflict (`f93b89a`). Section 1.4 and section 4.3's row.
+**Why:** `docs/GITHUB.md`: the PR once the change is complete, reviewed and `ci` green.
+**Verified:** `ci` green on `9272efd` (run 48117694730); `python3 tools/ci/journal_check.py --branch` after the merge.
+**Not verified:** `ci` on this commit (next push).
+**Decisions and questions:** None.
+**Next:** `ci` green, then ask the founder to approve PR #31 (section 1.4).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -1743,7 +1751,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `web/st0-gate0-part` | The journal's section 1.4 and `docs/PROGRESS.md`'s web section: PR #24's merge and the web lane's part of Gate 0 on `dev` | One review of `1eea5bd` (0 must-fix, 3 should-fix, 3 nits), all fixed, in the 2026-12-08 17:23 entry | The web lane's Gate 0 files in the project's files (`gate-0/web/`), for `gates/` on `evidence`; `ci` on the last push, linked in the PR |
+| PR #31 | `web/st0-gate0-part` | The journal's section 1.4 and `docs/PROGRESS.md`'s web section: PR #24's merge and the web lane's part of Gate 0 on `dev` | One review of `1eea5bd` (0 must-fix, 3 should-fix, 3 nits), all fixed, in the 2026-12-08 17:23 entry | The web lane's Gate 0 files in the project's files (`gate-0/web/`), for `gates/` on `evidence`; `ci` on the last push, linked in the PR |
 | PR #24 | `web/st0-standalone` | Both web apps' standalone output, traced from the repository's root, for slice 8c's images; `pnpm start` runs the standalone server, so the smoke tests check what ships; `docs/PROGRESS.md`'s notes for the images | One review of the uncommitted change (0 must-fix, 3 should-fix, 3 nits), all fixed or answered, in the 2026-12-08 10:53 entry | `evidence` under `web/st0-standalone/5b65c0b/web/`; `ci` and `web` runs on `5b65c0b` (48044277960, 48044277964), and the last commit's run linked in the PR |
 | PR #14 | `web/st0-studio-cookies` | Studio's sign-in steps and session sealed with AES-256-GCM under `MONBRO_STUDIO_COOKIE_KEY` (ADR-033), answering PR #8's privacy review; ADR-032 marked approved | One privacy and security review of `8ce99e0` (0 must-fix, 4 should-fix, 6 nits), all fixed or answered, in the 2026-12-07 18:44 entry | `evidence` under `web/st0-studio-cookies/8ce99e0/web/`; `evidence` under `web/st0-studio-cookies/c961c66/web/`; `ci` and `web` runs on `8ce99e0` (47890950087, 47890949848) and `c961c66` (47894163100, 47894163251), and the last commit's runs linked in the PR |
 | PR #13 | `web/st0-tech-design-web` | `docs/TECH-DESIGN.md` section 10's `web` row aligned with PR #12's workflow, and ADR-032 recording its departures (a rulebook PR); section 1.1's web lines; `docs/PROGRESS.md`'s web section | One review of `defaf27` (0 blockers, 2 should-fix, 5 nits), all fixed or answered, in the 2026-12-07 18:04 entry | None: documents only; `ci` on the last push, linked in the PR |
