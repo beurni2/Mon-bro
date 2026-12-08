@@ -1,11 +1,12 @@
 // Every word the app shows comes from a string file (ADR-028): strings/buyer.json (tu), pro.json
-// (vous) and shared.json (neither). The copy lint reads those files (T47, T48); the lint rule
+// (vous) and shared.json (neither); the Lab's own words are in shared.lab.json, read only by the
+// Lab (src/lab/copy.ts), so a production build leaves them out with it (metro.config.js). The copy lint reads those files (T47, T48); the lint rule
 // `monbro/no-inline-copy` keeps copy out of components.
 import buyer from "../../strings/buyer.json";
 import pro from "../../strings/pro.json";
 import shared from "../../strings/shared.json";
 
-type Leaves<T, Prefix extends string = ""> = {
+export type Leaves<T, Prefix extends string = ""> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Leaves<T[K], `${Prefix}${K}.`>;
 }[keyof T & string];
 
@@ -14,7 +15,7 @@ export type ProKey = Leaves<typeof pro>;
 export type SharedKey = Leaves<typeof shared>;
 export type Vars = Readonly<Record<string, string | number>>;
 
-function lookup(file: unknown, key: string): string {
+export function lookup(file: unknown, key: string): string {
   let node: unknown = file;
   for (const part of key.split(".")) {
     node = typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined;

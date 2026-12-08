@@ -47,6 +47,16 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.flat["recommended-latest"].rules,
   },
+  // The Expo app's Metro config (apps/mobile/metro.config.js, Stage 0 slice 10), which Metro loads
+  // with Node's require, as Expo's documentation writes it: CommonJS, with Node's globals.
+  {
+    files: ["apps/mobile/metro.config.js"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { require: "readonly", module: "writable", process: "readonly", __dirname: "readonly" },
+    },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   // No copy written straight into the apps' components (ADR-028; tools/lint/no-inline-copy.js).
   {
     files: ["apps/**/*.tsx"],
