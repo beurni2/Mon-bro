@@ -8,6 +8,11 @@
   },
   "exports": {
     "./copy": "./src/copy/index.ts",
-    "./format": "./src/format/index.ts"
+    "./format": "./src/format/index.ts",
+    "./money": "./src/money/index.ts",
+    "./time": "./src/time/index.ts"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0"
   }
 }

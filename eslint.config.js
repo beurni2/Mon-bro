@@ -57,6 +57,31 @@ export default tseslint.config(
     },
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
+  // @monbro/domain's time and money read no clock: `now` is always the server's, passed in (T1;
+  // SP3, docs/spikes/SP3.md). Their tests may.
+  {
+    files: ["packages/domain/src/time/**/*.ts", "packages/domain/src/money/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...[
+          ["Date", "now"],
+          ["performance", "now"],
+          ["process", "hrtime"],
+        ].map(([object, property]) => ({
+          object,
+          property,
+          message: "Take now as an argument, the server's time (T1).",
+        })),
+      ],
+      "no-restricted-syntax": [
+        "error",
+        { selector: "NewExpression[callee.name='Date']", message: "Take now as an argument, the server's time (T1)." },
+        { selector: "CallExpression[callee.name='Date']", message: "Take now as an argument, the server's time (T1)." },
+      ],
+    },
+  },
   // No copy written straight into the apps' components (ADR-028; tools/lint/no-inline-copy.js).
   {
     files: ["apps/**/*.tsx"],
