@@ -1,5 +1,6 @@
-// What the tests stand in for: the safe areas, the phone's secure storage, and the random id. Each
-// test file gets its own empty storage.
+// What the tests stand in for: the safe areas, the phone's secure storage, the random id, the
+// phone's AsyncStorage (its package's own mock) and the network's state (connected unless a test
+// says otherwise). Each test file gets its own empty storage.
 jest.mock(
   "react-native-safe-area-context",
   () => jest.requireActual<{ default: unknown }>("react-native-safe-area-context/jest/mock").default,
@@ -21,3 +22,10 @@ jest.mock("expo-secure-store", () => {
   };
 });
 jest.mock("expo-crypto", () => ({ randomUUID: () => "00000000-0000-4000-8000-0000000000aa" }));
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual<object>("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+jest.mock("expo-network", () => ({
+  addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
+  getNetworkStateAsync: jest.fn(() => Promise.resolve({ isConnected: true, isInternetReachable: true })),
+}));

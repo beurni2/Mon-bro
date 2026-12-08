@@ -28,9 +28,12 @@ Keep this current. It's the short view, and the first file the next session read
     - Slice 11's SP1, PR #33, merged at 18:32 UTC (`9b679b7`): the preview loop proved on the founder's iPhone (`docs/spikes/SP1.md`).
     - Slice 11's SP2, PR #34, merged at 20:02 UTC (`dd5b9f2`): on the emulator alone (no Android phone, FQ32), Home painted within 3 s at p75 on the six emulators timed from the tap, a floor; the native start dominates (`docs/spikes/SP2.md`).
     - Gate 0 passed by the founder at 20:06 UTC; Stage 1 started.
-- **In progress:** Stage 1's plan (`app/st1-plan`): `docs/plans/stage-1-app.md`, eight slices from the data layer to Espace Pro's staff, and handoff 2's brief for all three lanes (`docs/design/handoff-2/brief.md`, 54 frames), the Studio names agreed with the web lane.
-- **Next:** the plan's review and PR, the founder's approval, then handoff 2 to the founder to paste; then slice 2, the data layer (`app/st1-data`).
-- **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock); the web lane's Studio state names checked against handoff 2's brief before the founder sends it.
+    - Stage 1's plan, PR #36, merged at 20:56 UTC (`91876cf`): `docs/plans/stage-1-app.md` (eight slices), handoff 2's brief for all three lanes (54 frames), FQ34. The founder sent handoff 2; its export came back at 21:17 UTC and passes the app lane's draft check (54 of 54 frames, six small differences, none blocking).
+    - Slice 2, PR #40, merged at 23:30 UTC (`ecda336`): the data layer in `apps/mobile/src/api/` (one client for the contract, the shared token refresh, the contract's errors, commands with their idempotency key, the persisted cache, the Lab's client that never sends), reviewed for privacy and security.
+- **In progress:**
+    - slice 8, handoff 2's design PR (`app/st1-handoff-2`): the delivery as it arrived, its 54 frames in `design/reference/screens/`, 47 states named in the inventory (40 `received 2`, 7 already built by the web lane), `docs/design/handoff-2/check.md`; a new slice 9 (`app/st1-frames`) rebuilds the Stage 0 states from their frames, and slices 4 and 5 the two screens they already rewrite. Reviewed, every finding fixed; contact sheets on `evidence`. PR #43 is open.
+- **Next:** the founder's approval of PR #43; slice 9 (`app/st1-frames`); then slices 3 to 7 as the api lane's endpoints land.
+- **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock).
 
 ## web lane
 
