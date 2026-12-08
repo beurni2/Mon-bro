@@ -2,7 +2,7 @@
 
 Every screen family of the UI/UX specification (ux §24 to §27) and each of its states, with its render, its final frame, its status and its stage. Statuses and naming: `docs/DESIGN-HANDOFF.md`, "The inventory" and "Naming rule". Keep it current in the same commit as the change, and never delete a row (ADR-021).
 
-**Counts on 7 December 2026:** 72 families and 287 states (235 app, 52 web): 9 render, 19 render · differs, 248 spec only, 4 new, 1 deferred, 4 built from components (S01 / Connexion's number, SMS code, enrolment and locked account, which F46 doesn't draw, by the web lane's `web/st0-studio-frames`), 2 built (S01 / Connexion and S01 / Bureau, from handoff 1's F46 and F47, by the same branch). No other state is marked requested or received yet: handoff 1's delivery (7 December 2026) enters the repository through the app lane's design PR. The 28 renders cover 28 states, 19 of them with a known difference.
+**Counts on 8 December 2026:** 72 families and 287 states (235 app, 52 web): 5 render, 3 render · differs, 194 spec only, 3 new, 1 deferred, 75 received (21 received 0, from handoff 0's 23 key screens; 54 received 1, from handoff 1's 61 frames), 4 built from components (S01 / Connexion's number, SMS code, enrolment and locked account, which F46 doesn't draw, by the web lane's `web/st0-studio-frames`), 2 built (S01 / Connexion and S01 / Bureau, from handoff 1's F46 and F47, by the same branch). Handoffs 0 and 1 entered the repository together through the app lane's design PR `app/st0-handoff-0`: their deliveries in `claude-design/handoff-0/` and `claude-design/handoff-1/`, their 84 frames in `screens/` (77 states, with 7 narrow or 200 % frames named `-320` and `-200` beside their state's), and handoff 0's 22 component sheets in `components/` (`docs/design/handoff-0/check.md`, `docs/design/handoff-1/check.md`). Every frame is full-length rather than 844 points high (handoff 0's D5): the contact sheets scale them. The 28 renders cover 28 states; 20 of them now also have a final frame, which wins over the render.
 
 Every async screen also has spec §22's states, snapshotted for each family even where its row doesn't list them: loading, first-use empty, filtered empty, offline with the last refresh, retryable failure, permission denied, and unavailable or deleted. Every state is snapshotted at 390 points, 320 points and 200% text (T51).
 
@@ -40,9 +40,9 @@ ux §24 · app lane · Stage 0. The spec's variants: New guest, returning guest,
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B01 / Nouvel invité | `B01-nouvel-invite` | New guest |  | | spec only |  |
-| B01 / Invité de retour | `B01-invite-de-retour` | Returning guest |  | | spec only |  |
-| B01 / Lien conservé | `B01-lien-conserve` | Preserved link |  | | spec only | A shared link survives sign-in (T19) |
+| B01 / Nouvel invité | `B01-nouvel-invite` | New guest | | `screens/B01-nouvel-invite.png`, F01 of handoff 1 | received 1 | |
+| B01 / Invité de retour | `B01-invite-de-retour` | Returning guest | | `screens/B01-invite-de-retour.png`, F02 of handoff 1 | received 1 | |
+| B01 / Lien conservé | `B01-lien-conserve` | Preserved link | | `screens/B01-lien-conserve.png`, F03 of handoff 1 | received 1 | A shared link survives sign-in (T19) |
 
 ### B02 · Sign in (Connexion)
 
@@ -50,12 +50,12 @@ ux §24 · app lane · Stage 0. The spec's variants: Invalid code, resend timer,
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B02 / Numéro | `B02-numero` | Phone entry (ux §04) |  | | spec only | +226 prefix labelled |
-| B02 / Code | `B02-code` | Code entry, masked destination (ux §04) |  | | spec only |  |
-| B02 / Code invalide | `B02-code-invalide` | Invalid code |  | | spec only |  |
-| B02 / Renvoi en attente | `B02-renvoi-en-attente` | Resend timer |  | | spec only | The timer comes from the server (T21) |
-| B02 / Numéro perdu | `B02-numero-perdu` | Lost number |  | | spec only | Recovery path (spec §32) |
-| B02 / Vérification interrompue | `B02-verification-interrompue` | Interrupted verification |  | | spec only |  |
+| B02 / Numéro | `B02-numero` | Phone entry (ux §04) | | `screens/B02-numero.png`, F04 of handoff 1 | received 1 | +226 prefix labelled |
+| B02 / Code | `B02-code` | Code entry, masked destination (ux §04) | | `screens/B02-code.png`, F05 of handoff 1, with `screens/B02-code-320.png` (F57) and `screens/B02-code-200.png` (F58) | received 1 | |
+| B02 / Code invalide | `B02-code-invalide` | Invalid code | | `screens/B02-code-invalide.png`, F06 of handoff 1 | received 1 | |
+| B02 / Renvoi en attente | `B02-renvoi-en-attente` | Resend timer | | `screens/B02-renvoi-en-attente.png`, F07 of handoff 1 | received 1 | The timer comes from the server (T21) |
+| B02 / Numéro perdu | `B02-numero-perdu` | Lost number | | `screens/B02-numero-perdu.png`, F08 of handoff 1 | received 1 | Recovery path (spec §32) |
+| B02 / Vérification interrompue | `B02-verification-interrompue` | Interrupted verification | | `screens/B02-verification-interrompue.png`, F09 of handoff 1 | received 1 | |
 
 ### B03 · Preferences (Préférences)
 
@@ -63,12 +63,12 @@ ux §24 · app lane · Stage 1. The spec's variants: Guest selections restored, 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B03 / Nom et ville | `B03-nom-et-ville` | Name and city (ux §04) |  | | spec only |  |
-| B03 / Zones | `B03-zones` | Default zones, "Où fais-tu tes achats ?" (ux §04) |  | | spec only |  |
-| B03 / Intérêts | `B03-interets` | Optional interests (ux §04) |  | | spec only | Skippable |
-| B03 / Choix d'invité restaurés | `B03-choix-d-invite-restaures` | Guest selections restored |  | | spec only |  |
-| B03 / Localité inactive | `B03-localite-inactive` | Inactive locality |  | | spec only |  |
-| B03 / Aucune zone | `B03-aucune-zone` | No zone chosen |  | | spec only |  |
+| B03 / Nom et ville | `B03-nom-et-ville` | Name and city (ux §04) | | `screens/B03-nom-et-ville.png`, F10 of handoff 1 | received 1 | |
+| B03 / Zones | `B03-zones` | Default zones, "Où fais-tu tes achats ?" (ux §04) | | `screens/B03-zones.png`, F11 of handoff 1, with `screens/B03-zones-320.png` (F59) and `screens/B03-zones-200.png` (F60) | received 1 | |
+| B03 / Intérêts | `B03-interets` | Optional interests (ux §04) | | `screens/B03-interets.png`, F12 of handoff 1 | received 1 | Skippable |
+| B03 / Choix d'invité restaurés | `B03-choix-d-invite-restaures` | Guest selections restored | | `screens/B03-choix-d-invite-restaures.png`, F13 of handoff 1 | received 1 | |
+| B03 / Localité inactive | `B03-localite-inactive` | Inactive locality | | `screens/B03-localite-inactive.png`, F14 of handoff 1 | received 1 | |
+| B03 / Aucune zone | `B03-aucune-zone` | No zone chosen | | `screens/B03-aucune-zone.png`, F15 of handoff 1 | received 1 | |
 
 ### B04 · Accueil (Accueil)
 
@@ -76,12 +76,12 @@ ux §24, §05 · app lane · Stage 1. The spec's variants: Pending debit, pickup
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B04 / Entrée | `B04-entree` | Home at entry (render) | `ux-v1/B04-entree.png` | | render · differs | KD1, KD2, KD15; In handoff 0's brief |
-| B04 / Suite | `B04-suite` | Home further down (render) | `ux-v1/B04-suite.png` | | render · differs | KD3, KD15; In handoff 0's brief |
+| B04 / Entrée | `B04-entree` | Home at entry (render) | `ux-v1/B04-entree.png` | `screens/B04-entree.png`, F01 of handoff 0 | received 0 | KD1, KD2, KD15; In handoff 0's brief |
+| B04 / Suite | `B04-suite` | Home further down (render) | `ux-v1/B04-suite.png` | `screens/B04-suite.png`, F02 of handoff 0 | received 0 | KD3, KD15; In handoff 0's brief |
 | B04 / Paiement en attente | `B04-paiement-en-attente` | Pending debit |  | | spec only | First on Home (T53) |
 | B04 / Retrait du jour | `B04-retrait-du-jour` | Pickup due |  | | spec only | First on Home (T53) |
-| B04 / Peu d'offres | `B04-peu-d-offres` | Sparse market |  | | spec only | Honest empty state (T53) |
-| B04 / Données anciennes | `B04-donnees-anciennes` | Stale data |  | | spec only | Last refresh shown (T52) |
+| B04 / Peu d'offres | `B04-peu-d-offres` | Sparse market | | `screens/B04-peu-d-offres.png`, F19 of handoff 1 | received 1 | Honest empty state (T53) |
+| B04 / Données anciennes | `B04-donnees-anciennes` | Stale data |  | `screens/B04-donnees-anciennes.png`, F20 of handoff 1 | received 1 | Last refresh shown (T52); Handoff 1's D1: the card amounts use a narrow no-break space before "F"; the build uses `formatAmountShort` (T48) |
 
 ### B05 · Global search (Recherche)
 
@@ -138,7 +138,7 @@ ux §24, §06, §07 · app lane · Stage 2. The spec's variants: Alternatives, s
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B09 / Comparer | `B09-comparer` | Comparison (render) | `ux-v1/B09-comparer.png` | | render · differs | KD4, KD5; In handoff 0's brief |
+| B09 / Comparer | `B09-comparer` | Comparison (render) | `ux-v1/B09-comparer.png` | `screens/B09-comparer.png`, F03 of handoff 0 | received 0 | KD4, KD5; In handoff 0's brief |
 | B09 / Alternative | `B09-alternative` | Alternatives |  | | spec only | Labelled "Alternative" (T28) |
 | B09 / À reconfirmer | `B09-a-reconfirmer` | Stale revision |  | | spec only | Can't reserve (T26) |
 | B09 / Offre expirée | `B09-offre-expiree` | Expired offer |  | | spec only | Readable, action disabled (T27) |
@@ -162,7 +162,7 @@ ux §24, §08 · app lane · Stage 3. The spec's variants: One quote, several, n
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B11 / Plusieurs prix | `B11-plusieurs-prix` | Several quotes (render) | `ux-v1/B11-plusieurs-prix.png` | | render · differs | KD6, KD8; In handoff 0's brief |
+| B11 / Plusieurs prix | `B11-plusieurs-prix` | Several quotes (render) | `ux-v1/B11-plusieurs-prix.png` | `screens/B11-plusieurs-prix.png`, F04 of handoff 0 | received 0 | KD6, KD8; In handoff 0's brief |
 | B11 / Un seul prix | `B11-un-seul-prix` | One quote |  | | spec only | "1 boutique" |
 | B11 / Aucun prix | `B11-aucun-prix` | None current |  | | spec only | "Aucun prix récent dans tes zones." then Demander le prix (T2) |
 | B11 / Cache hors ligne | `B11-cache-hors-ligne` | Offline cache |  | | spec only | Reservation and inquiry disabled (T52) |
@@ -184,8 +184,8 @@ ux §24, §10 · app lane · Stage 6. The spec's variants: Empty zones, either p
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | | render · differs | KD1, KD2, KD15; In handoff 0's brief |
-| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | | render · differs | KD15; Stage 7; In handoff 0's brief |
+| B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | `screens/B15-plans-d-offre.png`, F05 of handoff 0 | received 0 | KD1, KD2, KD15; In handoff 0's brief; Handoff 0's D1: the rice and solar-kit cards show placeholders ("À confirmer"); the build gives each card the first card's anatomy with fixture values and the exact variant (`docs/design/handoff-0/check.md`) |
+| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | `screens/B15-plans-d-achat.png`, F06 of handoff 0 | received 0 | KD15; Stage 7; In handoff 0's brief |
 | B15 / Aucun plan dans tes zones | `B15-aucun-plan-dans-tes-zones` | Empty zones |  | | spec only | Create stays available |
 | B15 / Plan clôturé | `B15-plan-cloture` | Closed object |  | | spec only |  |
 | B15 / Filtres restaurés | `B15-filtres-restaures` | Restored filters |  | | spec only |  |
@@ -196,8 +196,8 @@ ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Below minimum, 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B16 / Paliers / Acompte | `B16-paliers-acompte` | Detail with tiers, deposit edition (render) | `ux-v1/B16-paliers-acompte.png` | | render | The next tier shows here ("Encore 3…"); In handoff 0's brief |
-| B16 / Paiement intégral | `B16-paiement-integral` | Full-prepayment edition (render) | `ux-v1/B16-paiement-integral.png` | | render | In handoff 0's brief |
+| B16 / Paliers / Acompte | `B16-paliers-acompte` | Detail with tiers, deposit edition (render) | `ux-v1/B16-paliers-acompte.png` | `screens/B16-paliers-acompte.png`, F07 of handoff 0, with `screens/B16-paliers-acompte-320.png` (F09) and `screens/B16-paliers-acompte-200.png` (F10) | received 0 | The next tier shows here ("Encore 3…"); In handoff 0's brief |
+| B16 / Paiement intégral | `B16-paiement-integral` | Full-prepayment edition (render) | `ux-v1/B16-paiement-integral.png` | `screens/B16-paiement-integral.png`, F08 of handoff 0 | received 0 | In handoff 0's brief |
 | B16 / Sous le minimum | `B16-sous-le-minimum` | Below minimum |  | | spec only |  |
 | B16 / Complet | `B16-complet` | Full due to holds |  | | spec only | "Toutes les places sont prises pour le moment" (T37) |
 | B16 / Clôturé | `B16-cloture` | Closed |  | | spec only | Join and share replaced by status (ux §12) |
@@ -209,8 +209,8 @@ ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Deposit, full p
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | | render · differs | KD15; Stand-in network "Réseau A · exemple"; In handoff 0's brief |
-| B17 / Acompte / Consentement à donner | `B17-acompte-consentement-a-donner` | Deposit, consent unchecked (ux §03) |  | | new | In handoff 0; In handoff 0's brief |
+| B17 / Acompte / Consentement accepté | `B17-acompte-consentement-accepte` | Deposit, consent given (render) | `ux-v1/B17-acompte-consentement-accepte.png` | `screens/B17-acompte-consentement-accepte.png`, F12 of handoff 0 | received 0 | KD15; Stand-in network "Réseau A · exemple"; In handoff 0's brief |
+| B17 / Acompte / Consentement à donner | `B17-acompte-consentement-a-donner` | Deposit, consent unchecked (ux §03) | | `screens/B17-acompte-consentement-a-donner.png`, F11 of handoff 0 | received 0 | In handoff 0; In handoff 0's brief |
 | B17 / Paiement intégral | `B17-paiement-integral` | Full prepayment |  | | spec only |  |
 | B17 / Avec frais | `B17-avec-frais` | Fees |  | | spec only |  |
 | B17 / Retrait hors zone | `B17-retrait-hors-zone` | Out-of-zone pickup |  | | spec only | Explicit acceptance (T18) |
@@ -234,7 +234,7 @@ ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Pending, verifi
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B19 / Paiement en vérification | `B19-paiement-en-verification` | Pending (render) | `ux-v1/B19-paiement-en-verification.png` | | render | No second debit prompt (T33); In handoff 0's brief |
+| B19 / Paiement en vérification | `B19-paiement-en-verification` | Pending (render) | `ux-v1/B19-paiement-en-verification.png` | `screens/B19-paiement-en-verification.png`, F13 of handoff 0 | received 0 | No second debit prompt (T33); In handoff 0's brief |
 | B19 / Confirmé | `B19-confirme` | Verified, with seat |  | | spec only | Only on partner evidence (T34) |
 | B19 / Échoué | `B19-echoue` | Failed |  | | spec only |  |
 | B19 / Débit sans place | `B19-debit-sans-place` | Debit without seat |  | | spec only | "Paiement reçu, aucune place disponible." |
@@ -256,7 +256,7 @@ ux §25, §13, §14 · app lane · Stage 6. The spec's variants: Successful depo
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B21 / Prix final / Remboursement en cours | `B21-prix-final-remboursement-en-cours` | Successful prepaid, refund owed (render) | `ux-v1/B21-prix-final-remboursement-en-cours.png` | | render · differs | KD8, KD15; In handoff 0's brief |
+| B21 / Prix final / Remboursement en cours | `B21-prix-final-remboursement-en-cours` | Successful prepaid, refund owed (render) | `ux-v1/B21-prix-final-remboursement-en-cours.png` | `screens/B21-prix-final-remboursement-en-cours.png`, F14 of handoff 0 | received 0 | KD8, KD15; In handoff 0's brief |
 | B21 / Prix final / Acompte | `B21-prix-final-acompte` | Successful deposit |  | | spec only | "À payer au retrait" = P − D (T39) |
 | B21 / Minimum non atteint | `B21-minimum-non-atteint` | Minimum missed |  | | spec only |  |
 | B21 / Annulé par la boutique | `B21-annule-par-la-boutique` | Merchant canceled |  | | spec only |  |
@@ -346,10 +346,10 @@ ux §25, §15 · app lane · Stage 1. The spec's variants: Unsaved changes, dele
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B29 / Mes zones | `B29-mes-zones` | Profile, zones, notifications, privacy |  | | spec only |  |
-| B29 / Modifications non enregistrées | `B29-modifications-non-enregistrees` | Unsaved changes |  | | spec only |  |
+| B29 / Mes zones | `B29-mes-zones` | Profile, zones, notifications, privacy | | `screens/B29-mes-zones.png`, F16 of handoff 1 | received 1 | |
+| B29 / Modifications non enregistrées | `B29-modifications-non-enregistrees` | Unsaved changes | | `screens/B29-modifications-non-enregistrees.png`, F17 of handoff 1 | received 1 | |
 | B29 / Suppression du compte | `B29-suppression-du-compte` | Deletion impact |  | | spec only | Stage 8 (spec §32) |
-| B29 / Récupération nécessaire | `B29-recuperation-necessaire` | Recovery required |  | | spec only |  |
+| B29 / Récupération nécessaire | `B29-recuperation-necessaire` | Recovery required | | `screens/B29-recuperation-necessaire.png`, F18 of handoff 1 | received 1 | |
 
 ### B30 · Support (Aide)
 
@@ -392,7 +392,7 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Accepted zones,
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B33 / Détail | `B33-detail` | Plan detail (render) | `ux-v1/B33-detail.png` | | render · differs | KD7; In handoff 0's brief |
+| B33 / Détail | `B33-detail` | Plan detail (render) | `ux-v1/B33-detail.png` | `screens/B33-detail.png`, F15 of handoff 0 | received 0 | KD7; In handoff 0's brief |
 | B33 / Zones du plan | `B33-zones-du-plan` | Accepted zones (render) | `ux-v1/B33-zones-du-plan.png` | | render |  |
 | B33 / Aucune zone commune | `B33-aucune-zone-commune` | No overlap |  | | spec only |  |
 | B33 / Plan rejoint | `B33-plan-rejoint` | Interested |  | | spec only | No charge (T29) |
@@ -405,8 +405,8 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Other plan zone
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | | render · differs | KD9, KD15; In handoff 0's brief |
-| B34 / Hors de tes zones | `B34-hors-de-tes-zones` | Other plan zones (render) | `ux-v1/B34-hors-de-tes-zones.png` | | render · differs | KD8; In handoff 0's brief |
+| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | `screens/B34-propositions.png`, F16 of handoff 0 | received 0 | KD9, KD15; In handoff 0's brief |
+| B34 / Hors de tes zones | `B34-hors-de-tes-zones` | Other plan zones (render) | `ux-v1/B34-hors-de-tes-zones.png` | `screens/B34-hors-de-tes-zones.png`, F17 of handoff 0 | received 0 | KD8; In handoff 0's brief |
 | B34 / Ajouter une zone | `B34-ajouter-une-zone` | Explicit expansion (render) | `ux-v1/B34-ajouter-une-zone.png` | | render | 19 → 20 of 47 (UX13) |
 | B34 / Édition périmée | `B34-edition-perimee` | Stale edition |  | | spec only |  |
 | B34 / Plus de stock | `B34-plus-de-stock` | No stock |  | | spec only |  |
@@ -417,7 +417,7 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Membership and 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B35 / Mes plans | `B35-mes-plans` | Créés · Rejoints · Participations payées (render) | `ux-v1/B35-mes-plans.png` | | render · differs | KD10; In handoff 0's brief |
+| B35 / Mes plans | `B35-mes-plans` | Créés · Rejoints · Participations payées (render) | `ux-v1/B35-mes-plans.png` | `screens/B35-mes-plans.png`, F18 of handoff 0 | received 0 | KD10; In handoff 0's brief |
 | B35 / Participation payée | `B35-participation-payee` | Membership and receipt separate |  | | spec only |  |
 | B35 / Filtre vide | `B35-filtre-vide` | Empty filter |  | | spec only |  |
 | B35 / Plan terminé | `B35-plan-termine` | Ended plan |  | | spec only |  |
@@ -428,9 +428,9 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Capture business and 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M01 / Entreprise | `M01-entreprise` | Business |  | | spec only |  |
-| M01 / Première boutique | `M01-premiere-boutique` | First branch |  | | spec only |  |
-| M01 / Dossier incomplet | `M01-dossier-incomplet` | Incomplete application saved |  | | spec only |  |
+| M01 / Entreprise | `M01-entreprise` | Business | | `screens/M01-entreprise.png`, F21 of handoff 1 | received 1 | |
+| M01 / Première boutique | `M01-premiere-boutique` | First branch | | `screens/M01-premiere-boutique.png`, F22 of handoff 1 | received 1 | |
+| M01 / Dossier incomplet | `M01-dossier-incomplet` | Incomplete application saved | | `screens/M01-dossier-incomplet.png`, F23 of handoff 1 | received 1 | |
 
 ### M02 · Verification (Vérification)
 
@@ -438,12 +438,12 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Review evidence, resu
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M02 / En examen | `M02-en-examen` | Submitted (spec §18) |  | | spec only |  |
-| M02 / Informations demandées | `M02-informations-demandees` | Needs information |  | | spec only |  |
-| M02 / Approuvée | `M02-approuvee` | Approved |  | | spec only |  |
-| M02 / Restreinte | `M02-restreinte` | Restricted |  | | spec only |  |
-| M02 / Refusée | `M02-refusee` | Rejected |  | | spec only |  |
-| M02 / Plans d'offre en attente | `M02-plans-d-offre-en-attente` | Campaign eligibility pending |  | | spec only | Separate from approval (spec §18) |
+| M02 / En examen | `M02-en-examen` | Submitted (spec §18) | | `screens/M02-en-examen.png`, F24 of handoff 1 | received 1 | |
+| M02 / Informations demandées | `M02-informations-demandees` | Needs information | | `screens/M02-informations-demandees.png`, F25 of handoff 1 | received 1 | |
+| M02 / Approuvée | `M02-approuvee` | Approved | | `screens/M02-approuvee.png`, F26 of handoff 1 | received 1 | |
+| M02 / Restreinte | `M02-restreinte` | Restricted | | `screens/M02-restreinte.png`, F27 of handoff 1 | received 1 | |
+| M02 / Refusée | `M02-refusee` | Rejected | | `screens/M02-refusee.png`, F28 of handoff 1 | received 1 | |
+| M02 / Plans d'offre en attente | `M02-plans-d-offre-en-attente` | Campaign eligibility pending | | `screens/M02-plans-d-offre-en-attente.png`, F29 of handoff 1, with `screens/M02-plans-d-offre-en-attente-200.png` (F61) | received 1 | Separate from approval (spec §18) |
 
 ### M03 · Mode and branch (Mode et boutique)
 
@@ -451,9 +451,9 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Switch account contex
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M03 / Changer de boutique | `M03-changer-de-boutique` | Switch branch |  | | spec only |  |
-| M03 / Garder le brouillon | `M03-garder-le-brouillon` | Unsaved draft ("Garder le brouillon pour Pissy ?") |  | | spec only | T20 |
-| M03 / Rôle actif | `M03-role-actif` | Active role |  | | spec only |  |
+| M03 / Changer de boutique | `M03-changer-de-boutique` | Switch branch | | `screens/M03-changer-de-boutique.png`, F30 of handoff 1 | received 1 | |
+| M03 / Garder le brouillon | `M03-garder-le-brouillon` | Unsaved draft ("Garder le brouillon pour Pissy ?") | | `screens/M03-garder-le-brouillon.png`, F31 of handoff 1 | received 1 | T20 |
+| M03 / Rôle actif | `M03-role-actif` | Active role | | `screens/M03-role-actif.png`, F32 of handoff 1 | received 1 | |
 
 ### M04 · Dashboard (Tableau de bord)
 
@@ -461,7 +461,7 @@ ux §26, §16 · app lane · Stage 2. The spec's variants: Show branch work and 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M04 / Tableau de bord | `M04-tableau-de-bord` | Dashboard (render) | `ux-v1/M04-tableau-de-bord.png` | | render · differs | KD11, KD15; In handoff 0's brief |
+| M04 / Tableau de bord | `M04-tableau-de-bord` | Dashboard (render) | `ux-v1/M04-tableau-de-bord.png` | `screens/M04-tableau-de-bord.png`, F19 of handoff 0 | received 0 | KD11, KD15; In handoff 0's brief |
 | M04 / Caissier | `M04-caissier` | A cashier's permitted view |  | | spec only | T20 |
 | M04 / Rien à traiter | `M04-rien-a-traiter` | No pending work |  | | spec only |  |
 
@@ -496,9 +496,9 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Search exact referenc
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M07 / Recherche | `M07-recherche` | Search exact reference |  | | spec only |  |
-| M07 / Produit proposé | `M07-produit-propose` | Propose a missing product |  | | spec only |  |
-| M07 / En revue | `M07-en-revue` | Track review |  | | spec only |  |
+| M07 / Recherche | `M07-recherche` | Search exact reference | | `screens/M07-recherche.png`, F33 of handoff 1 | received 1 | |
+| M07 / Produit proposé | `M07-produit-propose` | Propose a missing product | | `screens/M07-produit-propose.png`, F34 of handoff 1 | received 1 | |
+| M07 / En revue | `M07-en-revue` | Track review | | `screens/M07-en-revue.png`, F35 of handoff 1 | received 1 | |
 
 ### M08 · Price checklist (Confirmer mes prix)
 
@@ -506,7 +506,7 @@ ux §26, §16, §18 · app lane · Stage 3. The spec's variants: Select, update 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M08 / Confirmer mes prix | `M08-confirmer-mes-prix` | Two rows confirmed (render) | `ux-v1/M08-confirmer-mes-prix.png` | | render · differs | KD3; In handoff 0's brief |
+| M08 / Confirmer mes prix | `M08-confirmer-mes-prix` | Two rows confirmed (render) | `ux-v1/M08-confirmer-mes-prix.png` | `screens/M08-confirmer-mes-prix.png`, F20 of handoff 0 | received 0 | KD3; In handoff 0's brief |
 | M08 / Indisponible | `M08-indisponible` | Unavailable variant |  | | spec only |  |
 | M08 / Confirmation partielle | `M08-confirmation-partielle` | Per-row conflict ("2 prix confirmés. 1 prix reste à vérifier.") |  | | spec only |  |
 
@@ -525,10 +525,10 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Count branch stock, r
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M11 / Comptage | `M11-comptage` | Count |  | | spec only |  |
-| M11 / Historique | `M11-historique` | Allocation history |  | | spec only |  |
-| M11 / Écart | `M11-ecart` | Discrepancy |  | | spec only |  |
-| M11 / Allocation refusée | `M11-allocation-refusee` | Over-allocation blocked |  | | spec only | A09 |
+| M11 / Comptage | `M11-comptage` | Count |  | `screens/M11-comptage.png`, F36 of handoff 1 | received 1 | Handoff 1's D4: "Pool du Plan d'offre" is English; FQ30's default label applies |
+| M11 / Historique | `M11-historique` | Allocation history |  | `screens/M11-historique.png`, F37 of handoff 1 | received 1 | Handoff 1's D4 (as M11 / Comptage) |
+| M11 / Écart | `M11-ecart` | Discrepancy |  | `screens/M11-ecart.png`, F38 of handoff 1 | received 1 | Handoff 1's D4 (as M11 / Comptage) |
+| M11 / Allocation refusée | `M11-allocation-refusee` | Over-allocation blocked |  | `screens/M11-allocation-refusee.png`, F39 of handoff 1 | received 1 | A09; Handoff 1's D4 (as M11 / Comptage) |
 
 ### M12 · Reservations (Réservations)
 
@@ -588,7 +588,7 @@ ux §26, §17, §18 · app lane · Stage 2. The spec's variants: Validate code a
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M17 / Retrait / Acquittement | `M17-retrait-acquittement` | Code entered, cash acknowledged (render) | `ux-v1/M17-retrait-acquittement.png` | | render | In handoff 0's brief |
+| M17 / Retrait / Acquittement | `M17-retrait-acquittement` | Code entered, cash acknowledged (render) | `ux-v1/M17-retrait-acquittement.png` | `screens/M17-retrait-acquittement.png`, F21 of handoff 0 | received 0 | In handoff 0's brief |
 | M17 / Retrait / Code invalide | `M17-retrait-code-invalide` | Wrong code |  | | spec only | Reveals nothing (T25) |
 | M17 / Retrait / Mauvaise boutique | `M17-retrait-mauvaise-boutique` | Wrong branch |  | | spec only |  |
 | M17 / Retrait / Déjà remis | `M17-retrait-deja-remis` | Already redeemed (ux §29's own example) |  | | spec only | Returns the receipt |
@@ -621,9 +621,9 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Edit profile, hours, 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M20 / Fiche | `M20-fiche` | Profile and address |  | | spec only |  |
-| M20 / Horaires | `M20-horaires` | Hours |  | | spec only |  |
-| M20 / Aperçu public | `M20-apercu-public` | Preview public display |  | | spec only |  |
+| M20 / Fiche | `M20-fiche` | Profile and address |  | `screens/M20-fiche.png`, F40 of handoff 1 | received 1 | Handoff 1's D3: hours as "08:00"; the build writes FQ29's "8 h" unless the founder says otherwise |
+| M20 / Horaires | `M20-horaires` | Hours |  | `screens/M20-horaires.png`, F41 of handoff 1 | received 1 | Handoff 1's D3 (as M20 / Fiche) |
+| M20 / Aperçu public | `M20-apercu-public` | Preview public display |  | `screens/M20-apercu-public.png`, F42 of handoff 1 | received 1 | Handoff 1's D3 (as M20 / Fiche) |
 
 ### M21 · Staff (Équipe)
 
@@ -631,9 +631,9 @@ ux §26, §16 · app lane · Stage 1. The spec's variants: Invite, scope, revoke
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M21 / Inviter | `M21-inviter` | Invite |  | | spec only |  |
-| M21 / Droits par boutique | `M21-droits-par-boutique` | Effective capabilities |  | | spec only |  |
-| M21 / Accès retiré | `M21-acces-retire` | Revoke |  | | spec only |  |
+| M21 / Inviter | `M21-inviter` | Invite | | `screens/M21-inviter.png`, F43 of handoff 1 | received 1 | |
+| M21 / Droits par boutique | `M21-droits-par-boutique` | Effective capabilities | | `screens/M21-droits-par-boutique.png`, F44 of handoff 1 | received 1 | |
+| M21 / Accès retiré | `M21-acces-retire` | Revoke | | `screens/M21-acces-retire.png`, F45 of handoff 1 | received 1 | |
 
 ### M22 · Pro (Pro)
 
@@ -660,14 +660,14 @@ ux §27, §19 · web lane · Stage 1. The spec's variants: Activate/deactivate l
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) |  | F46, handoff 1 (Claude Design's `Mon_Bro_Design_Handoff_1.zip`; into `claude-design/handoff-1/` with the app lane's design PR) | built | Stage 0, `web/st0-shells`, then `web/st0-studio-frames` (`apps/studio/app/connexion/`): F46's forest panel with the three steps, then each step's cards: the number; the SMS code; the verified number's card and the authenticator's code (F46), or the enrolment's key; one code input over six cells that takes a pasted code. Differences (`docs/plans/stage-0-web-studio-frames.md`, D5): the digits show, not F46's dots; the tries left follow F46's wrong-code line; "Besoin d’aide pour votre second facteur ?" opens a short answer in place, since no recovery page exists. F46 draws the third step at 1280 points only: the other steps are the four rows below, and every narrow and 200 % layout is built from F46's pattern, for the next handoff to draw |
-| S01 / Bureau | `S01-bureau` | Overview |  | F47, handoff 1 (as above) | built | Stage 0, `web/st0-shells`, then `web/st0-studio-frames` (`apps/studio/app/(studio)/`): F47's rail with its pictograms (the unbuilt destinations under "Pas encore disponibles"), "Founder Studio · Marchés", "Démonstration" on the mock, one tile per queue, the market's counts, the roles; loading, access refused, the API not answering, the narrow "Menu". Differences, each waiting on Stage 1's contract: no "Demandes de récupération" tile, no case under a tile, no "À traiter en priorité" table, no zones or "Gérer les zones", no paid-joins panel; the roles under the title, since no operator name exists; "Se déconnecter" at the rail's foot, which F47 leaves out. "Le marché" gives the counts in place of F47's market panel until Stage 1's geography (F48, F49). The narrow and 200 % layouts are built from F47's pattern and handoff 0's "13b" bar, for the next handoff to draw. A session the overview refuses (401, or 403 with no Studio role left) is signed out, and the sign-in says why (`S01 / Connexion / Accès refusé` is `S01-connexion-motif-refus`) |
+| S01 / Connexion | `S01-connexion` | Authenticated operator access, with a second factor (ux §27; spec §32) | | `screens/S01-connexion.png`, F46 of handoff 1 | built | Stage 0, `web/st0-shells`, then `web/st0-studio-frames` (`apps/studio/app/connexion/`): F46's forest panel with the three steps, then each step's cards: the number; the SMS code; the verified number's card and the authenticator's code (F46), or the enrolment's key; one code input over six cells that takes a pasted code. Differences (`docs/plans/stage-0-web-studio-frames.md`, D5): the digits show, not F46's dots; the tries left follow F46's wrong-code line; "Besoin d’aide pour votre second facteur ?" opens a short answer in place, since no recovery page exists. F46 draws the third step at 1280 points only: the other steps are the four rows below, and every narrow and 200 % layout is built from F46's pattern, for the next handoff to draw |
+| S01 / Bureau | `S01-bureau` | Overview | | `screens/S01-bureau.png`, F47 of handoff 1 | built | Stage 0, `web/st0-shells`, then `web/st0-studio-frames` (`apps/studio/app/(studio)/`): F47's rail with its pictograms (the unbuilt destinations under "Pas encore disponibles"), "Founder Studio · Marchés", "Démonstration" on the mock, one tile per queue, the market's counts, the roles; loading, access refused, the API not answering, the narrow "Menu". Differences, each waiting on Stage 1's contract: no "Demandes de récupération" tile, no case under a tile, no "À traiter en priorité" table, no zones or "Gérer les zones", no paid-joins panel; the roles under the title, since no operator name exists; "Se déconnecter" at the rail's foot, which F47 leaves out. "Le marché" gives the counts in place of F47's market panel until Stage 1's geography (F48, F49). The narrow and 200 % layouts are built from F47's pattern and handoff 0's "13b" bar, for the next handoff to draw. A session the overview refuses (401, or 403 with no Studio role left) is signed out, and the sign-in says why (`S01 / Connexion / Accès refusé` is `S01-connexion-motif-refus`) |
 | S01 / Connexion / Numéro | `S01-connexion-numero` | The first step: the phone number (ux §27; spec §32) |  | | built from components | Web lane, `web/st0-studio-frames`: F46's panel and head with the number's card, from F46's field and button. For the next handoff |
 | S01 / Connexion / Code | `S01-connexion-code` | The second step: the SMS code, its masked destination and the resend's wait (ux §27; spec §32) |  | | built from components | Web lane, `web/st0-studio-frames`: F46's code cells, and the waiting resend as handoff 1's F07 draws it (dashed, with its clock). For the next handoff |
 | S01 / Connexion / Enrôlement | `S01-connexion-enrolement` | The enrolment: the authenticator's key, shown once (spec §32; T21) |  | | built from components | Web lane, `web/st0-studio-frames`: F46's third step with the key on cream inside its card (the QR code, the key in groups of four, its time limit). For the next handoff |
 | S01 / Connexion / Compte bloqué | `S01-connexion-compte-bloque` | Too many wrong second-factor codes: only an administrator unlocks the account (spec §32; T21) |  | | built from components | Web lane, `web/st0-studio-frames`: F46's third step with the message, the cells dashed as handoff 1's inactive digits, the button disabled. For the next handoff |
-| S01 / Activer une zone | `S01-activer-une-zone` | Activate, after a preview |  | | spec only |  |
-| S01 / Désactiver | `S01-desactiver` | Deactivate, after a preview |  | | spec only |  |
+| S01 / Activer une zone | `S01-activer-une-zone` | Activate, after a preview | | `screens/S01-activer-une-zone.png`, F48 of handoff 1 | received 1 | |
+| S01 / Désactiver | `S01-desactiver` | Deactivate, after a preview | | `screens/S01-desactiver.png`, F49 of handoff 1 | received 1 | |
 
 ### S02 · Catalog (Catalogue)
 
@@ -675,8 +675,8 @@ ux §27, §19 · web lane · Stage 1. The spec's variants: Review missing varian
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S02 / Variantes manquantes | `S02-variantes-manquantes` | Missing variants |  | | spec only |  |
-| S02 / Fusion | `S02-fusion` | Merge, after a preview |  | | spec only | History preserved (T59) |
+| S02 / Variantes manquantes | `S02-variantes-manquantes` | Missing variants | | `screens/S02-variantes-manquantes.png`, F50 of handoff 1 | received 1 | |
+| S02 / Fusion | `S02-fusion` | Merge, after a preview | | `screens/S02-fusion.png`, F51 of handoff 1 | received 1 | History preserved (T59) |
 
 ### S03 · Merchant verification (Vérification)
 
@@ -684,9 +684,9 @@ ux §27, §19 · web lane · Stage 1. The spec's variants: Examine evidence, app
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S03 / Dossier | `S03-dossier` | Evidence |  | | spec only |  |
-| S03 / Correction demandée | `S03-correction-demandee` | Request changes |  | | spec only |  |
-| S03 / Décision | `S03-decision` | Approve or restrict |  | | spec only |  |
+| S03 / Dossier | `S03-dossier` | Evidence | | `screens/S03-dossier.png`, F52 of handoff 1 | received 1 | |
+| S03 / Correction demandée | `S03-correction-demandee` | Request changes | | `screens/S03-correction-demandee.png`, F53 of handoff 1 | received 1 | |
+| S03 / Décision | `S03-decision` | Approve or restrict | | `screens/S03-decision.png`, F54 of handoff 1 | received 1 | |
 
 ### S04 · Buyer support (Support acheteurs)
 
@@ -752,7 +752,7 @@ ux §27, §19, §20 · web lane · Stage 4. The spec's variants: Inspect existin
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S10 / Remboursement / Bureau | `S10-remboursement-bureau` | Refund case at desktop width (render) | `ux-v1/S10-remboursement-bureau.png` | | render · differs | KD12; In handoff 0's brief |
+| S10 / Remboursement / Bureau | `S10-remboursement-bureau` | Refund case at desktop width (render) | `ux-v1/S10-remboursement-bureau.png` | `screens/S10-remboursement-bureau.png`, F22 of handoff 0 | received 0 | KD12; In handoff 0's brief |
 | S10 / Remboursement / Étroit | `S10-remboursement-etroit` | Stacked at narrow widths (ux §20) |  | | spec only |  |
 | S10 / Remboursement / Prestataire injoignable | `S10-remboursement-prestataire-injoignable` | Partner unreachable |  | | spec only | Owner and next escalation (ux §20) |
 
@@ -789,8 +789,8 @@ ux §27, §19 · web lane · Stage 1. The spec's variants: Manage access and fea
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| S14 / Droits | `S14-droits` | Access |  | | spec only |  |
-| S14 / Interrupteurs | `S14-interrupteurs` | Feature flags |  | | spec only | Paid joins off outside dev (T44) |
+| S14 / Droits | `S14-droits` | Access | | `screens/S14-droits.png`, F55 of handoff 1 | received 1 | |
+| S14 / Interrupteurs | `S14-interrupteurs` | Feature flags | | `screens/S14-interrupteurs.png`, F56 of handoff 1 | received 1 | Paid joins off outside dev (T44) |
 | S14 / Historique | `S14-historique` | Audit trail and rollback |  | | spec only | Stage 8 |
 
 ### W01 · Public campaign (Plan d'offre public)
@@ -799,7 +799,7 @@ ux §27, §21 · web lane · Stage 6. The spec's variants: Read the live price l
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| W01 / Campagne | `W01-campagne` | Campaign opened from a link (render) | `ux-v1/W01-campagne.png` | | render · differs | KD1; In handoff 0's brief |
+| W01 / Campagne | `W01-campagne` | Campaign opened from a link (render) | `ux-v1/W01-campagne.png` | `screens/W01-campagne.png`, F23 of handoff 0 | received 0 | KD1; In handoff 0's brief |
 | W01 / Bureau | `W01-bureau` | Desktop width |  | | spec only |  |
 | W01 / Clôturée | `W01-cloturee` | Closed |  | | spec only | Explains the outcome, no payment (T16) |
 | W01 / Annulée | `W01-annulee` | Canceled |  | | spec only |  |
