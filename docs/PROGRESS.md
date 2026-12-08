@@ -31,8 +31,8 @@ Keep this current. It's the short view, and the first file the next session read
     - Stage 1's plan, PR #36, merged at 20:56 UTC (`91876cf`): `docs/plans/stage-1-app.md` (eight slices), handoff 2's brief for all three lanes (54 frames), FQ34. The founder sent handoff 2; its export came back at 21:17 UTC and passes the app lane's draft check (54 of 54 frames, six small differences, none blocking).
 - **In progress:**
     - slice 2, the data layer (`app/st1-data`): one client for the contract, the shared token refresh, the contract's errors, commands with their idempotency key, the persisted cache (only the account's own lists, emptied at sign-in, sign-out and a revoked session), the Lab's client that never sends. Reviewed for privacy and security, every finding fixed; PR #40 is waiting for the founder's approval.
-    - slice 8, handoff 2's design PR (`app/st1-handoff-2`): the delivery as it arrived, its 54 frames in `design/reference/screens/`, 47 states `received 2` in the inventory, `docs/design/handoff-2/check.md`; each screen is rebuilt from its frame by the slice that owns it (slices 3 to 7). The review and PR next.
-- **Next:** the founder's approval of PR #40; slice 8's review, PR and approval; then slices 3 to 7 as the api lane's endpoints land, each rebuilding its screens from handoff 2's frames.
+    - slice 8, handoff 2's design PR (`app/st1-handoff-2`): the delivery as it arrived, its 54 frames in `design/reference/screens/`, 47 states `received 2` in the inventory, `docs/design/handoff-2/check.md`; a new slice 9 (`app/st1-frames`) rebuilds the Stage 0 states from their frames, and slices 4 and 5 the two screens they already rewrite. Reviewed, every finding fixed; contact sheets on `evidence`. The PR next.
+- **Next:** the founder's approval of PR #40; slice 8's PR and approval; slice 9 (`app/st1-frames`); then slices 3 to 7 as the api lane's endpoints land.
 - **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock).
 
 ## web lane
