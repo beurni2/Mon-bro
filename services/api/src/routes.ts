@@ -57,6 +57,7 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createBranch: STAGE_1,
   getBranch: STAGE_1,
   updateBranch: STAGE_1,
+  getStorefrontPreview: STAGE_1,
   listStaffGrants: STAGE_1,
   inviteStaff: STAGE_1,
   acceptStaffGrant: STAGE_1,
@@ -68,6 +69,7 @@ export const PLANNED: Readonly<Record<string, string>> = {
   applyGeographyChange: STAGE_1,
   listGeographyChanges: STAGE_1,
   listStudioCatalogProposals: STAGE_1,
+  getStudioCatalogProposal: STAGE_1,
   decideCatalogProposal: STAGE_1,
   previewVariantMerge: STAGE_1,
   mergeVariants: STAGE_1,
@@ -79,6 +81,7 @@ export const PLANNED: Readonly<Record<string, string>> = {
   previewFeatureSwitch: STAGE_1,
   applyFeatureSwitch: STAGE_1,
   listFeatureSwitchChanges: STAGE_1,
+  listStudioMerchants: STAGE_1,
   listStudioStaff: STAGE_1,
 };
 

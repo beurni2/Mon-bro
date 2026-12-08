@@ -15,6 +15,7 @@ import {
   noteText,
   phoneNumber,
   phoneSuffix,
+  serverTime,
   version,
   ZoneRef,
 } from "../common.ts";
@@ -122,6 +123,39 @@ export const Branch = named(
     hours: Type.Array(OpeningHours),
     photos: Type.Array(PublicPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
     version: version(),
+  }),
+);
+
+export const PublicStorefront = named(
+  "PublicStorefront",
+  "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9): never the business phone, a member of staff, a document, Studio's correspondence or the merchant's or branch's own id.",
+  Type.Object({
+    business_name: Type.String({ description: "The merchant's business name." }),
+    name: Type.String({ description: 'The branch\'s name, shown with its zone: "Maison Awa · Gounghin".' }),
+    locality: LocalityRef,
+    zone: ZoneRef,
+    address: Type.String({ description: "The physical address, as the shop wrote it." }),
+    landmark: opt(Type.String({ description: "A landmark that helps find it." })),
+    hours: Type.Array(OpeningHours),
+    photos: Type.Array(PublicPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
+  }),
+);
+
+export const StorefrontPreview = named(
+  "StorefrontPreview",
+  "What guests would see of the branch, for its owner or a manager there (M20 / Aperçu public): the server's own public projection, so the app keeps no whitelist of its own (T9).",
+  Type.Object({
+    storefront: PublicStorefront,
+    public: Type.Boolean({
+      description:
+        "Whether guests can see it now: only an approved merchant's branch, in an open zone of an open locality, is public (spec §32: public active storefronts).",
+    }),
+    hidden_because: Type.Array(Type.Enum(["not_verified", "zone_closed"]), {
+      uniqueItems: true,
+      description:
+        "Why it isn't public, while it isn't: the merchant's verification isn't approved, or the branch's zone or locality is closed. Empty when public.",
+    }),
+    server_time: serverTime(),
   }),
 );
 

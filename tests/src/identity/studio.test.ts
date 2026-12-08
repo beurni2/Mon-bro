@@ -266,6 +266,7 @@ describe("verifying the second factor (T21)", () => {
     const overview = await kit.get("/v1/studio/overview", session["access_token"] as string);
     expect(overview.statusCode).toBe(200);
     expect(overview.json<Json>()["viewer_roles"]).toEqual(["support"]);
+    expect(overview.json<Json>()["environment"]).toBe("dev");
     kit.clock.advance(30_000);
     expect((await second(token, kit.totp(secret), installation)).json<Json>()["code"]).toBe("UNAUTHENTICATED");
   });

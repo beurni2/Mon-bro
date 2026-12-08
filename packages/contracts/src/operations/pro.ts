@@ -94,6 +94,16 @@ export const PRO_OPERATIONS: Operation[] = [
     errors: ["FORBIDDEN", "MEDIA_NOT_READY"],
   },
   {
+    id: "getStorefrontPreview",
+    method: "get",
+    path: "/v1/branches/{branch_id}/storefront-preview",
+    summary: "Preview a branch's public storefront",
+    description:
+      "For its owner or a manager there (M20 / Aperçu public): the branch exactly as guests would see it, through the same public projection the storefront page uses (W03; T9), and whether they can see it now. Other staff there get FORBIDDEN.",
+    ok: { status: 200, json: p.StorefrontPreview },
+    errors: ["FORBIDDEN"],
+  },
+  {
     id: "listStaffGrants",
     method: "get",
     path: "/v1/merchants/{merchant_id}/staff-grants",

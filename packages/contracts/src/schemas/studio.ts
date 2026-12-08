@@ -2,7 +2,7 @@
 // Studio session, made with the second factor (T21), and the Studio role each operation names.
 // Consequential changes are previewed first: the preview names who is affected and returns an id
 // that belongs to the operator who made it; the change applies that preview with the operator's
-// reason, takes effect then, and refuses with STATE_CONFLICT when the facts moved since (ux §27).
+// reason, takes effect then, and refuses with PREVIEW_STALE when the facts moved since (ux §27).
 import Type from "typebox";
 
 import {
@@ -63,6 +63,10 @@ export const StudioOverview = named(
     localities: Type.Object({ active: count("Open localities."), inactive: count("Listed but not open.") }),
     active_branches: count("Branches in an active zone."),
     queues: Type.Array(StudioQueue),
+    environment: Type.Enum(["dev", "prod"], {
+      description:
+        "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so.",
+    }),
     server_time: serverTime(),
   }),
 );
@@ -158,7 +162,7 @@ export const GeographyChangePage = page(
 
 export const StudioCatalogProposal = named(
   "StudioCatalogProposal",
-  "A proposed product, as Studio reviews it (S02), with the existing variants that may be the same.",
+  "A proposed product, as Studio reviews it (S02), with the existing variants that may be the same and, once decided, the decision: `variant` is the one accepted or matched.",
   Type.Object({
     id: id(),
     merchant: MerchantRef,
@@ -171,6 +175,10 @@ export const StudioCatalogProposal = named(
     status: CatalogProposalStatus,
     possible_duplicates: Type.Array(VariantRef),
     created_at: instant("When it was proposed."),
+    variant: opt(VariantRef),
+    reason: opt(Type.String({ description: "The decision's reason: always with rejected, as the shop reads it." })),
+    decided_at: opt(instant("When Studio decided.")),
+    decided_by: opt(Operator),
   }),
 );
 
@@ -204,7 +212,7 @@ export const CatalogDecision = tagged("CatalogDecision", "Studio's decision on a
 
 export const VariantMergePreviewRequest = named(
   "VariantMergePreviewRequest",
-  "Preview merging a duplicate variant into another. Both are active and different; while the duplicate has units reserved or pooled at any branch, the preview and the merge answer STATE_CONFLICT, since those promises point at it.",
+  "Preview merging a duplicate variant into another. Both are active and different; while the duplicate has units reserved or pooled at any branch, the preview and the merge answer UNITS_COMMITTED, since those promises point at it.",
   input({
     source_variant_id: id("The duplicate, which stops taking new activity."),
     target_variant_id: id("The variant it becomes."),
@@ -384,6 +392,10 @@ export const FeatureSwitch = named(
     key: FeatureKey,
     scope: FeatureScope,
     scope_id: id("The locality, zone, merchant or branch."),
+    scope_name: Type.String({
+      description:
+        "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\".",
+    }),
     enabled: Type.Boolean(),
     version: version(),
     changed_at: instant("When it last changed."),
@@ -415,6 +427,10 @@ export const FeatureSwitchPreview = named(
     key: FeatureKey,
     scope: FeatureScope,
     scope_id: id(),
+    scope_name: Type.String({
+      description:
+        "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\".",
+    }),
     enabled: Type.Boolean(),
     impact: Impact,
     expires_at: instant("When the preview can no longer be applied."),
@@ -424,12 +440,16 @@ export const FeatureSwitchPreview = named(
 
 export const FeatureSwitchChange = named(
   "FeatureSwitchChange",
-  "A switch made: versioned, audited, and undone by another change (S14: rollback path). Turning paid joins on outside `dev` is refused with STATE_CONFLICT until the partner's evidence is recorded (T44).",
+  "A switch made: versioned, audited, and undone by another change (S14: rollback path). Turning paid joins on outside `dev` is refused with PAID_JOINS_LOCKED until the partner's evidence is recorded (T44).",
   Type.Object({
     id: id(),
     key: FeatureKey,
     scope: FeatureScope,
     scope_id: id(),
+    scope_name: Type.String({
+      description:
+        "The scope as Studio shows it: the locality's or zone's name, the merchant's business name, or the branch as \"<name> · <zone>\".",
+    }),
     enabled: Type.Boolean(),
     reason: Type.String(),
     by: Operator,
@@ -442,6 +462,18 @@ export const FeatureSwitchChangePage = page(
   "FeatureSwitchChangePage",
   "The switches' change history, newest first (S14: audit trail and rollback path).",
   FeatureSwitchChange,
+);
+
+export const StudioMerchant = named(
+  "StudioMerchant",
+  "A merchant and its branches, for picking a switch's scope (S14). Nothing of its verification, owner or staff.",
+  Type.Object({ id: id(), business_name: Type.String(), branches: Type.Array(BranchRef) }),
+);
+
+export const StudioMerchantPage = page(
+  "StudioMerchantPage",
+  "A page of merchants, by business name, then id.",
+  StudioMerchant,
 );
 
 export const StudioStaffMember = named(

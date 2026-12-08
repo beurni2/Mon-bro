@@ -82,7 +82,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(52);
+    expect(OPERATIONS.length).toBe(55);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -325,6 +325,31 @@ describe("the errors", () => {
     }
   });
 
+  it("give each of a preview's refusals its own code, and keep STATE_CONFLICT for a record already decided (ux §27; T22, T44)", () => {
+    const codes = (id: string): string[] => {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      if (!op) throw new Error(`${id} isn't declared`);
+      return errorsOf(op);
+    };
+    const previews: Record<string, string[]> = {
+      applyGeographyChange: ["PREVIEW_STALE"],
+      previewVariantMerge: ["UNITS_COMMITTED"],
+      mergeVariants: ["PREVIEW_STALE", "UNITS_COMMITTED"],
+      previewFeatureSwitch: ["PAID_JOINS_LOCKED"],
+      applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
+    };
+    for (const [id, expected] of Object.entries(previews)) {
+      expect(codes(id), id).toEqual(expect.arrayContaining(expected));
+      expect(codes(id), id).not.toContain("STATE_CONFLICT");
+    }
+    for (const id of ["decideCatalogProposal", "decideVerification"]) expect(codes(id), id).toContain("STATE_CONFLICT");
+    // Only the five above use the three codes.
+    const users = OPERATIONS.filter((op) =>
+      errorsOf(op).some((code) => ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED"].includes(code)),
+    ).map((op) => op.id);
+    expect(users.sort()).toEqual(Object.keys(previews).sort());
+  });
+
   it("use spec §28's statuses: 401, 403, 404, 409, 422 and 429", () => {
     expect(new Set(Object.values(ERRORS).map(([status]) => status))).toEqual(new Set([401, 403, 404, 409, 422, 429]));
     expect(statusOf("NOT_FOUND")).toBe(404);
@@ -369,6 +394,51 @@ describe("the projection rules (T9, T13, T14)", () => {
       "Session.access_token",
       "Session.refresh_token",
     ]);
+  });
+
+  it("shows a branch to guests only through the public storefront's own fields (W03; T9)", () => {
+    expect(
+      properties({ $ref: "#/components/schemas/PublicStorefront" }).filter((p) => p.startsWith("PublicStorefront.")),
+    ).toEqual([
+      "PublicStorefront.business_name",
+      "PublicStorefront.name",
+      "PublicStorefront.locality",
+      "PublicStorefront.zone",
+      "PublicStorefront.address",
+      "PublicStorefront.landmark",
+      "PublicStorefront.hours",
+      "PublicStorefront.photos",
+    ]);
+    const preview = properties({ $ref: "#/components/schemas/StorefrontPreview" });
+    expect(preview.filter((p) => p.startsWith("StorefrontPreview."))).toEqual([
+      "StorefrontPreview.storefront",
+      "StorefrontPreview.public",
+      "StorefrontPreview.hidden_because",
+      "StorefrontPreview.server_time",
+    ]);
+    // Nothing under it names a person, a phone, a grant, a document or the merchant's verification.
+    expect(preview.filter((p) => /phone|member|grant|staff|document|verification|owner|merchant_id/iu.test(p))).toEqual(
+      [],
+    );
+  });
+
+  it("keeps a buyer's archived zones beside their open ones, not on the shared ZoneRef (spec §2, A14)", () => {
+    const me = schemas.Me as JsonObject;
+    const fields = me.properties as JsonObject;
+    for (const field of ["zones", "archived_zones"]) {
+      expect(refName((fields[field] as JsonObject).items as Json), field).toBe("ZoneRef");
+      expect(me.required, field).toContain(field);
+    }
+    expect(Object.keys((schemas.ZoneRef as JsonObject).properties as JsonObject)).toEqual(["id", "name"]);
+  });
+
+  it("names each switch's scope for Studio, and the API's environment on the overview (S14; T44)", () => {
+    for (const name of ["FeatureSwitch", "FeatureSwitchPreview", "FeatureSwitchChange"]) {
+      expect((schemas[name] as JsonObject).required, name).toContain("scope_name");
+    }
+    const environment = ((schemas.StudioOverview as JsonObject).properties as JsonObject).environment as JsonObject;
+    expect(environment.enum).toEqual(["dev", "prod"]);
+    expect((schemas.StudioOverview as JsonObject).required).toContain("environment");
   });
 
   it("carries no document's contents or storage path", () => {
