@@ -350,6 +350,51 @@ class JournalCheckTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
+class BloblessCheckoutTest(unittest.TestCase):
+    """As ci's guards check out: `filter: blob:none`, the whole history. Older journals are fetched
+    on demand; where a fetch fails, the check fails rather than skipping that journal."""
+
+    def setUp(self):
+        self.c = Clone()
+        self.c.run("git", "config", "uploadpack.allowFilter", "true", cwd=self.c.origin)
+        self.clone = os.path.join(self.c.root, "blobless")
+
+    def tearDown(self):
+        self.c.cleanup()
+
+    def blobless_check(self, origin_gone=False):
+        self.c.run("git", "push", "-q", "origin", "feature")
+        self.c.run("git", "clone", "-q", "--filter=blob:none", "-b", "feature", "file://" + self.c.origin,
+                   self.clone, cwd=self.c.root)
+        if origin_gone:
+            os.rename(self.c.origin, self.c.origin + ".gone")
+            self.assertNotEqual(self.c.run("git", "cat-file", "-e", "origin/main:docs/JOURNAL.md",
+                                           cwd=self.clone, check=False).returncode, 0)
+        result = subprocess.run([sys.executable, "-I", CHECK, "--branch"], cwd=self.clone, env=self.c.env,
+                                capture_output=True, text=True)
+        return result.returncode, result.stderr
+
+    def test_a_good_branch_passes(self):
+        self.c.work_commit(1)
+        self.c.work_commit(2)
+        code, err = self.blobless_check()
+        self.assertEqual(code, 0, err)
+
+    def test_a_changed_log_line_is_found(self):
+        self.c.edit_journal("**Why:** To start Stage 0 with the specs", "**Why:** To start Stage 0, with the specs")
+        self.c.work_commit(1)
+        code, err = self.blobless_check()
+        self.assertEqual(code, 1, err)
+        self.assertIn("changed or removed an earlier log line", err)
+
+    def test_a_journal_it_cannot_fetch_fails_the_check(self):
+        self.c.edit_journal("**Why:** To start Stage 0 with the specs", "**Why:** To start Stage 0, with the specs")
+        self.c.work_commit(1)
+        code, err = self.blobless_check(origin_gone=True)
+        self.assertEqual(code, 1, err)
+        self.assertIn("git show", err)
+
+
 class FirstPullRequestTest(unittest.TestCase):
     """The starter-pack PR: main has only GitHub's README, and the founder's upload is a web commit."""
 

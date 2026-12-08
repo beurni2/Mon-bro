@@ -1660,10 +1660,38 @@ class UsageTest(unittest.TestCase):
             self.assertEqual(ci_steps.main(["ci_steps.py", "deploy"]), 2)
         self.assertIn("steps:", out.getvalue())
 
-    def test_targets_are_not_required_until_every_one_has_arrived(self):
-        # Stage 0's slice 9 brings the last targets; the CI-configuration PR after it sets
-        # REQUIRE_TARGETS, and this test then asserts True (docs/plans/stage-0.md; T58).
-        self.assertFalse(ci_steps.REQUIRE_TARGETS)
+    def test_every_target_is_required_now_that_every_one_has_arrived(self):
+        # Stage 0's slices 9 brought the last targets (the web lane's PR #8, the app lane's PR #22);
+        # slice 10b, a CI-configuration PR of its own, set REQUIRE_TARGETS (docs/plans/stage-0.md; T58).
+        self.assertTrue(ci_steps.REQUIRE_TARGETS)
+
+    def test_the_command_line_requires_every_target(self):
+        # What ci.yml runs: ci_steps.py in a checkout with no workspace, where `unit` must fail on
+        # its missing target rather than pass empty (so main() builds Steps with REQUIRE_TARGETS).
+        root = tempfile.mkdtemp(prefix="ci-steps-empty-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        os.makedirs(os.path.join(root, "tools", "ci"))
+        for name in ("ci_steps.py", "toolchain.py"):
+            shutil.copy(os.path.join(HERE, name), os.path.join(root, "tools", "ci", name))
+        result = subprocess.run([sys.executable, "-I", os.path.join("tools", "ci", "ci_steps.py"), "unit"],
+                                cwd=root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("is missing (every step needs its target, T58)", result.stdout)
+
+    def test_every_target_is_in_the_repository(self):
+        # So no step of `ci` fails for want of its target now that each needs one: each file is
+        # there, each script in a workspace package, and in every package REQUIRED_IN names.
+        root = os.path.join(HERE, "..", "..")
+        steps = ci_steps.Steps(root, shell=None)
+        for step, kind, target, _ in ci_steps.TARGETS:
+            with self.subTest(step=step, target=target):
+                if kind == "file":
+                    self.assertTrue(os.path.isfile(os.path.join(root, target)))
+                else:
+                    packages = steps.packages_with_script(target)
+                    self.assertTrue(packages)
+                    for directory in ci_steps.REQUIRED_IN.get(step, ()):
+                        self.assertIn(directory, packages)
 
 
 if __name__ == "__main__":
