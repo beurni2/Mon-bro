@@ -4,7 +4,7 @@ Only the founder passes a gate. Record each answer here, word for word, with the
 
 | Gate | After | Status | Date | The founder's answer | Evidence |
 |---|---|---|---|---|---|
-| Gate 0 | Stage 0, foundations and spikes | passed | 2026-12-08 20:06 UTC | "Gate 0 passed you can start stage 1" (in the app thread; given before the report was finished) | [`gates/gate-0/gate-0.pdf`](https://github.com/beurni2/Mon-bro/blob/evidence/gates/gate-0/gate-0.pdf) on `evidence`, with `gates/gate-0/web/` and `gates/gate-0/logs/`; recorded by `api/st0-gate-0` |
+| Gate 0 | Stage 0, foundations and spikes | passed | 2026-12-08 20:06 UTC | "Gate 0 passed you can start stage 1" (in the app thread, unprompted, once SP1 to SP3 had merged) | Given before the answer: none; the report followed at 20:11 UTC: [`gates/gate-0/gate-0.pdf`](https://github.com/beurni2/Mon-bro/blob/evidence/gates/gate-0/gate-0.pdf) on `evidence` (commit `b6a76ee`), with `gates/gate-0/web/` and `gates/gate-0/logs/`, linked on PR #35's approval card; recorded by PR #35 (`api/st0-gate-0`) |
 | Gate A | Stage 1, geography, accounts, branches and catalog; Stage 2, Trouve-moi ça, reservation and pickup (the spec's milestone 1) | not started | | | |
 | Gate B | Stage 3, Le Prix du Jour; Stage 4, money infrastructure with the simulated partner (milestones 2 and 3) | not started | | | |
 | Gate C | Stage 5, store apps, push and links; Stage 6, Plans d'offre; Stage 7, Plans d'achat and sharing (milestone 4) | not started | | | |
