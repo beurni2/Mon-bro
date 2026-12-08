@@ -362,10 +362,10 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-08 10:53 UTC, web/st0-standalone
+**Updated:** 2026-12-08 10:59 UTC, web/st0-standalone
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
-- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (Studio from handoff 1's F46 and F47), merged at 16:53 UTC as `d4858d3`. Slice 10 (web), PR #12 (the `web` workflow), merged at 17:52 UTC as `b223a6e`. PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), merged at 18:17 UTC as `b4f9e74`. PR #14 (Studio's sealed cookies, ADR-033), approved by the founder by decision card and merged at 19:00 UTC on 2026-12-07 as `aee51b0` at the head he approved (`9006afe`); `ci` and `web` green on `main` (runs 47897346880, 47897347058; `evidence` under `main/aee51b0/web/`). This branch, `web/st0-standalone`, from `main` at `438ffd8`, asked for by the api lane through the coordinator for slice 8c (section 4.3, "to open").
+- **PRs:** slice 9 (web), PR #8, merged at 14:54 UTC as `72675a1`. PR #11 (Studio from handoff 1's F46 and F47), merged at 16:53 UTC as `d4858d3`. Slice 10 (web), PR #12 (the `web` workflow), merged at 17:52 UTC as `b223a6e`. PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), merged at 18:17 UTC as `b4f9e74`. PR #14 (Studio's sealed cookies, ADR-033), approved by the founder by decision card and merged at 19:00 UTC on 2026-12-07 as `aee51b0` at the head he approved (`9006afe`); `ci` and `web` green on `main` (runs 47897346880, 47897347058; `evidence` under `main/aee51b0/web/`). This branch, `web/st0-standalone`, PR #24, from `main` at `438ffd8`, asked for by the api lane through the coordinator for slice 8c (section 4.3).
 - **Session checks** (`docs/MILESTONES.md`, "Lanes"): Node 26.14.0 through `/opt/nvm`, pnpm 12.26.0 through corepack. The journal hook does **not** fire in this session, and CodeRabbit's skills are listed: the session's project folder is `/home/user`, not the repository (`docs/LIMITATIONS.md`, 2026-12-07). So `python3 tools/ci/journal_check.py --branch` runs before every push.
 
 **What exists and works (verified):**
@@ -373,11 +373,11 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 - On `main`, the `web` workflow (`.github/workflows/web.yml`, logic in `tools/ci/web_evidence.py`): the touched apps' smoke-test screenshots and contact sheets on `evidence` under `<branch>/<short-sha>/web/`.
 - On this branch: both apps' `next.config.ts` set `output: "standalone"` and `outputFileTracingRoot` to the repository's root, so `.next/standalone/apps/<app>/server.js` runs with only the files it traces; `pnpm start` (`apps/<app>/scripts/start.ts`) copies `public/` and `.next/static` beside it and runs it on localhost, so the smoke tests (site 5, Studio 48) and the `web` workflow check what the image will run. A copy of each standalone folder outside the repository serves its pages, CSS and fonts; Studio there refuses to start without its key.
 
-**In progress:** this branch, after its review (the log entry of 10:53 UTC); the PR is next.
+**In progress:** PR #24, opened at 10:58 UTC after its review (the log entry of 10:53 UTC); `ci` and `web` green on `5b65c0b` (runs 48044277960, 48044277964, both running the smoke tests through `node scripts/start.ts`; `evidence` under `web/st0-standalone/5b65c0b/web/`).
 
 **Next, in order:**
-1. Push (`git push -u origin web/st0-standalone`). Done when `ci` and `web` are green and `evidence` has `web/st0-standalone/<short-sha>/web/` with the same states as `main/aee51b0/web/`.
-2. The PR from `.github/pull_request_template.md`, with the review's findings. Done when the founder has approved it and it is merged at that head; then tell the coordinator, for the api lane's slice 8c.
+1. Push this commit. Done when `ci` is green on it (`web` doesn't run: the commit touches only `docs/`).
+2. PR #24 (https://github.com/beurni2/Mon-bro/pull/24): ask the founder to approve it with a decision card. Done when the founder has approved it and it is merged at that head; then tell the coordinator, for the api lane's slice 8c.
 3. The web lane's part of Gate 0 (`docs/MILESTONES.md`, "Gate 0 evidence"): once the api lane's slices 8b and 8c have merged, sign in to Studio on `dev` with a test number and its second factor, screenshot both apps there at 390 and 1280 points, and write the web lane's part of the Gate 0 report. Done when that part is on `evidence` under `gates/` or handed to the lane that finishes last.
 
 **Blocked or waiting:** step 3 waits for the api lane's slices 8b and 8c. Stage 1's web slices wait for Gate 0.
@@ -1485,6 +1485,14 @@ Inventory notes for the differences that stay (the frames draw focused fields; F
 **Decisions and questions:** `pnpm start` runs the standalone server rather than `next start`, so CI tests what ships; no rulebook document names `next start`, so none changes.
 **Next:** push, `ci` and `web` green, then the PR (section 1.4).
 
+#### 2026-12-08 10:59 UTC · web · web/st0-standalone · PR #24
+**Did:** Opened PR #24 from `.github/pull_request_template.md` (the plan in its Plan section, the review's six findings with their fixes and answers), assigned to the founder. Section 1.4 and section 4.3's row.
+**Why:** `docs/GITHUB.md`: the PR once the change is complete, reviewed and `ci` green.
+**Verified:** `ci` and `web` green on `5b65c0b` (runs 48044277960, 48044277964); in both, the smoke tests' web server is `node scripts/start.ts` (read in the jobs' logs); `evidence` under `web/st0-standalone/5b65c0b/web/`.
+**Not verified:** `ci` on this commit (next push).
+**Decisions and questions:** None.
+**Next:** `ci` green, then ask the founder to approve PR #24 (section 1.4).
+
 ---
 
 ## 4. Pull requests, gates and evidence
@@ -1523,7 +1531,7 @@ Each lane adds rows only to its own table, newest first. Before GitHub gives a P
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `web/st0-standalone` | Both web apps' standalone output, traced from the repository's root, for slice 8c's images; `pnpm start` runs the standalone server, so the smoke tests check what ships; `docs/PROGRESS.md`'s notes for the images | One review of the uncommitted change (0 must-fix, 3 should-fix, 3 nits), all fixed or answered, in the 2026-12-08 10:53 entry | `evidence` under `web/st0-standalone/<short-sha>/web/` and the runs, linked in the PR |
+| PR #24 | `web/st0-standalone` | Both web apps' standalone output, traced from the repository's root, for slice 8c's images; `pnpm start` runs the standalone server, so the smoke tests check what ships; `docs/PROGRESS.md`'s notes for the images | One review of the uncommitted change (0 must-fix, 3 should-fix, 3 nits), all fixed or answered, in the 2026-12-08 10:53 entry | `evidence` under `web/st0-standalone/5b65c0b/web/`; `ci` and `web` runs on `5b65c0b` (48044277960, 48044277964), and the last commit's run linked in the PR |
 | PR #14 | `web/st0-studio-cookies` | Studio's sign-in steps and session sealed with AES-256-GCM under `MONBRO_STUDIO_COOKIE_KEY` (ADR-033), answering PR #8's privacy review; ADR-032 marked approved | One privacy and security review of `8ce99e0` (0 must-fix, 4 should-fix, 6 nits), all fixed or answered, in the 2026-12-07 18:44 entry | `evidence` under `web/st0-studio-cookies/8ce99e0/web/`; `evidence` under `web/st0-studio-cookies/c961c66/web/`; `ci` and `web` runs on `8ce99e0` (47890950087, 47890949848) and `c961c66` (47894163100, 47894163251), and the last commit's runs linked in the PR |
 | PR #13 | `web/st0-tech-design-web` | `docs/TECH-DESIGN.md` section 10's `web` row aligned with PR #12's workflow, and ADR-032 recording its departures (a rulebook PR); section 1.1's web lines; `docs/PROGRESS.md`'s web section | One review of `defaf27` (0 blockers, 2 should-fix, 5 nits), all fixed or answered, in the 2026-12-07 18:04 entry | None: documents only; `ci` on the last push, linked in the PR |
 | PR #12 | `web/st0-web-ci` | Slice 10: the `web` workflow (`.github/workflows/web.yml`) and `tools/ci/web_evidence.py` with its tests: the touched apps' smoke-test screenshots pushed to `evidence` | Two reviews: `e845d9e` (0 blockers, 4 should-fix, 6 nits), in the 2026-12-07 17:25 entry; `4059697` (0, 3, 6), in the 2026-12-07 17:42 entry; all fixed or answered | `evidence` under `web/st0-web-ci/e845d9e/web/`, `4059697/web/` and `0d51640/web/`; `ci` and `web` runs on `0d51640` (47882178939, 47882178919), `e845d9e` (47875054705, 47875054820) and `4059697` (47878607468, 47878607253), and the last commit's runs linked in the PR |
