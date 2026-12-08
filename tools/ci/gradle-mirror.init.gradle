@@ -1,0 +1,42 @@
+// Gradle init script for app's second build attempt only (tools/ci/app_steps.py, `gradle`).
+// Maven Central answers 429 to a shared address that asks too much ("Your ip has exceeded rate
+// limits"), and GitHub's runners share theirs: three app runs failed on it (47919056266,
+// 47941210265 and 47946438185, whose log shows the 429), and a second try from the same runner
+// failed within seconds. This script points every repository on Central, in every build Gradle
+// runs (React Native's and Expo's included plugin builds too), at Google's copy on Cloud Storage.
+// Gradle's plugin portal sends what it doesn't host to Central itself (a 303 to
+// repo.maven.apache.org), and a settings file that names no plugin repository, as Expo's doesn't,
+// gets only the portal: so Google's copy goes first among every build's plugin repositories, and
+// the portal, Gradle's default, is put back after it where the settings named none.
+// That copy calls itself "not an officially supported Google product", so the first attempt always
+// reads Central itself. The APK it builds is only for screenshots on the emulator, in a job with no
+// secret and a read-only token (docs/LIMITATIONS.md).
+// CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+def central = ['repo.maven.apache.org', 'repo1.maven.org']
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mirrorName = 'MavenCentralFromGoogle'
+def useMirror = { RepositoryHandler repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url.host in central) {
+            repository.url = mirror
+        }
+    }
+}
+beforeSettings { settings ->
+    settings.pluginManagement.repositories.maven { repository ->
+        repository.name = mirrorName
+        repository.url = mirror
+    }
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+settingsEvaluated { settings ->
+    def repositories = settings.pluginManagement.repositories
+    if (repositories.names == [mirrorName] as Set) {
+        repositories.gradlePluginPortal()
+    }
+}
+allprojects { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+}

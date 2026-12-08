@@ -1,0 +1,82 @@
+# app-preview: a branch as an EAS Update, with its Expo Go link (docs/TECH-DESIGN.md sections 2 and
+# 10; docs/plans/stage-0.md, slice 7). Run by hand on a branch, from the Actions tab or through
+# REST. Thin on purpose: every step calls tools/ci/app_steps.py, where the logic and its tests live.
+# - update, read-only, in the GitHub environment `preview`, which holds EXPO_TOKEN: EAS CLI installed
+#   from its committed lockfile (tools/ci/eas-cli/, every package pinned by integrity, no install
+#   script) before the token is in reach; then, with the token in that one step's environment, the
+#   app's config refused unless it's the static app.json, its runtime version checked against Expo
+#   Go's, the EAS project linked, the branch published for Android and iOS, the Expo Go link written
+#   to the run's summary, and the project's and update group's ids uploaded as an artifact.
+#   That step runs the branch's code and its locked dependencies with the token: run this workflow
+#   only on a branch you trust.
+# - publish, the one job that may write, with no secret: checks those ids and writes expo-go.md from
+#   them under <branch>/<short-sha>/app/ on `evidence`.
+# CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+name: app-preview
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# One publication at a time per branch; a second waits rather than cancelling the first.
+concurrency:
+  group: app-preview-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    name: update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: preview
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - name: EAS CLI
+        run: python3 tools/ci/app_steps.py eas-cli --dest "$RUNNER_TEMP/eas"
+      - name: the EAS Update and its Expo Go link
+        timeout-minutes: 20
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: python3 tools/ci/app_steps.py preview --eas "$RUNNER_TEMP/eas" --out "$RUNNER_TEMP/preview"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-preview
+          path: ${{ runner.temp }}/preview
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write  # the push to `evidence`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: app-preview
+          path: ${{ runner.temp }}/preview
+      - name: push to evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/app_steps.py publish-preview --source "$RUNNER_TEMP/preview"

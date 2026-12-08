@@ -1,0 +1,143 @@
+# app: the app's Lab on Android's emulator, screenshotted, on `evidence` (docs/TECH-DESIGN.md
+# sections 2 and 10; docs/plans/stage-0.md, slice 7). Not a required check. Thin on purpose: every
+# step calls tools/ci/app_steps.py, where the logic and its tests live (app_steps_test.py).
+# - gate, read-only: whether the branch has the app. Without it, the rest is skipped while neither
+#   main nor this branch has ever had it, and the gate fails once either has (T58).
+# - shots, read-only: a standalone Android build (expo prebuild and Gradle), Android's emulator with
+#   hardware acceleration, and Maestro opening each of the Lab's states by its link, at 390 and 320
+#   points and at 390 with 200 % text; contact sheets and side-by-sides with ImageMagick; all
+#   uploaded as an artifact. On a failure, Maestro's output is uploaded instead, and nothing
+#   reaches `evidence`.
+# - publish, the one job that may write: no workspace install and no image tool, only that artifact
+#   and the script, which checks it and puts it, with a README, under <branch>/<short-sha>/app/ on
+#   `evidence`.
+# No secret: the publish job's own GITHUB_TOKEN pushes to `evidence`.
+# CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
+name: app
+
+on:
+  push:
+    branches-ignore:
+      - evidence
+    paths:
+      - apps/mobile/**
+      - packages/**
+      - design/reference/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - .nvmrc
+      - .github/workflows/app.yml
+      - tools/ci/app_steps.py
+      - tools/ci/gradle-mirror.init.gradle
+      - tools/ci/web_evidence.py
+      - tools/ci/ci_steps.py
+      - tools/ci/toolchain.py
+  workflow_dispatch:
+
+permissions: {}
+
+# As ci and web: a branch keeps only its newest run; each commit on main gets its own group.
+concurrency:
+  group: app-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # to read origin/main
+          filter: blob:none  # the history without other commits' files (evidence's screenshots among them)
+          persist-credentials: false
+      - id: gate
+        run: python3 tools/ci/app_steps.py gate
+
+  shots:
+    name: shots
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180  # a backstop above the sum of the steps' own (10, 45 and 105 minutes)
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      # GitHub's runner has no ImageMagick (docs/LIMITATIONS.md); the contact sheets need it.
+      - run: sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends imagemagick fonts-dejavu-core
+      - name: hardware acceleration for the emulator
+        run: python3 tools/ci/app_steps.py kvm
+      - name: Maestro
+        timeout-minutes: 10
+        run: python3 tools/ci/app_steps.py maestro --dest "$RUNNER_TEMP/maestro"
+      - name: the standalone Android build
+        timeout-minutes: 45
+        run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app"
+      - name: the Lab's states on the emulator
+        timeout-minutes: 105  # the three displays for app_steps.py's MAX_STATES, and the emulator's start
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/ci/app_steps.py shoot --apk "$RUNNER_TEMP/app/app.apk" --out "$RUNNER_TEMP/app/evidence"
+      - name: contact sheets and side-by-sides
+        run: python3 tools/ci/app_steps.py sheets --folder "$RUNNER_TEMP/app/evidence"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-shots
+          path: ${{ runner.temp }}/app/evidence
+          if-no-files-found: error
+          retention-days: 7
+      - name: Maestro's output and the screenshots taken, when a step failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: app-failure
+          path: ${{ runner.temp }}/app/evidence
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: shots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write  # the push to `evidence`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: app-shots
+          path: ${{ runner.temp }}/app
+      - name: push to evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/app_steps.py publish --source "$RUNNER_TEMP/app"
