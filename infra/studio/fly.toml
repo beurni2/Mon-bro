@@ -1,0 +1,41 @@
+# Founder Studio's dev Fly app (docs/plans/stage-0-deploy.md section 1; docs/TECH-DESIGN.md
+# section 8; ADR-033). The image comes from Fly's registry, pushed and checked by `ops deploy`
+# (tools/ops/src/deploy.ts), so there is no [build]; its command is the image's own
+# (infra/studio/Dockerfile).
+#
+# Only public values are set here (T57): the API's address is the contract's `dev` server. The
+# cookie key, MONBRO_STUDIO_COOKIE_KEY, was staged on the app by `ops keys`; Studio refuses to start
+# without either (apps/studio/instrumentation.ts). tools/ops/src/deploy-files.test.ts reads this
+# file against the Dockerfile and the repository.
+
+app = "monbro-studio-dev"
+primary_region = "cdg"
+
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  MONBRO_API_URL = "https://monbro-api-dev.fly.dev"
+
+# `dev` pays for what it uses: Studio stops when idle and starts on the next request.
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  # The sign-in page, which reads only the request's cookies: it answers whether or not the API does.
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/connexion"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

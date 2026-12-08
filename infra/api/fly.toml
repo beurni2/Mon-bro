@@ -1,0 +1,44 @@
+# The dev API's Fly app (docs/plans/stage-0-deploy.md section 1; docs/TECH-DESIGN.md section 8;
+# ADR-024). Adapted from Tadayo's fly.toml (beurni2/tadayo at 9e4fda0, ADR-018). The image comes
+# from Fly's registry, pushed and checked by `ops deploy` (tools/ops/src/deploy.ts), so there is no
+# [build]; its command, `node --disable-sigusr1 src/server.ts`, is the image's own, so none is set
+# here (a command here would have to keep `--disable-sigusr1`: docs/plans/stage-0-image.md). The
+# worker's process group joins with its first job.
+#
+# Only public values are set here (T57). The secrets, DATABASE_URL, SESSION_KEY, TOTP_KEY and
+# DEV_TEST_CODES, were staged on the app by `ops` (docs/plans/stage-0-ops.md section 4).
+# tools/ops/src/deploy-files.test.ts reads this file against the Dockerfile and the contract.
+
+app = "monbro-api-dev"
+primary_region = "cdg"
+
+# server.ts closes the server and its pool on SIGTERM; the time is for a request still in flight.
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  MONBRO_ENV = "dev"
+
+# The app's Home needs the API within 3 seconds, so one Machine always runs.
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # The contract's getHealth, which the privacy matrix has a row for (T58): it reads the database's
+  # clock, so a Machine that can't reach the database leaves Fly's routing.
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    method = "GET"
+    timeout = "3s"
+    path = "/v1/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
