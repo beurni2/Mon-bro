@@ -43,6 +43,7 @@ const number = (props: Partial<SignInNumberProps>) => (
     onBack={noop}
     onLost={noop}
     onTerms={noop}
+    onPrivacy={noop}
     {...props}
   />
 );
@@ -56,7 +57,7 @@ function texts(node: TestInstance | null): string[] {
 function controls(node: TestInstance | null): TestInstance[] {
   if (!node) return [];
   const role = node.props.accessibilityRole as string | undefined;
-  const own = role === "button" || role === "link" || role === "tab" ? [node] : [];
+  const own = role === "button" || role === "link" || role === "tab" || node.type === "TextInput" ? [node] : [];
   return [...own, ...node.children.flatMap((c) => (typeof c === "string" ? [] : controls(c)))];
 }
 
@@ -74,7 +75,7 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
     for (const text of all) expect(text).not.toMatch(/[{}]/);
   });
 
-  test("names every control for a screen reader", async () => {
+  test("names every control for a screen reader: buttons, links, tabs and fields", async () => {
     const { root } = await show(id);
     for (const control of controls(root)) {
       const label = control.props.accessibilityLabel as string | undefined;

@@ -87,7 +87,7 @@ describe("the code step", () => {
   const atCode = run([
     { type: "phone", phone: "00000027" },
     { type: "submitPhone", at: 0 },
-    { type: "challenge", challenge, receivedAt: 5 },
+    { type: "challenge", phone: "00000027", challenge, receivedAt: 5 },
   ]);
   const checking = run(
     [
@@ -192,14 +192,50 @@ describe("the code step", () => {
     });
   });
 
-  test("a resumed challenge says so (Vérification interrompue)", () => {
-    expect(run([{ type: "challenge", challenge, receivedAt: 5, resumed: true }])).toMatchObject({ resumed: true });
+  test("a resumed challenge says so (Vérification interrompue), with its own number", () => {
+    expect(run([{ type: "resume", phone: "00000027", challenge, receivedAt: 5 }])).toMatchObject({
+      step: "code",
+      phone: "00000027",
+      resumed: true,
+    });
+  });
+
+  test("a resume arriving after the person typed or sent something changes nothing", () => {
+    const typed = run([{ type: "phone", phone: "0000002" }]);
+    expect(reduce(typed, { type: "resume", phone: "00000027", challenge, receivedAt: 5 })).toBe(typed);
+    expect(reduce(atCode, { type: "resume", phone: "00000099", challenge, receivedAt: 5 })).toBe(atCode);
+  });
+
+  test("the code step keeps the number the code went to, not one typed while it was sent", () => {
+    const sending = run([
+      { type: "phone", phone: "00000027" },
+      { type: "submitPhone", at: 0 },
+    ]);
+    expect(reduce(sending, { type: "phone", phone: "00000099" })).toBe(sending);
+    expect(reduce(sending, { type: "challenge", phone: "00000027", challenge, receivedAt: 5 })).toMatchObject({
+      phone: "00000027",
+    });
+  });
+
+  test("fewer than six digits says so, on the field, and sends nothing", () => {
+    expect(
+      run(
+        [
+          { type: "code", code: "48291" },
+          { type: "submitCode", at: 6 },
+        ],
+        atCode,
+      ),
+    ).toMatchObject({
+      busy: false,
+      error: "incomplete",
+    });
   });
 
   test("signed in is the end; nothing reopens it", () => {
     const done = reduce(atCode, { type: "signedIn" });
     expect(done).toEqual({ step: "done" });
-    expect(reduce(done, { type: "challenge", challenge, receivedAt: 6 })).toBe(done);
+    expect(reduce(done, { type: "challenge", phone: "00000027", challenge, receivedAt: 6 })).toBe(done);
     expect(reduce(done, { type: "failed", failure: "offline", at: 0 })).toBe(done);
     expect(reduce(done, { type: "waitOver", at: 0 })).toBe(done);
   });

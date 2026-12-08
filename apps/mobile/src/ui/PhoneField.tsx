@@ -21,6 +21,8 @@ type Props = {
   error?: string | undefined;
   hint?: string | undefined;
   autoFocus?: boolean;
+  /** Off while what was typed is being sent. */
+  editable?: boolean;
   testID?: string;
 };
 
@@ -34,6 +36,7 @@ export function PhoneField({
   error,
   hint,
   autoFocus,
+  editable = true,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(Boolean(autoFocus));
@@ -65,12 +68,14 @@ export function PhoneField({
               setFocused(false);
             }}
             autoFocus={autoFocus}
+            editable={editable}
             keyboardType="phone-pad"
             textContentType="telephoneNumber"
             autoComplete="tel"
             returnKeyType="next"
             accessibilityLabel={label}
             accessibilityLabelledBy={labelId}
+            accessibilityHint={error ?? hint}
             style={styles.input}
           />
         </View>

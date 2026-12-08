@@ -21,10 +21,7 @@ export function useSignIn(onDone: () => void) {
     let live = true;
     readPending().then(
       (pending) => {
-        if (live && pending) {
-          dispatch({ type: "phone", phone: pending.phone });
-          dispatch({ type: "challenge", challenge: pending.challenge, receivedAt: pending.receivedAt, resumed: true });
-        }
+        if (live && pending) dispatch({ type: "resume", ...pending });
       },
       () => undefined,
     );
@@ -78,7 +75,7 @@ export function useSignIn(onDone: () => void) {
         const receivedAt = Date.now();
         setNow(receivedAt);
         await savePending({ phone: national, challenge: result.value, receivedAt }).catch(() => undefined);
-        dispatch({ type: "challenge", challenge: result.value, receivedAt });
+        dispatch({ type: "challenge", phone: national, challenge: result.value, receivedAt });
       } catch {
         fail("unavailable");
       }
@@ -103,9 +100,10 @@ export function useSignIn(onDone: () => void) {
 
   const submitCode = useCallback(async () => {
     const at = Date.now();
-    if (state.step !== "code" || state.busy || state.resending || state.code.length !== 6) return;
+    if (state.step !== "code" || state.busy || state.resending) return;
     if (secondsLeft(state.blockedUntil, at) > 0) return;
     dispatch({ type: "submitCode", at });
+    if (state.code.length !== 6) return;
     try {
       const result = await verifyCode({
         challenge_id: state.challenge.challenge_id,

@@ -17,6 +17,8 @@ import { Welcome } from "../screens/Welcome.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import { fixtures } from "../../fixtures/lab.ts";
+import { isLocal } from "../session/address.ts";
+import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
 
 const noop = () => undefined;
@@ -73,6 +75,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onBack={noop}
       onLost={noop}
       onTerms={noop}
+      onPrivacy={noop}
     />
   ),
   "B02-code": () => code({}),
@@ -119,5 +122,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
 export type LabState = { id: string; reference?: string };
 export const STATES: readonly LabState[] = states;
 
-/** The Lab exists only in builds that point at `dev` or the mock (docs/TECH-DESIGN.md section 2). */
-export const LAB_ENABLED = process.env.EXPO_PUBLIC_MONBRO_ENV !== "prod";
+/** The Lab exists only in builds that point at `dev` or the mock (docs/TECH-DESIGN.md section 2):
+ * a build pointed at any other API, or marked `prod`, has none. Slice 10 also leaves its route and
+ * fixtures out of production bundles, and `app-release` checks it. */
+export const LAB_ENABLED =
+  process.env.EXPO_PUBLIC_MONBRO_ENV !== "prod" && (API_URL === DEV_API_URL || isLocal(API_URL));
+
+/** The state an id names, never one of an object's inherited names (`constructor`…). */
+export const stateOf = (id: string): (() => ReactNode) | undefined =>
+  Object.hasOwn(REGISTRY, id) ? REGISTRY[id] : undefined;

@@ -1,13 +1,18 @@
-// The public site's pages the app opens in the phone's browser: the terms and the help page, at
-// FQ28's default places (`/conditions`, `/aide`; apps/site). `dev`'s site by default.
+// The public site's pages the app opens in the phone's browser: the terms, the privacy policy and
+// the help page, at FQ28's default places (`/conditions`, `/confidentialite`, `/aide`; apps/site).
+// `dev`'s site by default, over https only (`addressOf`).
 import { Linking } from "react-native";
 
-const fromBuild: unknown = process.env.EXPO_PUBLIC_MONBRO_SITE_URL;
-export const SITE_URL: string =
-  typeof fromBuild === "string" && fromBuild !== "" ? fromBuild : "https://monbro-site-dev.fly.dev";
+import { addressOf } from "./address.ts";
 
-export type SitePage = "conditions" | "aide";
+export const SITE_URL: string | null = addressOf(
+  process.env.EXPO_PUBLIC_MONBRO_SITE_URL,
+  "https://monbro-site-dev.fly.dev",
+);
+
+export type SitePage = "conditions" | "confidentialite" | "aide";
 
 export function openSite(page: SitePage) {
+  if (SITE_URL === null) return;
   Linking.openURL(`${SITE_URL}/${page}`).catch(() => undefined);
 }

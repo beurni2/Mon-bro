@@ -16,7 +16,7 @@ import { CodeField } from "../ui/CodeField.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { failureText } from "./failures.ts";
+import { failureText, onField } from "./failures.ts";
 
 export type SignInCodeProps = {
   suffix: string;
@@ -45,8 +45,7 @@ export function SignInCode(props: SignInCodeProps) {
   const { suffix, code, busy, error, waitLeft, resending, resendIn, resumed } = props;
   const message = error ? failureText(error, "code", waitLeft) : undefined;
   useAnnounce(error, message);
-  const notice =
-    message && error !== "invalid" ? <FailureNotice testID="signin-failure">{message}</FailureNotice> : null;
+  const notice = message && !onField(error) ? <FailureNotice testID="signin-failure">{message}</FailureNotice> : null;
   const sentTo = (
     <Txt variant="sub" accessibilityLabel={tb("signin.sentToLabel", { suffix })}>
       {tb("signin.sentTo", { suffix })}
@@ -77,7 +76,7 @@ export function SignInCode(props: SignInCodeProps) {
       label={tb("signin.codeLabel")}
       value={code}
       onChange={props.onCode}
-      error={error === "invalid" ? message : undefined}
+      error={onField(error) ? message : undefined}
       hint={tb("signin.codePaste")}
       progressLabel={(count) =>
         count < 2 ? tb("signin.codeDigitsOne", { count }) : tb("signin.codeDigits", { count })

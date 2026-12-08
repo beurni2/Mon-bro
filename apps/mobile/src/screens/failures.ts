@@ -11,10 +11,15 @@ export function waitText(seconds: number): string {
   return seconds < 3600 ? countdown(seconds) : tb("signin.waitHours", { count: Math.ceil(seconds / 3600) });
 }
 
+/** The failures that belong to the field the person typed in, shown and announced there. */
+export const onField = (failure: Failure | null) => failure === "invalid" || failure === "incomplete";
+
 export function failureText(failure: Failure, step: "number" | "code", waitLeft: number): string {
   switch (failure) {
     case "invalid":
       return step === "number" ? tb("signin.numberInvalid") : tb("signin.codeInvalid");
+    case "incomplete":
+      return tb("signin.codeIncomplete");
     case "offline":
       return tb("signin.offline");
     case "rateLimited":

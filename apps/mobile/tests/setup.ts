@@ -7,6 +7,7 @@ jest.mock(
 jest.mock("expo-secure-store", () => {
   const items = new Map<string, string>();
   return {
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 0,
     __items: items,
     getItemAsync: jest.fn((key: string) => Promise.resolve(items.get(key) ?? null)),
     setItemAsync: jest.fn((key: string, value: string) => {

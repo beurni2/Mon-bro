@@ -19,11 +19,17 @@ import { dirname, join } from "node:path";
 
 const NATIVE_MARKERS = ["android", "ios", "expo-module.config.json", "react-native.config.js"];
 
-/** Packages Expo versions for an SDK that Expo Go doesn't contain, or that rewrite native files. */
+/** Packages Expo versions for an SDK that Expo Go doesn't contain, or that rewrite native files,
+ * each from Expo's own documentation (read on 8 December 2026). Expo publishes no machine-readable
+ * list of what Expo Go holds, so this list can't be complete: the reviewed `expo-go.json` is the
+ * gate, and this check catches what it can. */
 export const DENIED: Readonly<Record<string, string>> = {
   "expo-dev-client": "it makes a development build, not an Expo Go app",
   "react-native-keyboard-controller": "Expo's keyboard-handling guide: not included in Expo Go",
   "expo-build-properties": "its config plugin changes the native build files",
+  "expo-maps": "Expo's docs: not available in Expo Go, development builds only",
+  "expo-widgets": "Expo's docs: not available in Expo Go, development builds only",
+  "expo-brownfield": "it embeds Expo in an existing native app, which Expo Go isn't",
 };
 
 type Manifest = { name?: string; version?: string; dependencies?: Record<string, string> };

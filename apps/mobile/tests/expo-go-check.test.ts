@@ -46,6 +46,7 @@ function app(deps: Record<string, string>, listed: string[], plugins: unknown[] 
       "expo-dev-client": "~58.0.1",
       "expo-build-properties": "~58.0.1",
       "react-native-keyboard-controller": "1.20.0",
+      "expo-maps": "~58.0.11",
     }),
   );
 }
@@ -87,15 +88,17 @@ test("fails a direct dependency with native code that isn't listed, even one Exp
 
 test("fails packages Expo versions but Expo Go can't run", () => {
   app(
-    { "expo-dev-client": "~58.0.1", "expo-build-properties": "~58.0.1" },
-    ["expo-dev-client", "expo-build-properties"],
+    { "expo-dev-client": "~58.0.1", "expo-build-properties": "~58.0.1", "expo-maps": "~58.0.11" },
+    ["expo-dev-client", "expo-build-properties", "expo-maps"],
     [],
   );
+  pkg(join(root, "node_modules/expo-maps"), { name: "expo-maps", version: "58.0.11" }, ["ios"]);
   pkg(join(root, "node_modules/expo-dev-client"), { name: "expo-dev-client", version: "58.0.2" }, ["android"]);
   pkg(join(root, "node_modules/expo-build-properties"), { name: "expo-build-properties", version: "58.0.2" });
   expect(checkOf(root)).toEqual([
     "expo-go.json lists expo-dev-client, which Expo Go can't run: it makes a development build, not an Expo Go app",
     "expo-go.json lists expo-build-properties, which Expo Go can't run: its config plugin changes the native build files",
+    "expo-go.json lists expo-maps, which Expo Go can't run: Expo's docs: not available in Expo Go, development builds only",
   ]);
 });
 

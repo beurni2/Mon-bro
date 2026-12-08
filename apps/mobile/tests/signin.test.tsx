@@ -5,6 +5,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { SessionProvider, useSession } from "../src/session/SessionProvider.tsx";
+import { expectNothingSaid, watchConsole } from "./console.ts";
 import { useSignIn } from "../src/signin/useSignIn.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -53,19 +54,22 @@ beforeEach(() => {
     if (!next) throw new Error("unexpected call");
     return next();
   });
-  for (const level of ["log", "info", "warn", "error", "debug"] as const) jest.spyOn(console, level);
+  watchConsole();
   // The phone's clock is three hours behind the server's: nothing below may depend on it.
   jest.useFakeTimers({ now: new Date("2026-12-08T05:00:00.000Z") });
 });
 
 afterEach(() => {
-  // Nothing about the number, the code or a token reaches the console (T13).
-  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
-    const said = JSON.stringify((console[level] as jest.Mock).mock.calls);
-    for (const secret of ["00000027", "482916", session.access_token, session.refresh_token]) {
-      expect(said).not.toContain(secret);
-    }
-  }
+  // Nothing about the number, the code, a token, the installation or the challenge reaches the
+  // console (T13).
+  expectNothingSaid([
+    "00000027",
+    "482916",
+    session.access_token,
+    session.refresh_token,
+    "00000000-0000-4000-8000-0000000000aa",
+    challenge.challenge_id,
+  ]);
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -150,7 +154,7 @@ test("signs in with the code, keeps the tokens in secure storage and drops the v
   expect(result.current.session).toEqual({ status: "signedIn", phoneSuffix: "27" });
   expect(SecureStore.__items.has("mb.signin.pending")).toBe(false);
   const stored = SecureStore.__items.get("mb.session") ?? "";
-  expect(JSON.parse(stored)).toEqual({ ...session, phone_suffix: "27" });
+  expect(JSON.parse(stored)).toEqual({ ...session, phone_suffix: "27", api: "https://monbro-api-dev.fly.dev" });
   expect(stored).not.toContain("00000027");
 });
 
@@ -300,6 +304,18 @@ test("a captive portal's page with status 200 is the service failing, not a cras
     Promise.resolve(new Response("<html>Wi-Fi</html>", { status: 200, headers: { "content-type": "text/html" } })),
   );
   expect(result.current.flow.state).toMatchObject({ step: "number", busy: false, error: "unavailable" });
+});
+
+test("fewer than six digits says so and sends nothing", async () => {
+  const { result } = await toCode();
+  await act(() => {
+    result.current.flow.setCode("48291");
+  });
+  await act(() => {
+    result.current.flow.submitCode();
+  });
+  expect(result.current.flow.state).toMatchObject({ step: "code", busy: false, error: "incomplete" });
+  expect(calls).toHaveLength(1);
 });
 
 test("a 2xx answer of another shape is refused too", async () => {

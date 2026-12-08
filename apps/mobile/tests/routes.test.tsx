@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { BackHandler, Linking } from "react-native";
 
 import { tb } from "../src/copy/index.ts";
+import { expectNothingSaid, watchConsole } from "./console.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 const app = join(__dirname, "../app");
@@ -16,25 +17,35 @@ const session = {
   refresh_token: "refresh-sentinel-91c2",
   refresh_expires_at: "2027-01-07T08:00:00.000Z",
   phone_suffix: "27",
+  api: "https://monbro-api-dev.fly.dev",
 };
 
 const urlOf = (input: string | URL | Request) =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
-let fetched: { url: string; headers: unknown }[];
-let answers: Response[];
+let fetched: { url: string; headers: unknown; body: unknown }[];
+let answers: (Response | Error)[];
 
 beforeEach(() => {
   SecureStore.__items.clear();
   fetched = [];
   answers = [];
+  watchConsole();
   jest.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    fetched.push({ url: urlOf(input), headers: init?.headers });
-    return Promise.resolve(answers.shift() ?? new Response(null, { status: 204 }));
+    fetched.push({ url: urlOf(input), headers: init?.headers, body: init?.body });
+    const next = answers.shift() ?? new Response(null, { status: 204 });
+    return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
   });
 });
 
 afterEach(() => {
+  expectNothingSaid([
+    "00000027",
+    "482916",
+    session.access_token,
+    session.refresh_token,
+    "00000000-0000-4000-8000-0000000000aa",
+  ]);
   jest.restoreAllMocks();
 });
 
@@ -53,9 +64,6 @@ test("a guest sees Bienvenue as a new guest; browsing opens Accueil", async () =
   expect(await screen.findByText(tb("welcome.browse"))).toBeTruthy();
   expect(screen.queryByText(tb("welcome.returningBody"))).toBeNull();
 });
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 test("signing in: the code step shows the number by its last two digits, Back returns to the number, and Accueil can't go back into sign-in", async () => {
   type Handler = Parameters<typeof BackHandler.addEventListener>[1];
@@ -84,13 +92,13 @@ test("signing in: the code step shows the number by its last two digits, Back re
   const phoneField = await screen.findByTestId("signin-phone");
   // Navigation listens for Back too; the code step adds its own, which Android calls first.
   const before = backs.length;
-  await fireEvent.changeText(phoneField, "70 00 00 27");
+  await fireEvent.changeText(phoneField, "00 00 00 27");
   await fireEvent.press(screen.getByTestId("signin-number-submit"));
   await screen.findByTestId("signin-code-screen");
   expect(screen.getByText(tb("signin.sentTo", { suffix: "27" }))).toBeTruthy();
   // Nowhere on the code step, in a text, a label or a value, is the whole number.
   const tree = JSON.stringify(screen.toJSON());
-  for (const whole of ["70000027", "70 00 00 27", "+22670000027"]) expect(tree).not.toContain(whole);
+  for (const whole of ["00000027", "00 00 00 27", "+22600000027"]) expect(tree).not.toContain(whole);
 
   expect(backs).toHaveLength(before + 1);
   let handled: boolean | undefined;
@@ -142,8 +150,81 @@ test("signing out forgets the account here and tells the API", async () => {
     {
       url: "https://monbro-api-dev.fly.dev/v1/auth/sign-out",
       headers: { authorization: `Bearer ${session.access_token}`, accept: "application/json" },
+      body: undefined,
     },
   ]);
+  expect(SecureStore.__items.has("mb.signout.pending")).toBe(false);
+});
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+test("signing out after the access token's 15 minutes refreshes first, so the server still ends the session", async () => {
+  signIn();
+  SecureStore.__items.set("mb.signin.pending", "{}");
+  const renewed = {
+    access_token: "access-renewed-5d1e",
+    access_expires_at: "2026-12-08T09:30:00.000Z",
+    refresh_token: "refresh-renewed-0b7a",
+    refresh_expires_at: "2027-01-07T08:30:00.000Z",
+    server_time: "2026-12-08T09:15:00.000Z",
+  };
+  answers.push(json(401, { code: "UNAUTHENTICATED", message: "x", request_id: "r" }), json(200, renewed));
+  await renderRouter(app, { initialUrl: "/moi" });
+  await fireEvent.press(await screen.findByTestId("me-sign-out"));
+  expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
+  expect(fetched.map((call) => [call.url, call.headers, call.body])).toEqual([
+    [
+      "https://monbro-api-dev.fly.dev/v1/auth/sign-out",
+      { authorization: `Bearer ${session.access_token}`, accept: "application/json" },
+      undefined,
+    ],
+    [
+      "https://monbro-api-dev.fly.dev/v1/auth/refresh",
+      { "content-type": "application/json", accept: "application/json" },
+      JSON.stringify({ refresh_token: session.refresh_token, installation_id: "00000000-0000-4000-8000-0000000000aa" }),
+    ],
+    [
+      "https://monbro-api-dev.fly.dev/v1/auth/sign-out",
+      { authorization: `Bearer ${renewed.access_token}`, accept: "application/json" },
+      undefined,
+    ],
+  ]);
+  for (const key of ["mb.session", "mb.signin.pending", "mb.signout.pending"]) {
+    expect(SecureStore.__items.has(key)).toBe(false);
+  }
+});
+
+test("signing out offline signs out here at once, and the next launch ends the session on the server", async () => {
+  signIn();
+  answers.push(new TypeError("Network request failed"));
+  const first = await renderRouter(app, { initialUrl: "/moi" });
+  await fireEvent.press(await screen.findByTestId("me-sign-out"));
+  expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
+  expect(SecureStore.__items.has("mb.session")).toBe(false);
+  expect(SecureStore.__items.has("mb.signout.pending")).toBe(true);
+  await first.unmount();
+
+  fetched = [];
+  await renderRouter(app, { initialUrl: "/" });
+  await screen.findByTestId("welcome");
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetched.map((call) => [call.url, call.headers])).toEqual([
+    [
+      "https://monbro-api-dev.fly.dev/v1/auth/sign-out",
+      { authorization: `Bearer ${session.access_token}`, accept: "application/json" },
+    ],
+  ]);
+  expect(SecureStore.__items.has("mb.signout.pending")).toBe(false);
+});
+
+test("someone signed in who opens sign-in goes to Accueil", async () => {
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/connexion" });
+  await screen.findByTestId("home");
+  expect(router.getPathname()).toBe("/accueil");
 });
 
 test("a Lab state opens at its link, marked ready for the screenshot", async () => {
@@ -156,10 +237,12 @@ test("the terms and the help open the site's pages (FQ28)", async () => {
   const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   await renderRouter(app, { initialUrl: "/connexion" });
   await fireEvent.press(await screen.findByTestId("signin-terms"));
+  await fireEvent.press(screen.getByTestId("signin-privacy"));
   await fireEvent.press(screen.getByTestId("signin-lost"));
   await fireEvent.press(await screen.findByTestId("signin-support"));
   expect(opened.mock.calls).toEqual([
     ["https://monbro-site-dev.fly.dev/conditions"],
+    ["https://monbro-site-dev.fly.dev/confidentialite"],
     ["https://monbro-site-dev.fly.dev/aide"],
   ]);
 });

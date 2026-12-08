@@ -9,7 +9,8 @@ import type { Challenge } from "../session/api.ts";
 import { toE164 } from "../ui/fields.ts";
 import type { ServerAnchor } from "./clock.ts";
 
-export type Failure = "invalid" | "offline" | "rateLimited" | "unavailable";
+/** `incomplete`: fewer than six digits when "Vérifier mon code" is pressed. */
+export type Failure = "invalid" | "incomplete" | "offline" | "rateLimited" | "unavailable";
 
 type Shared = {
   phone: string;
@@ -37,7 +38,10 @@ export type State =
 export type Event =
   | { type: "phone"; phone: string }
   | { type: "submitPhone"; at: number }
-  | { type: "challenge"; challenge: Challenge; receivedAt: number; resumed?: boolean }
+  /** The number the code went to comes with it: the field may not hold it by the time it lands. */
+  | { type: "challenge"; phone: string; challenge: Challenge; receivedAt: number }
+  /** A verification left halfway, reopened only if nothing has been typed or sent since launch. */
+  | { type: "resume"; phone: string; challenge: Challenge; receivedAt: number }
   | { type: "failed"; failure: Failure; waitSeconds?: number | null | undefined; at: number }
   | { type: "waitOver"; at: number }
   | { type: "code"; code: string }
@@ -64,25 +68,17 @@ export const blocked = (state: State, at: number): boolean =>
 export function reduce(state: State, event: Event): State {
   switch (event.type) {
     case "phone":
-      if (state.step !== "number") return state;
+      if (state.step !== "number" || state.busy) return state;
       return { ...state, phone: event.phone, error: waiting(state) ? state.error : null };
     case "submitPhone":
       if (state.step !== "number" || state.busy || blocked(state, event.at)) return state;
       return toE164(state.phone) ? { ...state, busy: true, error: null } : { ...state, error: "invalid" };
+    case "resume":
+      if (state.step !== "number" || state.busy || state.phone !== "" || state.error !== null) return state;
+      return { ...codeStep(event), resumed: true };
     case "challenge":
       if (state.step === "done") return state;
-      return {
-        step: "code",
-        phone: state.phone,
-        challenge: event.challenge,
-        anchor: { serverTime: event.challenge.server_time, receivedAt: event.receivedAt },
-        code: "",
-        busy: false,
-        resending: false,
-        error: null,
-        blockedUntil: null,
-        resumed: Boolean(event.resumed),
-      };
+      return codeStep(event);
     case "failed": {
       if (state.step === "done") return state;
       const wait = event.failure === "rateLimited" && event.waitSeconds ? event.waitSeconds : 0;
@@ -102,9 +98,8 @@ export function reduce(state: State, event: Event): State {
       if (state.step !== "code") return state;
       return { ...state, code: event.code, error: waiting(state) ? state.error : null };
     case "submitCode":
-      if (state.step !== "code" || state.busy || state.resending || state.code.length !== 6) return state;
-      if (blocked(state, event.at)) return state;
-      return { ...state, busy: true, error: null };
+      if (state.step !== "code" || state.busy || state.resending || blocked(state, event.at)) return state;
+      return state.code.length === 6 ? { ...state, busy: true, error: null } : { ...state, error: "incomplete" };
     case "resend":
       if (state.step !== "code" || state.busy || state.resending || blocked(state, event.at)) return state;
       return { ...state, resending: true, error: null };
@@ -120,6 +115,25 @@ export function reduce(state: State, event: Event): State {
     case "signedIn":
       return { step: "done" };
   }
+}
+
+function codeStep(event: {
+  phone: string;
+  challenge: Challenge;
+  receivedAt: number;
+}): Extract<State, { step: "code" }> {
+  return {
+    step: "code",
+    phone: event.phone,
+    challenge: event.challenge,
+    anchor: { serverTime: event.challenge.server_time, receivedAt: event.receivedAt },
+    code: "",
+    busy: false,
+    resending: false,
+    error: null,
+    blockedUntil: null,
+    resumed: false,
+  };
 }
 
 /** The failure an API refusal maps to: one message for a wrong or expired code (F06). */
