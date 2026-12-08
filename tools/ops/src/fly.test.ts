@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { failed, ok, recordingSpawn } from "./fakes.ts";
-import { allowed, createApp, existingApps, flyFor, organizations, stageSecrets } from "./fly.ts";
+import { allowed, createApp, deployArgs, existingApps, flyFor, imageTag, organizations, stageSecrets } from "./fly.ts";
 
 const ENV = {
   FLY_API_TOKEN_ORG: "org-token-value",
@@ -34,12 +34,86 @@ describe("the calls each token may make", () => {
     ["api", ["apps", "list", "--json"], false],
     ["studio", ["secrets", "import", "--stage", "-a", "monbro-studio-dev"], true],
     ["site", ["secrets", "import", "--stage", "-a", "monbro-site-dev"], true],
+    ["api", ["auth", "docker"], true],
+    ["org", ["auth", "docker"], false],
+    ["api", ["auth", "token"], false],
+    ["api", ["machines", "list", "--app", "monbro-api-dev", "--json"], true],
+    ["api", ["machines", "list", "--app", "monbro-site-dev", "--json"], false],
+    ["api", ["machines", "destroy", "--app", "monbro-api-dev", "--force"], false],
+    ["org", ["machines", "list", "--app", "monbro-api-dev", "--json"], false],
+    // Argument by argument: words joined into one argument, or split, are another call.
+    ["api", ["auth docker"], false],
+    ["api", ["machines list", "--app", "monbro-api-dev", "--json"], false],
+    ["org", ["orgs list --json"], false],
+    ["api", ["secrets", "import", "--stage", "-a monbro-api-dev"], false],
   ] as const)("%s: %j is %s", (scope, args, yes) => {
     expect(allowed(scope, args)).toBe(yes);
+  });
+
+  const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+  const BUILD = { commit: COMMIT, run: "12345678901", attempt: "2" };
+  const TAG = `sha-${COMMIT}-run-12345678901-2`;
+  it("lets an app's token deploy that app's image of one build with that app's fly.toml, and nothing else", () => {
+    const args = deployArgs("studio", "/home/runner/work/Mon-bro/Mon-bro", BUILD);
+    expect(args).toEqual([
+      "deploy",
+      "--config",
+      "/home/runner/work/Mon-bro/Mon-bro/infra/studio/fly.toml",
+      "--app",
+      "monbro-studio-dev",
+      "--image",
+      `registry.fly.io/monbro-studio-dev:${TAG}`,
+      "--remote-only",
+      "--ha=false",
+      "--wait-timeout",
+      "10m0s",
+    ]);
+    expect(imageTag("api", BUILD)).toBe(`registry.fly.io/monbro-api-dev:${TAG}`);
+    expect(allowed("studio", args)).toBe(true);
+    expect(allowed("api", args)).toBe(false);
+    expect(allowed("org", args)).toBe(false);
+    const swap = (index: number, value: string) => args.map((arg, at) => (at === index ? value : arg));
+    for (const changed of [
+      swap(2, "infra/studio/fly.toml"),
+      swap(2, "/repo/infra/api/fly.toml"),
+      swap(2, "/repo/../elsewhere/infra/studio/fly.toml"),
+      swap(4, "monbro-api-dev"),
+      swap(6, `registry.fly.io/monbro-api-dev:${TAG}`),
+      swap(6, "registry.fly.io/monbro-studio-dev:latest"),
+      swap(6, `registry.fly.io/monbro-studio-dev:sha-${COMMIT}`),
+      swap(6, `registry.fly.io/monbro-studio-dev:${TAG}@sha256:${"a".repeat(64)}`),
+      swap(6, "docker.io/library/node:26"),
+      swap(7, "--local-only"),
+      swap(8, "--ha=true"),
+      [...args.slice(0, 7), ...args.slice(8)],
+      [...args, "--build-arg", "X=1"],
+      args.slice(0, -2),
+      [...args.slice(0, -2), "--wait-timeout 10m0s"],
+    ]) {
+      expect(allowed("studio", changed), changed.join(" ")).toBe(false);
+    }
   });
 });
 
 describe("flyFor", () => {
+  it("gives flyctl a deploy's Docker configuration folder, and a deploy its own timeout", async () => {
+    const { spawn, calls } = recordingSpawn(() => ok());
+    const fly = flyFor(spawn, ENV, "api", "/tmp/monbro-deploy-x/docker");
+    await fly.run(["auth", "docker"]);
+    await fly.run(
+      deployArgs("api", "/repo", { commit: "0123456789abcdef0123456789abcdef01234567", run: "1", attempt: "1" }),
+      undefined,
+      900_000,
+    );
+    expect(calls[0]?.options.env).toEqual({
+      FLY_API_TOKEN: "api-token-value",
+      HOME: "/home/runner",
+      DOCKER_CONFIG: "/tmp/monbro-deploy-x/docker",
+    });
+    expect(calls[0]?.options.timeoutMs).toBe(120_000);
+    expect(calls[1]?.options.timeoutMs).toBe(900_000);
+  });
+
   it("reads only its scope's token, and names a missing one", () => {
     expect(() => flyFor(recordingSpawn().spawn, ENV, "site")).toThrow(/^set FLY_API_TOKEN_SITE$/u);
     expect(() => flyFor(recordingSpawn().spawn, {}, "org")).toThrow(/^set FLY_API_TOKEN_ORG$/u);

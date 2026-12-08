@@ -1,0 +1,33 @@
+# The context of infra/studio/Dockerfile, which Docker's builder reads from beside the Dockerfile:
+# an allowlist, as the API's is (infra/api/Dockerfile.dockerignore), so only what the Dockerfile
+# copies goes. tools/ops/src/deploy-files.test.ts checks that each COPY is allowed here and that
+# nothing else is.
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages/contracts/package.json
+!packages/design-tokens/package.json
+!packages/domain/package.json
+!apps/studio/package.json
+!packages/contracts/src
+!packages/contracts/strings
+!packages/design-tokens/generated
+!packages/domain/src
+!apps/studio/next.config.ts
+!apps/studio/tsconfig.json
+!apps/studio/proxy.ts
+!apps/studio/instrumentation.ts
+!apps/studio/app
+!apps/studio/public
+!apps/studio/src
+!apps/studio/strings
+
+# What runs in no process of the image: tests, their configuration and doubles, what a machine
+# installs or builds for itself, and any dotfile a working tree holds (`.env.local`, `.next`).
+**/*.test.ts
+**/*.test.tsx
+**/node_modules
+**/.*

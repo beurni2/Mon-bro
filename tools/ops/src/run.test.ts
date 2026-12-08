@@ -98,7 +98,7 @@ function expectNoSecret(result: { said: string[]; error: Error | undefined }, al
 
 describe("the entry", () => {
   it("lists the scripts when none, or an unknown one, is named", async () => {
-    for (const name of [undefined, "deploy", "__proto__", "toString"]) {
+    for (const name of [undefined, "deploy-prod", "__proto__", "toString"]) {
       const result = await run(name as string);
       expect(result.error?.message, String(name)).toMatch(
         /^ops: (?:name a script|no script has that name); they are:\n/u,
@@ -110,6 +110,12 @@ describe("the entry", () => {
   it("refuses a positional argument or an option a script doesn't take", async () => {
     expect((await run("migrate", ["extra"])).error?.message).toMatch(/^migrate: /u);
     expect((await run("keys", ["--app", "monbro-api-dev"])).error?.message).toMatch(/^keys: .*--app/u);
+  });
+
+  it("refuses an option given twice, rather than keeping the last", async () => {
+    const twice = await run("staff", ["--command", "grant", "--number", "1", "--number", "2", "--role", "admin"]);
+    expect(twice.error?.message).toBe("staff: --number is given more than once");
+    expect(twice.connected).toHaveLength(0);
   });
 });
 
@@ -394,5 +400,32 @@ describe("supabase-probe", () => {
     expect(result.error?.message).toBe("set SUPABASE_PUBLISHABLE_KEY");
     expect(fetching.calls).toHaveLength(0);
     expect(result.connected).toHaveLength(0);
+  });
+});
+
+describe("deploy", () => {
+  it("deploys only one of dev's three apps, named by --app, and touches nothing before it knows which", async () => {
+    for (const args of [
+      [],
+      ["--app", "prod"],
+      ["--app", "monbro-api-dev"],
+      ["--app", "api", "--app", "site"],
+      ["api"],
+    ]) {
+      const result = await run("deploy", args, { env: { ...ENV, GITHUB_SHA: "0".repeat(40) } });
+      expect(result.error?.message, args.join(" ")).toMatch(/^deploy: /u);
+      expect(result.calls, args.join(" ")).toHaveLength(0);
+    }
+  });
+
+  it("passes the app to deploy, which checks the checkout first", async () => {
+    const result = await run("deploy", ["--app", "studio"], {
+      env: { ...ENV, GITHUB_SHA: "0".repeat(40), GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1" },
+      spawn: (call) => ok(call.args.includes("status") ? "M x\n" : ""),
+    });
+    expect(result.error?.message).toBe("deploy: refused: the checkout has changes or untracked files");
+    expect(result.calls.map((call) => [call.command, ...call.args])).toEqual([
+      ["git", "-C", REPO, "status", "--porcelain", "--untracked-files=all"],
+    ]);
   });
 });
