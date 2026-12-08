@@ -318,14 +318,17 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.3 app lane
 
-**Updated:** 2026-12-07 16:57 UTC, api/st0-schema (the design line, kept by the api lane until the app thread starts)
+**Updated:** 2026-12-08 00:54 UTC, app/st0-handoff-0
 
-Not started (after Stage 0's slice 7). Until then, the api lane keeps the design line here:
-- **Design** (`design/reference/INVENTORY.md`):
-    - handoffs: 0 (the component sheet and 23 key screens, `docs/design/handoff-0/brief.md`) sent, and its export delivered by the founder on 2026-12-07 at 12:26 UTC: 45 artboards (F01 to F23, C01 to C22). The api thread checked it against the brief: it passes, with five differences for the build, D1 to D5, none blocking. The export and the check are kept in the project's files (`/mnt/project-files/design/handoff-0/`) until the app lane brings them in at slice 12 (`app/st0-handoff-0`), writing `docs/design/handoff-0/check.md` from the check. Handoff 1 (56 states and 5 narrow or large-text frames for Stage 0 and Stage 1, `docs/plans/stage-0.md` section 6, with notes from handoff 0's check) sent on 2026-12-07 at the founder's choice (12:34 UTC), before handoff 0's sheet is on `main`, which departs from the plan's section 6; the app lane's handoff PRs record it. Its export came back on 2026-12-07 at 15:05 UTC: 61 artboards (F01 to F61), titled and ordered as the brief, with both questions answered (Studio's sign-in in three steps; M02's two panels). The api thread's check passes, with five differences for the build, D1 to D5, none blocking; the export and the check are kept in `/mnt/project-files/design/handoff-1/` for the app lane (`docs/design/handoff-1/check.md` from the check) and, for Studio's frames, the web lane;
-    - states: 287 in 72 families (235 app, 52 web). By status: render 9, render · differs 19, spec only 248, new 4, deferred 1, built from components 4 (S01 / Connexion's number, SMS code, enrolment and locked account, which F46 doesn't draw), built 2 (S01 / Connexion and S01 / Bureau, from handoff 1's F46 and F47), both by the web lane's PR #11. The 28 renders cover 28 states; KD1 to KD15 list their known differences (KD15, the product names in lower case, since FQ27's answer);
-    - frames in `screens/`: 0. Component sheets in `components/`: 0. Built: 2, and 4 built from components;
-    - for the app lane's next handoff: `docs/plans/stage-0-web-studio-frames.md`, "For the next handoff", lists the S01 frames F46 and F47 don't draw.
+- **Started:** the app thread, on 2026-12-08 at 00:49 UTC, after PR #16 (slice 7) merged and the founder said to start it. It keeps this block, the log's section 3.3 and PR table 4.2, and the design line below, which the api lane held until now.
+- **PRs:** none yet. In progress: the design PR `app/st0-handoff-0`, bringing handoffs 0 and 1 into `design/reference/` together (slice 12, taken first so that slice 9 builds B01 and B02 from handoff 1's frames).
+- **What exists and works (verified):** on this branch, handoff 0's and handoff 1's deliveries unpacked as they arrived into `design/reference/claude-design/handoff-0/` (100 files) and `handoff-1/` (133 files); both zips' SHA-256 match the api thread's checks (`fb569800…1b74`, `7e2b1508…e960`).
+- **Design** (`design/reference/INVENTORY.md`): as section 1.3 stood on `main` until this branch's next commit names the frames: 287 states; 0 frames in `screens/`, 0 sheets in `components/`; built 2 and built from components 4 (the web lane's S01).
+- **Next, in order:**
+    1. On `app/st0-handoff-0`: name the frames (`screens/<slug>.png`) and sheets (`components/components-<slug>.png`) from each delivery's `manifest.json`, mark the inventory, write `docs/design/handoff-0/check.md`, `docs/design/handoff-1/brief.md` and `check.md`, FQ30; then `python3 tools/ci/journal_check.py --branch`, push, `ci` green, the PR, a fresh review, the founder's approval.
+    2. Slice 9, `app/st0-shell` from `main`: the Expo app at SDK 58 (`docs/plans/stage-0.md` slice 9), B01 and B02 from handoff 1's F01 to F09, its plan in `docs/plans/stage-0-app-shell.md`.
+    3. Slice 10 (`app/st0-release`, a freeze), slice 11 (SP1, SP2).
+- **Blocked or waiting:** nothing.
 
 ### 1.4 web lane
 
@@ -1022,6 +1025,14 @@ Nits: a comment on expired codes (`sign-in.ts`), the plan's reset line, the scri
 **Next:** Push both branches and read the runs, then the founder's approval (section 1.2).
 
 ### 3.3 app lane
+
+#### 2026-12-08 00:54 UTC · app · app/st0-handoff-0 · PR none
+**Did:** Unpacked Claude Design's deliveries for handoffs 0 and 1, as they arrived, into `design/reference/claude-design/handoff-0/` and `handoff-1/` (`docs/DESIGN-HANDOFF.md`, "How frames come back", step 2, in its own commit). Recorded the app thread's session checks in `docs/LIMITATIONS.md`, and the app lane's start in section 1.3 and `docs/PROGRESS.md`.
+**Why:** `docs/plans/stage-0.md` slice 12; ADR-021 (deliveries stay as they arrived).
+**Verified:** `sha256sum` of both zips in the project's files: `fb56980045233ffbe2f4bf09c8d91fbb42802104d008fce45b536ddd68031b74` and `7e2b1508ac5dafa3544666934d9feaaef005b50354a02aa432c030f3fcdce960`, the api thread's values; 100 and 133 files unpacked, no symbolic links. A `git commit --allow-empty` without the journal went through (the hook isn't loaded; undone, never pushed).
+**Not verified:** None.
+**Decisions and questions:** Handoffs 0 and 1 come in through one design PR, since both arrived before either reached `main` and both touch the inventory; the plan's section 3 names two branches.
+**Next:** name the frames and sheets, mark the inventory and write the checks (section 1.3, step 1).
 
 ### 3.4 web lane
 
