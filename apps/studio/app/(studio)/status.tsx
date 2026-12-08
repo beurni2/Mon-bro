@@ -9,15 +9,18 @@ export function StatusPanel({
   title,
   children,
   role,
+  titleId = "status-title",
 }: {
   readonly tone: "neutral" | "critical";
   readonly title: string;
   readonly children: ReactNode;
   readonly role?: "alert" | "status";
+  /** The title's id, when a page shows more than one panel. */
+  readonly titleId?: string;
 }) {
   return (
-    <section className={`panel status ${tone}`} role={role} aria-labelledby="status-title">
-      <h2 id="status-title">{title}</h2>
+    <section className={`panel status ${tone}`} role={role} aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
       {children}
     </section>
   );

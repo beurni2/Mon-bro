@@ -1,19 +1,21 @@
-// S01 / Bureau: Studio's overview in Stage 0 (ux §19, §27; spec §19), built from handoff 1's frame
-// F47 with what Stage 0's contract gives: the queues' open cases as F47's tiles, the market's
-// shape, the operator's roles, and the time of the API's answer. Every state the page can be in is
-// here: the overview, its empty queues ("Aucun dossier à traiter", ux §19), and the API not
-// answering. A session the API no longer takes (401), or one with no Studio role left (403: the
-// overview opens to any of the three), is signed out at /deconnexion, and the sign-in says why. F47's case table, zones and paid-joins panel wait for Stage 1's
-// queues, geography and switches (docs/plans/stage-0-web-studio-frames.md).
+// S01 / Bureau: Studio's overview (ux §19, §27; spec §19), built from handoff 1's frame F47 with
+// what the contract gives: the queues' open cases as F47's tiles, the market's shape with "Gérer les
+// zones" for the roles that may read the geography (./geographie/), the operator's roles, and the
+// time of the API's answer. Every state the page can be in is here: the overview, its empty queues
+// ("Aucun dossier à traiter", ux §19), and the API not answering. A session the API no longer takes
+// (401), or one with no Studio role left (403: the overview opens to any of the three), is signed
+// out at /deconnexion, and the sign-in says why. F47's case table and paid-joins panel wait for
+// Stage 1's queues and switches (docs/plans/stage-1-web.md).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { call, type OverviewBody } from "../../src/api.ts";
+import type { OverviewBody } from "../../src/api.ts";
 import { showsFixtures } from "../../src/config.ts";
-import { mockCookie, sessionState } from "../../src/cookies.ts";
+import { allows } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
+import { overview as askOverview } from "../../src/viewer.ts";
 import { StatusPanel } from "./status.tsx";
 
 export const metadata: Metadata = { title: t("overview.title") };
@@ -39,14 +41,8 @@ function Head({ children }: { readonly children?: React.ReactNode }) {
 }
 
 export default async function OverviewPage() {
-  const session = await sessionState();
-  if (session === null) redirect("/connexion");
-  const result = await call<OverviewBody>("getStudioOverview", {
-    method: "get",
-    path: "/v1/studio/overview",
-    token: session.access_token,
-    mock: await mockCookie(),
-  });
+  const result = await askOverview();
+  if (result === null) redirect("/connexion");
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -120,6 +116,11 @@ export default async function OverviewPage() {
             <dd>{overview.active_branches}</dd>
           </div>
         </dl>
+        {allows(overview.viewer_roles, "listStudioLocalities") ? (
+          <Link className="link-button" href="/geographie" prefetch={false}>
+            {t("overview.manageZones")}
+          </Link>
+        ) : null}
       </section>
     </>
   );

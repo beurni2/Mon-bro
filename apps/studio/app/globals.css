@@ -5,7 +5,8 @@
    handoff 0's "13b / Studio · 390" and "12 / Retours d'état" sheets for the narrow bar and the
    states. Colours are the tokens; the only mixes are the deliveries' own hairlines, badge edge and
    skeleton, forest at 22 %, 19 %, 20 % and 10 % (their style.css: #14533C38, #14533C30, #14533C33,
-   #14533C1A), on surfaces that aren't controls. */
+   #14533C1A), and the rows' rule of handoff 1's F48 and F49, forest at 14 % (#14533C24), on
+   surfaces that aren't controls. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
    value is the token's pixels over 16 (packages/design-tokens/generated/tokens.css); the test in
@@ -15,6 +16,7 @@
   --hairline-light: color-mix(in srgb, var(--mon_bro-forest) 19%, transparent);
   --badge-edge: color-mix(in srgb, var(--mon_bro-forest) 20%, transparent);
   --bone: color-mix(in srgb, var(--mon_bro-forest) 10%, transparent);
+  --row-rule: color-mix(in srgb, var(--mon_bro-forest) 14%, transparent);
   --type-amount-size: 2rem;
   --type-amount-line-height: 2.375rem;
   --type-title-size: 1.75rem;
@@ -173,6 +175,11 @@ button:disabled {
   border: 1px solid var(--mon_bro-forest);
   background: var(--mon_bro-surface);
   color: var(--mon_bro-forest);
+}
+
+/* A link drawn as a button (F30's "Voir l’historique", F31's preview) reads as one: no underline. */
+a.secondary-button {
+  text-decoration: none;
 }
 
 /* Disabled as handoff 1's F07 draws a waiting resend, and as the primary button: cream, secondary
@@ -673,9 +680,40 @@ h3 {
   font-weight: 400;
 }
 
-.rail a.rail-item[aria-current="page"] {
+/* The section you're in, as F47 and F48 mark Marchés: cream, forest, bold. */
+.rail a.rail-item[aria-current="page"],
+.rail a.rail-item[data-section="true"] {
   background: var(--mon_bro-cream);
   color: var(--mon_bro-forest);
+  font-weight: 700;
+}
+
+/* The section's pages, under it (Stage 1: Géographie), indented to the section's words; the page
+   you're on is bold with a cream rule at its left, so it reads by shape and not only weight. */
+.rail ul.rail-sub {
+  margin-top: var(--mon_bro-space-1);
+  padding-left: calc(1.375rem + 10px - 3px);
+}
+
+.rail-subitem {
+  display: flex;
+  align-items: center;
+  min-height: var(--mon_bro-touch-target);
+  padding: 10px var(--mon_bro-space-3);
+  border-left: 3px solid transparent;
+  border-radius: 0 var(--mon_bro-radius-control) var(--mon_bro-radius-control) 0;
+  color: var(--mon_bro-cream);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.rail-subitem:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rail a.rail-subitem[aria-current] {
+  border-left-color: var(--mon_bro-cream);
   font-weight: 700;
 }
 
@@ -836,6 +874,204 @@ h3 {
   width: 40%;
 }
 
+/* S01's geography, as handoff 2's F26 to F31 draw it, with handoff 1's F48 and F49 for a zone's
+   preview, and F47's refused state. */
+.strong,
+.card-lead {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: 700;
+}
+
+.spread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-2) 10px;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-6);
+}
+
+/* A locality: its card, its zones' table, then its change (F26). */
+.locality {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-3);
+}
+
+/* Active or Inactive, in words, as F26's badge; Inactive with a dashed edge, as handoff 1's inactive
+   controls, so the state never rests on colour alone. */
+.place-state {
+  padding: 3px 10px;
+  border: 1px solid var(--badge-edge);
+  border-radius: 99px;
+  background: var(--mon_bro-cream);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.place-state[data-active="false"] {
+  border: 1px dashed var(--mon_bro-control);
+  color: var(--mon_bro-secondary);
+}
+
+/* F26's and F31's tables: a surface head, rows on the page's cream, hairlines between. */
+.datatable {
+  width: 100%;
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+  border-spacing: 0;
+  overflow: hidden;
+  text-align: left;
+}
+
+.datatable th,
+.datatable td {
+  padding: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  border-top: 1px solid var(--hairline);
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.datatable thead th {
+  height: var(--mon_bro-touch-target);
+  border-top: 0;
+  background: var(--mon_bro-surface);
+  font-weight: 700;
+}
+
+.datatable tbody th,
+.datatable tbody td {
+  height: 4rem;
+}
+
+/* F48's rows: the label in secondary text, the value bold at the right, a rule between. */
+.recordgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--mon_bro-space-3) var(--mon_bro-space-4);
+}
+
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-3);
+}
+
+.rows {
+  display: grid;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-3);
+  padding: 5px 0;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row dt {
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.row dd {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Left edges: critical for F28's and F29's warnings, forest for F30's change made, control grey for
+   F47's refusal; each with its pictogram in a cream circle. */
+.card.warn {
+  border-left: 3px solid var(--mon_bro-critical);
+}
+
+.card.confirmed {
+  border-left: 3px solid var(--mon_bro-forest);
+}
+
+.card.neutral {
+  border-left: 3px solid var(--mon_bro-control);
+}
+
+.with-circle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.circle {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 50%;
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-forest);
+}
+
+.decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-2);
+}
+
+.decision .secondary-button {
+  width: 100%;
+}
+
+/* F27's and F30's "Annuler" and "Revenir aux localités": a text button under the main one. */
+.text-button.centred {
+  justify-content: center;
+}
+
+/* F27's reason; empty, it carries F49's critical edge, with the button disabled. */
+.reason-field {
+  width: 100%;
+  min-height: var(--mon_bro-touch-target);
+  padding: 10px 12px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.reason-field::placeholder {
+  color: var(--mon_bro-secondary);
+  opacity: 1;
+}
+
+.reason-field.invalid {
+  border: 2px solid var(--mon_bro-critical);
+  padding: 9px 11px;
+}
+
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-4);
+}
+
 @media (max-width: 959px) {
   /* The bar keeps its height; the page takes the rest. */
   .studio {
@@ -877,6 +1113,58 @@ h3 {
 
   .market {
     max-width: none;
+  }
+
+  .recordgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Tables stack, one card-like block per row: its name, then each value after its column's word
+     (the cell's data-label, given an empty alternative so it isn't read twice; the cells keep
+     their roles), then its change, the whole width. Built from F26's parts for the narrow widths
+     the handoffs haven't drawn. */
+  .datatable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .datatable,
+  .datatable tbody {
+    display: block;
+  }
+
+  .datatable tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mon_bro-space-1);
+    padding: var(--mon_bro-space-3);
+    border-top: 1px solid var(--hairline);
+  }
+
+  .datatable tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .datatable tbody th,
+  .datatable tbody td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .datatable tbody th {
+    font-weight: 700;
+  }
+
+  .datatable td[data-label]::before {
+    content: attr(data-label) " · ";
+    content: attr(data-label) " · " / "";
+    color: var(--mon_bro-secondary);
   }
 
   /* The bar of handoff 0's "13b" sheet: the wordmark and "Menu"; the rail opens below it. */

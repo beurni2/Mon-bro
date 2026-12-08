@@ -17,7 +17,8 @@
     "settings": "Paramètres",
     "signOut": "Se déconnecter",
     "laterTitle": "Pas encore disponibles",
-    "menu": "Menu"
+    "menu": "Menu",
+    "geography": "Géographie"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -124,7 +125,8 @@
       "reference": "Référence {reference}",
       "help": "Si le problème continue, prévenez un administrateur.",
       "retry": "Réessayer"
-    }
+    },
+    "manageZones": "Gérer les zones"
   },
   "notFound": {
     "title": "Page introuvable",
@@ -134,5 +136,165 @@
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
     "minutesOnly": "{m} min"
+  },
+  "common": {
+    "unavailable": "Le service ne répond pas. Aucune donnée n’est affichée.",
+    "refusedRequest": "La demande n’a pas abouti. Aucune donnée n’est affichée.",
+    "reference": "Référence {reference}",
+    "help": "Si le problème continue, prévenez un administrateur.",
+    "retry": "Réessayer",
+    "refreshed": "Dernière actualisation · {time}",
+    "unchanged": "Le service ne répond pas. Rien n’a été modifié.",
+    "unchangedRefused": "La demande n’a pas abouti. Rien n’a été modifié."
+  },
+  "refused": {
+    "title": "Accès refusé",
+    "adminPage": "Cet écran est réservé aux administrateurs.",
+    "adminAction": "Cette action est réservée aux administrateurs.",
+    "page": "Cet écran demande le rôle {roles}.",
+    "action": "Cette action demande le rôle {roles}.",
+    "yoursPageOne": "Votre rôle {roles} ne permet pas d’ouvrir cet écran.",
+    "yoursPageMany": "Vos rôles {roles} ne permettent pas d’ouvrir cet écran.",
+    "yoursActionOne": "Votre rôle {roles} ne permet pas de faire ce changement.",
+    "yoursActionMany": "Vos rôles {roles} ne permettent pas de faire ce changement.",
+    "activeOne": "Rôle actif · {roles}",
+    "activeMany": "Rôles actifs · {roles}",
+    "howTitle": "Pour obtenir cet accès",
+    "how": "Un administrateur peut attribuer les droits nécessaires.",
+    "back": "Revenir à la vue d’ensemble"
+  },
+  "geography": {
+    "section": "Founder Studio · Marchés",
+    "title": "Localités et zones",
+    "loading": "Chargement des localités et zones…",
+    "unavailableTitle": "Localités et zones indisponibles",
+    "readOnly": "Consultation seule : activer ou désactiver demande le rôle Administration.",
+    "noLocality": "Aucune localité n’est encore enregistrée.",
+    "noZones": "Aucune zone dans cette localité.",
+    "zoneOne": "{count} zone",
+    "zoneMany": "{count} zones",
+    "branchOne": "{count} boutique",
+    "branchMany": "{count} boutiques",
+    "table": {
+      "caption": "Zones de {locality}",
+      "zone": "Zone",
+      "state": "État",
+      "branches": "Boutiques",
+      "change": "Changement"
+    },
+    "state": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "manage": "Gérer la localité",
+    "do": {
+      "activate_zone": "Activer {name}",
+      "archive_zone": "Désactiver {name}",
+      "activate_locality": "Activer {name}",
+      "deactivate_locality": "Désactiver {name}"
+    },
+    "historyLink": "Consulter l’historique",
+    "unknownPlace": "Lieu inconnu",
+    "previewing": "Préparation de l’aperçu…",
+    "back": "Revenir aux localités",
+    "preview": {
+      "subtitleLocality": "Prévisualisation avant confirmation",
+      "subtitleZone": "{locality} · prévisualisation avant confirmation",
+      "scope": "Aperçu du périmètre",
+      "activeZones": "Zones actives concernées",
+      "branches": "Boutiques concernées",
+      "buyers": "Acheteurs concernés",
+      "requests": "Demandes ouvertes concernées",
+      "branch": "Boutique",
+      "moreOne": "Et 1 autre boutique",
+      "moreMany": "Et {count} autres boutiques",
+      "effectTitle": "Effet de l’activation",
+      "effect": {
+        "activate_zone": "La zone sera proposée pour les nouvelles recherches et la découverte. Les boutiques autorisées pourront être trouvées dans cette zone.",
+        "archive_zone": "La zone sera retirée de la nouvelle découverte et des choix pour de nouvelles recherches. Les retraits déjà acceptés et les dossiers en cours restent accessibles.",
+        "activate_locality": "Les zones déjà actives de la localité deviennent disponibles pour la découverte et les nouvelles recherches.",
+        "deactivate_locality": "La découverte et les nouvelles activités seront arrêtées. Les transactions existantes conservent leurs enregistrements et leur accès de service."
+      },
+      "stopZone": "Nouvelles activités arrêtées dans cette zone",
+      "stopLocality": "Nouvelles activités arrêtées dans cette localité",
+      "replacement": "Les acheteurs concernés se verront proposer d’autres zones.",
+      "review": "Revoir le changement",
+      "stateOfZone": "État de la zone",
+      "stateOfLocality": "État de la localité",
+      "transition": "{before} → {after}",
+      "takesEffect": "Prise d’effet",
+      "atConfirmation": "À la confirmation",
+      "validFor": "Aperçu valable encore {time}",
+      "reason": "Motif de la décision",
+      "reasonPlaceholder": "Indiquer le motif",
+      "reasonHelp": "Le motif est obligatoire pour confirmer.",
+      "reasonMissing": "Indiquez le motif de la décision, en 500 caractères au plus.",
+      "confirm": {
+        "activate_zone": "Activer la zone",
+        "archive_zone": "Désactiver la zone",
+        "activate_locality": "Activer la localité",
+        "deactivate_locality": "Désactiver la localité"
+      },
+      "saving": "Enregistrement…",
+      "cancel": "Annuler"
+    },
+    "stale": {
+      "titleZone": "Revoir le changement de zone",
+      "titleLocality": "Revoir le changement de localité",
+      "title": "Aperçu périmé",
+      "body": "Le délai de l’aperçu est dépassé ou les données ont changé. Recalculez le périmètre avant de confirmer.",
+      "previewedAt": "Dernier aperçu · {time}",
+      "actions": "Action disponible",
+      "again": "Prévisualiser à nouveau",
+      "apply": "Appliquer le changement"
+    },
+    "applied": {
+      "title": "Changement appliqué",
+      "done": {
+        "activate_zone": "Zone activée",
+        "archive_zone": "Zone désactivée",
+        "activate_locality": "Localité activée",
+        "deactivate_locality": "Localité désactivée"
+      },
+      "body": {
+        "activate_zone": "{name} est active pour les nouvelles activités.",
+        "archive_zone": "{name} est inactive : les nouvelles activités y sont arrêtées.",
+        "activate_locality": "{name} est active pour les nouvelles activités.",
+        "deactivate_locality": "{name} est inactive : les nouvelles activités y sont arrêtées."
+      },
+      "author": "Auteur · {name}",
+      "recorded": "Décision enregistrée",
+      "before": "Avant",
+      "after": "Après",
+      "reason": "Motif · {reason}",
+      "history": "Voir l’historique"
+    },
+    "problem": {
+      "previewTitle": "Aperçu indisponible",
+      "applyTitle": "Changement non enregistré",
+      "gone": "Ce lieu n’est plus dans la géographie : la liste a été actualisée."
+    },
+    "history": {
+      "title": "Historique des changements géographiques",
+      "loading": "Chargement de l’historique…",
+      "unavailableTitle": "Historique indisponible",
+      "empty": "Aucun changement enregistré pour l’instant.",
+      "caption": "Changements, du plus récent au plus ancien",
+      "who": "Qui et quand",
+      "what": "Changement",
+      "why": "Motif",
+      "whoWhen": "{name} · {time}",
+      "unnamed": "Opérateur",
+      "change": "{name} · {before} → {after}",
+      "inverseTitle": "Consulter ou revenir sur ce changement",
+      "inverseBody": "Une action inverse passe par un nouvel aperçu des éléments actuellement concernés.",
+      "inverse": {
+        "open": "Prévisualiser l’activation",
+        "close": "Prévisualiser la désactivation"
+      },
+      "older": "Changements plus anciens",
+      "newest": "Revenir aux plus récents",
+      "pages": "Pages de l’historique"
+    }
   }
 }

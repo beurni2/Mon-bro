@@ -3,14 +3,19 @@
 // with its pictogram, then the page. Stage 0 builds only the overview, under Marchés; the others
 // are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
 // never as dead links (T49). "Se déconnecter" stays at the rail's foot, which F47 leaves out.
-import Link from "next/link";
-import type { ReactNode } from "react";
+// Stage 1 adds Géographie under Marchés (./rail.tsx), for the roles that may read it: the roles come
+// from the overview (src/viewer.ts), which the rail waits for on its own, so the page and its
+// skeleton never wait for the rail.
+import { Suspense, type ReactNode } from "react";
 
+import { allows } from "../../src/roles.ts";
 import { t, type StringKey } from "../../src/strings.ts";
+import { viewerRoles } from "../../src/viewer.ts";
 import { Icon, type IconName } from "../icons.tsx";
 import { Wordmark } from "../wordmark.tsx";
 import { signOut } from "./actions.ts";
 import { NarrowMenu } from "./menu.tsx";
+import { RailLinks } from "./rail.tsx";
 
 const LATER: readonly (readonly [StringKey, IconName])[] = [
   ["nav.catalog", "catalog"],
@@ -20,6 +25,11 @@ const LATER: readonly (readonly [StringKey, IconName])[] = [
   ["nav.disputes", "disputes"],
   ["nav.settings", "settings"],
 ];
+
+/** The built destinations, once the viewer's roles are known. */
+async function KnownRailLinks() {
+  return <RailLinks geography={allows(await viewerRoles(), "listStudioLocalities")} />;
+}
 
 export default function StudioLayout({ children }: { readonly children: ReactNode }) {
   return (
@@ -31,14 +41,9 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
             <p className="rail-product">{t("app.name")}</p>
           </div>
           <nav aria-label={t("nav.label")}>
-            <ul>
-              <li>
-                <Link href="/" prefetch={false} aria-current="page" className="rail-item">
-                  <Icon name="markets" />
-                  {t("nav.markets")}
-                </Link>
-              </li>
-            </ul>
+            <Suspense fallback={<RailLinks geography={false} />}>
+              <KnownRailLinks />
+            </Suspense>
             <p id="rail-later" className="rail-later">
               {t("nav.laterTitle")}
             </p>
