@@ -11,7 +11,7 @@
     "signIn": "Continuer avec mon numéro",
     "browse": "Découvrir sans compte",
     "resume": "Reprendre ma découverte",
-    "returningTitle": "Heureux de te revoir !",
+    "returningTitle": "Bon retour sur Mon Bro !",
     "returningBody": "Tes choix de visite ont été conservés.",
     "linkTitle": "Ton lien est conservé",
     "linkBody": "Retrouve ce Plan d’offre après ta connexion. Les conditions seront actualisées avant ta participation.",
@@ -61,11 +61,18 @@
     "lostAfter": "Ton accès sera rétabli après vérification. Les anciennes sessions seront fermées.",
     "lostSubmit": "Commencer la récupération",
     "lostUnavailable": "La récupération d’accès n’est pas encore ouverte. Contacte l’assistance.",
-    "offline": "Pas de connexion. Réessaie quand le réseau revient.",
+    "offlineTitle": "Connexion impossible",
+    "offlineNumber": "Ton numéro est conservé. Vérifie ta connexion puis réessaie.",
+    "offlineCode": "Ton code saisi est conservé. Vérifie ta connexion puis réessaie.",
     "rateLimited": "Trop d’essais. Réessaie dans {time}.",
     "rateLimitedLater": "Trop d’essais. Réessaie plus tard.",
+    "rateLimitedBody": "Le renvoi sera disponible à la fin du délai indiqué.",
     "waitHours": "{count} h",
-    "unavailable": "Le service ne répond pas. Réessaie dans un instant."
+    "unavailableTitle": "Vérification indisponible",
+    "unavailableNumber": "Le service des codes est indisponible pour le moment. Ton numéro est conservé. Réessaie plus tard.",
+    "unavailableCode": "Le service des codes est indisponible pour le moment. Ton code saisi est conservé sur cet écran. Réessaie plus tard.",
+    "lastTry": "Dernier essai · {when}",
+    "retry": "Réessayer"
   },
   "tabs": {
     "home": "Accueil",
@@ -96,12 +103,17 @@
   "searches": {
     "title": "Recherches",
     "emptyTitle": "Aucune recherche pour le moment",
-    "emptyBody": "Avec Trouve-moi ça, tu décris ce que tu veux et les boutiques de tes zones te répondent en privé. Tes recherches, leurs offres et tes alertes apparaîtront ici."
+    "emptyBody": "Tes recherches et les réponses des boutiques apparaîtront ici."
   },
   "plans": {
-    "title": "Bons plans",
+    "title": "Les bons plans",
+    "lead": "Plus on est nombreux, moins on paie.",
     "offers": "Plans d’offre",
-    "buying": "Plans d’achat"
+    "buying": "Plans d’achat",
+    "noOffers": "Aucun Plan d’offre dans tes zones",
+    "noOffersBody": "Élargis tes zones pour voir les Plans d’offre disponibles.",
+    "noBuying": "Aucun Plan d’achat pour le moment",
+    "noBuyingBody": "Les Plans d’achat apparaîtront ici."
   },
   "me": {
     "title": "Moi",

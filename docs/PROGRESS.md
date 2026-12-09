@@ -30,9 +30,10 @@ Keep this current. It's the short view, and the first file the next session read
     - Gate 0 passed by the founder at 20:06 UTC; Stage 1 started.
     - Stage 1's plan, PR #36, merged at 20:56 UTC (`91876cf`): `docs/plans/stage-1-app.md` (eight slices), handoff 2's brief for all three lanes (54 frames), FQ34. The founder sent handoff 2; its export came back at 21:17 UTC and passes the app lane's draft check (54 of 54 frames, six small differences, none blocking).
     - Slice 2, PR #40, merged at 23:30 UTC (`ecda336`): the data layer in `apps/mobile/src/api/` (one client for the contract, the shared token refresh, the contract's errors, commands with their idempotency key, the persisted cache, the Lab's client that never sends), reviewed for privacy and security.
+    - Slice 8, PR #43, merged at 23:47 UTC (`9803be3`): handoff 2's delivery as it arrived, its 54 frames in `design/reference/screens/`, the inventory, `docs/design/handoff-2/check.md` (D1 to D7).
 - **In progress:**
-    - slice 8, handoff 2's design PR (`app/st1-handoff-2`): the delivery as it arrived, its 54 frames in `design/reference/screens/`, 47 states named in the inventory (40 `received 2`, 7 already built by the web lane), `docs/design/handoff-2/check.md`; a new slice 9 (`app/st1-frames`) rebuilds the Stage 0 states from their frames, and slices 4 and 5 the two screens they already rewrite. Reviewed, every finding fixed; contact sheets on `evidence`. PR #43 is open.
-- **Next:** the founder's approval of PR #43; slice 9 (`app/st1-frames`); then slices 3 to 7 as the api lane's endpoints land.
+    - slice 9, `app/st1-frames`: twelve Stage 0 states rebuilt from handoff 2's frames (B01 / Invité de retour, B02's four refusals with "Dernier essai" and "Réessayer", B08, B15's two, M04 to M16) and both tab bars wrapped at 200 % (two by two, three then two). Tests and checks pass; next, the `app` workflow's shots beside the frames, a review, the PR.
+- **Next:** slice 9's PR and the founder's card; then slices 3 to 7 as the api lane's endpoints land.
 - **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock).
 
 ## web lane

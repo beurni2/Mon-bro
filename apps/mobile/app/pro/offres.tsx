@@ -10,6 +10,9 @@ export default function Pro() {
       onBack={() => {
         router.dismissTo("/moi");
       }}
+      onRequests={() => {
+        router.navigate("/pro/demandes");
+      }}
     />
   );
 }

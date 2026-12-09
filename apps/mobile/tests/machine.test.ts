@@ -153,6 +153,41 @@ describe("the code step", () => {
     expect(state).toMatchObject({ code: "482916", error: "offline" });
   });
 
+  test("a failure keeps when it arrived and what it answered: the number, the code, or a new code (F02, F04)", () => {
+    const sent = run([
+      { type: "phone", phone: "00000027" },
+      { type: "submitPhone", at: 0 },
+      { type: "failed", failure: "offline", at: 1_000 },
+    ]);
+    expect(sent).toMatchObject({ error: "offline", failedAt: 1_000, failedAction: "send" });
+    expect(reduce(checking, { type: "failed", failure: "unavailable", at: 2_000 })).toMatchObject({
+      failedAt: 2_000,
+      failedAction: "verify",
+    });
+    const resending = reduce(atCode, { type: "resend", at: 7 });
+    expect(reduce(resending, { type: "failed", failure: "offline", at: 3_000 })).toMatchObject({
+      failedAt: 3_000,
+      failedAction: "resend",
+    });
+  });
+
+  test("the next try, or typing, clears the failure's time and action; a rate limit's wait keeps them", () => {
+    const failed = reduce(checking, { type: "failed", failure: "offline", at: 2_000 });
+    const cleared = { failedAt: null, failedAction: null };
+    expect(reduce(failed, { type: "submitCode", at: 3_000 })).toMatchObject({ busy: true, ...cleared });
+    expect(reduce(failed, { type: "resend", at: 3_000 })).toMatchObject({ resending: true, ...cleared });
+    expect(reduce(failed, { type: "code", code: "48291" })).toMatchObject({ error: null, ...cleared });
+    expect(reduce(failed, { type: "changeNumber" })).toMatchObject({ step: "number", ...cleared });
+    const limited = reduce(checking, { type: "failed", failure: "rateLimited", waitSeconds: 60, at: 2_000 });
+    expect(reduce(limited, { type: "code", code: "48291" })).toMatchObject({
+      error: "rateLimited",
+      failedAt: 2_000,
+      failedAction: "verify",
+    });
+    expect(reduce(limited, { type: "changeNumber" })).toMatchObject({ error: "rateLimited", failedAt: 2_000 });
+    expect(reduce(limited, { type: "waitOver", at: 62_000 })).toMatchObject({ error: null, ...cleared });
+  });
+
   test("changing the number goes back to the number, keeping it", () => {
     expect(reduce(atCode, { type: "changeNumber" })).toEqual(initial("00000027"));
   });
