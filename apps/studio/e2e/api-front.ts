@@ -2,8 +2,9 @@
 // (playwright.config.ts). It forwards every request unchanged, with three additions Prism lacks:
 // - it remembers each request's method, path, bearer token, Idempotency-Key and If-Match, and from
 //   its JSON body the `installation_id`, a geography change's fields (`action`, `target_id`,
-//   `preview_id`, `reason`) and a verification decision's (`decision`, and its
-//   `permitted_activities` and `requested_items` joined by commas), which a test reads at GET
+//   `preview_id`, `reason`), a switch's (`key`, `scope`, `scope_id`, `enabled`) and a verification
+//   decision's (`decision`, and its `permitted_activities` and `requested_items` joined by
+//   commas), which a test reads at GET
 //   /__test/seen, so a test can show what Studio's server sent (Prism checks none of these values);
 //   nothing else of a body is kept;
 // - a `wait=N` in the Prefer header (RFC 7240's own preference, N up to 5 seconds) holds the answer
@@ -11,7 +12,9 @@
 // - an `example=web-<name>` in the Prefer header answers with that fixture of e2e/fixtures.ts, for
 //   states the contract's examples don't have: the request still goes to Prism, with
 //   `code=<status>`, so Prism checks it against the contract, and only an answer with the fixture's
-//   status is replaced (anything else passes through, and the test fails on it).
+//   status is replaced (anything else passes through, and the test fails on it). Prism refuses a
+//   request that breaks the contract with 422 and an `sl-violations` header, which an error
+//   fixture's 422 would otherwise hide: such an answer always passes through.
 // It listens on 127.0.0.1 only and runs only under Playwright; nothing in Studio knows it exists.
 import {
   createServer,
@@ -33,7 +36,7 @@ interface Seen {
   readonly installation: string | null;
   readonly idempotencyKey: string | null;
   readonly ifMatch: string | null;
-  /** A geography change's or a decision's fields, as sent. */
+  /** A geography change's, a switch's or a decision's fields, as sent ("true" for true). */
   readonly fields: Readonly<Record<string, string>>;
 }
 
@@ -47,6 +50,10 @@ const FIELDS = [
   "variant_id",
   "source_variant_id",
   "target_variant_id",
+  "key",
+  "scope",
+  "scope_id",
+  "enabled",
 ] as const;
 const LISTS = ["permitted_activities", "requested_items"] as const;
 
@@ -133,7 +140,7 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
   const fields: Record<string, string> = {};
   for (const name of FIELDS) {
     const value = json?.[name];
-    if (typeof value === "string") fields[name] = value;
+    if (typeof value === "string" || typeof value === "boolean") fields[name] = String(value);
   }
   for (const name of LISTS) {
     const value = json?.[name];
@@ -175,7 +182,7 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
     const upstream = forward(
       { host: "127.0.0.1", port: UPSTREAM, method: incoming.method, path, headers },
       (answer) => {
-        if (fixture === null || answer.statusCode !== fixture.status) {
+        if (fixture === null || answer.statusCode !== fixture.status || answer.headers["sl-violations"] !== undefined) {
           outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
           answer.pipe(outgoing);
           return;

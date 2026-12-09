@@ -1,0 +1,24 @@
+// While the team loads: a skeleton of its head and of the operators' table that nothing can be
+// pressed in (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words for
+// assistive technology.
+import { t } from "../../../../src/strings.ts";
+
+export default function Loading() {
+  return (
+    <div className="loading" role="status">
+      <p className="visually-hidden">{t("team.loading")}</p>
+      <div className="page-head" aria-hidden="true">
+        <span className="bone short" />
+        <span className="bone title" />
+        <span className="bone half" />
+      </div>
+      {[0, 1].map((item) => (
+        <div key={item} className="card" aria-hidden="true">
+          <span className="bone third" />
+          <span className="bone wide" />
+          <span className="bone wide" />
+        </div>
+      ))}
+    </div>
+  );
+}

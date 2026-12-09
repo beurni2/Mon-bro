@@ -40,11 +40,16 @@ const previewing: Extract<GeographyState, { view: "preview" }> = {
   reason: "",
 };
 
-const refusal = (status: number, code: string): ApiResult<never> => ({
+const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
   ok: false,
   kind: "error",
   status,
-  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}` } as never,
+  error: {
+    code,
+    message: "refused",
+    request_id: `req_${code.toLowerCase()}`,
+    ...(param === undefined ? {} : { param }),
+  } as never,
 });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
@@ -94,6 +99,60 @@ describe("a preview", () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     const outcome = await previewChange(LIST, { action: "archive_zone", targetId: "zone_pissy" }, "", "tok", undefined);
     expect(outcome).toEqual({ ended: false, state: { view: "list", problem: { kind: "gone" } }, reread: true });
+  });
+
+  it("of a change already in place is marked in place, the list read again, with nothing to confirm", async () => {
+    // The API refuses to open what's open or close what's closed as INVALID_REQUEST naming `action`
+    // (services/api/src/studio-geography.ts previewGeographyChange): another operator's change, or
+    // the history's way back after a later change. "Changement déjà en place" is on the API's
+    // word, whatever the list read again says (./flow.tsx StaleView).
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "action"));
+    const outcome = await previewChange(
+      LIST,
+      { action: "archive_zone", targetId: "zone_pissy" },
+      "Fermeture",
+      "tok",
+      undefined,
+    );
+    expect(outcome).toEqual({
+      ended: false,
+      state: {
+        view: "stale",
+        picked: { action: "archive_zone", targetId: "zone_pissy" },
+        preview: null,
+        reason: "Fermeture",
+        inPlace: true,
+      },
+      reread: true,
+    });
+  });
+
+  it("of a change already in place, asked again from the stale view, keeps the last preview", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "action"));
+    const stale: GeographyState = {
+      view: "stale",
+      picked: { action: "archive_zone", targetId: "zone_pissy" },
+      preview: previewing.preview,
+      reason: "Fermeture",
+    };
+    const outcome = await previewChange(
+      stale,
+      { action: "archive_zone", targetId: "zone_pissy" },
+      "Fermeture",
+      "tok",
+      undefined,
+    );
+    expect(outcome).toEqual({ ended: false, state: { ...stale, inPlace: true }, reread: true });
+  });
+
+  it("refused as INVALID_REQUEST for anything else is a refusal on the list, with its reference", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "target_id"));
+    const outcome = await previewChange(LIST, { action: "archive_zone", targetId: "zone_pissy" }, "", "tok", undefined);
+    expect(outcome).toEqual({
+      ended: false,
+      state: { view: "list", problem: { kind: "refused", reference: "req_invalid_request" } },
+      reread: false,
+    });
   });
 
   it("that fails from the stale view stays there, with the last preview and the reason", async () => {
@@ -207,6 +266,17 @@ describe("the state the browser sends back", () => {
       reason: "x",
     };
     expect(stateOf(stale)).toEqual(stale);
+  });
+
+  it("keeps a stale preview's mark of a change in place, and only as true", () => {
+    const stale = {
+      view: "stale",
+      picked: { action: "archive_zone", targetId: "zone_pissy" },
+      preview: null,
+      reason: "",
+    };
+    expect(stateOf({ ...stale, inPlace: true })).toEqual({ ...stale, inPlace: true });
+    expect(stateOf({ ...stale, inPlace: "yes" })).toEqual(stale);
   });
 
   it("is the list when it's anything else, or malformed", () => {

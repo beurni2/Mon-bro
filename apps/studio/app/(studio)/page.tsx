@@ -4,23 +4,71 @@
 // time of the API's answer. Every state the page can be in is here: the overview, its empty queues
 // ("Aucun dossier à traiter", ux §19), and the API not answering. A session the API no longer takes
 // (401), or one with no Studio role left (403: the overview opens to any of the three), is signed
-// out at /deconnexion, and the sign-in says why. F47's case table and paid-joins panel wait for
-// Stage 1's queues and switches (docs/plans/stage-1-web.md).
+// out at /deconnexion, and the sign-in says why. For administrators, F47's paid-joins panel says
+// whether paid joins are on, from S14's switches (./parametres/interrupteurs/): on `dev`, simulated
+// only; elsewhere, closed until the partner's evidence is in (T44); nothing when the switches can't
+// be read. The panel streams in after the rest (Suspense), so the overview never waits for the
+// switches. F47's case table waits for the queues' later stages (docs/plans/stage-1-web.md).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
-import type { OverviewBody } from "../../src/api.ts";
+import { call, type FeatureSwitchListBody, type OverviewBody } from "../../src/api.ts";
+import { mockCookie, sessionState } from "../../src/cookies.ts";
 import { allows } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
+import { paidJoinsOpen } from "../../src/switches.ts";
 import { overview as askOverview } from "../../src/viewer.ts";
+import { Icon } from "../icons.tsx";
+import { CircleCard } from "./circle-card.tsx";
 import { PageHead } from "./head.tsx";
 import { StatusPanel } from "./status.tsx";
 
 export const metadata: Metadata = { title: t("overview.title") };
 
 const ROLES = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
+
+/** The localities where paid joins are on, for an administrator; null for anyone else, or when the
+ * switches can't be read. */
+async function paidJoins(overview: OverviewBody): Promise<string[] | null> {
+  if (!allows(overview.viewer_roles, "listFeatureSwitches")) return null;
+  const session = await sessionState();
+  if (session === null) return null;
+  const result = await call<FeatureSwitchListBody>("listFeatureSwitches", {
+    method: "get",
+    path: "/v1/studio/feature-switches",
+    token: session.access_token,
+    mock: await mockCookie(),
+  });
+  return result.ok ? paidJoinsOpen(result.data) : null;
+}
+
+/** F47's paid-joins panel, then the way to the switches; nothing when they can't be read. The lock
+ * shows only while paid joins are off. */
+async function PaidJoinsPanel({ overview }: { readonly overview: OverviewBody }) {
+  const open = await paidJoins(overview);
+  if (open === null) return null;
+  const dev = overview.environment === "dev";
+  const places = open.join(", ");
+  const title =
+    open.length === 0
+      ? t(dev ? "overview.paid.devOff" : "overview.paid.off")
+      : t(dev ? "overview.paid.devOn" : "overview.paid.on", { places });
+  return (
+    <div className="stack">
+      <CircleCard id="paid" icon={open.length === 0 ? "lock" : "info"} tone="neutral" title={title}>
+        {dev ? <p>{t("overview.paid.devBody")}</p> : open.length === 0 ? <p>{t("overview.paid.body")}</p> : null}
+        <p className="secondary">{t("overview.paid.where")}</p>
+      </CircleCard>
+      <Link className="link-button centred-link" href="/parametres/interrupteurs" prefetch={false}>
+        {t("overview.paid.link")}
+        <Icon name="chevron" />
+      </Link>
+    </div>
+  );
+}
 
 /** F47's order: the shops to examine, then the catalogue. */
 const QUEUE_ORDER: readonly OverviewBody["queues"][number]["queue"][] = ["verifications", "catalog_proposals"];
@@ -101,28 +149,33 @@ export default async function OverviewPage() {
           ))}
         </ul>
       </section>
-      <section className="card market" aria-labelledby="market">
-        <h2 id="market">{t("overview.market")}</h2>
-        <dl className="figures">
-          <div>
-            <dt>{t("overview.localitiesOpen")}</dt>
-            <dd>{overview.localities.active}</dd>
-          </div>
-          <div>
-            <dt>{t("overview.localitiesClosed")}</dt>
-            <dd>{overview.localities.inactive}</dd>
-          </div>
-          <div>
-            <dt>{t("overview.branches")}</dt>
-            <dd>{overview.active_branches}</dd>
-          </div>
-        </dl>
-        {allows(overview.viewer_roles, "listStudioLocalities") ? (
-          <Link className="link-button" href="/geographie" prefetch={false}>
-            {t("overview.manageZones")}
-          </Link>
-        ) : null}
-      </section>
+      <div className="recordgrid">
+        <section className="card market" aria-labelledby="market">
+          <h2 id="market">{t("overview.market")}</h2>
+          <dl className="figures">
+            <div>
+              <dt>{t("overview.localitiesOpen")}</dt>
+              <dd>{overview.localities.active}</dd>
+            </div>
+            <div>
+              <dt>{t("overview.localitiesClosed")}</dt>
+              <dd>{overview.localities.inactive}</dd>
+            </div>
+            <div>
+              <dt>{t("overview.branches")}</dt>
+              <dd>{overview.active_branches}</dd>
+            </div>
+          </dl>
+          {allows(overview.viewer_roles, "listStudioLocalities") ? (
+            <Link className="link-button" href="/geographie" prefetch={false}>
+              {t("overview.manageZones")}
+            </Link>
+          ) : null}
+        </section>
+        <Suspense fallback={null}>
+          <PaidJoinsPanel overview={overview} />
+        </Suspense>
+      </div>
     </>
   );
 }

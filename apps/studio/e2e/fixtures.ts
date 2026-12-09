@@ -2,9 +2,11 @@
 // (docs/plans/stage-1-web.md section 5): Prism serves each operation's static examples only, so the
 // test front (e2e/api-front.ts) serves these under `example=web-<name>` in the Prefer header. The
 // front still sends the request to Prism first, with `code=<status>`, so Prism checks the request
-// against the contract as for any other; only an answer with the fixture's status is replaced.
+// against the contract as for any other; only an answer with the fixture's status, and without
+// Prism's `sl-violations` (a request it refused), is replaced.
 // e2e/geography.spec.ts checks every fixture against its operation's answer schema in
-// packages/contracts, so a fixture can't drift from the contract.
+// packages/contracts, or, for an error answer, against the operation's error codes and the
+// contract's Error body, so a fixture can't drift from the contract.
 // The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
@@ -294,6 +296,82 @@ const catalogDecision = {
 } as const;
 const RICE_REJECTED = "Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.";
 
+// S14's switches (handoff 1's F55 and F56; handoff 2's F45 and F46): Ouagadougou's features, a
+// switch at each narrower scope, previews and changes of Le Prix du Jour, the history, the team.
+const fswitch = (
+  key: string,
+  scope: string,
+  scope_id: string,
+  scope_name: string,
+  enabled: boolean,
+  version = 1,
+  changed_at = "2026-11-15T09:00:00Z",
+  scope_zone?: { id: string; name: string },
+) => ({
+  key,
+  scope,
+  scope_id,
+  scope_name,
+  ...(scope_zone === undefined ? {} : { scope_zone }),
+  enabled,
+  version,
+  changed_at,
+});
+const ouagaSwitches = (pricesOn: boolean, paidOn: boolean) => [
+  fswitch("requests", "locality", "loc_ouagadougou", "Ouagadougou", true),
+  fswitch("daily_prices", "locality", "loc_ouagadougou", "Ouagadougou", pricesOn, pricesOn ? 1 : 2),
+  fswitch("buying_plans", "locality", "loc_ouagadougou", "Ouagadougou", true),
+  fswitch("offer_plans", "locality", "loc_ouagadougou", "Ouagadougou", true),
+  fswitch("paid_joins", "locality", "loc_ouagadougou", "Ouagadougou", paidOn, paidOn ? 2 : 1),
+  fswitch("offer_plans", "zone", "zone_pissy", "Pissy", false, 1, "2026-11-28T17:00:00Z"),
+  fswitch("requests", "merchant", "mer_alimentation_wend", "Alimentation Wend", false, 3, "2026-12-01T10:30:00Z"),
+  fswitch("daily_prices", "branch", "br_maison_awa_gounghin", "Maison Awa", false, 1, "2026-12-01T16:15:00Z", {
+    id: "zone_gounghin",
+    name: "Gounghin",
+  }),
+];
+const switches = {
+  operation: "listFeatureSwitches",
+  method: "GET",
+  path: "/v1/studio/feature-switches",
+  status: 200,
+} as const;
+const switchPreview = {
+  operation: "previewFeatureSwitch",
+  method: "POST",
+  path: "/v1/studio/feature-switch-previews",
+  status: 200,
+} as const;
+const pricesPreview = (expires_at: string, preview_id = "fsp_daily_prices_off") => ({
+  preview_id,
+  key: "daily_prices",
+  scope: "locality",
+  scope_id: "loc_ouagadougou",
+  scope_name: "Ouagadougou",
+  enabled: false,
+  impact: { branches: 6, buyers: 14, open_requests: 0 },
+  expires_at,
+  server_time: SERVER_TIME,
+});
+const pricesOff = {
+  id: "fsc_daily_prices_off",
+  key: "daily_prices",
+  scope: "locality",
+  scope_id: "loc_ouagadougou",
+  scope_name: "Ouagadougou",
+  enabled: false,
+  reason: "Vérification des publications de démonstration.",
+  by: ben,
+  version: 2,
+  effective_at: "2026-12-02T09:05:00Z",
+};
+const switchChanges = {
+  operation: "listFeatureSwitchChanges",
+  method: "GET",
+  path: "/v1/studio/feature-switch-changes",
+  status: 200,
+} as const;
+
 export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Localités et zones, as F27 opens it: Ouagadougou not yet open, its zones ready.
   "web-ouagadougou-closed": {
@@ -357,6 +435,20 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       geography_version: 1,
       expires_at: "2026-12-02T09:10:00Z",
       server_time: SERVER_TIME,
+    },
+  },
+  // Opening Ouaga 2000 once it's open: the API refuses a change that changes nothing as
+  // INVALID_REQUEST naming `action` (services/api/src/studio-geography.ts previewGeographyChange).
+  // An error answer, so e2e/geography.spec.ts checks it against the operation's error codes and
+  // the contract's Error body, with the code's own status and message.
+  "web-geography-in-place": {
+    ...preview,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_geography_in_place",
+      param: "action",
     },
   },
   // Closing Pissy, with two seconds left, and more branches than it names: "Aperçu périmé" comes
@@ -595,5 +687,150 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       movements: 2,
       merged_at: "2026-12-02T08:41:00Z",
     },
+  },
+  // F56: every feature at Ouagadougou, and a switch at a zone, a merchant and a branch.
+  "web-switches": { ...switches, body: { items: ouagaSwitches(true, false) } },
+  // Le Prix du Jour switched off at Ouagadougou meanwhile.
+  "web-switches-prices-off": { ...switches, body: { items: ouagaSwitches(false, false) } },
+  // On `dev`, paid joins switched on at Ouagadougou, simulated only (T44).
+  "web-switches-paid-on": { ...switches, body: { items: ouagaSwitches(true, true) } },
+  // F45: turning Le Prix du Jour off at Ouagadougou, with 30 minutes to confirm.
+  "web-prices-off": { ...switchPreview, body: pricesPreview("2026-12-02T09:10:00Z") },
+  // The history's way back: Le Prix du Jour turned on again at Ouagadougou.
+  "web-prices-on": {
+    ...switchPreview,
+    body: { ...pricesPreview("2026-12-02T09:10:00Z", "fsp_daily_prices_on"), enabled: true },
+  },
+  // A preview that expires three seconds after the API's answer (T1).
+  "web-prices-off-soon": {
+    ...switchPreview,
+    body: pricesPreview("2026-12-02T08:40:03Z", "fsp_daily_prices_off_soon"),
+  },
+  // A new switch: Le Prix du Jour turned on at Pissy, where no switch is set yet.
+  "web-pissy-prices-on": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_pissy_prices_on",
+      key: "daily_prices",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      enabled: true,
+      impact: { branches: 2, buyers: 5, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // Plans d'offre turned off at Pissy, where it's already off: Studio says so, with nothing to confirm.
+  "web-pissy-offers-off": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_pissy_offers_off",
+      key: "offer_plans",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      enabled: false,
+      impact: { branches: 2, buyers: 0, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // The change made, by a named operator.
+  "web-prices-switched-off": {
+    operation: "applyFeatureSwitch",
+    method: "POST",
+    path: "/v1/studio/feature-switch-changes",
+    status: 201,
+    body: pricesOff,
+  },
+  // F46: the switches' history, newest first, with another page behind it.
+  "web-switch-history": {
+    ...switchChanges,
+    body: {
+      items: [
+        pricesOff,
+        {
+          id: "fsc_wend_requests_off",
+          key: "requests",
+          scope: "merchant",
+          scope_id: "mer_alimentation_wend",
+          scope_name: "Alimentation Wend",
+          enabled: false,
+          reason: "Dossier de vérification à compléter.",
+          by: { user_id: "usr_operator" },
+          version: 3,
+          effective_at: "2026-12-01T10:30:00Z",
+        },
+        {
+          id: "fsc_awa_prices_off",
+          key: "daily_prices",
+          scope: "branch",
+          scope_id: "br_maison_awa_gounghin",
+          scope_name: "Maison Awa",
+          scope_zone: { id: "zone_gounghin", name: "Gounghin" },
+          enabled: false,
+          reason: "Prix à confirmer après travaux.",
+          by: ben,
+          version: 1,
+          effective_at: "2026-12-01T16:15:00Z",
+        },
+      ],
+      next_cursor: "page-2",
+    },
+  },
+  // A history whose newest change is a narrower scope's first switch, on: having none already
+  // meant that, so no switch can undo it.
+  "web-switch-history-first": {
+    ...switchChanges,
+    body: {
+      items: [
+        {
+          id: "fsc_pissy_prices_on",
+          key: "daily_prices",
+          scope: "zone",
+          scope_id: "zone_pissy",
+          scope_name: "Pissy",
+          enabled: true,
+          reason: "Ouverture explicite de la zone.",
+          by: ben,
+          version: 1,
+          effective_at: "2026-12-02T08:30:00Z",
+        },
+      ],
+    },
+  },
+  // F55: the team, masked: Ben, administrator, and Debby, support, not yet signed in.
+  "web-team": {
+    operation: "listStudioStaff",
+    method: "GET",
+    path: "/v1/studio/staff",
+    status: 200,
+    body: {
+      items: [
+        {
+          user_id: "usr_founder",
+          display_name: "Ben",
+          phone_suffix: "01",
+          roles: ["admin", "finance"],
+          second_factor_enrolled: true,
+          last_signed_in_at: "2026-12-02T08:12:00Z",
+        },
+        {
+          user_id: "usr_debby",
+          display_name: "Debby",
+          phone_suffix: "47",
+          roles: ["support"],
+          second_factor_enrolled: false,
+        },
+      ],
+    },
+  },
+  "web-team-empty": {
+    operation: "listStudioStaff",
+    method: "GET",
+    path: "/v1/studio/staff",
+    status: 200,
+    body: { items: [] },
   },
 };

@@ -795,10 +795,6 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
-.market {
-  max-width: calc((100% - var(--mon_bro-space-4)) * 1.25 / 2.25);
-}
-
 .panel {
   background: var(--mon_bro-surface);
   border: 1px solid var(--hairline);
@@ -1284,6 +1280,67 @@ h3 {
   display: block;
 }
 
+/* S14's switches, as handoff 1's F56 and handoff 2's F45 and F46 draw them. */
+
+/* Each feature under its name, its switches' table below. */
+.features {
+  display: grid;
+  gap: var(--mon_bro-space-5);
+}
+
+.feature {
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+/* The features' tables keep the same columns, one under the other, wherever the words fit; where
+   they don't, a column widens rather than break a word ("Désactivé", "Changement"). */
+.feature .datatable thead th:nth-child(1) {
+  width: 32%;
+}
+
+.feature .datatable thead th:nth-child(2) {
+  width: 20%;
+}
+
+.feature .datatable thead th:nth-child(3) {
+  width: 26%;
+}
+
+/* Below 1200 points, the side column goes under the switches, so their four columns keep room for
+   their words before the tables stack (below 960). */
+@media (max-width: 1199px) {
+  .recordgrid.switches {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A new switch: its feature, its scope and its effect, one field a line, the button under them. */
+.new-switch {
+  display: grid;
+  gap: var(--mon_bro-space-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+.select-input {
+  width: 100%;
+  min-height: var(--mon_bro-touch-target);
+  padding: 10px 12px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-ink);
+  font: inherit;
+}
+
+.new-switch > button {
+  justify-self: start;
+}
+
 @media (max-width: 959px) {
   /* The bar keeps its height; the page takes the rest. */
   .studio {
@@ -1321,10 +1378,6 @@ h3 {
     justify-content: start;
     max-width: none;
     padding: var(--mon_bro-space-6) var(--mon_bro-space-4) var(--mon_bro-space-8);
-  }
-
-  .market {
-    max-width: none;
   }
 
   .recordgrid {

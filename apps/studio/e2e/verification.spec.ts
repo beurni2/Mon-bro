@@ -78,7 +78,7 @@ test("the queue lists each dossier with its status, branches, documents and when
   );
   // The rail's Boutiques is built now, and marks the page.
   await expect(page.getByRole("link", { name: "Boutiques" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveCount(3);
   await accessible(page);
   await shoot(page, "S03-file");
 });
