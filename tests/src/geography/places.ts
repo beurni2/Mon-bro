@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
+import { removeMerchants } from "../accounts.ts";
 import type { Kit, Json } from "../identity/kit.ts";
 
 export const AT = "2026-12-02T08:00:00Z";
@@ -62,6 +63,17 @@ export class Places {
 
   async remove(): Promise<void> {
     const sql = this.#kit.sql;
+    // The merchants with a branch in these places, or selling these categories, go first.
+    await sql.begin(async (tx) => {
+      const merchants = await tx<{ id: string }[]>`
+        SELECT merchant_id AS id FROM app.branch WHERE locality_id = ANY(${this.#localities})
+        UNION SELECT merchant_id FROM app.merchant_category WHERE category_id = ANY(${this.#categories})
+      `;
+      await removeMerchants(
+        tx,
+        merchants.map((row) => row.id),
+      );
+    });
     await sql`DELETE FROM app.buyer_zone WHERE locality_id = ANY(${this.#localities})`;
     await sql`UPDATE app.app_user SET locality_id = NULL WHERE locality_id = ANY(${this.#localities})`;
     await sql`DELETE FROM app.zone WHERE locality_id = ANY(${this.#localities})`;

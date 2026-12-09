@@ -120,7 +120,12 @@ export const ApiError = named(
     code: ErrorCode,
     message: Type.String({ description: "A safe French message, from strings/shared.errors.json (ADR-028)." }),
     request_id: Type.String({ description: "The request's id, to quote to support. It names nothing else." }),
-    param: opt(Type.String({ description: "The field or header at fault, by name, never its value." })),
+    param: opt(
+      Type.String({
+        description:
+          "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`).",
+      }),
+    ),
     current_version: opt(version("With VERSION_CONFLICT: the record's version now.")),
     attempts_left: opt(count("With CODE_INVALID and TOTP_INVALID: the tries left.")),
     retry_after_seconds: opt(

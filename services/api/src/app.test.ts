@@ -71,13 +71,14 @@ describe("the API's routes", () => {
     }
     const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
     // Every route Fastify holds, from its own listing (HEAD comes with each GET). A route under
-    // another route's path is printed as its child, four characters in, with only its own segment
-    // (`/v1/me`, then `└── /zones`); a line of any other shape fails the test.
+    // another route's path is printed as its child, four characters in, with only the text it adds:
+    // a segment (`/v1/me`, then `└── /zones`), or the rest of one its parent's path begins
+    // (`/v1/me`, then `└── rchants` for `/v1/merchants`); a line of any other shape fails the test.
     const parents: string[] = [];
     const registered: string[] = [];
     for (const line of instance.printRoutes({ commonPrefix: false }).split("\n")) {
       if (line.trim() === "") continue;
-      const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\/\S*)(?: \(([A-Z, ]+)\))?$/u.exec(line);
+      const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\S+)(?: \(([A-Z, ]+)\))?$/u.exec(line);
       expect(match?.[2], line).toBeDefined();
       const depth = (match?.[1] ?? "").length / 4;
       expect(depth, line).toBeLessThanOrEqual(parents.length);
@@ -119,7 +120,7 @@ describe("GET /v1/health", () => {
 describe("every answer", () => {
   it("answers a path the API doesn't serve with the neutral NOT_FOUND (T7)", async () => {
     const { instance } = app();
-    for (const url of ["/v1/nothing", "/v1/merchants/mer_x", "/v1/me/zones", "/"]) {
+    for (const url of ["/v1/nothing", "/v1/merchants/mer_x/nothing", "/v1/me/zones", "/"]) {
       const answer = await instance.inject({ method: "GET", url });
       expect(answer.statusCode, url).toBe(404);
       expect(answer.headers["cache-control"]).toBe("private, no-store");
@@ -185,6 +186,33 @@ describe("every answer", () => {
     expect((await list("")).json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "limit" });
   });
 
+  it("names a field inside an object by its path, a list by its own name, and stops before a name the caller made up", async () => {
+    const { instance } = app();
+    const Body = Type.Object(
+      {
+        first_branch: Type.Object(
+          {
+            name: Type.String({ maxLength: 5 }),
+            hours: Type.Array(Type.Object({ opens: Type.String({ maxLength: 5 }) }, { additionalProperties: false })),
+          },
+          { additionalProperties: false },
+        ),
+      },
+      { additionalProperties: false },
+    );
+    instance.post("/test/nested", { schema: { body: Body } }, (_request, reply) => reply.send({ ok: true }));
+    const param = async (body: unknown) => {
+      const answer = await instance.inject({ method: "POST", url: "/test/nested", payload: body as object });
+      expect(answer.statusCode).toBe(422);
+      return answer.json<Json>()["param"];
+    };
+    expect(await param({ first_branch: { name: "Boutique Awa", hours: [] } })).toBe("first_branch.name");
+    expect(await param({ first_branch: { hours: [] } })).toBe("first_branch.name");
+    expect(await param({ first_branch: { name: "Awa", hours: [{ opens: "trop long" }] } })).toBe("first_branch.hours");
+    expect(await param({})).toBe("first_branch");
+    expect(await param({ first_branch: { name: "Awa", hours: [], awa_ouedraogo: 1 } })).toBe("first_branch");
+  });
+
   it("answers a path it can't even read with the neutral NOT_FOUND, its headers and its log line, never echoing it", async () => {
     const { instance, lines } = app();
     // A route with an id, as the later slices' are, so an over-long one reaches Fastify's own refusal
@@ -239,7 +267,7 @@ describe("every answer", () => {
     const answered = lines.map((line) => JSON.parse(line) as Json).filter((line) => line["msg"] === "answered");
     expect(answered.map((line) => [line["route"], line["status"]])).toEqual([
       ["/v1/health", 200],
-      ["(none)", 404],
+      ["/v1/branches/:branch_id", 401],
     ]);
   });
 });

@@ -64,43 +64,62 @@ function callerKind(op: Operation): Request {
 /** The largest body the API reads (the contract's largest request is a few kilobytes). */
 export const BODY_LIMIT = 64 * 1024;
 
-/** The names a route's schemas declare: its path's, its query's and its body's properties. */
-function declaredNames(request: FastifyRequest): Set<string> {
-  const names = new Set<string>();
-  const schema = request.routeOptions.schema as Record<string, unknown> | undefined;
-  const collect = (part: unknown): void => {
-    if (part === null || typeof part !== "object") return;
-    const properties = (part as { properties?: unknown }).properties;
-    if (properties !== null && typeof properties === "object") {
-      for (const name of Object.keys(properties)) names.add(name);
+/** The schema of the property `name` of `part`, looking through anyOf, oneOf and allOf, if declared. */
+function propertyOf(part: unknown, name: string): unknown {
+  if (part === null || typeof part !== "object") return undefined;
+  const properties = (part as { properties?: unknown }).properties;
+  if (properties !== null && typeof properties === "object" && Object.hasOwn(properties, name)) {
+    return (properties as Record<string, unknown>)[name];
+  }
+  for (const key of ["anyOf", "oneOf", "allOf"]) {
+    const members = (part as Record<string, unknown>)[key];
+    if (!Array.isArray(members)) continue;
+    for (const member of members) {
+      const found = propertyOf(member, name);
+      if (found !== undefined) return found;
     }
-    for (const key of ["anyOf", "oneOf", "allOf"]) {
-      const members = (part as Record<string, unknown>)[key];
-      if (Array.isArray(members)) members.forEach(collect);
-    }
-  };
-  for (const key of ["params", "querystring", "body"]) collect(schema?.[key]);
-  return names;
+  }
+  return undefined;
 }
 
 /**
- * The first field at fault in a validation error, by name, if the route declares that name: never its
- * value, and never a name only the caller wrote (an unknown field is the caller's own text). The
- * error's path is a JSON pointer, unescaped as one (RFC 6901), never percent-decoded.
+ * The longest start of `segments` that names declared properties, one inside the other, from the
+ * route's path, query or body schema. A list's index, or a name the route doesn't declare, ends it.
+ */
+function declaredPath(request: FastifyRequest, segments: readonly string[]): string[] {
+  const schema = request.routeOptions.schema as Record<string, unknown> | undefined;
+  let parts: unknown[] = ["params", "querystring", "body"].map((key) => schema?.[key]);
+  const path: string[] = [];
+  for (const segment of segments) {
+    const inner = parts.map((part) => propertyOf(part, segment)).filter((found) => found !== undefined);
+    if (inner.length === 0) break;
+    path.push(segment);
+    parts = inner;
+  }
+  return path;
+}
+
+/**
+ * The first field at fault in a validation error, by its declared path (the contract's ApiError
+ * `param`: `first_branch.name` inside an object, a list by its own name): never its value, and never
+ * a name only the caller wrote (an unknown field is the caller's own text, so the path stops before
+ * it). The error's path is a JSON pointer, unescaped as one (RFC 6901), never percent-decoded.
  */
 function paramOf(error: FastifyError, request: FastifyRequest): string | undefined {
   const first = error.validation?.[0] as { instancePath?: unknown; params?: Record<string, unknown> } | undefined;
   if (!first) return undefined;
-  const path = typeof first.instancePath === "string" ? first.instancePath : "";
-  const segment = path.split("/")[1];
+  const pointer = typeof first.instancePath === "string" ? first.instancePath : "";
+  const segments = pointer
+    .split("/")
+    .slice(1)
+    .map((segment) => segment.replace(/~1/gu, "/").replace(/~0/gu, "~"));
   const required = first.params?.["requiredProperties"];
-  const name =
-    segment !== undefined && segment !== ""
-      ? segment.replace(/~1/gu, "/").replace(/~0/gu, "~")
-      : Array.isArray(required) && typeof required[0] === "string"
-        ? required[0]
-        : undefined;
-  return name !== undefined && declaredNames(request).has(name) ? name : undefined;
+  const missing = Array.isArray(required) && typeof required[0] === "string" ? required[0] : undefined;
+  const path = declaredPath(request, segments);
+  // A missing property is named inside the object that lacks it, when that object is declared.
+  const named =
+    missing !== undefined && path.length === segments.length ? declaredPath(request, [...segments, missing]) : path;
+  return named.length > 0 ? named.join(".") : undefined;
 }
 
 /**

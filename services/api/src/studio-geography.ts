@@ -55,18 +55,45 @@ async function switchOf(tx: postgres.TransactionSql, action: Action, targetId: s
   return rows[0]?.active ?? null;
 }
 
+/** How many affected branches a preview names, by name (the contract: "the first affected branches"). */
+export const AFFECTED_SHOWN = 10;
+
 /**
- * Who the change touches, counted now: the buyers whose Mes zones hold the zone, or a zone of the
- * locality. Branches arrive with slice 4 and requests with Stage 2, so those count none yet.
+ * Who the change touches, counted now: the branches in the zone, or in a zone of the locality, and
+ * the buyers whose Mes zones hold it. Requests arrive with Stage 2, so those count none yet.
  */
 async function impactOf(tx: postgres.TransactionSql, action: Action, targetId: string): Promise<Impact> {
   const [row] =
     shapeOf(action).kind === "locality"
-      ? await tx<{ buyers: number }[]>`
-          SELECT count(DISTINCT user_id)::int AS buyers FROM app.buyer_zone WHERE locality_id = ${targetId}`
-      : await tx<{ buyers: number }[]>`
-          SELECT count(DISTINCT user_id)::int AS buyers FROM app.buyer_zone WHERE zone_id = ${targetId}`;
-  return { branches: 0, buyers: row?.buyers ?? 0, open_requests: 0 };
+      ? await tx<{ branches: number; buyers: number }[]>`
+          SELECT (SELECT count(*)::int FROM app.branch WHERE locality_id = ${targetId}) AS branches,
+                 (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE locality_id = ${targetId}) AS buyers`
+      : await tx<{ branches: number; buyers: number }[]>`
+          SELECT (SELECT count(*)::int FROM app.branch WHERE zone_id = ${targetId}) AS branches,
+                 (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE zone_id = ${targetId}) AS buyers`;
+  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: 0 };
+}
+
+/** The first affected branches, by name (Studio's BranchRef: a branch's id, merchant, name and zone). */
+async function affectedOf(
+  tx: postgres.TransactionSql,
+  action: Action,
+  targetId: string,
+): Promise<Record<string, unknown>[]> {
+  const byLocality = shapeOf(action).kind === "locality";
+  const rows = await tx<{ id: string; merchant_id: string; name: string; zone_id: string; zone_name: string }[]>`
+    SELECT b.id, b.merchant_id, b.name, z.id AS zone_id, z.name AS zone_name
+    FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
+    WHERE (${byLocality} AND b.locality_id = ${targetId}) OR (NOT ${byLocality} AND b.zone_id = ${targetId})
+    ORDER BY b.name COLLATE app.fr, b.id
+    LIMIT ${AFFECTED_SHOWN}
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    merchant_id: row.merchant_id,
+    name: row.name,
+    zone: { id: row.zone_id, name: row.zone_name },
+  }));
 }
 
 /** The Studio actor, after the authorization module's decision for the operation, at `now`. */
@@ -100,11 +127,13 @@ export async function listStudioLocalities(
         zone_id: string | null;
         zone_name: string | null;
         zone_active: boolean | null;
+        branch_count: number | null;
       }[]
     >`
       SELECT (SELECT COALESCE(max(geography_version), 1)::int FROM app.geography_change) AS version,
              l.id AS locality_id, l.name AS locality_name, l.active AS locality_active,
-             z.id AS zone_id, z.name AS zone_name, z.active AS zone_active
+             z.id AS zone_id, z.name AS zone_name, z.active AS zone_active,
+             (SELECT count(*)::int FROM app.branch b WHERE b.zone_id = z.id) AS branch_count
       FROM (SELECT 1) AS one
       LEFT JOIN app.locality l ON true
       LEFT JOIN app.zone z ON z.locality_id = l.id
@@ -122,8 +151,12 @@ export async function listStudioLocalities(
       items.push(locality);
     }
     if (row.zone_id !== null) {
-      // Branches arrive with slice 4.
-      locality.zones.push({ id: row.zone_id, name: row.zone_name, active: row.zone_active, branch_count: 0 });
+      locality.zones.push({
+        id: row.zone_id,
+        name: row.zone_name,
+        active: row.zone_active,
+        branch_count: row.branch_count ?? 0,
+      });
     }
   }
   return send(reply, 200, "studio", "StudioLocalityList", {
@@ -168,7 +201,7 @@ export async function previewGeographyChange(
           action: body.action,
           target_id: body.target_id,
           impact,
-          affected_branches: [],
+          affected_branches: await affectedOf(tx, body.action, body.target_id),
           geography_version: version,
           expires_at: contractInstant(expires),
           server_time: contractInstant(now.epochMicroseconds),

@@ -37,7 +37,7 @@ import {
   type Row,
   type State,
 } from "./matrix.ts";
-import { documentOperations, routeOf, type DocOperation } from "./operations.ts";
+import { documentOperations, operationAt, routeOf, type DocOperation } from "./operations.ts";
 import {
   scanAnswer,
   scanLogs,
@@ -114,16 +114,17 @@ export function registeredRoutes(app: FastifyInstance): string[] {
 
 /**
  * Every route in Fastify's printed tree, as `METHOD /path`, without HEAD. A route under another
- * route's path is printed as a child, indented four characters a level, with only its own segment
- * (`/v1/me` then `└── /zones`), so each line's path is its parents' and its own. A line of any other
- * shape throws, so a change in Fastify's listing fails here rather than hide a route.
+ * route's path is printed as a child, indented four characters a level, with only the text it adds
+ * to its parent's: a segment (`/v1/me` then `└── /zones`), or the rest of one (`/v1/me` then
+ * `└── rchants`, for `/v1/merchants`), so each line's path is its parents' and its own. A line of
+ * any other shape throws, so a change in Fastify's listing fails here rather than hide a route.
  */
 export function routesOf(tree: string): string[] {
   const paths: string[] = [];
   const routes: string[] = [];
   for (const line of tree.split("\n")) {
     if (line.trim() === "") continue;
-    const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\/\S*)(?: \(([A-Z, ]+)\))?$/u.exec(line);
+    const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\S+)(?: \(([A-Z, ]+)\))?$/u.exec(line);
     if (!match?.[2]) throw new Error(`privacy: Fastify's route listing has a line of another shape: ${line}`);
     const depth = (match[1] ?? "").length / 4;
     if (depth > paths.length) throw new Error(`privacy: Fastify's route listing skips a level at: ${line}`);
@@ -339,9 +340,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             const stepAnswer = toAnswer(`${where}, a step at ${step.method} ${step.url}`, as?.role ?? role, response);
             answers += 1;
             for (const secret of handedOut(stepAnswer)) logOnly.add(secret);
-            const stepOp = operations.find(
-              (candidate) => candidate.method === step.method && candidate.path === step.url,
-            );
+            const stepOp = operationAt(operations, step.method, step.url);
             steps.push({ answer: stepAnswer, op: stepOp, audience: as?.audience ?? "self" });
             return response;
           };
