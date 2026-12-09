@@ -33,8 +33,8 @@ Keep this current. It's the short view, and the first file the next session read
     - Slice 8, PR #43, merged at 23:47 UTC (`9803be3`): handoff 2's delivery as it arrived, its 54 frames in `design/reference/screens/`, the inventory, `docs/design/handoff-2/check.md` (D1 to D7).
     - Slice 9, PR #45, merged at 02:15 UTC on 2026-12-09 (`ffa959e`): twelve Stage 0 states rebuilt from handoff 2's frames (B01 / Invité de retour, B02's four refusals, B08, B15's two, M04 to M16) and both tab bars wrapped at 200 %.
 - **In progress:**
-    - slice 3, `app/st1-preferences`: B03 after a first sign-in (first name and city, zones, optional interests), landing where the buyer was going; F14 for a closed city and F15 for no zone; a guest's choices kept on the phone, offered back once after sign-in and on the launch (B01 / Invité de retour). Tests and checks pass on the fixtures; the Android shots sit beside the frames; a fresh review's findings fixed or answered; next, the Expo Go preview and the PR. On `dev`, B03 stops at F14 until the founder opens Ouagadougou in Studio.
-- **Next:** slice 3's PR and card; then slices 4 to 7 as the api lane's endpoints land.
+    - slice 3, `app/st1-preferences`: B03 after a first sign-in (first name and city, zones, optional interests), landing where the buyer was going; F14 for a closed city and F15 for no zone; a guest's choices kept on the phone, offered back once after sign-in and on the launch (B01 / Invité de retour). Tests and checks pass on the fixtures; the Android shots sit beside the frames; a fresh review's findings fixed or answered; the Expo Go preview published; PR #48 open, waiting for the founder's card. On `dev`, B03 stops at F14 until the founder opens Ouagadougou in Studio.
+- **Next:** PR #48's card and merge; then slices 4 to 7 as the api lane's endpoints land.
 - **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock).
 
 ## web lane
