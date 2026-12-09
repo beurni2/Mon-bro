@@ -8,7 +8,7 @@ import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
 import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
-import { phoneSentinel, plantedCode, type Sentinel } from "./world.ts";
+import { phoneSentinel, plantedCode, random, type Sentinel } from "./world.ts";
 
 const HEALTH_ROW: Row = {
   operationId: "getHealth",
@@ -450,6 +450,22 @@ describe("the world's numbers", () => {
     const drawn = Array.from({ length: 3000 }, () => phoneSentinel("a drawn number").e164);
     expect(new Set(drawn).size).toBe(drawn.length);
     for (const phone of drawn) expect(phone).toMatch(/^\+22600\d{6}$/u);
+  });
+
+  it("never end in a planted code, nor a code in a number's last six digits, so an answer's number carries none", () => {
+    const endings = new Set<string>();
+    const codes = new Set<string>();
+    for (let draw = 0; draw < 3000; draw += 1) {
+      endings.add(phoneSentinel("a drawn number").e164.slice(-6));
+      codes.add(plantedCode());
+    }
+    expect([...codes].filter((code) => endings.has(code))).toEqual([]);
+  });
+});
+
+describe("the world's ids and names", () => {
+  it("hold letters only after their prefix, so no planted code or number sits inside one", () => {
+    for (let draw = 0; draw < 2000; draw += 1) expect(random("zon")).toMatch(/^zon_[a-p]{24}$/u);
   });
 });
 

@@ -158,8 +158,20 @@ export interface PlantedWorld extends World {
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
 
-function random(prefix: string): string {
-  return `${prefix}_${randomBytes(12).toString("hex")}`;
+/** `bytes` random bytes written as letters, a to p: no digit, so nothing planted can sit inside them. */
+function letters(bytes: number): string {
+  return randomBytes(bytes)
+    .toString("hex")
+    .replace(/[0-9a-f]/gu, (digit) => "abcdefghijklmnop".charAt(parseInt(digit, 16)));
+}
+
+/**
+ * An id or name for the world's own rows, its tail letters only (96 random bits). In hex, as it was,
+ * a tail held runs of digits, and now and then a planted sign-in code sat inside an answer's id or
+ * name, which the scanner rightly reported (twice in `ci` by 2026-12-09).
+ */
+export function random(prefix: string): string {
+  return `${prefix}_${letters(12)}`;
 }
 
 /**
@@ -171,6 +183,13 @@ function random(prefix: string): string {
 const TAKEN_NUMBERS = new Set<string>();
 
 /**
+ * The last six digits of every number taken, and every code planted: a code is never a number's
+ * last six digits, nor a number's a code, so a person's own number in an answer never carries one.
+ */
+const TAKEN_ENDINGS = new Set<string>();
+const PLANTED_CODES = new Set<string>();
+
+/**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
  * operator assigns; T60, the contract's fixtures), in its three written forms, never one taken
  * before. The scanner also finds it written with spaces, dots or dashes between its digits.
@@ -178,8 +197,9 @@ const TAKEN_NUMBERS = new Set<string>();
 export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): Sentinel & { e164: string } {
   let local: string;
   do local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
-  while (TAKEN_NUMBERS.has(`+226${local}`));
+  while (TAKEN_NUMBERS.has(`+226${local}`) || PLANTED_CODES.has(local.slice(-6)));
   TAKEN_NUMBERS.add(`+226${local}`);
+  TAKEN_ENDINGS.add(local.slice(-6));
   return { label, e164: `+226${local}`, forms: [`+226${local}`, `226${local}`, local], visibleTo };
 }
 
@@ -189,19 +209,22 @@ export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): S
  * published text refuses one (T13), and never sits inside an answer's digits by chance.
  */
 export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { name: string } {
-  const core = randomBytes(5)
-    .toString("hex")
-    .replace(/[0-9a-f]/gu, (digit) => "abcdefghijklmnop".charAt(parseInt(digit, 16)));
+  const core = letters(5);
   const name = `Sentinelle ${core}`;
   return { label, name, forms: [name, core], visibleTo };
 }
 
 /**
  * A sign-in code no answer can carry by chance: its first two digits 6 to 9, so it can't sit inside
- * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait.
+ * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait;
+ * never a number's last six digits; and the world's ids and names hold no digit (`random`).
  */
 export function plantedCode(): string {
-  return `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
+  let code: string;
+  do code = `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
+  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code));
+  PLANTED_CODES.add(code);
+  return code;
 }
 
 const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
@@ -223,7 +246,10 @@ export async function plantWorld(
     SELECT phone_e164 AS phone FROM app.user_phone
     UNION SELECT substr(limit_key, 7) FROM app.sign_in_limit WHERE limit_key LIKE 'phone:%'
   `;
-  for (const { phone } of known) TAKEN_NUMBERS.add(phone);
+  for (const { phone } of known) {
+    TAKEN_NUMBERS.add(phone);
+    TAKEN_ENDINGS.add(phone.slice(-6));
+  }
   const deps = { sql, clock, auth };
   const locality = random("loc");
   const zone = random("zon");
