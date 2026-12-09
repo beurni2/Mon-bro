@@ -33,10 +33,19 @@ export interface FetchCall {
   readonly method: string;
   readonly headers: Record<string, string>;
   readonly body: string | undefined;
+  /** A body sent as bytes (an object put in Storage), else undefined. */
+  readonly bytes: Uint8Array | undefined;
 }
 
-/** A `fetch` that records each call and answers with `reply(call)`: a status and a JSON body, or undefined for no answer. */
-export function recordingFetch(reply: (call: FetchCall) => { status: number; json?: unknown } | undefined): {
+/** A fake's answer: a status, and a JSON body or raw bytes (an object read from Storage). */
+export interface FakeReply {
+  readonly status: number;
+  readonly json?: unknown;
+  readonly bytes?: Uint8Array;
+}
+
+/** A `fetch` that records each call and answers with `reply(call)`, or undefined for no answer. */
+export function recordingFetch(reply: (call: FetchCall) => FakeReply | undefined): {
   fetch: typeof fetch;
   calls: FetchCall[];
 } {
@@ -51,13 +60,14 @@ export function recordingFetch(reply: (call: FetchCall) => { status: number; jso
       method: init?.method ?? "GET",
       headers,
       body: typeof init?.body === "string" ? init.body : undefined,
+      bytes: init?.body instanceof Uint8Array ? new Uint8Array(init.body) : undefined,
     };
     calls.push(call);
     const answer = reply(call);
     if (answer === undefined) return Promise.reject(new TypeError("fetch failed"));
-    return Promise.resolve(
-      new Response(answer.json === undefined ? "" : JSON.stringify(answer.json), { status: answer.status }),
-    );
+    const body =
+      answer.bytes !== undefined ? answer.bytes : answer.json === undefined ? "" : JSON.stringify(answer.json);
+    return Promise.resolve(new Response(body, { status: answer.status }));
   };
   return { fetch: fake, calls };
 }

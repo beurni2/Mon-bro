@@ -38,6 +38,7 @@ import { createApp, existingApps, flyFor, organizations, SLUG, stageSecrets } fr
 import { deploy } from "./deploy.ts";
 import { OpsError } from "./ops-error.ts";
 import { seed } from "./seed.ts";
+import { putBuckets, secretKey } from "./storage.ts";
 import type { Spawn } from "./spawn.ts";
 import { databaseChecks, probeChecks, reportLine } from "./supabase-probe.ts";
 
@@ -366,6 +367,25 @@ const supabaseProbeScript: Script = {
   },
 };
 
+const storageScript: Script = {
+  about:
+    "make dev's two Storage buckets through Storage's API with SUPABASE_SECRET_KEY, or put their settings back, then stage the key on monbro-api-dev for its next deploy (ADR-038)",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "storage");
+    const variables = readVariables(ctx.env, ["SUPABASE_PROJECT_REF", "SUPABASE_SECRET_KEY", "FLY_API_TOKEN_API"]);
+    const ref = projectRef(variables.SUPABASE_PROJECT_REF);
+    const key = secretKey(variables.SUPABASE_SECRET_KEY);
+    ctx.hold(key);
+    // The buckets first: Storage's first answer to the key is ADR-038's check, and a key it refuses is
+    // never staged on the API.
+    await putBuckets(ctx.fetch, ref, key, ctx.say);
+    await stageSecrets(flyFor(ctx.spawn, ctx.env, "api"), { SUPABASE_SECRET_KEY: key });
+    ctx.say(
+      `storage: staged SUPABASE_SECRET_KEY on ${DEV_APPS.api.name}, for its next deploy (ops deploy --app api, or the next deploy-dev)`,
+    );
+  },
+};
+
 const deployScript: Script = {
   about:
     "build and check one commit's image of monbro-<app>-dev, push it to Fly's registry, deploy it, and check what runs (--app api|site|studio)",
@@ -388,6 +408,7 @@ export const SCRIPTS: Readonly<Record<string, Script>> = {
   migrate: migrateScript,
   seed: seedScript,
   staff: staffScript,
+  storage: storageScript,
   "supabase-probe": supabaseProbeScript,
   "test-codes": testCodesScript,
 };
