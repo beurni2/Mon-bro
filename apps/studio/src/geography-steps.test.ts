@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   applyChange,
-  clip,
   LIST,
   previewChange,
   stateOf,
@@ -14,6 +13,7 @@ import {
   type Outcome,
 } from "../app/(studio)/geographie/steps.ts";
 import { call, type ApiResult, type GeographyPreviewBody } from "./api.ts";
+import { clip } from "./command.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
