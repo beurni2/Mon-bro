@@ -2,24 +2,24 @@
 // the name, the city and Mes zones, the number only as its last two digits; changes under If-Match,
 // one at a time; an interest naming no category refused (tests/src/geography/zones.test.ts tests the
 // interests with categories); only the account's own session.
-import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { letters, randomId } from "../random.ts";
 import { makeKit, type Json } from "./kit.ts";
 
 const kit = makeKit();
 const AT = "2026-12-02T08:00:00Z";
 const ids = {
-  locality: `loc_${randomUUID().replaceAll("-", "")}`,
-  zones: [`zon_${randomUUID().replaceAll("-", "")}`, `zon_${randomUUID().replaceAll("-", "")}`],
+  locality: randomId("loc"),
+  zones: [randomId("zon"), randomId("zon")],
 };
-const names = { locality: `Ville ${randomUUID().slice(0, 8)}`, zones: ["Zone B", "Zone A"] };
+const names = { locality: `Ville ${letters(4)}`, zones: ["Zone B", "Zone A"] };
 
 beforeAll(async () => {
   await kit.sql`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
                 VALUES (${ids.locality}, ${names.locality}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
   for (const [index, zone] of ids.zones.entries()) {
     await kit.sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
-                  VALUES (${zone}, ${ids.locality}, ${`${names.zones[index] ?? ""} ${randomUUID().slice(0, 8)}`}, true, ${AT}, ${AT})`;
+                  VALUES (${zone}, ${ids.locality}, ${`${names.zones[index] ?? ""} ${letters(4)}`}, true, ${AT}, ${AT})`;
   }
 });
 afterAll(async () => {
@@ -94,9 +94,9 @@ describe("reading my profile", () => {
   });
 
   it("answers a zone Studio archived, or one whose locality closed, apart from Mes zones, and no longer complete without an open one (spec §2, A14)", async () => {
-    const town = `loc_${randomUUID().replaceAll("-", "")}`;
-    const [north, south] = [`zon_${randomUUID().replaceAll("-", "")}`, `zon_${randomUUID().replaceAll("-", "")}`];
-    const label = randomUUID().slice(0, 8);
+    const town = randomId("loc");
+    const [north, south] = [randomId("zon"), randomId("zon")];
+    const label = letters(4);
     await kit.sql`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
                   VALUES (${town}, ${`Bourg ${label}`}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
     await kit.sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)

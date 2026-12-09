@@ -452,7 +452,7 @@ describe("the world's numbers", () => {
     for (const phone of drawn) expect(phone).toMatch(/^\+22600\d{6}$/u);
   });
 
-  it("never end in a planted code, nor a code in a number's last six digits, so an answer's number carries none", () => {
+  it("never end in a planted code, nor is a code ever a number's last six digits (a guard for whole numbers in answers)", () => {
     const endings = new Set<string>();
     const codes = new Set<string>();
     for (let draw = 0; draw < 3000; draw += 1) {

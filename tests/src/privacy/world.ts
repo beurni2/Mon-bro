@@ -15,11 +15,12 @@
 // number that signs in has its code fixed before it's asked for (through the SMS adapter's test
 // numbers, as `dev`'s are), and the code is planted for no answer and no log line: so the code
 // request's own answer is scanned for it too.
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import { newSecret, plantSession, seal, totpAt, type AuthConfig, type RecordingSms } from "@monbro/api/testing";
 import type { Sql } from "postgres";
 import { removeAccounts } from "../accounts.ts";
+import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
 /** The roles that are people signed in to the app: the buyers and the shops' staff. */
@@ -158,13 +159,6 @@ export interface PlantedWorld extends World {
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
 
-/** `bytes` random bytes written as letters, a to p: no digit, so nothing planted can sit inside them. */
-function letters(bytes: number): string {
-  return randomBytes(bytes)
-    .toString("hex")
-    .replace(/[0-9a-f]/gu, (digit) => "abcdefghijklmnop".charAt(parseInt(digit, 16)));
-}
-
 /**
  * An id or name for the world's own rows, its tail letters only (96 random bits). In hex, as it was,
  * a tail held runs of digits, and now and then a planted sign-in code sat inside an answer's id or
@@ -184,7 +178,8 @@ const TAKEN_NUMBERS = new Set<string>();
 
 /**
  * The last six digits of every number taken, and every code planted: a code is never a number's
- * last six digits, nor a number's a code, so a person's own number in an answer never carries one.
+ * last six digits, nor a number's a code. A guard only: no answer carries a whole number today (each
+ * shows its last two digits), and if one ever rightly does, it can't hold a planted code by chance.
  */
 const TAKEN_ENDINGS = new Set<string>();
 const PLANTED_CODES = new Set<string>();

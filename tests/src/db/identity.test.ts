@@ -2,12 +2,12 @@
 // T13, T17; docs/TECH-DESIGN.md section 7; db/migrations/0003_identity_geography.sql). Each test
 // writes its own rows, with random ids, in a transaction that is rolled back, so the tests leave
 // nothing behind and don't depend on each other's rows.
-import { randomUUID } from "node:crypto";
 import { displayText } from "@monbro/contracts";
 import Schema from "typebox/schema";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
+import { randomId } from "../random.ts";
 
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -18,7 +18,7 @@ const FOREIGN_KEY = "23503";
 const UNIQUE = "23505";
 
 function id(prefix: string): string {
-  return `${prefix}_${randomUUID().replaceAll("-", "")}`;
+  return randomId(prefix);
 }
 
 async function locality(tx: TransactionSql, name = id("Ville")): Promise<string> {
