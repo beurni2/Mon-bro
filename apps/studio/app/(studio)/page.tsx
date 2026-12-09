@@ -12,10 +12,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import type { OverviewBody } from "../../src/api.ts";
-import { showsFixtures } from "../../src/config.ts";
 import { allows } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
 import { overview as askOverview } from "../../src/viewer.ts";
+import { PageHead } from "./head.tsx";
 import { StatusPanel } from "./status.tsx";
 
 export const metadata: Metadata = { title: t("overview.title") };
@@ -25,24 +25,11 @@ const ROLES = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" 
 /** F47's order: the shops to examine, then the catalogue. */
 const QUEUE_ORDER: readonly OverviewBody["queues"][number]["queue"][] = ["verifications", "catalog_proposals"];
 
-/** The page's head: where it is, its title, and a "Démonstration" badge when Studio runs on the
- * contract's mock, whose data are the specs' fixtures (F47). */
-function Head({ children }: { readonly children?: React.ReactNode }) {
-  return (
-    <div className="page-head">
-      <div className="crumb-row">
-        <p className="crumb">{t("overview.section")}</p>
-        {showsFixtures() ? <p className="badge">{t("overview.demo")}</p> : null}
-      </div>
-      <h1>{t("overview.title")}</h1>
-      {children}
-    </div>
-  );
-}
-
 export default async function OverviewPage() {
   const result = await askOverview();
   if (result === null) redirect("/connexion");
+  const badge = result.ok && result.data.environment === "dev" ? t("environment.dev") : null;
+  const head = { section: t("overview.section"), badge, title: t("overview.title") };
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -53,7 +40,7 @@ export default async function OverviewPage() {
   if (!result.ok) {
     return (
       <>
-        <Head />
+        <PageHead {...head} />
         <StatusPanel tone="critical" title={t("overview.error.title")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -76,7 +63,7 @@ export default async function OverviewPage() {
   const queues = [...overview.queues].sort((a, b) => QUEUE_ORDER.indexOf(a.queue) - QUEUE_ORDER.indexOf(b.queue));
   return (
     <>
-      <Head>
+      <PageHead {...head}>
         <p className="secondary">
           {t("overview.refreshed", { time: formatDateTime(overview.server_time, { now: overview.server_time }) })}
         </p>
@@ -85,7 +72,7 @@ export default async function OverviewPage() {
             roles: ROLES.format(overview.viewer_roles.map((role) => t(`overview.role.${role}`))),
           })}
         </p>
-      </Head>
+      </PageHead>
       <section aria-labelledby="queues">
         <h2 id="queues" className="visually-hidden">
           {t("overview.queues")}
@@ -96,6 +83,13 @@ export default async function OverviewPage() {
               <h3>{t(`overview.queue.${queue.queue}`)}</h3>
               <p className="amount">{queue.open}</p>
               {queue.open === 0 ? <p className="secondary">{t("overview.nothing")}</p> : null}
+              {queue.queue === "verifications" &&
+              queue.open > 0 &&
+              allows(overview.viewer_roles, "listStudioVerifications") ? (
+                <Link className="link-button" href="/boutiques?statut=submitted" prefetch={false}>
+                  {t("overview.reviewShops")}
+                </Link>
+              ) : null}
             </li>
           ))}
         </ul>

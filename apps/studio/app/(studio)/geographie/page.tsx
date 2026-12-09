@@ -15,15 +15,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type LocalityListBody } from "../../../src/api.ts";
-import { showsFixtures } from "../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../src/cookies.ts";
 import { allows } from "../../../src/roles.ts";
 import { t } from "../../../src/strings.ts";
-import { viewerRoles } from "../../../src/viewer.ts";
+import { environmentBadge, viewerRoles } from "../../../src/viewer.ts";
 import { Refused } from "../refused.tsx";
 import { StatusPanel } from "../status.tsx";
 import { GeographyFlow } from "./flow.tsx";
-import { PageHead } from "./head.tsx";
+import { PageHead } from "../head.tsx";
 import { pickedOf, previewChange, type GeographyState } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("geography.title") };
@@ -46,7 +45,7 @@ export default async function GeographyPage({
     }),
     viewerRoles(),
   ]);
-  const demo = showsFixtures();
+  const badge = await environmentBadge();
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -54,7 +53,7 @@ export default async function GeographyPage({
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead demo={demo} title={t("refused.title")} />
+        <PageHead section={t("geography.section")} badge={badge} title={t("refused.title")} />
         <Refused operation="listStudioLocalities" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -62,7 +61,7 @@ export default async function GeographyPage({
   if (!result.ok) {
     return (
       <>
-        <PageHead demo={demo} title={t("geography.title")} />
+        <PageHead section={t("geography.section")} badge={badge} title={t("geography.title")} />
         <StatusPanel tone="critical" title={t("geography.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -93,7 +92,7 @@ export default async function GeographyPage({
   return (
     <GeographyFlow
       list={result.data}
-      demo={demo}
+      badge={badge}
       refreshed={answeredAt === undefined ? null : formatDateTime(answeredAt, { now: answeredAt })}
       canChange={canChange}
       readOnly={!canChange}

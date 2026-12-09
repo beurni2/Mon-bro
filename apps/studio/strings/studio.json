@@ -99,7 +99,6 @@
   "overview": {
     "section": "Founder Studio · Marchés",
     "title": "Vue d’ensemble",
-    "demo": "Démonstration",
     "roles": "Vos rôles : {roles}",
     "role": {
       "admin": "Administration",
@@ -126,7 +125,8 @@
       "help": "Si le problème continue, prévenez un administrateur.",
       "retry": "Réessayer"
     },
-    "manageZones": "Gérer les zones"
+    "manageZones": "Gérer les zones",
+    "reviewShops": "Examiner les dossiers"
   },
   "notFound": {
     "title": "Page introuvable",
@@ -154,11 +154,11 @@
     "page": "Cet écran demande le rôle {roles}.",
     "action": "Cette action demande le rôle {roles}.",
     "otherPage": "Le service a refusé l’ouverture de cet écran.",
-    "otherAction": "Le service a refusé ce changement.",
+    "otherAction": "Le service a refusé cette action.",
     "yoursPageOne": "Votre rôle {roles} ne permet pas d’ouvrir cet écran.",
     "yoursPageMany": "Vos rôles {roles} ne permettent pas d’ouvrir cet écran.",
-    "yoursActionOne": "Votre rôle {roles} ne permet pas de faire ce changement.",
-    "yoursActionMany": "Vos rôles {roles} ne permettent pas de faire ce changement.",
+    "yoursActionOne": "Votre rôle {roles} ne permet pas d’effectuer cette action.",
+    "yoursActionMany": "Vos rôles {roles} ne permettent pas d’effectuer cette action.",
     "activeOne": "Rôle actif · {roles}",
     "activeMany": "Rôles actifs · {roles}",
     "howTitle": "Pour obtenir cet accès",
@@ -240,10 +240,7 @@
         "deactivate_locality": "Désactiver la localité"
       },
       "saving": "Enregistrement…",
-      "cancel": "Annuler",
-      "accessTitle": "Accès à la décision",
-      "access": "{roles} · autorisation accordée",
-      "accessKept": "Chaque décision conserve le motif, l’auteur et l’heure."
+      "cancel": "Annuler"
     },
     "stale": {
       "titleZone": "Revoir le changement de zone",
@@ -316,5 +313,277 @@
       "newest": "Revenir aux plus récents",
       "pages": "Pages de l’historique"
     }
+  },
+  "verification": {
+    "section": "Founder Studio · Boutiques",
+    "queue": {
+      "title": "Vérification des boutiques",
+      "loading": "Chargement de la file de vérification…",
+      "filters": "Filtrer par statut",
+      "all": "Tous les dossiers",
+      "caption": "Dossiers de vérification",
+      "captionFiltered": "Dossiers de vérification · {status}",
+      "dossier": "Dossier",
+      "status": "Statut",
+      "branches": "Boutiques",
+      "documents": "Pièces",
+      "received": "Reçu",
+      "notSent": "Pas encore envoyé",
+      "emptyTitle": "Aucun dossier à traiter",
+      "empty": "Les dossiers envoyés par les boutiques apparaîtront ici.",
+      "filteredTitle": "Aucun résultat pour ces filtres",
+      "filtered": "Modifiez les critères pour retrouver un dossier.",
+      "clear": "Effacer les filtres",
+      "unavailableTitle": "File de vérification indisponible",
+      "pages": "Pages de la file",
+      "next": "Dossiers suivants",
+      "first": "Revenir au début de la file"
+    },
+    "status": {
+      "draft": "Dossier incomplet",
+      "submitted": "En examen",
+      "needs_information": "Informations demandées",
+      "approved": "Approuvée",
+      "restricted": "Restreinte",
+      "rejected": "Refusée"
+    },
+    "activity": {
+      "answer_requests": "Répondre aux recherches",
+      "confirm_daily_prices": "Confirmer les Prix du Jour",
+      "offer_plans": "Proposer des Plans d’offre"
+    },
+    "item": {
+      "business_name": "Nom commercial",
+      "business_phone": "Téléphone de la boutique",
+      "categories": "Catégories",
+      "branch_address": "Adresse de retrait",
+      "branch_zone": "Zone",
+      "branch_hours": "Horaires",
+      "branch_photo": "Photo de la façade",
+      "identity_document": "Pièce d’identité",
+      "branch_document": "Justificatif de la boutique"
+    },
+    "type": {
+      "pdf": "PDF",
+      "jpeg": "Photo JPEG",
+      "png": "Photo PNG"
+    },
+    "eligibility": {
+      "status": {
+        "not_started": "Non évalués",
+        "pending": "En attente",
+        "eligible": "Éligibles",
+        "suspended": "Suspendus"
+      },
+      "missing": {
+        "settlement_identity": "Identité de règlement",
+        "operational_readiness": "Préparation opérationnelle",
+        "paid_feature": "Activation du service"
+      },
+      "title": "Plans d’offre · {status}",
+      "toCheck": "{items} à vérifier séparément.",
+      "separate": "Vérifiés séparément de la décision de la boutique.",
+      "separateTitle": "Plans d’offre · Éligibilité séparée",
+      "decisionNote": "Cette décision ne valide pas les vérifications du partenaire ni l’activation des participations payantes.",
+      "recordedNote": "Les vérifications des Plans d’offre restent distinctes de la décision de la boutique."
+    },
+    "day": {
+      "monday": "Lundi",
+      "tuesday": "Mardi",
+      "wednesday": "Mercredi",
+      "thursday": "Jeudi",
+      "friday": "Vendredi",
+      "saturday": "Samedi",
+      "sunday": "Dimanche"
+    },
+    "dossier": {
+      "pageTitle": "Dossier de vérification",
+      "title": "Dossier {name}",
+      "receivedOn": "reçu le {time}",
+      "notSent": "pas encore envoyé",
+      "loading": "Chargement du dossier…",
+      "infoTitle": "Informations de la boutique",
+      "name": "Nom commercial",
+      "phone": "Téléphone",
+      "categories": "Catégories",
+      "registered": "Inscription",
+      "categoryUnknown": "Catégorie inconnue",
+      "noCategory": "Aucune catégorie",
+      "categoriesUnavailable": "Les noms des catégories n’ont pas pu être lus : leurs identifiants sont affichés.",
+      "noteTitle": "Note de la boutique",
+      "branchesTitle": "Boutiques du dossier",
+      "branch": "{name} · {zone}",
+      "branchCount": "{count} boutiques",
+      "locality": "Localité",
+      "address": "Adresse",
+      "landmark": "Repère",
+      "hours": "Horaires",
+      "photos": "Photos",
+      "closed": "Fermé",
+      "period": "{opens} – {closes}",
+      "noHours": "Aucun horaire indiqué",
+      "photoMissing": "Aucune photo envoyée",
+      "photoOpen": "Ouvrir la photo {n}",
+      "photosNote": "Les photos s’ouvrent dans une nouvelle fenêtre.",
+      "documentsTitle": "Pièces du dossier",
+      "noDocuments": "Aucune pièce envoyée.",
+      "docFacts": "{type} · {size} · envoyée le {time}",
+      "protected": "Document protégé · ouverture hors de Studio.",
+      "consult": "Consulter la pièce",
+      "docsAccess": "Les pièces sont accessibles selon votre rôle et les besoins de ce dossier.",
+      "docsReadOnly": "La consultation des pièces est réservée aux administrateurs.",
+      "historyTitle": "Historique du dossier",
+      "historyStep": "{status} · {time}",
+      "historyReason": "Motif · {reason}",
+      "historyNote": "Note · {reason}",
+      "historyBy": {
+        "merchant": "Par la boutique",
+        "studio": "Par Studio"
+      },
+      "statusTitle": "Vérification de la boutique · {status}",
+      "statusBody": {
+        "submitted": "Le dossier attend une décision.",
+        "draft": "La boutique n’a pas encore envoyé son dossier.",
+        "needs_information": "La boutique doit compléter son dossier."
+      },
+      "requested": "Demandé à la boutique · {items}",
+      "permitted": "Activités permises · {activities}",
+      "permittedNone": "Aucune activité permise.",
+      "lastReason": "Motif · {reason}",
+      "lastNote": "Note · {reason}",
+      "actionsTitle": "Actions du dossier",
+      "correction": "Demander une correction",
+      "decide": "Préparer la décision",
+      "reject": "Refuser le dossier",
+      "noDecision": {
+        "draft": "Aucune décision possible : la boutique n’a pas encore envoyé son dossier.",
+        "needs_information": "Aucune décision possible : la boutique doit d’abord envoyer les informations demandées.",
+        "decided": "Le dossier est déjà décidé."
+      },
+      "readOnly": "Lecture seule · les décisions sont réservées aux administrateurs.",
+      "back": "Revenir à la file",
+      "notFoundTitle": "Dossier introuvable",
+      "notFound": "Ce dossier n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Dossier indisponible"
+    },
+    "correction": {
+      "title": "Demander une correction",
+      "itemsTitle": "Éléments à compléter",
+      "itemsMissing": "Choisissez au moins un élément à compléter.",
+      "afterTitle": "Statut après l’envoi",
+      "after": "La boutique pourra compléter son dossier et renvoyer les informations demandées.",
+      "messageTitle": "Message et motif",
+      "message": "Message à la boutique",
+      "placeholder": "Indiquer le message",
+      "messageHelp": "La boutique lira ce message. Il est obligatoire pour envoyer la demande.",
+      "messageMissing": "Indiquez ce que la boutique doit compléter, en 500 caractères au plus.",
+      "send": "Envoyer la demande"
+    },
+    "decision": {
+      "title": "Décision de vérification",
+      "preview": "aperçu avant validation",
+      "choiceTitle": "Décision concernant la boutique",
+      "approve": "Approuver la boutique",
+      "restrict": "Approuver avec une restriction",
+      "permittedTitle": "Activités permises",
+      "keptTitle": "Activités conservées",
+      "keptHelp": "Les activités non cochées sont retirées à la boutique.",
+      "activitiesMissing": "Choisissez au moins une activité à permettre.",
+      "noteLabel": "Note pour le dossier",
+      "noteHelp": "Note interne, gardée dans l’historique du dossier : la boutique ne la lit pas. Elle est obligatoire pour enregistrer la décision.",
+      "noteMissing": "Indiquez une note pour le dossier, en 500 caractères au plus.",
+      "restrictLabel": "Motif de restriction",
+      "restrictHelp": "La boutique lira ce motif. Il est obligatoire pour enregistrer la décision.",
+      "reasonMissing": "Indiquez le motif, en 500 caractères au plus.",
+      "placeholder": "Indiquer le motif",
+      "effectTitle": "Aperçu de l’effet",
+      "effectShop": "Boutique",
+      "takesEffect": "Prise d’effet",
+      "atConfirmation": "À la confirmation",
+      "effectBody": "La boutique est informée de la décision.",
+      "confirm": "Confirmer la décision"
+    },
+    "reject": {
+      "title": "Refuser le dossier",
+      "rowStatus": "Vérification",
+      "rowPlans": "Plans d’offre",
+      "visibleTitle": "Motif visible par la boutique",
+      "visible": "La boutique recevra le motif du refus.",
+      "reviewTitle": "Revoir la décision",
+      "label": "Motif du refus",
+      "help": "Le motif est obligatoire pour confirmer le refus.",
+      "after": "Statut après confirmation",
+      "confirm": "Confirmer le refus"
+    },
+    "recorded": {
+      "title": "Décision enregistrée",
+      "followTitle": "Suivi de la décision",
+      "followReason": "Le motif est enregistré et transmis à la boutique.",
+      "followNote": "La décision est enregistrée et la boutique en est informée. La note reste dans l’historique du dossier.",
+      "follow": "La décision est enregistrée et la boutique en est informée.",
+      "back": "Revenir à la file de vérification"
+    },
+    "conflict": {
+      "title": "Le dossier a changé",
+      "decidedTitle": "Une autre décision a été enregistrée",
+      "changedTitle": "Le dossier a été modifié",
+      "body": "Votre aperçu du dossier est périmé. Rechargez le dossier avant toute nouvelle décision.",
+      "now": "Vérification · {status} · {time}",
+      "typedTitle": "Votre motif saisi",
+      "typedKept": "Le texte revient dans le même formulaire après rechargement du dossier.",
+      "actions": "Actions disponibles",
+      "reload": "Recharger le dossier",
+      "confirm": "Confirmer la décision",
+      "back": "Revenir à la file"
+    },
+    "problem": {
+      "decideTitle": "Décision non enregistrée",
+      "unknownTitle": "Réponse non reçue",
+      "unknown": "Le service n’a pas répondu : la décision a peut-être été enregistrée. Confirmez à nouveau sans rien modifier : elle ne sera enregistrée qu’une fois.",
+      "gone": "Ce dossier n’est plus accessible.",
+      "readTitle": "Lien non préparé",
+      "readGone": "Cette pièce n’est plus disponible.",
+      "readUnreachable": "Le service ne répond pas. Aucun lien n’est affiché.",
+      "readRefused": "La demande n’a pas abouti. Aucun lien n’est affiché."
+    },
+    "document": {
+      "askTitle": "Consulter un document protégé",
+      "subtitle": "Dossier {name}",
+      "whyTitle": "Motif nécessaire avant l’ouverture",
+      "why": "La consultation de cette pièce est limitée aux besoins du dossier et sera enregistrée.",
+      "justifyTitle": "Justifier la consultation",
+      "reason": "Motif de la consultation",
+      "placeholder": "Indiquer le motif",
+      "help": "Le motif est obligatoire et enregistré avec la consultation.",
+      "missing": "Indiquez le motif de la consultation, en 500 caractères au plus.",
+      "prepare": "Préparer le lien du document",
+      "preparing": "Préparation du lien…",
+      "readyTitle": "Document protégé",
+      "authorisedTitle": "Consultation autorisée pour ce dossier",
+      "authorisedReason": "Motif · {reason}",
+      "recordedAt": "Demande enregistrée · {time}",
+      "linkTitle": "Lien temporaire prêt",
+      "validUntil": "Valide jusqu’au {time}.",
+      "open": "Ouvrir hors de Studio",
+      "newWindow": "(nouvelle fenêtre)",
+      "opensNote": "Le document s’ouvre dans une nouvelle fenêtre.",
+      "expiredTitle": "Lien du document expiré",
+      "expiredCard": "Lien expiré",
+      "expired": "Demandez un nouveau lien pour consulter la pièce.",
+      "expiredAt": "Expiration · {time}",
+      "againTitle": "Nouvelle demande de consultation",
+      "again": "Le motif de consultation sera confirmé avant la préparation du nouveau lien.",
+      "askAgain": "Demander un nouveau lien"
+    },
+    "backToDossier": "Revenir au dossier",
+    "saving": "Enregistrement…"
+  },
+  "environment": {
+    "dev": "Environnement dev"
+  },
+  "access": {
+    "title": "Accès à la décision",
+    "granted": "{roles} · autorisation accordée",
+    "kept": "Chaque décision conserve le motif, l’auteur et l’heure."
   }
 }

@@ -1,9 +1,11 @@
 // A test-only front for the Prism mock, between Studio and Prism in the smoke tests
 // (playwright.config.ts). It forwards every request unchanged, with three additions Prism lacks:
 // - it remembers each request's method, path, bearer token, Idempotency-Key and If-Match, and from
-//   its JSON body the `installation_id` and a geography change's fields (`action`, `target_id`,
-//   `preview_id`, `reason`), which a test reads at GET /__test/seen, so a test can show what
-//   Studio's server sent (Prism checks none of these values); nothing else of a body is kept;
+//   its JSON body the `installation_id`, a geography change's fields (`action`, `target_id`,
+//   `preview_id`, `reason`) and a verification decision's (`decision`, and its
+//   `permitted_activities` and `requested_items` joined by commas), which a test reads at GET
+//   /__test/seen, so a test can show what Studio's server sent (Prism checks none of these values);
+//   nothing else of a body is kept;
 // - a `wait=N` in the Prefer header (RFC 7240's own preference, N up to 5 seconds) holds the answer
 //   N seconds, so a test can see the page while it loads;
 // - an `example=web-<name>` in the Prefer header answers with that fixture of e2e/fixtures.ts, for
@@ -31,11 +33,12 @@ interface Seen {
   readonly installation: string | null;
   readonly idempotencyKey: string | null;
   readonly ifMatch: string | null;
-  /** A geography change's fields, as sent. */
+  /** A geography change's or a decision's fields, as sent. */
   readonly fields: Readonly<Record<string, string>>;
 }
 
-const FIELDS = ["action", "target_id", "preview_id", "reason"] as const;
+const FIELDS = ["action", "target_id", "preview_id", "reason", "decision"] as const;
+const LISTS = ["permitted_activities", "requested_items"] as const;
 
 /** The body's JSON object, or null. */
 function jsonOf(body: Buffer): Record<string, unknown> | null {
@@ -53,6 +56,15 @@ function header(headers: IncomingHttpHeaders, name: string): string | null {
 }
 
 let seen: Seen[] = [];
+
+/** True when a request's path is the fixture's operation path, its `{parameters}` any one segment. */
+function matches(template: string, path: string): boolean {
+  const pattern = template
+    .split(/\{[a-z_]+\}/u)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
+    .join("[^/]+");
+  return new RegExp(`^${pattern}$`, "u").test(path);
+}
 
 /** The Prefer header without its `wait=N` and `example=web-<name>`, the wait in milliseconds, and
  * the fixture asked for, whose status Prism is asked for instead. */
@@ -102,6 +114,10 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
     const value = json?.[name];
     if (typeof value === "string") fields[name] = value;
   }
+  for (const name of LISTS) {
+    const value = json?.[name];
+    if (Array.isArray(value)) fields[name] = value.map(String).join(",");
+  }
   const installation = json?.["installation_id"];
   seen.push({
     method: incoming.method ?? "GET",
@@ -121,7 +137,7 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
     return;
   }
   const { prefer, waitMs, fixture } = asked;
-  if (fixture !== null && (fixture.method !== incoming.method || fixture.path !== path.split("?")[0])) {
+  if (fixture !== null && (fixture.method !== incoming.method || !matches(fixture.path, path.split("?")[0] ?? ""))) {
     outgoing.writeHead(500, { "Content-Type": "text/plain" });
     outgoing.end(
       `${fixture.operation}'s fixture answers ${fixture.method} ${fixture.path}, not ${incoming.method ?? ""} ${path}`,

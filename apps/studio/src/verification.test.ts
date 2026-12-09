@@ -1,0 +1,205 @@
+// S03's rules (src/verification.ts): the queue's filters, which dossiers wait for a decision, the
+// decision bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2),
+// the masked business phone (T13), opening hours and document sizes as the brand writes them. The
+// bodies are checked against the contract's VerificationDecision schema, so a change there fails here.
+import { VerificationDecision } from "@monbro/contracts";
+import { describe, expect, it } from "vitest";
+import Schema from "typebox/schema";
+
+import {
+  ACTIVITIES,
+  decidable,
+  decisionBody,
+  hourWords,
+  ITEMS,
+  lastEvent,
+  isHttps,
+  maskedPhone,
+  sizeWords,
+  STATUSES,
+  statusOf,
+  submittedAt,
+  week,
+  type Draft,
+} from "./verification.ts";
+
+const contract = Schema.Compile(VerificationDecision);
+
+const draft = (fields: Partial<Draft>): Draft => ({
+  decision: "approve",
+  activities: [],
+  items: [],
+  reason: "",
+  ...fields,
+});
+
+/** The body for a draft, checked against the contract; fails the test when the draft lacks something. */
+function bodyOf(fields: Partial<Draft>) {
+  const result = decisionBody(draft(fields));
+  if (!("body" in result)) throw new Error(`lacks ${result.missing.join(", ")}`);
+  expect(contract.Check(result.body), JSON.stringify(contract.Errors(result.body))).toBe(true);
+  return result.body;
+}
+
+const missingOf = (fields: Partial<Draft>) => {
+  const result = decisionBody(draft(fields));
+  return "missing" in result ? result.missing : [];
+};
+
+describe("the queue's filters", () => {
+  it("are the contract's six statuses, the ones waiting for Studio first", () => {
+    expect(STATUSES[0]).toBe("submitted");
+    expect([...STATUSES].sort()).toEqual(
+      ["approved", "draft", "needs_information", "rejected", "restricted", "submitted"].sort(),
+    );
+  });
+
+  it("read a status from a link, and nothing else", () => {
+    expect(statusOf("needs_information")).toBe("needs_information");
+    expect(statusOf("SUBMITTED")).toBeNull();
+    expect(statusOf(["submitted"])).toBeNull();
+    expect(statusOf(undefined)).toBeNull();
+  });
+});
+
+describe("a dossier waiting for a decision", () => {
+  it("is a submitted one only: the shop owes the others, or Studio decided them (STATE_CONFLICT)", () => {
+    expect(STATUSES.filter(decidable)).toEqual(["submitted"]);
+  });
+
+  it("was received at its last submission, and its last step carries the last reason", () => {
+    const history = [
+      { status: "draft", at: "2026-11-30T09:00:00Z", by: "merchant" },
+      { status: "submitted", at: "2026-12-01T10:05:00Z", by: "merchant" },
+      { status: "needs_information", at: "2026-12-01T15:00:00Z", by: "studio", reason: "La façade" },
+      { status: "submitted", at: "2026-12-02T08:05:00Z", by: "merchant" },
+    ] as const;
+    expect(submittedAt(history)).toBe("2026-12-02T08:05:00Z");
+    expect(submittedAt(history.slice(0, 1))).toBeNull();
+    expect(lastEvent(history.slice(0, 3))?.reason).toBe("La façade");
+    expect(lastEvent([])).toBeNull();
+  });
+});
+
+describe("the decision bodies", () => {
+  it("approve with the activities chosen, each once, in the contract's order, and the note for the dossier", () => {
+    expect(
+      bodyOf({ activities: ["offer_plans", "answer_requests", "offer_plans"], reason: "  Pièces conformes.  " }),
+    ).toEqual({
+      decision: "approve",
+      permitted_activities: ["answer_requests", "offer_plans"],
+      reason: "Pièces conformes.",
+    });
+  });
+
+  it("need an activity and a note to approve, though the contract makes the note optional; one typed too long is refused, never cut", () => {
+    expect(missingOf({ activities: [], reason: "Note" })).toEqual(["activities"]);
+    expect(missingOf({ activities: ["answer_requests"] })).toEqual(["reason"]);
+    expect(missingOf({ activities: [] })).toEqual(["activities", "reason"]);
+    expect(missingOf({ activities: ["answer_requests"], reason: "a".repeat(501) })).toEqual(["reason"]);
+    expect(missingOf({ activities: ["answer_requests"], reason: "a".repeat(500) })).toEqual([]);
+  });
+
+  it("restrict to the activities still permitted, possibly none, with a reason", () => {
+    expect(bodyOf({ decision: "restrict", activities: ["answer_requests"], reason: "Stock à vérifier." })).toEqual({
+      decision: "restrict",
+      permitted_activities: ["answer_requests"],
+      reason: "Stock à vérifier.",
+    });
+    expect(bodyOf({ decision: "restrict", activities: [], reason: "Adresse à vérifier." })).toEqual({
+      decision: "restrict",
+      permitted_activities: [],
+      reason: "Adresse à vérifier.",
+    });
+    expect(missingOf({ decision: "restrict", activities: ["answer_requests"], reason: "   " })).toEqual(["reason"]);
+  });
+
+  it("ask for information naming each item, with what's needed as the shop will read it", () => {
+    expect(
+      bodyOf({
+        decision: "request_information",
+        items: ["branch_photo", "branch_address"],
+        reason: "Veuillez remplacer la photo de façade.",
+        activities: ["offer_plans"],
+      }),
+    ).toEqual({
+      decision: "request_information",
+      requested_items: ["branch_address", "branch_photo"],
+      reason: "Veuillez remplacer la photo de façade.",
+    });
+    expect(missingOf({ decision: "request_information" })).toEqual(["items", "reason"]);
+  });
+
+  it("reject with a reason, and only the reason", () => {
+    expect(
+      bodyOf({ decision: "reject", activities: ["answer_requests"], items: ["categories"], reason: "Non." }),
+    ).toEqual({ decision: "reject", reason: "Non." });
+    expect(missingOf({ decision: "reject" })).toEqual(["reason"]);
+  });
+
+  it("offer every activity and item the contract names", () => {
+    expect(ACTIVITIES).toHaveLength(3);
+    expect(ITEMS).toHaveLength(9);
+    for (const activity of ACTIVITIES) bodyOf({ activities: [activity], reason: "Conforme." });
+    for (const item of ITEMS) bodyOf({ decision: "request_information", items: [item], reason: "À compléter." });
+  });
+});
+
+describe("what a dossier shows", () => {
+  it("masks the business phone to its last two digits (T13)", () => {
+    expect(maskedPhone("07")).toBe("+226\u00A0••\u00A0••\u00A0••\u00A007");
+    expect(maskedPhone("07").replace(/\D/gu, "")).toBe("22607");
+    // Anything but two digits never reaches the page.
+    for (const bad of ["70123407", "7", "ab", ""])
+      expect(maskedPhone(bad)).toBe("+226\u00A0••\u00A0••\u00A0••\u00A0••");
+  });
+
+  it("opens only https links", () => {
+    expect(isHttps("https://storage.example.invalid/photo.jpg")).toBe(true);
+    for (const bad of [
+      "http://storage.example.invalid/photo.jpg",
+      "javascript:alert(1)",
+      "//evil.example",
+      "not a url",
+    ]) {
+      expect(isHttps(bad)).toBe(false);
+    }
+  });
+
+  it("writes a whole hour as the brand does, and any other time as it is", () => {
+    expect(hourWords("08:00")).toBe("8\u00A0h");
+    expect(hourWords("18:00")).toBe("18\u00A0h");
+    expect(hourWords("07:30")).toBe("07:30");
+  });
+
+  it("lays a branch's week out Monday first, its periods in order, closed days empty", () => {
+    const days = week([
+      { day: "monday", opens: "15:00", closes: "19:00" },
+      { day: "monday", opens: "08:00", closes: "12:00" },
+      { day: "saturday", opens: "08:30", closes: "13:00" },
+    ]);
+    expect(days.map((d) => d.day)).toEqual([
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+    ]);
+    expect(days[0]?.periods).toEqual([
+      ["8\u00A0h", "12\u00A0h"],
+      ["15\u00A0h", "19\u00A0h"],
+    ]);
+    expect(days[1]?.periods).toEqual([]);
+    expect(days[5]?.periods).toEqual([["08:30", "13\u00A0h"]]);
+  });
+
+  it("gives a document's size in ko under a megabyte, then in Mo", () => {
+    expect(sizeWords(482_113)).toBe("482\u00A0ko");
+    expect(sizeWords(200)).toBe("1\u00A0ko");
+    expect(sizeWords(999_600)).toBe("1\u00A0Mo");
+    expect(sizeWords(1_480_000)).toBe("1,5\u00A0Mo");
+    expect(sizeWords(10_000_000)).toBe("10\u00A0Mo");
+  });
+});

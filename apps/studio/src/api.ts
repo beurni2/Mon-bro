@@ -5,7 +5,9 @@
 import type { Static } from "typebox";
 import type {
   ApiError,
+  CategoryList,
   CodeChallenge,
+  DocumentReadUrl,
   GeographyChange,
   GeographyChangePage,
   GeographyPreview,
@@ -15,6 +17,8 @@ import type {
   SignInStep,
   StudioLocalityList,
   StudioOverview,
+  StudioVerification,
+  StudioVerificationPage,
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
@@ -30,6 +34,10 @@ export type LocalityListBody = Static<typeof StudioLocalityList>;
 export type GeographyPreviewBody = Static<typeof GeographyPreview>;
 export type GeographyChangeBody = Static<typeof GeographyChange>;
 export type GeographyChangePageBody = Static<typeof GeographyChangePage>;
+export type VerificationPageBody = Static<typeof StudioVerificationPage>;
+export type VerificationBody = Static<typeof StudioVerification>;
+export type DocumentReadUrlBody = Static<typeof DocumentReadUrl>;
+export type CategoryListBody = Static<typeof CategoryList>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -43,7 +51,12 @@ export type OperationId =
   | "listStudioLocalities"
   | "previewGeographyChange"
   | "applyGeographyChange"
-  | "listGeographyChanges";
+  | "listGeographyChanges"
+  | "listStudioVerifications"
+  | "getStudioVerification"
+  | "createDocumentReadUrl"
+  | "decideVerification"
+  | "listCategories";
 
 export type ApiResult<T> =
   | {
@@ -74,8 +87,9 @@ export interface CallOptions {
 
 const TIMEOUT_MS = 10_000;
 
-/** Calls one operation. A network failure, a timeout, or an answer that isn't the contract's
- * error body is `unreachable`: Studio then shows that the service didn't answer, never a guess. */
+/** Calls one operation. A network failure, a timeout, a 5xx, or an answer that isn't the
+ * contract's error body is `unreachable`: Studio then shows that the service didn't answer, never
+ * a guess. */
 export async function call<T>(operation: OperationId, options: CallOptions): Promise<ApiResult<T>> {
   const env = options.env ?? process.env;
   const headers: Record<string, string> = { accept: "application/json" };
@@ -107,6 +121,9 @@ export async function call<T>(operation: OperationId, options: CallOptions): Pro
       return { ok: false, kind: "unreachable" };
     }
   }
+  // The contract's 500 and 503 carry no body: whatever answers one (a proxy, a crash) isn't the
+  // API's refusal, so a write behind it may or may not have happened.
+  if (response.status >= 500) return { ok: false, kind: "unreachable" };
   try {
     const error: unknown = await response.json();
     if (isErrorBody(error)) return { ok: false, kind: "error", status: response.status, error };
@@ -126,7 +143,11 @@ export function instantOf(httpDate: string | null): string | undefined {
 function isErrorBody(value: unknown): value is ApiErrorBody {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
-  return typeof record["code"] === "string" && typeof record["message"] === "string";
+  return (
+    typeof record["code"] === "string" &&
+    typeof record["message"] === "string" &&
+    typeof record["request_id"] === "string"
+  );
 }
 
 /** The mock's `Prefer` header for an operation, from the `mb_mock` cookie: a JSON object of

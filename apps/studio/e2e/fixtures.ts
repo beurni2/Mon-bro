@@ -62,7 +62,7 @@ const openOuagadougou = {
   effective_at: "2026-12-02T09:05:00Z",
 };
 
-const overviewBody = (roles: readonly string[]) => ({
+const overviewBody = (roles: readonly string[], environment: "dev" | "prod" = "dev") => ({
   viewer_roles: roles,
   localities: { active: 1, inactive: 1 },
   active_branches: 7,
@@ -70,9 +70,133 @@ const overviewBody = (roles: readonly string[]) => ({
     { queue: "catalog_proposals", open: 0 },
     { queue: "verifications", open: 0 },
   ],
-  environment: "dev",
+  environment,
   server_time: SERVER_TIME,
 });
+
+// S03's verification (handoff 2's F38 to F44; handoff 1's F52 to F54): Maison Awa's dossier, sent
+// again after a request for information, with two branches, two documents and a category the
+// catalog no longer lists. Photos are links to public derivatives, never drawn (FQ19).
+const maisonAwa = { id: "mer_maison_awa", business_name: "Maison Awa" };
+const gounghin = { id: "zone_gounghin", name: "Gounghin" };
+const ouagadougou = { id: "loc_ouagadougou", name: "Ouagadougou" };
+const awaGounghin = branch("br_maison_awa_gounghin", "mer_maison_awa", "Maison Awa", "zone_gounghin", "Gounghin");
+const week = [
+  { day: "monday", opens: "08:00", closes: "19:00" },
+  { day: "tuesday", opens: "08:00", closes: "19:00" },
+  { day: "wednesday", opens: "08:00", closes: "19:00" },
+  { day: "thursday", opens: "08:00", closes: "19:00" },
+  { day: "friday", opens: "08:00", closes: "12:30" },
+  { day: "friday", opens: "15:00", closes: "19:00" },
+  { day: "saturday", opens: "08:00", closes: "19:00" },
+];
+const photo = (id: string) => ({
+  id,
+  url: `https://storage.example.invalid/object/public/photos/${id}.jpg`,
+  width: 1200,
+  height: 900,
+});
+const awaHistory = [
+  { status: "draft", at: "2026-11-28T09:00:00Z", by: "merchant" },
+  { status: "submitted", at: "2026-12-01T10:00:00Z", by: "merchant" },
+  {
+    status: "needs_information",
+    at: "2026-12-01T15:00:00Z",
+    by: "studio",
+    reason: "Veuillez remplacer la photo de façade illisible.",
+  },
+  { status: "submitted", at: "2026-12-02T08:05:00Z", by: "merchant" },
+];
+const awaDossier = {
+  id: "ver_maison_awa",
+  status: "submitted",
+  merchant: {
+    id: "mer_maison_awa",
+    business_name: "Maison Awa",
+    business_phone_suffix: "27",
+    category_ids: ["cat_alimentation", "cat_vetements", "cat_retiree"],
+    created_at: "2026-11-28T09:00:00Z",
+  },
+  branches: [
+    {
+      id: "br_maison_awa_gounghin",
+      merchant_id: "mer_maison_awa",
+      name: "Maison Awa",
+      locality: ouagadougou,
+      zone: gounghin,
+      address: "Adresse fictive, Gounghin",
+      landmark: "Repère fictif",
+      hours: week,
+      photos: [photo("pho_awa_facade"), photo("pho_awa_rayons")],
+      version: 2,
+    },
+    {
+      id: "br_boutique_awa_pissy",
+      merchant_id: "mer_maison_awa",
+      name: "Boutique Awa",
+      locality: ouagadougou,
+      zone: { id: "zone_pissy", name: "Pissy" },
+      address: "Adresse fictive, Pissy",
+      hours: [],
+      photos: [],
+      version: 1,
+    },
+  ],
+  documents: [
+    {
+      id: "doc_awa_identite",
+      kind: "identity_document",
+      content_type: "application/pdf",
+      byte_size: 482_113,
+      uploaded_at: "2026-12-01T09:50:00Z",
+    },
+    {
+      id: "doc_awa_gounghin",
+      kind: "branch_document",
+      branch: awaGounghin,
+      content_type: "image/jpeg",
+      byte_size: 1_480_000,
+      uploaded_at: "2026-12-02T08:00:00Z",
+    },
+  ],
+  note: "La façade a été repeinte : la nouvelle photo est jointe.",
+  permitted_activities: [],
+  requested_items: [],
+  campaign_eligibility: {
+    status: "not_started",
+    missing: ["settlement_identity", "operational_readiness", "paid_feature"],
+  },
+  history: awaHistory,
+  version: 4,
+};
+const DECIDED_AT = "2026-12-02T09:05:00Z";
+const awaDecided = (status: string, fields: Record<string, unknown>, reason?: string) => ({
+  ...awaDossier,
+  status,
+  ...fields,
+  history: [...awaHistory, { status, at: DECIDED_AT, by: "studio", ...(reason === undefined ? {} : { reason }) }],
+  version: 5,
+});
+const dossier = {
+  operation: "getStudioVerification",
+  method: "GET",
+  path: "/v1/studio/verifications/{verification_id}",
+  status: 200,
+} as const;
+const decided = {
+  operation: "decideVerification",
+  method: "POST",
+  path: "/v1/studio/verifications/{verification_id}/decisions",
+  status: 201,
+} as const;
+const summary = (
+  id: string,
+  merchant: { id: string; business_name: string },
+  status: string,
+  branch_count: number,
+  document_count: number,
+  submitted_at?: string,
+) => ({ id, merchant, status, branch_count, document_count, ...(submitted_at === undefined ? {} : { submitted_at }) });
 
 export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Localités et zones, as F27 opens it: Ouagadougou not yet open, its zones ready.
@@ -192,7 +316,105 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       next_cursor: "page-2",
     },
   },
+  // F38's queue, oldest waiting first, with another page behind it.
+  "web-queue": {
+    operation: "listStudioVerifications",
+    method: "GET",
+    path: "/v1/studio/verifications",
+    status: 200,
+    body: {
+      items: [
+        summary(
+          "ver_boutique_issa",
+          { id: "mer_boutique_issa", business_name: "Boutique Issa" },
+          "needs_information",
+          1,
+          0,
+          "2026-11-30T16:00:00Z",
+        ),
+        summary(
+          "ver_comptoir_issa",
+          { id: "mer_comptoir_issa", business_name: "Comptoir Issa" },
+          "submitted",
+          1,
+          1,
+          "2026-12-01T10:05:00Z",
+        ),
+        summary("ver_maison_awa", maisonAwa, "submitted", 2, 2, "2026-12-02T08:05:00Z"),
+        summary(
+          "ver_wend_electronique",
+          { id: "mer_wend_electronique", business_name: "Wend Électronique" },
+          "draft",
+          1,
+          0,
+        ),
+      ],
+      next_cursor: "page-2",
+    },
+  },
+  // F52: Maison Awa's dossier, waiting for a decision.
+  "web-awa": { ...dossier, body: awaDossier },
+  // The same dossier waiting for the shop, then decided: no decision to take.
+  "web-awa-needs-information": {
+    ...dossier,
+    body: awaDecided(
+      "needs_information",
+      { requested_items: ["branch_photo", "branch_address"] },
+      "Veuillez confirmer l’adresse de retrait.",
+    ),
+  },
+  "web-awa-approved": {
+    ...dossier,
+    body: awaDecided("approved", {
+      permitted_activities: ["answer_requests", "confirm_daily_prices"],
+      campaign_eligibility: { status: "pending", missing: ["paid_feature"] },
+    }),
+  },
+  // F43: the decisions recorded, as decideVerification answers them.
+  "web-awa-decided-approved": {
+    ...decided,
+    body: awaDecided(
+      "approved",
+      { permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] },
+      "Pièces et adresse conformes.",
+    ),
+  },
+  "web-awa-decided-restricted": {
+    ...decided,
+    body: awaDecided(
+      "restricted",
+      { permitted_activities: ["answer_requests"] },
+      "Stock à vérifier avant publication.",
+    ),
+  },
+  "web-awa-decided-asked": {
+    ...decided,
+    body: awaDecided(
+      "needs_information",
+      { requested_items: ["branch_address", "branch_photo"] },
+      "Veuillez remplacer la photo de façade illisible et confirmer l’adresse de retrait.",
+    ),
+  },
+  "web-awa-decided-rejected": {
+    ...decided,
+    body: awaDecided("rejected", {}, "L’adresse de retrait et la façade n’ont pas pu être vérifiées."),
+  },
+  // F41: a document's link that expires two seconds after the API's answer (T1).
+  "web-link-soon": {
+    operation: "createDocumentReadUrl",
+    method: "POST",
+    path: "/v1/studio/documents/{document_id}/read-urls",
+    status: 200,
+    body: {
+      url: "https://storage.example.invalid/object/sign/private/doc_awa_identite?token=soon",
+      // Seven seconds on the API's clock: the page drops a link five seconds early (document.tsx).
+      expires_at: "2026-12-02T08:40:07Z",
+      server_time: SERVER_TIME,
+    },
+  },
   // Studio's other roles (spec §32): support reads the geography; finance doesn't.
   "web-support": { ...overview, body: overviewBody(["support"]) },
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
+  // D2: on `prod`, the head shows no environment's badge.
+  "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
 };
