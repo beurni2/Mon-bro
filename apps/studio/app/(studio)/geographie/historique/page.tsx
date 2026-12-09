@@ -11,15 +11,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type GeographyChangePageBody, type LocalityListBody } from "../../../../src/api.ts";
-import { showsFixtures } from "../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { actionFor, findTarget, opens } from "../../../../src/geography.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
-import { viewerRoles } from "../../../../src/viewer.ts";
+import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { PageHead } from "../head.tsx";
+import { PageHead } from "../../head.tsx";
 
 export const metadata: Metadata = { title: t("geography.history.title") };
 
@@ -50,7 +49,7 @@ export default async function GeographyHistoryPage({
     call<LocalityListBody>("listStudioLocalities", { method: "get", path: "/v1/studio/localities", token, mock }),
     viewerRoles(),
   ]);
-  const demo = showsFixtures();
+  const badge = await environmentBadge();
 
   const ended = (answer: typeof result | typeof places) =>
     !answer.ok && answer.kind === "error" && answer.error.code === "UNAUTHENTICATED";
@@ -58,7 +57,7 @@ export default async function GeographyHistoryPage({
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead demo={demo} title={t("refused.title")} />
+        <PageHead section={t("geography.section")} badge={badge} title={t("refused.title")} />
         <Refused operation="listGeographyChanges" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -68,7 +67,7 @@ export default async function GeographyHistoryPage({
       cursor === null ? "/geographie/historique" : `/geographie/historique?curseur=${encodeURIComponent(cursor)}`;
     return (
       <>
-        <PageHead demo={demo} title={t("geography.history.title")} />
+        <PageHead section={t("geography.section")} badge={badge} title={t("geography.history.title")} />
         <StatusPanel tone="critical" title={t("geography.history.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -105,7 +104,7 @@ export default async function GeographyHistoryPage({
   const inverse = newestTarget !== null && mayPreview ? actionFor(newestTarget) : null;
   return (
     <>
-      <PageHead demo={demo} title={t("geography.history.title")}>
+      <PageHead section={t("geography.section")} badge={badge} title={t("geography.history.title")}>
         {answeredAt === undefined ? null : (
           <p className="secondary">
             {t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}

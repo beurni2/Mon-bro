@@ -31,8 +31,8 @@ export function mockMode(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /** True when Studio's data come from the contract's mock: in mock mode, or when it falls back to
- * the mock for want of MONBRO_API_URL. The overview then says "Démonstration" (F47's badge), so
- * the specs' fixtures never pass for the market's figures. */
+ * the mock for want of MONBRO_API_URL. Only then may Studio seal its cookies with the fixed test key
+ * (src/seal.ts), since no real data flow. */
 export function showsFixtures(env: NodeJS.ProcessEnv = process.env): boolean {
   if (mockMode(env)) return true;
   try {

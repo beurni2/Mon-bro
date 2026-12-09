@@ -3,9 +3,9 @@
 // with its pictogram, then the page. Stage 0 builds only the overview, under Marchés; the others
 // are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
 // never as dead links (T49). "Se déconnecter" stays at the rail's foot, which F47 leaves out.
-// Stage 1 adds Géographie under Marchés (./rail.tsx), for the roles that may read it: the roles come
-// from the overview (src/viewer.ts), which the rail waits for on its own, so the page and its
-// skeleton never wait for the rail.
+// Stage 1 adds Géographie under Marchés, and Boutiques (./rail.tsx), for the roles that may read
+// them: the roles come from the overview (src/viewer.ts), which the rail waits for on its own, so
+// the page and its skeleton never wait for the rail.
 import { Suspense, type ReactNode } from "react";
 
 import { allows } from "../../src/roles.ts";
@@ -19,7 +19,6 @@ import { RailLinks } from "./rail.tsx";
 
 const LATER: readonly (readonly [StringKey, IconName])[] = [
   ["nav.catalog", "catalog"],
-  ["nav.shops", "shops"],
   ["nav.requests", "requests"],
   ["nav.finance", "finance"],
   ["nav.disputes", "disputes"],
@@ -31,7 +30,12 @@ async function KnownRailLinks() {
   // Roles the overview couldn't give show every built destination: each page's own answer decides
   // (docs/plans/stage-1-web.md, "The rail").
   const roles = await viewerRoles();
-  return <RailLinks geography={roles === null || allows(roles, "listStudioLocalities")} />;
+  return (
+    <RailLinks
+      geography={roles === null || allows(roles, "listStudioLocalities")}
+      shops={roles === null || allows(roles, "listStudioVerifications")}
+    />
+  );
 }
 
 export default function StudioLayout({ children }: { readonly children: ReactNode }) {
@@ -44,7 +48,7 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
             <p className="rail-product">{t("app.name")}</p>
           </div>
           <nav aria-label={t("nav.label")}>
-            <Suspense fallback={<RailLinks geography={false} />}>
+            <Suspense fallback={<RailLinks geography={false} shops={false} />}>
               <KnownRailLinks />
             </Suspense>
             <p id="rail-later" className="rail-later">

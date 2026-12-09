@@ -12,8 +12,8 @@ test("the empty overview says there is nothing to handle, with the time of the d
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
   await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
-  // The mock's data are the specs' fixtures, and the page says so (F47's badge).
-  await expect(page.getByText("Démonstration", { exact: true })).toBeVisible();
+  // The overview names the environment it reads when it isn't production (handoff 2's D2).
+  await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
   await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
   // One tile per queue, each saying there's nothing to handle (ux §19).
   const tiles = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Boutiques à examiner" }) });
@@ -22,9 +22,17 @@ test("the empty overview says there is nothing to handle, with the time of the d
   await expect(tiles.getByRole("listitem").nth(1)).toHaveText(/Catalogue à compléter\s*0\s*Aucun dossier à traiter/u);
   await expect(page.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeVisible();
   await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("aria-current", "page");
-  // Destinations Stage 0 doesn't build are listed under words that say so, never as links (T49).
+  // Destinations not built yet are listed under words that say so, never as links (T49).
   await expect(page.getByText("Pas encore disponibles")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveCount(6);
+  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
+    "Catalogue",
+    "Demandes et offres",
+    "Finances",
+    "Litiges",
+    "Paramètres",
+  ]);
+  // With nothing to examine, the tile leads nowhere.
+  await expect(page.getByRole("link", { name: "Examiner les dossiers" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Finances/u })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S01-bureau-vide");
@@ -36,8 +44,11 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
   await page.goto("/");
   await expect(page.getByText("Vos rôles : Administration et Finances")).toBeVisible();
   await expect(page.getByText("Aucun dossier à traiter")).toHaveCount(0);
-  await expect(page.getByRole("listitem").filter({ hasText: "Boutiques à examiner" })).toHaveText(
-    /Boutiques à examiner\s*1$/u,
+  const shops = page.getByRole("listitem").filter({ hasText: "Boutiques à examiner" });
+  await expect(shops).toHaveText(/Boutiques à examiner\s*1\s*Examiner les dossiers$/u);
+  await expect(shops.getByRole("link", { name: "Examiner les dossiers" })).toHaveAttribute(
+    "href",
+    "/boutiques?statut=submitted",
   );
   await expect(page.getByRole("listitem").filter({ hasText: "Catalogue à compléter" })).toHaveText(
     /Catalogue à compléter\s*1$/u,
@@ -45,6 +56,16 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
   await expect(page.getByRole("region", { name: "Le marché" })).toContainText(/Boutiques actives\s*7/u);
   await accessible(page);
   await shoot(page, "S01-bureau");
+});
+
+test("production's overview carries no environment badge (D2)", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { getStudioOverview: "example=web-prod" });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+  await expect(page.getByText("Vos rôles : Administration")).toBeVisible();
+  await expect(page.getByText(/^Environnement /u)).toHaveCount(0);
+  await expect(page.getByText("Démonstration")).toHaveCount(0);
 });
 
 for (const [answer, notice] of [

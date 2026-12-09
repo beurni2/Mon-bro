@@ -25,14 +25,15 @@ import {
   secondsLeft,
   type GeographyAction,
 } from "../../../src/geography.ts";
-import { OPERATION_ROLES, roleNames, type StudioRole } from "../../../src/roles.ts";
+import type { StudioRole } from "../../../src/roles.ts";
 import { t, type StringKey } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
 import { useHydrated } from "../../use-hydrated.ts";
+import { AccessCard } from "../access.tsx";
 import { Refused } from "../refused.tsx";
 import { StatusPanel } from "../status.tsx";
 import { geographyStep } from "./actions.ts";
-import { PageHead } from "./head.tsx";
+import { PageHead } from "../head.tsx";
 import type { GeographyState, Picked, Previewed, Problem } from "./steps.ts";
 
 const LIST: GeographyState = { view: "list" };
@@ -41,7 +42,7 @@ type Act = (form: FormData) => void;
 
 interface Shared {
   readonly list: LocalityListBody;
-  readonly demo: boolean;
+  readonly badge: string | null;
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -51,7 +52,7 @@ interface Shared {
 
 export function GeographyFlow({
   list,
-  demo,
+  badge,
   refreshed,
   canChange,
   readOnly,
@@ -59,7 +60,7 @@ export function GeographyFlow({
   initial = LIST,
 }: {
   readonly list: LocalityListBody;
-  readonly demo: boolean;
+  readonly badge: string | null;
   /** "2 décembre à 08:40": when the API answered the list. */
   readonly refreshed: string | null;
   readonly canChange: boolean;
@@ -86,7 +87,7 @@ export function GeographyFlow({
     if (initial.view !== "list") window.history.replaceState(null, "", "/geographie");
   }, [initial]);
 
-  const shared: Shared = { list, demo, act, pending, titleRef: title, roles };
+  const shared: Shared = { list, badge, act, pending, titleRef: title, roles };
   switch (state.view) {
     case "list":
       return (
@@ -109,7 +110,7 @@ export function GeographyFlow({
     case "refused":
       return (
         <>
-          <PageHead demo={demo} title={t("refused.title")} titleRef={title} />
+          <PageHead section={t("geography.section")} badge={badge} title={t("refused.title")} titleRef={title} />
           <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="cancel" className="secondary-button">
@@ -183,7 +184,7 @@ function ProblemPanel({
 
 function ListView({
   list,
-  demo,
+  badge,
   act,
   pending,
   titleRef,
@@ -291,7 +292,7 @@ function ListView({
   });
   return (
     <>
-      <PageHead demo={demo} title={t("geography.title")} titleRef={titleRef}>
+      <PageHead section={t("geography.section")} badge={badge} title={t("geography.title")} titleRef={titleRef}>
         {refreshed === null ? null : <p className="secondary">{t("common.refreshed", { time: refreshed })}</p>}
         <p role="status" className="secondary">
           {pending ? t("geography.previewing") : null}
@@ -368,13 +369,13 @@ function ScopeCard({ list, preview }: { readonly list: LocalityListBody; readonl
 }
 
 /** "Activer Ouagadougou", then where it is (F27; F48). */
-function ChangeHead({ list, demo, titleRef, picked }: Shared & { readonly picked: Picked }) {
+function ChangeHead({ list, badge, titleRef, picked }: Shared & { readonly picked: Picked }) {
   const { target, name, locality } = placeOf(list, picked);
   // A place the list doesn't hold (yet) is named by its kind: "Activer la zone".
   const heading =
     target === null ? t(`geography.preview.confirm.${picked.action}`) : t(`geography.do.${picked.action}`, { name });
   return (
-    <PageHead demo={demo} title={heading} titleRef={titleRef}>
+    <PageHead section={t("geography.section")} badge={badge} title={heading} titleRef={titleRef}>
       <p className="secondary">
         {locality === null || onLocality(picked.action)
           ? t("geography.preview.subtitleLocality")
@@ -428,8 +429,6 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
   const action: GeographyAction = preview.body.action;
   const open = opens(action);
   const empty = cleanReason(reason) === null;
-  const permitted: readonly StudioRole[] = OPERATION_ROLES.applyGeographyChange;
-  const granted = (shared.roles ?? []).filter((role) => permitted.includes(role));
   return (
     <>
       <ChangeHead {...shared} picked={picked} />
@@ -517,15 +516,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
               </button>
             </form>
           </section>
-          {granted.length === 0 ? null : (
-            // The operator's access, as handoff 1's F48 draws it (docs/plans/stage-1-web.md, the
-            // consequential-action panel).
-            <section className="card" aria-labelledby="access">
-              <h2 id="access">{t("geography.preview.accessTitle")}</h2>
-              <p>{t("geography.preview.access", { roles: roleNames(granted) })}</p>
-              <p className="secondary">{t("geography.preview.accessKept")}</p>
-            </section>
-          )}
+          <AccessCard operation="applyGeographyChange" roles={shared.roles} />
         </div>
       </div>
     </>
@@ -554,7 +545,8 @@ function StaleView({
   return (
     <>
       <PageHead
-        demo={shared.demo}
+        section={t("geography.section")}
+        badge={shared.badge}
         title={t(onLocality(picked.action) ? "geography.stale.titleLocality" : "geography.stale.titleZone")}
         titleRef={shared.titleRef}
       >
@@ -646,7 +638,12 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Ge
   const open = opens(change.action);
   return (
     <>
-      <PageHead demo={shared.demo} title={t("geography.applied.title")} titleRef={shared.titleRef}>
+      <PageHead
+        section={t("geography.section")}
+        badge={shared.badge}
+        title={t("geography.applied.title")}
+        titleRef={shared.titleRef}
+      >
         <p className="secondary">
           {where} · {state.effectiveAt}
         </p>

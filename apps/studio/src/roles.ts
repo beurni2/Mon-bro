@@ -15,6 +15,10 @@ export const OPERATION_ROLES = {
   previewGeographyChange: ["admin"],
   applyGeographyChange: ["admin"],
   listGeographyChanges: ["admin", "support"],
+  listStudioVerifications: ["admin", "support"],
+  getStudioVerification: ["admin", "support"],
+  createDocumentReadUrl: ["admin"],
+  decideVerification: ["admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;
