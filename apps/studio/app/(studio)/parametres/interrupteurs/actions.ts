@@ -25,7 +25,9 @@ async function settle(outcome: Outcome): Promise<SwitchState> {
   return outcome.state;
 }
 
-export async function switchStep(previous: SwitchState, form: FormData): Promise<SwitchState> {
+// `previous` is whatever the browser sent back: typed unknown so nothing reads it unchecked. It's
+// only ever echoed to the same browser, as the step it was.
+export async function switchStep(previous: unknown, form: FormData): Promise<SwitchState> {
   const intent = field(form, "intent");
   if (intent === "cancel") {
     refresh();
@@ -40,7 +42,7 @@ export async function switchStep(previous: SwitchState, form: FormData): Promise
     // A set switch's button sends its pick; the new switch's form sends its three fields.
     const pick =
       pickOf(field(form, "pick")) ?? pickOf(`${field(form, "key")}:${field(form, "place")}:${field(form, "state")}`);
-    if (pick === null) return previous;
+    if (pick === null) return previous as SwitchState;
     return settle(await previewSwitch(from, pick, field(form, "reason"), session.access_token, mock));
   }
   if (intent === "apply" && from.view === "preview") {
@@ -48,5 +50,5 @@ export async function switchStep(previous: SwitchState, form: FormData): Promise
   }
   // A form that no longer fits the step (a second press queued behind a change that went through)
   // does nothing: the page keeps what it shows.
-  return previous;
+  return previous as SwitchState;
 }

@@ -1293,21 +1293,26 @@ h3 {
   gap: var(--mon_bro-space-2);
 }
 
-/* The features' tables keep the same columns, one under the other. */
-.feature .datatable {
-  table-layout: fixed;
-}
-
+/* The features' tables keep the same columns, one under the other, wherever the words fit; where
+   they don't, a column widens rather than break a word ("Désactivé", "Changement"). */
 .feature .datatable thead th:nth-child(1) {
-  width: 40%;
+  width: 32%;
 }
 
 .feature .datatable thead th:nth-child(2) {
-  width: 18%;
+  width: 20%;
 }
 
 .feature .datatable thead th:nth-child(3) {
-  width: 24%;
+  width: 26%;
+}
+
+/* Below 1200 points, the side column goes under the switches, so their four columns keep room for
+   their words before the tables stack (below 960). */
+@media (max-width: 1199px) {
+  .recordgrid.switches {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* A new switch: its feature, its scope and its effect, one field a line, the button under them. */

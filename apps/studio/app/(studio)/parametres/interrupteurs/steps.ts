@@ -3,7 +3,12 @@
 // (./actions.ts) runs them for the page's forms; the page (./page.tsx) runs the preview for a link
 // from the history (F46's "Prévisualiser le retour en arrière"), since a preview changes nothing
 // (the contract's previewFeatureSwitch).
-// - A preview comes with a new Idempotency-Key for its change (T54).
+// - A preview comes with a new Idempotency-Key for its change (T54), and the switch's state before
+//   it, from the list read beside it: a change doesn't always flip a switch (another operator may
+//   have moved it since the page was shown), so the page never infers it. A switch asked for that is
+//   already in place there gets "Changement déjà en place" instead, with nothing to confirm: when
+//   the list says so, or when the API refuses the preview as asking for the state the switch
+//   already has (INVALID_REQUEST naming `enabled`, the api lane's answer for its slice 7).
 // - The change sends the preview's id and the trimmed reason, with the key kept while the body is
 //   the same (src/command.ts keyFor), so a double press or a retry after a lost answer gets the
 //   first receipt, never a second change.
@@ -28,6 +33,7 @@ import {
   call,
   type ApiResult,
   type FeatureSwitchChangeBody,
+  type FeatureSwitchListBody,
   type FeatureSwitchPreviewBody,
 } from "../../../../src/api.ts";
 import { idOf } from "../../../../src/catalog.ts";
@@ -43,7 +49,7 @@ import {
   type CommandKey,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
-import { FEATURES, pickFrom, pickOf, SCOPES, type Pick } from "../../../../src/switches.ts";
+import { before, FEATURES, pickFrom, pickOf, SCOPES, type Pick } from "../../../../src/switches.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
 /** Why a step didn't go through, when the page stays where it was. */
@@ -60,11 +66,16 @@ export interface Previewed {
 
 export type SwitchOperation = "previewFeatureSwitch" | "applyFeatureSwitch";
 
+/** The switch at the preview's scope before the change, as the list read beside the preview said:
+ * on or off, "none" when no switch is set there yet; null when the list couldn't be read. */
+export type Before = boolean | "none" | null;
+
 export type SwitchState =
   | { readonly view: "list"; readonly problem?: Problem }
   | {
       readonly view: "preview";
       readonly preview: Previewed;
+      readonly before: Before;
       readonly command: CommandKey;
       /** The reason as typed, kept across a failed attempt. */
       readonly reason: string;
@@ -82,12 +93,15 @@ export type SwitchState =
       readonly reason: string;
       readonly problem?: Problem;
     }
+  /** The switch asked for is already in place: nothing to change. */
+  | { readonly view: "unchanged"; readonly pick: Pick }
   | { readonly view: "locked"; readonly pick: Pick }
   | {
       readonly view: "applied";
       readonly change: FeatureSwitchChangeBody;
       readonly effectiveAt: string;
       readonly preview: Previewed;
+      readonly before: Before;
     }
   | {
       readonly view: "refused";
@@ -113,6 +127,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 const count = (value: unknown): number | null =>
   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
+const beforeOf = (value: unknown): Before => (typeof value === "boolean" || value === "none" ? value : null);
 
 /** A preview as the browser sent it back, rebuilt from its checked fields only, or null. */
 function previewedOf(value: unknown): Previewed | null {
@@ -167,7 +182,8 @@ export function stateOf(value: unknown): SwitchState {
     const preview = previewedOf(value["preview"]);
     const command = commandOf(value["command"]);
     if (preview === null || command === null) return LIST;
-    return { view: "preview", preview, command, reason, ...unansweredOf(value["unanswered"]) };
+    const was = beforeOf(value["before"]);
+    return { view: "preview", preview, before: was, command, reason, ...unansweredOf(value["unanswered"]) };
   }
   if (value["view"] === "stale" && isRecord(value["pick"])) {
     const sent = value["pick"];
@@ -200,25 +216,42 @@ export async function previewSwitch(
   mock: string | undefined,
 ): Promise<Outcome> {
   const reason = clip(typed, KEPT_MAX);
-  const result = await call<FeatureSwitchPreviewBody>("previewFeatureSwitch", {
-    method: "post",
-    path: "/v1/studio/feature-switch-previews",
-    body: { key: pick.key, scope: pick.scope, scope_id: pick.scopeId, enabled: pick.enabled },
-    token,
-    mock,
-  });
+  // The list is read beside the preview, for the switch's state before it (both change nothing).
+  const [result, listed] = await Promise.all([
+    call<FeatureSwitchPreviewBody>("previewFeatureSwitch", {
+      method: "post",
+      path: "/v1/studio/feature-switch-previews",
+      body: { key: pick.key, scope: pick.scope, scope_id: pick.scopeId, enabled: pick.enabled },
+      token,
+      mock,
+    }),
+    call<FeatureSwitchListBody>("listFeatureSwitches", {
+      method: "get",
+      path: "/v1/studio/feature-switches",
+      token,
+      mock,
+    }),
+  ]);
   if (result.ok) {
+    // The switch as the preview names it, which is what the change would set.
+    const previewed = pickFrom(result.data);
+    const was = listed.ok ? before(listed.data, previewed) : null;
+    // Already in place (another operator's change, or the new switch's form asking for the state
+    // that's set): nothing to confirm, and the list is read again so the page shows it.
+    if (was === previewed.enabled) return next({ view: "unchanged", pick: previewed }, true);
     const preview = {
       body: result.data,
       at: formatDateTime(result.data.server_time, { now: result.data.server_time }),
     };
-    return next({ view: "preview", preview, command: { key: randomUUID(), sentFor: null }, reason });
+    return next({ view: "preview", preview, before: was, command: { key: randomUUID(), sentFor: null }, reason });
   }
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") return refused(pick, "previewFeatureSwitch", result.error.request_id);
     if (code === "PAID_JOINS_LOCKED") return next({ view: "locked", pick });
+    // The switch already has the state asked for at that scope.
+    if (code === "INVALID_REQUEST" && result.error.param === "enabled") return next({ view: "unchanged", pick }, true);
     // The scope isn't there any more: the list is read again.
     if (code === "NOT_FOUND") return next({ view: "list", problem: { kind: "gone" } }, true);
   }
@@ -240,7 +273,7 @@ export async function applySwitch(
   const text = clip(typed, KEPT_MAX);
   const reason = cleanReason(text);
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
-  const kept = { view: "preview", preview: from.preview, reason: text } as const;
+  const kept = { view: "preview", preview: from.preview, before: from.before, reason: text } as const;
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.body.preview_id, reason };
   const command = keyFor(from.command, await digestOf(body), randomUUID);
@@ -255,7 +288,8 @@ export async function applySwitch(
   if (result.ok) {
     const now = result.answeredAt ?? result.data.effective_at;
     const effectiveAt = formatDateTime(result.data.effective_at, { now });
-    return next({ view: "applied", change: result.data, effectiveAt, preview: from.preview }, true);
+    const applied = { change: result.data, effectiveAt, preview: from.preview, before: from.before };
+    return next({ view: "applied", ...applied }, true);
   }
   const pick = pickFrom(from.preview.body);
   const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");

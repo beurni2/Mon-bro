@@ -1,8 +1,8 @@
 // S14's switch steps on Studio's server (app/(studio)/parametres/interrupteurs/steps.ts), with the
 // API client and the viewer's roles replaced: what each answer the contract allows does to the
-// page's state, paid joins refused outside `dev` at the preview and at the change (T44), the
-// change's Idempotency-Key across retries (T54), and the state the browser sends back, checked
-// before it's used.
+// page's state, the switch's state before a change read beside its preview (never inferred), paid
+// joins refused outside `dev` at the preview and at the change (T44), the change's Idempotency-Key
+// across retries (T54), and the state the browser sends back, checked before it's used.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,7 +13,13 @@ import {
   type Outcome,
   type SwitchState,
 } from "../app/(studio)/parametres/interrupteurs/steps.ts";
-import { call, type ApiResult, type FeatureSwitchChangeBody, type FeatureSwitchPreviewBody } from "./api.ts";
+import {
+  call,
+  type ApiResult,
+  type FeatureSwitchChangeBody,
+  type FeatureSwitchListBody,
+  type FeatureSwitchPreviewBody,
+} from "./api.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
@@ -52,15 +58,40 @@ const CHANGE: FeatureSwitchChangeBody = {
 const previewing: Extract<SwitchState, { view: "preview" }> = {
   view: "preview",
   preview: { body: PREVIEW, at: "2 décembre à 09:05" },
+  before: true,
   command: { key: KEY, sentFor: null },
   reason: "",
 };
 
-const refusal = (status: number, code: string): ApiResult<never> => ({
+/** The switches as listed beside a preview: Plans d’achat at Ouagadougou in the state given. */
+const listed = (enabled: boolean): ApiResult<FeatureSwitchListBody> => ({
+  ok: true,
+  status: 200,
+  data: {
+    items: [
+      {
+        key: "buying_plans",
+        scope: "locality",
+        scope_id: "loc_ouagadougou",
+        scope_name: "Ouagadougou",
+        enabled,
+        version: 4,
+        changed_at: "2026-12-01T09:00:00Z",
+      },
+    ],
+  },
+});
+
+const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
   ok: false,
   kind: "error",
   status,
-  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}` } as never,
+  error: {
+    code,
+    message: "refused",
+    request_id: `req_${code.toLowerCase()}`,
+    ...(param === undefined ? {} : { param }),
+  } as never,
 });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
@@ -73,31 +104,70 @@ beforeEach(() => {
   called.mockReset();
 });
 
+/** The preview's answer, and the list's beside it (by default, the switch on, so turning it off
+ * changes it). */
+function answer(preview: ApiResult<unknown>, list: ApiResult<unknown> = listed(true)) {
+  called.mockImplementation((operation) => Promise.resolve(operation === "listFeatureSwitches" ? list : preview));
+}
+
 describe("a preview", () => {
   it("sends the switch asked for, and comes with a new key, not sent yet, and the reason kept", async () => {
-    called.mockResolvedValueOnce({ ok: true, status: 200, data: PREVIEW });
+    answer({ ok: true, status: 200, data: PREVIEW });
     const state = stateIn(await previewSwitch(LIST, PICK, "Pause", "tok", undefined));
-    expect(state).toMatchObject({ view: "preview", reason: "Pause", preview: { body: PREVIEW } });
+    expect(state).toMatchObject({ view: "preview", reason: "Pause", preview: { body: PREVIEW }, before: true });
     if (state.view !== "preview") return;
     expect(state.command.sentFor).toBeNull();
     expect(state.command.key).toMatch(/^[0-9a-f-]{36}$/u);
-    expect(called.mock.calls[0]?.[0]).toBe("previewFeatureSwitch");
-    expect(called.mock.calls[0]?.[1]).toMatchObject({
+    const sent = called.mock.calls.find((args) => args[0] === "previewFeatureSwitch");
+    expect(sent?.[1]).toMatchObject({
       method: "post",
       path: "/v1/studio/feature-switch-previews",
       body: { key: "buying_plans", scope: "locality", scope_id: "loc_ouagadougou", enabled: false },
     });
+    const read = called.mock.calls.find((args) => args[0] === "listFeatureSwitches");
+    expect(read?.[1]).toMatchObject({ method: "get", path: "/v1/studio/feature-switches", token: "tok" });
+  });
+
+  it("says what the switch was before as the list says, never inferring it from the change", async () => {
+    answer({ ok: true, status: 200, data: PREVIEW }, { ok: true, status: 200, data: { items: [] } });
+    expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toMatchObject({ before: "none" });
+    answer({ ok: true, status: 200, data: PREVIEW }, unreachable);
+    expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toMatchObject({ before: null });
+  });
+
+  it("of a switch already in place there has nothing to confirm, the list read again", async () => {
+    answer({ ok: true, status: 200, data: PREVIEW }, listed(false));
+    expect(await previewSwitch(LIST, PICK, "Pause", "tok", undefined)).toEqual({
+      ended: false,
+      reread: true,
+      state: { view: "unchanged", pick: PICK },
+    });
+  });
+
+  it("refused as asking for the state the switch already has there says it's in place, the list read again", async () => {
+    answer(refusal(422, "INVALID_REQUEST", "enabled"));
+    expect(await previewSwitch(LIST, PICK, "Pause", "tok", undefined)).toEqual({
+      ended: false,
+      reread: true,
+      state: { view: "unchanged", pick: PICK },
+    });
+    // Another field named: a refusal like any other.
+    answer(refusal(422, "INVALID_REQUEST", "scope_id"));
+    expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toEqual({
+      view: "list",
+      problem: { kind: "refused", reference: "req_invalid_request" },
+    });
   });
 
   it("of paid joins outside dev is locked before any reason is typed, nothing changed (T44)", async () => {
-    called.mockResolvedValueOnce(refusal(409, "PAID_JOINS_LOCKED"));
+    answer(refusal(409, "PAID_JOINS_LOCKED"));
     const pick = { ...PICK, key: "paid_joins", enabled: true } as const;
     const outcome = await previewSwitch(LIST, pick, "", "tok", undefined);
     expect(outcome).toEqual({ ended: false, reread: false, state: { view: "locked", pick } });
   });
 
   it("refused for want of a role shows the refusal with its reference and the roles", async () => {
-    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    answer(refusal(403, "FORBIDDEN"));
     const state = stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined));
     expect(state).toEqual({
       view: "refused",
@@ -109,7 +179,7 @@ describe("a preview", () => {
   });
 
   it("of a scope that's gone goes back to the list, read again", async () => {
-    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
+    answer(refusal(404, "NOT_FOUND"));
     expect(await previewSwitch(LIST, PICK, "", "tok", undefined)).toEqual({
       ended: false,
       state: { view: "list", problem: { kind: "gone" } },
@@ -118,12 +188,12 @@ describe("a preview", () => {
   });
 
   it("that fails from the list says so on the list", async () => {
-    called.mockResolvedValueOnce(unreachable);
+    answer(unreachable);
     expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toEqual({
       view: "list",
       problem: { kind: "unreachable" },
     });
-    called.mockResolvedValueOnce(refusal(400, "INVALID_REQUEST"));
+    answer(refusal(400, "INVALID_REQUEST"));
     expect(stateIn(await previewSwitch(LIST, PICK, "", "tok", undefined))).toEqual({
       view: "list",
       problem: { kind: "refused", reference: "req_invalid_request" },
@@ -131,7 +201,7 @@ describe("a preview", () => {
   });
 
   it("that fails from the stale view stays there, with the last preview and the reason", async () => {
-    called.mockResolvedValueOnce(unreachable);
+    answer(unreachable);
     const stale: SwitchState = { view: "stale", pick: PICK, preview: previewing.preview, reason: "Pause" };
     expect(stateIn(await previewSwitch(stale, PICK, "Pause", "tok", undefined))).toEqual({
       ...stale,
@@ -140,7 +210,7 @@ describe("a preview", () => {
   });
 
   it("whose session the API no longer takes ends it", async () => {
-    called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
+    answer(refusal(401, "UNAUTHENTICATED"));
     expect(await previewSwitch(LIST, PICK, "", "tok", undefined)).toEqual({ ended: true });
   });
 });
@@ -158,7 +228,7 @@ describe("a change", () => {
     expect(outcome).toMatchObject({
       ended: false,
       reread: true,
-      state: { view: "applied", change: CHANGE, preview: previewing.preview },
+      state: { view: "applied", change: CHANGE, preview: previewing.preview, before: true },
     });
     expect(called.mock.calls[0]?.[0]).toBe("applyFeatureSwitch");
     expect(called.mock.calls[0]?.[1]).toMatchObject({
@@ -269,6 +339,8 @@ describe("the state the browser sends back", () => {
   it("keeps only the fields it checked", () => {
     const extra = { ...previewing, problem: { kind: "refused", reference: "x" }, preview: { ...previewing.preview } };
     expect(stateOf(extra)).toEqual(previewing);
+    expect(stateOf({ ...previewing, before: "on" })).toEqual({ ...previewing, before: null });
+    expect(stateOf({ ...previewing, before: "none" })).toEqual({ ...previewing, before: "none" });
   });
 
   it("is the list when it's anything else, or malformed", () => {

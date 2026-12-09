@@ -107,6 +107,7 @@ export default async function SwitchesPage({
       canChange={canChange}
       roles={roles}
       initial={initial}
+      fromLink={asked !== undefined}
     />
   );
 }

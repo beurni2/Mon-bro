@@ -4,10 +4,10 @@
 // - the list (F56): paid joins as the environment allows them, then each feature's switches from
 //   the widest scope to the narrowest, the change each offers, and a new switch at a locality or a
 //   zone;
-// - a switch's preview (F45, with F56's panel): before and after, who it affects as counts, the
-//   reason, the time the preview has left;
-// - "Aperçu périmé", "Activation bloquée" (F56's lock), "Interrupteur modifié", and the refused
-//   state (F47).
+// - a switch's preview (F45, with F56's panel): before (as the list read beside the preview said)
+//   and after, who it affects as counts, the reason, the time the preview has left;
+// - "Aperçu périmé", "Changement déjà en place", "Activation bloquée" (F56's lock), "Interrupteur
+//   modifié", and the refused state (F47).
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to
 // the title when the step changes, and to what went wrong when a step fails and stays.
 // The preview counts down from the time the API gave it (T1): the seconds left when it answered,
@@ -24,7 +24,6 @@ import { duration } from "../../../../src/format.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import {
-  before,
   byFeature,
   FEATURES,
   flip,
@@ -72,6 +71,7 @@ export function SwitchFlow({
   canChange,
   roles,
   initial = LIST,
+  fromLink = false,
 }: {
   readonly list: FeatureSwitchListBody;
   /** The localities and zones a new switch is picked from; null when they couldn't be read. */
@@ -80,29 +80,33 @@ export function SwitchFlow({
   readonly environment: Environment;
   /** "2 décembre à 08:40": when the API answered the list. */
   readonly refreshed: string | null;
-  /** When the API answered the list, for the dates' words ("hier", the year when it differs). */
+  /** When the API answered the list: the dates drop their year when it's the same. */
   readonly now: string | null;
   readonly canChange: boolean;
   readonly roles: readonly StudioRole[] | null;
   /** The step to start at: a preview opened from the history's link. */
   readonly initial?: SwitchState;
+  /** True when the page was opened from the history's link (`?apercu=`), whatever it led to. */
+  readonly fromLink?: boolean;
 }) {
   const [state, act, pending] = useActionState(switchStep, initial);
   const title = useRef<HTMLHeadingElement>(null);
-  const shown = useRef<SwitchState["view"]>("list");
+  // The step shown, a preview by its id: a new preview from one whose time ran out is a new step.
+  const step = state.view === "preview" ? `preview:${state.preview.body.preview_id}` : state.view;
+  const shown = useRef(step);
   useEffect(() => {
     const failed = "problem" in state; // a state carries `problem` only when one happened
-    const moved = shown.current !== state.view;
-    shown.current = state.view;
+    const moved = shown.current !== step;
+    shown.current = step;
     // The button pressed was disabled while the step ran, so focus would be lost: a step that
     // failed and stayed shows what went wrong, a new step its title.
     if (failed) document.getElementById("problem-title")?.focus();
     else if (moved) title.current?.focus();
-  }, [state]);
+  }, [state, step]);
   useEffect(() => {
-    // A preview opened from the history's link: a reload shows the list, not another preview.
-    if (initial.view !== "list") window.history.replaceState(null, "", "/parametres/interrupteurs");
-  }, [initial]);
+    // Opened from the history's link: a reload shows the list, not another preview.
+    if (fromLink) window.history.replaceState(null, "", "/parametres/interrupteurs");
+  }, [fromLink]);
 
   const shared: Shared = { list, places, badge, environment, act, pending, titleRef: title, roles };
   switch (state.view) {
@@ -120,6 +124,8 @@ export function SwitchFlow({
           problem={state.problem}
         />
       );
+    case "unchanged":
+      return <StaleView {...shared} pick={state.pick} preview={null} reason="" problem={undefined} unchanged />;
     case "locked":
       return <LockedView {...shared} pick={state.pick} />;
     case "applied":
@@ -159,17 +165,21 @@ function pickWords(shared: Pick & { readonly list: FeatureSwitchListBody; readon
 
 /** Why a step didn't go through, with the request's reference when there is one. A refusal or a
  * failed preview changed nothing; a change that got no answer may have been made, and its retry
- * with the same reason gets the first receipt (T54). */
+ * with the same reason gets the first receipt (T54). So may a refused change whose earlier
+ * attempt is still in doubt (`doubt`): only an answer to that attempt's key can settle it. */
 function ProblemPanel({
   problem,
   step,
   level = 2,
+  doubt = false,
 }: {
   readonly problem: Problem;
   readonly step: "preview" | "apply";
   readonly level?: 2 | 3;
+  readonly doubt?: boolean;
 }) {
-  const unknown = step === "apply" && problem.kind === "unreachable";
+  const maybe = step === "apply" && problem.kind === "refused" && doubt;
+  const unknown = (step === "apply" && problem.kind === "unreachable") || maybe;
   return (
     <StatusPanel
       tone="critical"
@@ -188,7 +198,7 @@ function ProblemPanel({
       {problem.kind === "unreachable" ? <p>{t(unknown ? "switches.problem.unknown" : "common.unchanged")}</p> : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t(maybe ? "switches.problem.maybe" : "common.unchangedRefused")}</p>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
@@ -233,11 +243,15 @@ function PaidJoinsCard({
           <dd>{state}</dd>
         </div>
       </dl>
-      <p className="with-icon">
-        <Icon name="lock" />
-        {t("switches.paid.locked")}
-      </p>
-      <p className="secondary">{t("switches.paid.lockedBody")}</p>
+      {open.length === 0 ? (
+        <>
+          <p className="with-icon">
+            <Icon name="lock" />
+            {t("switches.paid.locked")}
+          </p>
+          <p className="secondary">{t("switches.paid.lockedBody")}</p>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -401,7 +415,7 @@ function ListView({
         </p>
       </PageHead>
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
-      <div className="recordgrid">
+      <div className="recordgrid switches">
         <div className="stack">
           <p className="notice">{t("switches.rule")}</p>
           {canChange ? (
@@ -522,7 +536,7 @@ function Effect({ pick, environment }: { readonly pick: Pick; readonly environme
 
 function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<SwitchState, { view: "preview" }> }) {
   const { preview } = state;
-  const { act, pending, titleRef, list, places } = shared;
+  const { act, pending, titleRef, places } = shared;
   const [reason, setReason] = useState(state.reason);
   // The empty field is announced as invalid once it was left empty or sent empty.
   const [touched, setTouched] = useState(false);
@@ -556,10 +570,12 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
           <section className="card" aria-labelledby="change">
             <h2 id="change">{t("switches.preview.change")}</h2>
             <dl className="rows">
-              <div className="row">
-                <dt>{t("switches.preview.before")}</dt>
-                <dd>{stateWord(before(list, pick))}</dd>
-              </div>
+              {state.before === null ? null : (
+                <div className="row">
+                  <dt>{t("switches.preview.before")}</dt>
+                  <dd>{stateWord(state.before)}</dd>
+                </div>
+              )}
               <div className="row">
                 <dt>{t("switches.preview.after")}</dt>
                 <dd>{stateWord(pick.enabled)}</dd>
@@ -607,7 +623,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
               <p id="reason-error" className="field-error" role="alert">
                 {invalid ? t("switches.preview.reasonMissing") : null}
               </p>
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="apply" level={3} />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} step="apply" level={3} doubt={state.unanswered !== undefined} />
+              )}
               <p className="secondary with-icon">
                 <Icon name="clock" />
                 {expired ? t("switches.preview.expired") : t("switches.preview.validFor", { time: duration(left) })}
@@ -636,24 +654,28 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
 /** "Aperçu périmé": the preview can't be applied any more; preview again, with the reason kept.
  * The switch is checked against the list as it is now, which the server read again behind this
  * step: if it's already in place (another operator's, or a first attempt whose answer was lost),
- * the page says so and offers the history, never the same switch again. */
+ * the page says so and offers the history, never the same switch again. `unchanged`: a preview
+ * found it already in place, so there's nothing to confirm ("Changement déjà en place"). */
 function StaleView({
   pick,
   preview,
   reason,
   problem,
+  unchanged = false,
   ...shared
 }: Shared & {
   readonly pick: Pick;
   readonly preview: Previewed | null;
   readonly reason: string;
   readonly problem: Problem | undefined;
+  readonly unchanged?: boolean;
 }) {
-  const done = inPlace(shared.list, pick);
+  const done = unchanged || inPlace(shared.list, pick);
   const words = pickWords({ ...pick, list: shared.list, places: shared.places });
+  const title = t(unchanged ? "switches.preview.title" : "switches.stale.title");
   return (
     <>
-      <SwitchHead {...shared} title={t("switches.stale.title")} line={subject(pick.key, pick.scope, words)} />
+      <SwitchHead {...shared} title={title} line={subject(pick.key, pick.scope, words)} />
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
       <div className="recordgrid">
         <div className="stack">
@@ -742,10 +764,12 @@ function LockedView({ pick, ...shared }: Shared & { readonly pick: Pick }) {
 }
 
 /** "Interrupteur modifié": what changed, by whom and when, the counts it was decided on, and the
- * reason recorded. A switch's first version was set by this change, so there was none before. */
+ * reason recorded. Before is what the list said beside the preview; a switch's first version was
+ * set by this change, so there was none. When neither says, only after is shown. */
 function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<SwitchState, { view: "applied" }> }) {
   const { change } = state;
   const words = scopeWords(shared.places, change.scope, change.scope_id, change.scope_name, change.scope_zone);
+  const was = change.version === 1 ? "none" : state.before === "none" ? null : state.before;
   return (
     <>
       <SwitchHead
@@ -767,6 +791,9 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Sw
             })}
           >
             <p>{t(change.enabled ? "switches.applied.bodyOn" : "switches.applied.bodyOff", { scope: words })}</p>
+            {change.enabled && change.scope !== "locality" ? (
+              <p className="secondary">{t("switches.preview.narrowOn")}</p>
+            ) : null}
             {change.by.display_name === undefined ? null : (
               <p className="secondary">{t("switches.applied.author", { name: change.by.display_name })}</p>
             )}
@@ -777,10 +804,12 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Sw
           <section className="card" aria-labelledby="recorded">
             <h2 id="recorded">{t("switches.applied.recorded")}</h2>
             <dl className="rows">
-              <div className="row">
-                <dt>{t("switches.preview.before")}</dt>
-                <dd>{stateWord(change.version === 1 ? "none" : !change.enabled)}</dd>
-              </div>
+              {was === null ? null : (
+                <div className="row">
+                  <dt>{t("switches.preview.before")}</dt>
+                  <dd>{stateWord(was)}</dd>
+                </div>
+              )}
               <div className="row">
                 <dt>{t("switches.preview.after")}</dt>
                 <dd>{stateWord(change.enabled)}</dd>
@@ -791,7 +820,13 @@ function AppliedView({ state, ...shared }: Shared & { readonly state: Extract<Sw
               <Link className="secondary-button" href="/parametres/interrupteurs/historique" prefetch={false}>
                 {t("switches.historyLink")}
               </Link>
-              <button type="submit" name="intent" value="cancel" className="text-button centred">
+              <button
+                type="submit"
+                name="intent"
+                value="cancel"
+                className="text-button centred"
+                disabled={shared.pending}
+              >
                 {t("switches.back")}
               </button>
             </form>

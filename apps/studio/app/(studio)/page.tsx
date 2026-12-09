@@ -7,11 +7,13 @@
 // out at /deconnexion, and the sign-in says why. For administrators, F47's paid-joins panel says
 // whether paid joins are on, from S14's switches (./parametres/interrupteurs/): on `dev`, simulated
 // only; elsewhere, closed until the partner's evidence is in (T44); nothing when the switches can't
-// be read. F47's case table waits for the queues' later stages (docs/plans/stage-1-web.md).
+// be read. The panel streams in after the rest (Suspense), so the overview never waits for the
+// switches. F47's case table waits for the queues' later stages (docs/plans/stage-1-web.md).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { call, type FeatureSwitchListBody, type OverviewBody } from "../../src/api.ts";
 import { mockCookie, sessionState } from "../../src/cookies.ts";
@@ -43,8 +45,12 @@ async function paidJoins(overview: OverviewBody): Promise<string[] | null> {
   return result.ok ? paidJoinsOpen(result.data) : null;
 }
 
-/** F47's paid-joins panel, then the way to the switches. */
-function PaidJoinsPanel({ open, dev }: { readonly open: readonly string[]; readonly dev: boolean }) {
+/** F47's paid-joins panel, then the way to the switches; nothing when they can't be read. The lock
+ * shows only while paid joins are off. */
+async function PaidJoinsPanel({ overview }: { readonly overview: OverviewBody }) {
+  const open = await paidJoins(overview);
+  if (open === null) return null;
+  const dev = overview.environment === "dev";
   const places = open.join(", ");
   const title =
     open.length === 0
@@ -52,7 +58,7 @@ function PaidJoinsPanel({ open, dev }: { readonly open: readonly string[]; reado
       : t(dev ? "overview.paid.devOn" : "overview.paid.on", { places });
   return (
     <div className="stack">
-      <CircleCard id="paid" icon="lock" tone="neutral" title={title}>
+      <CircleCard id="paid" icon={open.length === 0 ? "lock" : "info"} tone="neutral" title={title}>
         {dev ? <p>{t("overview.paid.devBody")}</p> : open.length === 0 ? <p>{t("overview.paid.body")}</p> : null}
         <p className="secondary">{t("overview.paid.where")}</p>
       </CircleCard>
@@ -102,7 +108,6 @@ export default async function OverviewPage() {
   }
 
   const overview = result.data;
-  const paid = await paidJoins(overview);
   const queues = [...overview.queues].sort((a, b) => QUEUE_ORDER.indexOf(a.queue) - QUEUE_ORDER.indexOf(b.queue));
   return (
     <>
@@ -167,7 +172,9 @@ export default async function OverviewPage() {
             </Link>
           ) : null}
         </section>
-        {paid === null ? null : <PaidJoinsPanel open={paid} dev={overview.environment === "dev"} />}
+        <Suspense fallback={null}>
+          <PaidJoinsPanel overview={overview} />
+        </Suspense>
       </div>
     </>
   );

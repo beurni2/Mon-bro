@@ -50,8 +50,20 @@ const BODY = {
 const preview: SwitchState = {
   view: "preview",
   preview: { body: BODY, at: "2 décembre à 09:05" },
+  before: true,
   command: { key: KEY, sentFor: null },
   reason: "",
+};
+
+/** A preview's answer; the list read beside it holds no switch, so any switch is a change. */
+const previewed = (data: unknown) => {
+  called.mockImplementation((operation) =>
+    Promise.resolve(
+      operation === "listFeatureSwitches"
+        ? { ok: true, status: 200, data: { items: [] } }
+        : { ok: true, status: 200, data },
+    ),
+  );
 };
 
 beforeEach(() => {
@@ -71,7 +83,7 @@ describe("the switches' forms", () => {
   });
 
   it("preview a set switch's change from its button, with the session's token and the mock's cookie", async () => {
-    called.mockResolvedValueOnce({ ok: true, status: 200, data: BODY });
+    previewed(BODY);
     const state = await switchStep(
       LIST,
       formData({ intent: "preview", pick: "buying_plans:locality:loc_ouagadougou:off" }),
@@ -88,7 +100,7 @@ describe("the switches' forms", () => {
   });
 
   it("preview a new switch from its three fields", async () => {
-    called.mockResolvedValueOnce({ ok: true, status: 200, data: { ...BODY, scope: "zone", scope_id: "zone_pissy" } });
+    previewed({ ...BODY, scope: "zone", scope_id: "zone_pissy" });
     await switchStep(LIST, formData({ intent: "preview", key: "daily_prices", place: "zone:zone_pissy", state: "on" }));
     expect(called).toHaveBeenCalledWith(
       "previewFeatureSwitch",

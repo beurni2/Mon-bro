@@ -680,6 +680,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-switches-paid-on": { ...switches, body: { items: ouagaSwitches(true, true) } },
   // F45: turning Le Prix du Jour off at Ouagadougou, with 30 minutes to confirm.
   "web-prices-off": { ...switchPreview, body: pricesPreview("2026-12-02T09:10:00Z") },
+  // The history's way back: Le Prix du Jour turned on again at Ouagadougou.
+  "web-prices-on": {
+    ...switchPreview,
+    body: { ...pricesPreview("2026-12-02T09:10:00Z", "fsp_daily_prices_on"), enabled: true },
+  },
   // A preview that expires three seconds after the API's answer (T1).
   "web-prices-off-soon": {
     ...switchPreview,
@@ -696,6 +701,21 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       scope_name: "Pissy",
       enabled: true,
       impact: { branches: 2, buyers: 5, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // Plans d'offre turned off at Pissy, where it's already off: Studio says so, with nothing to confirm.
+  "web-pissy-offers-off": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_pissy_offers_off",
+      key: "offer_plans",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      enabled: false,
+      impact: { branches: 2, buyers: 0, open_requests: 0 },
       expires_at: "2026-12-02T09:10:00Z",
       server_time: SERVER_TIME,
     },
