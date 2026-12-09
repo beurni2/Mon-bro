@@ -4,10 +4,18 @@
 // plans" card open the Bons plans tab on that kind. The other actions F19 draws (the search field,
 // "Trouve-moi ça", "Comparer", "Élargir la recherche", "Créer un Plan d'achat", "Demander le prix")
 // arrive with the stages that build them; Stage 0 draws none that would lead nowhere.
+//
+// Stage 1: the greeting and the zones are the buyer's (src/prefs/scope.ts): a signed-in profile's
+// first name and Mes zones, or a guest's zones kept on the phone. Signed in and offline, handoff 1's
+// F20 (B04 / Données anciennes) heads it: "Hors connexion", the time of the profile's last answer
+// in branch time (T1, T52), and "Réessayer". F20 says the offers below come from the last visit;
+// Home shows no offers yet, so its line speaks of the information below.
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+
 import { tb } from "../copy/index.ts";
-import { Card, StatusCard } from "../ui/Card.tsx";
+import { Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -16,13 +24,26 @@ import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
 import type { PlanKind } from "./Plans.tsx";
 
+/** Offline, with the server's time of the last answer (null if none was kept) and the way to read
+ * again. */
+export type Stale = { refreshedAt: string | null; onRetry: () => void };
+
 export type HomeProps = {
   name?: string | undefined;
   zones?: readonly string[] | undefined;
+  stale?: Stale | null | undefined;
   onPlans: (kind: PlanKind) => void;
 };
 
-export function Home({ name, zones, onPlans }: HomeProps) {
+function lastRefresh(at: string): { text: string; spoken: string } {
+  const when = new Date(at);
+  return {
+    text: tb("home.lastRefresh", { when: formatDateTime(when, { now: when }) }),
+    spoken: tb("home.lastRefresh", { when: formatFullDateTime(when) }),
+  };
+}
+
+export function Home({ name, zones, stale, onPlans }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -41,6 +62,18 @@ export function Home({ name, zones, onPlans }: HomeProps) {
           </View>
         ) : null}
       </View>
+      {stale ? (
+        <FailurePanel
+          tone="wait"
+          icon="offline"
+          title={tb("home.offlineTitle")}
+          when={stale.refreshedAt ? lastRefresh(stale.refreshedAt) : undefined}
+          retry={{ label: tb("home.retry"), onPress: stale.onRetry, testID: "home-retry" }}
+          testID="home-stale"
+        >
+          {tb("home.offlineBody")}
+        </FailurePanel>
+      ) : null}
       <Card tone="hero">
         <Txt variant="title" tone="cream">
           {tb("home.heroTitle")}

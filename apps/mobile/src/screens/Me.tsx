@@ -1,47 +1,95 @@
-// Moi in Stage 0: who is signed in (F16's Profil, the number by its last two digits only), the
-// way into Espace Pro (ux §01: "Switch modes from Moi"), and signing out; a guest gets the way to
-// sign in. Reservations, payments, savings, favourites and preferences join as their stages build
-// them (ux §01, §15). Built from the components; for the next handoff to draw.
+// B29 · Moi, from handoff 2's F09 (signed in) and F10 (a guest). Signed in: the first name heading
+// the card ("Profil" until there is one) with the number by its last two digits only (T13);
+// "Mes préférences" and its line; the Espace Pro card in handoff 2's words, in the same place for
+// every signed-in account (its Q1); "Me déconnecter". F09's line names "notifications ·
+// confidentialité", which Mes préférences doesn't hold yet, so the line names what it does (T53).
+// A guest: the invitation to sign in, "Continuer avec mon numéro", and the zones kept on this
+// phone with the way to change them; none yet, the way to choose them (built from the components).
+// Reservations, payments, savings and favourites join Moi as their stages build them (ux §15).
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { Card } from "../ui/Card.tsx";
-import { Screen } from "../ui/Screen.tsx";
+import { Card, StatusCard } from "../ui/Card.tsx";
+import { Link } from "../ui/Link.tsx";
+import { Screen, Spacer } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 
+export type GuestZones = { city: string; zones: readonly string[] } | null;
+
 export type MeProps =
-  | { signedIn: false; onSignIn: () => void }
-  | { signedIn: true; phoneSuffix: string; onPro: () => void; onSignOut: () => void };
+  | { signedIn: false; zones: GuestZones; onSignIn: () => void; onZones: () => void }
+  | {
+      signedIn: true;
+      name?: string | undefined;
+      phoneSuffix: string;
+      onPreferences: () => void;
+      onPro: () => void;
+      onSignOut: () => void;
+    };
 
 export function Me(props: MeProps) {
   return (
     <Screen testID="me" tabbed>
-      <Txt variant="title">{tb("me.title")}</Txt>
-      {props.signedIn ? (
-        <>
-          <Card>
-            <Txt variant="section">{tb("me.profileTitle")}</Txt>
-            <View style={styles.row}>
-              <Txt variant="sub">{tb("me.numberRow")}</Txt>
-              <Txt variant="strong">{tb("me.numberValue", { suffix: props.phoneSuffix })}</Txt>
-            </View>
-          </Card>
-          <Card>
-            <Txt variant="section">{tb("me.proTitle")}</Txt>
-            <Txt>{tb("me.proBody")}</Txt>
-            <Button kind="secondary" label={tb("me.proOpen")} onPress={props.onPro} testID="me-pro" />
-          </Card>
-          <Button kind="text" label={tb("me.signOut")} onPress={props.onSignOut} testID="me-sign-out" />
-        </>
-      ) : (
-        <Card>
-          <Txt variant="section">{tb("me.guestTitle")}</Txt>
-          <Txt>{tb("me.guestBody")}</Txt>
-          <Button label={tb("welcome.signIn")} onPress={props.onSignIn} testID="me-sign-in" />
-        </Card>
-      )}
+      <Txt variant="title" accessibilityRole="header">
+        {tb("me.title")}
+      </Txt>
+      {props.signedIn ? <SignedIn {...props} /> : <Guest {...props} />}
     </Screen>
+  );
+}
+
+function SignedIn({ name, phoneSuffix, onPreferences, onPro, onSignOut }: Extract<MeProps, { signedIn: true }>) {
+  return (
+    <>
+      <Card>
+        <Txt variant="section" testID="me-name">
+          {name ?? tb("me.profileTitle")}
+        </Txt>
+        <View style={styles.row}>
+          <Txt variant="sub">{tb("me.numberRow")}</Txt>
+          <Txt variant="strong">{tb("me.numberValue", { suffix: phoneSuffix })}</Txt>
+        </View>
+      </Card>
+      <Card>
+        <Link label={tb("me.prefsTitle")} chevron onPress={onPreferences} testID="me-preferences" />
+        <Txt variant="sub">{tb("me.prefsLine")}</Txt>
+      </Card>
+      <Card>
+        <Txt variant="section">{tb("me.proTitle")}</Txt>
+        <Txt>{tb("me.proBody")}</Txt>
+        <Button kind="secondary" label={tb("me.proOpen")} onPress={onPro} testID="me-pro" />
+      </Card>
+      <Spacer />
+      <Button kind="text" label={tb("me.signOut")} onPress={onSignOut} testID="me-sign-out" />
+    </>
+  );
+}
+
+function Guest({ zones, onSignIn, onZones }: Extract<MeProps, { signedIn: false }>) {
+  return (
+    <>
+      <StatusCard icon="person" title={tb("me.guestTitle")}>
+        <Txt>{tb("me.guestBody")}</Txt>
+      </StatusCard>
+      <Button label={tb("welcome.signIn")} onPress={onSignIn} testID="me-sign-in" />
+      <Card testID="me-guest-zones">
+        <Txt variant="section">{tb("me.guestZonesTitle")}</Txt>
+        {zones && zones.zones.length > 0 ? (
+          <>
+            <Txt variant="sub">{zones.city}</Txt>
+            <Txt>{zones.zones.join(" · ")}</Txt>
+            <Txt variant="sub">{tb("me.guestZonesNote")}</Txt>
+            <Link label={tb("settings.editZones")} chevron onPress={onZones} testID="me-guest-zones-edit" />
+          </>
+        ) : (
+          <>
+            <Txt variant="sub">{tb("me.guestZonesNone")}</Txt>
+            <Link label={tb("me.guestZonesPick")} chevron onPress={onZones} testID="me-guest-zones-edit" />
+          </>
+        )}
+      </Card>
+    </>
   );
 }
 

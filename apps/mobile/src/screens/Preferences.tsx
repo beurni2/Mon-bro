@@ -2,36 +2,35 @@
 // (step 2), the optional interests (step 3); the guest's choices restored in place of step 2
 // (F13), and the inactive city (F14). Each under the top bar "Préférences" with its back chevron.
 // The "Retour Android" line under each frame is the handoff's annotation, not part of the screen.
-// The city's list opens under its field, one choice per city (sheet 08's single choice), an
-// inactive city with "Localité non desservie" under its name: built from the components, for the
+// The city and its zones are src/screens/Places.tsx's, shared with Mes préférences: the list
+// of cities with "Localité non desservie" under an inactive one is built from the components, for the
 // next handoff. The steps are the route's (app/preferences.tsx); these only show them.
 //
 // A failure no field is at fault for (offline, the service down) shows B02's panel (handoff 2's
 // F02) above the dock, with what was kept and "Réessayer", which repeats what failed. Offline, the
 // step's button is disabled with the reason beside it (T52).
-import { type ComponentRef, type ReactNode, useEffect, useRef } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { selectedLine, summaryLine } from "../prefs/words.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
-import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
-import { Icon } from "../ui/Icon.tsx";
+import { Chip } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen, Spacer } from "../ui/Screen.tsx";
-import { SearchField, TextField } from "../ui/TextField.tsx";
+import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { CityPicker, ZoneBoxes, type City, type Place } from "./Places.tsx";
 
-export type Place = { id: string; name: string };
-export type City = Place & { active: boolean };
+export type { City, Place };
 
 /** What stopped a read or a save, with the way to try it again. */
 export type Stopped = { kind: "offline" | "unavailable"; retry: () => void };
 
-type Frame = {
+export type Frame = {
   onBack: () => void;
   stopped?: Stopped | null | undefined;
   /** A refusal said in words: a zone or a category no longer offered, the profile changed elsewhere. */
@@ -40,20 +39,25 @@ type Frame = {
   offline?: boolean | undefined;
 };
 
-function Frame({
+/** A step's frame: the top bar with its chevron, the body, the refusal and the failure panel under
+ * it, the dock. Mes préférences and a guest's zones use it too, with their own top bar's title and
+ * the tab bar under them. */
+export function Frame({
   onBack,
   stopped,
   refusal,
   dock,
   children,
   testID,
-}: Frame & { dock: ReactNode; children: ReactNode; testID: string }) {
+  header = tb("prefs.header"),
+  tabbed = false,
+}: Frame & { dock: ReactNode; children: ReactNode; testID: string; header?: string; tabbed?: boolean }) {
   const title = stopped ? tb(stopped.kind === "offline" ? "prefs.offlineTitle" : "prefs.unavailableTitle") : undefined;
   const body = stopped ? tb(stopped.kind === "offline" ? "prefs.offlineBody" : "prefs.unavailableBody") : undefined;
   useAnnounce(stopped?.kind ?? null, title && body ? `${title}. ${body}` : undefined);
   useAnnounce(refusal ?? null, refusal);
   return (
-    <Screen title={tb("prefs.header")} onBack={onBack} backLabel={tb("prefs.back")} dock={dock} testID={testID}>
+    <Screen title={header} onBack={onBack} backLabel={tb("prefs.back")} dock={dock} testID={testID} tabbed={tabbed}>
       {children}
       {refusal ? (
         <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="prefs-refusal">
@@ -86,7 +90,7 @@ function Step({ step, title }: { step: 1 | 2 | 3; title: string }) {
   );
 }
 
-function Action({
+export function Action({
   label,
   onPress,
   busy,
@@ -141,14 +145,6 @@ export function NameStep(props: NameStepProps) {
   const { name, onName, nameError, cities, city, citiesOpen, onCities, onCity, cityError, busy, onContinue, waiting } =
     props;
   useAnnounce(cityError ?? null, cityError);
-  // The list closes once a city is chosen, or with Back: focus goes back to the field (T51).
-  const field = useRef<ComponentRef<typeof Pressable>>(null);
-  const wasOpen = useRef(citiesOpen);
-  useEffect(() => {
-    if (wasOpen.current && !citiesOpen && field.current)
-      AccessibilityInfo.sendAccessibilityEvent(field.current, "focus");
-    wasOpen.current = citiesOpen;
-  }, [citiesOpen]);
   return (
     <Frame
       {...props}
@@ -177,46 +173,17 @@ export function NameStep(props: NameStepProps) {
         onSubmit={onContinue}
         testID="prefs-name-field"
       />
-      <View style={styles.stack}>
-        <Txt variant="strong">{tb("prefs.cityLabel")}</Txt>
-        <Pressable
-          ref={field}
-          onPress={cities && !busy ? onCities : undefined}
-          accessibilityRole="button"
-          accessibilityLabel={tb("prefs.cityField", { city: city?.name ?? tb("prefs.cityNone") })}
-          accessibilityState={{ expanded: citiesOpen, disabled: !cities || busy }}
-          testID="prefs-city"
-          style={[styles.field, cityError ? styles.invalid : null]}
-        >
-          <Icon name="pin" color={color.ink} />
-          <Txt tone={city ? "ink" : "secondary"} style={styles.grow}>
-            {cities ? (city?.name ?? tb("prefs.cityNone")) : tb("prefs.loading")}
-          </Txt>
-        </Pressable>
-        {citiesOpen && cities ? (
-          <View accessibilityRole="radiogroup" accessibilityLabel={tb("prefs.cityLabel")} testID="prefs-cities">
-            {cities.map((one) => (
-              <RadioRow
-                key={one.id}
-                label={one.name}
-                line={one.active ? undefined : tb("prefs.cityInactive")}
-                checked={city?.id === one.id}
-                onPress={() => {
-                  onCity(one);
-                }}
-                testID={`prefs-city-${one.id}`}
-              />
-            ))}
-          </View>
-        ) : null}
-        {cityError ? (
-          <Txt variant="sub" tone="critical">
-            {cityError}
-          </Txt>
-        ) : (
-          <Txt variant="sub">{tb("prefs.cityHint")}</Txt>
-        )}
-      </View>
+      <CityPicker
+        cities={cities}
+        city={city}
+        open={citiesOpen}
+        onOpen={onCities}
+        onCity={onCity}
+        error={cityError}
+        hint={tb("prefs.cityHint")}
+        busy={busy}
+        id="prefs"
+      />
     </Frame>
   );
 }
@@ -260,40 +227,16 @@ export function ZonesStep(props: ZonesStepProps) {
       <Step step={2} title={tb("prefs.zonesTitle")} />
       <Txt>{tb("prefs.zonesLead")}</Txt>
       <Txt variant="fine">{tb("prefs.zonesCity", { city })}</Txt>
-      <SearchField label={tb("prefs.zonesSearch")} value={search} onChange={onSearch} testID="prefs-zones-search" />
-      {zones === null ? (
-        props.stopped ? null : (
-          <Loading />
-        )
-      ) : shown.length === 0 && search.trim() !== "" ? (
-        <Card testID="prefs-zones-not-found">
-          <Txt variant="strong">{tb("prefs.zonesNotFound")}</Txt>
-          <Txt variant="sub">{tb("prefs.zonesNotFoundBody")}</Txt>
-          <Link
-            label={tb("prefs.zonesClear")}
-            chevron
-            role="button"
-            onPress={() => {
-              onSearch("");
-            }}
-            testID="prefs-zones-clear"
-          />
-        </Card>
-      ) : (
-        <View>
-          {shown.map((zone) => (
-            <CheckRow
-              key={zone.id}
-              label={zone.name}
-              checked={selected.includes(zone.id)}
-              onPress={() => {
-                onToggle(zone.id);
-              }}
-              testID={`prefs-zone-${zone.id}`}
-            />
-          ))}
-        </View>
-      )}
+      <ZoneBoxes
+        zones={zones}
+        shown={shown}
+        selected={selected}
+        onToggle={onToggle}
+        search={search}
+        onSearch={onSearch}
+        stopped={Boolean(props.stopped)}
+        id="prefs"
+      />
       {none ? (
         <>
           <Txt variant="sub" tone="critical" style={styles.underBoxes}>
@@ -473,7 +416,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  invalid: { borderWidth: 2, borderColor: color.critical },
   grow: { flex: 1, minWidth: 0 },
   underBoxes: { marginLeft: 40 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 12 },

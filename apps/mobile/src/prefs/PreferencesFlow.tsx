@@ -20,17 +20,12 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import {
   categoriesQuery,
-  holds,
-  keepMe,
   localitiesQuery,
   meQuery,
-  replaceMyZones,
-  updateMe,
   zonesQuery,
   type MeChange,
   type ZonesChange,
 } from "../api/profile.ts";
-import { FailureError, type Fetched } from "../api/query.ts";
 import type { MeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import {
@@ -44,21 +39,11 @@ import {
   type Stopped,
 } from "../screens/Preferences.tsx";
 import type { GuestChoices } from "./guest.ts";
+import { failureOf, isRule, latestMe, saveProfile, stoppedKind } from "./save.ts";
 import { matches } from "./search.ts";
 
 type StepName = "name" | "zones" | "restored" | "interests" | "inactive";
 type Action = "name" | "zones" | "interests";
-
-const failureOf = (error: unknown): Failure =>
-  error instanceof FailureError ? error.failure : { kind: "unavailable" };
-
-const isRule = (error: unknown, code: string) => {
-  const failure = error ? failureOf(error) : null;
-  return failure?.kind === "rule" && failure.code === code;
-};
-
-/** How a failed read or save is shown: offline, or the service not answering as it should. */
-const stoppedKind = (failure: Failure): Stopped["kind"] => (failure.kind === "offline" ? "offline" : "unavailable");
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id) => b.includes(id));
@@ -99,7 +84,7 @@ export function PreferencesFlow({
   /** The profile as last saved: each save's answer replaces the cached one. `saved` follows it on
    * screen; `latest()` reads it at the moment a save is sent. */
   const saved = useQuery({ queryKey: keys.me(), queryFn: meQuery(send), enabled: false }).data?.data ?? me;
-  const latest = () => client.getQueryData<Fetched<MeBody>>(keys.me())?.data ?? me;
+  const latest = () => latestMe(client, me);
   const interests = picks ?? saved.interest_category_ids;
 
   const cities = useQuery({ queryKey: keys.localities(), queryFn: localitiesQuery(send) });
@@ -149,35 +134,19 @@ export function PreferencesFlow({
     setFailed(null);
   };
 
-  /** Saves a change; answers whether the step can go on. `refused` handles a refusal on its merits
-   * and answers whether it did. */
+  /** Saves a change (src/prefs/save.ts); answers whether the step can go on. `refused` handles a
+   * refusal on its merits and answers whether it did. */
   async function save(
     change: MeChange | ZonesChange,
     action: Action,
     refused: (failure: Failure) => boolean,
   ): Promise<boolean> {
-    try {
-      const version = latest().version;
-      const answer =
-        "locality_id" in change ? await replaceMyZones(send, version, change) : await updateMe(send, version, change);
-      keepMe(client, answer);
-      return true;
-    } catch (error) {
-      const failure = failureOf(error);
-      if (failure.kind === "versionConflict") {
-        const fresh = await client
-          .query({ queryKey: keys.me(), queryFn: meQuery(send), staleTime: 0, retry: false })
-          .catch(() => null);
-        if (fresh && holds(fresh.data, change)) return true;
-        setRefusal(tb("prefs.conflict"));
-        return false;
-      }
-      // A session the server ended signs the phone out (src/api/client.ts); the route then leaves.
-      if (failure.kind === "signedOut") return false;
-      if (refused(failure)) return false;
-      setFailed({ kind: stoppedKind(failure), action });
-      return false;
-    }
+    const result = await saveProfile(send, client, me, change);
+    if (result.ok) return true;
+    if (result.why === "conflict") setRefusal(tb("prefs.conflict"));
+    else if (result.why === "failed" && !refused(result.failure))
+      setFailed({ kind: stoppedKind(result.failure), action });
+    return false;
   }
 
   /** Where step 1 leads for a city: the inactive city, the guest's choices, or the zones. */
