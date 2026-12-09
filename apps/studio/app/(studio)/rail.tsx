@@ -2,8 +2,9 @@
 // The rail's built destinations: Marchés, the section F47 and F48 mark, and under it the pages
 // Stage 1 builds there: Géographie; then Catalogue, S02's proposals and merges (handoff 2's F32 to
 // F37, F50 and F51); then Boutiques, S03's verification queue (F38 to F44). Each is shown only to
-// the roles that may read it (src/roles.ts; ux §01: "Hide actions outside the operator's role"). The link to the page you're on carries aria-current="page"; a page
-// under it, "true"; a section stays marked on every page of it, as F48 and F38 draw it.
+// the roles that may read it (src/roles.ts; ux §01: "Hide actions outside the operator's role").
+// The link to the page you're on carries aria-current="page"; a page under it, "true"; a section
+// stays marked on every page of it, as F48 and F38 draw it.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 

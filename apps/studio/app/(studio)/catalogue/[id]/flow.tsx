@@ -123,7 +123,7 @@ export function ProposalFlow({
     case "recorded":
       return <RecordedView {...shared} record={state.record} at={state.at} />;
     case "conflict":
-      return <ConflictView {...shared} reason={state.reason} />;
+      return <ConflictView {...shared} reason={state.reason} uncertain={state.uncertain === true} />;
     case "refused":
       return (
         <>
@@ -645,9 +645,13 @@ function MatchView({ state, ...shared }: Shared & { readonly state: FormState })
               <p id="results-title" className="notice" tabIndex={-1}>
                 {t("catalog.match.searchUnavailable")}
               </p>
-            ) : found.length === 0 && state.search.results.length === 0 ? (
+            ) : state.search.results.length === 0 ? (
               <p id="results-title" className="secondary" tabIndex={-1}>
                 {t("catalog.match.noResult", { q: state.search.q })}
+              </p>
+            ) : found.length === 0 ? (
+              <p id="results-title" className="secondary" tabIndex={-1}>
+                {t("catalog.match.allListed", { q: state.search.q })}
               </p>
             ) : (
               <ChoiceGroup
@@ -786,17 +790,31 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
   );
 }
 
-/** "Proposition déjà décidée": another decision was recorded first (STATE_CONFLICT). The proposal
- * was read again behind this step; the text typed is shown for the record, never sent again. */
-function ConflictView({ reason, ...shared }: Shared & { readonly reason: string }) {
+/** STATE_CONFLICT: the proposal was read again behind this step. Usually another decision was
+ * recorded first ("Proposition déjà décidée"); if it is still in review, it changed in another way.
+ * After an earlier attempt that went unanswered, the decision now recorded may be this operator's
+ * own, so the card says so instead of claiming it was someone else's. The text typed is shown for
+ * the record, never sent again. */
+function ConflictView({
+  reason,
+  uncertain,
+  ...shared
+}: Shared & { readonly reason: string; readonly uncertain: boolean }) {
   const { proposal } = shared;
+  const open = decidable(proposal.status);
+  const cardTitle = open
+    ? t("catalog.conflict.changedCard")
+    : uncertain
+      ? t("catalog.conflict.recordedCard")
+      : t("catalog.conflict.cardTitle");
   return (
     <>
-      <StepHead shared={shared} title={t("catalog.conflict.title")} />
+      <StepHead shared={shared} title={open ? t("catalog.conflict.changedTitle") : t("catalog.conflict.title")} />
       <div className="recordgrid">
         <div className="stack">
-          <CircleCard id="conflict" icon="clock" tone="warn" title={t("catalog.conflict.cardTitle")}>
+          <CircleCard id="conflict" icon="clock" tone="warn" title={cardTitle}>
             <p>{t("catalog.conflict.body")}</p>
+            {uncertain && !open ? <p>{t("catalog.conflict.maybeYours")}</p> : null}
             <p className="secondary">{t("catalog.conflict.now", { status: statusWord(proposal.status) })}</p>
           </CircleCard>
           {reason.trim() === "" ? null : (

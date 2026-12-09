@@ -53,7 +53,24 @@ export async function digestOf(body: unknown): Promise<string> {
   return Buffer.from(hash).toString("base64url");
 }
 
+/**
+ * The key of a command's attempt that got no answer, which may have been applied: after an attempt
+ * sent with `key`, the attempt still in doubt. An answer to the same key settles it (the API returns
+ * the first receipt for a key it applied, T54); an answer to another key (the body was edited since)
+ * settles nothing about the first, and "*" stands for several keys in doubt.
+ */
+export function unansweredAfter(previous: string | undefined, key: string, answered: boolean): string | undefined {
+  if (answered) return previous === key ? undefined : previous;
+  return previous === undefined || previous === key ? key : "*";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/** The attempt in doubt as the browser sent it back: a UUID or "*", else none. */
+export function unansweredOf(value: unknown): { unanswered?: string } {
+  return value === "*" || (typeof value === "string" && UUID.test(value)) ? { unanswered: value } : {};
+}
+
 /** digestOf's SHA-256 in base64url. */
 const DIGEST = /^[A-Za-z0-9_-]{43}$/u;
 

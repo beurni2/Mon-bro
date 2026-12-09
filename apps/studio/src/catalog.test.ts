@@ -1,7 +1,8 @@
 // S02's rules (src/catalog.ts) and the command helpers it shares (src/command.ts): the queue's
 // statuses, how a pack reads (spec §26), the decision bodies the contract's CatalogDecision takes and
 // what a form still lacks (FQ33; ux §19's reason for every change), the merge's checks before it's
-// sent (handoff 2's F51), and a command's key as the browser sends it back (T54).
+// sent (handoff 2's F51), a command's key as the browser sends it back, and the attempt left in doubt
+// by a send that got no answer (T54).
 import { describe, expect, it } from "vitest";
 
 import type { VariantBody } from "./api.ts";
@@ -19,7 +20,7 @@ import {
   variantLine,
   type Draft,
 } from "./catalog.ts";
-import { commandOf } from "./command.ts";
+import { commandOf, unansweredAfter, unansweredOf } from "./command.ts";
 
 const NB = " ";
 const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
@@ -157,6 +158,32 @@ describe("a command's key, as the browser sends it back", () => {
       { key: KEY, sentFor: 5 },
     ]) {
       expect(commandOf(value)).toBeNull();
+    }
+  });
+});
+
+describe("an attempt that got no answer", () => {
+  const OTHER = "6d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6";
+
+  it("stays in doubt until an answer to its own key settles it", () => {
+    expect(unansweredAfter(undefined, KEY, false)).toBe(KEY);
+    expect(unansweredAfter(KEY, KEY, false)).toBe(KEY);
+    expect(unansweredAfter(KEY, KEY, true)).toBeUndefined();
+    expect(unansweredAfter(undefined, KEY, true)).toBeUndefined();
+  });
+
+  it("isn't settled by an answer to another key, and two keys in doubt are several (*)", () => {
+    expect(unansweredAfter(KEY, OTHER, true)).toBe(KEY);
+    expect(unansweredAfter(KEY, OTHER, false)).toBe("*");
+    expect(unansweredAfter("*", KEY, true)).toBe("*");
+    expect(unansweredAfter("*", KEY, false)).toBe("*");
+  });
+
+  it("is read back from the browser as a UUID or *, else as none", () => {
+    expect(unansweredOf(KEY)).toEqual({ unanswered: KEY });
+    expect(unansweredOf("*")).toEqual({ unanswered: "*" });
+    for (const value of [undefined, null, "", "**", KEY.toUpperCase(), 5, { key: KEY }]) {
+      expect(unansweredOf(value)).toEqual({});
     }
   });
 });

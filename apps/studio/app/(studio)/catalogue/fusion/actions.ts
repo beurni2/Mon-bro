@@ -9,7 +9,16 @@ import { redirect } from "next/navigation";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import { idOf } from "../../../../src/catalog.ts";
-import { applyMerge, CHOOSE, checksOf, previewMerge, stateOf, type MergeState, type Outcome } from "./steps.ts";
+import {
+  applyMerge,
+  CHOOSE,
+  checksOf,
+  previewMerge,
+  staleFrom,
+  stateOf,
+  type MergeState,
+  type Outcome,
+} from "./steps.ts";
 
 const field = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -36,11 +45,15 @@ export async function mergeStep(previous: unknown, form: FormData): Promise<Merg
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const mock = await mockCookie();
-  if (intent === "preview" && (from.view === "choose" || from.view === "stale")) {
+  // A preview whose time ran out shows "Aperçu périmé" in the page alone (./flow.tsx), so its new
+  // preview is asked from the preview step, as from that out-of-date one.
+  if (intent === "preview" && (from.view === "choose" || from.view === "stale" || from.view === "preview")) {
     const source = idOf(field(form, "source"));
     const target = idOf(field(form, "target"));
     if (source === null || target === null || source === target) return from;
-    return settle(await previewMerge(from, source, target, field(form, "reason"), session.access_token, mock));
+    const reason = field(form, "reason");
+    const start = from.view === "preview" ? staleFrom(from, reason) : from;
+    return settle(await previewMerge(start, source, target, reason, session.access_token, mock));
   }
   if (intent === "merge" && from.view === "preview") {
     const checks = checksOf(form.getAll("check"));

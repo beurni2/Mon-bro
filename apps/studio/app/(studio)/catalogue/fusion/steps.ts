@@ -9,7 +9,10 @@
 //   is the same (src/command.ts keyFor): a double press or a retry after a lost answer gets the
 //   first receipt, never a second merge.
 // - A merge that got no answer may have been made: the page says so, and a retry with nothing
-//   changed sends the same key (./flow.tsx ProblemPanel).
+//   changed sends the same key (./flow.tsx ProblemPanel), whose answer settles it. Until then the
+//   attempt stays in doubt (`unanswered`, src/command.ts unansweredAfter): an out-of-date or
+//   blocked answer to another key (the reason edited since) can't prove that nothing was merged,
+//   so the page then says the merge may have been made (`uncertain`).
 // - A preview the API no longer takes (expired, out of date, or not this operator's: PREVIEW_STALE
 //   or NOT_FOUND) shows "Aperçu périmé" with the reason kept; units reserved or pooled on the
 //   duplicate (UNITS_COMMITTED, at the preview or at the merge) show "Fusion bloquée" (handoff 2's
@@ -22,7 +25,16 @@ import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type MergeBody, type MergePreviewBody } from "../../../../src/api.ts";
 import { idOf, MERGE_CHECKS, mergeBody, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
-import { clip, commandOf, digestOf, keyFor, REASON_MAX, type CommandKey } from "../../../../src/command.ts";
+import {
+  clip,
+  commandOf,
+  digestOf,
+  keyFor,
+  REASON_MAX,
+  unansweredAfter,
+  unansweredOf,
+  type CommandKey,
+} from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
@@ -51,6 +63,9 @@ export type MergeState =
       /** What the merge still lacks, after a send without it. */
       readonly missing?: readonly MergeMissing[];
       readonly problem?: Problem;
+      /** The key of an attempt at this preview that got no answer, "*" for several: it may have
+       * been applied. */
+      readonly unanswered?: string;
     }
   | {
       readonly view: "stale";
@@ -60,8 +75,14 @@ export type MergeState =
       readonly preview: Previewed | null;
       readonly reason: string;
       readonly problem?: Problem;
+      readonly uncertain?: true;
     }
-  | { readonly view: "blocked"; readonly source: string; readonly target: string }
+  | {
+      readonly view: "blocked";
+      readonly source: string;
+      readonly target: string;
+      readonly uncertain?: true;
+    }
   | {
       readonly view: "merged";
       readonly merge: MergeBody;
@@ -89,27 +110,53 @@ const KEPT_MAX = REASON_MAX + 100;
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
-const isRef = (value: unknown) => isRecord(value) && isText(value["id"], 128) && isText(value["label"], 512);
+
+/** A variant's id and label, as the browser sent them back, or null. */
+function refOf(value: unknown): { id: string; label: string } | null {
+  if (!isRecord(value) || !isText(value["label"], 512)) return null;
+  const id = idOf(value["id"]);
+  return id === null ? null : { id, label: value["label"] };
+}
+
+const count = (value: unknown): number | null =>
+  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 
 /** The checks a form sent, each once, in F51's order. */
 export function checksOf(sent: readonly unknown[]): MergeCheck[] {
   return MERGE_CHECKS.filter((check) => sent.includes(check));
 }
 
+/** A preview as the browser sent it back, rebuilt from its checked fields only, or null. */
 function previewedOf(value: unknown): Previewed | null {
   if (!isRecord(value) || !isText(value["at"], 64) || !isRecord(value["body"])) return null;
   const body = value["body"];
-  const affected = body["affected"];
-  const valid =
-    isText(body["preview_id"], 128) &&
-    isRef(body["source"]) &&
-    isRef(body["target"]) &&
-    isRecord(affected) &&
-    ["branches", "stock_lines", "units"].every((key) => Number.isSafeInteger(affected[key])) &&
-    isText(body["expires_at"], 64) &&
-    isText(body["server_time"], 64);
-  return valid ? { body: body as unknown as MergePreviewBody, at: value["at"] } : null;
+  const affected = isRecord(body["affected"]) ? body["affected"] : {};
+  const previewId = idOf(body["preview_id"]);
+  const source = refOf(body["source"]);
+  const target = refOf(body["target"]);
+  const branches = count(affected["branches"]);
+  const lines = count(affected["stock_lines"]);
+  const units = count(affected["units"]);
+  const expiresAt = body["expires_at"];
+  const serverTime = body["server_time"];
+  if (previewId === null || source === null || target === null || branches === null || lines === null) return null;
+  if (units === null || !isText(expiresAt, 64) || !isText(serverTime, 64)) return null;
+  return {
+    body: {
+      preview_id: previewId,
+      source,
+      target,
+      affected: { branches, stock_lines: lines, units },
+      expires_at: expiresAt,
+      server_time: serverTime,
+    },
+    at: value["at"],
+  };
 }
+
+/** The browser's `uncertain` flag: only `true` counts. */
+const uncertainOf = (value: unknown): { uncertain?: true } => (value === true ? { uncertain: true } : {});
+const uncertainIf = (doubt: boolean): { uncertain?: true } => (doubt ? { uncertain: true } : {});
 
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the
@@ -125,15 +172,42 @@ export function stateOf(value: unknown): MergeState {
     const command = commandOf(value["command"]);
     const checks = value["checks"];
     if (preview === null || command === null || !Array.isArray(checks)) return CHOOSE;
-    return { view: "preview", preview, command, reason, checks: checksOf(checks) };
+    return {
+      view: "preview",
+      preview,
+      command,
+      reason,
+      checks: checksOf(checks),
+      ...unansweredOf(value["unanswered"]),
+    };
   }
   if (value["view"] === "stale") {
     const source = idOf(value["source"]);
     const target = idOf(value["target"]);
     if (source === null || target === null) return CHOOSE;
-    return { view: "stale", source, target, preview: previewedOf(value["preview"]), reason };
+    return {
+      view: "stale",
+      source,
+      target,
+      preview: previewedOf(value["preview"]),
+      reason,
+      ...uncertainOf(value["uncertain"]),
+    };
   }
   return CHOOSE;
+}
+
+/** The out-of-date step a preview becomes once its time ran out in the page: a new preview is asked
+ * from there, with the reason typed (./actions.ts). */
+export function staleFrom(from: Extract<MergeState, { view: "preview" }>, typed: string): MergeState {
+  return {
+    view: "stale",
+    source: from.preview.body.source.id,
+    target: from.preview.body.target.id,
+    preview: from.preview,
+    reason: clip(typed, KEPT_MAX),
+    ...uncertainIf(from.unanswered !== undefined),
+  };
 }
 
 function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
@@ -195,8 +269,9 @@ export async function applyMerge(
 ): Promise<Outcome> {
   const text = clip(typed, KEPT_MAX);
   const kept = { view: "preview", preview: from.preview, reason: text, checks } as const;
+  const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   const checked = mergeBody(from.preview.body.preview_id, checks, text);
-  if ("missing" in checked) return next({ ...kept, command: from.command, missing: checked.missing });
+  if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, missing: checked.missing });
   const { body } = checked;
   const command = keyFor(from.command, await digestOf(body), randomUUID);
   const result = await call<MergeBody>("mergeVariants", {
@@ -213,18 +288,26 @@ export async function applyMerge(
   }
   const source = from.preview.body.source.id;
   const target = from.preview.body.target.id;
+  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  const unsure = uncertainIf(unanswered !== undefined);
+  const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") return refused("mergeVariants", result.error.request_id);
     if (code === "PREVIEW_STALE" || code === "NOT_FOUND") {
-      return next({ view: "stale", source, target, preview: from.preview, reason: text }, true);
+      return next({ view: "stale", source, target, preview: from.preview, reason: text, ...unsure }, true);
     }
-    if (code === "UNITS_COMMITTED") return next({ view: "blocked", source, target }, true);
+    if (code === "UNITS_COMMITTED") return next({ view: "blocked", source, target, ...unsure }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
-      return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });
+      return next({
+        ...kept,
+        ...stillDoubt,
+        command: { key: randomUUID(), sentFor: null },
+        problem: problemOf(result),
+      });
     }
   }
-  return next({ ...kept, command, problem: problemOf(result) });
+  return next({ ...kept, ...stillDoubt, command, problem: problemOf(result) });
 }

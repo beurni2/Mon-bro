@@ -8,9 +8,12 @@
 //   decision. If an attempt had gone through and the operator then edits the reason, the new key
 //   meets the decided proposal: STATE_CONFLICT, still never a second decision.
 // - A decision that got no answer may have been recorded: the page says so, and a retry with
-//   nothing changed sends the same key (./flow.tsx ProblemPanel).
+//   nothing changed sends the same key (./flow.tsx ProblemPanel), whose answer settles it. Until
+//   then the attempt stays in doubt (`unanswered`, src/command.ts unansweredAfter), and a
+//   STATE_CONFLICT answered to another key says the decision recorded may be the operator's own.
 // - A proposal decided meanwhile (STATE_CONFLICT) shows "Proposition déjà décidée" with the
-//   proposal read again behind it and the text typed shown for the record; nothing is sent again.
+//   proposal read again behind it ("Proposition modifiée" if it's still in review) and the text
+//   typed shown for the record; nothing is sent again.
 //   FORBIDDEN shows the refused state (F47) without signing out.
 // - Looking for a variant asks the catalog's public search (the contract's searchVariants) with the
 //   words typed, and keeps the draft: the variant chosen and the reason typed come back with the
@@ -23,7 +26,16 @@ import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type ProposalBody, type VariantPageBody } from "../../../../src/api.ts";
 import { decisionBody, idOf, variantLine, type Draft, type Missing, type Outcome } from "../../../../src/catalog.ts";
-import { clip, commandOf, digestOf, keyFor, REASON_MAX, type CommandKey } from "../../../../src/command.ts";
+import {
+  clip,
+  commandOf,
+  digestOf,
+  keyFor,
+  REASON_MAX,
+  unansweredAfter,
+  unansweredOf,
+  type CommandKey,
+} from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
@@ -62,6 +74,8 @@ export type FormState = {
   /** What the decision still lacks, after a send without it. */
   readonly missing?: readonly Missing[];
   readonly problem?: Problem;
+  /** The key of an attempt that got no answer, "*" for several: it may have been recorded. */
+  readonly unanswered?: string;
 };
 
 export type ProposalState =
@@ -74,7 +88,13 @@ export type ProposalState =
       /** When it was recorded, in words ("2 décembre à 09:05"). */
       readonly at: string;
     }
-  | { readonly view: "conflict"; readonly reason: string }
+  | {
+      readonly view: "conflict";
+      /** The text typed, shown for the record. */
+      readonly reason: string;
+      /** True when an earlier attempt got no answer: the decision recorded may be this one. */
+      readonly uncertain?: true;
+    }
   | {
       readonly view: "refused";
       readonly roles: readonly StudioRole[] | null;
@@ -153,6 +173,7 @@ export function stateOf(value: unknown): ProposalState {
     command,
     draft: { outcome: view, variant, reason: draft["reason"] },
     ...(search === undefined ? {} : { search }),
+    ...unansweredOf(value["unanswered"]),
   };
 }
 
@@ -181,8 +202,18 @@ export async function findVariants(
   mock: string | undefined,
 ): Promise<StepOutcome> {
   const q = clip(typed.trim(), QUERY_MAX + 1);
-  const kept: FormState = { view: from.view, proposal: from.proposal, command: from.command, draft };
-  if (q.length === 0 || q.length > QUERY_MAX) return next(kept);
+  const kept: FormState = {
+    view: from.view,
+    proposal: from.proposal,
+    command: from.command,
+    draft,
+    ...(from.unanswered === undefined ? {} : { unanswered: from.unanswered }),
+  };
+  // Words outside the contract's length (Enter pressed on a choice sends the search's empty
+  // field) search nothing and keep the last results, so the choice made among them stays.
+  if (q.length === 0 || q.length > QUERY_MAX) {
+    return next(from.search === undefined ? kept : { ...kept, search: from.search });
+  }
   const result = await call<VariantPageBody>("searchVariants", {
     method: "get",
     path: `/v1/catalog/variants?${new URLSearchParams({ q }).toString()}`,
@@ -209,8 +240,9 @@ export async function decide(
     draft,
     ...(from.search === undefined ? {} : { search: from.search }),
   } as const;
+  const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   const checked = decisionBody(draft);
-  if ("missing" in checked) return next({ ...kept, command: from.command, missing: checked.missing });
+  if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, missing: checked.missing });
   const { body } = checked;
   const command = keyFor(from.command, await digestOf(body), randomUUID);
   const result = await call<ProposalBody>("decideCatalogProposal", {
@@ -226,21 +258,31 @@ export async function decide(
     const at = decidedAt === undefined ? "" : formatDateTime(decidedAt, { now: result.answeredAt ?? decidedAt });
     return next({ view: "recorded", record: result.data, at }, true);
   }
+  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
     if (code === "FORBIDDEN") {
       return next({ view: "refused", roles: await viewerRoles(), reference: result.error.request_id });
     }
-    if (code === "STATE_CONFLICT") return next({ view: "conflict", reason: draft.reason }, true);
-    if (code === "NOT_FOUND" && result.error.param === "variant_id") {
-      return next({ ...kept, command, problem: { kind: "variantGone" } });
+    if (code === "STATE_CONFLICT") {
+      const uncertain = unanswered === undefined ? {} : ({ uncertain: true } as const);
+      return next({ view: "conflict", reason: draft.reason, ...uncertain }, true);
     }
-    if (code === "NOT_FOUND") return next({ ...kept, command, problem: { kind: "gone" } }, true);
+    if (code === "NOT_FOUND" && result.error.param === "variant_id") {
+      return next({ ...kept, ...stillDoubt, command, problem: { kind: "variantGone" } });
+    }
+    if (code === "NOT_FOUND") return next({ ...kept, ...stillDoubt, command, problem: { kind: "gone" } }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
-      return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });
+      return next({
+        ...kept,
+        ...stillDoubt,
+        command: { key: randomUUID(), sentFor: null },
+        problem: problemOf(result),
+      });
     }
   }
-  return next({ ...kept, command, problem: problemOf(result) });
+  return next({ ...kept, ...stillDoubt, command, problem: problemOf(result) });
 }

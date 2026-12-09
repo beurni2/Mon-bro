@@ -88,7 +88,7 @@ test("the queue lists each proposal with its shop's branch, status and when it w
   const table = page.getByRole("table", { name: "Propositions de catalogue" });
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("row").nth(1)).toContainText(
-    /Riz parfumé\s+· Marque du Marché\s*Alimentation Wend · Pissy\s*En revue\s*1er\s+décembre à 16:05/u,
+    /Riz parfumé\s*Marque du Marché\s+· sac de 5\s+kg\s*Alimentation Wend · Pissy\s*En revue\s*1er\s+décembre à 16:05/u,
   );
   await expect(table.getByRole("link", { name: /Riz parfumé/u })).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
   await expect(page.getByText(REFRESHED)).toBeVisible();
@@ -350,7 +350,7 @@ test("a rejection's reason is what the shop reads, and says what's missing (F34;
   await page.getByRole("button", { name: "Confirmer le refus" }).click();
   await expect(title(page)).toHaveText("Décision enregistrée");
   await expect(page.getByRole("region", { name: "Suivi de la décision" })).toContainText(
-    "La proposition est refusée et la boutique reçoit le motif.",
+    "La proposition est refusée. La boutique pourra lire le motif dans le suivi de sa proposition.",
   );
   await expect(
     page.getByRole("region", { name: "Refusée" }).getByRole("heading", { name: "Motif transmis à la boutique" }),
@@ -400,9 +400,12 @@ test("a proposal decided meanwhile reloads, and the text typed is shown, not sen
   });
   await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
   await expect(title(page)).toHaveText("Proposition déjà décidée");
-  await expect(page.getByRole("region", { name: "Une autre décision a été enregistrée" })).toContainText(
-    "Proposition · Refusée",
+  const conflict = page.getByRole("region", { name: "Une autre décision a été enregistrée" });
+  await expect(conflict).toContainText(
+    "La proposition a été rechargée. Ce que vous avez saisi n’a pas été enregistré.",
   );
+  await expect(conflict).toContainText("Proposition · Refusée");
+  await expect(conflict).not.toContainText("peut-être");
   await expect(page.getByRole("region", { name: "Votre texte saisi" })).toContainText("Nouveau format.");
   await expect(page.getByRole("region", { name: "Refusée" })).toContainText("Le format n’est pas précisé");
   await accessible(page);
@@ -411,6 +414,45 @@ test("a proposal decided meanwhile reloads, and the text typed is shown, not sen
   await expect(title(page)).toHaveText("Proposition de produit");
   await expect(page.getByRole("button", { name: "Ajouter au catalogue" })).toHaveCount(0);
   expect(await sent(DECISIONS)).toHaveLength(1);
+});
+
+test("a conflict on a proposal still in review says it changed, not that another decision was recorded", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context, { decideCatalogProposal: "code=409, example=STATE_CONFLICT" });
+  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
+  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Nouveau format.");
+  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
+  await expect(title(page)).toHaveText("Proposition modifiée");
+  await expect(page.getByRole("region", { name: "La proposition a changé" })).toContainText("Proposition · En revue");
+  await page.getByRole("button", { name: "Revenir à la proposition" }).click();
+  await expect(page.getByRole("button", { name: "Ajouter au catalogue" })).toBeVisible();
+});
+
+test("after a decision that got no answer, a conflict says the decision recorded may be the operator's own", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context, { decideCatalogProposal: "code=502" });
+  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
+  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
+  await note.fill("Nouveau format.");
+  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
+  await mock(context, {
+    getStudioCatalogProposal: "example=rejected",
+    decideCatalogProposal: "code=409, example=STATE_CONFLICT",
+  });
+  await note.fill("Nouveau format confirmé.");
+  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
+  await expect(title(page)).toHaveText("Proposition déjà décidée");
+  await expect(page.getByRole("region", { name: "Une décision a été enregistrée" })).toContainText(
+    "Un envoi précédent est resté sans réponse\u00a0: la décision enregistrée est peut-être la vôtre. Vérifiez-la ci-dessous.",
+  );
+  const keys = (await sent(DECISIONS)).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
 });
 
 test("a decision the API refuses shows the refused state without signing out; an ended session signs in again", async ({
@@ -550,8 +592,19 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   await openMerge(page, context, { previewVariantMerge: "example=web-merge-soon" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
   await expect(page.getByText(/^Aperçu valable encore [123]\s+s$/u)).toBeVisible();
+  await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur.");
   await expect(title(page)).toHaveText("Aperçu périmé", { timeout: 6000 });
   await expect(title(page)).toBeFocused();
+  await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
+    "Rien n’a été fusionné.",
+  );
+  // The new preview is asked from the page's own out-of-date step, with the reason typed.
+  await mock(context, { getVariant: "example=web-tv-pair" });
+  await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await expect(title(page)).toHaveText("Fusionner deux références");
+  await expect(page.getByRole("textbox", { name: "Motif de la décision" })).toHaveValue("Même téléviseur.");
+  await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
+  expect(await sent(PREVIEWS)).toHaveLength(2);
   expect(await sent(MERGES)).toEqual([]);
 });
 
@@ -574,6 +627,14 @@ test("a merge that got no answer may have been made: its retry sends the same ke
   expect(keys[0]).toMatch(UUID);
   expect(keys[1]).toBe(keys[0]);
   await shoot(page, "S02-fusion-sans-reponse", ["1280", "390"]);
+  // The reason edited, a new key: an out-of-date answer to it can't say the first went nowhere.
+  await mock(context, { getVariant: "example=web-tv-pair", mergeVariants: "code=409, example=PREVIEW_STALE" });
+  await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur, même boîte.");
+  await merge.click();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  const stale = page.getByRole("region", { name: "L’aperçu n’est plus valable" });
+  await expect(stale).toContainText("la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.");
+  await expect(stale).not.toContainText("Rien n’a été fusionné.");
 });
 
 test("support is refused the merge before choosing anything; a duplicate chosen twice is said to be the same", async ({

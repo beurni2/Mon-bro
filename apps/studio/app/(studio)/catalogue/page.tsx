@@ -16,7 +16,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type ProposalPageBody } from "../../../src/api.ts";
-import { STATUSES, statusOf, type ProposalStatus } from "../../../src/catalog.ts";
+import { STATUSES, proposedLine, statusOf, type ProposalStatus } from "../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../src/cookies.ts";
 import { t } from "../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../src/viewer.ts";
@@ -132,7 +132,7 @@ export default async function ProposalQueuePage({
         </ul>
       </nav>
       {items.length === 0 ? (
-        status === null && cursor === null ? (
+        status === null ? (
           // F37: the empty queue, apart from no results (spec §22), with the time and a refresh.
           <section className="card neutral" aria-labelledby="empty">
             <div className="with-circle">
@@ -203,8 +203,8 @@ export default async function ProposalQueuePage({
                     prefetch={false}
                   >
                     {item.proposed.product_name}
-                    {item.proposed.brand === undefined ? null : `\u00A0· ${item.proposed.brand}`}
                   </Link>
+                  <span className="secondary cell-line">{proposedLine(item.proposed)}</span>
                 </th>
                 <td role="cell" data-label={t("catalog.queue.shop")}>
                   {t("catalog.proposal.shop", { name: item.branch.name, zone: item.branch.zone.name })}

@@ -98,7 +98,7 @@ export function MergeFlow({
     case "stale":
       return <StaleView {...shared} state={state} />;
     case "blocked":
-      return <BlockedView {...shared} source={source} />;
+      return <BlockedView {...shared} source={source} uncertain={state.uncertain === true} />;
     case "merged":
       return <MergedView {...shared} state={state} />;
     case "refused":
@@ -443,11 +443,15 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
     const first = state.missing?.[0];
     if (first !== undefined) document.getElementById(`field-${first}`)?.focus();
   }, [state]);
+  // Out of time, the preview shows "Aperçu périmé" in the page, unless a merge is on its way or an
+  // attempt is in doubt: then only an answer to the same key can tell whether it was made, so the
+  // preview stays, with its retry (T54).
+  const outOfTime = expired && !pending && state.unanswered === undefined;
   useEffect(() => {
-    if (expired) titleRef.current?.focus();
-  }, [expired, titleRef]);
+    if (outOfTime) titleRef.current?.focus();
+  }, [outOfTime, titleRef]);
 
-  if (expired) {
+  if (outOfTime) {
     return (
       <StaleView
         {...shared}
@@ -525,7 +529,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
               {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="merge" />}
               <p className="secondary with-icon">
                 <Icon name="clock" />
-                {t("catalog.merge.validFor", { time: duration(left) })}
+                {expired ? t("catalog.merge.expired") : t("catalog.merge.validFor", { time: duration(left) })}
               </p>
               <button
                 type="submit"
@@ -572,6 +576,9 @@ function StaleView({ state, ...shared }: Shared & { readonly state: Extract<Merg
           )}
           <CircleCard id="stale" icon="clock" tone="warn" title={t("catalog.merge.staleCard")}>
             <p>{t("catalog.merge.stale")}</p>
+            <p className={state.uncertain === true ? "strong" : "secondary"}>
+              {t(state.uncertain === true ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
+            </p>
             {preview === null ? null : (
               <p className="secondary">{t("catalog.merge.previewedAt", { time: preview.at })}</p>
             )}
@@ -610,7 +617,11 @@ function StaleView({ state, ...shared }: Shared & { readonly state: Extract<Merg
 /** "Fusion bloquée" (handoff 2's F35): units of the duplicate are reserved or pooled, so the merge
  * waits for them (UNITS_COMMITTED). The contract's refusal carries no counts, so F35's "Stock
  * concerné" and its "Consulter les allocations" are left out. */
-function BlockedView({ source, ...shared }: Shared & { readonly source: Loaded | null }) {
+function BlockedView({
+  source,
+  uncertain,
+  ...shared
+}: Shared & { readonly source: Loaded | null; readonly uncertain: boolean }) {
   const duplicate = source?.kind === "ok" ? source.variant : null;
   return (
     <>
@@ -626,7 +637,9 @@ function BlockedView({ source, ...shared }: Shared & { readonly source: Loaded |
         <div className="stack">
           <CircleCard id="blocked" icon="lock" tone="warn" title={t("catalog.merge.lockTitle")}>
             <p>{t("catalog.merge.lock")}</p>
-            <p className="secondary">{t("catalog.merge.nothingMerged")}</p>
+            <p className={uncertain ? "strong" : "secondary"}>
+              {t(uncertain ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
+            </p>
           </CircleCard>
         </div>
         <div className="stack">

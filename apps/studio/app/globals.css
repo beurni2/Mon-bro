@@ -959,6 +959,12 @@ h3 {
   height: 4rem;
 }
 
+/* A second line under a row's name: what it is, in secondary text. */
+.datatable .cell-line {
+  display: block;
+  font-weight: 400;
+}
+
 /* F48's rows: the label in secondary text, the value bold at the right, a rule between. */
 .recordgrid {
   display: grid;

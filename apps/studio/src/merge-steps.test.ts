@@ -2,7 +2,8 @@
 // with the API client and the viewer's roles replaced: the preview changes nothing and starts the
 // merge's key (T54); the merge goes out only with F51's checks and a reason, its key kept while the
 // body is the same; each answer the contract allows (PREVIEW_STALE, UNITS_COMMITTED, NOT_FOUND,
-// FORBIDDEN, 401) leads to its own state; and the state the browser sends back is checked.
+// FORBIDDEN, 401) leads to its own state; a merge that got no answer stays in doubt until an answer
+// to its own key settles it; and the state the browser sends back is checked.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -10,6 +11,7 @@ import {
   CHOOSE,
   checksOf,
   previewMerge,
+  staleFrom,
   stateOf,
   type MergeState,
   type Outcome,
@@ -229,6 +231,83 @@ describe("a merge", () => {
   });
 });
 
+describe("a merge that got no answer", () => {
+  it("leaves it in doubt: an out-of-date or blocked answer to an edited body says it may have been made", async () => {
+    for (const [status, code, view] of [
+      [409, "PREVIEW_STALE", "stale"],
+      [404, "NOT_FOUND", "stale"],
+      [409, "UNITS_COMMITTED", "blocked"],
+    ] as const) {
+      called.mockResolvedValueOnce(unreachable);
+      const first = stateIn(await applyMerge(previewing(), ALL, "Même TV", "tok", undefined));
+      expect(first).toMatchObject({ view: "preview", unanswered: KEY, problem: { kind: "unreachable" } });
+      if (first.view !== "preview") throw new Error("still the preview");
+      called.mockResolvedValueOnce(refusal(status, code));
+      const after = stateIn(await applyMerge(first, ALL, "Même téléviseur", "tok", undefined));
+      expect(after).toMatchObject({ view, uncertain: true });
+    }
+  });
+
+  it("is settled by the same key's answer: then nothing was merged", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await applyMerge(previewing(), ALL, "Même TV", "tok", undefined));
+    if (first.view !== "preview") throw new Error("still the preview");
+    called.mockResolvedValueOnce(refusal(409, "PREVIEW_STALE"));
+    expect(stateIn(await applyMerge(first, ALL, "Même TV", "tok", undefined))).toEqual({
+      view: "stale",
+      source: SOURCE,
+      target: TARGET,
+      preview: PREVIEWED,
+      reason: "Même TV",
+    });
+  });
+
+  it("keeps the doubt through a send that lacks a check, a refusal, and two keys unanswered", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const doubtful = stateIn(await applyMerge(previewing(), ALL, "Même TV", "tok", undefined));
+    if (doubtful.view !== "preview") throw new Error("still the preview");
+    expect(stateIn(await applyMerge(doubtful, ["brand"], "Même TV", "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+      missing: ["checks"],
+    });
+    called.mockResolvedValueOnce(refusal(400, "INVALID_REQUEST"));
+    const refused = stateIn(await applyMerge(doubtful, ALL, "Autre motif", "tok", undefined));
+    expect(refused).toMatchObject({ unanswered: KEY, problem: { kind: "refused" } });
+    if (refused.view !== "preview") throw new Error("still the preview");
+    called.mockResolvedValueOnce(unreachable);
+    expect(stateIn(await applyMerge(refused, ALL, "Autre motif", "tok", undefined))).toMatchObject({
+      unanswered: "*",
+    });
+  });
+});
+
+describe("a preview whose time ran out in the page", () => {
+  it("becomes the out-of-date step with the reason typed, in doubt if a merge went unanswered", () => {
+    expect(staleFrom(previewing(), "Même TV")).toEqual({
+      view: "stale",
+      source: SOURCE,
+      target: TARGET,
+      preview: PREVIEWED,
+      reason: "Même TV",
+    });
+    expect(staleFrom(previewing({ unanswered: KEY }), "")).toMatchObject({ view: "stale", uncertain: true });
+  });
+
+  it("keeps the doubt where the new preview fails, and drops it with the new preview", async () => {
+    const stale = staleFrom(previewing({ unanswered: KEY }), "Même TV");
+    called.mockResolvedValueOnce(unreachable);
+    expect(stateIn(await previewMerge(stale, SOURCE, TARGET, "Même TV", "tok", undefined))).toMatchObject({
+      view: "stale",
+      uncertain: true,
+      problem: { kind: "unreachable" },
+    });
+    called.mockResolvedValueOnce({ ok: true, status: 200, data: PREVIEW });
+    const fresh = stateIn(await previewMerge(stale, SOURCE, TARGET, "Même TV", "tok", undefined));
+    expect(fresh).toMatchObject({ view: "preview", reason: "Même TV" });
+    expect(fresh).not.toHaveProperty("unanswered");
+  });
+});
+
 describe("the state the browser sends back", () => {
   it("keeps a well-formed preview, its checks each once in F51's order", () => {
     const sent = { ...previewing({ reason: "Même TV" }), checks: ["pack", "brand", "pack", "other"] };
@@ -242,6 +321,20 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ ...stale, preview: { at: "x" } })).toEqual({ ...stale, preview: null });
   });
 
+  it("keeps the doubt only as a key or *, and `uncertain` only as true", () => {
+    expect(stateOf(previewing({ unanswered: KEY }))).toEqual(previewing({ unanswered: KEY }));
+    expect(stateOf(previewing({ unanswered: "*" }))).toEqual(previewing({ unanswered: "*" }));
+    expect(stateOf(previewing({ unanswered: "yes" }))).toEqual(previewing());
+    const stale = { view: "stale", source: SOURCE, target: TARGET, preview: null, reason: "" } as const;
+    expect(stateOf({ ...stale, uncertain: true })).toEqual({ ...stale, uncertain: true });
+    expect(stateOf({ ...stale, uncertain: "true" })).toEqual(stale);
+  });
+
+  it("rebuilds a preview from its checked fields, dropping anything else", () => {
+    const extra = { ...PREVIEWED, body: { ...PREVIEW, secret: "x", source: { ...PREVIEW.source, note: "y" } } };
+    expect(stateOf({ ...previewing(), preview: extra })).toEqual(previewing());
+  });
+
   it("is the choice for anything malformed", () => {
     for (const value of [
       null,
@@ -250,6 +343,11 @@ describe("the state the browser sends back", () => {
       previewing({ reason: 5 as never }),
       { ...previewing(), command: { key: "x", sentFor: null } },
       { ...previewing(), preview: { ...PREVIEWED, body: { ...PREVIEW, affected: { branches: 1.5 } } } },
+      {
+        ...previewing(),
+        preview: { ...PREVIEWED, body: { ...PREVIEW, affected: { ...PREVIEW.affected, units: -1 } } },
+      },
+      { ...previewing(), preview: { ...PREVIEWED, body: { ...PREVIEW, source: { id: "../x", label: "TV" } } } },
       { ...previewing(), checks: "brand" },
       { ...previewing(), reason: "x".repeat(601) },
       { view: "stale", source: "../x", target: TARGET, preview: null, reason: "" },

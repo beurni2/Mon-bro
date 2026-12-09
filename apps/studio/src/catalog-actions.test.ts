@@ -173,6 +173,19 @@ describe("the merge's forms", () => {
     expect(state).toMatchObject({ view: "preview", checks: [] });
   });
 
+  it("ask a new preview from a preview whose time ran out in the page, keeping the reason typed", async () => {
+    called.mockResolvedValueOnce({ ok: false, kind: "unreachable" });
+    const form = { intent: "preview", source: "var_smart_tv_43_doublon", target: "var_smart_tv_43", reason: "Même TV" };
+    expect(await mergeStep(preview, formData(form))).toMatchObject({
+      view: "stale",
+      reason: "Même TV",
+      problem: { kind: "unreachable" },
+    });
+    called.mockResolvedValueOnce({ ok: true, status: 200, data: preview.preview.body });
+    expect(await mergeStep(preview, formData(form))).toMatchObject({ view: "preview", reason: "Même TV", checks: [] });
+    expect(called).toHaveBeenCalledTimes(2);
+  });
+
   it("merge with every check the form ticked, and the reason typed", async () => {
     called.mockResolvedValueOnce({ ok: false, kind: "unreachable" });
     const state = await mergeStep(

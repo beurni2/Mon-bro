@@ -1,7 +1,8 @@
 // S02's decisions on a proposal, on Studio's server (app/(studio)/catalogue/[id]/steps.ts), with the
 // API client and the viewer's roles replaced: the decision's body and Idempotency-Key (T54), what
-// each answer the contract allows does to the page's state, the search for a variant to match, and
-// the state the browser sends back, checked before it's used.
+// each answer the contract allows does to the page's state, a decision that got no answer kept in
+// doubt until its own key's answer settles it, the search for a variant to match, and the state the
+// browser sends back, checked before it's used.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -204,6 +205,40 @@ describe("a decision", () => {
     });
   });
 
+  it("after an attempt that got no answer, says the decision found recorded may be the operator's own", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await decide(form("match"), match, "tok", undefined));
+    expect(first).toMatchObject({ view: "match", unanswered: KEY, problem: { kind: "unreachable" } });
+    if (first.view !== "match") throw new Error("still the form");
+    // The reason edited, so a new key: its STATE_CONFLICT can't tell whose decision was recorded.
+    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    expect(stateIn(await decide(first, { ...match, reason: "Même riz." }, "tok", undefined))).toEqual({
+      view: "conflict",
+      reason: "Même riz.",
+      uncertain: true,
+    });
+  });
+
+  it("settles the doubt with the same key's answer, and keeps it through other answers", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await decide(form("accept"), accept, "tok", undefined));
+    if (first.view !== "accept") throw new Error("still the form");
+    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    expect(stateIn(await decide(first, accept, "tok", undefined))).toEqual({
+      view: "conflict",
+      reason: accept.reason,
+    });
+    expect(stateIn(await decide(first, { ...accept, reason: "" }, "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+      missing: ["reason"],
+    });
+    called.mockResolvedValueOnce(refusal(400, "INVALID_REQUEST", "reason"));
+    expect(stateIn(await decide(first, { ...accept, reason: "Autre note" }, "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+      problem: { kind: "refused" },
+    });
+  });
+
   it("keeps the form when the variant chosen left the catalog, so another can be chosen", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND", "variant_id"));
     const outcome = await decide(form("match"), match, "tok", undefined);
@@ -284,6 +319,14 @@ describe("looking for a variant to match", () => {
     expect(called).not.toHaveBeenCalled();
   });
 
+  it("keeps the last results and the choice among them when nothing was searched", async () => {
+    const search = { q: "riz", results: [{ id: RICE_25, label: "Riz", line: "sac" }] };
+    const chosen = { ...draft, variant: RICE_25 };
+    const from = form("match", { search, unanswered: KEY });
+    expect(stateIn(await findVariants(from, chosen, "", undefined))).toEqual({ ...from, draft: chosen });
+    expect(called).not.toHaveBeenCalled();
+  });
+
   it("says when the search failed, keeping the words", async () => {
     called.mockResolvedValueOnce(unreachable);
     expect(stateIn(await findVariants(form("match"), draft, "riz", undefined))).toMatchObject({
@@ -303,6 +346,12 @@ describe("the state the browser sends back", () => {
 
   it("keeps a well-formed form, with its search", () => {
     expect(stateOf(sent)).toEqual(sent);
+  });
+
+  it("keeps an attempt in doubt only as a key or *", () => {
+    expect(stateOf({ ...sent, unanswered: KEY })).toEqual({ ...sent, unanswered: KEY });
+    expect(stateOf({ ...sent, unanswered: "*" })).toEqual({ ...sent, unanswered: "*" });
+    expect(stateOf({ ...sent, unanswered: "maybe" })).toEqual(sent);
   });
 
   it("drops what a form may not carry, and keeps nothing it can't check", () => {
