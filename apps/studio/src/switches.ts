@@ -1,0 +1,110 @@
+// S14's feature switches (spec §19, §40; ux §19, §27; T44), the parts that are rules rather than
+// layout: the features in Studio's order, a switch picked by a button or a link, the switches of a
+// feature from the widest scope to the narrowest, what was in place before a change, and paid joins'
+// state. The pages and the server action use these; src/switches.test.ts tests them.
+// A feature is open at a branch only when its locality's switch is on and no switch on its zone,
+// merchant or branch is off: a narrower switch can only close what a wider one opened (the
+// contract's FeatureScope).
+import type { FeatureSwitchChangeBody, FeatureSwitchListBody, FeatureSwitchPreviewBody } from "./api.ts";
+
+export type FeatureKey = FeatureSwitchPreviewBody["key"];
+export type FeatureScope = FeatureSwitchPreviewBody["scope"];
+export type FeatureSwitch = FeatureSwitchListBody["items"][number];
+
+/** The contract's features, in the order Studio lists them: the three ways to shop, then the shops'
+ * campaigns, then paid joins, which stay off outside `dev` until the partner's evidence is in. */
+export const FEATURES: readonly FeatureKey[] = [
+  "requests",
+  "daily_prices",
+  "buying_plans",
+  "offer_plans",
+  "paid_joins",
+];
+
+/** The scopes, widest first. */
+export const SCOPES: readonly FeatureScope[] = ["locality", "zone", "merchant", "branch"];
+
+/** A switch asked for: turn a feature on or off at one scope. */
+export interface Pick {
+  readonly key: FeatureKey;
+  readonly scope: FeatureScope;
+  readonly scopeId: string;
+  readonly enabled: boolean;
+}
+
+const PICK = /^([a-z_]{1,32}):([a-z]{1,16}):([A-Za-z0-9_-]{1,64}):(on|off)$/u;
+
+/** "daily_prices:locality:loc_ouagadougou:off", as the page's buttons and links send it, or null. */
+export function pickOf(value: string | null | undefined): Pick | null {
+  const match = PICK.exec(value ?? "");
+  if (match === null) return null;
+  const [, key = "", scope = "", scopeId = "", state = ""] = match;
+  if (!(FEATURES as readonly string[]).includes(key) || !(SCOPES as readonly string[]).includes(scope)) return null;
+  return { key: key as FeatureKey, scope: scope as FeatureScope, scopeId, enabled: state === "on" };
+}
+
+/** A pick as a button's or a link's value: pickOf's inverse. */
+export function pickValue(pick: Pick): string {
+  return `${pick.key}:${pick.scope}:${pick.scopeId}:${pick.enabled ? "on" : "off"}`;
+}
+
+/** The pick a preview stands for. */
+export function pickFrom(preview: Pick | Omit<FeatureSwitchPreviewBody, "impact">): Pick {
+  if ("scopeId" in preview) return preview;
+  return { key: preview.key, scope: preview.scope, scopeId: preview.scope_id, enabled: preview.enabled };
+}
+
+/** Each feature with its switches, from the widest scope to the narrowest; within a scope, in the
+ * API's order. Every feature is listed, with none when no switch is set for it. */
+export function byFeature(list: FeatureSwitchListBody): { key: FeatureKey; switches: FeatureSwitch[] }[] {
+  return FEATURES.map((key) => ({
+    key,
+    switches: list.items
+      .filter((item) => item.key === key)
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => SCOPES.indexOf(a.item.scope) - SCOPES.indexOf(b.item.scope) || a.index - b.index)
+      .map(({ item }) => item),
+  }));
+}
+
+/** The switch set for a feature at a scope, or null when there's none there. */
+export function findSwitch(list: FeatureSwitchListBody, pick: Pick | Omit<Pick, "enabled">): FeatureSwitch | null {
+  return (
+    list.items.find((item) => item.key === pick.key && item.scope === pick.scope && item.scope_id === pick.scopeId) ??
+    null
+  );
+}
+
+/** What a switch is before the change asked for: on or off when one is set there; "none" when
+ * there's no switch at that scope yet, so the wider ones decide. */
+export function before(list: FeatureSwitchListBody, pick: Pick): boolean | "none" {
+  return findSwitch(list, pick)?.enabled ?? "none";
+}
+
+/** True when the switch asked for is already in place: set at that scope, in that state. */
+export function inPlace(list: FeatureSwitchListBody, pick: Pick): boolean {
+  return findSwitch(list, pick)?.enabled === pick.enabled;
+}
+
+/** The change a set switch offers: the opposite of its state. */
+export function flip(item: FeatureSwitch): Pick {
+  return { key: item.key, scope: item.scope, scopeId: item.scope_id, enabled: !item.enabled };
+}
+
+/** A change's way back: the opposite of what it set, at the same scope (S14: rollback path); or
+ * null when no switch can undo it. With no switch at a scope, the wider ones decide: a locality
+ * with none is closed, and a narrower scope with none closes nothing. So a switch's first version
+ * (version 1) that set its scope to what having none already meant changed nothing, and its
+ * opposite would be a new change, not a way back. */
+export function inverseOf(change: FeatureSwitchChangeBody): Pick | null {
+  if (change.version === 1 && change.enabled === (change.scope !== "locality")) return null;
+  return { key: change.key, scope: change.scope, scopeId: change.scope_id, enabled: !change.enabled };
+}
+
+/** The localities where paid joins are switched on. They're open at a branch only there, and
+ * outside `dev` the API refuses to turn them on until the partner's evidence is in (T44). */
+export function paidJoinsOpen(list: FeatureSwitchListBody): string[] {
+  return list.items
+    .filter((item) => item.key === "paid_joins" && item.scope === "locality" && item.enabled)
+    .map((item) => item.scope_name);
+}

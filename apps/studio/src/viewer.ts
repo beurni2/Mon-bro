@@ -34,3 +34,10 @@ export async function environmentBadge(): Promise<string | null> {
   const result = await overview();
   return result?.ok === true && result.data.environment === "dev" ? t("environment.dev") : null;
 }
+
+/** The API's environment, or null when the overview didn't answer: on `dev`, paid joins run only
+ * against the simulated partner (T44), and S14 says so. */
+export async function environmentOf(): Promise<OverviewBody["environment"] | null> {
+  const result = await overview();
+  return result?.ok === true ? result.data.environment : null;
+}
