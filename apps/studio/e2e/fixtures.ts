@@ -373,7 +373,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F43: the decisions recorded, as decideVerification answers them.
   "web-awa-decided-approved": {
     ...decided,
-    body: awaDecided("approved", { permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] }),
+    body: awaDecided(
+      "approved",
+      { permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] },
+      "Pièces et adresse conformes.",
+    ),
   },
   "web-awa-decided-restricted": {
     ...decided,
@@ -403,7 +407,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 200,
     body: {
       url: "https://storage.example.invalid/object/sign/private/doc_awa_identite?token=soon",
-      expires_at: "2026-12-02T08:40:02Z",
+      // Seven seconds on the API's clock: the page drops a link five seconds early (document.tsx).
+      expires_at: "2026-12-02T08:40:07Z",
       server_time: SERVER_TIME,
     },
   },

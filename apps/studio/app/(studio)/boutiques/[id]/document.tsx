@@ -6,12 +6,14 @@
 // - "Document protégé" (F40): the short-lived link, ready, with its expiry; it opens outside Studio
 //   (`target="_blank"`, `rel="noopener noreferrer"`), and the file comes as an attachment;
 // - "Lien du document expiré" (F41): the link's time ran out on the API's clock (T1): the seconds it
-//   had left when the API answered, then the browser's monotonic clock. A new link asks the reason
-//   again, the last one kept.
+//   had left when the API answered, less a few for the answer's way to the browser, then the
+//   browser's monotonic clock. A new link asks the reason again, the last one kept.
 // The URL lives only in this component's state while it's valid, and only in the link's `href`: it
 // isn't in the page before the API's answer, it leaves the page when it expires or the operator goes
-// back, and it never goes into a cookie, the address bar, the history, a log or an analytics event.
-// The server action is called with the document's id and the reason alone (./actions.ts).
+// back, and it never goes into a cookie, Studio's address bar, a log or an analytics event. Opened,
+// it is in the new tab's history like any page it opens, and stops working at its expiry. The
+// server action is called with the document's id and the reason alone (./actions.ts).
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 
 import type { VerificationBody } from "../../../../src/api.ts";
@@ -23,11 +25,15 @@ import { useHydrated } from "../../../use-hydrated.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { readDocumentLink } from "./actions.ts";
+import { readDocumentLink, type DocumentLinkOutcome } from "./actions.ts";
 import { DocumentCard } from "./document-card.tsx";
 import type { Problem, ReadOutcome } from "./steps.ts";
 
 type Ready = Extract<ReadOutcome, { kind: "ready" }>;
+
+/** Seconds the page drops a link before its expiry, for the answer's way from the API through
+ * Studio's server to the browser, so the page never shows a link that has stopped working. */
+const LINK_MARGIN = 5;
 
 type Phase =
   | { readonly kind: "ask"; readonly reason: string; readonly missing?: boolean; readonly problem?: Problem }
@@ -52,6 +58,7 @@ export function DocumentReader({
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "ask", reason: "" });
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
   const title = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -65,10 +72,11 @@ export function DocumentReader({
 
   useEffect(() => {
     // The link expires on the API's clock (T1): from the seconds it had left when the API answered,
-    // counted with the browser's monotonic clock, never its date. At zero the URL leaves the page.
+    // less LINK_MARGIN, counted with the browser's monotonic clock, never its date. At zero the URL
+    // leaves the page. A tab in the background has its timers slowed, so coming back checks at once.
     if (phase.kind !== "ready") return;
     const { link } = phase;
-    const total = secondsLeft({ expires_at: link.expiresAt, server_time: link.serverTime });
+    const total = secondsLeft({ expires_at: link.expiresAt, server_time: link.serverTime }) - LINK_MARGIN;
     const start = performance.now();
     const expire = () => {
       setPhase({ kind: "expired", until: link.until, reason: link.reason });
@@ -77,20 +85,24 @@ export function DocumentReader({
       expire();
       return;
     }
-    const timer = setInterval(() => {
+    const check = () => {
       if ((performance.now() - start) / 1000 >= total) {
         clearInterval(timer);
+        document.removeEventListener("visibilitychange", check);
         expire();
       }
-    }, 500);
+    };
+    const timer = setInterval(check, 500);
+    document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
     };
   }, [phase]);
 
   const prepare = (reason: string) => {
     startTransition(async () => {
-      let outcome: ReadOutcome;
+      let outcome: DocumentLinkOutcome;
       try {
         outcome = await readDocumentLink(doc.id, reason);
       } catch {
@@ -114,7 +126,8 @@ export function DocumentReader({
           setPhase({ kind: "ask", reason, problem: outcome.problem });
           return;
         case "ended":
-          // The server action already sent the browser to the sign-in.
+          // The session was forgotten on the server; the sign-in says why.
+          router.replace(outcome.to);
           return;
       }
     });

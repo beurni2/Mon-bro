@@ -13,6 +13,7 @@ import {
   hourWords,
   ITEMS,
   lastEvent,
+  isHttps,
   maskedPhone,
   sizeWords,
   STATUSES,
@@ -81,20 +82,20 @@ describe("a dossier waiting for a decision", () => {
 });
 
 describe("the decision bodies", () => {
-  it("approve with the activities chosen, each once, in the contract's order, and an optional reason", () => {
-    expect(bodyOf({ activities: ["offer_plans", "answer_requests", "offer_plans"] })).toEqual({
+  it("approve with the activities chosen, each once, in the contract's order, and the note for the dossier", () => {
+    expect(
+      bodyOf({ activities: ["offer_plans", "answer_requests", "offer_plans"], reason: "  Pièces conformes.  " }),
+    ).toEqual({
       decision: "approve",
       permitted_activities: ["answer_requests", "offer_plans"],
-    });
-    expect(bodyOf({ activities: ["answer_requests"], reason: "  Pièces conformes.  " })).toEqual({
-      decision: "approve",
-      permitted_activities: ["answer_requests"],
       reason: "Pièces conformes.",
     });
   });
 
-  it("need an activity to approve; a reason typed too long is refused, never cut", () => {
-    expect(missingOf({ activities: [] })).toEqual(["activities"]);
+  it("need an activity and a note to approve, though the contract makes the note optional; one typed too long is refused, never cut", () => {
+    expect(missingOf({ activities: [], reason: "Note" })).toEqual(["activities"]);
+    expect(missingOf({ activities: ["answer_requests"] })).toEqual(["reason"]);
+    expect(missingOf({ activities: [] })).toEqual(["activities", "reason"]);
     expect(missingOf({ activities: ["answer_requests"], reason: "a".repeat(501) })).toEqual(["reason"]);
     expect(missingOf({ activities: ["answer_requests"], reason: "a".repeat(500) })).toEqual([]);
   });
@@ -139,7 +140,7 @@ describe("the decision bodies", () => {
   it("offer every activity and item the contract names", () => {
     expect(ACTIVITIES).toHaveLength(3);
     expect(ITEMS).toHaveLength(9);
-    for (const activity of ACTIVITIES) bodyOf({ activities: [activity] });
+    for (const activity of ACTIVITIES) bodyOf({ activities: [activity], reason: "Conforme." });
     for (const item of ITEMS) bodyOf({ decision: "request_information", items: [item], reason: "À compléter." });
   });
 });
@@ -148,6 +149,21 @@ describe("what a dossier shows", () => {
   it("masks the business phone to its last two digits (T13)", () => {
     expect(maskedPhone("07")).toBe("+226\u00A0••\u00A0••\u00A0••\u00A007");
     expect(maskedPhone("07").replace(/\D/gu, "")).toBe("22607");
+    // Anything but two digits never reaches the page.
+    for (const bad of ["70123407", "7", "ab", ""])
+      expect(maskedPhone(bad)).toBe("+226\u00A0••\u00A0••\u00A0••\u00A0••");
+  });
+
+  it("opens only https links", () => {
+    expect(isHttps("https://storage.example.invalid/photo.jpg")).toBe(true);
+    for (const bad of [
+      "http://storage.example.invalid/photo.jpg",
+      "javascript:alert(1)",
+      "//evil.example",
+      "not a url",
+    ]) {
+      expect(isHttps(bad)).toBe(false);
+    }
   });
 
   it("writes a whole hour as the brand does, and any other time as it is", () => {

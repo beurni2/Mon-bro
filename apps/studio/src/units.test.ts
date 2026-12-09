@@ -158,7 +158,24 @@ describe("call", () => {
     expect(await call("signOut", { method: "post", path: "/", fetch: answer(502, { error: "x" }), env })).toEqual({
       ok: false,
       kind: "unreachable",
-    });
+    }); // A 5xx is never the API's refusal (the contract's carry no body), even shaped like one: a write
+    // behind it may have happened, so nothing may say it didn't.
+    const shaped = { code: "VALIDATION_FAILED", message: "m", request_id: "r" };
+    for (const status of [500, 503]) {
+      expect(await call("signOut", { method: "post", path: "/", fetch: answer(status, shaped), env })).toEqual({
+        ok: false,
+        kind: "unreachable",
+      });
+    }
+    // An error body without its request id has no reference to show.
+    expect(
+      await call("signOut", {
+        method: "post",
+        path: "/",
+        fetch: answer(409, { code: "STATE_CONFLICT", message: "m" }),
+        env,
+      }),
+    ).toEqual({ ok: false, kind: "unreachable" });
   });
   it("answers 204 with no body", async () => {
     expect(await call("signOut", { method: "post", path: "/", fetch: answer(204), env })).toEqual({

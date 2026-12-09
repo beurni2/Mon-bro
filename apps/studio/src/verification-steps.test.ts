@@ -9,6 +9,7 @@ import {
   draftOf,
   formOf,
   idOf,
+  keptAfter,
   openForm,
   readDocument,
   stateOf,
@@ -46,9 +47,17 @@ const DECIDED: VerificationBody = {
   version: 3,
 };
 
-const deciding = (view: FormState["view"], draft: Partial<FormState["draft"]> = {}): FormState => ({
+const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
+
+const deciding = (
+  view: FormState["view"],
+  draft: Partial<FormState["draft"]> = {},
+  verification = "ver_a",
+): FormState => ({
   view,
-  command: { key: "key-first", sentFor: null },
+  verification,
+  version: 2,
+  command: { key: KEY, sentFor: null },
   draft: { decision: "approve", activities: [], items: [], reason: "", ...draft },
 });
 
@@ -65,42 +74,61 @@ const stateIn = (outcome: Outcome): VerificationState => {
   return outcome.state;
 };
 
-const approveDraft = { decision: "approve", activities: ["answer_requests"], items: [], reason: "" } as const;
+const approveDraft = {
+  decision: "approve",
+  activities: ["answer_requests"],
+  items: [],
+  reason: "Pièces conformes.",
+} as const;
+
+const DOSSIER = { view: "dossier", kept: null } as const;
 
 beforeEach(() => {
   called.mockReset();
 });
 
 describe("opening a decision's form", () => {
-  it("makes a new key, not sent yet, and starts from the form's first decision", () => {
-    const first = openForm({ view: "dossier", reason: "" }, "decision");
-    const second = openForm({ view: "dossier", reason: "" }, "decision");
-    expect(first).toMatchObject({ view: "decision", command: { sentFor: null }, draft: { decision: "approve" } });
-    if (first.view !== "decision" || second.view !== "decision") throw new Error("not a form");
-    expect(first.command.key).not.toBe(second.command.key);
-    expect(openForm({ view: "dossier", reason: "" }, "correction")).toMatchObject({
-      draft: { decision: "request_information" },
+  it("makes a new key, not sent yet, keeps the dossier and version shown, and starts from the form's first decision", () => {
+    const first = openForm(DOSSIER, "decision", "ver_a", 4);
+    const second = openForm(DOSSIER, "decision", "ver_a", 4);
+    expect(first).toMatchObject({
+      view: "decision",
+      verification: "ver_a",
+      version: 4,
+      command: { sentFor: null },
+      draft: { decision: "approve", reason: "" },
     });
-    expect(openForm({ view: "dossier", reason: "" }, "reject")).toMatchObject({ draft: { decision: "reject" } });
+    expect(first.command.key).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(first.command.key).not.toBe(second.command.key);
+    expect(openForm(DOSSIER, "correction", "ver_a", 4)).toMatchObject({ draft: { decision: "request_information" } });
+    expect(openForm(DOSSIER, "reject", "ver_a", 4)).toMatchObject({ draft: { decision: "reject" } });
   });
 
-  it("starts with the reason kept from a conflict (F44)", () => {
-    expect(openForm({ view: "dossier", reason: "Adresse illisible" }, "reject")).toMatchObject({
-      draft: { reason: "Adresse illisible" },
+  it("takes the reason kept from a conflict only into the form and decision it was typed in (F44)", () => {
+    const restricted = {
+      view: "dossier",
+      kept: { reason: "Stock à vérifier", view: "decision", decision: "restrict" },
+    } as const;
+    expect(openForm(restricted, "decision", "ver_a", 5)).toMatchObject({
+      draft: { decision: "restrict", reason: "Stock à vérifier" },
     });
+    // An approval's internal note never lands in a field the shop reads.
+    const note = { view: "dossier", kept: { reason: "Note interne", view: "decision", decision: "approve" } } as const;
+    expect(openForm(note, "correction", "ver_a", 5)).toMatchObject({ draft: { reason: "" } });
+    expect(openForm(note, "reject", "ver_a", 5)).toMatchObject({ draft: { reason: "" } });
   });
 });
 
 describe("a decision", () => {
-  it("sends the contract's body with the key, and If-Match with the version read", async () => {
+  it("sends the contract's body with the key, and If-Match with the version the form opened with", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 201, data: DECIDED, answeredAt: "2026-12-02T09:05:01Z" });
-    const outcome = await decide(deciding("decision"), approveDraft, "ver_comptoir_issa", 2, "tok", undefined);
+    const outcome = await decide(deciding("decision", {}, "ver_comptoir_issa"), approveDraft, "tok", undefined);
     expect(called).toHaveBeenCalledWith("decideVerification", {
       method: "post",
       path: "/v1/studio/verifications/ver_comptoir_issa/decisions",
-      body: { decision: "approve", permitted_activities: ["answer_requests"] },
+      body: { decision: "approve", permitted_activities: ["answer_requests"], reason: "Pièces conformes." },
       token: "tok",
-      idempotencyKey: "key-first",
+      idempotencyKey: KEY,
       ifMatch: 2,
       mock: undefined,
     });
@@ -115,97 +143,124 @@ describe("a decision", () => {
     const state = stateIn(
       await decide(
         deciding("correction"),
-        { ...approveDraft, decision: "request_information", activities: [] },
-        "ver_a",
-        2,
+        { ...approveDraft, decision: "request_information", activities: [], reason: "" },
         "tok",
         undefined,
       ),
     );
     expect(called).not.toHaveBeenCalled();
-    expect(state).toMatchObject({ view: "correction", missing: ["items", "reason"] });
+    expect(state).toMatchObject({
+      view: "correction",
+      verification: "ver_a",
+      version: 2,
+      missing: ["items", "reason"],
+    });
+    // An approval asks for its note too (docs/plans/stage-1-web.md: a reason for every change).
+    expect(
+      stateIn(await decide(deciding("decision"), { ...approveDraft, reason: " " }, "tok", undefined)),
+    ).toMatchObject({
+      missing: ["reason"],
+    });
   });
 
   it("keeps its key for a retry of the same body, and changes it for an edited one (T54)", async () => {
     called.mockResolvedValue(unreachable);
     const reject = { decision: "reject", activities: [], items: [], reason: "Adresse introuvable" } as const;
-    const first = stateIn(await decide(deciding("reject", reject), reject, "ver_a", 2, "tok", undefined));
+    const first = stateIn(await decide(deciding("reject", reject), reject, "tok", undefined));
     if (first.view !== "reject") throw new Error("not the form");
     expect(first.problem).toEqual({ kind: "unreachable" });
-    expect(first.command.key).toBe("key-first");
-    const again = stateIn(await decide(first, reject, "ver_a", 2, "tok", undefined));
+    expect(first.command.key).toBe(KEY);
+    const again = stateIn(await decide(first, reject, "tok", undefined));
     if (again.view !== "reject") throw new Error("not the form");
-    expect(again.command.key).toBe("key-first");
-    const edited = stateIn(
-      await decide(again, { ...reject, reason: "Façade introuvable" }, "ver_a", 2, "tok", undefined),
-    );
+    expect(again.command.key).toBe(KEY);
+    const edited = stateIn(await decide(again, { ...reject, reason: "Façade introuvable" }, "tok", undefined));
     if (edited.view !== "reject") throw new Error("not the form");
-    expect(edited.command.key).not.toBe("key-first");
-    expect(called.mock.calls.map(([, options]) => options.idempotencyKey)).toEqual([
-      "key-first",
-      "key-first",
-      edited.command.key,
-    ]);
+    expect(edited.command.key).not.toBe(KEY);
+    expect(called.mock.calls.map(([, options]) => options.idempotencyKey)).toEqual([KEY, KEY, edited.command.key]);
   });
 
-  it("shows the conflict, with the reason kept and the dossier read again, for either code", async () => {
+  it("shows the conflict, with the reason kept for its own form and the dossier read again, for either code", async () => {
     for (const code of ["VERSION_CONFLICT", "STATE_CONFLICT"]) {
       called.mockResolvedValueOnce(refusal(409, code));
       const reject = { decision: "reject", activities: [], items: [], reason: "Adresse introuvable" } as const;
-      const outcome = await decide(deciding("reject"), reject, "ver_a", 2, "tok", undefined);
+      const outcome = await decide(deciding("reject"), reject, "tok", undefined);
       expect(outcome).toEqual({
         ended: false,
         reread: true,
-        state: { view: "conflict", code, reason: "Adresse introuvable" },
+        state: { view: "conflict", code, kept: { reason: "Adresse introuvable", view: "reject", decision: "reject" } },
       });
     }
   });
 
   it("shows the refused state with the viewer's roles, and ends the session on 401", async () => {
     called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(stateIn(await decide(deciding("decision"), approveDraft, "ver_a", 2, "tok", undefined))).toEqual({
+    expect(stateIn(await decide(deciding("decision"), approveDraft, "tok", undefined))).toEqual({
       view: "refused",
       roles: ["support"],
       reference: "req_forbidden",
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
-    expect(await decide(deciding("decision"), approveDraft, "ver_a", 2, "tok", undefined)).toEqual({ ended: true });
+    expect(await decide(deciding("decision"), approveDraft, "tok", undefined)).toEqual({ ended: true });
   });
 
   it("stays on its form for a dossier gone, a refusal with its reference, or a key the API refuses", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
-    expect(stateIn(await decide(deciding("decision"), approveDraft, "ver_a", 2, "tok", undefined))).toMatchObject({
+    expect(stateIn(await decide(deciding("decision"), approveDraft, "tok", undefined))).toMatchObject({
       view: "decision",
       problem: { kind: "gone" },
     });
     called.mockResolvedValueOnce(refusal(422, "VALIDATION_FAILED"));
-    expect(stateIn(await decide(deciding("decision"), approveDraft, "ver_a", 2, "tok", undefined))).toMatchObject({
+    expect(stateIn(await decide(deciding("decision"), approveDraft, "tok", undefined))).toMatchObject({
       view: "decision",
       problem: { kind: "refused", reference: "req_validation_failed" },
     });
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
-    const state = stateIn(await decide(deciding("decision"), approveDraft, "ver_a", 2, "tok", undefined));
+    const state = stateIn(await decide(deciding("decision"), approveDraft, "tok", undefined));
     if (state.view !== "decision") throw new Error("not the form");
     expect(state.command).toMatchObject({ sentFor: null });
-    expect(state.command.key).not.toBe("key-first");
+    expect(state.command.key).not.toBe(KEY);
   });
 });
 
 describe("what the browser sends back", () => {
-  it("is a form with its key and draft, or the dossier; anything else is the dossier", () => {
+  it("is a form with its dossier, version, key and draft, or the dossier; anything else is the dossier", () => {
     const form = deciding("decision", { activities: ["offer_plans"], reason: "Note" });
     expect(stateOf(form)).toEqual(form);
-    expect(stateOf({ view: "dossier", reason: "Gardé" })).toEqual({ view: "dossier", reason: "Gardé" });
+    const sent = { ...form, command: { key: KEY, sentFor: "A".repeat(43) } };
+    expect(stateOf(sent)).toEqual(sent);
+    const kept = { reason: "Gardé", view: "reject", decision: "reject" } as const;
+    expect(stateOf({ view: "dossier", kept })).toEqual({ view: "dossier", kept });
+    expect(stateOf({ view: "dossier", kept: { ...kept, decision: "approve" } })).toEqual(DOSSIER);
     for (const bad of [
       null,
       "decision",
       { ...form, view: "recorded" },
+      { ...form, verification: "../overview" },
+      { ...form, version: 0 },
+      { ...form, version: "2" },
       { ...form, draft: { ...form.draft, decision: "reject" } },
       { ...form, draft: { ...form.draft, activities: ["everything"] } },
       { ...form, draft: { ...form.draft, reason: "x".repeat(601) } },
-      { ...form, command: { key: "k".repeat(65), sentFor: null } },
+      { ...form, command: { key: "key-first", sentFor: null } },
+      { ...form, command: { key: `${KEY}\r\nX-Injected: 1`, sentFor: null } },
+      { ...form, command: { key: KEY, sentFor: "short" } },
     ]) {
-      expect(stateOf(bad)).toEqual({ view: "dossier", reason: "" });
+      expect(stateOf(bad)).toEqual(DOSSIER);
+    }
+  });
+
+  it("keeps a conflict's reason only when it names a form and a decision that form makes", () => {
+    const kept = { reason: "Adresse introuvable", view: "reject", decision: "reject" };
+    expect(keptAfter({ view: "conflict", code: "STATE_CONFLICT", kept })).toEqual(kept);
+    for (const bad of [
+      null,
+      { view: "dossier", kept },
+      { view: "conflict", kept: { ...kept, decision: "approve" } },
+      { view: "conflict", kept: { ...kept, view: "everything" } },
+      { view: "conflict", kept: { ...kept, reason: "x".repeat(601) } },
+      { view: "conflict", kept: { ...kept, reason: 5 } },
+    ]) {
+      expect(keptAfter(bad)).toBeNull();
     }
   });
 
@@ -215,7 +270,8 @@ describe("what the browser sends back", () => {
     expect(idOf("ver_comptoir_issa")).toBe("ver_comptoir_issa");
     expect(idOf("../studio/overview")).toBeNull();
     expect(versionOf("3")).toBe(3);
-    for (const bad of ["0", "-1", "1.5", "", "1e3"]) expect(versionOf(bad)).toBeNull();
+    expect(versionOf(3)).toBe(3);
+    for (const bad of ["0", "-1", "1.5", "", "1e3", 0, 1.5, -2]) expect(versionOf(bad)).toBeNull();
   });
 
   it("makes a draft its form allows: the form's own decisions, the contract's activities and items", () => {

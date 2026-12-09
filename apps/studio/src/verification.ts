@@ -95,40 +95,49 @@ const chosenItems = (draft: Draft) => ITEMS.filter((item) => draft.items.include
 
 /**
  * The body the contract takes for a draft, or what it still lacks (docs/plans/stage-1-web.md, slice
- * 2): approving names at least one activity, and its reason is optional, kept in the audit trail;
- * asking for information names at least one item and says what's needed, as the shop will read it;
- * restricting names the activities still permitted, possibly none, and says why; rejecting says
- * why. A reason is trimmed, and one over 500 characters is lacking, as the contract's.
+ * 2): approving names at least one activity, with a note for the dossier, which the contract makes
+ * optional but Studio asks for every change ("The consequential-action panel": ux §19's review
+ * lists the reason), kept in the audit trail and never shown to the shop; asking for information
+ * names at least one item and says what's needed, as the shop will read it; restricting names the
+ * activities still permitted, possibly none, and says why; rejecting says why. A reason is trimmed,
+ * and one over 500 characters is lacking, as the contract's.
  */
 export function decisionBody(draft: Draft): { readonly body: DecisionBody } | { readonly missing: readonly Missing[] } {
   const reason = cleanReason(draft.reason);
-  const typed = draft.reason.trim().length > 0;
   const missing: Missing[] = [];
   const activities = chosenActivities(draft);
   const items = chosenItems(draft);
   if (draft.decision === "approve" && activities.length === 0) missing.push("activities");
   if (draft.decision === "request_information" && items.length === 0) missing.push("items");
-  // Approving needs no reason, but one typed too long is still refused rather than cut.
-  if (reason === null && (draft.decision !== "approve" || typed)) missing.push("reason");
-  if (missing.length > 0) return { missing };
+  if (reason === null) missing.push("reason");
+  if (missing.length > 0 || reason === null) return { missing };
   switch (draft.decision) {
     case "approve":
-      return {
-        body: { decision: "approve", permitted_activities: activities, ...(reason === null ? {} : { reason }) },
-      };
+      return { body: { decision: "approve", permitted_activities: activities, reason } };
     case "restrict":
-      return { body: { decision: "restrict", permitted_activities: activities, reason: reason ?? "" } };
+      return { body: { decision: "restrict", permitted_activities: activities, reason } };
     case "request_information":
-      return { body: { decision: "request_information", requested_items: items, reason: reason ?? "" } };
+      return { body: { decision: "request_information", requested_items: items, reason } };
     case "reject":
-      return { body: { decision: "reject", reason: reason ?? "" } };
+      return { body: { decision: "reject", reason } };
   }
 }
 
 /** The business phone as Studio shows it: Burkina Faso's prefix, then only the last two digits the
- * contract gives (T13): "+226 •• •• •• 07". No-break spaces keep it on one line. */
+ * contract gives (T13): "+226 •• •• •• 07". Anything but two digits shows as dots, so a field that
+ * ever carried more never reaches the page. No-break spaces keep it on one line. */
 export function maskedPhone(suffix: string): string {
-  return `+226\u00A0••\u00A0••\u00A0••\u00A0${suffix}`;
+  return `+226\u00A0••\u00A0••\u00A0••\u00A0${/^\d{2}$/u.test(suffix) ? suffix : "••"}`;
+}
+
+/** True for an https URL: the only kind of link from the API Studio opens (a document's short-lived
+ * link, a branch's public photo). */
+export function isHttps(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /** An opening time as the brand writes it: a whole hour "8 h" or "18 h", any other "07:30". */

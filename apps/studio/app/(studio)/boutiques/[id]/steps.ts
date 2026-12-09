@@ -2,22 +2,26 @@
 // the decision, and read a document through a short-lived link. The server actions (./actions.ts)
 // run them for the dossier's forms (./flow.tsx, ./document.tsx).
 // - Opening a form ("Demander une correction", "Préparer la décision", "Refuser le dossier") makes
-//   the decision's Idempotency-Key (T54). A decision sends the body the contract takes
-//   (src/verification.ts decisionBody), with the key kept while the body and the version read are
-//   the same (src/command.ts keyFor), and `If-Match` with the version the page read: a double press
-//   or a retry after a lost answer gets the first receipt, never a second decision. If an attempt
+//   the decision's Idempotency-Key (T54) and keeps the dossier's version as the page showed it
+//   then. A decision sends the body the contract takes (src/verification.ts decisionBody), with the
+//   key kept while the body and that version are the same (src/command.ts keyFor), and `If-Match`
+//   with that version: a double press or a retry after a lost answer gets the first receipt, never
+//   a second decision, and a dossier that moved since the operator examined it is VERSION_CONFLICT. If an attempt
 //   had gone through and the operator then edits the reason, the new key meets the version that
 //   moved: VERSION_CONFLICT, still never a second decision.
 // - A decision that got no answer may have been recorded: the page says so, and a retry with
 //   nothing changed sends the same key (./flow.tsx ProblemPanel).
 // - A dossier changed since it was read (VERSION_CONFLICT) or already decided (STATE_CONFLICT)
 //   shows "Le dossier a changé" (handoff 2's F44) with the reason typed kept, and the dossier read
-//   again behind it. FORBIDDEN shows the refused state (F47) without signing out.
+//   again behind it. The reason fills only the same form and decision again, so an approval's
+//   internal note never lands in a field the shop reads. FORBIDDEN shows the refused state (F47)
+//   without signing out.
 // - Reading a document asks the API for a short-lived URL with the operator's reason, which the API
 //   audits (the contract's createDocumentReadUrl; spec §32; T13, T14). Each read signs a new URL, so
 //   it takes no key. The URL goes back only to the page that asked, which shows it in one link: it's
-//   never logged, never put in a cookie, a URL or the history, and never sent back here (./actions.ts
-//   readDocumentLink is called with the document's id and the reason only).
+//   never logged, never put in a cookie or Studio's own address, and never sent back here
+//   (./actions.ts readDocumentLink is called with the document's id and the reason only). Opened, it
+//   is in the new tab's history like any page, and stops working at its expiry.
 // Each step says when the dossier must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on.
 import { randomUUID } from "node:crypto";
@@ -30,6 +34,7 @@ import type { StudioRole } from "../../../../src/roles.ts";
 import {
   ACTIVITIES,
   decisionBody,
+  isHttps,
   ITEMS,
   lastEvent,
   type Activity,
@@ -51,6 +56,9 @@ export type FormView = "correction" | "decision" | "reject";
 
 export type FormState = {
   readonly view: FormView;
+  /** The dossier the form decides, and its version when the form opened (If-Match, T54). */
+  readonly verification: string;
+  readonly version: number;
   readonly command: CommandKey;
   readonly draft: Draft;
   /** What the decision still lacks, after a send without it. */
@@ -58,10 +66,17 @@ export type FormState = {
   readonly problem?: Problem;
 };
 
+/** A reason typed before a conflict, with the form and decision it was typed for (F44). */
+export type Kept = {
+  readonly reason: string;
+  readonly view: FormView;
+  readonly decision: Decision;
+};
+
 export type DossierState = {
   readonly view: "dossier";
-  /** A reason typed before a conflict, kept for the next decision (F44). */
-  readonly reason: string;
+  /** The reason kept from a conflict, for the same form and decision only. */
+  readonly kept: Kept | null;
 };
 
 export type VerificationState =
@@ -77,7 +92,7 @@ export type VerificationState =
   | {
       readonly view: "conflict";
       readonly code: "VERSION_CONFLICT" | "STATE_CONFLICT";
-      readonly reason: string;
+      readonly kept: Kept;
     }
   | {
       readonly view: "refused";
@@ -90,7 +105,7 @@ export type VerificationState =
 export type Outcome =
   { readonly ended: true } | { readonly ended: false; readonly state: VerificationState; readonly reread: boolean };
 
-export const DOSSIER: DossierState = { view: "dossier", reason: "" };
+export const DOSSIER: DossierState = { view: "dossier", kept: null };
 
 /** The decisions each form can send. */
 const DECISIONS: Readonly<Record<FormView, readonly Decision[]>> = {
@@ -126,8 +141,13 @@ export function idOf(value: unknown): string | null {
 
 /** The version the page read, as its form sends it, or null. */
 export function versionOf(value: unknown): number | null {
+  if (typeof value === "number") return Number.isInteger(value) && value >= 1 && value <= 999_999_999 ? value : null;
   return typeof value === "string" && /^[1-9][0-9]{0,8}$/u.test(value) ? Number(value) : null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** src/command.ts digestOf: SHA-256 in base64url. */
+const DIGEST = /^[A-Za-z0-9_-]{43}$/u;
 
 /** What a form sent, as a draft its form can make: a decision the form doesn't offer is the form's
  * first; activities and items outside the contract's are dropped. */
@@ -150,6 +170,20 @@ export function draftOf(
   };
 }
 
+/** A reason kept from a conflict, as the browser sent it back, or null. */
+export function keptOf(value: unknown): Kept | null {
+  if (!isRecord(value) || !isText(value["reason"], KEPT_MAX)) return null;
+  const view = formOf(value["view"]);
+  if (view === null) return null;
+  const decision = DECISIONS[view].find((d) => d === value["decision"]);
+  return decision === undefined ? null : { reason: value["reason"], view, decision };
+}
+
+/** The reason a conflict kept (F44), from the step the browser sent back, or null. */
+export function keptAfter(value: unknown): Kept | null {
+  return isRecord(value) && value["view"] === "conflict" ? keptOf(value["kept"]) : null;
+}
+
 function draftIn(view: FormView, value: unknown): Draft | null {
   if (!isRecord(value) || !isText(value["reason"], KEPT_MAX)) return null;
   const activities = value["activities"];
@@ -168,34 +202,45 @@ function draftIn(view: FormView, value: unknown): Draft | null {
 
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the
- * page), checked before it's used: a decision's form with its key and draft, or the dossier with
- * the reason it keeps; anything else, or anything malformed, is the dossier. The API still decides
- * what a decision may do (T6), and checks the version (T54).
+ * page), checked before it's used: a decision's form with its dossier, version, key and draft, or
+ * the dossier with the reason it keeps; anything else, or anything malformed, is the dossier. The
+ * API still decides what a decision may do (T6), and checks the version (T54).
  */
 export function stateOf(value: unknown): DossierState | FormState {
   if (!isRecord(value)) return DOSSIER;
   const view = formOf(value["view"]);
   if (view !== null) {
+    const verification = idOf(value["verification"]);
+    // The state holds the version as a number; only a form's field sends it as text.
+    const version = typeof value["version"] === "number" ? versionOf(value["version"]) : null;
     const command = value["command"];
     const draft = draftIn(view, value["draft"]);
-    if (!isRecord(command) || draft === null) return DOSSIER;
+    if (verification === null || version === null || !isRecord(command) || draft === null) return DOSSIER;
     const key = command["key"];
     const sentFor = command["sentFor"];
-    if (!isText(key, 64) || !(sentFor === null || isText(sentFor, 64))) return DOSSIER;
-    return { view, command: { key, sentFor }, draft };
+    if (typeof key !== "string" || !UUID.test(key)) return DOSSIER;
+    if (!(sentFor === null || (typeof sentFor === "string" && DIGEST.test(sentFor)))) return DOSSIER;
+    return { view, verification, version, command: { key, sentFor }, draft };
   }
-  if (value["view"] === "dossier" && isText(value["reason"], KEPT_MAX))
-    return { view: "dossier", reason: value["reason"] };
+  if (value["view"] === "dossier") return { view: "dossier", kept: keptOf(value["kept"]) };
   return DOSSIER;
 }
 
-/** Opens a decision's form, with a new key, and the reason the dossier kept from a conflict. */
-export function openForm(from: VerificationState, view: FormView): VerificationState {
-  const reason = from.view === "dossier" ? from.reason : "";
+/** Opens a decision's form for the dossier at the version the page shows, with a new key, and the
+ * reason the dossier kept from a conflict when it was typed for this form. */
+export function openForm(from: DossierState, view: FormView, verification: string, version: number): FormState {
+  const kept = from.kept !== null && from.kept.view === view ? from.kept : null;
   return {
     view,
+    verification,
+    version,
     command: { key: randomUUID(), sentFor: null },
-    draft: { decision: DECISIONS[view][0] ?? "reject", activities: [], items: [], reason },
+    draft: {
+      decision: kept?.decision ?? DECISIONS[view][0] ?? "reject",
+      activities: [],
+      items: [],
+      reason: kept?.reason ?? "",
+    },
   };
 }
 
@@ -205,17 +250,12 @@ function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
 
 const next = (state: VerificationState, reread = false): Outcome => ({ ended: false, state, reread });
 
-/** Sends a decision from its form. */
-export async function decide(
-  from: FormState,
-  draft: Draft,
-  verificationId: string,
-  version: number,
-  token: string,
-  mock: string | undefined,
-): Promise<Outcome> {
+/** Sends a decision from its form, for the dossier and version the form opened with. */
+export async function decide(from: FormState, draft: Draft, token: string, mock: string | undefined): Promise<Outcome> {
+  const { verification: verificationId, version } = from;
+  const kept = { view: from.view, verification: verificationId, version, draft } as const;
   const checked = decisionBody(draft);
-  if ("missing" in checked) return next({ view: from.view, command: from.command, draft, missing: checked.missing });
+  if ("missing" in checked) return next({ ...kept, command: from.command, missing: checked.missing });
   const { body } = checked;
   const command = keyFor(from.command, await digestOf({ body, version }), randomUUID);
   const result = await call<VerificationBody>("decideVerification", {
@@ -232,7 +272,6 @@ export async function decide(
     const at = decidedAt === undefined ? "" : formatDateTime(decidedAt, { now: result.answeredAt ?? decidedAt });
     return next({ view: "recorded", record: result.data, at }, true);
   }
-  const kept = { view: from.view, draft } as const;
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
@@ -240,7 +279,10 @@ export async function decide(
       return next({ view: "refused", roles: await viewerRoles(), reference: result.error.request_id });
     }
     if (code === "VERSION_CONFLICT" || code === "STATE_CONFLICT") {
-      return next({ view: "conflict", code, reason: draft.reason }, true);
+      return next(
+        { view: "conflict", code, kept: { reason: draft.reason, view: from.view, decision: draft.decision } },
+        true,
+      );
     }
     if (code === "NOT_FOUND") return next({ ...kept, command, problem: { kind: "gone" } }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
@@ -271,15 +313,6 @@ export type ReadOutcome =
   | { readonly kind: "gone" }
   | { readonly kind: "problem"; readonly problem: Problem }
   | { readonly kind: "ended" };
-
-/** True for an https URL: the only kind a link from the API may hold (the contract's pattern). */
-function isHttps(url: string): boolean {
-  try {
-    return new URL(url).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 /** Asks for a document's short-lived link, with the reason typed (D4: the consultation's reason). */
 export async function readDocument(

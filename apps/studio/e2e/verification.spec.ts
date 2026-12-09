@@ -35,6 +35,10 @@ async function openDossier(
   await expect(title(page)).toHaveText("Dossier Maison Awa");
 }
 
+/** "Dernière actualisation · 8 décembre à 23:25": the mock's Date header is the real clock, so on
+ * the hour it reads "9 décembre à 0 h" (FQ29). */
+const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
+
 /** No run of eight digits or more, with or without spaces between them, anywhere in the page: the
  * business phone shows only its last two digits (T13). */
 async function noFullPhone(page: Page): Promise<void> {
@@ -51,7 +55,7 @@ test("the queue lists each dossier with its status, branches, documents and when
   await expect(title(page)).toHaveText("Vérification des boutiques");
   await expect(page.getByText("Founder Studio · Boutiques")).toBeVisible();
   await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
-  await expect(page.getByText(/^Dernière actualisation · .+ à \d\d:\d\d$/u)).toBeVisible();
+  await expect(page.getByText(REFRESHED)).toBeVisible();
   const filters = page.getByRole("navigation", { name: "Filtrer par statut" });
   await expect(filters.getByRole("link")).toHaveText([
     "Tous les dossiers",
@@ -128,7 +132,7 @@ test("an empty queue says there's nothing to handle; a filtered one, that nothin
   await page.goto("/boutiques?statut=needs_information");
   const filtered = page.getByRole("region", { name: "Aucun résultat pour ces filtres" });
   await expect(filtered).toContainText("Modifiez les critères pour retrouver un dossier.");
-  await expect(filtered.getByText(/^Dernière actualisation · .+ à \d\d:\d\d$/u)).toBeVisible();
+  await expect(filtered.getByText(REFRESHED)).toBeVisible();
   await expect(filtered.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/boutiques");
   await accessible(page);
   await shoot(page, "S03-file-filtree");
@@ -309,7 +313,23 @@ test("a document opens only through a link asked with a reason, shown in that li
   await shoot(page, "S03-document-protege");
   await page.getByRole("button", { name: "Revenir au dossier" }).click();
   await expect(title(page)).toHaveText("Dossier Maison Awa");
+  // Focus goes back to the button that opened the document (T51).
+  await expect(page.getByRole("button", { name: "Consulter la pièce Pièce d’identité" })).toBeFocused();
   expect(await page.content()).not.toContain("storage.example.invalid/object/sign");
+});
+
+test("a read whose session has ended goes to the sign-in, which says why, with no error on the way", async ({
+  page,
+  context,
+}) => {
+  await openDossier(page, context, { createDocumentReadUrl: "code=401, example=UNAUTHENTICATED" });
+  await page.getByRole("button", { name: "Consulter la pièce Pièce d’identité" }).click();
+  await page.getByRole("textbox", { name: "Motif de la consultation" }).fill("Vérifier l’identité.");
+  await page.getByRole("button", { name: "Préparer le lien du document" }).click();
+  await expect(page).toHaveURL(/\/connexion\?motif=session$/u);
+  await expect(page.getByText("La session a expiré. Reconnectez-vous.")).toBeVisible();
+  await expect(page.getByText("Lien non préparé")).toHaveCount(0);
+  expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain("__Host-mb_session");
 });
 
 test("an expired link leaves the page, and a new one asks the reason again, kept (F41; T1)", async ({
@@ -321,7 +341,7 @@ test("an expired link leaves the page, and a new one asks the reason again, kept
   await page.getByRole("textbox", { name: "Motif de la consultation" }).fill("Vérifier l’identité.");
   await page.getByRole("button", { name: "Préparer le lien du document" }).click();
   await expect(title(page)).toHaveText("Document protégé");
-  // Two seconds on the API's clock, counted by the page itself.
+  // Seven seconds on the API's clock, less the page's five-second margin, counted by the page itself.
   await expect(title(page)).toHaveText("Lien du document expiré", { timeout: 5000 });
   await expect(page.getByRole("link", { name: /Ouvrir hors de Studio/u })).toHaveCount(0);
   expect(await page.content()).not.toContain("storage.example.invalid/object/sign");
@@ -414,16 +434,24 @@ test("a decision approves with the activities chosen, or restricts to those kept
   const choice = page.getByRole("group", { name: "Décision concernant la boutique" });
   await expect(choice.getByRole("radio", { name: "Approuver la boutique" })).toBeChecked();
   const confirm = page.getByRole("button", { name: "Confirmer la décision" });
-  // Approving needs an activity, and no reason.
+  // Approving needs an activity and a note for the dossier, which the shop never reads.
   await expect(confirm).toBeDisabled();
-  await expect(page.getByRole("textbox", { name: "Note pour le dossier (facultative)" })).toBeVisible();
   await page
     .getByRole("group", { name: "Activités permises" })
     .getByRole("checkbox", { name: "Répondre aux recherches" })
     .check();
+  await expect(confirm).toBeDisabled();
+  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
+  await expect(note).toHaveAccessibleDescription(/la boutique ne la lit pas/u);
+  await note.fill("Note interne.");
   await expect(confirm).toBeEnabled();
   await expect(page.getByRole("region", { name: "Aperçu de l’effet" })).toContainText(/Boutique\s*Approuvée/u);
-  // Restricting names the activities kept, and needs a reason the shop will read.
+  // Restricting names the activities kept, and needs a reason the shop will read: the internal
+  // note doesn't follow into it, and comes back with the approval.
+  await choice.getByRole("radio", { name: "Approuver avec une restriction" }).check();
+  await expect(page.getByRole("textbox", { name: "Motif de restriction" })).toHaveValue("");
+  await choice.getByRole("radio", { name: "Approuver la boutique" }).check();
+  await expect(note).toHaveValue("Note interne.");
   await choice.getByRole("radio", { name: "Approuver avec une restriction" }).check();
   await expect(page.getByRole("group", { name: "Activités conservées" })).toContainText(
     "Les activités non cochées sont retirées à la boutique.",
@@ -515,6 +543,45 @@ test("a decision that got no answer may have been recorded: its retry sends the 
   expect(keys[2]).toMatch(UUID);
   expect(keys[2]).not.toBe(keys[0]);
   await shoot(page, "S03-decision-sans-reponse", ["1280", "390"]);
+  // A decision may have gone through meanwhile (here, another operator's approval): the way back
+  // reads the dossier again rather than showing the one read before.
+  await mock(context, { getStudioVerification: "example=web-awa-approved" });
+  await page.getByRole("button", { name: "Revenir au dossier" }).click();
+  await expect(page.getByRole("region", { name: "Vérification de la boutique · Approuvée" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refuser le dossier" })).toHaveCount(0);
+});
+
+test("a decision whose session has ended goes to the sign-in, which says why", async ({ page, context }) => {
+  await openDossier(page, context, { decideVerification: "code=401, example=UNAUTHENTICATED" });
+  await page.getByRole("button", { name: "Refuser le dossier" }).click();
+  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Adresse introuvable.");
+  await page.getByRole("button", { name: "Confirmer le refus" }).click();
+  await expect(page).toHaveURL(/\/connexion\?motif=session$/u);
+  await expect(page.getByText("La session a expiré. Reconnectez-vous.")).toBeVisible();
+});
+
+test("an approval is recorded with its note, which stays in the dossier's history (F43)", async ({ page, context }) => {
+  await openDossier(page, context, { decideVerification: "example=web-awa-decided-approved" });
+  await page.getByRole("button", { name: "Préparer la décision" }).click();
+  for (const activity of ["Répondre aux recherches", "Confirmer les Prix du Jour", "Proposer des Plans d’offre"]) {
+    await page.getByRole("group", { name: "Activités permises" }).getByRole("checkbox", { name: activity }).check();
+  }
+  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Pièces et adresse conformes.");
+  await page.getByRole("button", { name: "Confirmer la décision" }).click();
+  await expect(title(page)).toHaveText("Décision enregistrée");
+  await expect(page.getByRole("region", { name: "Vérification de la boutique · Approuvée" })).toContainText(
+    "Note · Pièces et adresse conformes.",
+  );
+  await expect(page.getByRole("region", { name: "Suivi de la décision" })).toContainText(
+    "La décision est enregistrée et la boutique en est informée. La note reste dans l’historique du dossier.",
+  );
+  await expect(page.getByText(/transmis à la boutique/u)).toHaveCount(0);
+  const [decision] = await sent(DECISIONS);
+  expect(decision?.fields).toEqual({
+    decision: "approve",
+    permitted_activities: "answer_requests,confirm_daily_prices,offer_plans",
+    reason: "Pièces et adresse conformes.",
+  });
 });
 
 for (const [code, card] of [
@@ -567,6 +634,21 @@ test("the reason kept from a conflict starts the next decision", async ({ page, 
   await expect(page.getByRole("textbox", { name: "Motif du refus" })).toHaveValue("");
 });
 
+test("an approval's note kept from a conflict never lands in a field the shop reads", async ({ page, context }) => {
+  await openDossier(page, context, { decideVerification: "code=409, example=VERSION_CONFLICT" });
+  await page.getByRole("button", { name: "Préparer la décision" }).click();
+  await page
+    .getByRole("group", { name: "Activités permises" })
+    .getByRole("checkbox", { name: "Répondre aux recherches" })
+    .check();
+  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Note interne.");
+  await page.getByRole("button", { name: "Confirmer la décision" }).click();
+  await expect(page.getByRole("region", { name: "Votre motif saisi" })).toContainText("Note interne.");
+  await page.getByRole("button", { name: "Recharger le dossier" }).click();
+  await page.getByRole("button", { name: "Demander une correction" }).click();
+  await expect(page.getByRole("textbox", { name: "Message à la boutique" })).toHaveValue("");
+});
+
 test("a decision the API refuses for want of a role shows the refused state and keeps the session", async ({
   page,
   context,
@@ -577,6 +659,7 @@ test("a decision the API refuses for want of a role shows the refused state and 
     .getByRole("group", { name: "Activités permises" })
     .getByRole("checkbox", { name: "Proposer des Plans d’offre" })
     .check();
+  await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Pièces conformes.");
   await page.getByRole("button", { name: "Confirmer la décision" }).click();
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByText("Le service a refusé cette action.")).toBeVisible();

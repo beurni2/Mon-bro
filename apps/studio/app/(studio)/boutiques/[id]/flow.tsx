@@ -24,6 +24,7 @@ import {
   ACTIVITIES,
   decidable,
   decisionBody,
+  isHttps,
   ITEMS,
   lastEvent,
   maskedPhone,
@@ -72,7 +73,7 @@ interface Shared {
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
 }
 
-const START: VerificationState = { view: "dossier", reason: "" };
+const START: VerificationState = { view: "dossier", kept: null };
 
 export function VerificationFlow({
   verification,
@@ -98,16 +99,21 @@ export function VerificationFlow({
   const [reading, setReading] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<string>("dossier");
+  /** The document whose "Consulter la pièce" opened the reader, to give focus back to it. */
+  const returnTo = useRef<string | null>(null);
   const where = reading === null ? state.view : "document";
   useEffect(() => {
     const failed = "problem" in state; // a state carries `problem` only when one happened
     const moved = shown.current !== where;
     shown.current = where;
     // The button pressed was disabled while the step ran, so focus would be lost: a step that
-    // failed and stayed shows what went wrong, a new step its title. The document's steps move
-    // focus themselves (./document.tsx).
+    // failed and stayed shows what went wrong, a new step its title; back from a document, the
+    // button that opened it (T51). The document's steps move focus themselves (./document.tsx).
     if (where === "document") return;
+    const opener = returnTo.current;
+    returnTo.current = null;
     if (failed) document.getElementById("problem-title")?.focus();
+    else if (moved && opener !== null) document.getElementById(`consult-${opener}`)?.focus();
     else if (moved) title.current?.focus();
   }, [state, where]);
 
@@ -134,6 +140,7 @@ export function VerificationFlow({
         badge={badge}
         today={today}
         onBack={() => {
+          returnTo.current = reader.id;
           setReading(null);
         }}
       />
@@ -151,7 +158,7 @@ export function VerificationFlow({
     case "recorded":
       return <RecordedView {...shared} record={state.record} at={state.at} />;
     case "conflict":
-      return <ConflictView {...shared} code={state.code} reason={state.reason} />;
+      return <ConflictView {...shared} code={state.code} reason={state.kept.reason} />;
     case "refused":
       return (
         <>
@@ -227,7 +234,7 @@ function CircleCard({
 }
 
 /** "Vérification de la boutique · En examen" (F52, F43): the status, then what it permits or asks
- * for, and Studio's last reason. */
+ * for, and Studio's last reason: an approval's is the note the shop never reads, and says so. */
 function StatusCard({ record, id = "status" }: { readonly record: VerificationBody; readonly id?: string }) {
   const look = STATUS_LOOK[record.status];
   const last = lastEvent(record.history);
@@ -257,7 +264,13 @@ function StatusCard({ record, id = "status" }: { readonly record: VerificationBo
             : t("verification.dossier.permitted", { activities: activityWords(record.permitted_activities) })}
         </p>
       ) : null}
-      {reason === undefined ? null : <p className="secondary">{t("verification.dossier.lastReason", { reason })}</p>}
+      {reason === undefined ? null : (
+        <p className="secondary">
+          {t(record.status === "approved" ? "verification.dossier.lastNote" : "verification.dossier.lastReason", {
+            reason,
+          })}
+        </p>
+      )}
     </CircleCard>
   );
 }
@@ -400,6 +413,7 @@ function DossierView({ onRead, ...shared }: Shared & { readonly onRead: (documen
                   {shared.canRead ? (
                     <button
                       type="button"
+                      id={`consult-${doc.id}`}
                       className="link-button"
                       onClick={() => {
                         onRead(doc.id);
@@ -427,7 +441,14 @@ function DossierView({ onRead, ...shared }: Shared & { readonly onRead: (documen
                   </p>
                   <p className="secondary">{t(`verification.dossier.historyBy.${event.by}`)}</p>
                   {event.reason === undefined ? null : (
-                    <p>{t("verification.dossier.historyReason", { reason: event.reason })}</p>
+                    <p>
+                      {t(
+                        event.status === "approved"
+                          ? "verification.dossier.historyNote"
+                          : "verification.dossier.historyReason",
+                        { reason: event.reason },
+                      )}
+                    </p>
                   )}
                 </li>
               ))}
@@ -442,6 +463,7 @@ function DossierView({ onRead, ...shared }: Shared & { readonly onRead: (documen
               <h2 id="actions">{t("verification.dossier.actionsTitle")}</h2>
               {waiting ? (
                 <form action={shared.act} className="decision">
+                  <DossierFields verification={verification} />
                   <input type="hidden" name="intent" value="open" />
                   <button
                     type="submit"
@@ -493,6 +515,8 @@ function DossierView({ onRead, ...shared }: Shared & { readonly onRead: (documen
 function BranchCard({ branch }: { readonly branch: VerificationBody["branches"][number] }) {
   const id = `branch-${branch.id}`;
   const days = week(branch.hours);
+  // Public photos open in a new window; only https links, as for documents.
+  const photos = branch.photos.filter((photo) => isHttps(photo.url));
   return (
     <section className="card" aria-labelledby={id}>
       <h2 id={id}>{t("verification.dossier.branch", { name: branch.name, zone: branch.zone.name })}</h2>
@@ -530,7 +554,7 @@ function BranchCard({ branch }: { readonly branch: VerificationBody["branches"][
         </dl>
       )}
       <h3>{t("verification.dossier.photos")}</h3>
-      {branch.photos.length === 0 ? (
+      {photos.length === 0 ? (
         // The labelled missing-photo state (FQ19), as handoff 0's component sheet draws it.
         <div className="photo-missing">
           <Icon name="photo" />
@@ -540,7 +564,7 @@ function BranchCard({ branch }: { readonly branch: VerificationBody["branches"][
       ) : (
         <>
           <ul className="photo-links">
-            {branch.photos.map((photo, index) => (
+            {photos.map((photo, index) => (
               <li key={photo.id}>
                 <a className="link-button" href={photo.url} target="_blank" rel="noopener noreferrer">
                   {t("verification.dossier.photoOpen", { n: index + 1 })}
@@ -556,7 +580,8 @@ function BranchCard({ branch }: { readonly branch: VerificationBody["branches"][
   );
 }
 
-/** The fields every decision form sends: the dossier and the version read (If-Match, T54). */
+/** What opening a decision's form sends: the dossier and its version as the page shows it, which
+ * the form then keeps for its If-Match (T54; ./steps.ts openForm). */
 function DossierFields({ verification }: { readonly verification: VerificationBody }) {
   return (
     <>
@@ -681,7 +706,7 @@ function Choices<T extends string>({
   readonly onToggle: (choice: T, on: boolean) => void;
 }) {
   return (
-    <fieldset className="choices" aria-describedby={`${field}-help ${field}-error`} aria-invalid={invalid}>
+    <fieldset className="choices" aria-describedby={`${field}-help ${field}-error`}>
       <legend className={title ? "legend-title" : "card-lead"}>{legend}</legend>
       {choices.map((choice, index) => (
         <label key={choice} className="choice">
@@ -689,6 +714,7 @@ function Choices<T extends string>({
             type="checkbox"
             id={index === 0 ? `field-${field}` : undefined}
             name={name}
+            aria-invalid={invalid}
             value={choice}
             checked={chosen.includes(choice)}
             onChange={(event) => {
@@ -765,7 +791,6 @@ function CorrectionView({ state, ...shared }: Shared & { readonly state: FormSta
     <>
       <StepHead shared={shared} title={t("verification.correction.title")} />
       <form action={shared.act} className="recordgrid" noValidate>
-        <DossierFields verification={shared.verification} />
         <input type="hidden" name="decision" value="request_information" />
         <div className="stack">
           <div className="card">
@@ -828,14 +853,18 @@ function DecisionView({ state, ...shared }: Shared & { readonly state: FormState
   const { draft, setDraft, lacking, shows, toggle, leave } = useDraft(state);
   const hydrated = useHydrated();
   const restrict = draft.decision === "restrict";
+  // Each decision keeps its own text: the approval's note is internal, the restriction's reason is
+  // read by the shop, so switching never carries one into the other.
+  const [other, setOther] = useState("");
   const choose = (decision: Decision) => {
-    setDraft({ ...draft, decision });
+    if (decision === draft.decision) return;
+    setOther(draft.reason);
+    setDraft({ ...draft, decision, reason: other });
   };
   return (
     <>
       <StepHead shared={shared} title={t("verification.decision.title")} note={t("verification.decision.preview")} />
       <form action={shared.act} className="recordgrid" noValidate>
-        <DossierFields verification={shared.verification} />
         <div className="stack">
           <div className="card">
             <fieldset className="choices">
@@ -873,10 +902,10 @@ function DecisionView({ state, ...shared }: Shared & { readonly state: FormState
               <ReasonField
                 label={t(restrict ? "verification.decision.restrictLabel" : "verification.decision.noteLabel")}
                 help={t(restrict ? "verification.decision.restrictHelp" : "verification.decision.noteHelp")}
-                missing={t(restrict ? "verification.decision.reasonMissing" : "verification.decision.noteTooLong")}
+                missing={t(restrict ? "verification.decision.reasonMissing" : "verification.decision.noteMissing")}
                 placeholder={t("verification.decision.placeholder")}
                 value={draft.reason}
-                required={restrict}
+                required
                 invalid={shows("reason")}
                 onChange={(reason) => {
                   setDraft({ ...draft, reason });
@@ -931,7 +960,6 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
     <>
       <StepHead shared={shared} title={t("verification.reject.title")} />
       <form action={shared.act} className="recordgrid" noValidate>
-        <DossierFields verification={verification} />
         <input type="hidden" name="decision" value="reject" />
         <div className="stack">
           <section className="card" aria-labelledby="reject-dossier">
@@ -995,6 +1023,14 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
  * Studio's reason, as the API recorded them; campaign eligibility stays apart. */
 function RecordedView({ record, at, ...shared }: Shared & { readonly record: VerificationBody; readonly at: string }) {
   const reason = lastEvent(record.history)?.reason;
+  // An approval's note stays in the dossier's history; the other reasons reach the shop (the
+  // merchant's Verification carries a reason with needs_information, restricted or rejected only).
+  const follow: StringKey =
+    reason === undefined
+      ? "verification.recorded.follow"
+      : record.status === "approved"
+        ? "verification.recorded.followNote"
+        : "verification.recorded.followReason";
   return (
     <>
       <PageHead
@@ -1010,7 +1046,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Ver
           <StatusCard record={record} id="recorded-status" />
           <section className="card" aria-labelledby="follow">
             <h2 id="follow">{t("verification.recorded.followTitle")}</h2>
-            <p>{t(reason === undefined ? "verification.recorded.follow" : "verification.recorded.followReason")}</p>
+            <p>{t(follow)}</p>
           </section>
         </div>
         <div className="stack">

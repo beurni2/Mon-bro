@@ -25,7 +25,7 @@ import { StatusPanel } from "../../status.tsx";
 import { idOf } from "./steps.ts";
 import { VerificationFlow, type CategoryNames } from "./flow.tsx";
 
-export const metadata: Metadata = { title: t("verification.queue.title") };
+export const metadata: Metadata = { title: t("verification.dossier.pageTitle") };
 
 export default async function VerificationPage({
   params,
@@ -96,7 +96,11 @@ export default async function VerificationPage({
           )}
           <p className="secondary">{t("common.help")}</p>
           <div className="actions-row">
-            <Link className="link-button" href={`/boutiques/${encodeURIComponent(id)}`} prefetch={false}>
+            <Link
+              className="link-button"
+              href={`/boutiques/${encodeURIComponent(id)}${filter === null ? "" : `?file=${filter}`}`}
+              prefetch={false}
+            >
               {t("common.retry")}
             </Link>
             <Link className="link-button" href={back} prefetch={false}>

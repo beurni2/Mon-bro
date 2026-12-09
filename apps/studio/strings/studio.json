@@ -99,7 +99,6 @@
   "overview": {
     "section": "Founder Studio · Marchés",
     "title": "Vue d’ensemble",
-    "demo": "Démonstration",
     "roles": "Vos rôles : {roles}",
     "role": {
       "admin": "Administration",
@@ -398,6 +397,7 @@
       "sunday": "Dimanche"
     },
     "dossier": {
+      "pageTitle": "Dossier de vérification",
       "title": "Dossier {name}",
       "receivedOn": "reçu le {time}",
       "notSent": "pas encore envoyé",
@@ -435,6 +435,7 @@
       "historyTitle": "Historique du dossier",
       "historyStep": "{status} · {time}",
       "historyReason": "Motif · {reason}",
+      "historyNote": "Note · {reason}",
       "historyBy": {
         "merchant": "Par la boutique",
         "studio": "Par Studio"
@@ -449,6 +450,7 @@
       "permitted": "Activités permises · {activities}",
       "permittedNone": "Aucune activité permise.",
       "lastReason": "Motif · {reason}",
+      "lastNote": "Note · {reason}",
       "actionsTitle": "Actions du dossier",
       "correction": "Demander une correction",
       "decide": "Préparer la décision",
@@ -487,9 +489,9 @@
       "keptTitle": "Activités conservées",
       "keptHelp": "Les activités non cochées sont retirées à la boutique.",
       "activitiesMissing": "Choisissez au moins une activité à permettre.",
-      "noteLabel": "Note pour le dossier (facultative)",
-      "noteHelp": "Gardée dans l’historique du dossier.",
-      "noteTooLong": "Raccourcissez la note à 500 caractères au plus.",
+      "noteLabel": "Note pour le dossier",
+      "noteHelp": "Note interne, gardée dans l’historique du dossier : la boutique ne la lit pas. Elle est obligatoire pour enregistrer la décision.",
+      "noteMissing": "Indiquez une note pour le dossier, en 500 caractères au plus.",
       "restrictLabel": "Motif de restriction",
       "restrictHelp": "La boutique lira ce motif. Il est obligatoire pour enregistrer la décision.",
       "reasonMissing": "Indiquez le motif, en 500 caractères au plus.",
@@ -517,6 +519,7 @@
       "title": "Décision enregistrée",
       "followTitle": "Suivi de la décision",
       "followReason": "Le motif est enregistré et transmis à la boutique.",
+      "followNote": "La décision est enregistrée et la boutique en est informée. La note reste dans l’historique du dossier.",
       "follow": "La décision est enregistrée et la boutique en est informée.",
       "back": "Revenir à la file de vérification"
     },
@@ -527,7 +530,7 @@
       "body": "Votre aperçu du dossier est périmé. Rechargez le dossier avant toute nouvelle décision.",
       "now": "Vérification · {status} · {time}",
       "typedTitle": "Votre motif saisi",
-      "typedKept": "Le texte est conservé pour la prochaine décision.",
+      "typedKept": "Le texte revient dans le même formulaire après rechargement du dossier.",
       "actions": "Actions disponibles",
       "reload": "Recharger le dossier",
       "confirm": "Confirmer la décision",
