@@ -16,6 +16,16 @@ export type Audience =
   | "everyone"
   /** The caller about themselves: their sign-in's steps, their session, their profile. */
   | "self"
+  /**
+   * A merchant's owner about their merchant (spec §18, M02): its record, its branches by name, and its
+   * verification with Studio's reasons and requests, which are the owner's alone. Never a whole
+   * number: the business number's last two digits only.
+   */
+  | "owner"
+  /** A branch's staff about that branch, as the authorization module lets them read it (spec §18; T20). */
+  | "branch"
+  /** The public storefront as guests will see it (W03; T16): previewed by the owner or a manager. */
+  | "storefront"
   /** Studio's staff, through a Studio session (spec §19, §32). */
   | "studio";
 
@@ -50,6 +60,78 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
+    // Espace Pro's context: the caller's own merchants, branches, roles and capabilities (T20).
+    // Invitations arrive with slice 7, with their own list.
+    ProContext: ["merchants:MerchantRef[]", "branches:BranchAccess[]", "invitations:StaffInvitation[]"],
+    MerchantRef: ["id", "business_name"],
+    BranchAccess: ["branch:BranchRef", "roles[]", "capabilities[]"],
+    BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+  },
+  owner: {
+    Merchant: [
+      "id",
+      "business_name",
+      "business_phone_suffix",
+      "category_ids[]",
+      "branches:BranchRef[]",
+      "verification:Verification",
+      "campaign_eligibility:CampaignEligibility",
+      "version",
+      "created_at",
+    ],
+    BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+    ZoneRef: ["id", "name"],
+    Verification: [
+      "id",
+      "status",
+      "permitted_activities[]",
+      "requested_items[]",
+      "reason",
+      "submitted_at",
+      "decided_at",
+      "version",
+    ],
+    CampaignEligibility: ["status", "missing[]"],
+  },
+  branch: {
+    Branch: [
+      "id",
+      "merchant_id",
+      "name",
+      "locality:LocalityRef",
+      "zone:ZoneRef",
+      "address",
+      "landmark",
+      "hours:OpeningHours[]",
+      "photos:PublicPhoto[]",
+      "version",
+    ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+    OpeningHours: ["day", "opens", "closes"],
+    PublicPhoto: ["id", "url", "width", "height"],
+  },
+  storefront: {
+    StorefrontPreview: ["storefront:PublicStorefront", "published", "server_time"],
+    // The public projection's own fields (T9, T16): what a guest will see, and nothing else. W03's
+    // public page (Stage 2) answers through this same list.
+    PublicStorefront: [
+      "public_id",
+      "business_name",
+      "name",
+      "locality:LocalityRef",
+      "zone:ZoneRef",
+      "address",
+      "landmark",
+      "hours:OpeningHours[]",
+      "photos:StorefrontPhoto[]",
+      "category_ids[]",
+      "standing",
+    ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+    OpeningHours: ["day", "opens", "closes"],
+    StorefrontPhoto: ["url", "width", "height"],
   },
   studio: {
     StudioOverview: [

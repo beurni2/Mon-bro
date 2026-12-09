@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { GUEST, STAFF_ROLES, type Person, type StaffGrant, type StaffRole, type StudioStaff } from "./actor.ts";
 import { serverNow } from "../time/clock.ts";
+import { CAPABILITIES, capabilitiesOf, type Capability } from "./capabilities.ts";
 import { decide, isActive, rolesAt, type Decision, type Request } from "./decide.ts";
 
 const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
@@ -212,6 +213,51 @@ describe("the authorization module", () => {
       expect(decide(cashier, { action: "branch.read", branch: { id: PISSY, merchantId: BOUTIQUE } }, NOW)).toEqual(
         NOT_FOUND,
       );
+    });
+  });
+
+  describe("a capability at a branch (spec §18; T20; FQ35)", () => {
+    const gounghin = { id: GOUNGHIN, merchantId: BOUTIQUE };
+    const ask = (actor: Person, capability: Capability, branch = gounghin) =>
+      decide(actor, { action: "branch.capability", branch, capability }, NOW);
+
+    it("is the role's: the owner anywhere at its merchant, each other role at its own branch", () => {
+      for (const capability of CAPABILITIES) {
+        expect(ask(owner, capability)).toEqual(ALLOW);
+        expect(ask(owner, capability, { id: PISSY, merchantId: BOUTIQUE })).toEqual(ALLOW);
+      }
+      expect(ask(at("sales_clerk"), "answer_requests")).toEqual(ALLOW);
+      expect(ask(at("sales_clerk"), "adjust_stock")).toEqual(FORBIDDEN);
+      expect(ask(at("cashier"), "confirm_pickups")).toEqual(ALLOW);
+      expect(ask(at("cashier"), "answer_requests")).toEqual(FORBIDDEN);
+      expect(ask(at("finance"), "view_settlements")).toEqual(ALLOW);
+      expect(ask(at("finance"), "confirm_pickups")).toEqual(FORBIDDEN);
+      expect(ask(at("manager"), "adjust_stock")).toEqual(ALLOW);
+      expect(ask(at("manager"), "confirm_pickups")).toEqual(FORBIDDEN);
+      expect(ask(at("manager"), "manage_staff")).toEqual(FORBIDDEN);
+    });
+
+    it("is nothing at another branch or merchant, which doesn't exist for them (T7)", () => {
+      expect(ask(at("cashier", PISSY), "confirm_pickups")).toEqual(NOT_FOUND);
+      expect(ask(competitorStaff, "adjust_stock")).toEqual(NOT_FOUND);
+      expect(ask(competitor, "answer_requests")).toEqual(NOT_FOUND);
+      expect(ask(ben, "answer_requests")).toEqual(NOT_FOUND);
+    });
+
+    it("ends with its grant: before its start, at its end, once revoked", () => {
+      expect(ask(at("cashier", GOUNGHIN, { startsAt: NOW_US + 1n }), "confirm_pickups")).toEqual(NOT_FOUND);
+      expect(ask(at("cashier", GOUNGHIN, { endsAt: NOW_US }), "confirm_pickups")).toEqual(NOT_FOUND);
+      expect(ask(at("cashier", GOUNGHIN, { revokedAt: NOW_US }), "confirm_pickups")).toEqual(NOT_FOUND);
+    });
+
+    it("adds two roles' capabilities at one branch, and lists them in the contract's order", () => {
+      expect(capabilitiesOf(["cashier", "sales_clerk"])).toEqual([
+        "answer_requests",
+        "confirm_prices",
+        "confirm_pickups",
+      ]);
+      expect(capabilitiesOf(["owner"])).toEqual(CAPABILITIES);
+      expect(capabilitiesOf([])).toEqual([]);
     });
   });
 

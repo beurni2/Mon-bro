@@ -7,7 +7,11 @@
 // through the staff-grant script, each with an enrolled second factor and Studio sessions. Every
 // request gets a fresh session of its role (`session`), whose tokens the harness plants as sentinels,
 // so no answer and no log line carries a caller's credentials (T13), and signing out ends only its
-// own. The sign-in's steps get their own numbers, staff and installations (`PlantedWorld`). Each
+// own. The sign-in's steps get their own numbers, staff and installations (`PlantedWorld`). The
+// shop roles are people with staff grants (spec §18): a merchant with two branches, its owner, a
+// manager, finance, a sales clerk and a cashier at the first, a cashier at the second, and a
+// competitor with one branch and its sales clerk, each name, number and id planted for the roles
+// that may read it (docs/plans/stage-1-merchants.md, "Privacy matrix"). Each
 // number that signs in has its code fixed before it's asked for (through the SMS adapter's test
 // numbers, as `dev`'s are), and the code is planted for no answer and no log line: so the code
 // request's own answer is scanned for it too.
@@ -17,6 +21,48 @@ import { newSecret, plantSession, seal, totpAt, type AuthConfig, type RecordingS
 import type { Sql } from "postgres";
 import { removeAccounts } from "../accounts.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
+
+/** The roles that are people signed in to the app: the buyers and the shops' staff. */
+export const PERSON_ROLES = [
+  "buyer.owner",
+  "buyer.other",
+  "seller.eligible_branch",
+  "seller.competing_branch",
+  "cashier.branch",
+  "cashier.other_branch",
+  "staff.manager",
+  "staff.owner",
+  "staff.finance",
+  "staff.revoked",
+] as const satisfies readonly ActiveRole[];
+export type PersonRole = (typeof PERSON_ROLES)[number];
+type StaffWorldRole = Exclude<PersonRole, "buyer.owner" | "buyer.other">;
+
+/** Who works at the world's merchant: its owner, and its staff at either branch. */
+export const MERCHANT_STAFF: readonly Role[] = [
+  "staff.owner",
+  "staff.manager",
+  "staff.finance",
+  "seller.eligible_branch",
+  "cashier.branch",
+  "cashier.other_branch",
+];
+/** Who reads the merchant's first branch: its owner and the staff there (spec §18, §32). */
+export const FIRST_BRANCH_STAFF: readonly Role[] = [
+  "staff.owner",
+  "staff.manager",
+  "staff.finance",
+  "seller.eligible_branch",
+  "cashier.branch",
+];
+/** Who reads the merchant's second branch: its owner and its cashier. */
+export const SECOND_BRANCH_STAFF: readonly Role[] = ["staff.owner", "cashier.other_branch"];
+/**
+ * Who may read a branch by reference besides its own staff: Studio's admin, in a geography change's
+ * preview (GeographyPreview.affected_branches, S01: the branch's id, merchant id and name). Never
+ * Studio's support or finance, who see counts.
+ */
+export const BRANCH_REF_READERS: readonly Role[] = ["studio.admin"];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -85,32 +131,67 @@ export interface PlantedWorld extends World {
   /** The authenticator's code for `secret` at the API's clock's now. */
   totp(secret: Buffer): Promise<string>;
   /** The role's account's version now. */
-  version(role: "buyer.owner" | "buyer.other"): Promise<number>;
+  version(role: PersonRole): Promise<number>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
   foreignPreview(): Promise<string>;
+  /**
+   * The shops: the merchant, its first and second branches, its third in a zone Studio archived
+   * (where only its owner works), the competitor and its one branch, and that archived zone.
+   */
+  readonly shops: {
+    readonly merchant: string;
+    readonly branch: string;
+    readonly otherBranch: string;
+    readonly archivedBranch: string;
+    readonly competitor: string;
+    readonly competitorBranch: string;
+    readonly archived: string;
+  };
+  /** The world's merchant's version now. */
+  merchantVersion(): Promise<number>;
+  /** A branch's version now. */
+  branchVersion(branchId: string): Promise<number>;
 }
 
 const AT = "2026-12-02T08:40:00Z";
+const DAY_BEFORE = "2026-12-01T08:40:00Z";
 
 function random(prefix: string): string {
   return `${prefix}_${randomBytes(12).toString("hex")}`;
 }
 
 /**
+ * Numbers no sentinel may take: those drawn in this run, and those the database already knows when
+ * the world is planted (an account's, or one with sign-in limits from the suites before). A run
+ * draws some 700 numbers from a million, so without this two would match about one run in five,
+ * and a cell's code request could meet another's resend timer (RATE_LIMITED) or account.
+ */
+const TAKEN_NUMBERS = new Set<string>();
+
+/**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
- * operator assigns; T60, the contract's fixtures), in its three written forms. The scanner also
- * finds it written with spaces, dots or dashes between its digits.
+ * operator assigns; T60, the contract's fixtures), in its three written forms, never one taken
+ * before. The scanner also finds it written with spaces, dots or dashes between its digits.
  */
 export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): Sentinel & { e164: string } {
-  const local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+  let local: string;
+  do local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+  while (TAKEN_NUMBERS.has(`+226${local}`));
+  TAKEN_NUMBERS.add(`+226${local}`);
   return { label, e164: `+226${local}`, forms: [`+226${local}`, `226${local}`, local], visibleTo };
 }
 
-/** A name, found whole or by its random core alone, in any case, and percent-encoded too. */
+/**
+ * A name, found whole or by its random core alone, in any case, and percent-encoded too. The core is
+ * letters only (40 random bits, a to p), so a name is never taken for a phone number where a shop's
+ * published text refuses one (T13), and never sits inside an answer's digits by chance.
+ */
 export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { name: string } {
-  const core = randomBytes(5).toString("hex");
+  const core = randomBytes(5)
+    .toString("hex")
+    .replace(/[0-9a-f]/gu, (digit) => "abcdefghijklmnop".charAt(parseInt(digit, 16)));
   const name = `Sentinelle ${core}`;
   return { label, name, forms: [name, core], visibleTo };
 }
@@ -138,6 +219,11 @@ export async function plantWorld(
   codes: Map<string, string>,
 ): Promise<PlantedWorld> {
   if (auth.testCodes !== codes) throw new Error("privacy: the world's codes must be the app's own test numbers");
+  const known = await sql<{ phone: string }[]>`
+    SELECT phone_e164 AS phone FROM app.user_phone
+    UNION SELECT substr(limit_key, 7) FROM app.sign_in_limit WHERE limit_key LIKE 'phone:%'
+  `;
+  for (const { phone } of known) TAKEN_NUMBERS.add(phone);
   const deps = { sql, clock, auth };
   const locality = random("loc");
   const zone = random("zon");
@@ -234,6 +320,148 @@ export async function plantWorld(
     }
   });
 
+  // The shops (spec §18): people with staff grants, each with a name for themselves alone and a
+  // number for no one; the merchants' names, branches and ids for those who work there (a branch's
+  // name, id and merchant id for Studio's admin too, in a preview); the business numbers for no one
+  // (answers carry their last two digits); the verification's reason and id for the owner alone; a
+  // branch's public id for those who may preview its storefront. A manager whose grant was revoked
+  // (staff.revoked) holds nothing.
+  const archived = random("zon");
+  const merchant = random("mer");
+  const branch = random("brn");
+  const otherBranch = random("brn");
+  const archivedBranch = random("brn");
+  const competitor = random("mer");
+  const competitorBranch = random("brn");
+  const staffUsers = {} as Record<StaffWorldRole, string>;
+  const competitorOwner = random("usr");
+  const C_STAFF: Role[] = ["seller.competing_branch"];
+  const refs = (roles: readonly Role[]): Role[] => [...roles, ...BRANCH_REF_READERS];
+  const shopSentinel = (label: string, forms: readonly string[], visibleTo: readonly Role[]): Sentinel => ({
+    label,
+    forms,
+    visibleTo,
+  });
+  const businessName = nameSentinel("the merchant's business name", MERCHANT_STAFF);
+  const competitorName = nameSentinel("the competitor's business name", C_STAFF);
+  const businessPhone = phoneSentinel("the merchant's business number");
+  const competitorPhone = phoneSentinel("the competitor's business number");
+  const branchName = nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF));
+  const landmark = nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF);
+  const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
+  const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
+  const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
+  const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
+  const verification = random("ver");
+  const publicIds = {
+    branch: random("bq"),
+    otherBranch: random("bq"),
+    archivedBranch: random("bq"),
+    competitor: random("bq"),
+  };
+  sentinels.push(
+    businessName,
+    competitorName,
+    businessPhone,
+    competitorPhone,
+    branchName,
+    landmark,
+    otherBranchName,
+    archivedBranchName,
+    competitorBranchName,
+    reason,
+    shopSentinel("the merchant's id", [merchant], refs(MERCHANT_STAFF)),
+    shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
+    shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
+    shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
+    shopSentinel("the competitor's id", [competitor], refs(C_STAFF)),
+    shopSentinel("the competitor's branch's id", [competitorBranch], refs(C_STAFF)),
+    shopSentinel("the verification's id", [verification], ["staff.owner"]),
+    shopSentinel("the first branch's public id", [publicIds.branch], ["staff.owner", "staff.manager"]),
+    shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
+    shopSentinel("the archived zone's branch's public id", [publicIds.archivedBranch], ["staff.owner"]),
+    shopSentinel("the competitor's branch's public id", [publicIds.competitor], []),
+  );
+  const people: [string, StaffWorldRole | "the competitor's owner"][] = [
+    ...(
+      [
+        "staff.owner",
+        "staff.manager",
+        "staff.finance",
+        "seller.eligible_branch",
+        "cashier.branch",
+        "cashier.other_branch",
+        "seller.competing_branch",
+        "staff.revoked",
+      ] as const
+    ).map((role): [string, StaffWorldRole] => {
+      staffUsers[role] = random("usr");
+      return [staffUsers[role], role];
+    }),
+    [competitorOwner, "the competitor's owner"],
+  ];
+  await sql.begin(async (tx) => {
+    await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+             VALUES (${archived}, ${locality}, ${random("Zone")}, false, ${AT}, ${AT})`;
+    for (const [id, who] of people) {
+      const name = nameSentinel(`${who}'s name`, who.includes(".") ? [who as Role] : []);
+      const phone = phoneSentinel(`${who}'s number`);
+      // An account's own id is in its own Me (getMe), and no one else's answer.
+      sentinels.push(name, phone, shopSentinel(`${who}'s id`, [id], who.includes(".") ? [who as Role] : []));
+      phones.push(phone.e164);
+      await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+               VALUES (${id}, ${name.name}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at) VALUES (${id}, ${phone.e164}, ${AT})`;
+    }
+    for (const [id, name, phone] of [
+      [merchant, businessName.name, businessPhone.e164],
+      [competitor, competitorName.name, competitorPhone.e164],
+    ] as const) {
+      await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+               VALUES (${id}, ${name}, ${phone}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.merchant_category (merchant_id, category_id) VALUES (${id}, ${category})`;
+    }
+    for (const [id, owner, publicId, name, landmarkText, where] of [
+      [branch, merchant, publicIds.branch, branchName.name, landmark.name, zone],
+      [otherBranch, merchant, publicIds.otherBranch, otherBranchName.name, null, zone],
+      [archivedBranch, merchant, publicIds.archivedBranch, archivedBranchName.name, null, archived],
+      [competitorBranch, competitor, publicIds.competitor, competitorBranchName.name, null, zone],
+    ] as const) {
+      await tx`
+        INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
+                                version, created_at, updated_at)
+        VALUES (${id}, ${owner}, ${publicId}, ${name}, ${where}, ${locality}, 'Rue 12', ${landmarkText},
+                ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${AT}, ${AT})`;
+    }
+    await tx`
+      INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
+                                    created_at, updated_at)
+      VALUES (${verification}, ${merchant}, 'needs_information', '{}', ${tx.json(["identity_document"])},
+              ${reason.name}, 2, ${AT}, ${AT}),
+             (${random("ver")}, ${competitor}, 'draft', '{}', '[]'::jsonb, NULL, 1, ${AT}, ${AT})`;
+    const grants: [string, string | null, string, string][] = [
+      [merchant, null, staffUsers["staff.owner"], "owner"],
+      [merchant, branch, staffUsers["staff.manager"], "manager"],
+      [merchant, branch, staffUsers["staff.finance"], "finance"],
+      [merchant, branch, staffUsers["seller.eligible_branch"], "sales_clerk"],
+      [merchant, branch, staffUsers["cashier.branch"], "cashier"],
+      [merchant, otherBranch, staffUsers["cashier.other_branch"], "cashier"],
+      [competitor, null, competitorOwner, "owner"],
+      [competitor, competitorBranch, staffUsers["seller.competing_branch"], "sales_clerk"],
+    ];
+    for (const [of, at, user, role] of grants) {
+      await tx`
+        INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+        VALUES (${random("grt")}, ${of}, ${at}, ${user}, ${role}, ${AT}, ${AT}, ${AT})`;
+    }
+    // The manager the owner let go: a grant at the first branch, made the day before and revoked at AT.
+    await tx`
+      INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, revoked_at, created_at,
+                                   updated_at)
+      VALUES (${random("grt")}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
+              ${AT}, ${DAY_BEFORE}, ${AT})`;
+  });
+
   /**
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
    * name is for `seenBy` alone (an operator named on a change, spec §19), and no one's otherwise.
@@ -274,6 +502,13 @@ export async function plantWorld(
     ).userId;
   }
 
+  /** A person role's account. */
+  function personId(role: PersonRole): string {
+    if (role === "buyer.owner") return owner;
+    if (role === "buyer.other") return other;
+    return staffUsers[role];
+  }
+
   const world: PlantedWorld = {
     ids: {
       locality,
@@ -294,7 +529,7 @@ export async function plantWorld(
       const installation = randomUUID();
       installations.push(installation);
       const studio = (STUDIO as readonly string[]).includes(role);
-      const userId = studio ? studioUsers[role as StudioWorldRole] : role === "buyer.owner" ? owner : other;
+      const userId = studio ? studioUsers[role as StudioWorldRole] : personId(role as PersonRole);
       const issued = await plantSession(deps, userId, studio ? "studio" : "app", installation);
       return { access: issued.accessToken, refresh: issued.refreshToken, installation };
     },
@@ -327,9 +562,16 @@ export async function plantWorld(
       return totpAt(secret, (await sql.begin((tx) => clock.sample(tx))).epochMicroseconds);
     },
     async version(role) {
-      const [row] = await sql<{ version: number }[]>`
-        SELECT version FROM app.app_user WHERE id = ${role === "buyer.owner" ? owner : other}
-      `;
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
+      return row?.version ?? 0;
+    },
+    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived },
+    async merchantVersion() {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.merchant WHERE id = ${merchant}`;
+      return row?.version ?? 0;
+    },
+    async branchVersion(branchId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch WHERE id = ${branchId}`;
       return row?.version ?? 0;
     },
     async freshZone() {

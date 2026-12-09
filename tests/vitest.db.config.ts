@@ -1,10 +1,11 @@
-// `test:db` (ci's db-tests step): the database's own rules, and the sign-in through the API, against
-// Postgres as `monbro_app` (ADR-020). The migrations run once, before the files (src/global-setup.ts).
+// `test:db` (ci's db-tests step): the database's own rules, and the sign-in, the geography and Espace
+// Pro through the API, against Postgres as `monbro_app` (ADR-020). The migrations run once, before
+// the files (src/global-setup.ts).
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["src/db/**/*.test.ts", "src/identity/**/*.test.ts", "src/geography/**/*.test.ts"],
+    include: ["src/db/**/*.test.ts", "src/identity/**/*.test.ts", "src/geography/**/*.test.ts", "src/pro/**/*.test.ts"],
     globalSetup: ["src/global-setup.ts"],
     testTimeout: 20_000,
     // One file at a time: migrations.test.ts commits a file on purpose, then takes it away.

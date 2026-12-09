@@ -1,7 +1,8 @@
 // The rules Studio's commands share (T1, T54): the reason an operator types, the Idempotency-Key a
 // command carries across its retries, and the time a preview or a link has left, counted on the
-// API's clock. S01's geography (./geography.ts) and S03's verification (./verification.ts) use
-// them; src/geography.test.ts tests them.
+// API's clock. S01's geography (./geography.ts), S02's catalogue (./catalog.ts) and S03's
+// verification (./verification.ts) use them; src/geography.test.ts and src/catalog.test.ts test
+// them.
 
 /** Seconds a preview or a document's link had left when the API answered, on the API's clock (T1):
  * the page counts down from there with the browser's monotonic clock, never comparing its own date
@@ -18,6 +19,13 @@ export const REASON_MAX = 500;
 export function cleanReason(typed: string): string | null {
   const reason = typed.trim();
   return reason.length === 0 || reason.length > REASON_MAX ? null : reason;
+}
+
+/** The first `length` UTF-16 units of `text`, never ending inside a surrogate pair. */
+export function clip(text: string, length: number): string {
+  const cut = text.slice(0, length);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 /** A command's key and the body it was last sent with (its digest). */
@@ -43,4 +51,35 @@ export async function digestOf(body: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(body));
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   return Buffer.from(hash).toString("base64url");
+}
+
+/**
+ * The key of a command's attempt that got no answer, which may have been applied: after an attempt
+ * sent with `key`, the attempt still in doubt. An answer to the same key settles it (the API returns
+ * the first receipt for a key it applied, T54); an answer to another key (the body was edited since)
+ * settles nothing about the first, and "*" stands for several keys in doubt.
+ */
+export function unansweredAfter(previous: string | undefined, key: string, answered: boolean): string | undefined {
+  if (answered) return previous === key ? undefined : previous;
+  return previous === undefined || previous === key ? key : "*";
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/** The attempt in doubt as the browser sent it back: a UUID or "*", else none. */
+export function unansweredOf(value: unknown): { unanswered?: string } {
+  return value === "*" || (typeof value === "string" && UUID.test(value)) ? { unanswered: value } : {};
+}
+
+/** digestOf's SHA-256 in base64url. */
+const DIGEST = /^[A-Za-z0-9_-]{43}$/u;
+
+/** A command's key as the browser sent it back (`useActionState` keeps it in the page): a UUID, and
+ * the digest it was last sent with or null; anything else is null. */
+export function commandOf(value: unknown): CommandKey | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { key, sentFor } = value as { readonly key?: unknown; readonly sentFor?: unknown };
+  if (typeof key !== "string" || !UUID.test(key)) return null;
+  if (!(sentFor === null || (typeof sentFor === "string" && DIGEST.test(sentFor)))) return null;
+  return { key, sentFor };
 }

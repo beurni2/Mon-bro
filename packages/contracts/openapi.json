@@ -10581,7 +10581,7 @@
           },
           "param": {
             "type": "string",
-            "description": "The field or header at fault, by name, never its value."
+            "description": "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`)."
           },
           "current_version": {
             "type": "integer",
@@ -13049,7 +13049,7 @@
           "active_branches": {
             "type": "integer",
             "minimum": 0,
-            "description": "Branches in an active zone."
+            "description": "Branches in an active zone of an active locality."
           },
           "queues": {
             "type": "array",

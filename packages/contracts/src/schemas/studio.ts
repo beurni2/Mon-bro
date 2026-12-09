@@ -62,7 +62,7 @@ export const StudioOverview = named(
   Type.Object({
     viewer_roles: Type.Array(StudioRole, { minItems: 1 }),
     localities: Type.Object({ active: count("Open localities."), inactive: count("Listed but not open.") }),
-    active_branches: count("Branches in an active zone."),
+    active_branches: count("Branches in an active zone of an active locality."),
     queues: Type.Array(StudioQueue),
     environment: Type.Enum(["dev", "prod"], {
       description:

@@ -3,8 +3,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
-import { runMatrix } from "./harness.ts";
+import { routesOf, runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
+import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 import { phoneSentinel, plantedCode, type Sentinel } from "./world.ts";
@@ -441,5 +442,58 @@ describe("the harness", () => {
       [HEALTH_ROW, HIDDEN_ROW],
     );
     expect(only(found, "t7").filter((line) => line.endsWith("echoes the id")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("the world's numbers", () => {
+  it("never draws one twice in a run, so no two cells share a number's sign-in limits", () => {
+    const drawn = Array.from({ length: 3000 }, () => phoneSentinel("a drawn number").e164);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    for (const phone of drawn) expect(phone).toMatch(/^\+22600\d{6}$/u);
+  });
+});
+
+describe("Fastify's route listing and the contract's paths", () => {
+  it("reads a child that adds a segment, or the rest of its parent's last one, and refuses any other line", () => {
+    const tree = [
+      "├── /v1/health (GET)",
+      "├── /v1/me (GET, PATCH)",
+      "│   ├── /zones (PUT)",
+      "│   └── rchants (POST)",
+      "│       └── /:merchant_id (GET, PATCH)",
+      "└── /v1/branches/:branch_id (GET)",
+    ].join("\n");
+    expect(routesOf(tree)).toEqual([
+      "GET /v1/health",
+      "GET /v1/me",
+      "PATCH /v1/me",
+      "PUT /v1/me/zones",
+      "POST /v1/merchants",
+      "GET /v1/merchants/:merchant_id",
+      "PATCH /v1/merchants/:merchant_id",
+      "GET /v1/branches/:branch_id",
+    ]);
+    expect(() => routesOf("└──  /v1/health (GET)")).toThrow(/another shape/u);
+  });
+
+  it("matches a step's path to the contract's, an id in each parameter and no more", () => {
+    expect(pathMatches("/v1/merchants/{merchant_id}/branches", "/v1/merchants/mer_a/branches")).toBe(true);
+    expect(pathMatches("/v1/merchants/{merchant_id}/branches", "/v1/merchants/mer_a/branches?x=1")).toBe(true);
+    expect(pathMatches("/v1/merchants/{merchant_id}", "/v1/merchants/mer_a/branches")).toBe(false);
+    expect(pathMatches("/v1/merchants/{merchant_id}", "/v1/merchants/")).toBe(false);
+    expect(pathMatches("/v1/me", "/v1/me")).toBe(true);
+    expect(pathMatches("/v1/me", "/v1/mex")).toBe(false);
+  });
+
+  it("takes the most literal of the operations a step's path matches, as the router does", () => {
+    const operations = [
+      { id: "byId", method: "GET", path: "/v1/things/{thing_id}" },
+      { id: "mine", method: "GET", path: "/v1/things/me" },
+      { id: "change", method: "PATCH", path: "/v1/things/{thing_id}" },
+    ];
+    expect(operationAt(operations, "GET", "/v1/things/me")?.id).toBe("mine");
+    expect(operationAt(operations, "GET", "/v1/things/thg_a")?.id).toBe("byId");
+    expect(operationAt(operations, "PATCH", "/v1/things/me")?.id).toBe("change");
+    expect(operationAt(operations, "DELETE", "/v1/things/me")).toBeUndefined();
   });
 });
