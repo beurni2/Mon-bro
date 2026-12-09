@@ -14,8 +14,11 @@ export function Link({
   accessibilityLabel,
   style,
   chevron,
+  role = "link",
 }: {
   label: string;
+  /** "button" for words styled as a link that act rather than go somewhere ("Réessayer"). */
+  role?: "link" | "button";
   /** The forward chevron after the words (decorative: the words say where it goes). */
   chevron?: boolean;
   style?: ViewStyle | undefined;
@@ -30,7 +33,7 @@ export function Link({
     <Pressable
       testID={testID}
       onPress={onPress}
-      accessibilityRole={onPress ? "link" : "text"}
+      accessibilityRole={onPress ? role : "text"}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [
         styles.link,

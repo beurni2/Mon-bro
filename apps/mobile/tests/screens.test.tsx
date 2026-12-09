@@ -200,15 +200,30 @@ describe("B02", () => {
     expect(onResend).not.toHaveBeenCalled();
   });
 
-  test("a new code that couldn't be asked for offline says the number is kept, and Réessayer asks again", async () => {
+  test("a new code that couldn't be asked for offline says the number is kept, and Réessayer asks again; the code typed can still be checked", async () => {
     const onSubmit = jest.fn();
     const onResend = jest.fn();
-    await render(<>{code({ error: "offline", failedAt: 0, failedAction: "resend", onSubmit, onResend })}</>);
+    await render(
+      <>{code({ code: fixtures.code, error: "offline", failedAt: 0, failedAction: "resend", onSubmit, onResend })}</>,
+    );
     expect(screen.getByText(tb("signin.offlineTitle"))).toBeTruthy();
     expect(screen.getByText(tb("signin.offlineNumber"))).toBeTruthy();
     await fireEvent.press(screen.getByTestId("signin-retry"));
     expect(onResend).toHaveBeenCalledTimes(1);
     expect(onSubmit).not.toHaveBeenCalled();
+    // "Vérifier mon code" stays in the dock: the six digits typed may still be a good code.
+    await fireEvent.press(screen.getByTestId("signin-code-submit"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("Réessayer acts rather than goes somewhere: read as a button", async () => {
+    await render(<>{number({ error: "offline", failedAt: 0 })}</>);
+    expect(screen.getByTestId("signin-retry").props.accessibilityRole).toBe("button");
+  });
+
+  test("the number's Modifier mon numéro only moves the focus: read as a button", async () => {
+    await render(<>{number({ error: "rateLimited", waitLeft: 42 })}</>);
+    expect(screen.getByTestId("signin-change").props.accessibilityRole).toBe("button");
   });
 
   test("the code's cells mask what's typed: a dot for each digit, a dash for each empty cell, no digit shown", async () => {
@@ -261,6 +276,22 @@ describe("tab bar", () => {
     expect(tabColumns(4, 382, [80, 120, 104, 48])).toBe(2);
     expect(tabColumns(5, 382, [48, 104, 70, 64, 96])).toBe(3);
     expect(tabColumns(5, 382, [24, 52, 35, 32, 48])).toBe(5);
+    // Slightly too wide for one row (85 % or more of its size still fits): the row stays.
+    expect(tabColumns(5, 352, [52, 68, 46, 47, 63])).toBe(5);
+    expect(tabColumns(5, 352, [52, 76, 46, 47, 63])).toBe(3);
+  });
+
+  test("at 130 % on a 360-point phone, Espace Pro's bar keeps one row and its labels shrink a little, together", async () => {
+    const items = proTabs();
+    // 352 points inside: 70 − 6 = 64 per label; "Demandes" reports 68 at 130 %.
+    await laidOut(items, 360, (label) => Math.ceil(((big[label] ?? 0) * 13) / 20));
+    for (const item of items) {
+      const style = flat(screen.getByTestId(`tab-${item.name}`));
+      expect(style.flex).toBe(1);
+      expect(style.minHeight).toBe(58);
+    }
+    expect(new Set(sizes(items)).size).toBe(1);
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.94);
   });
 
   const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
@@ -420,10 +451,11 @@ describe("failures", () => {
     expect(screen.getByText(tb("signin.codeIncomplete"))).toBeTruthy();
   });
 
-  test("the Lab's failures show the fixtures' last try, 2 December at 08:40, as F02 and F04 do", async () => {
+  test("the Lab's failures show the fixtures' last try, 2 December at 08:40, as F02 and F04 do, and give a screen reader the full date (T4)", async () => {
     for (const id of ["B02-numero-hors-ligne", "B02-code-indisponible"]) {
       const { unmount } = await show(id);
-      expect(screen.getByText("Dernier essai · 2\u00A0décembre à 08:40")).toBeTruthy();
+      const line = screen.getByText("Dernier essai · 2\u00A0décembre à 08:40");
+      expect(line.props.accessibilityLabel).toBe("Dernier essai · mercredi 2\u00A0décembre\u00A02026 à 08:40");
       await unmount();
     }
   });
@@ -443,10 +475,12 @@ describe("empty states", () => {
     }
   });
 
-  test("M04 says what will appear (D6) and leads to Demandes; M06 too", async () => {
+  test("M04 is F12's dashboard: says what will appear (D6) and leads to Demandes", async () => {
     const onRequests = jest.fn();
     await render(<ProEmpty tab="home" scope={fixtures.pro} onRequests={onRequests} />);
-    expect(screen.getByText(tp("empty.homeBody"))).toBeTruthy();
+    for (const key of ["home.title", "home.todo", "empty.homeTitle", "empty.homeBody", "home.actions"] as const) {
+      expect(screen.getByText(tp(key))).toBeTruthy();
+    }
     await fireEvent.press(screen.getByTestId("pro-answer"));
     expect(onRequests).toHaveBeenCalledTimes(1);
   });

@@ -2,9 +2,11 @@
 // d'achat): the title and its line, the segment between Plans d'offre and Plans d'achat as handoff
 // 0's sheet 11 draws it (selection marked by fill, check and label, T49), and each kind's empty
 // state with the buyer's zones under it once B03 gives them (the Lab shows Ben's) (ux §01, §10).
-// F07's "Mes plans" and "Élargir la recherche", and F08's "Créer un Plan d'achat" with the line
-// that offers it ("Tu peux aussi réunir les personnes qui cherchent le même produit."), come with
-// the stages that build them (Stage 7 for creating a Plan d'achat), rather than lead nowhere.
+// F07's "Mes plans", its line "Élargis tes zones pour voir les Plans d'offre disponibles." with
+// "Élargir la recherche", and F08's "Créer un Plan d'achat" with the line that offers it ("Tu peux
+// aussi réunir les personnes qui cherchent le même produit."), come with what they need (Mes zones
+// in slice 4, Plans d'offre from Stage 6, creating a Plan d'achat in Stage 7), rather than promise
+// what isn't there: until then the line says what will appear (new copy, as on Accueil).
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";

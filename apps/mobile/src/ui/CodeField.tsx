@@ -3,8 +3,9 @@
 // input accepts paste as one logical value"). The buyer's code is masked, as handoff 2's notes say
 // ("la présentation masquée de handoff 1 pour le code acheteur") and the frames' own script writes
 // each cell (`value[i] ? '•' : '–'`): a typed digit shows a dot, an empty cell a dash. Studio's code
-// shows its digits (handoff 2's answer to question 3). The screen reader hears how many digits are
-// typed, never which. Focus rings the group in forest; invalid
+// shows its digits (handoff 2's answer to question 3). The field tells a screen reader how many
+// digits are typed; whether TalkBack also reads the digits from the input under the cells is to
+// check on a phone. Focus rings the group in forest; invalid
 // rings it and edges the cells in critical red, with the reason below (F06), and takes focus back
 // (ux §03). The input under the cells is nearly transparent rather than invisible, so iOS still
 // offers the code from the SMS and VoiceOver still reaches it (to check on a phone).

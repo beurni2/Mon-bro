@@ -3,7 +3,7 @@
 // (T21). A rate limit shows the server's wait as it runs down, and "plus tard" when the server gave
 // none: the app never invents a wait. Offline or with the service down, the panel says what was
 // kept, by what failed: the number for a code asked for, the code for a code being checked.
-import { formatDateTime } from "@monbro/domain/format";
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import { tb } from "../copy/index.ts";
 import type { Action, Failure } from "../signin/machine.ts";
@@ -51,9 +51,13 @@ export function panelText(
 export const spoken = (text: PanelText) => (text.body ? `${text.title} ${text.body}` : text.title);
 
 /** "Dernier essai · 2 décembre à 08:40": the phone's clock when the refusal arrived, in branch time
- * (T4, FQ29). The try never reached the server, or got no answer from it, so no server time exists
- * to give; the time decides nothing (T1). */
-export function lastTry(failedAt: number): string {
+ * (FQ29), and the full date for a screen reader (T4). Offline, the try never reached the server, so
+ * no server time exists to give; a refusal the server sent could carry its own time, but the line
+ * decides nothing (T1), and one source keeps every failure alike. */
+export function lastTry(failedAt: number): { text: string; spoken: string } {
   const at = new Date(failedAt);
-  return tb("signin.lastTry", { when: formatDateTime(at, { now: at }) });
+  return {
+    text: tb("signin.lastTry", { when: formatDateTime(at, { now: at }) }),
+    spoken: tb("signin.lastTry", { when: formatFullDateTime(at) }),
+  };
 }

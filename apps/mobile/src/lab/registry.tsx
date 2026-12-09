@@ -103,12 +103,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B02-numero-bas": () => atEnd(number({})),
   "B02-numero-hors-ligne": () => number({ error: "offline", failedAt: triedAt }),
   "B02-numero-trop-d-essais": () => number({ error: "rateLimited", waitLeft: 42 }),
-  "B02-code": () => code({}),
+  // Handoff 1's F05 and F07 draw six dots: a code typed, masked (the frames' script).
+  "B02-code": () => code({ code: fixtures.code }),
   "B02-code-incomplet": () => code({ code: fixtures.code.slice(0, 3), error: "incomplete" }),
   "B02-code-invalide": () => code({ error: "invalid" }),
   "B02-code-indisponible": () =>
     code({ code: fixtures.code, error: "unavailable", failedAt: triedAt, failedAction: "verify" }),
-  "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
+  "B02-renvoi-en-attente": () => code({ code: fixtures.code, resendIn: 42 }),
   "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
   "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true, linkKept: true }),
   "B02-verification-interrompue-sans-lien": () => code({ resendIn: 42, resumed: true }),

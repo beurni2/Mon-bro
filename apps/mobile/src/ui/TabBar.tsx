@@ -1,13 +1,15 @@
 // The tab bars of handoff 0's sheet 11 (components-11-navigation.png): surface, a hairline above,
 // each item 58 points high with its outline icon over a 12/16 label, the active one in forest and
 // bold with a 24-point bar above it, so the selection never rides on colour alone (T49). With large
-// text the labels grow with the phone's size, and when the widest no longer fits one item of a
-// single row the bar wraps, as handoff 2's F48 and F49 draw it at 200 % (its question 2): the
-// buyer's four in two rows of two, Espace Pro's five in three then two, each item 80 points high
-// and growing to fill its row, in the same order. A label that still overflows its column shrinks
-// with the others, by the one scale that fits the widest, rather than break inside a word or each
-// shrink by its own amount (Stage 0's rule, a775581). Used by Expo Router's Tabs for the buyer's
-// four tabs and Espace Pro's five (ux §01).
+// text the labels grow with the phone's size. When the widest overflows one item of a single row,
+// the labels shrink together, by the one scale that fits the widest, rather than break inside a
+// word or each shrink by its own amount (Stage 0's rule, a775581); when that scale would fall below
+// WRAP_BELOW, the bar wraps instead, as handoff 2's F48 and F49 draw it at 200 % (its question 2):
+// the buyer's four in two rows of two, Espace Pro's five in three then two, each item 80 points
+// high and growing to fill its row, in the same order. So a slightly larger text (Android's 130 %
+// on a narrow phone, a size no frame draws) keeps one row with labels a little smaller, and 200 %
+// wraps. A label that still overflows its column shrinks the others with it. Used by Expo Router's
+// Tabs for the buyer's four tabs and Espace Pro's five (ux §01).
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
@@ -27,6 +29,8 @@ type Fit = { columns: number; scale: number; inner: number; widths: Record<strin
 
 /** Labels never shrink below this; past it, the label ends in an ellipsis on one line. */
 const SMALLEST = 0.6;
+/** A single row's labels shrink to this before the bar wraps into two rows. */
+const WRAP_BELOW = 0.85;
 /** The bar's side padding. */
 const EDGE = 4;
 /** An item's side padding in one row, and wrapped (the frames' `.navitem` and `.zoom .navitem`). */
@@ -49,11 +53,11 @@ export function roomOf(inner: number, columns: number, count: number): number {
 }
 
 /** How many items share a row: all of them while the widest label (at the phone's size) fits one
- * item of a single row; otherwise the bar wraps into two rows, two columns for four items and
- * three for five, as handoff 2's F48 and F49 draw. */
+ * item of a single row at WRAP_BELOW of its size or more; otherwise the bar wraps into two rows,
+ * two columns for four items and three for five, as handoff 2's F48 and F49 draw. */
 export function tabColumns(count: number, inner: number, widths: readonly number[]): number {
   const widest = Math.max(0, ...widths);
-  if (count < 4 || widest <= roomOf(inner, count, count)) return count;
+  if (count < 4 || widest * WRAP_BELOW <= roomOf(inner, count, count)) return count;
   return Math.ceil(count / 2);
 }
 

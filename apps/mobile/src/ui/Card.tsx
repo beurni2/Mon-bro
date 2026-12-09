@@ -88,8 +88,9 @@ export function FailurePanel({
   icon: "warning" | "offline" | "clock";
   title: string;
   children?: string | undefined;
-  /** "Dernier essai · 2 décembre à 08:40". */
-  when?: string | undefined;
+  /** "Dernier essai · 2 décembre à 08:40", and what a screen reader says for it, with the full
+   * date (T4: "… mercredi 2 décembre 2026 à 08:40"). */
+  when?: { text: string; spoken: string } | undefined;
   retry?: { label: string; onPress: () => void; testID?: string } | undefined;
   testID?: string | undefined;
 }) {
@@ -108,8 +109,12 @@ export function FailurePanel({
         </Txt>
       </View>
       {children ? <Txt>{children}</Txt> : null}
-      {when ? <Txt variant="sub">{when}</Txt> : null}
-      {retry ? <Link label={retry.label} onPress={retry.onPress} testID={retry.testID} chevron /> : null}
+      {when ? (
+        <Txt variant="sub" accessibilityLabel={when.spoken}>
+          {when.text}
+        </Txt>
+      ) : null}
+      {retry ? <Link label={retry.label} onPress={retry.onPress} testID={retry.testID} chevron role="button" /> : null}
     </View>
   );
 }

@@ -1,13 +1,15 @@
 // B02 / Code, Code invalide, Renvoi en attente and Vérification interrompue, from handoff 1's F05,
 // F06, F07 and F09, and handoff 2's F04 and F05: the masked destination, the six-digit code,
-// "Modifier mon numéro", the resend with the server's wait (T21), "Besoin d’aide ?" (the site's help
-// page, FQ28), and "Vérifier mon code" in the dock. A wrong code is the field's error. A failure no
-// field is at fault for takes the dock's place, as handoff 2's F04 draws it: offline or the service
-// down, the panel with what was kept (the code for a check, the number for a new code), the time of
-// the last try and "Réessayer", which repeats what failed, then "Modifier mon numéro" and "Besoin
-// d’aide ?"; a rate limit, the wait's panel and "Vérifier mon code" under it, held with the resend
-// until the server's wait ends. The interrupted panel says the link is kept only when one is (`linkKept`,
-// F09); until links open the app (Stage 5) none is (F05).
+// "Modifier mon numéro", the resend with the server's wait (T21), "Besoin d’aide ?" (the site's
+// help page, FQ28), and "Vérifier mon code" in the dock. A wrong code is the field's error. A
+// failure no field is at fault for takes the dock's place, as handoff 2's F04 draws it: offline or
+// the service down, the panel with what was kept (the code for a check, the number for a new code),
+// the time of the last try and "Réessayer", which repeats what failed, then "Modifier mon numéro"
+// and "Besoin d’aide ?" (after a new code that couldn't be asked for, a case no frame draws,
+// "Vérifier mon code" stays in the dock, as the code typed may still be good); a rate limit, the
+// wait's panel and "Vérifier mon code" under it, held with the resend until the server's wait ends.
+// The interrupted panel says the link is kept only when one is (`linkKept`, F09); until links open
+// the app (Stage 5) none is (F05).
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -178,7 +180,7 @@ export function SignInCode(props: SignInCodeProps) {
       title={tb("signin.header")}
       onBack={props.onChangeNumber}
       backLabel={tb("signin.changeNumber")}
-      dock={panel ? undefined : submit}
+      dock={panel === null || (stops(panel) && failedAction === "resend") ? submit : undefined}
     >
       {top}
       {field}

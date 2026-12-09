@@ -111,7 +111,7 @@
     "offers": "Plans d’offre",
     "buying": "Plans d’achat",
     "noOffers": "Aucun Plan d’offre dans tes zones",
-    "noOffersBody": "Élargis tes zones pour voir les Plans d’offre disponibles.",
+    "noOffersBody": "Les Plans d’offre des boutiques de tes zones apparaîtront ici.",
     "noBuying": "Aucun Plan d’achat pour le moment",
     "noBuyingBody": "Les Plans d’achat apparaîtront ici."
   },

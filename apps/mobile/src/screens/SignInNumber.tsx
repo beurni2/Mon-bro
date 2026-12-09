@@ -111,7 +111,12 @@ export function SignInNumber({
             {words.body}
           </FailurePanel>
           {submit}
-          <Link label={tb("signin.changeNumber")} onPress={() => field.current?.focus()} testID="signin-change" />
+          <Link
+            label={tb("signin.changeNumber")}
+            onPress={() => field.current?.focus()}
+            role="button"
+            testID="signin-change"
+          />
         </>
       ) : null}
       {panel ? null : (
