@@ -1,18 +1,19 @@
 // Every Lab state renders from its fixtures, every control has a role and a name (T51), no
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
-import { fireEvent, render, screen, type RenderResult } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
+import { AccessibilityInfo, TextInput } from "react-native";
 import type { TestInstance } from "test-renderer";
 
 import { fixtures } from "../fixtures/lab.ts";
-import { tb } from "../src/copy/index.ts";
+import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
+import { ProEmpty } from "../src/screens/Pro.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
-import { fitScale, TabBarView } from "../src/ui/TabBar.tsx";
-import { buyerTabs } from "../src/nav/tabs.ts";
+import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
+import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -117,6 +118,7 @@ describe("B02", () => {
     await render(<>{code({ error: "rateLimited", waitLeft: 600 })}</>);
     expect(screen.getByTestId("signin-failure").props.accessibilityRole).toBe("alert");
     expect(screen.getByText(tb("signin.rateLimited", { time: "10:00" }))).toBeTruthy();
+    expect(screen.getByText(tb("signin.rateLimitedBody"))).toBeTruthy();
     expect(screen.getByTestId("signin-code-submit").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByTestId("signin-resend").props.accessibilityState).toMatchObject({ disabled: true });
   });
@@ -124,6 +126,7 @@ describe("B02", () => {
   test("a rate limit without a wait says later, and holds nothing", async () => {
     await render(<>{number({ error: "rateLimited", waitLeft: 0 })}</>);
     expect(screen.getByText(tb("signin.rateLimitedLater"))).toBeTruthy();
+    expect(screen.queryByText(tb("signin.rateLimitedBody"))).toBeNull();
     expect(screen.getByTestId("signin-number-submit").props.accessibilityState).toMatchObject({ disabled: false });
   });
 
@@ -134,9 +137,104 @@ describe("B02", () => {
     expect(said).not.toHaveBeenCalled();
     await view.rerender(<>{number({ error: "offline" })}</>);
     await view.rerender(<>{number({ error: "offline", phone: "0000002" })}</>);
-    expect(said.mock.calls).toEqual([[tb("signin.offline")]]);
+    expect(said.mock.calls).toEqual([[`${tb("signin.offlineTitle")} ${tb("signin.offlineNumber")}`]]);
     expect(screen.getByTestId("signin-failure")).toBeTruthy();
     said.mockRestore();
+  });
+
+  test("offline on the number (F02): the panel with the number kept, the last try and Réessayer, which sends again, in the dock's place", async () => {
+    const onSubmit = jest.fn();
+    await render(<>{number({ error: "offline", failedAt: Date.parse("2026-12-02T08:40:00Z"), onSubmit })}</>);
+    expect(screen.getByText(tb("signin.offlineTitle"))).toBeTruthy();
+    expect(screen.getByText(tb("signin.offlineNumber"))).toBeTruthy();
+    expect(screen.getByText("Dernier essai · 2\u00A0décembre à 08:40")).toBeTruthy();
+    expect(screen.getByTestId("signin-lost")).toBeTruthy();
+    // The dock, the lead and the terms step aside, as F02 draws.
+    expect(screen.queryByTestId("signin-number-submit")).toBeNull();
+    expect(screen.queryByText(tb("signin.numberLead"))).toBeNull();
+    expect(screen.queryByTestId("signin-terms")).toBeNull();
+    await fireEvent.press(screen.getByTestId("signin-retry"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("the service down on the number reads as F04 does, with the number kept", async () => {
+    await render(<>{number({ error: "unavailable", failedAt: 0 })}</>);
+    expect(screen.getByText(tb("signin.unavailableTitle"))).toBeTruthy();
+    expect(screen.getByText(tb("signin.unavailableNumber"))).toBeTruthy();
+    expect(screen.getByTestId("signin-retry")).toBeTruthy();
+  });
+
+  test("a rate limit on the number (F03): Recevoir mon code held under the panel, and Modifier mon numéro back to the field", async () => {
+    await render(<>{number({ error: "rateLimited", waitLeft: 42 })}</>);
+    expect(screen.getByText(tb("signin.rateLimited", { time: "00:42" }))).toBeTruthy();
+    expect(screen.getByText(tb("signin.rateLimitedBody"))).toBeTruthy();
+    expect(screen.getByTestId("signin-number-submit").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.queryByTestId("signin-lost")).toBeNull();
+    expect(screen.queryByTestId("signin-terms")).toBeNull();
+    expect(screen.queryByTestId("signin-retry")).toBeNull();
+    // "Modifier mon numéro" asks the number's input for focus (React Native's TextInput mock keeps
+    // its instance methods, focus among them, as mocks on its prototype).
+    const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
+    focus.mockClear();
+    await fireEvent.press(screen.getByTestId("signin-change"));
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  test("the service down on the code (F04): the code kept, masked, and Réessayer verifies again; no resend, no dock", async () => {
+    const onSubmit = jest.fn();
+    const onResend = jest.fn();
+    await render(
+      <>
+        {code({ code: fixtures.code, error: "unavailable", failedAt: 0, failedAction: "verify", onSubmit, onResend })}
+      </>,
+    );
+    expect(screen.getByText(tb("signin.unavailableTitle"))).toBeTruthy();
+    expect(screen.getByText(tb("signin.unavailableCode"))).toBeTruthy();
+    expect(screen.getByText("Dernier essai · 1er\u00A0janvier à 0\u00A0h")).toBeTruthy();
+    expect(screen.queryByTestId("signin-code-submit")).toBeNull();
+    expect(screen.queryByTestId("signin-resend")).toBeNull();
+    expect(screen.getByTestId("signin-change")).toBeTruthy();
+    expect(screen.getByTestId("signin-help")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("signin-retry"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onResend).not.toHaveBeenCalled();
+  });
+
+  test("a new code that couldn't be asked for offline says the number is kept, and Réessayer asks again; the code typed can still be checked", async () => {
+    const onSubmit = jest.fn();
+    const onResend = jest.fn();
+    await render(
+      <>{code({ code: fixtures.code, error: "offline", failedAt: 0, failedAction: "resend", onSubmit, onResend })}</>,
+    );
+    expect(screen.getByText(tb("signin.offlineTitle"))).toBeTruthy();
+    expect(screen.getByText(tb("signin.offlineNumber"))).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("signin-retry"));
+    expect(onResend).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+    // "Vérifier mon code" stays in the dock: the six digits typed may still be a good code.
+    await fireEvent.press(screen.getByTestId("signin-code-submit"));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  test("Réessayer acts rather than goes somewhere: read as a button", async () => {
+    await render(<>{number({ error: "offline", failedAt: 0 })}</>);
+    expect(screen.getByTestId("signin-retry").props.accessibilityRole).toBe("button");
+  });
+
+  test("the number's Modifier mon numéro only moves the focus: read as a button", async () => {
+    await render(<>{number({ error: "rateLimited", waitLeft: 42 })}</>);
+    expect(screen.getByTestId("signin-change").props.accessibilityRole).toBe("button");
+  });
+
+  test("the code's cells mask what's typed: a dot for each digit, a dash for each empty cell, no digit shown", async () => {
+    const { root } = await render(<>{code({ code: fixtures.code.slice(0, 4) })}</>);
+    const all = texts(root);
+    expect(all.filter((text) => text === "\u2022")).toHaveLength(4);
+    expect(all.filter((text) => text === "\u2013")).toHaveLength(2);
+    for (const digit of fixtures.code) expect(all).not.toContain(digit);
+    expect(screen.getByTestId("signin-code").props.accessibilityValue).toEqual({
+      text: tb("signin.codeDigits", { count: 4 }),
+    });
   });
 
   test("an interrupted verification says the link is kept only when one is", async () => {
@@ -169,36 +267,173 @@ describe("tab bar", () => {
     expect(fitScale(1, 0, [100])).toBe(1);
   });
 
-  test("with large text, every label shrinks by the same amount, and again if a label still overflows at that size", async () => {
-    const items = buyerTabs();
-    await render(<TabBarView items={items} active="accueil" onSelect={noop} />);
-    const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
-    const widest = items[1]?.label ?? "";
-    // The unseen copies report their widths: "Recherches" is the widest, 120 points in bold at 200 %.
-    const report = async (wide: number) => {
-      for (const item of items) {
-        const [copy] = screen.getAllByText(item.label, { includeHiddenElements: true });
-        await fireEvent(copy as TestInstance, "layout", layout(item.label === widest ? wide : 70));
-      }
+  test("the bar stays one row while the widest label fits one item, else wraps: two columns for four, three for five", () => {
+    // 390 points less the bar's 4-point sides: 382. One row of four leaves 95 − 6 = 89 per label.
+    expect(roomOf(382, 4, 4)).toBe(89);
+    expect(roomOf(382, 2, 4)).toBe(183);
+    expect(roomOf(382, 3, 5)).toBe(119);
+    expect(tabColumns(4, 382, [40, 60, 52, 24])).toBe(4);
+    expect(tabColumns(4, 382, [80, 120, 104, 48])).toBe(2);
+    expect(tabColumns(5, 382, [48, 104, 70, 64, 96])).toBe(3);
+    expect(tabColumns(5, 382, [24, 52, 35, 32, 48])).toBe(5);
+    // Slightly too wide for one row (85 % or more of its size still fits): the row stays.
+    expect(tabColumns(5, 352, [52, 68, 46, 47, 63])).toBe(5);
+    expect(tabColumns(5, 352, [52, 76, 46, 47, 63])).toBe(3);
+  });
+
+  test("at 130 % on a 360-point phone, Espace Pro's bar keeps one row and its labels shrink a little, together", async () => {
+    const items = proTabs();
+    // 352 points inside: 70 − 6 = 64 per label; "Demandes" reports 68 at 130 %.
+    await laidOut(items, 360, (label) => Math.ceil(((big[label] ?? 0) * 13) / 20));
+    expect(rows()).toEqual([]);
+    for (const item of items) {
+      const style = flat(screen.getByTestId(`tab-${item.name}`));
+      expect(style.flex).toBe(1);
+      expect(style.minHeight).toBe(58);
+    }
+    expect(new Set(sizes(items)).size).toBe(1);
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.94);
+  });
+
+  const layout = (width: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
+  /** Renders a bar, then reports its width and each unseen label's width, as the platform would. */
+  async function laidOut(items: readonly TabItem[], bar: number, widths: (label: string) => number) {
+    await render(<TabBarView items={items} active={items[0]?.name ?? ""} onSelect={noop} />);
+    await fireEvent(screen.getByTestId("tab-bar"), "layout", layout(bar));
+    await report(items, widths);
+  }
+  async function report(items: readonly TabItem[], widths: (label: string) => number) {
+    for (const item of items) {
+      const [copy] = screen.getAllByText(item.label, { includeHiddenElements: true });
+      await fireEvent(copy as TestInstance, "layout", layout(widths(item.label)));
+    }
+  }
+  const flat = (node: TestInstance) =>
+    Object.assign({}, ...(([] as unknown[]).concat(node.props.style).flat(3).filter(Boolean) as object[])) as {
+      flex?: number;
+      minHeight?: number;
+      minWidth?: number;
+      fontSize?: number;
     };
-    const sizes = () =>
-      items.map((item) => {
-        const shown = screen.getAllByText(item.label).at(-1) as TestInstance;
-        const flat = ([] as unknown[]).concat(shown.props.style).flat(3) as ({ fontSize?: number } | null)[];
-        return flat.reduce<number | undefined>((size, style) => style?.fontSize ?? size, undefined);
-      });
-    await fireEvent(screen.getByTestId(`tab-${items[0]?.name ?? ""}`), "layout", layout(86));
-    await report(120);
+  /** The labels of each row's tabs, when the bar wraps into rows of its own; none in one row. */
+  const rows = () =>
+    screen.queryAllByTestId(/^tab-row-/).map((row) =>
+      within(row)
+        .getAllByRole("tab")
+        .map((tab) => tab.props.accessibilityLabel as string),
+    );
+  const sizes = (items: readonly TabItem[]) =>
+    items.map((item) => flat(screen.getAllByText(item.label).at(-1) as TestInstance).fontSize);
+  // Bold labels at 200 % (24 points), roughly as Source Sans 3 sets them; at 100 %, half.
+  const big: Record<string, number> = {
+    Accueil: 80,
+    Recherches: 120,
+    "Bons plans": 116,
+    Moi: 40,
+    Demandes: 104,
+    Offres: 70,
+    Ventes: 72,
+    Boutique: 96,
+  };
+
+  test("at 200 % on 390 points, the buyer's bar wraps into two rows of two, each item 80 points high", async () => {
+    const items = buyerTabs();
+    await laidOut(items, 390, (label) => big[label] ?? 0);
+    expect(rows()).toEqual([
+      ["Accueil", "Recherches"],
+      ["Bons plans", "Moi"],
+    ]);
+    for (const item of items) {
+      const style = flat(screen.getByTestId(`tab-${item.name}`));
+      expect(style.flex).toBe(1);
+      expect(style.minHeight).toBe(80);
+      expect(style.minWidth).toBeGreaterThanOrEqual(48);
+    }
+    // Every label at the phone's size: nothing shrank.
+    expect(sizes(items).every((fontSize) => fontSize === undefined || fontSize === 12)).toBe(true);
+    expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel as string)).toEqual([
+      "Accueil",
+      "Recherches",
+      "Bons plans",
+      "Moi",
+    ]);
+  });
+
+  test("at 200 % on 390 points, Espace Pro's bar wraps into three then two, in its order", async () => {
+    const items = proTabs();
+    await laidOut(items, 390, (label) => big[label] ?? 0);
+    expect(rows()).toEqual([
+      ["Accueil", "Demandes", "Offres"],
+      ["Ventes", "Boutique"],
+    ]);
+    for (const item of items) {
+      const style = flat(screen.getByTestId(`tab-${item.name}`));
+      expect(style.flex).toBe(1);
+      expect(style.minHeight).toBe(80);
+    }
+    expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel as string)).toEqual([
+      "Accueil",
+      "Demandes",
+      "Offres",
+      "Ventes",
+      "Boutique",
+    ]);
+  });
+
+  test.each([
+    ["the buyer's", buyerTabs()],
+    ["Espace Pro's", proTabs()],
+  ])(
+    "at 100 % on 320 points, %s bar stays one row, each item 58 points high and at least 48 wide",
+    async (_, items) => {
+      await laidOut(items, 320, (label) => Math.ceil((big[label] ?? 0) / 2));
+      expect(rows()).toEqual([]);
+      for (const item of items) {
+        const style = flat(screen.getByTestId(`tab-${item.name}`));
+        expect(style.flex).toBe(1);
+        expect(style.minHeight).toBe(58);
+        expect(style.minWidth).toBeGreaterThanOrEqual(48);
+      }
+    },
+  );
+
+  test("wrapped at 320 points, a label wider than its column shrinks every label alike, and the bar stays wrapped", async () => {
+    const items = proTabs();
+    // Three columns of 312 points: 104 − 8 = 96 per label; "Demandes" needs 104.
+    await laidOut(items, 320, (label) => big[label] ?? 0);
+    expect(new Set(sizes(items)).size).toBe(1);
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.92);
+    // Laid out at that size, every label fits: the scale stays, and the columns too.
+    await report(items, (label) => Math.floor((big[label] ?? 0) * 0.92));
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.92);
+    expect(rows()).toHaveLength(2);
+  });
+
+  test("a single row whose widest label overflows its item still shrinks every label by the same amount", async () => {
+    // Three items never wrap: the Stage 0 rule holds for them.
+    const items = buyerTabs().slice(0, 3);
+    const widest = items[1]?.label ?? "";
+    // 274 points: 266 / 3 = 88, less 6: 82 per label; "Recherches" reports 120.
+    await laidOut(items, 274, (label) => (label === widest ? 120 : 70));
     expect(screen.getAllByText(widest, { includeHiddenElements: true })).toHaveLength(2);
-    expect(new Set(sizes()).size).toBe(1);
-    expect(sizes()[0]).toBeCloseTo(12 * 0.66);
+    expect(new Set(sizes(items)).size).toBe(1);
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.68);
     // Laid out at that size, the platform's text comes out wider than in proportion: shrink again.
-    await report(82);
-    expect(new Set(sizes()).size).toBe(1);
-    expect(sizes()[0]).toBeCloseTo(12 * 0.64);
+    await report(items, (label) => (label === widest ? 84 : 50));
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.66);
     // Once every label fits, the scale stays.
-    await report(79);
-    expect(sizes()[0]).toBeCloseTo(12 * 0.64);
+    await report(items, (label) => (label === widest ? 80 : 50));
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.66);
+  });
+
+  test("a wider bar measures again from the phone's size, so a shrunk bar can grow back", async () => {
+    const items = proTabs();
+    await laidOut(items, 320, (label) => big[label] ?? 0);
+    expect(sizes(items)[0]).toBeCloseTo(12 * 0.92);
+    await fireEvent(screen.getByTestId("tab-bar"), "layout", layout(390));
+    await report(items, (label) => big[label] ?? 0);
+    expect(sizes(items).every((fontSize) => fontSize === undefined || fontSize === 12)).toBe(true);
+    expect(rows()).toHaveLength(2);
   });
 });
 
@@ -221,11 +456,75 @@ describe("failures", () => {
     await show("B02-numero-hors-ligne");
     const panel = screen.getByTestId("signin-failure");
     expect(panel.props.accessibilityRole).toBe("alert");
-    expect(screen.getByText(tb("signin.offline"))).toBeTruthy();
+    expect(screen.getByText(tb("signin.offlineTitle"))).toBeTruthy();
     await show("B02-numero-trop-d-essais");
     expect(screen.getByText(tb("signin.rateLimited", { time: "00:42" }))).toBeTruthy();
     await show("B02-code-incomplet");
     expect(screen.queryByTestId("signin-failure")).toBeNull();
     expect(screen.getByText(tb("signin.codeIncomplete"))).toBeTruthy();
+  });
+
+  test("the Lab's failures show the fixtures' last try, 2 December at 08:40, as F02 and F04 do, and give a screen reader the full date (T4)", async () => {
+    for (const id of ["B02-numero-hors-ligne", "B02-code-indisponible"]) {
+      const { unmount } = await show(id);
+      const line = screen.getByText("Dernier essai · 2\u00A0décembre à 08:40");
+      expect(line.props.accessibilityLabel).toBe("Dernier essai · mercredi 2\u00A0décembre\u00A02026 à 08:40");
+      await unmount();
+    }
+  });
+});
+
+describe("empty states", () => {
+  test("B08, B15 and Espace Pro's tabs name the buyer's zones or the branch under their panel, in the Lab", async () => {
+    for (const id of ["B08-aucune-recherche", "B15-aucun-plan-dans-tes-zones", "B15-aucun-plan-d-achat"]) {
+      const { unmount } = await show(id);
+      expect(screen.getByText(fixtures.zones.join(" · "))).toBeTruthy();
+      await unmount();
+    }
+    for (const id of ["M05-aucune-demande", "M06-aucune-offre", "M16-aucune-vente"]) {
+      const { unmount } = await show(id);
+      expect(screen.getByText(`${fixtures.pro.business} · ${fixtures.pro.branch}`)).toBeTruthy();
+      await unmount();
+    }
+  });
+
+  test("M04 is F12's dashboard: says what will appear (D6) and leads to Demandes", async () => {
+    const onRequests = jest.fn();
+    await render(<ProEmpty tab="home" scope={fixtures.pro} onRequests={onRequests} />);
+    for (const key of ["home.title", "home.todo", "empty.homeTitle", "empty.homeBody", "home.actions"] as const) {
+      expect(screen.getByText(tp(key))).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByTestId("pro-answer"));
+    expect(onRequests).toHaveBeenCalledTimes(1);
+  });
+
+  test("M06's Voir les demandes opens Demandes", async () => {
+    const onRequests = jest.fn();
+    await render(<ProEmpty tab="offers" scope={fixtures.pro} onRequests={onRequests} />);
+    await fireEvent.press(screen.getByTestId("pro-see-requests"));
+    expect(onRequests).toHaveBeenCalledTimes(1);
+  });
+
+  test("without a branch (the app before slice 5), no branch is named and the header says none is active", async () => {
+    await render(<ProEmpty tab="sales" />);
+    expect(screen.getByText(tp("header.noBranch"))).toBeTruthy();
+    expect(screen.queryByText(/ · /)).toBeNull();
+  });
+
+  test("the actions for features not built yet are left out (B15, M04)", async () => {
+    for (const id of ["B15-aucun-plan-dans-tes-zones", "B15-aucun-plan-d-achat", "M04-rien-a-traiter"]) {
+      const { root, unmount } = await show(id);
+      const all = texts(root).join("\n");
+      for (const words of [
+        "Créer un Plan d’achat",
+        "Élargir la recherche",
+        "Mes plans",
+        "Créer un Plan d’offre",
+        "Confirmer mes Prix du Jour",
+      ]) {
+        expect(all).not.toContain(words);
+      }
+      await unmount();
+    }
   });
 });

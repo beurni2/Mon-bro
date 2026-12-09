@@ -12,6 +12,10 @@ import type { ServerAnchor } from "./clock.ts";
 /** `incomplete`: fewer than six digits when "Vérifier mon code" is pressed. */
 export type Failure = "invalid" | "incomplete" | "offline" | "rateLimited" | "unavailable";
 
+/** What a refusal answered: sending the number, verifying the code, or asking for a new code.
+ * "Réessayer" repeats it, and the panel says what was kept (handoff 2's F02 and F04). */
+export type Action = "send" | "verify" | "resend";
+
 type Shared = {
   phone: string;
   /** Submitting the number or the code. */
@@ -19,6 +23,10 @@ type Shared = {
   error: Failure | null;
   /** The phone's clock (ms) when a rate limit's wait ends; null when nothing waits. */
   blockedUntil: number | null;
+  /** The phone's clock (ms) when the last refusal arrived, for "Dernier essai", and what it answered;
+   * null when the error shown came from no request. */
+  failedAt: number | null;
+  failedAction: Action | null;
 };
 
 export type State =
@@ -56,7 +64,12 @@ export const initial = (phone = ""): State => ({
   busy: false,
   error: null,
   blockedUntil: null,
+  failedAt: null,
+  failedAction: null,
 });
+
+/** No refusal on show: what typing, a new request or a local check leaves. */
+const cleared = { failedAt: null, failedAction: null } as const;
 
 /** A rate limit's wait hasn't been declared over: its message stays while the buyer types. */
 const waiting = (state: State): boolean => state.step !== "done" && state.blockedUntil !== null;
@@ -69,10 +82,14 @@ export function reduce(state: State, event: Event): State {
   switch (event.type) {
     case "phone":
       if (state.step !== "number" || state.busy) return state;
-      return { ...state, phone: event.phone, error: waiting(state) ? state.error : null };
+      return waiting(state)
+        ? { ...state, phone: event.phone }
+        : { ...state, phone: event.phone, error: null, ...cleared };
     case "submitPhone":
       if (state.step !== "number" || state.busy || blocked(state, event.at)) return state;
-      return toE164(state.phone) ? { ...state, busy: true, error: null } : { ...state, error: "invalid" };
+      return toE164(state.phone)
+        ? { ...state, busy: true, error: null, ...cleared }
+        : { ...state, error: "invalid", ...cleared };
     case "resume":
       if (state.step !== "number" || state.busy || state.phone !== "" || state.error !== null) return state;
       return { ...codeStep(event), resumed: true };
@@ -82,27 +99,34 @@ export function reduce(state: State, event: Event): State {
     case "failed": {
       if (state.step === "done") return state;
       const wait = event.failure === "rateLimited" && event.waitSeconds ? event.waitSeconds : 0;
+      const action: Action = state.step === "number" ? "send" : state.resending ? "resend" : "verify";
       const settled = {
         ...state,
         busy: false,
         error: event.failure,
         blockedUntil: wait > 0 ? event.at + wait * 1000 : null,
+        failedAt: event.at,
+        failedAction: action,
       };
       if (settled.step !== "code") return settled;
       return { ...settled, resending: false, code: event.failure === "invalid" ? "" : settled.code };
     }
     case "waitOver":
       if (state.step === "done" || state.blockedUntil === null || event.at < state.blockedUntil) return state;
-      return { ...state, blockedUntil: null, error: state.error === "rateLimited" ? null : state.error };
+      return state.error === "rateLimited"
+        ? { ...state, blockedUntil: null, error: null, ...cleared }
+        : { ...state, blockedUntil: null };
     case "code":
       if (state.step !== "code") return state;
-      return { ...state, code: event.code, error: waiting(state) ? state.error : null };
+      return waiting(state) ? { ...state, code: event.code } : { ...state, code: event.code, error: null, ...cleared };
     case "submitCode":
       if (state.step !== "code" || state.busy || state.resending || blocked(state, event.at)) return state;
-      return state.code.length === 6 ? { ...state, busy: true, error: null } : { ...state, error: "incomplete" };
+      return state.code.length === 6
+        ? { ...state, busy: true, error: null, ...cleared }
+        : { ...state, error: "incomplete", ...cleared };
     case "resend":
       if (state.step !== "code" || state.busy || state.resending || blocked(state, event.at)) return state;
-      return { ...state, resending: true, error: null };
+      return { ...state, resending: true, error: null, ...cleared };
     case "changeNumber":
       if (state.step !== "code" || state.busy || state.resending) return state;
       return {
@@ -111,6 +135,7 @@ export function reduce(state: State, event: Event): State {
         busy: false,
         error: waiting(state) ? state.error : null,
         blockedUntil: state.blockedUntil,
+        ...(waiting(state) ? { failedAt: state.failedAt, failedAction: state.failedAction } : cleared),
       };
     case "signedIn":
       return { step: "done" };
@@ -132,6 +157,7 @@ function codeStep(event: {
     resending: false,
     error: null,
     blockedUntil: null,
+    ...cleared,
     resumed: false,
   };
 }

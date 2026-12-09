@@ -2,10 +2,11 @@
 // padding 16, gap 8. `neutral` is the status panel's surface with a control-coloured left edge
 // (ux §03; handoff 0's answer to its question 1: notices on a neutral surface, never sunshine).
 import type { ReactNode } from "react";
-import { StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
-import { color, hairline, radius } from "./theme.ts";
+import { Link } from "./Link.tsx";
+import { color, hairline, radius, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
 export function Card({
@@ -68,30 +69,83 @@ export function Notice({ icon = "info", children }: { icon?: IconName; children:
   );
 }
 
-/** Why a step couldn't go through when no field is at fault (offline, a wait, the service down), as
- * sheet 12's recoverable error draws it (components-12-retours-d-etat.png): the neutral panel with a
- * critical edge, the warning triangle (or the offline one) in its circle and the words in ink, so
- * the state never rides on colour alone (ux §22, T49); an alert for assistive tech. */
-export function FailureNotice({
-  icon = "warning",
+/** Why a step couldn't go through when no field is at fault, as handoff 2's B02 frames draw it.
+ * `stopped` (offline, the service down: F02, F04) is sheet 12's recoverable error: the neutral panel
+ * with a critical edge, the warning triangle (or the offline one) in its circle, the title in ink,
+ * what was kept, the time of the last try, and "Réessayer" inside it. `wait` (a rate limit, F03) is
+ * the neutral panel with the clock. The state never rides on colour alone (ux §22, T49); an alert
+ * for assistive tech. */
+export function FailurePanel({
+  tone,
+  icon,
+  title,
   children,
+  when,
+  retry,
   testID,
 }: {
-  icon?: "warning" | "offline";
-  children: string;
+  tone: "stopped" | "wait";
+  icon: "warning" | "offline" | "clock";
+  title: string;
+  children?: string | undefined;
+  /** "Dernier essai · 2 décembre à 08:40", and what a screen reader says for it, with the full
+   * date (T4: "… mercredi 2 décembre 2026 à 08:40"). */
+  when?: { text: string; spoken: string } | undefined;
+  retry?: { label: string; onPress: () => void; testID?: string } | undefined;
   testID?: string | undefined;
 }) {
   return (
-    <View testID={testID} accessibilityRole="alert" style={[styles.card, styles.neutral, styles.failure]}>
+    <View
+      testID={testID}
+      accessibilityRole="alert"
+      style={[styles.card, styles.neutral, tone === "stopped" && styles.failure]}
+    >
       <View style={styles.head}>
         <View style={styles.circle}>
           <Icon name={icon} color={color.forest} />
         </View>
         <Txt variant="strong" style={styles.headText}>
-          {children}
+          {title}
         </Txt>
       </View>
+      {children ? <Txt>{children}</Txt> : null}
+      {when ? (
+        <Txt variant="sub" accessibilityLabel={when.spoken}>
+          {when.text}
+        </Txt>
+      ) : null}
+      {retry ? <Link label={retry.label} onPress={retry.onPress} testID={retry.testID} chevron role="button" /> : null}
     </View>
+  );
+}
+
+/** A card that leads somewhere: its title and line, the forward chevron at its end (handoff 2's
+ * F12, "Actions commerciales"). The whole card is the 48-point target. */
+export function ActionCard({
+  title,
+  line,
+  onPress,
+  testID,
+}: {
+  title: string;
+  line: string;
+  onPress: () => void;
+  testID?: string | undefined;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel={`${title}. ${line}`}
+      testID={testID}
+      style={({ pressed }) => [styles.card, styles.action, pressed && styles.pressed]}
+    >
+      <View style={styles.actionText}>
+        <Txt variant="strong">{title}</Txt>
+        <Txt variant="sub">{line}</Txt>
+      </View>
+      <Icon name="forward" color={color.ink} />
+    </Pressable>
   );
 }
 
@@ -110,6 +164,9 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   headText: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: touch },
+  actionText: { flex: 1, gap: 4 },
+  pressed: { opacity: 0.7 },
   circle: {
     width: 36,
     height: 36,

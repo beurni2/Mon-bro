@@ -27,6 +27,26 @@ test("ids, references and count are ones the app workflow accepts", () => {
   }
 });
 
+test("the states rebuilt from handoff 2's frames each sit beside their own frame (app/st1-frames)", () => {
+  const rebuilt = [
+    "B01-invite-de-retour",
+    "B02-numero-hors-ligne",
+    "B02-numero-trop-d-essais",
+    "B02-code-indisponible",
+    "B02-verification-interrompue-sans-lien",
+    "B08-aucune-recherche",
+    "B15-aucun-plan-dans-tes-zones",
+    "B15-aucun-plan-d-achat",
+    "M04-rien-a-traiter",
+    "M05-aucune-demande",
+    "M06-aucune-offre",
+    "M16-aucune-vente",
+  ];
+  for (const id of rebuilt) {
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
+  }
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

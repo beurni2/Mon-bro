@@ -10,16 +10,25 @@
     "sales": "Ventes",
     "shop": "Boutique"
   },
+  "home": {
+    "title": "Tableau de bord",
+    "todo": "À traiter",
+    "actions": "Actions commerciales",
+    "answer": "Répondre aux recherches",
+    "answerLine": "Voir les demandes individuelles de ma zone."
+  },
   "back": "Revenir à mes achats",
+  "seeRequests": "Voir les demandes",
+  "scope": "{business} · {branch}",
   "empty": {
     "homeTitle": "Rien à traiter pour le moment",
-    "homeBody": "Les retraits du jour, les exceptions et les recherches sans réponse apparaîtront ici, en premier.",
-    "requestsTitle": "Aucune demande",
-    "requestsBody": "Les recherches des acheteurs de vos zones apparaîtront ici.",
-    "offersTitle": "Aucune offre",
+    "homeBody": "Vos retraits, exceptions et demandes sans réponse apparaîtront ici.",
+    "requestsTitle": "Aucune demande pour le moment",
+    "requestsBody": "Les recherches adressées à cette boutique apparaîtront ici.",
+    "offersTitle": "Aucune offre pour le moment",
     "offersBody": "Vos offres privées et vos Plans d’offre apparaîtront ici.",
-    "salesTitle": "Aucune vente",
-    "salesBody": "Vos réservations, vos retraits et vos ventes apparaîtront ici.",
+    "salesTitle": "Aucune vente pour le moment",
+    "salesBody": "Les ventes et les retraits de cette boutique apparaîtront ici.",
     "shopTitle": "Aucune boutique",
     "shopBody": "Votre entreprise, vos boutiques, votre catalogue et votre stock apparaîtront ici après votre inscription."
   }

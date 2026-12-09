@@ -1,12 +1,18 @@
 // The tab bars of handoff 0's sheet 11 (components-11-navigation.png): surface, a hairline above,
 // each item 58 points high with its outline icon over a 12/16 label, the active one in forest and
 // bold with a 24-point bar above it, so the selection never rides on colour alone (T49). With large
-// text the labels shrink together, by the one scale that fits the widest of them, rather than break
-// inside a word or each shrink by its own amount (the 200 % shots of a775581). Used by Expo Router's
+// text the labels grow with the phone's size. When the widest overflows one item of a single row,
+// the labels shrink together, by the one scale that fits the widest, rather than break inside a
+// word or each shrink by its own amount (Stage 0's rule, a775581); when that scale would fall below
+// WRAP_BELOW, the bar wraps instead, as handoff 2's F48 and F49 draw it at 200 % (its question 2):
+// the buyer's four in two rows of two, Espace Pro's five in three then two, each item 80 points
+// high and growing to fill its row, in the same order. So a slightly larger text (Android's 130 %
+// on a narrow phone, a size no frame draws) keeps one row with labels a little smaller, and 200 %
+// wraps. A label that still overflows its column shrinks the others with it. Used by Expo Router's
 // Tabs for the buyer's four tabs and Espace Pro's five (ux §01).
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps } from "react";
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -17,12 +23,19 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tab
 
 export type TabItem = { name: string; label: string; icon: IconName };
 
-type Fit = { scale: number; room: number; widths: Record<string, number> };
+/** The bar's columns, the labels' scale, the bar's inner width, and the unseen labels' widths laid
+ * out at that scale. */
+type Fit = { columns: number; scale: number; inner: number; widths: Record<string, number> };
 
 /** Labels never shrink below this; past it, the label ends in an ellipsis on one line. */
 const SMALLEST = 0.6;
-/** The item's side padding, which keeps neighbouring labels apart. */
+/** A single row's labels shrink to this before the bar wraps into two rows. */
+const WRAP_BELOW = 0.85;
+/** The bar's side padding. */
+const EDGE = 4;
+/** An item's side padding in one row, and wrapped (the frames' `.navitem` and `.zoom .navitem`). */
 const GAP = 3;
+const GAP_WRAPPED = 4;
 
 /** The next scale for every label: unchanged while the widest label (measured unseen, in bold, the
  * active weight, at the current scale and the phone's text size) fits one item's width; otherwise
@@ -34,7 +47,39 @@ export function fitScale(scale: number, room: number, widths: readonly number[])
   return Math.max(SMALLEST, Math.floor(scale * (room / widest) * 100) / 100);
 }
 
-export function TabBarView({
+/** The room a label has in one item when the bar's `inner` width holds `columns` of them. */
+export function roomOf(inner: number, columns: number, count: number): number {
+  return Math.floor(inner / columns) - 2 * (columns < count ? GAP_WRAPPED : GAP);
+}
+
+/** How many items share a row: all of them while the widest label (at the phone's size) fits one
+ * item of a single row at WRAP_BELOW of its size or more; otherwise the bar wraps into two rows,
+ * two columns for four items and three for five, as handoff 2's F48 and F49 draw. */
+export function tabColumns(count: number, inner: number, widths: readonly number[]): number {
+  const widest = Math.max(0, ...widths);
+  if (count < 4 || widest * WRAP_BELOW <= roomOf(inner, count, count)) return count;
+  return Math.ceil(count / 2);
+}
+
+/** The settled fit, once every label and the bar's width are measured. The columns are chosen at
+ * the phone's own size only (scale 1), so shrinking a label never turns the bar back into a row. */
+function settle(next: Fit, items: readonly TabItem[]): Fit {
+  const measured = items.map((item) => next.widths[item.name]);
+  if (next.inner <= 0 || measured.some((width) => width === undefined)) return next;
+  const widths = measured as number[];
+  const columns = next.scale === 1 ? tabColumns(items.length, next.inner, widths) : next.columns;
+  const scale = fitScale(next.scale, roomOf(next.inner, columns, items.length), widths);
+  if (scale !== next.scale) return { ...next, columns, scale, widths: {} };
+  return columns === next.columns ? next : { ...next, columns };
+}
+
+/** The bar, measured afresh whenever the phone's text size changes. */
+export function TabBarView(props: { items: readonly TabItem[]; active: string; onSelect: (name: string) => void }) {
+  const { fontScale } = useWindowDimensions();
+  return <Bar key={fontScale} {...props} />;
+}
+
+function Bar({
   items,
   active,
   onSelect,
@@ -44,15 +89,10 @@ export function TabBarView({
   onSelect: (name: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  // The scale, the item's room, and the unseen labels' widths laid out at that scale.
-  const [fit, setFit] = useState<Fit>({ scale: 1, room: 0, widths: {} });
-  const settle = (next: Fit): Fit => {
-    const widths = items.map((item) => next.widths[item.name]);
-    if (widths.some((width) => width === undefined)) return next;
-    const scale = fitScale(next.scale, next.room, widths as number[]);
-    return scale === next.scale ? next : { scale, room: next.room, widths: {} };
-  };
-  const { scale } = fit;
+  const count = items.length;
+  const [fit, setFit] = useState<Fit>({ columns: count, scale: 1, inner: 0, widths: {} });
+  const { scale, columns } = fit;
+  const wrapped = columns < count;
   const sized = scale < 1 ? { fontSize: size.tab.fontSize * scale, lineHeight: size.tab.lineHeight * scale } : null;
   const measured = (name: string) => (event: LayoutChangeEvent) => {
     const width = Math.ceil(event.nativeEvent.layout.width);
@@ -60,16 +100,47 @@ export function TabBarView({
       // A width laid out at an earlier scale, or one already known, changes nothing.
       was.scale !== scale || was.widths[name] === width
         ? was
-        : settle({ ...was, widths: { ...was.widths, [name]: width } }),
+        : settle({ ...was, widths: { ...was.widths, [name]: width } }, items),
     );
   };
-  const roomed = (event: LayoutChangeEvent) => {
-    const room = Math.floor(event.nativeEvent.layout.width) - 2 * GAP;
-    setFit((was) => (was.room === room ? was : settle({ ...was, room })));
+  const sizedBar = (event: LayoutChangeEvent) => {
+    const inner = Math.floor(event.nativeEvent.layout.width) - 2 * EDGE;
+    setFit((was) => {
+      if (was.inner === inner) return was;
+      // A new width: the columns again from the phone's size, the labels measured again if shrunk.
+      return settle(was.scale === 1 ? { ...was, inner } : { columns: count, scale: 1, inner, widths: {} }, items);
+    });
+  };
+  const tab = (item: TabItem) => {
+    const on = item.name === active;
+    return (
+      <Pressable
+        key={item.name}
+        onPress={() => {
+          onSelect(item.name);
+        }}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={item.label}
+        style={[styles.item, wrapped ? styles.itemWrapped : styles.itemRow]}
+        testID={`tab-${item.name}`}
+      >
+        {on ? <View style={[styles.bar, wrapped && styles.barWrapped]} /> : null}
+        <Icon name={item.icon} color={on ? color.forest : color.secondary} />
+        <Txt variant="tab" numberOfLines={1} style={[styles.label, sized, on ? styles.on : styles.off]}>
+          {item.label}
+        </Txt>
+      </Pressable>
+    );
   };
   return (
-    <View style={[styles.nav, { paddingBottom: 6 + insets.bottom }]} accessibilityRole="tablist">
-      {/* Each label at its own width, unseen, in bold at the current scale, for the scale above. */}
+    <View
+      style={[styles.nav, wrapped && styles.stacked, { paddingBottom: 6 + insets.bottom }]}
+      accessibilityRole="tablist"
+      onLayout={sizedBar}
+      testID="tab-bar"
+    >
+      {/* Each label at its own width, unseen, in bold at the current scale, for the fit above. */}
       <View
         style={styles.measure}
         pointerEvents="none"
@@ -88,29 +159,20 @@ export function TabBarView({
           </Txt>
         ))}
       </View>
-      {items.map((item, index) => {
-        const on = item.name === active;
-        return (
-          <Pressable
-            key={item.name}
-            onPress={() => {
-              onSelect(item.name);
-            }}
-            onLayout={index === 0 ? roomed : undefined}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={item.label}
-            style={styles.item}
-            testID={`tab-${item.name}`}
-          >
-            {on ? <View style={styles.bar} /> : null}
-            <Icon name={item.icon} color={on ? color.forest : color.secondary} />
-            <Txt variant="tab" numberOfLines={1} style={[styles.label, sized, on ? styles.on : styles.off]}>
-              {item.label}
-            </Txt>
-          </Pressable>
-        );
-      })}
+      {wrapped ? (
+        // Two rows, each item growing to fill its own (F48, F49): rows of their own rather than a
+        // wrapping row with percentage bases, which the emulator's layout laid out as one row.
+        <>
+          <View style={styles.row} testID="tab-row-1">
+            {items.slice(0, columns).map(tab)}
+          </View>
+          <View style={styles.row} testID="tab-row-2">
+            {items.slice(columns).map(tab)}
+          </View>
+        </>
+      ) : (
+        items.map(tab)
+      )}
     </View>
   );
 }
@@ -139,12 +201,13 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     flexDirection: "row",
     paddingTop: 2,
-    paddingHorizontal: 4,
+    paddingHorizontal: EDGE,
     borderTopWidth: 1,
     borderTopColor: hairline.card,
   },
+  stacked: { flexDirection: "column" },
+  row: { flexDirection: "row" },
   item: {
-    flex: 1,
     minHeight: 58,
     minWidth: touch,
     alignItems: "center",
@@ -152,9 +215,13 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: GAP,
   },
+  itemRow: { flex: 1 },
+  // Handoff 2's `.zoom .navitem`: each fills its share of its row, 80 points high.
+  itemWrapped: { flex: 1, minHeight: 80, paddingVertical: 8, paddingHorizontal: GAP_WRAPPED },
   // Out of the flow and unseen; wide enough that no label wraps while it is measured.
   measure: { position: "absolute", top: 0, left: 0, width: 1000, opacity: 0, alignItems: "flex-start" },
   bar: { position: "absolute", top: 0, width: 24, height: 3, borderRadius: 3, backgroundColor: color.forest },
+  barWrapped: { top: 2 },
   label: { textAlign: "center" },
   on: { color: color.forest, fontFamily: "SourceSans3_700Bold" },
   off: { color: color.secondary },
