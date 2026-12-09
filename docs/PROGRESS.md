@@ -32,8 +32,8 @@ Keep this current. It's the short view, and the first file the next session read
     - Slice 2, PR #40, merged at 23:30 UTC (`ecda336`): the data layer in `apps/mobile/src/api/` (one client for the contract, the shared token refresh, the contract's errors, commands with their idempotency key, the persisted cache, the Lab's client that never sends), reviewed for privacy and security.
     - Slice 8, PR #43, merged at 23:47 UTC (`9803be3`): handoff 2's delivery as it arrived, its 54 frames in `design/reference/screens/`, the inventory, `docs/design/handoff-2/check.md` (D1 to D7).
 - **In progress:**
-    - slice 9, `app/st1-frames`: twelve Stage 0 states rebuilt from handoff 2's frames (B01 / Invité de retour, B02's four refusals with "Dernier essai" and "Réessayer", B08, B15's two, M04 to M16) and both tab bars wrapped at 200 % (two by two, three then two). Tests and checks pass; a fresh review's findings fixed or answered; the `app` workflow's shots beside the frames checked (the 200 % bars now two rows on the emulator too); the PR next, then the founder's card.
-- **Next:** slice 9's PR and the founder's card; then slices 3 to 7 as the api lane's endpoints land.
+    - slice 9, `app/st1-frames`: twelve Stage 0 states rebuilt from handoff 2's frames (B01 / Invité de retour, B02's four refusals with "Dernier essai" and "Réessayer", B08, B15's two, M04 to M16) and both tab bars wrapped at 200 % (two by two, three then two). Tests and checks pass; a fresh review's findings fixed or answered; the `app` workflow's shots beside the frames checked (the 200 % bars now two rows on the emulator too); PR #45 open, waiting for the founder's card.
+- **Next:** PR #45's card and merge; then slices 3 to 7 as the api lane's endpoints land.
 - **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock).
 
 ## web lane
