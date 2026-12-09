@@ -78,9 +78,11 @@ export function GeographyFlow({
     const moved = shown.current !== state.view;
     shown.current = state.view;
     // The button pressed was disabled while the step ran, so focus would be lost: a step that
-    // failed and stayed shows what went wrong, a new step its title.
+    // failed and stayed shows what went wrong, a new step its title. "Aperçu périmé" asked again
+    // can stay "Aperçu périmé" with its button gone (the change found in place), so it takes the
+    // title too; a preview sent without its reason keeps the focus on the reason field.
     if (failed) document.getElementById("problem-title")?.focus();
-    else if (moved) title.current?.focus();
+    else if (moved || state.view === "stale") title.current?.focus();
   }, [state]);
   useEffect(() => {
     // A preview opened from the history's link: a reload shows the list, not another preview.
@@ -102,6 +104,7 @@ export function GeographyFlow({
           picked={state.picked}
           preview={state.preview}
           reason={state.reason}
+          inPlace={state.inPlace === true}
           problem={state.problem}
         />
       );
@@ -424,7 +427,11 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
   }, [expired, titleRef]);
 
   const picked = pickedFrom(preview);
-  if (expired) return <StaleView {...shared} picked={picked} preview={preview} reason={reason} problem={undefined} />;
+  if (expired) {
+    return (
+      <StaleView {...shared} picked={picked} preview={preview} reason={reason} inPlace={false} problem={undefined} />
+    );
+  }
 
   const action: GeographyAction = preview.body.action;
   const open = opens(action);
@@ -526,22 +533,26 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ge
 /** "Aperçu périmé" (F29): nothing changed; preview again, with the reason kept, before the change
  * can be applied. The change is checked against the list as it is now, which the server read
  * again behind this step: if it's already in place (another operator's, or a first attempt whose
- * answer was lost), the page says so and offers the history, never the opposite change with the
- * reason typed for this one. */
+ * answer was lost), or the API refused the preview as asking for the state the place already has
+ * (`inPlace`), the page says so and offers the history, never the opposite change with the reason
+ * typed for this one. */
 function StaleView({
   picked,
   preview,
   reason,
+  inPlace,
   problem,
   ...shared
 }: Shared & {
   readonly picked: Picked;
   readonly preview: Previewed | null;
   readonly reason: string;
+  /** The API refused the preview as asking for the state the place already has. */
+  readonly inPlace: boolean;
   readonly problem: Problem | undefined;
 }) {
   const { target, where } = placeOf(shared.list, picked);
-  const done = target !== null && actionFor(target) !== picked.action;
+  const done = inPlace || (target !== null && actionFor(target) !== picked.action);
   return (
     <>
       <PageHead
