@@ -158,7 +158,8 @@ export function makeKit(options: { testCodes?: Record<string, string> } = {}): K
       if (answer.statusCode !== 200) throw new Error(`kit: the enrolment answered ${String(answer.statusCode)}`);
       return secretOf(answer.json<Json>()["otpauth_uri"] as string);
     },
-    totp: (secret, steps = 0) => totpAt(secret, clock.peek().epochMicroseconds + BigInt(steps) * 30_000_000n),
+    // As an authenticator app shows it: from real time, without dev's offset (ADR-039).
+    totp: (secret, steps = 0) => totpAt(secret, clock.peekWall().epochMicroseconds + BigInt(steps) * 30_000_000n),
     async enrolledStaff(phone, role = "admin") {
       await kit.grant(phone, role);
       const installation = kit.installation();

@@ -68,6 +68,10 @@ describe("prod's clock", () => {
         sql.begin(`isolation level ${level}`, (tx) => fakeClock("2026-12-02T08:40:00Z").sample(tx)),
         `fake, ${level}`,
       ).rejects.toThrow(/READ COMMITTED/u);
+      await expect(
+        sql.begin(`isolation level ${level}`, (tx) => clock.wall(tx)),
+        `wall, ${level}`,
+      ).rejects.toThrow(/READ COMMITTED/u);
     }
   });
 });
@@ -114,6 +118,22 @@ describe("dev's clock", () => {
       ).toBe("none");
       const later = await dev.sample(tx);
       expect(later.epochMicroseconds - ahead.epochMicroseconds).toBeGreaterThanOrEqual(HOUR_US);
+    });
+  });
+
+  it("leaves the offset out of real time, which only the authenticator's codes read (ADR-039)", async () => {
+    await rolledBack(sql, async (tx) => {
+      await makeDevClock(tx);
+      const dev = await prepareClock("dev", tx);
+      const prod = await prepareClock("prod", sql);
+      await tx`UPDATE app.dev_clock SET offset_microseconds = ${HOUR_US.toString()}::int8`;
+      const before = await prod.sample(tx);
+      const wall = await dev.wall(tx);
+      const after = await prod.sample(tx);
+      const moved = await dev.sample(tx);
+      expect(wall.epochMicroseconds).toBeGreaterThanOrEqual(before.epochMicroseconds);
+      expect(wall.epochMicroseconds).toBeLessThanOrEqual(after.epochMicroseconds);
+      expect(moved.epochMicroseconds - wall.epochMicroseconds).toBeGreaterThanOrEqual(HOUR_US);
     });
   });
 

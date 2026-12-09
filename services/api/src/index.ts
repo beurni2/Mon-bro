@@ -48,4 +48,4 @@ export {
   type StaffReport,
 } from "./ops/staff.ts";
 export { prepareClock, requireReadCommitted, sampled, toDate, toInstant } from "./time/clock.ts";
-export type { Clock, ClockSql, Environment, ServerNow } from "./time/clock.ts";
+export type { Clock, ClockSql, Environment, ServerNow, WallNow } from "./time/clock.ts";

@@ -431,3 +431,22 @@ Consequences:
 - The first run of `ops storage` on `dev` is the check that Storage takes a secret key as `supabase-js` sends it: it makes the buckets through Storage's API with that key. So the `storage` script and its job (slices 5s and 5b in `docs/plans/stage-1-api.md` section 2) come before slice 5's routes, which need the buckets anyway. If Storage refuses the key, the legacy key stands in, in the same places, until it doesn't, with a row in `docs/LIMITATIONS.md`.
 - To undo: set a key on Fly by hand and deploy the API (the first alternative), take the variable out of `storage` and `supabase-probe` (a CI-configuration PR) and the object checks out of the probe, then delete the old key in Supabase and the secret in GitHub.
 Links: PR #56; spec §25 and §26; `docs/plans/stage-1-api.md` sections 2, 6 and 10 and risk R3; `docs/TECH-DESIGN.md` section 11; ADR-010, ADR-024, ADR-035; T14, T15, T57, T58, T60.
+
+## ADR-039 · The Studio authenticator's codes are checked against real time, without `dev`'s offset · 2026-12-09 · proposed
+Context: Studio staff sign in with a TOTP second factor (ADR-008, T21). An authenticator app counts 30-second steps from real time (RFC 6238); the API accepts the step before, the step and the step after (`services/api/src/auth/totp.ts`, `acceptedStep`). The API compared the code with the server's time, which on `dev` is `clock_timestamp()` plus the offset in `app.dev_clock` (ADR-011, T5). SP3 moved `dev`'s offset 696 seconds ahead on 8 December (`docs/spikes/SP3.md`), 23 steps, after the founder's enrolment, and the offset only grows. On 9 December every right code the founder typed was refused, and the fifth refusal locked the account ("Compte bloqué après trop d'essais"). Any later offset would do the same on `dev`, and re-enrolling would not help: the first code of an enrolment is checked the same way.
+Decision:
+- The time module gets a second reading, `Clock.wall(tx)`: Postgres's `clock_timestamp()` without `dev`'s offset, read in the command's transaction under READ COMMITTED like `sample` (`services/api/src/time/clock.ts`). On `prod` it is the same query as `sample`.
+- It answers its own type, `WallNow`, which code that decides a deadline, an expiry or a record's time can't take in place of `ServerNow`. Only `verifySecondFactor` (`services/api/src/auth/second-factor.ts`) reads it, for the code's step. The second-factor token's expiry, the enrolment window and every instant written stay the server's time (T1).
+- The tests' fake clock models the offset (`shift`, `peekWall`, `services/api/src/time/testing.ts`), and the identity kit's `totp` makes codes from real time, as an app shows them.
+- `docs/TECH-DESIGN.md` section 6 names the exception beside "plus the `dev` offset".
+Alternatives:
+- **Re-enrol the founder after each move of the clock.** The enrolment's first code is checked against the moved time too, so it fails the same way.
+- **Widen the accepted window on `dev`.** It would have to grow with every move, and would accept old codes.
+- **The founder sets the phone's clock ahead by the offset.** It works until the next move, and moves every other app's time on the phone.
+- **The Node process's clock instead of the database's.** T1 keeps one clock, the database's, read through the time module; a second source could drift from it.
+Consequences:
+- On `dev`, a code is accepted by real time while the session's `server_time` and expiries follow the moved clock, so a gate can still move time and staff can still sign in. On `prod` nothing changes.
+- `last_used_step` is now a real-time step. Codes accepted before this change were all accepted at offset 0 (the founder's enrolment, before SP3), so no stored step is ahead of real time.
+- The founder's locked account is unlocked once by `ops staff --command unlock` after this is deployed.
+- To undo: revert the PR. Every code on `dev` is refused again while the offset is above 30 seconds.
+Links: spec §32; `docs/TECH-DESIGN.md` section 6; ADR-008, ADR-011; T1, T5, T21; `docs/spikes/SP3.md`.

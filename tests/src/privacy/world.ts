@@ -580,7 +580,8 @@ export async function plantWorld(
       await runStaffCommand({ sql, clock }, "revoke", phone, "admin");
     },
     async totp(secret) {
-      return totpAt(secret, (await sql.begin((tx) => clock.sample(tx))).epochMicroseconds);
+      // As an authenticator app shows it: from real time (ADR-039).
+      return totpAt(secret, (await sql.begin((tx) => clock.wall(tx))).epochMicroseconds);
     },
     async version(role) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;

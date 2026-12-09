@@ -3,7 +3,9 @@
 // spent token, or one from another installation than the one that verified the code, answers
 // UNAUTHENTICATED; only then is the Studio role checked again (revoked since the code: FORBIDDEN,
 // even if granted again since: the token counts only roles it was issued under).
-// Each locks the account's second factor, then the token, then reads the clock (T1).
+// Each locks the account's second factor, then the token, then reads the clock (T1). The code
+// itself is checked against real time, without dev's offset, as the authenticator app counts its
+// steps (ADR-039); the token's expiry and every time written stay the server's (T1).
 
 import type postgres from "postgres";
 import { GUEST } from "../authz/actor.ts";
@@ -184,10 +186,18 @@ export async function verifySecondFactor(
       factor.pendingExpiresAt !== null &&
       now < factor.pendingExpiresAt;
     const sealed = factor.secretSealed ?? (pendingHere ? factor.pendingSealed : null);
+    // Real time, not the server's: on dev, whose clock an offset moves, the server's time would
+    // refuse every right code (ADR-039).
+    const wall = await deps.clock.wall(tx);
     const step =
       sealed === null
         ? null
-        : acceptedStep(unseal(deps.auth.totpKey, userId, sealed), totpCode, now, factor.lastUsedStep);
+        : acceptedStep(
+            unseal(deps.auth.totpKey, userId, sealed),
+            totpCode,
+            wall.epochMicroseconds,
+            factor.lastUsedStep,
+          );
     const at = pgInstant(now);
     if (step === null) {
       const failures = factor.failures + 1;

@@ -53,6 +53,10 @@ describe("the time module", () => {
     expect((await prod.sample(sample)).epochMicroseconds).toBe(1_796_200_800_000_000n);
     // prod's query has no offset at all: it never names the dev clock.
     expect(sample.texts.join("")).not.toMatch(/dev_clock/u);
+    // Its real time is the same query (ADR-039).
+    const wall = stub([[{ now_us: "1796200800000002", isolation: "read committed" }]]);
+    expect((await prod.wall(wall)).epochMicroseconds).toBe(1_796_200_800_000_002n);
+    expect(wall.texts).toEqual(sample.texts);
   });
 
   it("refuses to run dev without a dev clock as db/dev/dev_clock.sql makes it", async () => {
@@ -70,6 +74,15 @@ describe("the time module", () => {
     // Without its row the sample has no time: it fails rather than drop the offset.
     expect(sample.texts.join("")).not.toMatch(/coalesce/iu);
     await expect(dev.sample(stub([[{ now_us: null, isolation: "read committed" }]]))).rejects.toThrow(/microseconds/u);
+    // Real time, for the authenticator's codes only, leaves the offset out (ADR-039), under the same checks.
+    const wall = stub([[{ now_us: "1796200800000003", isolation: "read committed" }]]);
+    expect((await dev.wall(wall)).epochMicroseconds).toBe(1_796_200_800_000_003n);
+    expect(wall.texts.join("")).not.toMatch(/dev_clock|offset/u);
+    expect(wall.texts.join("")).toMatch(/pg_catalog\.clock_timestamp\(\)/u);
+    await expect(dev.wall(stub([[{ now_us: "1796200800000003", isolation: "serializable" }]]))).rejects.toThrow(
+      /READ COMMITTED/u,
+    );
+    await expect(dev.wall(stub([[{ now_us: null, isolation: "read committed" }]]))).rejects.toThrow(/microseconds/u);
   });
 
   it("gives the tests a fake clock that refuses another isolation too", async () => {
@@ -79,5 +92,21 @@ describe("the time module", () => {
     clock.advance(1500);
     expect(toInstant(clock.peek())).toBe("2026-12-02T08:40:01.500Z");
     await expect(clock.sample(stub([[{ isolation: "serializable" }]]))).rejects.toThrow(/READ COMMITTED/u);
+    await expect(clock.wall(stub([[{ isolation: "serializable" }]]))).rejects.toThrow(/READ COMMITTED/u);
+  });
+
+  it("moves the fake clock's samples by an offset as dev's does, leaving real time (ADR-039)", async () => {
+    const clock = fakeClock("2026-12-02T08:40:00Z");
+    clock.shift(696_000);
+    expect(toInstant(clock.peek())).toBe("2026-12-02T08:51:36.000Z");
+    expect(clock.peekWall().epochMicroseconds).toBe(1_796_200_800_000_000n);
+    expect((await clock.wall(stub([[{ isolation: "read committed" }]]))).epochMicroseconds).toBe(
+      1_796_200_800_000_000n,
+    );
+    clock.advance(1000);
+    expect(clock.peekWall().epochMicroseconds).toBe(1_796_200_801_000_000n);
+    expect(toInstant(clock.peek())).toBe("2026-12-02T08:51:37.000Z");
+    clock.set("2026-12-03T00:00:00Z");
+    expect(clock.peek().epochMicroseconds - clock.peekWall().epochMicroseconds).toBe(696_000_000n);
   });
 });

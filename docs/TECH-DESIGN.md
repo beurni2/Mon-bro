@@ -104,7 +104,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - payment attempts and the provider inbox, the journal, refunds, settlement and reconciliation;
     - notifications, support cases, Studio and the public reads.
 - **The authorization module** (`services/api/src/authz/`) answers "may this actor do this to this object, in this state", and owns the serializers, one per audience, each with its field whitelist (T6, T9). Routes, jobs, matching, notifications, public pages and share images all go through it.
-- **The time module** reads `clock_timestamp()` after the locks, plus the `dev` offset (T1, T5).
+- **The time module** reads `clock_timestamp()` after the locks, plus the `dev` offset (T1, T5). One reading leaves the offset out: real time, for the Studio authenticator's codes only, which follow real time (ADR-039).
 - **Commands** follow T54's order. Idempotency receipts live in `idempotency_record`; editable objects carry a version for `If-Match`.
 - **The outbox and jobs** (spec §31). Events commit with their business change. Jobs are claimed with leases (`FOR UPDATE SKIP LOCKED`), retried with backoff and jitter, and dead-lettered with an alert. Consumers record the ids they processed in the same transaction (T55).
 - **The provider inbox** (spec §15). Each callback is authenticated, stored once under a unique key, and acknowledged after it's durable. A worker then validates it and applies the transition (T56).

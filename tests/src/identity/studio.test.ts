@@ -4,6 +4,7 @@
 // bound to the installation that asked; enrolment only inside the window `ops` opens; a new secret
 // voids the old; no code twice in its step; the lock after five failures, lifted only by `ops`.
 import { runStaffCommand } from "@monbro/api";
+import { totpAt } from "@monbro/api/testing";
 import { afterAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "./kit.ts";
 
@@ -311,5 +312,39 @@ describe("verifying the second factor (T21)", () => {
     expect((await second(step.token, kit.totp(secret), installation)).statusCode).toBe(429);
     await runStaffCommand({ sql: kit.sql, clock: kit.clock }, "unlock", staff);
     expect((await second(step.token, kit.totp(secret), installation)).statusCode).toBe(200);
+  });
+});
+
+// Last in the file: dev's offset, once moved, stays for the tests after it, as it does on dev.
+describe("the code against real time, whatever dev's clock says (ADR-039)", () => {
+  it("signs in with the authenticator's code after dev's clock moved past the enrolment, and refuses a code of the moved time", async () => {
+    // As on dev on 9 December: enrolled, then SP3 moved dev's clock 696 seconds ahead (23 steps).
+    const staff = kit.number();
+    const secret = await kit.enrolledStaff(staff);
+    kit.clock.shift(696_000);
+    const installation = kit.installation();
+    const { token } = await kit.studioToken(staff, installation);
+    const moved = totpAt(secret, kit.clock.peek().epochMicroseconds);
+    const shown = [-1, 0, 1].map((steps) => kit.totp(secret, steps));
+    expect(shown).not.toContain(moved);
+    expect((await second(token, moved, installation)).json<Json>()).toMatchObject({
+      code: "TOTP_INVALID",
+      attempts_left: 4,
+    });
+    const answer = await second(token, kit.totp(secret), installation);
+    expect(answer.statusCode).toBe(200);
+    // Only the code reads real time: the session's times are still the server's, dev's moved clock (T1).
+    const session = answer.json<{ session: Json }>().session;
+    expect(Date.parse(session["server_time"] as string)).toBe(Number(kit.clock.peek().epochMicroseconds / 1000n));
+  });
+
+  it("finishes an enrolment begun while dev's clock is moved with the authenticator's first code", async () => {
+    kit.clock.shift(30 * 60_000);
+    const staff = kit.number();
+    await kit.grant(staff, "admin");
+    const installation = kit.installation();
+    const { token } = await kit.studioToken(staff, installation);
+    const secret = await kit.enroll(token, installation);
+    expect((await second(token, kit.totp(secret), installation)).statusCode).toBe(200);
   });
 });
