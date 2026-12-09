@@ -10,12 +10,16 @@
 !packages/contracts/package.json
 !packages/contracts/src
 !packages/contracts/strings
+!packages/domain/package.json
+!packages/domain/src
 !services/api/package.json
 !services/api/src
 
-# What runs in no process of the image: tests, their doubles, what a machine installs for itself, and
+# What runs in no process of the image: tests, their doubles (and the Python script that checks the
+# money's rules apart, packages/domain/src/independent.py), what a machine installs for itself, and
 # any dotfile a working tree holds in the folders above (`.env.local`, an editor's swap file).
 **/*.test.ts
 **/testing.ts
+**/*.py
 **/node_modules
 **/.*

@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type GeographyChangeBody, type GeographyPreviewBody } from "../../../src/api.ts";
+import { clip } from "../../../src/command.ts";
 import {
   cleanReason,
   digestOf,
@@ -179,13 +180,6 @@ async function refused(
   reference: string,
 ) {
   return next({ view: "refused", picked, operation, roles: await viewerRoles(), reference });
-}
-
-/** The first `length` UTF-16 units of `text`, never ending inside a surrogate pair. */
-export function clip(text: string, length: number): string {
-  const cut = text.slice(0, length);
-  const last = cut.charCodeAt(cut.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
 /** Previews a change. `from` is the step it was asked from: the list, or "Aperçu périmé" (whose

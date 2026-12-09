@@ -11,6 +11,7 @@ import { newId } from "../ids.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { fromMicros, later, pgInstant } from "../time/instants.ts";
 import { LIMITS } from "./limits.ts";
+import { grantsOf } from "../grants.ts";
 import { activeStudioRoles } from "./roles.ts";
 import { isToken, newSeed, newToken, successorTokens, tokenHash } from "./tokens.ts";
 
@@ -179,9 +180,9 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]{1,200})$/u;
 /**
  * The actor behind `Authorization: Bearer <access token>`, from the session and the database alone
  * (T6): null for no header, a malformed one, a token that isn't an access token, an unknown,
- * expired or revoked one, or a session past its end, all alike. A person's grants come with Stage
- * 1's merchant tables; a Studio session's roles are read at each request, so a revoked role stops
- * at once, and its second factor is the session's own record of it.
+ * expired or revoked one, or a session past its end, all alike. A person's staff grants (../grants.ts)
+ * and a Studio session's roles are read at each request, so a revoked one stops at once; a Studio
+ * session's second factor is the session's own record of it.
  */
 export async function authenticate(deps: Deps, header: string | undefined): Promise<Authenticated | null> {
   const token = header === undefined ? undefined : BEARER.exec(header)?.[1];
@@ -198,7 +199,8 @@ export async function authenticate(deps: Deps, header: string | undefined): Prom
     `;
     if (!row) return null;
     if (row.client === "app") {
-      return { actor: { kind: "person", userId: row.user_id, grants: [] }, sessionId: row.session_id, now: sampled };
+      const grants = await grantsOf(tx, row.user_id, sampled);
+      return { actor: { kind: "person", userId: row.user_id, grants }, sessionId: row.session_id, now: sampled };
     }
     return {
       actor: {

@@ -84,3 +84,27 @@ export function documentOperations(): DocOperation[] {
 export function routeOf(path: string): string {
   return path.replace(/\{([a-z_]+)\}/gu, ":$1");
 }
+
+/** True when `url` (a path, without its query) is the contract's `path` with an id in each parameter. */
+export function pathMatches(path: string, url: string): boolean {
+  const pattern = path
+    .split(/\{[a-z_]+\}/u)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&"))
+    .join("[^/?#]+");
+  return new RegExp(`^${pattern}$`, "u").test(url.split("?")[0] ?? "");
+}
+
+/**
+ * The operation a request to `url` reaches: of those whose path matches, the one with the fewest
+ * parameters, as a router prefers a literal segment (`/x/me` before `/x/{id}`).
+ */
+export function operationAt<T extends { readonly method: string; readonly path: string }>(
+  operations: readonly T[],
+  method: string,
+  url: string,
+): T | undefined {
+  const parameters = (path: string) => path.split("{").length - 1;
+  return operations
+    .filter((candidate) => candidate.method === method && pathMatches(candidate.path, url))
+    .sort((a, b) => parameters(a.path) - parameters(b.path))[0];
+}

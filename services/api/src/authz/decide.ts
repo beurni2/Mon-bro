@@ -15,6 +15,7 @@
 
 import type { ServerNow } from "../time/clock.ts";
 import type { Actor, StaffGrant, StaffRole, StudioRole } from "./actor.ts";
+import { capabilitiesOf, type Capability } from "./capabilities.ts";
 
 export type Refusal = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND";
 export type Decision = { readonly allowed: true } | { readonly allowed: false; readonly refusal: Refusal };
@@ -63,7 +64,12 @@ export type Request =
   /** A branch (getBranch, listBranchStock, listStockMovements): the owner and that branch's own staff. */
   | { readonly action: "branch.read"; readonly branch: BranchFacts }
   /** A branch's details and its stock (updateBranch, recordStockMovement): the owner or a manager there. */
-  | { readonly action: "branch.manage"; readonly branch: BranchFacts };
+  | { readonly action: "branch.manage"; readonly branch: BranchFacts }
+  /**
+   * A task at a branch that one capability allows (spec §18; T20): someone whose roles there give
+   * it. Someone who works there without it is refused; to anyone else the branch doesn't exist.
+   */
+  | { readonly action: "branch.capability"; readonly branch: BranchFacts; readonly capability: Capability };
 
 const ALLOW: Decision = Object.freeze({ allowed: true });
 const refuse = (refusal: Refusal): Decision => Object.freeze({ allowed: false, refusal });
@@ -91,6 +97,21 @@ export function rolesAt(grants: readonly StaffGrant[], branch: BranchFacts, now:
     }
   }
   return roles;
+}
+
+/**
+ * ALLOW when the roles the actor holds at the branch give `capability`; FORBIDDEN to its other staff,
+ * who can see the branch; NOT_FOUND to anyone else (T7).
+ */
+function capableAt(
+  grants: readonly StaffGrant[],
+  branch: BranchFacts,
+  capability: Capability,
+  now: ServerNow,
+): Decision {
+  const roles = rolesAt(grants, branch, now);
+  if (capabilitiesOf(roles).includes(capability)) return ALLOW;
+  return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
 }
 
 /** True when the actor holds an active grant anywhere at the merchant. */
@@ -143,10 +164,11 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return owns(actor.grants, request.merchantId, now) ? ALLOW : refuse("NOT_FOUND");
     case "branch.read":
       return rolesAt(actor.grants, request.branch, now).size > 0 ? ALLOW : refuse("NOT_FOUND");
-    case "branch.manage": {
-      const roles = rolesAt(actor.grants, request.branch, now);
-      if (roles.has("owner") || roles.has("manager")) return ALLOW;
-      return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
-    }
+    case "branch.manage":
+      // The branch's details and its storefront's preview: whoever holds `manage_branches` there, so
+      // the capabilities Espace Pro is told of (getMyPro) and this decision can't disagree (FQ35).
+      return capableAt(actor.grants, request.branch, "manage_branches", now);
+    case "branch.capability":
+      return capableAt(actor.grants, request.branch, request.capability, now);
   }
 }

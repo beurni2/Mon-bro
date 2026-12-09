@@ -14,6 +14,9 @@ export interface WebFixture {
   readonly path: string;
   readonly status: number;
   readonly body: unknown;
+  /** Bodies by id, for an operation read twice on one page (getVariant for the duplicate and the
+   * variant kept): the request's last path segment chooses one, and `body` answers any other. */
+  readonly bodies?: Readonly<Record<string, unknown>>;
 }
 
 const SERVER_TIME = "2026-12-02T08:40:00Z";
@@ -197,6 +200,99 @@ const summary = (
   document_count: number,
   submitted_at?: string,
 ) => ({ id, merchant, status, branch_count, document_count, ...(submitted_at === undefined ? {} : { submitted_at }) });
+
+// S02's catalogue (handoff 2's F32 to F37 and F50; handoff 1's F51): Alimentation Wend's rice in a
+// 5 kg sack, as the contract's example proposes it, a television Wend Électronique proposed that the
+// catalog already has, the decisions' answers, a queue across the statuses, and the merge of a
+// duplicate television. Photos are links to public derivatives, never drawn (FQ19).
+const alimentationWend = { id: "mer_alimentation_wend", business_name: "Alimentation Wend" };
+const wendElectronique = { id: "mer_wend_electronique", business_name: "Wend Électronique" };
+const rice25 = { id: "var_riz_parfume_marque_du_marche_25kg", label: "Riz parfumé · Marque du Marché · sac de 25 kg" };
+const rice5 = { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz parfumé · Marque du Marché · sac de 5 kg" };
+const tvSpecs = [{ key: "ecran_pouces", label: "Écran", value: "43 pouces" }];
+const catalogVariant = (
+  ref: { id: string; label: string },
+  product_name: string,
+  category_id: string,
+  fields: Record<string, unknown> = {},
+) => ({
+  ...ref,
+  product_id: `prd_${ref.id.slice(4)}`,
+  product_name,
+  category_id,
+  pack: { count: 1 },
+  specs: [],
+  status: "active",
+  version: 1,
+  ...fields,
+});
+const tvKept = catalogVariant({ id: "var_smart_tv_43", label: "Smart TV 43 pouces" }, "Smart TV", "cat_electronique", {
+  specs: tvSpecs,
+});
+const tvDuplicate = catalogVariant(
+  { id: "var_smart_tv_43_doublon", label: "TV intelligente 43 pouces" },
+  "TV intelligente",
+  "cat_electronique",
+  { specs: tvSpecs },
+);
+const riceProposal = {
+  id: "cpr_riz_5kg",
+  merchant: alimentationWend,
+  branch: branch("br_alimentation_wend_pissy", alimentationWend.id, "Alimentation Wend", "zone_pissy", "Pissy"),
+  proposed: {
+    category_id: "cat_alimentation",
+    product_name: "Riz parfumé",
+    brand: "Marque du Marché",
+    pack: { count: 1, size: { value: 5, unit: "kg" }, container: "sac" },
+    specs: [],
+  },
+  photos: [],
+  status: "submitted",
+  possible_duplicates: [rice25],
+  created_at: "2026-12-01T16:05:00Z",
+};
+const tvProposal = {
+  id: "cpr_tv_43",
+  merchant: wendElectronique,
+  branch: branch("br_wend_electronique_pissy", wendElectronique.id, "Wend Électronique", "zone_pissy", "Pissy"),
+  proposed: {
+    category_id: "cat_electronique",
+    product_name: "TV 43 pouces",
+    pack: { count: 1, container: "carton" },
+    specs: tvSpecs,
+  },
+  note: "Même modèle que la Smart TV, carton neuf.",
+  photos: [photo("pho_tv_43_face"), photo("pho_tv_43_etiquette")],
+  status: "submitted",
+  possible_duplicates: [{ id: tvKept.id, label: tvKept.label }],
+  created_at: "2026-12-02T07:50:00Z",
+};
+const decidedProposal = (
+  proposal: Readonly<Record<string, unknown>>,
+  status: string,
+  reason: string,
+  variant?: { id: string; label: string },
+) => ({
+  ...proposal,
+  status,
+  ...(variant === undefined ? {} : { variant }),
+  reason,
+  decided_at: DECIDED_AT,
+  decided_by: ben,
+});
+const proposal = {
+  operation: "getStudioCatalogProposal",
+  method: "GET",
+  path: "/v1/studio/catalog-proposals/{proposal_id}",
+  status: 200,
+} as const;
+const catalogDecision = {
+  operation: "decideCatalogProposal",
+  method: "POST",
+  path: "/v1/studio/catalog-proposals/{proposal_id}/decisions",
+  status: 201,
+} as const;
+const RICE_REJECTED = "Le format n’est pas précisé sur l’emballage. Ajouter une photo de l’étiquette.";
 
 export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Localités et zones, as F27 opens it: Ouagadougou not yet open, its zones ready.
@@ -417,4 +513,87 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
   // D2: on `prod`, the head shows no environment's badge.
   "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
+  // F37's queue across the statuses, oldest waiting first, with another page behind it.
+  "web-catalog-queue": {
+    operation: "listStudioCatalogProposals",
+    method: "GET",
+    path: "/v1/studio/catalog-proposals",
+    status: 200,
+    body: {
+      items: [
+        riceProposal,
+        tvProposal,
+        decidedProposal(
+          { ...riceProposal, id: "cpr_riz_25kg", proposed: { ...riceProposal.proposed, pack: { count: 1 } } },
+          "matched",
+          "Déjà au catalogue.",
+          rice25,
+        ),
+        decidedProposal({ ...riceProposal, id: "cpr_riz_vrac" }, "rejected", RICE_REJECTED),
+      ],
+      next_cursor: "page-2",
+    },
+  },
+  // F33: the television, with its note and two photos.
+  "web-proposal-tv": { ...proposal, body: tvProposal },
+  // F36's "Décision enregistrée", as decideCatalogProposal answers each decision.
+  "web-decided-accepted": {
+    ...catalogDecision,
+    body: decidedProposal(riceProposal, "accepted", "Nouveau format, vérifié avec la boutique.", rice5),
+  },
+  "web-decided-tv-matched": {
+    ...catalogDecision,
+    body: decidedProposal(tvProposal, "matched", "Même téléviseur, déjà au catalogue.", {
+      id: tvKept.id,
+      label: tvKept.label,
+    }),
+  },
+  "web-decided-rejected": { ...catalogDecision, body: decidedProposal(riceProposal, "rejected", RICE_REJECTED) },
+  // F32: the two televisions, read by id, and found by the search.
+  "web-tv-pair": {
+    operation: "getVariant",
+    method: "GET",
+    path: "/v1/catalog/variants/{variant_id}",
+    status: 200,
+    body: tvKept,
+    bodies: { [tvDuplicate.id]: tvDuplicate, [tvKept.id]: tvKept },
+  },
+  "web-tv-search": {
+    operation: "searchVariants",
+    method: "GET",
+    path: "/v1/catalog/variants",
+    status: 200,
+    body: { items: [tvDuplicate, tvKept] },
+  },
+  // F51: a preview that expires three seconds after the API's answer (T1).
+  "web-merge-soon": {
+    operation: "previewVariantMerge",
+    method: "POST",
+    path: "/v1/studio/variant-merge-previews",
+    status: 200,
+    body: {
+      preview_id: "vmp_tv_duplicate_soon",
+      source: { id: tvDuplicate.id, label: tvDuplicate.label },
+      target: { id: tvKept.id, label: tvKept.label },
+      affected: { branches: 1, stock_lines: 1, units: 2 },
+      expires_at: "2026-12-02T08:40:03Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // F36: the merge made, by a named operator.
+  "web-merged": {
+    operation: "mergeVariants",
+    method: "POST",
+    path: "/v1/studio/variant-merges",
+    status: 201,
+    body: {
+      id: "vmg_tv_duplicate",
+      source: { id: tvDuplicate.id, label: tvDuplicate.label },
+      target: { id: tvKept.id, label: tvKept.label },
+      reason: "Même téléviseur, même emballage.",
+      by: ben,
+      movements: 2,
+      merged_at: "2026-12-02T08:41:00Z",
+    },
+  },
 };
