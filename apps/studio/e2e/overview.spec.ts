@@ -28,7 +28,6 @@ test("the empty overview says there is nothing to handle, with the time of the d
     "Demandes et offres",
     "Finances",
     "Litiges",
-    "Paramètres",
   ]);
   // With nothing to examine, the tile leads nowhere.
   await expect(page.getByRole("link", { name: "Examiner les dossiers" })).toHaveCount(0);

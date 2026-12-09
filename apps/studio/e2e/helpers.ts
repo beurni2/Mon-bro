@@ -21,8 +21,8 @@ interface Seen {
 }
 
 /** What Studio's server sent the API since the last reset: each request's method, path, token,
- * Idempotency-Key and If-Match, the `installation_id` in its body, and a geography change's or a
- * verification decision's fields (e2e/api-front.ts). */
+ * Idempotency-Key and If-Match, the `installation_id` in its body, and a geography change's, a
+ * switch's or a decision's fields (e2e/api-front.ts). */
 export async function seenByApi(): Promise<Seen[]> {
   const answer = await fetch(`${FRONT}/__test/seen`);
   return (await answer.json()) as Seen[];

@@ -60,7 +60,6 @@ test("an empty queue says there's nothing to handle, and the rail's Catalogue ma
     "Demandes et offres",
     "Finances",
     "Litiges",
-    "Paramètres",
   ]);
   await expect(page.getByRole("region", { name: "Références en doublon" }).getByRole("link")).toHaveAttribute(
     "href",

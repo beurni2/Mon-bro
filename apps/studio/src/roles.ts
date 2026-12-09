@@ -24,6 +24,11 @@ export const OPERATION_ROLES = {
   decideCatalogProposal: ["admin"],
   previewVariantMerge: ["admin"],
   mergeVariants: ["admin"],
+  listFeatureSwitches: ["admin"],
+  previewFeatureSwitch: ["admin"],
+  applyFeatureSwitch: ["admin"],
+  listFeatureSwitchChanges: ["admin"],
+  listStudioStaff: ["admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;

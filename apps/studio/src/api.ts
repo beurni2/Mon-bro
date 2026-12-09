@@ -8,6 +8,10 @@ import type {
   CategoryList,
   CodeChallenge,
   DocumentReadUrl,
+  FeatureSwitchChange,
+  FeatureSwitchChangePage,
+  FeatureSwitchList,
+  FeatureSwitchPreview,
   GeographyChange,
   GeographyChangePage,
   GeographyPreview,
@@ -19,6 +23,7 @@ import type {
   StudioOverview,
   StudioCatalogProposal,
   StudioCatalogProposalPage,
+  StudioStaffList,
   StudioVerification,
   StudioVerificationPage,
   Variant,
@@ -50,6 +55,11 @@ export type VariantBody = Static<typeof Variant>;
 export type VariantPageBody = Static<typeof VariantPage>;
 export type MergePreviewBody = Static<typeof VariantMergePreview>;
 export type MergeBody = Static<typeof VariantMerge>;
+export type FeatureSwitchListBody = Static<typeof FeatureSwitchList>;
+export type FeatureSwitchPreviewBody = Static<typeof FeatureSwitchPreview>;
+export type FeatureSwitchChangeBody = Static<typeof FeatureSwitchChange>;
+export type FeatureSwitchChangePageBody = Static<typeof FeatureSwitchChangePage>;
+export type StaffListBody = Static<typeof StudioStaffList>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -75,7 +85,12 @@ export type OperationId =
   | "searchVariants"
   | "getVariant"
   | "previewVariantMerge"
-  | "mergeVariants";
+  | "mergeVariants"
+  | "listFeatureSwitches"
+  | "previewFeatureSwitch"
+  | "applyFeatureSwitch"
+  | "listFeatureSwitchChanges"
+  | "listStudioStaff";
 
 export type ApiResult<T> =
   | {
