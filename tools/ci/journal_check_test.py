@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for tools/ci/journal_check.py. Run: python3 tools/ci/journal_check_test.py
 
-Each test makes a scratch clone whose origin/main holds this repository's docs/JOURNAL.md, works
+Each test makes a scratch clone whose origin/main holds the journal as it was before ADR-037's split
+(tools/ci/testdata/JOURNAL-before-split.md, a copy of docs/JOURNAL.md at ef82f6f, frozen), works
 on branches the way the lanes would, and runs the check there.
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
@@ -16,7 +17,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "journal_check.py")
-JOURNAL = os.path.join(HERE, "..", "..", "docs", "JOURNAL.md")
+# The one-file journal as it stood just before ADR-037's split, frozen: the old mode's tests need
+# its blocks 1.1 to 1.4 and sections 3.1 to 3.4, which the hub no longer has after the split.
+JOURNAL = os.path.join(HERE, "testdata", "JOURNAL-before-split.md")
 LOG_SECTIONS = {"shared": "### 3.1 Shared and Stage 0\n\n", "api": "### 3.2 api lane\n\n",
                 "app": "### 3.3 app lane\n\n", "web": "### 3.4 web lane\n\n"}
 STATE_BLOCKS = {"shared": "### 1.1 ", "api": "### 1.2 ", "app": "### 1.3 ", "web": "### 1.4 "}
@@ -427,6 +430,287 @@ class FirstPullRequestTest(unittest.TestCase):
         code, err = self.c.check()
         self.assertEqual(code, 1, err)
         self.assertIn("\"Updated\" line didn't change", err)
+
+
+# ---------------------------------------------------------------------------------------------
+# The lanes' layout (ADR-037)
+
+PORT = os.path.join(HERE, "journal_port.py")
+
+
+def lane_file(lane, updated="2026-12-09 19:00 UTC, main", rows=("| T1 Server time decides | x | y | planned | |",)):
+    return (f"# Journal: {lane}\n\n## 1. State\n\n**Updated:** {updated}\n\nWhere the lane is.\n\n"
+            "## 2. Audit map\n\n| Rule | Enforced in | Tested by | Status | Notes |\n|---|---|---|---|---|\n"
+            + "".join(r + "\n" for r in rows) +
+            "\n## 4. Pull requests\n\n| PR | Branch | What it changed | Review findings | Evidence |\n"
+            "|---|---|---|---|---|\n")
+
+
+def entry_name(n, lane="api"):
+    return f"docs/journal/log/{lane}/2026-12-06-{10 + n // 60:02d}{n % 60:02d}-{lane}-st0-slice.md"
+
+
+class SplitClone(Clone):
+    """A clone whose main already has the lanes' layout, with one entry file."""
+
+    def __init__(self, split_main=True):
+        super().__init__()
+        if split_main:
+            self.run("git", "checkout", "-q", "main")
+            self.make_split()
+            self.write(entry_name(0, "shared"), entry(0, "shared"))
+            self.commit("split")
+            self.run("git", "push", "-q", "origin", "HEAD:main")
+            self.run("git", "fetch", "-q", "origin")
+            self.run("git", "checkout", "-q", "-B", "feature", "origin/main")
+
+    def make_split(self):
+        for lane in ("shared", "api", "app", "web"):
+            self.write(f"docs/journal/{lane}.md", lane_file(lane))
+
+    def touch_lane(self, lane="api"):
+        self.counter += 1
+        text = read(self.path(f"docs/journal/{lane}.md"))
+        text = re.sub(r"^\*\*Updated:\*\* .*$", f"**Updated:** 2026-12-09 {self.counter:02d}:00 UTC, {lane}/x",
+                      text, count=1, flags=re.M)
+        self.write(f"docs/journal/{lane}.md", text)
+
+    def split_commit(self, n, lane="api", touch=True, **entry_options):
+        self.write(f"src/{lane}-{n}.txt", f"{n}\n")
+        if touch:
+            self.touch_lane(lane)
+        self.write(entry_name(n, lane), entry(n, lane, **entry_options))
+        self.commit(f"{lane} commit {n}")
+
+
+class SplitLayoutTest(unittest.TestCase):
+    def setUp(self):
+        self.c = SplitClone()
+
+    def tearDown(self):
+        self.c.cleanup()
+
+    def assertPasses(self, mode="--branch"):
+        code, err = self.c.check(mode)
+        self.assertEqual(code, 0, err)
+
+    def assertFails(self, words, mode="--branch"):
+        code, err = self.c.check(mode)
+        self.assertEqual(code, 1, err)
+        self.assertIn(words, err)
+
+    def test_one_commit_one_entry_file(self):
+        self.c.split_commit(1)
+        self.assertPasses()
+        self.assertPasses("--all")
+
+    def test_two_lanes_never_touch_the_same_file(self):
+        self.c.split_commit(1, "api")
+        self.c.run("git", "checkout", "-q", "-b", "other", "origin/main")
+        self.c.split_commit(2, "web")
+        self.c.squash_merge("feature", "api (#1)")
+        self.c.run("git", "checkout", "-q", "other")
+        merged = self.c.run("git", "merge", "--no-edit", "origin/main", check=False)
+        self.assertEqual(merged.returncode, 0, merged.stdout + merged.stderr)
+        self.assertPasses()
+
+    def test_entry_in_the_hub_fails(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.add_entry(entry(1, "api"), "api")
+        self.c.commit("api commit in the hub")
+        self.assertFails("each entry is its own file")
+
+    def test_entry_file_changed_fails(self):
+        path = entry_name(0, "shared")
+        self.c.write(path, read(self.c.path(path)).replace("3 tests passed", "4 tests passed"))
+        self.c.split_commit(1)
+        self.assertFails("changed or deleted the entry file")
+
+    def test_entry_file_deleted_fails(self):
+        os.remove(self.c.path(entry_name(0, "shared")))
+        self.c.split_commit(1)
+        self.assertFails("was deleted")
+
+    def test_lane_state_left_alone_fails(self):
+        self.c.split_commit(1, touch=False)
+        self.assertFails("didn't change")
+
+    def test_other_lanes_file_doesnt_count(self):
+        self.c.touch_lane("web")
+        self.c.split_commit(1, "api", touch=False)
+        self.assertFails("docs/journal/api.md didn't change")
+
+    def test_commit_without_entry_fails(self):
+        self.c.split_commit(1)
+        self.c.write("src/b.txt", "b\n")
+        self.c.touch_lane("api")
+        self.c.commit("no entry")
+        self.assertFails("2 commit(s) of its own but its log gained 1")
+
+    def test_missing_field_fails(self):
+        self.c.split_commit(1, drop="Next")
+        self.assertFails("**Next:** is missing")
+
+    def test_entry_in_the_wrong_folder_fails(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write(entry_name(1, "web"), entry(1, "api"))
+        self.c.commit("misfiled")
+        self.assertFails("isn't the folder's")
+
+    def test_file_name_must_match_heading_time(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write("docs/journal/log/api/2026-12-06-0959-api-st0-slice.md", entry(1, "api"))
+        self.c.commit("wrong time")
+        self.assertFails("aren't the file name's")
+
+    def test_file_name_must_carry_the_heading_branch(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write("docs/journal/log/api/2026-12-06-1001-web-st0-slice.md", entry(1, "api"))
+        self.c.commit("wrong branch")
+        self.assertFails("the file name's branch isn't the heading's")
+
+    def test_a_numbered_name_for_two_entries_in_one_minute(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write("docs/journal/log/api/2026-12-06-1001-api-st0-slice-2.md", entry(1, "api"))
+        self.c.commit("second in the minute")
+        self.assertPasses()
+
+    def test_two_entries_in_one_file_fail(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write(entry_name(1, "api"), entry(1, "api") + entry(2, "api"))
+        self.c.commit("two in one")
+        self.assertFails("exactly one entry")
+
+    def test_audit_row_deleted_from_lane_file_fails(self):
+        path = "docs/journal/app.md"
+        self.c.write(path, read(self.c.path(path)).replace("| T1 Server time decides | x | y | planned | |\n", ""))
+        self.c.split_commit(1)
+        self.assertFails("audit-map rows were deleted from docs/journal/app.md: T1")
+
+    def test_hub_log_stays_append_only(self):
+        self.c.edit_journal("### 3.2 api lane\n", "### 3.2 the api lane\n")
+        self.c.split_commit(1)
+        self.assertFails("changed or removed an earlier log line")
+
+    def test_branch_without_the_layout_fails(self):
+        self.c.run("git", "checkout", "-q", "-B", "old", "origin/main~1")
+        self.c.work_commit(1)
+        self.c.run("git", "merge", "-q", "--no-edit", "-s", "ours", "origin/main")
+        self.assertFails("is on main but not on this branch")
+
+    def test_all_flags_a_bad_entry_file(self):
+        self.c.write("docs/journal/log/api/notes.md", "hello\n")
+        self.assertFails("an entry file is named", "--all")
+
+
+class SplitMigrationTest(unittest.TestCase):
+    def setUp(self):
+        self.c = SplitClone(split_main=False)
+
+    def tearDown(self):
+        self.c.cleanup()
+
+    def test_the_split_itself(self):
+        self.c.make_split()
+        self.c.touch_lane("shared")
+        self.c.write(entry_name(1, "shared"), entry(1, "shared"))
+        self.c.commit("split")
+        code, err = self.c.check()
+        self.assertEqual(code, 0, err)
+
+    def test_a_branch_from_before_the_split_ports_its_entries(self):
+        self.c.work_commit(1, "app")
+        self.c.work_commit(2, "app")
+        self.c.run("git", "checkout", "-q", "-b", "split", "origin/main")
+        self.c.make_split()
+        self.c.touch_lane("shared")
+        self.c.write(entry_name(5, "shared"), entry(5, "shared"))
+        hub = self.c.journal()
+        start, end = hub.index("### 1.1 "), hub.index("## 2. Audit map")
+        self.c.write("docs/JOURNAL.md", hub[:start] + "Each lane's state is in docs/journal/<lane>.md.\n\n" + hub[end:])
+        self.c.commit("split")
+        self.c.squash_merge("split", "split (#2)")
+        self.c.run("git", "checkout", "-q", "feature")
+        merged = self.c.run("git", "merge", "--no-commit", "origin/main", check=False)
+        self.assertNotEqual(merged.returncode, 0, "the hub should conflict")
+        ported = subprocess.run([sys.executable, "-I", PORT], cwd=self.c.path("docs"),
+                                env=self.c.env, capture_output=True, text=True)
+        self.assertEqual(ported.returncode, 0, ported.stderr)
+        self.assertIn("docs/journal/log/app/", ported.stdout)
+        self.assertIn("'## 1. State of the project'", ported.stdout)  # the state lines to carry
+        self.c.touch_lane("app")
+        self.c.run("git", "add", "-A")
+        self.c.run("git", "commit", "-q", "--no-edit")
+        code, err = self.c.check()
+        self.assertEqual(code, 0, err)
+        # and the moved entries can't be edited afterwards
+        moved = sorted(os.listdir(self.c.path("docs/journal/log/app")))
+        path = "docs/journal/log/app/" + moved[0]
+        self.c.write(path, read(self.c.path(path)).replace("3 tests", "5 tests"))
+        self.c.split_commit(9, "app")
+        code, err = self.c.check()
+        self.assertEqual(code, 1, err)
+
+    def test_port_without_a_conflict(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.add_entry(entry(1, "app"), "app")
+        self.c.commit("entry only")
+        self.c.run("git", "checkout", "-q", "-b", "split", "origin/main")
+        self.c.make_split()
+        self.c.write(entry_name(5, "shared"), entry(5, "shared"))
+        self.c.commit("split")
+        self.c.squash_merge("split", "split (#2)")
+        self.c.run("git", "checkout", "-q", "feature")
+        self.c.run("git", "merge", "-q", "--no-commit", "origin/main")
+        ported = subprocess.run([sys.executable, "-I", PORT], cwd=self.c.work, env=self.c.env,
+                                capture_output=True, text=True)
+        self.assertEqual(ported.returncode, 0, ported.stderr)
+        self.c.touch_lane("app")
+        self.c.run("git", "add", "-A")
+        self.c.run("git", "commit", "-q", "--no-edit")
+        code, err = self.c.check()
+        self.assertEqual(code, 0, err)
+
+    def test_an_entry_it_cant_name_changes_nothing(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.add_entry(entry(1, "app", heading="#### 2026-12-06 · app · app/x · PR none"), "app")
+        self.c.commit("a malformed heading")
+        self.c.run("git", "checkout", "-q", "-b", "split", "origin/main")
+        self.c.make_split()
+        self.c.write(entry_name(5, "shared"), entry(5, "shared"))
+        self.c.commit("split")
+        self.c.squash_merge("split", "split (#2)")
+        self.c.run("git", "checkout", "-q", "feature")
+        self.c.run("git", "merge", "-q", "--no-commit", "origin/main")
+        before = self.c.journal()
+        ported = subprocess.run([sys.executable, "-I", PORT], cwd=self.c.work, env=self.c.env,
+                                capture_output=True, text=True)
+        self.assertEqual(ported.returncode, 1)
+        self.assertIn("Nothing was changed", ported.stderr)
+        self.assertEqual(self.c.journal(), before)
+        self.assertFalse(os.path.isdir(self.c.path("docs/journal/log/app")))
+
+    def test_unported_branch_fails(self):
+        self.c.work_commit(1, "app")
+        self.c.run("git", "checkout", "-q", "-b", "split", "origin/main")
+        self.c.make_split()
+        self.c.touch_lane("shared")
+        self.c.write(entry_name(5, "shared"), entry(5, "shared"))
+        self.c.commit("split")
+        self.c.squash_merge("split", "split (#2)")
+        self.c.run("git", "checkout", "-q", "feature")
+        self.c.run("git", "merge", "-q", "--no-edit", "origin/main")
+        self.c.touch_lane("app")
+        self.c.commit("state")
+        code, err = self.c.check()
+        self.assertEqual(code, 1, err)
+        self.assertIn("journal_port.py", err)
 
 
 if __name__ == "__main__":

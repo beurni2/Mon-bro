@@ -120,6 +120,38 @@ class Scratch:
         self.git("commit", "-q", "-am", "feat")
         self.git("checkout", "-q", "main")
 
+    def split(self):  # the lanes' layout (ADR-037): a lane's file on main
+        self.write("docs/journal/api.md", "# api\n")
+        self.write("docs/journal/log/api/2026-12-01-0000-api-old.md", "old entry\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "split")
+
+    def state_split_dirty(self):  # the lane's file changed, a new entry file, src.txt changed
+        self.split()
+        self.write("docs/journal/api.md", "changed\n", append=True)
+        self.write("docs/journal/log/api/2026-12-09-1900-api-x.md", "entry\n")
+        self.write("src.txt", "changed\n", append=True)
+
+    def state_split_entry_only(self):  # only a new, untracked entry file, and src.txt changed
+        self.split()
+        self.write("docs/journal/log/api/2026-12-09-1900-api-x.md", "entry\n")
+        self.write("src.txt", "changed\n", append=True)
+
+    def state_split_lane_only(self):  # only the lane's file changed; src.txt changed
+        self.split()
+        self.write("docs/journal/api.md", "changed\n", append=True)
+        self.write("src.txt", "changed\n", append=True)
+
+    def state_split_hub_staged(self):  # the hub staged, the lane's file clean, src.txt changed
+        self.split()
+        self.write("docs/JOURNAL.md", "changed\n", append=True)
+        self.git("add", "docs/JOURNAL.md")
+        self.write("src.txt", "changed\n", append=True)
+
+    def state_split_src_only(self):  # the layout, and only src.txt changed
+        self.split()
+        self.write("src.txt", "changed\n", append=True)
+
     def state_untracked_journal(self):
         self.git("rm", "-q", "--cached", "docs/JOURNAL.md")
         self.git("commit", "-q", "-m", "untrack the journal")
@@ -159,10 +191,11 @@ class Scratch:
         for sha in self.git_out("rev-list", after, "^" + before).split():
             parent = self.git_out("rev-parse", "-q", "--verify", sha + "^1")
             if parent:
-                changed = self.git_out("diff", "--name-only", parent, sha, "--", "docs/JOURNAL.md")
+                changed = self.git_out("diff", "--name-only", parent, sha, "--", "docs/JOURNAL.md",
+                                       "docs/journal")
             else:
                 changed = self.git_out("diff-tree", "--root", "--no-commit-id", "--name-only", "-r",
-                                       sha, "--", "docs/JOURNAL.md")
+                                       sha, "--", "docs/JOURNAL.md", "docs/journal")
             if not changed:
                 lacking.append(sha)
         return lacking
@@ -256,6 +289,30 @@ CASES = [
     ("git stash pop -q && git commit -am fix", ALLOW, "stashed", None, True),
     ("git reset --soft HEAD~2 && git commit -m squashed", ALLOW, "two-commits", None, True),
     ("git merge --squash feat && git commit -m 'squash feat'", ALLOW, "feat-branch", None, True),
+
+    # The lanes' layout (ADR-037): any file under docs/journal/ is the journal.
+    ("git add -A && git commit -m fix", ALLOW, "split-dirty", None, True),
+    ("git add docs/journal src.txt && git commit -m fix", ALLOW, "split-dirty", None, True),
+    ("git add docs/journal/log/api/2026-12-09-1900-api-x.md src.txt && git commit -m fix", ALLOW,
+     "split-entry-only", None, True),
+    ("git add 'docs/journal/*.md' src.txt && git commit -m fix", ALLOW, "split-dirty", None, True),
+    ("cd docs/journal && git add . && cd ../.. && git commit -am fix", ALLOW, "split-dirty", None, True),
+    ("git commit -am fix", ALLOW, "split-dirty", None, True),
+    ("git add src.txt && git commit -m fix", REFUSE, "split-dirty", None, True),
+    ("git commit -am fix", REFUSE, "split-entry-only", None, True),
+    ("git add -u && git commit -m fix", REFUSE, "split-entry-only", None, True),
+
+    # Each journal file counts on its own (the review of the layout's first draft).
+    ("git add docs/JOURNAL.md src.txt && git commit -m fix", REFUSE, "split-lane-only", None, True),
+    ("git commit -m fix docs/journal/api.md src.txt", REFUSE, "split-hub-staged", None, True),
+    ("cat > docs/journal/log/api/2026-12-09-1900-api-x.md <<'EOF'\nentry\nEOF\ngit commit -am fix",
+     REFUSE, "split-src-only", None, True),
+    ("cat > docs/journal/log/api/2026-12-09-1900-api-x.md <<'EOF'\nentry\nEOF\ngit add -A && git commit -m fix",
+     ALLOW, "split-src-only", None, True),
+    ("echo entry > docs/journal/log/api/2026-12-09-1900-api-x.md && git add docs/journal/log/api/2026-12-09-1900-api-x.md src.txt && git commit -m fix",
+     ALLOW, "split-src-only", None, True),
+    ("mkdir -p docs/journal/log/web && git commit -am fix", REFUSE, "split-src-only", None, True),
+    ("git commit -m fix docs/journal/api.md src.txt", ALLOW, "split-lane-only", None, True),
 
     # Not commits: allowed.
     ("ls -la", ALLOW, "dirty", None, True),

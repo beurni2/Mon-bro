@@ -1,0 +1,7 @@
+#### 2026-12-09 20:47 UTC · api · api/st1-test-labels · PR none
+**Did:** Recorded a fresh privacy review of `0eab108` (no high or medium; 3 low, 2 nits) and its fixes. Low: the last entry's "Not verified" left the number endings open as the cause; no answer carries a whole number (Me and Merchant show the last two digits), so the cause was a hex id in `staff.owner`'s Me answer, the only random digits its three answers share. This corrects that entry. Low: the code-and-ending exclusion is a guard, said so in `world.ts` and its test's name. Low: rows the database suites leave in shared tables (the append-only history) kept hex ids that Studio's history answers could carry into the matrix, so every test's random ids and names are now letters: `tests/src/random.ts` `letters` and `randomId`, used by `tests/src/privacy/world.ts`, `tests/src/geography/places.ts`, `tests/src/db/geography.test.ts`, `merchants.test.ts`, `identity.test.ts` and `tests/src/identity/me.test.ts`; the matrix's unknown ids use the world's `random` (a nit). Nit answered: a name sentinel's ten letters could sit inside a letters-only id, about one run in ten million.
+**Why:** `docs/GITHUB.md` steps 4 and 5.
+**Verified:** on a fresh Postgres 17.11: `test:db` 203, `test:privacy` 39; lint, typecheck, format clean. The scanner is unchanged (T58).
+**Not verified:** `ci` on this commit.
+**Decisions and questions:** No ADR, no FQ.
+**Next:** Section 1.2, step 1: `ci`, the PR; its card once the freeze lifts and `main` is merged in.
