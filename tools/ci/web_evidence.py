@@ -8,8 +8,9 @@ the web apps' screenshots, taken by their own smoke tests, pushed to the `eviden
 `shoot` runs on a read-only token. It finds the web apps the branch touched since it left main (on
 main, the push; both apps when it touches a shared path, when it can't tell, or when the workflow is
 run by hand), runs each one's `pnpm test:smoke`, whose tests write `screens/<state>-<width>.png`, and
-fails if any failed. Then it puts each app's screenshots in DIR/<app>/ and one contact sheet per
-app and width (ImageMagick's `montage`) in DIR.
+fails if any failed. Then it puts each app's screenshots in DIR/<app>/ and the contact sheets
+(ImageMagick's `montage`) in DIR: one per app and width, cut into pages
+(`contact-<app>-<width>-p<n>.jpg`) when one would be taller than ImageMagick allows.
 
 `publish` runs on a token that may write, in a job that installs nothing from the workspace and
 reads no image: it checks that DIR holds only what `shoot` makes (PNG screenshots and JPEG sheets,
@@ -50,10 +51,15 @@ RESERVED = ("gates",)
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 ZERO = "0" * 40
 SHOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.png")
-SHEET = re.compile(rf"contact-({'|'.join(APPS)})-({'|'.join(WIDTHS)})\.jpg")
+SHEET = re.compile(rf"contact-({'|'.join(APPS)})-({'|'.join(WIDTHS)})(?:-p[1-9][0-9]?)?\.jpg")
 PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
 MAX_BYTES = 20 * 1024 * 1024  # far above a full-page screenshot or a sheet
+# ImageMagick's policy refuses an image over 32 768 pixels high (Ubuntu's policy.xml, 32KP), and a
+# sheet's tiles are all as tall as its tallest screenshot: a page holds the rows that fit under
+# SHEET_HEIGHT, each tile counted with its label and margins (TILE_EXTRA). docs/LIMITATIONS.md.
+SHEET_HEIGHT = 24000
+TILE_EXTRA = 40
 
 
 def say(text):
@@ -143,20 +149,53 @@ def states(files):
     return sorted(names)
 
 
-def contact_sheets(folder, app):
-    """One JPEG per width of the app's screenshots, each labelled with its file's name."""
+def png_size(path):
+    """A PNG's width and height, from its header, or ValueError for anything else."""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    width, height = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    if len(head) < 24 or head[:8] != PNG or head[12:16] != b"IHDR" or width == 0 or height == 0:
+        raise ValueError(f"not a screenshot: {path}")
+    return width, height
+
+
+def pages(shots, columns, scaled_width=None, budget=SHEET_HEIGHT):
+    """The shots, in order, cut into pages whose rows of tiles stay under `budget` pixels: a tile is
+    as tall as the page's tallest shot (scaled to `scaled_width` when given) plus its label and
+    margins. A shot taller than the budget gets a page of its own."""
+    made, page, tallest = [], [], 0
+    for shot in shots:
+        width, height = png_size(shot)
+        tile = (height * scaled_width // width if scaled_width else height) + TILE_EXTRA
+        rows = -(-(len(page) + 1) // columns)
+        if page and rows * max(tallest, tile) > budget:
+            made.append(page)
+            page, tallest = [], 0
+        page.append(shot)
+        tallest = max(tallest, tile)
+    if page:
+        made.append(page)
+    return made
+
+
+def contact_sheets(folder, app, budget=SHEET_HEIGHT):
+    """The JPEGs of each width of the app's screenshots, each labelled with its file's name: one
+    per width, or its pages (`-p1`, `-p2`, ...) when one would be taller than `budget`."""
     made = []
     for width in WIDTHS:
         shots = sorted(glob.glob(os.path.join(folder, app, f"*-{width}.png")))
         if not shots:
             continue
-        sheet = os.path.join(folder, f"contact-{app}-{width}.jpg")
-        size = ["-tile", "3x", "-geometry", "640x+8+8"] if width == "1280" else ["-tile", "6x", "-geometry", "+8+8"]
-        # The label settings come before the images they name; png: reads each file as a PNG only.
-        subprocess.run(["montage", "-label", "%t", "-font", "DejaVu-Sans", "-pointsize", "14",
-                        *(f"png:{shot}" for shot in shots), *size, "-background", "#FAF8F2",
-                        "-quality", "82", f"jpg:{sheet}"], check=True)
-        made.append(os.path.basename(sheet))
+        columns, scaled = (3, 640) if width == "1280" else (6, None)
+        size = ["-tile", f"{columns}x", "-geometry", f"{scaled}x+8+8" if scaled else "+8+8"]
+        cut = pages(shots, columns, scaled, budget)
+        for number, page in enumerate(cut, 1):
+            name = f"contact-{app}-{width}.jpg" if len(cut) == 1 else f"contact-{app}-{width}-p{number}.jpg"
+            # The label settings come before the images they name; png: reads each file as a PNG only.
+            subprocess.run(["montage", "-label", "%t", "-font", "DejaVu-Sans", "-pointsize", "14",
+                            *(f"png:{shot}" for shot in page), *size, "-background", "#FAF8F2",
+                            "-quality", "82", f"jpg:{os.path.join(folder, name)}"], check=True)
+            made.append(name)
     return made
 
 
