@@ -54,7 +54,8 @@ test("the list shows each locality and its zones, with their state, branches and
   await openGeography(page, context);
   await expect(title(page)).toHaveText("Localités et zones");
   await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
-  await expect(page.getByText(/^Dernière actualisation · .+ à \d\d:\d\d$/u)).toBeVisible();
+  // The API's answer's time: "à 21 h" on the hour, "à 21:02" otherwise (T48).
+  await expect(page.getByText(/^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u)).toBeVisible();
   const ouaga = page.getByRole("region", { name: "Ouagadougou" });
   await expect(ouaga.getByText("4 zones · 7 boutiques")).toBeVisible();
   await expect(ouaga.locator(".place-state")).toHaveText("Active");

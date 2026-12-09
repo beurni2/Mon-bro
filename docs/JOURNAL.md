@@ -417,7 +417,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
 
 ### 1.4 web lane
 
-**Updated:** 2026-12-09 20:44 UTC, web/st1-studio-controls
+**Updated:** 2026-12-09 21:05 UTC, web/st1-studio-controls
 
 - **Started:** 2026-12-07 12:29 UTC, once slice 4 (PR #6, `f21a3b6`) merged, at the founder's "yes start it" in the web thread.
 - **PRs:** slice 9 (web), PR #8, merged as `72675a1`; PR #11 (Studio from handoff 1's F46 and F47), `d4858d3`; slice 10 (web), PR #12 (the `web` workflow), `b223a6e`; PR #13 (`docs/TECH-DESIGN.md` section 10's `web` row, ADR-032), `b4f9e74`; PR #14 (Studio's sealed cookies, ADR-033), `aee51b0`; PR #24 (both apps' standalone output for slice 8c's images), `bc0c061`; PR #31 (the journal's record of PR #24 and of Gate 0's web line), `095aa90`; PR #37 (the web lane's Stage 1 plan, `docs/plans/stage-1-web.md`), `544aed9`; Stage 1's slice 1, PR #41 (`web/st1-studio-geography`, S01's geography), `8922859`; slice 2, PR #44 (`web/st1-studio-verification`, S03's verification), `aed7e74`; slice 3, PR #46 (`web/st1-studio-catalog`, S02's catalog), approved by the founder by decision card at 19:04 UTC on 2026-12-09 at `4347bf7`, then again at 19:29 UTC at `187217a` once `main` (the app lane's PR #45) was merged in, and squash-merged at `187217a` as `bc6d63f`; `ci` green on `main` at `bc6d63f` (run 48386542921). This branch, `web/st1-studio-controls`, from `main` at `bc6d63f`, brought up to `2a46aa6` (the api lane's PR #47) before its first commit: Stage 1's slice 4, S14, not yet a PR.
@@ -434,7 +434,7 @@ The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences
     - Studio's 253 unit tests (`src/switches.test.ts` 11, `src/switch-steps.test.ts` 24, `src/switch-actions.test.ts` 8; `src/roles.test.ts` checks the five new operations' roles against the contract) and 140 smoke tests (`e2e/switches.spec.ts` 18, the mock's extra S14 answers in `e2e/fixtures.ts`, checked against the contract; the test front records a switch's fields), typecheck, lint, Prettier and the copy lint pass in the session; every S14 snapshot in `apps/studio/screens/` checked beside its frame; the inventory's four S14 rows say "built", with their differences, and four new rows "built from components" (336 states).
     - The fresh-subagent review of `f29b880` (14 findings: 2 medium, 6 low, 6 nits) fixed or answered in the next commit (its log entry).
 
-**In progress:** slice 4 (`web/st1-studio-controls`): built, tested and reviewed on the mock. `ci` was green on `f29b880` (run 48395052123); `web` failed there (run 48395051955), only at its contact sheet: 88 Studio screenshots at 1280 make one JPEG taller than ImageMagick's 32k-pixel limit. `main` is frozen (20:35 UTC) for the lane-conflicts move PR (ADR-037), which rewrites this journal's layout.
+**In progress:** slice 4 (`web/st1-studio-controls`): built, tested and reviewed on the mock. `ci` green on `c9155d5` (run 48401199926); `web` there (run 48401199662) passed all 140 smoke tests and stopped only at its contact sheet: 88 Studio screenshots at 1280 make one JPEG taller than ImageMagick's 32k-pixel limit. The fix is `web/st1-contact-sheets` (CI configuration, pushed at `bb670ac`, reviewed; `web` green there). `main` is frozen (20:35 UTC) for the lane-conflicts move PR (ADR-037), which rewrites this journal's layout.
 
 **Next, in order:**
 1. Push and wait for `ci` green (`gh api "repos/beurni2/Mon-bro/actions/runs?head_sha=$(git rev-parse HEAD)"`); `web` fails at its contact sheet until step 2 merges.
@@ -2336,6 +2336,16 @@ Also: the refresh-time checks accept "0 h" (FQ29), which failed at 00:00 UTC. Se
 **Not verified:** `web` on `f29b880` failed (run 48395051955) at its contact sheet only (`montage`: height over ImageMagick's limit with 88 shots at 1280), so no snapshots reached `evidence`; the fix is its own CI-configuration PR (section 1.4). `dev`.
 **Decisions and questions:** Answered, not changed: the history keeps reading a later version's before as the opposite of its after (the contract's `FeatureSwitchChange` has no previous state). The api lane confirmed it for its slice 7 (through the coordinator, 20:42 UTC): `previewFeatureSwitch` asked for the state a scope's own switch already has answers 422 INVALID_REQUEST with `param` `enabled` and writes nothing; `applyFeatureSwitch` answers PREVIEW_STALE once the switch's version moved after the preview; so every recorded change flips its switch from version 2 up. A scope with no switch reads as its default, which slice 7's plan will name: a new zone switch turned on where none is set may then be refused as in place. "Rôle" stays F55's column word; a year left out of a date follows `formatDateTime` as on the other pages.
 **Next:** push; the contact-sheet PR once the freeze lifts; merge `main`; the PR (section 1.4).
+
+---
+
+#### 2026-12-09 21:05 UTC · web · web/st1-studio-controls · PR none
+**Did:** Two smoke tests read the API's answer's time with `à \d\d:\d\d` only (`e2e/geography.spec.ts` "the list shows each locality and its zones…", on `main` since PR #41, and `e2e/switches.spec.ts`'s list test); on the hour `formatDateTime` writes "à 21 h" (T48), so they failed whenever they ran in an hour's first minute. They now take both forms, as the catalog's and verification's `REFRESHED` already did.
+**Why:** the api lane's PR #51 (`ci` run 48403316879) and this lane's `web/st1-contact-sheets` (run 48403406289) failed at `geography.spec.ts:57` at 21:00 UTC; the api lane found the cause and passed it on.
+**Verified:** in the session: `formatDateTime("2026-12-09T21:00:31Z")` gives "9 décembre à 21 h", which both new patterns take; the two tests pass against Prism; Prettier and lint on both files; `python3 tools/ci/journal_check.py --branch`.
+**Not verified:** `ci` and `web` on this push (next).
+**Decisions and questions:** None. Other live times in Studio's tests already take both forms.
+**Next:** as section 1.4 says: the contact-sheet PR, then `main` merged in, then this slice's PR.
 
 ---
 

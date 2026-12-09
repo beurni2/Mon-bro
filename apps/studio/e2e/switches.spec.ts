@@ -48,7 +48,8 @@ test("the switches list every feature from the widest scope to the narrowest, wi
   await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
   await expect(page.getByText("Founder Studio · Paramètres")).toBeVisible();
   await expect(page.getByText("Aperçu de portée et motif avant toute modification")).toBeVisible();
-  await expect(page.getByText(/^Dernière\sactualisation\s·\s.+\sà\s\d\d:\d\d$/u)).toBeVisible();
+  // The API's answer's time: "à 21 h" on the hour, "à 21:02" otherwise (T48).
+  await expect(page.getByText(/^Dernière\sactualisation\s·\s.+\sà\s(?:\d\d:\d\d|\d{1,2}\s+h)$/u)).toBeVisible();
   await expect(
     page.getByText(/^Une\sportée\splus\sétroite\sne\speut\sque\sfermer\sce\squ’une\sportée\splus\slarge\sa\souvert\./u),
   ).toBeVisible();
