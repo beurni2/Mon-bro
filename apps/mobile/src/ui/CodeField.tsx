@@ -1,7 +1,11 @@
-// The six-digit code (handoff 1's B02 / Code, F05 to F07, F09): one logical input over six cells,
-// so a pasted or autofilled code fills them at once (ux §22, "Each segmented input accepts paste as
-// one logical value"). An empty cell shows F05's dot; a typed digit shows itself, as Studio's code
-// does (its D5), so a buyer checks it against the SMS. Focus rings the group in forest; invalid
+// The six-digit code (handoff 1's B02 / Code, F05 to F07, F09; handoff 2's F04 and F05): one logical
+// input over six cells, so a pasted or autofilled code fills them at once (ux §22, "Each segmented
+// input accepts paste as one logical value"). The buyer's code is masked, as handoff 2's notes say
+// ("la présentation masquée de handoff 1 pour le code acheteur") and the frames' own script writes
+// each cell (`value[i] ? '•' : '–'`): a typed digit shows a dot, an empty cell a dash. Studio's code
+// shows its digits (handoff 2's answer to question 3). The field tells a screen reader how many
+// digits are typed; whether TalkBack also reads the digits from the input under the cells is to
+// check on a phone. Focus rings the group in forest; invalid
 // rings it and edges the cells in critical red, with the reason below (F06), and takes focus back
 // (ux §03). The input under the cells is nearly transparent rather than invisible, so iOS still
 // offers the code from the SMS and VoiceOver still reaches it (to check on a phone).
@@ -12,6 +16,10 @@ import { useFocusOnError } from "./a11y.ts";
 import { digitsOnly } from "./fields.ts";
 import { color, font, radius } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
+
+/** The frames' cell marks: U+2013 for an empty cell, U+2022 for a typed digit. */
+const EMPTY = "\u2013";
+const TYPED = "\u2022";
 
 type Props = {
   label: string;
@@ -47,9 +55,8 @@ export function CodeField({ label, value, onChange, error, hint, progressLabel, 
                 focused && i === value.length && !error ? styles.next : null,
               ]}
             >
-              <Txt variant="section" accessible={false}>
-                {digit === "" ? "·" : digit}
-              </Txt>
+              {/* The frames' `.digit` takes the body's size and weight. */}
+              <Txt accessible={false}>{digit === "" ? EMPTY : TYPED}</Txt>
             </View>
           ))}
         </View>

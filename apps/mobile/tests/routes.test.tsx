@@ -75,7 +75,7 @@ test('Accueil\'s "Voir tout" and its "Les bons plans" card open Bons plans on th
   await fireEvent.press(screen.getByLabelText(tb("home.buyingAllLabel")));
   expect(router.getPathname()).toBe("/bons-plans");
   expect(selected("buying").selected).toBe(true);
-  expect(screen.getByText(tb("home.noBuying"))).toBeTruthy();
+  expect(screen.getByText(tb("plans.noBuying"))).toBeTruthy();
 
   // The segment rewrites the route's kind, so the next "Voir tout" still lands where it says.
   await fireEvent.press(screen.getByTestId("plans-offers"));

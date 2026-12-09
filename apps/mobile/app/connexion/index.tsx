@@ -47,6 +47,7 @@ export default function SignIn() {
           busy={state.busy}
           error={state.error}
           waitLeft={flow.waitLeft}
+          failedAt={state.failedAt}
           onPhone={flow.setPhone}
           onSubmit={flow.submitPhone}
           onBack={() => {
@@ -75,6 +76,8 @@ export default function SignIn() {
         busy={state.busy}
         error={state.error}
         waitLeft={flow.waitLeft}
+        failedAt={state.failedAt}
+        failedAction={state.failedAction}
         resending={state.resending}
         resendIn={flow.resendIn}
         resumed={state.resumed}

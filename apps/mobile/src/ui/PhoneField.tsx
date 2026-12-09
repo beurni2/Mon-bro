@@ -3,7 +3,7 @@
 // accepted with or without the prefix (ux §04). No `maxLength`: a pasted "+226 70 00 00 27" is
 // longer than the field's eight digits, and `nationalDigits` keeps the number from it. When the
 // number is refused, focus comes back to the field (ux §03).
-import { type ComponentRef, useId, useRef, useState } from "react";
+import { type ComponentRef, type RefObject, useId, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 
 import { useFocusOnError } from "./a11y.ts";
@@ -23,6 +23,8 @@ type Props = {
   autoFocus?: boolean;
   /** Off while what was typed is being sent. */
   editable?: boolean;
+  /** For a screen that puts the focus back in the field ("Modifier mon numéro", F03). */
+  inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
   testID?: string;
 };
 
@@ -37,10 +39,12 @@ export function PhoneField({
   hint,
   autoFocus,
   editable = true,
+  inputRef,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(Boolean(autoFocus));
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const own = useRef<ComponentRef<typeof TextInput>>(null);
+  const input = inputRef ?? own;
   const labelId = useId();
   useFocusOnError(error, input);
   return (
