@@ -63,7 +63,7 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 - **`docs/TECH-DESIGN.md`:** the stack, building and seeing the app without a Mac, the repository, CI and environments. Follow it. If you see a better way that still meets the specs, write an ADR in `docs/DECISIONS.md`, raise it in the PR and wait for my answer before building on it.
 - **`docs/MILESTONES.md`:** Stages 0 to 8, mapped to the spec's milestones, with the lanes, the gates and the pilot.
 - **`docs/GITHUB.md`:** how every PR reaches `main`: the loop, the independent review, workflow files, and GitHub from a cloud session.
-- **`docs/JOURNAL.md`:** everything about the project in one place: the orientation, the state, the audit map, the log of every commit, the PRs and evidence, and how to audit it. Read its sections 0 and 1 first in every session; write it in every commit ("The journal", below).
+- **`docs/JOURNAL.md` and `docs/journal/`:** everything about the project in one place: the orientation, each lane's state, the audit map, the log of every commit, the PRs and evidence, and how to audit it (ADR-037). Read the hub's section 0, `docs/journal/shared.md` and your lane's file first in every session; write it in every commit ("The journal", below).
 - **`docs/DESIGN-HANDOFF.md`:** Claude Design does the UI and UX design, from my brand and the UI/UX spec; you implement it. You write handoffs for every state and asset you need, and build from what comes back. Never design yourself.
 - **`design/reference/`:**
     - `ux-v1/`: the UI/UX spec's 28 renders and its three foundation pictures, named by screen;
@@ -204,7 +204,7 @@ Put your ambition into craft: the privacy proofs, the money and stock races, the
     - Amending your own last commit before it's pushed is fine.
     - When a branch needs something new from `main`, or conflicts with it, merge `main` into it and push it at once, with nothing committed on top.
     - If GitHub refuses that push because the merge brings in workflow changes, `docs/GITHUB.md`, "Merge timing", says what to do.
-- **To undo a commit,** revert it without its journal change, because the log is append-only: `git revert --no-commit <sha>`, then `git checkout HEAD -- docs/JOURNAL.md`, then write a new entry that says what was reverted and why, and commit.
+- **To undo a commit,** revert it without its journal change, because the log is append-only: `git revert --no-commit <sha>`, then `git checkout HEAD -- docs/JOURNAL.md docs/journal`, then write a new entry that says what was reverted and why, and commit.
 - **Ask me first** before anything destructive or shared, and act only on my own answer to your question in the thread that will do it. A yes I gave another thread, or one the coordinator or another Claude passes on, isn't one (ADR-014):
     - a database reset or a destructive migration;
     - deleting storage objects;
@@ -215,58 +215,61 @@ Put your ambition into craft: the privacy proofs, the money and stock races, the
 
 ## The journal
 
-`docs/JOURNAL.md` is the one document that tells anyone everything about Mon Bro: what it is, how it's built, where it stands, what comes next, and the proof behind every claim. Write it so that an agent who knows nothing about the project can read it and start work at once, or audit the whole project from it. A new session resumes from it, I follow from it, and a reviewer or auditor starts from it. **Every commit updates it, in the same commit.**
-- The hook in `.claude/settings.json` (`tools/ci/journal_hook.py`) refuses a commit that leaves the journal out. If it refuses a commit that does include the journal, its message says what to do.
-- The `ci` guard (`python3 tools/ci/journal_check.py --branch`) checks the branch: a new log entry for each of your commits, every field filled, old entries untouched, no audit row deleted, the state rewritten. Run it before you push. Don't work around either check.
-- The hook runs before the command, so stage the journal first, or in the same call (`git add docs/JOURNAL.md …` or `git add -A`).
-- Hooks load when a session starts, and sessions start from `main`. So no session started before the starter-pack PR is merged has the hook. Check in the first session started after that merge that the hook fires, and record it in `docs/LIMITATIONS.md`. If the hook doesn't fire, the rule still holds.
+The journal is the one record that tells anyone everything about Mon Bro: what it is, how it's built, where it stands, what comes next, and the proof behind every claim. Write it so that an agent who knows nothing about the project can read it and start work at once, or audit the whole project from it. A new session resumes from it, I follow from it, and a reviewer or auditor starts from it. **Every commit writes its entry, in the same commit.**
 
-At every commit, before you stage:
-1. **Rewrite your block of the state** (section 1). Its first line is `**Updated:** YYYY-MM-DD HH:MM UTC, <branch>`. Then:
+It's several files, so that no two lanes ever edit the same one (ADR-037):
+- **`docs/JOURNAL.md`, the hub:** the rules, the orientation (section 0), how to audit (section 5), and everything written up to the split of 9 December 2026, frozen. The api lane keeps it.
+- **`docs/journal/<lane>.md`** for `shared`, `api`, `app` and `web`: the lane's state (section 1), its audit rows (section 2) and its PR table (section 4). Each lane writes only its own; `shared.md` is the api lane's (ADR-014), with the gates and the evidence, and a cross-lane thread's for its own work.
+- **`docs/journal/log/<lane>/YYYY-MM-DD-HHMM-<branch>.md`:** one log entry per file, never changed once written.
+
+The checks:
+- The hook in `.claude/settings.json` (`tools/ci/journal_hook.py`) refuses a commit that leaves the journal out. If it refuses a commit that does include the journal, its message says what to do.
+- The `ci` guard (`python3 tools/ci/journal_check.py --branch`) checks the branch: a new entry file for each of your commits, every field filled, its name, folder and heading agreeing, old entries untouched, no audit row deleted, your lane's state rewritten. Run it before you push. Don't work around either check.
+- The hook runs before the command, so stage the journal first, or in the same call (`git add docs/journal …` or `git add -A`).
+- Hooks load when a session starts, and sessions start from `main`. A session started outside the repository has no hook; then the rule still holds, and you run the guard before every push.
+
+At every commit, before you stage, all in your lane's own files:
+1. **Rewrite your lane's state** (`docs/journal/<lane>.md`, section 1). Its first line is `**Updated:** YYYY-MM-DD HH:MM UTC, <branch>`. Then:
     - your PRs and their state;
     - what exists and is verified, and what's in progress;
     - **what's next, in order, each step exact enough to carry out from the journal alone:** the command to run or the file to open, and what done looks like;
     - what's blocked, and on whom.
 
-    The shared block (the one session's until the other threads start in Stage 0, then the api lane's: ADR-014) also holds:
+    `shared.md` (the api lane's) also holds:
     - the stage and the next gate;
     - the environments, the builds and `ci` on `main`;
     - how to run and check everything, and the known limits.
 
-    The design line, with the inventory's counts, is in the app lane's block.
-2. **Update the audit map** (section 2) for every invariant, acceptance test, prototype scenario or spec section the commit touched: where it's enforced (file and function), where it's tested (test name), and its status.
-3. **Add a log entry** (section 3) with all six fields: Did, Why, Verified, Not verified, Decisions and questions, Next. Write "None" where a field has nothing. Keep an entry to the facts a reader needs, usually under 300 words; long detail goes in the PR or the plan, linked from the entry.
-4. **Update the orientation** (section 0) when the commit changes anything it describes: the product as built, the stack, the layout, the documents, a decision, or a departure from the sources. Each lane edits the lines about its own work.
-5. **Update section 4:**
+    The design line is in the app lane's file, with the inventory's counts from `python3 tools/ci/inventory_counts.py`.
+2. **Update your audit rows** (section 2 of your file) for every invariant, acceptance test, prototype scenario or spec section the commit touched: a row for your lane's part, by the hub's key, with where it's enforced (file and function), where it's tested (test name), and its status.
+3. **Add the log entry** as a new file in `docs/journal/log/<lane>/`, named by the commit's time in UTC and the branch (`/` as `-`), with the heading and all six fields: Did, Why, Verified, Not verified, Decisions and questions, Next. Write "None" where a field has nothing. Keep an entry to the facts a reader needs, usually under 300 words; long detail goes in the PR or the plan, linked from the entry.
+4. **The orientation** (the hub's section 0) changes when the commit changes anything it describes: the product as built, the stack, the layout, the documents, a decision, or a departure from the sources. The api lane edits it; another lane writes what should change in its own state, under "For the orientation", and the api lane carries it over.
+5. **Update section 4 of your file:**
     - your PR's row, in your last commit before you open the PR;
     - its number and review findings, in the commit that records the review;
-    - a gate's row, when its report is posted;
-    - a new kind of evidence, when it appears.
+    - in `shared.md`, a gate's row when its report is posted, and a new kind of evidence when it appears.
 
 Write for someone who has never seen the repository: files and functions, commands, test names, PR numbers, evidence paths, spec sections and screen ids. Facts only; "verified" means you ran it.
-- **Each lane writes only its own parts:** its block of the state, its own log section and its own PR table. Once the other threads have started in Stage 0, the api lane keeps the shared block and section 0, where each lane edits the lines about its own work.
-- **On a merge conflict in the journal,** rebuild it from the two whole versions (`git show :2:docs/JOURNAL.md` and `:3:`), not from the conflict markers:
-    - keep every log entry and section 4 row from both sides, each once and whole;
-    - merge an audit-map row two lanes changed into one row;
-    - rewrite your block of the state so it's true after the merge;
-    - in the shared block and section 0, keep the lines about the other lanes' work as `main` has them, and rewrite those about your own work so they're true after the merge.
+- **Each lane writes only its own files:** its `docs/journal/<lane>.md`, its `docs/journal/log/<lane>/` and its `docs/progress/<lane>.md`. So a merge never conflicts across lanes in the journal.
+- **Two open PRs of one lane** can meet in that lane's state file. The second to merge merges `main` in, keeps the merged PR's facts and rewrites its state so it's true after both.
+- **A branch from before the split** ports its journal once: `git merge --no-commit origin/main`, then `python3 tools/ci/journal_port.py`, then carry what it prints into your lane's files, `git add -A`, and commit the merge.
 - **The log is append-only:** correct a mistake with a new entry. No secrets and no personal data.
 
 ## Between sessions
 
-- **Start from the journal.** `docs/JOURNAL.md` section 1 is where you are; its "Next, in order" is what you do. On `main` it's as of each PR's last commit, so check `git log --oneline origin/main` for what merged since.
-- **Keep `docs/PROGRESS.md` current:** done, in progress, next, blockers. Each lane has its own section. It's the short view; the journal is the full one.
-- **Keep the logs:**
+- **Start from the journal.** Your lane's `docs/journal/<lane>.md`, section 1, is where you are; its "Next, in order" is what you do. On `main` it's as of each PR's last commit, so check `git log --oneline origin/main` for what merged since.
+- **Keep your lane's `docs/progress/<lane>.md` current:** done, in progress, next, blockers, needs from the other lanes. Each lane has its own file; `docs/PROGRESS.md` is their index. It's the short view; the journal is the full one.
+- **Keep the logs** (each new item at the end of its file; `.gitattributes` merges two lanes' new items there by union, ADR-037):
     - `docs/DECISIONS.md` for ADRs and choices;
     - `docs/QUESTIONS.md` for my decisions, with your defaults;
     - `docs/LIMITATIONS.md` for every platform limit you hit and its workaround;
     - `docs/GATES.md` for my gate answers.
 - **Start every session** by:
-    1. reading this file, `docs/JOURNAL.md` sections 0 and 1, and `docs/PROGRESS.md`;
+    1. reading this file, the hub's section 0, `docs/journal/shared.md`, your lane's journal file and its newest entries, and your lane's `docs/progress/<lane>.md`;
     2. checking `git log` and the open PRs, including my comments waiting for you;
     3. running the tests.
-- **Your context is compacted automatically,** so don't stop early or cut corners to save it. Update `PROGRESS.md` before long steps.
-- **Parallel lanes:** each owns its folders and its section of `PROGRESS.md`. Never edit another lane's files. The rules for shared documents are in `docs/MILESTONES.md`, "Lanes".
+- **Your context is compacted automatically,** so don't stop early or cut corners to save it. Update your progress file before long steps.
+- **Parallel lanes:** each owns its folders, its journal and progress files and its log folder. Never edit another lane's files. On a `pnpm-lock.yaml` conflict, take `main`'s and run `pnpm install`; never merge it by hand. The rules for shared documents are in `docs/MILESTONES.md`, "Lanes".
 
 ## Talking to me
 
@@ -298,7 +301,7 @@ The full layout is in `docs/TECH-DESIGN.md` section 3.
         - replace a state's file in `screens/`, or a sheet in `components/`, with a later checked handoff's version. The older file stays as it arrived in its handoff's folder;
         - replace `brand/` only with a brand revision I deliver myself, keeping the old one in `docs/reference/`.
     - Add only what arrives through a handoff, and the named files you make from it.
-- `docs/`: the three sources, the rulebook and every document above; `docs/reference/` holds my bundle as delivered; `docs/plans/` the stage and slice plans; `docs/design/handoff-<n>/` each handoff's brief and checks (ADR-015).
+- `docs/`: the three sources, the rulebook and every document above; `docs/journal/` each lane's journal file and log entries, and `docs/progress/` each lane's short view (ADR-037); `docs/reference/` holds my bundle as delivered; `docs/plans/` the stage and slice plans; `docs/design/handoff-<n>/` each handoff's brief and checks (ADR-015).
 - `.github/`: the PR template and the workflows, which you push, each in its own PR (T58).
 - `.claude/settings.json`: Claude Code's project settings. It turns the CodeRabbit plugin off and runs the journal hook (`tools/ci/journal_hook.py`, tested by `tools/ci/journal_hook_test.py`) before every Bash command, where it checks each `git commit`.
 - `.yamllint.yaml`: the YAML lint settings. Like `.github/`, `.claude/` and `tools/ci/`, it changes only in its own PR (T58).

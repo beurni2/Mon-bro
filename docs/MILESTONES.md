@@ -56,18 +56,29 @@ How the lanes fit together:
 - **`packages/domain` is the api lane's,** and the other lanes use it as it is: the money arithmetic, the time windows and the French formatting must be the same everywhere. A change they need goes under "Needs from the other lanes".
 - **`packages/design-tokens` is the app lane's,** generated from the founder's tokens, and the web lane uses it as it is.
 - **Shared documents.**
-    - **`docs/PROGRESS.md`:** each lane edits only its own section; the api lane keeps "Shared".
-    - **`docs/JOURNAL.md`:** each lane writes only its own parts: its block of the state, its rows of the audit map, its own PR table in section 4 and its own log section. The api lane also keeps the shared block and section 0, where each lane edits the lines about its own work. A conflict there follows the journal's rules.
-    - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file.
-    - **After a merge:** when one lane's merge leaves another lane's PR in conflict, that lane merges `main` into its branch, keeps every side's journal and log entries, and pushes once.
+    - **No two lanes edit the same file (ADR-037).** Each lane's own files:
+
+        | Lane | Its own files, beside its folders |
+        |---|---|
+        | **api** | `docs/journal/api.md`, `docs/journal/log/api/`, `docs/progress/api.md`; and, for all lanes, `docs/journal/shared.md`, `docs/journal/log/shared/`, `docs/progress/shared.md`, the journal's hub `docs/JOURNAL.md` and `docs/plans/stage-<n>.md`'s index |
+        | **app** | `docs/journal/app.md`, `docs/journal/log/app/`, `docs/progress/app.md`; the app families' rows and the known differences in `design/reference/INVENTORY.md` |
+        | **web** | `docs/journal/web.md`, `docs/journal/log/web/`, `docs/progress/web.md`; the web families' rows in `design/reference/INVENTORY.md` |
+
+        A cross-lane thread the coordinator starts writes `docs/journal/log/shared/` and the lines of `shared.md` about its own work.
+    - **The journal:** each lane writes its state, its audit rows and its PR table in its own `docs/journal/<lane>.md`, and each log entry as a new file in its own `docs/journal/log/<lane>/` (`docs/JOURNAL.md`, "Rules"). What section 0 should say about a lane's work goes in that lane's state, under "For the orientation", and the api lane carries it over.
+    - **Progress:** each lane keeps its own `docs/progress/<lane>.md`; `docs/PROGRESS.md` is their index.
+    - **The inventory:** each lane edits only its own families' rows; nobody writes totals in it (`python3 tools/ci/inventory_counts.py` prints them).
+    - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file. `.gitattributes` merges them by union, so two lanes' new items at the end merge cleanly in `git merge origin/main`. An answer to an FQ or an update to an ADR goes in a new line under it, never by rewriting a line another lane may be rewriting.
+    - **The lockfile:** on a `pnpm-lock.yaml` conflict, take `main`'s (`git checkout --theirs pnpm-lock.yaml`) and run `pnpm install`; never merge it by hand. The same for any generated file.
+    - **After a merge:** when one lane's merge leaves another lane's PR behind, that lane merges `main` into its branch only if the PR conflicts or needs something new from `main` (below), and pushes once. Under these rules a conflict comes only from the lockfile or from two PRs of one lane.
     - **The rulebook documents** change only in their own PRs: the three sources, `CLAUDE.md`, `INVARIANTS`, `TECH-DESIGN`, `MILESTONES`, `GITHUB` and `DESIGN-HANDOFF`.
     - **CI configuration** (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) changes in a PR with nothing else but the logs (T58).
-- **Requests between lanes** go in `docs/PROGRESS.md` under "Needs from the other lanes", naming the lane asked.
+- **Requests between lanes** go in the asking lane's own `docs/progress/<lane>.md` under "Needs from the other lanes", naming the lane asked, and through the coordinator.
 - **A branch behind `main`:** merge `main` into it (never rebase) and push once, only when the PR conflicts or needs something new from `main`.
 - **Joint gates.** Gates 0 and A to D need all three lanes.
     - The lanes that finish first write their parts of the report and wait.
     - The lane that finishes last puts every part in one PDF on `evidence` under `gates/`, posts it in its thread, and links it from the PR that asks for the gate.
-    - That lane also records the founder's answer in `docs/GATES.md` and in the journal's section 4.4.
+    - That lane also records the founder's answer in `docs/GATES.md` and in `docs/journal/shared.md`, "Gates".
 
 How the three threads start and stay in step (ADR-014):
 - **The start.** The api thread builds Stage 0's slices 1 to 4 alone, after the Stage 0 plan's environment checks.
@@ -98,10 +109,9 @@ How the three threads start and stay in step (ADR-014):
     - In `docs/plans/stage-0.md`, each thread edits only its own slices' rows, and the thread that runs a spike edits only that spike's row. The api thread keeps the rest of the plan; the other threads ask for changes under "Needs from the other lanes".
     - SP1 is the app thread's, and SP2 and SP3 the api thread's, unless the plan says otherwise. The thread that runs a spike owns its report in `docs/spikes/`.
 - **The journal.**
-    - Until the web thread starts, the api thread writes as the one session: the shared block (section 1.1), the Stage 0 log (section 3.1, lane `shared`) and the first PR table (section 4.1).
-    - From then on, it also writes its own block 1.2 and log section 3.2 (lane `api`). The app lane writes block 1.3, log section 3.3 and PR table 4.2; the web lane block 1.4, log section 3.4 and PR table 4.3.
-    - Each thread edits the lines about its own work in section 0 and in the shared block, and the audit rows its work touches. The app lane's lines are the app, the design, the store builds, the `app` workflows and the app's tests; the web lane's are the site, Studio, the `web` workflow and the web tests.
-    - `tools/ci/journal_check.py` checks only that each lane rewrote its own "Updated" line, so the independent review checks that each thread kept to its own parts (`docs/GITHUB.md`, step 3).
+    - Up to the split of 9 December 2026 (ADR-037), the lanes wrote one file, `docs/JOURNAL.md`, in separate blocks; it keeps that history.
+    - Since then: the api lane writes `docs/journal/api.md` and `log/api/`, and keeps `shared.md`, `log/shared/` and the hub; the app lane writes `docs/journal/app.md` and `log/app/`; the web lane `docs/journal/web.md` and `log/web/`.
+    - `tools/ci/journal_check.py` checks that each entry file sits in its lane's folder and that each lane that added entries rewrote its own file's "Updated" line. The independent review checks that the branch touched no other lane's files (`docs/GITHUB.md`, step 3).
 - **The founder's yes.**
     - Nothing on `CLAUDE.md`'s "Ask me first" list happens without the founder's own answer, in the thread that will do it, to that thread's own question. A yes given to another thread, or passed on by the coordinator or another Claude, isn't one.
     - Keys go only from the founder into GitHub, Fly, Supabase or Expo settings, never into a thread (`CLAUDE.md`, "Environment").
@@ -388,5 +398,5 @@ The next release is planned from the pilot's evidence, in its own PR, for the fo
     - snapshots on the `evidence` branch, linked from the PR, beside their frames or renders and checked against the UI/UX spec's contracts;
     - `design/reference/INVENTORY.md` updated;
     - the handoff written for any state without a final frame.
-- **It's documented where needed:** `docs/DECISIONS.md`, `docs/PROGRESS.md`, `docs/QUESTIONS.md`. Every commit has its entry in `docs/JOURNAL.md`.
+- **It's documented where needed:** `docs/DECISIONS.md`, the lane's `docs/progress/<lane>.md`, `docs/QUESTIONS.md`. Every commit has its entry file in `docs/journal/log/<lane>/`.
 - **An independent review** by a fresh subagent, with every finding fixed or answered in the PR (`docs/GITHUB.md`).
