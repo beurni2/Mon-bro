@@ -29,7 +29,15 @@ import { randomUUID } from "node:crypto";
 import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type DocumentReadUrlBody, type VerificationBody } from "../../../../src/api.ts";
-import { cleanReason, digestOf, keyFor, REASON_MAX, type CommandKey } from "../../../../src/command.ts";
+import {
+  cleanReason,
+  clip,
+  commandOf,
+  digestOf,
+  keyFor,
+  REASON_MAX,
+  type CommandKey,
+} from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import {
   ACTIVITIES,
@@ -122,13 +130,6 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
-/** The first `length` UTF-16 units of `text`, never ending inside a surrogate pair. */
-export function clip(text: string, length: number): string {
-  const cut = text.slice(0, length);
-  const last = cut.charCodeAt(cut.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
-}
-
 /** "correction", "decision" or "reject", as the dossier's buttons send it, or null. */
 export function formOf(value: unknown): FormView | null {
   return value === "correction" || value === "decision" || value === "reject" ? value : null;
@@ -144,10 +145,6 @@ export function versionOf(value: unknown): number | null {
   if (typeof value === "number") return Number.isInteger(value) && value >= 1 && value <= 999_999_999 ? value : null;
   return typeof value === "string" && /^[1-9][0-9]{0,8}$/u.test(value) ? Number(value) : null;
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-/** src/command.ts digestOf: SHA-256 in base64url. */
-const DIGEST = /^[A-Za-z0-9_-]{43}$/u;
 
 /** What a form sent, as a draft its form can make: a decision the form doesn't offer is the form's
  * first; activities and items outside the contract's are dropped. */
@@ -213,14 +210,10 @@ export function stateOf(value: unknown): DossierState | FormState {
     const verification = idOf(value["verification"]);
     // The state holds the version as a number; only a form's field sends it as text.
     const version = typeof value["version"] === "number" ? versionOf(value["version"]) : null;
-    const command = value["command"];
+    const command = commandOf(value["command"]);
     const draft = draftIn(view, value["draft"]);
-    if (verification === null || version === null || !isRecord(command) || draft === null) return DOSSIER;
-    const key = command["key"];
-    const sentFor = command["sentFor"];
-    if (typeof key !== "string" || !UUID.test(key)) return DOSSIER;
-    if (!(sentFor === null || (typeof sentFor === "string" && DIGEST.test(sentFor)))) return DOSSIER;
-    return { view, verification, version, command: { key, sentFor }, draft };
+    if (verification === null || version === null || command === null || draft === null) return DOSSIER;
+    return { view, verification, version, command, draft };
   }
   if (value["view"] === "dossier") return { view: "dossier", kept: keptOf(value["kept"]) };
   return DOSSIER;

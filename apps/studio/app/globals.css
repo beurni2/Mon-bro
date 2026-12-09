@@ -959,6 +959,12 @@ h3 {
   height: 4rem;
 }
 
+/* A second line under a row's name: what it is, in secondary text. */
+.datatable .cell-line {
+  display: block;
+  font-weight: 400;
+}
+
 /* F48's rows: the label in secondary text, the value bold at the right, a rule between. */
 .recordgrid {
   display: grid;
@@ -1228,6 +1234,54 @@ h3 {
 
 .link-button.centred-link {
   justify-content: center;
+}
+
+/* S02's catalog, as handoff 1's F50 and F51 and handoff 2's F32 to F37 draw it. */
+
+/* The possible duplicates, one label a line. */
+.plain-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+/* F37's search, as a field with its label, its help and its button under it. */
+.search-row {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+.search-row + .choices,
+.choices + p,
+.search-row + p {
+  margin-top: var(--mon_bro-space-3);
+}
+
+.search-input {
+  width: 100%;
+  min-height: var(--mon_bro-touch-target);
+  padding: 10px 12px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-ink);
+  font: inherit;
+}
+
+.search-input::placeholder {
+  color: var(--mon_bro-secondary);
+  opacity: 1;
+}
+
+.search-row > button,
+.search-row > .secondary-button {
+  justify-self: start;
+}
+
+/* A choice whose words take two lines: the label, then its pack and specs. */
+.choice .block {
+  display: block;
 }
 
 @media (max-width: 959px) {

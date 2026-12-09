@@ -25,7 +25,6 @@ test("the empty overview says there is nothing to handle, with the time of the d
   // Destinations not built yet are listed under words that say so, never as links (T49).
   await expect(page.getByText("Pas encore disponibles")).toBeVisible();
   await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
-    "Catalogue",
     "Demandes et offres",
     "Finances",
     "Litiges",
@@ -33,6 +32,7 @@ test("the empty overview says there is nothing to handle, with the time of the d
   ]);
   // With nothing to examine, the tile leads nowhere.
   await expect(page.getByRole("link", { name: "Examiner les dossiers" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Examiner les propositions" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Finances/u })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S01-bureau-vide");
@@ -50,8 +50,11 @@ test("the pilot's overview counts branches and open cases", async ({ page, conte
     "href",
     "/boutiques?statut=submitted",
   );
-  await expect(page.getByRole("listitem").filter({ hasText: "Catalogue à compléter" })).toHaveText(
-    /Catalogue à compléter\s*1$/u,
+  const catalog = page.getByRole("listitem").filter({ hasText: "Catalogue à compléter" });
+  await expect(catalog).toHaveText(/Catalogue à compléter\s*1\s*Examiner les propositions$/u);
+  await expect(catalog.getByRole("link", { name: "Examiner les propositions" })).toHaveAttribute(
+    "href",
+    "/catalogue?statut=submitted",
   );
   await expect(page.getByRole("region", { name: "Le marché" })).toContainText(/Boutiques actives\s*7/u);
   await accessible(page);

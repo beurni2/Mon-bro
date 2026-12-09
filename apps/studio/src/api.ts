@@ -17,8 +17,14 @@ import type {
   SignInStep,
   StudioLocalityList,
   StudioOverview,
+  StudioCatalogProposal,
+  StudioCatalogProposalPage,
   StudioVerification,
   StudioVerificationPage,
+  Variant,
+  VariantMerge,
+  VariantMergePreview,
+  VariantPage,
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
@@ -38,6 +44,12 @@ export type VerificationPageBody = Static<typeof StudioVerificationPage>;
 export type VerificationBody = Static<typeof StudioVerification>;
 export type DocumentReadUrlBody = Static<typeof DocumentReadUrl>;
 export type CategoryListBody = Static<typeof CategoryList>;
+export type ProposalPageBody = Static<typeof StudioCatalogProposalPage>;
+export type ProposalBody = Static<typeof StudioCatalogProposal>;
+export type VariantBody = Static<typeof Variant>;
+export type VariantPageBody = Static<typeof VariantPage>;
+export type MergePreviewBody = Static<typeof VariantMergePreview>;
+export type MergeBody = Static<typeof VariantMerge>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -56,7 +68,14 @@ export type OperationId =
   | "getStudioVerification"
   | "createDocumentReadUrl"
   | "decideVerification"
-  | "listCategories";
+  | "listCategories"
+  | "listStudioCatalogProposals"
+  | "getStudioCatalogProposal"
+  | "decideCatalogProposal"
+  | "searchVariants"
+  | "getVariant"
+  | "previewVariantMerge"
+  | "mergeVariants";
 
 export type ApiResult<T> =
   | {

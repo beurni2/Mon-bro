@@ -3,9 +3,9 @@
 // with its pictogram, then the page. Stage 0 builds only the overview, under Marchés; the others
 // are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
 // never as dead links (T49). "Se déconnecter" stays at the rail's foot, which F47 leaves out.
-// Stage 1 adds Géographie under Marchés, and Boutiques (./rail.tsx), for the roles that may read
-// them: the roles come from the overview (src/viewer.ts), which the rail waits for on its own, so
-// the page and its skeleton never wait for the rail.
+// Stage 1 adds Géographie under Marchés, Catalogue and Boutiques (./rail.tsx), for the roles that
+// may read them: the roles come from the overview (src/viewer.ts), which the rail waits for on its
+// own, so the page and its skeleton never wait for the rail.
 import { Suspense, type ReactNode } from "react";
 
 import { allows } from "../../src/roles.ts";
@@ -18,7 +18,6 @@ import { NarrowMenu } from "./menu.tsx";
 import { RailLinks } from "./rail.tsx";
 
 const LATER: readonly (readonly [StringKey, IconName])[] = [
-  ["nav.catalog", "catalog"],
   ["nav.requests", "requests"],
   ["nav.finance", "finance"],
   ["nav.disputes", "disputes"],
@@ -33,6 +32,7 @@ async function KnownRailLinks() {
   return (
     <RailLinks
       geography={roles === null || allows(roles, "listStudioLocalities")}
+      catalog={roles === null || allows(roles, "listStudioCatalogProposals")}
       shops={roles === null || allows(roles, "listStudioVerifications")}
     />
   );
@@ -48,7 +48,7 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
             <p className="rail-product">{t("app.name")}</p>
           </div>
           <nav aria-label={t("nav.label")}>
-            <Suspense fallback={<RailLinks geography={false} shops={false} />}>
+            <Suspense fallback={<RailLinks geography={false} catalog={false} shops={false} />}>
               <KnownRailLinks />
             </Suspense>
             <p id="rail-later" className="rail-later">

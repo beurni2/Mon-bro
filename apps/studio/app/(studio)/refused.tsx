@@ -2,7 +2,8 @@
 // refuses it for want of a role (FORBIDDEN; spec §32; docs/plans/stage-1-web.md, "Shared pieces"),
 // under the title "Accès refusé". The session stays signed in: only the overview, which opens to
 // every Studio role, signs a refused session out. It says which role is asked, the viewer's own
-// roles when known, and who can grant one, then the way back (ux §03), with the refusal's reference.
+// roles when known, and who can grant one, then the way back (ux §03), with the refusal's reference
+// when the API gave one.
 // When the viewer already holds a role that may do it, the refusal isn't about roles (the session,
 // or the API's own rule): it says only that the service refused, and to pass on the reference.
 import Link from "next/link";
@@ -22,8 +23,9 @@ export function Refused({
   readonly operation: StudioOperation;
   readonly scope: "page" | "action";
   readonly roles: readonly StudioRole[] | null;
-  /** The refusal's request id. */
-  readonly reference: string;
+  /** The refusal's request id; none when Studio refuses before asking the API, for a viewer whose
+   * roles it knows (the merge's first step). */
+  readonly reference?: string;
   /** The way back; the overview when none is given. */
   readonly children?: ReactNode;
 }) {
@@ -67,7 +69,7 @@ export function Refused({
             {t(many ? "refused.activeMany" : "refused.activeOne", { roles: roleNames(roles) })}
           </p>
         )}
-        <p className="secondary">{t("common.reference", { reference })}</p>
+        {reference === undefined ? null : <p className="secondary">{t("common.reference", { reference })}</p>}
       </section>
       <section className="card" aria-labelledby="refused-how">
         <h2 id="refused-how">{t(held ? "refused.otherHowTitle" : "refused.howTitle")}</h2>
