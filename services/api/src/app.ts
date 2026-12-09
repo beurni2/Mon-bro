@@ -155,6 +155,14 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     reply.header("x-request-id", request.id);
     reply.header("cache-control", NO_STORE);
   });
+  // After the contract's validation: a text the contract takes may still hold U+0000, which
+  // PostgreSQL's text can't store, so it's refused here as the request's fault, naming its field,
+  // rather than reaching the database as a 500.
+  app.addHook("preHandler", async (request, reply) => {
+    const param = nulField(request.body) ?? nulField(request.query);
+    if (param !== undefined) return problem(reply, "INVALID_REQUEST", { param });
+    return undefined;
+  });
   app.addHook("onResponse", async (request, reply) => {
     request.log.info(
       {
@@ -223,4 +231,24 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     });
   }
   return app;
+}
+
+/** The top-level field of a parsed body or query holding U+0000 at any depth, if one does. */
+export function nulField(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+    if (key.includes("\u0000") || holdsNul(inner)) return key;
+  }
+  return undefined;
+}
+
+function holdsNul(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\u0000");
+  if (Array.isArray(value)) return value.some(holdsNul);
+  if (value !== null && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).some(
+      ([key, inner]) => key.includes("\u0000") || holdsNul(inner),
+    );
+  }
+  return false;
 }

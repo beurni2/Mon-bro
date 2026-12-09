@@ -5,7 +5,7 @@ import Type from "typebox";
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import type { Sql } from "postgres";
 import { describe, expect, it } from "vitest";
-import { buildApp } from "./app.ts";
+import { buildApp, nulField } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
 import { fakeClock } from "./time/testing.ts";
@@ -70,19 +70,22 @@ describe("the API's routes", () => {
       }
     }
     const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
-    // Every route Fastify holds, from its own listing (HEAD comes with each GET).
-    const registered = instance
-      .printRoutes({ commonPrefix: false })
-      .split("\n")
-      .flatMap((line) => {
-        const match = /(\/\S*) \(([A-Z, ]+)\)/u.exec(line);
-        return match?.[1] && match[2]
-          ? match[2]
-              .split(", ")
-              .filter((method) => method !== "HEAD")
-              .map((method) => `${method} ${match[1] ?? ""}`)
-          : [];
-      });
+    // Every route Fastify holds, from its own listing (HEAD comes with each GET). A route under
+    // another route's path is printed as its child, four characters in, with only its own segment
+    // (`/v1/me`, then `└── /zones`); a line of any other shape fails the test.
+    const parents: string[] = [];
+    const registered: string[] = [];
+    for (const line of instance.printRoutes({ commonPrefix: false }).split("\n")) {
+      if (line.trim() === "") continue;
+      const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\/\S*)(?: \(([A-Z, ]+)\))?$/u.exec(line);
+      expect(match?.[2], line).toBeDefined();
+      const depth = (match?.[1] ?? "").length / 4;
+      expect(depth, line).toBeLessThanOrEqual(parents.length);
+      parents.length = depth;
+      const path = `${parents.at(-1) ?? ""}${match?.[2] ?? ""}`;
+      parents.push(path);
+      for (const method of match?.[3]?.split(", ") ?? []) if (method !== "HEAD") registered.push(`${method} ${path}`);
+    }
     expect(registered.sort()).toEqual(want.sort());
     // An operation that isn't built answers as a path the API doesn't serve: the neutral 404.
     for (const id of Object.keys(PLANNED)) expect(registered, id).not.toContain(declared.get(id));
@@ -238,5 +241,16 @@ describe("every answer", () => {
       ["/v1/health", 200],
       ["(none)", 404],
     ]);
+  });
+});
+
+describe("a text the database can't keep", () => {
+  it("names the top-level field holding U+0000 at any depth, in a key or a value, and nothing otherwise", () => {
+    expect(nulField({ reason: "Motif\u0000" })).toBe("reason");
+    expect(nulField({ zone_ids: ["zon_a", "zon\u0000b"], locality_id: "loc_a" })).toBe("zone_ids");
+    expect(nulField({ deep: { list: [{ ["k\u0000"]: 1 }] } })).toBe("deep");
+    expect(nulField({ reason: "Motif", count: 2, list: [true, null] })).toBeUndefined();
+    expect(nulField(undefined)).toBeUndefined();
+    expect(nulField("\u0000")).toBeUndefined();
   });
 });

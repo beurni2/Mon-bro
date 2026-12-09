@@ -1,6 +1,7 @@
 // The caller's own profile (the contract's getMe and updateMe; spec §2; B03, B29; T6, T7, T13, T54):
 // the name, the city and Mes zones, the number only as its last two digits; changes under If-Match,
-// one at a time; interests naming nothing before Stage 1's catalog; only the account's own session.
+// one at a time; an interest naming no category refused (tests/src/geography/zones.test.ts tests the
+// interests with categories); only the account's own session.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "./kit.ts";
@@ -175,7 +176,7 @@ describe("changing my profile (T54)", () => {
     expect((await kit.get("/v1/me", me.access)).json<Json>()["version"]).toBe(1);
   });
 
-  it("finds no interest before Stage 1's catalog, and an empty list clears them", async () => {
+  it("finds no interest in a category that doesn't exist, and an empty list clears them", async () => {
     const me = await signedIn();
     const missing = await patch(me.access, { interest_category_ids: ["cat_riz"] }, '"1"');
     expect(missing.statusCode).toBe(404);
