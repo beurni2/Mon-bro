@@ -23,6 +23,21 @@
       Checks the journal as it is: its sections, and every entry's heading and fields. For
       audits, and for a check before pushing.
 
+The lanes' layout (ADR-037). Once docs/journal/ exists, the journal is several files, so that no
+two lanes ever edit the same one:
+  - docs/JOURNAL.md, the hub: the rules, section 0, and the history up to the split (the old
+    state, audit map, log and PR tables), frozen;
+  - docs/journal/<lane>.md for shared, api, app and web: the lane's state ("## 1. State", whose
+    first "**Updated:**" line is rewritten at every commit), its audit rows ("## 2. Audit map")
+    and its PR table ("## 4. Pull requests");
+  - docs/journal/log/<lane>/YYYY-MM-DD-HHMM-<branch>.md: one log entry per file, its heading's
+    lane the folder's and its date and time the file name's. A file never changes once written.
+  In this layout, --branch checks the same six rules over all these files: a branch adds entry
+  files (never entries in the hub), changes or deletes no entry file, keeps every line of the
+  hub's log and every audit row of every file, and rewrites the "Updated" line of each lane file
+  whose lane added entries. An entry a branch wrote into the hub before the split may move into
+  its own file (tools/ci/journal_port.py), unchanged. --all checks every file.
+
 Exit 0 when the journal passes, 1 when it doesn't (each problem is printed), 2 on bad usage.
 
 Tests: python3 tools/ci/journal_check_test.py
@@ -30,6 +45,7 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
 import collections
+import os
 import re
 import subprocess
 import sys
@@ -45,6 +61,13 @@ FENCE = re.compile(r"^\s*```")
 ROW_KEY = re.compile(r"^(T\d+|A\d{2}|P\d{2}|F\d{2}|UX\d{2}|spec §\d+(?:\.\d+)?|ux §\d+)\b")
 LANE_BLOCKS = {"shared": "### 1.1", "api": "### 1.2", "app": "### 1.3", "web": "### 1.4"}
 WEB_COMMITTER = "noreply@github.com"  # commits made on GitHub's website
+JOURNAL_DIR = "docs/journal"
+LOG_DIR = JOURNAL_DIR + "/log"
+LANES = ("shared", "api", "app", "web")
+LANE_FILE = JOURNAL_DIR + "/{}.md"
+LANE_SECTIONS = ["## 1. State", "## 2. Audit map", "## 4. Pull requests"]
+ENTRY_PATH = re.compile(r"^" + re.escape(LOG_DIR) + r"/(shared|api|app|web)/"
+                        r"(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})-[A-Za-z0-9._-]+\.md$")
 
 
 def git(*args):
@@ -206,6 +229,10 @@ def check_branch():
                       capture_output=True).returncode != 0:
         return ["origin/main is missing, so the journal can't be compared. Check out with fetch-depth: 0."]
     base = git("merge-base", "origin/main", "HEAD").strip()
+    if split_layout("HEAD"):
+        return check_split_branch(base)
+    if split_layout(base):
+        return [f"{JOURNAL_DIR}/ is on main but not on this branch: merge main in (ADR-037)"]
     base_text = journal_at(base)  # None on the first PR, which adds the journal
     on_main = headings(base_text)
     problems = []
@@ -254,6 +281,241 @@ def check_branch():
     return problems
 
 
+# ---------------------------------------------------------------------------------------------
+# The lanes' layout (ADR-037)
+
+
+def split_layout(rev):
+    """Whether a revision has the lanes' layout: a docs/journal/ folder."""
+    return subprocess.run(["git", "rev-parse", "--verify", "-q", f"{rev}:{JOURNAL_DIR}"],
+                          capture_output=True).returncode == 0
+
+
+def text_at(rev, path):
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", f"{rev}:{path}"],
+                      capture_output=True).returncode != 0:
+        return None
+    return git("show", f"{rev}:{path}")
+
+
+def entry_paths(rev):
+    """Every path under docs/journal/log/ at a revision."""
+    out = git("ls-tree", "-r", "--name-only", rev, "--", LOG_DIR + "/")
+    return [p for p in out.splitlines() if p]
+
+
+def file_entries(text):
+    """The entries of one entry file, as (heading, [(line, fenced)])."""
+    found, current = [], None
+    for line, fenced in scan(text):
+        if not fenced and line.startswith("#### "):
+            current = (line, [])
+            found.append(current)
+        elif current is not None:
+            current[1].append((line, fenced))
+    return found
+
+
+def entry_key(heading, body):
+    """An entry as its heading and its text, trailing blank lines left out, to follow a move."""
+    lines = [line for line, _ in body]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return (heading, tuple(lines))
+
+
+def entry_file_problems(path, text):
+    problems = []
+    match = ENTRY_PATH.match(path)
+    if not match:
+        return [f"{path}: an entry file is named {LOG_DIR}/<lane>/YYYY-MM-DD-HHMM-<branch>.md"]
+    found = file_entries(text)
+    if len(found) != 1:
+        return [f"{path}: an entry file holds exactly one entry (#### heading), not {len(found)}"]
+    heading, body = found[0]
+    problems.extend(f"{path}: {p}" for p in entry_problems(heading, body))
+    lane, day, hour, minute = match.groups()
+    if lane_of(heading) != lane:
+        problems.append(f"{path}: the heading's lane isn't the folder's ({lane})")
+    elif not heading.startswith(f"#### {day} {hour}:{minute} UTC · "):
+        problems.append(f"{path}: the heading's date and time aren't the file name's "
+                        f"({day} {hour}:{minute} UTC)")
+    if lane_of(heading) == "handoff":
+        problems.append(f"{path}: the handoff's entry stays in {JOURNAL}")
+    return problems
+
+
+class Snapshot:
+    """The journal's files at one revision, read once."""
+
+    def __init__(self, rev):
+        self.rev = rev
+        self.hub = journal_at(rev)
+        self.files = {p: git("show", f"{rev}:{p}") for p in entry_paths(rev)}
+        self.lanes = {lane: text_at(rev, LANE_FILE.format(lane)) for lane in LANES}
+
+    def hub_entries(self):
+        return entries(self.hub)
+
+    def all_entries(self):
+        found = list(self.hub_entries())
+        for text in self.files.values():
+            found.extend(file_entries(text))
+        return found
+
+    def headings(self):
+        return collections.Counter(h for h, _ in self.all_entries() if " · handoff · " not in h)
+
+    def audit(self):
+        rows = {JOURNAL: audit_rows(self.hub or "")}
+        for lane, text in self.lanes.items():
+            rows[LANE_FILE.format(lane)] = audit_rows(text or "")
+        return rows
+
+
+def hub_log_without(text, moved):
+    """The hub's log lines, leaving out the entries whose keys are in `moved`."""
+    if text is None:
+        return []
+    keep, skipping, started = [], False, False
+    keys = {k[0]: k for k in moved}
+    body_of = {h: b for h, b in entries(text)}
+    for line, fenced in section(text, "## 3. Log"):
+        if not fenced and line.startswith("### "):
+            started, skipping = True, False
+        if not started:
+            continue
+        if not fenced and line.startswith("#### "):
+            skipping = line in keys and entry_key(line, body_of[line]) == keys[line]
+        if not skipping:
+            keep.append(line)
+    return keep
+
+
+def lane_updated_line(text):
+    if text is None:
+        return None
+    for line, fenced in section(text, "## 1. State"):
+        if not fenced and line.startswith("**Updated:**"):
+            return line
+    return None
+
+
+def check_split_all(root="."):
+    problems = []
+    with open(os.path.join(root, JOURNAL), encoding="utf-8") as f:
+        problems.extend(check_all(f.read()))
+    for lane in LANES:
+        path = os.path.join(root, LANE_FILE.format(lane))
+        if not os.path.isfile(path):
+            problems.append(f"{LANE_FILE.format(lane)} is missing")
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        plain = [line for line, fenced in scan(text) if not fenced]
+        for title in LANE_SECTIONS:
+            if title not in plain:
+                problems.append(f"{LANE_FILE.format(lane)}: the section {title!r} is missing")
+        if lane_updated_line(text) is None:
+            problems.append(f"{LANE_FILE.format(lane)}: its state has no \"**Updated:**\" line")
+    log_root = os.path.join(root, LOG_DIR)
+    for folder, _, names in os.walk(log_root):
+        for name in sorted(names):
+            full = os.path.join(folder, name)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            with open(full, encoding="utf-8") as f:
+                problems.extend(entry_file_problems(rel, f.read()))
+    return problems
+
+
+def journal_paths_changed(a, b):
+    out = git("diff", "--name-status", "--no-renames", a, b, "--", JOURNAL, JOURNAL_DIR + "/")
+    changes = []
+    for line in out.splitlines():
+        status, _, path = line.partition("\t")
+        if path:
+            changes.append((status[:1], path))
+    return changes
+
+
+def check_split_branch(base):
+    problems = []
+    main = Snapshot(base)
+    on_main = main.headings()
+    counted = []
+    for line in git("log", "--no-merges", "--format=%H %ce", f"{base}..HEAD").splitlines():
+        sha, _, committer = line.partition(" ")
+        if not sha or committer == WEB_COMMITTER:
+            continue
+        parent = f"{sha}^1"
+        changes = journal_paths_changed(parent, sha)
+        added_files = [p for s, p in changes if s == "A" and p.startswith(LOG_DIR + "/")]
+        touched = [p for s, p in changes if s in "MD" and p.startswith(LOG_DIR + "/")]
+        hub_before, hub_after = journal_at(parent), journal_at(sha)
+        before_keys = collections.Counter(entry_key(h, b) for h, b in entries(hub_before))
+        after_keys = collections.Counter(entry_key(h, b) for h, b in entries(hub_after))
+        file_keys = collections.Counter()
+        for p in added_files:
+            file_keys.update(entry_key(h, b) for h, b in file_entries(git("show", f"{sha}:{p}")))
+        removed = before_keys - after_keys
+        unmoved = removed - file_keys
+        moved = removed - unmoved
+        added = collections.Counter(k[0] for k in ((after_keys - before_keys) + (file_keys - moved))
+                                    if " · handoff · " not in k[0])
+        for p in touched:
+            problems.append(f"commit {sha[:7]} changed or deleted the entry file {p}: the log is "
+                            "append-only (correct a mistake with a new entry)")
+        if unmoved or not is_subsequence(hub_log_without(hub_before, moved),
+                                         log_history(hub_after)):
+            problems.append(f"commit {sha[:7]} changed or removed an earlier log line: the log is "
+                            "append-only (correct a mistake with a new entry)")
+        if added and all(on_main[h] >= n for h, n in added.items()):
+            continue  # this commit's entries are on main already: a squash merge took it in
+        counted.append(sha)
+    if not counted:
+        return problems
+    head = Snapshot("HEAD")
+    if not journal_paths_changed(base, "HEAD"):
+        return problems + [f"the journal ({JOURNAL} and {JOURNAL_DIR}/) has no change on this "
+                           "branch. Every commit writes its journal entry (CLAUDE.md, \"The journal\")."]
+    new = head.headings() - on_main
+    if sum(new.values()) < len(counted):
+        problems.append(f"the branch has {len(counted)} commit(s) of its own but its log gained "
+                        f"{sum(new.values())} entr(ies): every commit adds one")
+    hub_new = collections.Counter(h for h, _ in head.hub_entries()) - collections.Counter(
+        h for h, _ in main.hub_entries())
+    for heading in hub_new:
+        problems.append(f"{heading!r} is in {JOURNAL}: since the split (ADR-037) each entry is its "
+                        f"own file in {LOG_DIR}/<lane>/ (tools/ci/journal_port.py moves one)")
+    for path, text in head.files.items():
+        if path not in main.files:
+            problems.extend(entry_file_problems(path, text))
+        elif main.files[path] != text:
+            problems.append(f"the entry file {path} changed: the log is append-only")
+    for path in main.files:
+        if path not in head.files:
+            problems.append(f"the entry file {path} was deleted: the log is append-only")
+    if not is_subsequence(log_history(main.hub), log_history(head.hub)):
+        problems.append("a line of main's log was changed or removed: the log is append-only")
+    head_rows = head.audit()
+    for path, rows in main.audit().items():
+        missing = collections.Counter(rows) - collections.Counter(head_rows.get(path, []))
+        if missing:
+            problems.append(f"audit-map rows were deleted from {path}: " + ", ".join(sorted(missing)))
+    for lane in sorted({lane_of(h) for h in new} - {None, "handoff"}):
+        head_line = lane_updated_line(head.lanes[lane])
+        base_line = lane_updated_line(main.lanes[lane])
+        if head.lanes[lane] is None:
+            problems.append(f"{LANE_FILE.format(lane)} is missing")
+        elif head_line is None:
+            problems.append(f"{LANE_FILE.format(lane)} has no \"**Updated:**\" line in its state")
+        elif head_line == base_line:
+            problems.append(f"the \"Updated\" line of {LANE_FILE.format(lane)} didn't change: "
+                            "rewrite your lane's state, and its line (**Updated:** YYYY-MM-DD "
+                            "HH:MM UTC, <branch>)")
+    return problems
+
+
 def main(argv):
     if argv[1:] == ["--branch"]:
         try:
@@ -262,8 +524,11 @@ def main(argv):
             problems = [str(error)]
     elif argv[1:] == ["--all"]:
         try:
-            with open(JOURNAL, encoding="utf-8") as f:
-                problems = check_all(f.read())
+            if os.path.isdir(JOURNAL_DIR):
+                problems = check_split_all()
+            else:
+                with open(JOURNAL, encoding="utf-8") as f:
+                    problems = check_all(f.read())
         except OSError as error:
             problems = [str(error)]
     else:

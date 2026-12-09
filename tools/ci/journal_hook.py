@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Refuse a git commit that leaves out docs/JOURNAL.md (CLAUDE.md, "The journal").
+"""Refuse a git commit that leaves out the journal (CLAUDE.md, "The journal").
 
 Claude Code runs this before every Bash command (.claude/settings.json, PreToolUse) and passes the
 tool call as JSON on stdin. The script reads the command line the way the shell would: quotes,
 heredocs, ( ) subshells, $(...) and backticks in the order they run, `bash -c`, scripts fed to a
 shell on stdin, and `eval`. So text that only mentions "git commit" (a grep, a log search, a PR
 comment, a heredoc body) is not a commit. For each `git commit` in a repository that holds this
-file, it works out whether docs/JOURNAL.md will be in the commit. It follows the `cd`, `pushd`,
+file, it works out whether the journal will be in the commit: docs/JOURNAL.md, or, in the lanes'
+layout (ADR-037), any file under docs/journal/ (the lane's file or a new entry file). It follows the `cd`, `pushd`,
 `popd` and `git add` commands that run before it in the same command line, counts an earlier
 command that writes the journal, and accepts `--amend` of a commit that already has it.
 
@@ -28,11 +29,12 @@ import subprocess
 import sys
 
 JOURNAL = "docs/JOURNAL.md"
-JOURNAL_NAME = "JOURNAL.md"
+JOURNAL_DIR = "docs/journal"
+JOURNAL_NAMES = ("JOURNAL.md", "journal/")  # a word naming one of the journal's files
 MARKER = "tools/ci/journal_hook.py"
 
-MESSAGE = """docs/JOURNAL.md isn't in this commit. Every commit carries its journal entry (CLAUDE.md, "The journal"): rewrite the state, update the audit map, add the log entry, and stage the journal in this command or before it.
-If the journal is in the commit and this refusal is wrong, split the command: run what comes before the commit in its own call, then `git add docs/JOURNAL.md` and the commit, as a plain `git commit`, in the next call. Add a row to docs/LIMITATIONS.md quoting the refused command, so the hook is fixed in its own PR. Never edit the hook or go around it.
+MESSAGE = """The journal isn't in this commit. Every commit carries its journal entry (CLAUDE.md, "The journal"): rewrite your lane's state in docs/journal/<lane>.md, add the entry's own file in docs/journal/log/<lane>/ (before the split, docs/JOURNAL.md), and stage them in this command or before it.
+If the journal is in the commit and this refusal is wrong, split the command: run what comes before the commit in its own call, then `git add docs/journal docs/JOURNAL.md` and the commit, as a plain `git commit`, in the next call. Add a row to docs/LIMITATIONS.md quoting the refused command, so the hook is fixed in its own PR. Never edit the hook or go around it.
 """
 
 OPERATORS = ["&>>", "<<-", "<<<", "&&", "||", ";;", "|&", "<<", ">>", "<&", ">&", "&>", "<>", ">|",
@@ -458,11 +460,14 @@ def repo_state(directory, ctx):
     if not os.path.isfile(os.path.join(top, MARKER)):
         ctx.repos[top] = None  # not a repository that keeps this journal
         return None
-    status = git_output(top, "status", "--porcelain=v1", "--untracked-files=all", "--", JOURNAL)
+    status = git_output(top, "status", "--porcelain=v1", "--untracked-files=all", "--", JOURNAL,
+                        JOURNAL_DIR)
     if status is None:
         raise Unsure("git status failed")
-    x, y = (status[0], status[1]) if len(status) >= 2 else (" ", " ")
-    state = RepoState(top, staged=x not in " ?", dirty=y != " ", untracked=(x, y) == ("?", "?"))
+    codes = [(line[0], line[1]) for line in status.splitlines() if len(line) >= 2]
+    dirty = [(x, y) for x, y in codes if y != " "]
+    state = RepoState(top, staged=any(x not in " ?" for x, _ in codes), dirty=bool(dirty),
+                      untracked=bool(dirty) and all(c == ("?", "?") for c in dirty))
     ctx.repos[top] = state
     return state
 
@@ -471,10 +476,11 @@ def head_has_journal(state):
     """Whether HEAD changed the journal, against its first parent (so merges count too)."""
     if state.head_has_journal is None:
         if git_output(state.top, "rev-parse", "-q", "--verify", "HEAD^1") is not None:
-            out = git_output(state.top, "diff", "--name-only", "HEAD^1", "HEAD", "--", JOURNAL)
+            out = git_output(state.top, "diff", "--name-only", "HEAD^1", "HEAD", "--", JOURNAL,
+                             JOURNAL_DIR)
         else:
             out = git_output(state.top, "diff-tree", "--no-commit-id", "--name-only", "-r",
-                             "--root", "HEAD", "--", JOURNAL)
+                             "--root", "HEAD", "--", JOURNAL, JOURNAL_DIR)
         state.head_has_journal = bool(out and out.strip())
     return state.head_has_journal
 
@@ -486,8 +492,18 @@ def path_covers(path, base, top, git_glob):
     if rel == ".." or rel.startswith("../"):
         return False
     if git_glob and any(ch in path for ch in "*?["):
-        return fnmatch.fnmatchcase(JOURNAL, rel)
-    return rel == "." or rel == JOURNAL or JOURNAL.startswith(rel + "/")
+        return any(fnmatch.fnmatchcase(candidate, rel) for candidate in journal_files(top))
+    return (rel == "." or rel == JOURNAL or JOURNAL.startswith(rel + "/") or rel == JOURNAL_DIR
+            or rel.startswith(JOURNAL_DIR + "/") or JOURNAL_DIR.startswith(rel + "/"))
+
+
+def journal_files(top):
+    """The journal's files as they are in the working tree, relative to the top, for globs."""
+    found = [JOURNAL]
+    for folder, _, names in os.walk(os.path.join(top, JOURNAL_DIR)):
+        for name in names:
+            found.append(os.path.relpath(os.path.join(folder, name), top).replace(os.sep, "/"))
+    return found
 
 
 def classify(word, directory, top):
@@ -543,7 +559,7 @@ def pathspecs_cover_journal(words, directory, top):
 
 
 def names_journal(words):
-    return any(JOURNAL_NAME in w.text for w in words)
+    return any(name in w.text for w in words for name in JOURNAL_NAMES)
 
 
 def writes_journal(name, words, command):
@@ -553,7 +569,8 @@ def writes_journal(name, words, command):
         return True
     if name in READ_ONLY:
         return False
-    return names_journal(words[1:]) or any(JOURNAL_NAME in h.body for h in command.heredocs)
+    return names_journal(words[1:]) or any(name in h.body for h in command.heredocs
+                                           for name in JOURNAL_NAMES)
 
 
 def change_directory(name, cwd, args, ctx):

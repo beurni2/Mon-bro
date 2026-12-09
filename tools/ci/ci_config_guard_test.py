@@ -98,6 +98,16 @@ class GuardTest(unittest.TestCase):
                           "docs/JOURNAL.md")
         self.assertPasses()
 
+    def test_workflow_with_the_lanes_journal_files_passes(self):
+        # ADR-037: the lane's file and its new entry file are the journal.
+        self.clone.change("tools/ci/ci_steps.py", "docs/journal/api.md",
+                          "docs/journal/log/api/2026-12-09-1900-api-x.md")
+        self.assertPasses()
+
+    def test_only_markdown_under_the_journal_folder_counts(self):
+        self.clone.change("tools/ci/ci_steps.py", "docs/journal/run.sh")
+        self.assertFails("docs/journal/run.sh")
+
     def test_a_feature_branch_passes(self):
         self.clone.change("packages/domain/src/a.ts", "docs/JOURNAL.md", "docs/PROGRESS.md")
         self.assertPasses()

@@ -120,6 +120,22 @@ class Scratch:
         self.git("commit", "-q", "-am", "feat")
         self.git("checkout", "-q", "main")
 
+    def split(self):  # the lanes' layout (ADR-037): a lane's file on main
+        self.write("docs/journal/api.md", "# api\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "split")
+
+    def state_split_dirty(self):  # the lane's file changed, a new entry file, src.txt changed
+        self.split()
+        self.write("docs/journal/api.md", "changed\n", append=True)
+        self.write("docs/journal/log/api/2026-12-09-1900-api-x.md", "entry\n")
+        self.write("src.txt", "changed\n", append=True)
+
+    def state_split_entry_only(self):  # only a new, untracked entry file, and src.txt changed
+        self.split()
+        self.write("docs/journal/log/api/2026-12-09-1900-api-x.md", "entry\n")
+        self.write("src.txt", "changed\n", append=True)
+
     def state_untracked_journal(self):
         self.git("rm", "-q", "--cached", "docs/JOURNAL.md")
         self.git("commit", "-q", "-m", "untrack the journal")
@@ -159,10 +175,11 @@ class Scratch:
         for sha in self.git_out("rev-list", after, "^" + before).split():
             parent = self.git_out("rev-parse", "-q", "--verify", sha + "^1")
             if parent:
-                changed = self.git_out("diff", "--name-only", parent, sha, "--", "docs/JOURNAL.md")
+                changed = self.git_out("diff", "--name-only", parent, sha, "--", "docs/JOURNAL.md",
+                                       "docs/journal")
             else:
                 changed = self.git_out("diff-tree", "--root", "--no-commit-id", "--name-only", "-r",
-                                       sha, "--", "docs/JOURNAL.md")
+                                       sha, "--", "docs/JOURNAL.md", "docs/journal")
             if not changed:
                 lacking.append(sha)
         return lacking
@@ -256,6 +273,18 @@ CASES = [
     ("git stash pop -q && git commit -am fix", ALLOW, "stashed", None, True),
     ("git reset --soft HEAD~2 && git commit -m squashed", ALLOW, "two-commits", None, True),
     ("git merge --squash feat && git commit -m 'squash feat'", ALLOW, "feat-branch", None, True),
+
+    # The lanes' layout (ADR-037): any file under docs/journal/ is the journal.
+    ("git add -A && git commit -m fix", ALLOW, "split-dirty", None, True),
+    ("git add docs/journal src.txt && git commit -m fix", ALLOW, "split-dirty", None, True),
+    ("git add docs/journal/log/api/2026-12-09-1900-api-x.md src.txt && git commit -m fix", ALLOW,
+     "split-entry-only", None, True),
+    ("git add 'docs/journal/*.md' src.txt && git commit -m fix", ALLOW, "split-dirty", None, True),
+    ("cd docs/journal && git add . && cd ../.. && git commit -am fix", ALLOW, "split-dirty", None, True),
+    ("git commit -am fix", ALLOW, "split-dirty", None, True),
+    ("git add src.txt && git commit -m fix", REFUSE, "split-dirty", None, True),
+    ("git commit -am fix", REFUSE, "split-entry-only", None, True),
+    ("git add -u && git commit -m fix", REFUSE, "split-entry-only", None, True),
 
     # Not commits: allowed.
     ("ls -la", ALLOW, "dirty", None, True),
