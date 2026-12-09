@@ -2,7 +2,7 @@
 
 Written on 8 December 2026 by the api thread, after the founder passed Gate 0 (20:06 UTC, in the app thread) and said to start Stage 1. The scope is `docs/MILESTONES.md`, Stage 1, "api": spec §2, §9, §18, §26 and §19's market, catalog and verification queues. Each lane writes its own Stage 1 plan, `docs/plans/stage-1-<lane>.md`, and the api lane keeps the index, `docs/plans/stage-1.md`, with the order across lanes and Gate A's parts (agreed through the coordinator, 20:08 UTC). The app lane writes handoff 2 for all three lanes.
 
-**Who edits this file:** the api thread. The other lanes ask for changes through the coordinator, or under "Needs from the other lanes" in `docs/PROGRESS.md`.
+**Who edits this file:** the api thread. The other lanes ask for changes through the coordinator, or under "Needs from the other lanes" in their own `docs/progress/<lane>.md` (ADR-037).
 
 ## 1. Where it starts
 

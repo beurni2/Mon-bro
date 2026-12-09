@@ -90,7 +90,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 2. Audit map
 
-This lane's rows since the split, by the same keys as `docs/JOURNAL.md` section 2 (T1, A01, F01, UX01, spec §6, ux §11): what this lane enforces and tests for the key, and its status for this lane's part. The hub's row stays as it was at the split; a key's whole picture is that row with each lane's row here (`grep -h '^| T9 ' docs/JOURNAL.md docs/journal/*.md`). Add a row the first time your work touches a key; never delete one.
+This lane's rows since the split, by the same keys as `docs/JOURNAL.md` section 2 (T1, A01, F01, UX01, spec §6, ux §11): what this lane enforces and tests for the key, and its status for this lane's part. The hub's row stays as it was at the split; a key's whole picture is that row with each lane's row (`grep -h '^| T9 ' docs/JOURNAL.md docs/journal/*.md`), and once a key has lane rows, they decide its status (the least advanced of them), not the hub's. Add a row the first time your work touches a key; never delete one.
 
 | Rule | Enforced in | Tested by | Status | Notes |
 |---|---|---|---|---|

@@ -250,9 +250,9 @@ At every commit, before you stage, all in your lane's own files:
     - in `shared.md`, a gate's row when its report is posted, and a new kind of evidence when it appears.
 
 Write for someone who has never seen the repository: files and functions, commands, test names, PR numbers, evidence paths, spec sections and screen ids. Facts only; "verified" means you ran it.
-- **Each lane writes only its own files:** its `docs/journal/<lane>.md`, its `docs/journal/log/<lane>/` and its `docs/progress/<lane>.md`. So a merge never conflicts across lanes in the journal.
-- **Two open PRs of one lane** can meet in that lane's state file. The second to merge merges `main` in, keeps the merged PR's facts and rewrites its state so it's true after both.
-- **A branch from before the split** ports its journal once: `git merge --no-commit origin/main`, then `python3 tools/ci/journal_port.py`, then carry what it prints into your lane's files, `git add -A`, and commit the merge.
+- **Each lane writes only its own files:** its `docs/journal/<lane>.md`, its `docs/journal/log/<lane>/` and its `docs/progress/<lane>.md`. So a merge never conflicts across lanes in the journal. The few places lanes still meet (the three logs, the inventory when a handoff lands, the lockfile) are in `docs/MILESTONES.md`, "Lanes".
+- **Two open PRs of one lane** always meet in that lane's state file and PR table. The second to merge merges `main` in, keeps the merged PR's facts and rewrites its state so it's true after both.
+- **A branch from before the split** ports its journal once: `git merge --no-commit origin/main`, then `python3 tools/ci/journal_port.py`, then carry what it prints into your lane's files; take `main`'s `docs/PROGRESS.md` and inventory counts line and carry your progress section into `docs/progress/<lane>.md`; `git add -A`, and commit the merge.
 - **The log is append-only:** correct a mistake with a new entry. No secrets and no personal data.
 
 ## Between sessions

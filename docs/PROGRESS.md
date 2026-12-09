@@ -1,6 +1,6 @@
 # Progress
 
-The short view, one file per lane, so that no two lanes edit the same file (ADR-037). Each is kept current in every commit of its lane, and it's the first file the next session reads after its lane's journal file.
+The short view, one file per lane, so that no two lanes edit the same file (ADR-037). Keep yours current; it's the first file the next session reads after its lane's journal file.
 
 | File | Kept by |
 |---|---|

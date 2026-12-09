@@ -56,7 +56,7 @@ How the lanes fit together:
 - **`packages/domain` is the api lane's,** and the other lanes use it as it is: the money arithmetic, the time windows and the French formatting must be the same everywhere. A change they need goes under "Needs from the other lanes".
 - **`packages/design-tokens` is the app lane's,** generated from the founder's tokens, and the web lane uses it as it is.
 - **Shared documents.**
-    - **No two lanes edit the same file (ADR-037).** Each lane's own files:
+    - **No two lanes edit the same lines in normal work (ADR-037).** Each lane's own files:
 
         | Lane | Its own files, beside its folders |
         |---|---|
@@ -64,11 +64,11 @@ How the lanes fit together:
         | **app** | `docs/journal/app.md`, `docs/journal/log/app/`, `docs/progress/app.md`; the app families' rows and the known differences in `design/reference/INVENTORY.md` |
         | **web** | `docs/journal/web.md`, `docs/journal/log/web/`, `docs/progress/web.md`; the web families' rows in `design/reference/INVENTORY.md` |
 
-        A cross-lane thread the coordinator starts writes `docs/journal/log/shared/` and the lines of `shared.md` about its own work.
+        The exceptions, each handled below: the three logs (appends merge by union), the inventory when a handoff lands, the lockfile, and two open PRs of one lane. A cross-lane thread the coordinator starts writes `docs/journal/log/shared/`, `shared.md` and, where its work changes them, the hub and the rulebook, only under a freeze the coordinator declares.
     - **The journal:** each lane writes its state, its audit rows and its PR table in its own `docs/journal/<lane>.md`, and each log entry as a new file in its own `docs/journal/log/<lane>/` (`docs/JOURNAL.md`, "Rules"). What section 0 should say about a lane's work goes in that lane's state, under "For the orientation", and the api lane carries it over.
     - **Progress:** each lane keeps its own `docs/progress/<lane>.md`; `docs/PROGRESS.md` is their index.
-    - **The inventory:** each lane edits only its own families' rows; nobody writes totals in it (`python3 tools/ci/inventory_counts.py` prints them).
-    - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file. `.gitattributes` merges them by union, so two lanes' new items at the end merge cleanly in `git merge origin/main`. An answer to an FQ or an update to an ADR goes in a new line under it, never by rewriting a line another lane may be rewriting.
+    - **The inventory:** each lane edits only its own families' rows, except the app lane's design PR for a handoff, which writes each delivered state's final frame and `received` status in every family, web's included. The coordinator tells the web lane when that PR is open, and the web lane marks its states `built` after it merges, not alongside. Nobody writes totals in it (`python3 tools/ci/inventory_counts.py` prints them).
+    - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file, with the number the coordinator reserved. `.gitattributes` merges them by union, so two lanes' new items at the end merge cleanly in `git merge origin/main`. A lane edits in place only its own items (its ADR's status, its FQ moved to "Decided" as `docs/QUESTIONS.md` says, its limitation's row). Union also keeps both sides of a line two branches changed, silently, so after merging `main` read `git diff HEAD^1 -- docs/DECISIONS.md docs/QUESTIONS.md docs/LIMITATIONS.md`: a heading, number or row there twice is such a line; keep the right one.
     - **The lockfile:** on a `pnpm-lock.yaml` conflict, take `main`'s (`git checkout --theirs pnpm-lock.yaml`) and run `pnpm install`; never merge it by hand. The same for any generated file.
     - **After a merge:** when one lane's merge leaves another lane's PR behind, that lane merges `main` into its branch only if the PR conflicts or needs something new from `main` (below), and pushes once. Under these rules a conflict comes only from the lockfile or from two PRs of one lane.
     - **The rulebook documents** change only in their own PRs: the three sources, `CLAUDE.md`, `INVARIANTS`, `TECH-DESIGN`, `MILESTONES`, `GITHUB` and `DESIGN-HANDOFF`.
