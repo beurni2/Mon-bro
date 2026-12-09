@@ -35,7 +35,7 @@
 - [ ] Money and concurrency review too, if this touches payments, refunds, the journal, settlement, campaigns, holds, the close or stock
 - [ ] Every finding fixed, or answered here with a reason
 - [ ] `ci` green on the last push (once it exists)
-- [ ] `docs/JOURNAL.md`: an entry for each commit, the state rewritten, the audit map and this PR's row in section 4 up to date (`python3 tools/ci/journal_check.py --branch` passes)
+- [ ] The journal: an entry for each commit, the state rewritten, the audit map and this PR's row up to date; since ADR-037's split, each entry its own file in `docs/journal/log/<lane>/` and the rest in your lane's `docs/journal/<lane>.md`, before it in `docs/JOURNAL.md` (`python3 tools/ci/journal_check.py --branch` passes)
 
 ## Ready for the founder
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Refuse a git commit that leaves out docs/JOURNAL.md (CLAUDE.md, "The journal").
+"""Refuse a git commit that leaves out the journal (CLAUDE.md, "The journal").
 
 Claude Code runs this before every Bash command (.claude/settings.json, PreToolUse) and passes the
 tool call as JSON on stdin. The script reads the command line the way the shell would: quotes,
 heredocs, ( ) subshells, $(...) and backticks in the order they run, `bash -c`, scripts fed to a
 shell on stdin, and `eval`. So text that only mentions "git commit" (a grep, a log search, a PR
 comment, a heredoc body) is not a commit. For each `git commit` in a repository that holds this
-file, it works out whether docs/JOURNAL.md will be in the commit. It follows the `cd`, `pushd`,
+file, it works out whether the journal will be in the commit: docs/JOURNAL.md, or, in the lanes'
+layout (ADR-037), any file under docs/journal/ (the lane's file or a new entry file). It follows the `cd`, `pushd`,
 `popd` and `git add` commands that run before it in the same command line, counts an earlier
 command that writes the journal, and accepts `--amend` of a commit that already has it.
 
@@ -28,11 +29,13 @@ import subprocess
 import sys
 
 JOURNAL = "docs/JOURNAL.md"
-JOURNAL_NAME = "JOURNAL.md"
+JOURNAL_DIR = "docs/journal"
+JOURNAL_NAMES = ("JOURNAL.md", "journal/")  # a word naming one of the journal's files
+NEW = JOURNAL_DIR + "/\0new"  # a file under docs/journal/ written by a script that doesn't name it
 MARKER = "tools/ci/journal_hook.py"
 
-MESSAGE = """docs/JOURNAL.md isn't in this commit. Every commit carries its journal entry (CLAUDE.md, "The journal"): rewrite the state, update the audit map, add the log entry, and stage the journal in this command or before it.
-If the journal is in the commit and this refusal is wrong, split the command: run what comes before the commit in its own call, then `git add docs/JOURNAL.md` and the commit, as a plain `git commit`, in the next call. Add a row to docs/LIMITATIONS.md quoting the refused command, so the hook is fixed in its own PR. Never edit the hook or go around it.
+MESSAGE = """The journal isn't in this commit. Every commit carries its journal entry (CLAUDE.md, "The journal"): rewrite your lane's state in docs/journal/<lane>.md, add the entry's own file in docs/journal/log/<lane>/ (before the split, docs/JOURNAL.md), and stage them in this command or before it.
+If the journal is in the commit and this refusal is wrong, split the command: run what comes before the commit in its own call, then `git add docs/journal docs/JOURNAL.md` and the commit, as a plain `git commit`, in the next call. Add a row to docs/LIMITATIONS.md quoting the refused command, so the hook is fixed in its own PR. Never edit the hook or go around it.
 """
 
 OPERATORS = ["&>>", "<<-", "<<<", "&&", "||", ";;", "|&", "<<", ">>", "<&", ">&", "&>", "<>", ">|",
@@ -49,6 +52,9 @@ GIT_LAYOUT_VARIABLES = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
 READ_ONLY = {"cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff",
              "cmp", "ls", "stat", "file", "sha256sum", "sha1sum", "md5sum", "echo", "printf", "test",
              "[", "[[", "true", "false", "sort", "uniq", "cut", "nl"}
+
+# Commands that make no file at all, so naming the journal's folder doesn't write the journal.
+NO_FILE_WRITES = {"mkdir", "rmdir", "cd", "pushd", "popd"}
 
 # git's own options before the subcommand that take the next word as their value.
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
@@ -415,14 +421,25 @@ def strip_prefix(words):
 # Following the command line
 
 
+class FileState:
+    """One journal file: the hub, a lane's file or an entry file."""
+    __slots__ = ("staged", "dirty", "untracked")
+
+    def __init__(self, staged=False, dirty=False, untracked=False):
+        self.staged = staged        # the index's copy differs from HEAD's
+        self.dirty = dirty          # the working tree's copy differs from the index
+        self.untracked = untracked  # the file isn't tracked yet
+
+
 class RepoState:
-    def __init__(self, top, staged, dirty, untracked):
+    def __init__(self, top, files):
         self.top = top
-        self.staged = staged        # the index's journal differs from HEAD's
-        self.dirty = dirty          # the working tree's journal differs from the index
-        self.untracked = untracked  # the journal isn't tracked yet
+        self.files = files          # journal path (relative to the top) -> FileState
         self.unsure = False
         self.head_has_journal = None
+
+    def staged(self):
+        return any(f.staged for f in self.files.values())
 
 
 class Context:
@@ -430,7 +447,9 @@ class Context:
         self.repos = {}
         self.toplevels = {}
         self.problems = []
-        self.journal_written = False  # an earlier command in the line may have written the journal
+        # Journal files an earlier command in the line may have written: (directory, path) for a
+        # path it names, or (None, NEW) when a script names the folder without a file.
+        self.written = []
         self.dirstack = []
 
 
@@ -458,11 +477,21 @@ def repo_state(directory, ctx):
     if not os.path.isfile(os.path.join(top, MARKER)):
         ctx.repos[top] = None  # not a repository that keeps this journal
         return None
-    status = git_output(top, "status", "--porcelain=v1", "--untracked-files=all", "--", JOURNAL)
+    status = git_output(top, "status", "--porcelain=v1", "--untracked-files=all", "--", JOURNAL,
+                        JOURNAL_DIR)
     if status is None:
         raise Unsure("git status failed")
-    x, y = (status[0], status[1]) if len(status) >= 2 else (" ", " ")
-    state = RepoState(top, staged=x not in " ?", dirty=y != " ", untracked=(x, y) == ("?", "?"))
+    files = {}
+    for line in status.splitlines():
+        if len(line) < 4:
+            continue
+        x, y, path = line[0], line[1], line[3:]
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1]
+        if path.startswith('"'):
+            raise Unsure("a quoted path in git status")
+        files[path] = FileState(staged=x not in " ?", dirty=y != " ", untracked=(x, y) == ("?", "?"))
+    state = RepoState(top, files)
     ctx.repos[top] = state
     return state
 
@@ -471,27 +500,38 @@ def head_has_journal(state):
     """Whether HEAD changed the journal, against its first parent (so merges count too)."""
     if state.head_has_journal is None:
         if git_output(state.top, "rev-parse", "-q", "--verify", "HEAD^1") is not None:
-            out = git_output(state.top, "diff", "--name-only", "HEAD^1", "HEAD", "--", JOURNAL)
+            out = git_output(state.top, "diff", "--name-only", "HEAD^1", "HEAD", "--", JOURNAL,
+                             JOURNAL_DIR)
         else:
             out = git_output(state.top, "diff-tree", "--no-commit-id", "--name-only", "-r",
-                             "--root", "HEAD", "--", JOURNAL)
+                             "--root", "HEAD", "--", JOURNAL, JOURNAL_DIR)
         state.head_has_journal = bool(out and out.strip())
     return state.head_has_journal
 
 
-def path_covers(path, base, top, git_glob):
-    """Whether one path (or a git glob) given relative to `base` covers the journal."""
+def relative(path, base, top):
     full = os.path.normpath(os.path.join(base, os.path.expanduser(path)))
-    rel = os.path.relpath(full, top).replace(os.sep, "/")
+    return os.path.relpath(full, top).replace(os.sep, "/")
+
+
+def path_covers(path, base, top, git_glob, target):
+    """Whether one path (or a git glob) given relative to `base` covers one journal file, `target`
+    (relative to the top)."""
+    rel = relative(path, base, top)
     if rel == ".." or rel.startswith("../"):
         return False
     if git_glob and any(ch in path for ch in "*?["):
-        return fnmatch.fnmatchcase(JOURNAL, rel)
-    return rel == "." or rel == JOURNAL or JOURNAL.startswith(rel + "/")
+        return fnmatch.fnmatchcase(target, rel)
+    return rel == "." or rel == target or target.startswith(rel + "/")
 
 
-def classify(word, directory, top):
-    """('include' or 'exclude', covers) for one pathspec; covers is None when unknown."""
+def is_journal_path(rel):
+    return rel == JOURNAL or rel.startswith(JOURNAL_DIR + "/")
+
+
+def classify(word, directory, top, target):
+    """('include' or 'exclude', covers) for one pathspec and one journal file; covers is None when
+    unknown."""
     text = word.text
     if text.startswith(":"):
         kind, base, rest = "include", directory, text[1:]
@@ -518,22 +558,23 @@ def classify(word, directory, top):
             if j < len(rest) and rest[j] == ":":
                 j += 1
             rest = rest[j:]
-        return kind, path_covers(rest or ".", base, top, git_glob=True)
+        return kind, path_covers(rest or ".", base, top, True, target)
     if not word.quoted and any(ch in text for ch in "*?["):
         # The shell expands an unquoted glob first; git sees the pattern only if nothing matches.
         matches = glob.glob(os.path.join(glob.escape(directory), text))
         if matches:
-            return "include", any(path_covers(m, directory, top, git_glob=False) for m in matches)
-    return "include", path_covers(text, directory, top, git_glob=True)
+            return "include", any(path_covers(m, directory, top, False, target) for m in matches)
+    return "include", path_covers(text, directory, top, True, target)
 
 
-def pathspecs_cover_journal(words, directory, top):
-    """True, False, or None when unknown, for the pathspecs of one git command."""
+def pathspecs_cover(words, directory, top, target):
+    """True, False, or None when unknown: whether one git command's pathspecs cover one journal
+    file."""
     includes, excludes = [], []
     for word in words:
         if word.dynamic:
             return None
-        kind, covers = classify(word, directory, top)
+        kind, covers = classify(word, directory, top, target)
         if covers is None:
             return None
         (includes if kind == "include" else excludes).append(covers)
@@ -543,17 +584,42 @@ def pathspecs_cover_journal(words, directory, top):
 
 
 def names_journal(words):
-    return any(JOURNAL_NAME in w.text for w in words)
+    return any(name in w.text for w in words for name in JOURNAL_NAMES)
 
 
-def writes_journal(name, words, command):
-    """Whether a command other than git may write the journal: by redirection, by naming it,
-    or from a heredoc script that names it."""
-    if names_journal(command.targets):
-        return True
+def journal_words(words):
+    return [w.text for w in words if not w.dynamic and any(name in w.text for name in JOURNAL_NAMES)]
+
+
+def written_paths(name, words, command, cwd):
+    """The journal files a command other than git may write: by redirection, by naming them, or
+    from a heredoc script that names them, as (directory, path) pairs; (None, NEW) for a file
+    under docs/journal/ that a script writes without naming it in a word."""
+    found = [(cwd, text) for text in journal_words(command.targets)]
     if name in READ_ONLY:
-        return False
-    return names_journal(words[1:]) or any(JOURNAL_NAME in h.body for h in command.heredocs)
+        return found
+    found += [(cwd, text) for text in journal_words(words[1:])]
+    for heredoc in command.heredocs:
+        if JOURNAL_NAMES[0] in heredoc.body:
+            found.append((None, JOURNAL))
+        if JOURNAL_NAMES[1] in heredoc.body:
+            found.append((None, NEW))
+    return found
+
+
+def take_written(state, ctx):
+    """Counts the files earlier commands wrote into the repository's journal files."""
+    for directory, path in ctx.written:
+        rel = path if directory is None else relative(path, directory, state.top)
+        if rel != NEW and not is_journal_path(rel):
+            continue
+        current = state.files.get(rel)
+        if current is not None:
+            current.dirty = current.dirty or not current.untracked
+            continue
+        tracked = rel != NEW and bool(git_output(state.top, "ls-files", "--", rel))
+        state.files[rel] = FileState(dirty=tracked, untracked=not tracked)
+    ctx.written = []
 
 
 def change_directory(name, cwd, args, ctx):
@@ -658,8 +724,8 @@ def run_command(command, cwd, ctx):
                 run_script(heredoc.body, cwd, ctx)
     elif name == "eval" and not any(w.dynamic for w in words[1:]):
         run_script(" ".join(w.text for w in words[1:]), cwd, ctx)
-    if writes_journal(name, words, command):
-        ctx.journal_written = True
+    if name not in NO_FILE_WRITES:
+        ctx.written += written_paths(name, words, command, cwd)
     return cwd
 
 
@@ -745,19 +811,20 @@ def git_add(args, directory, state, ctx):
             paths.append(word)
     if not stages:
         return
-    if paths:
-        covered = pathspecs_cover_journal(paths, directory, state.top)
-        if covered is None:
-            state.unsure = True
-            return
-    else:
-        covered = mode is not None
-    if not covered or (mode == "update" and state.untracked):
-        return
-    if state.dirty or ctx.journal_written:
-        state.staged = True
-        state.dirty = state.untracked = False
-        ctx.journal_written = False
+    take_written(state, ctx)
+    for rel, f in state.files.items():
+        if paths:
+            covered = pathspecs_cover(paths, directory, state.top, rel)
+            if covered is None:
+                state.unsure = True
+                return
+        else:
+            covered = mode is not None
+        if not covered or (mode == "update" and f.untracked):
+            continue
+        if f.dirty or f.untracked:
+            f.staged = True
+            f.dirty = f.untracked = False
 
 
 def git_commit(args, directory, state, ctx):
@@ -803,32 +870,35 @@ def git_commit(args, directory, state, ctx):
                 all_files = True
             elif ch == "i":
                 include = True
-    changed = (state.dirty or ctx.journal_written) and not state.untracked
+    take_written(state, ctx)
+    covered = {}
     if paths:
-        covered = pathspecs_cover_journal(paths, directory, state.top)
-        if covered is None:
-            return
-        if include:
-            included = state.staged or (covered and changed)
-        else:
-            included = covered and (state.staged or changed)
+        for rel in state.files:
+            covered[rel] = pathspecs_cover(paths, directory, state.top, rel)
+            if covered[rel] is None:
+                return
+    def changed(f):
+        return f.dirty and not f.untracked
+    files = state.files.items()
+    if paths and include:
+        included = state.staged() or any(covered[r] and changed(f) for r, f in files)
+    elif paths:
+        included = any(covered[r] and (f.staged or changed(f)) for r, f in files)
     else:
-        covered = False
-        included = state.staged or (all_files and changed)
+        included = state.staged() or (all_files and any(changed(f) for _, f in files))
     if not included and amend and head_has_journal(state):
         included = True
     if not included:
         ctx.problems.append(" ".join(["git", "commit", *[w.text for w in args]]))
     # What the commit leaves for a later commit in the same command line.
-    if paths and not include:
-        if covered:
-            state.staged = state.dirty = False
-            ctx.journal_written = False
-    else:
-        state.staged = False
-        if all_files or covered:
-            state.dirty = False
-            ctx.journal_written = False
+    for rel, f in files:
+        if paths and not include:
+            if covered[rel] and not f.untracked:
+                f.staged = f.dirty = False
+        else:
+            f.staged = False
+            if (all_files or covered.get(rel)) and not f.untracked:
+                f.dirty = False
 
 
 def main():

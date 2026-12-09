@@ -6,7 +6,10 @@ tools/ci/ci_config_guard.py (beurni2/tadayo at 9e4fda0, ADR-018), unchanged but 
 
 A branch that changes CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`)
 changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and
-`docs/JOURNAL.md`. So the founder reads every change to the checks on its own.
+`docs/JOURNAL.md`, with the journal's own files under `docs/journal/` once the lanes' layout
+exists (ADR-037: each lane's file, docs/journal/<lane>.md, and its entry files,
+docs/journal/log/<lane>/YYYY-MM-DD-HHMM-<branch>.md; nothing else there). So the founder reads every change to the
+checks on its own.
 
 It compares the branch with the point where it left main (`git diff origin/main...HEAD`), so a
 merge of main into the branch brings none of main's own changes into the count. Renames count as
@@ -21,12 +24,16 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
 import os
+import re
 import subprocess
 import sys
 
 CI_FILES = {".yamllint.yaml"}
 CI_DIRS = (".github/", ".claude/", "tools/ci/")
 LOGS = {"docs/DECISIONS.md", "docs/LIMITATIONS.md", "docs/JOURNAL.md"}
+# The lanes' journal files (ADR-037): each lane's file, and each entry file in its lane's folder.
+JOURNAL_FILES = {f"docs/journal/{lane}.md" for lane in ("shared", "api", "app", "web")}
+JOURNAL_ENTRY = re.compile(r"^docs/journal/log/(shared|api|app|web)/\d{4}-\d{2}-\d{2}-\d{4}-[A-Za-z0-9._-]+\.md$")
 
 
 def git(*args):
@@ -49,16 +56,21 @@ def changed_paths():
     return sorted({path for path in out.split("\0") if path})
 
 
+def is_log(path):
+    return path in LOGS or path in JOURNAL_FILES or bool(JOURNAL_ENTRY.match(path))
+
+
 def check(paths):
     """The problems with these changed paths, as lines to print; empty when they pass."""
     ci = [p for p in paths if is_ci_configuration(p)]
     if not ci:
         return []
-    others = [p for p in paths if not is_ci_configuration(p) and p not in LOGS]
+    others = [p for p in paths if not is_ci_configuration(p) and not is_log(p)]
     if not others:
         return []
     return (["This branch changes CI configuration, so it may change nothing else but "
-             "docs/DECISIONS.md, docs/LIMITATIONS.md and docs/JOURNAL.md (T58).",
+             "docs/DECISIONS.md, docs/LIMITATIONS.md and the journal (docs/JOURNAL.md, "
+             "docs/journal/) (T58).",
              "CI configuration it changes:"] + [f"  {p}" for p in ci]
             + ["Other files it changes, which belong in a PR of their own:"]
             + [f"  {p}" for p in others])
