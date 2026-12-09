@@ -62,6 +62,22 @@ test("B03's states each sit beside their own frame of handoff 1 (app/st1-prefere
   expect(STATES.find((s) => s.id === "B03-hors-ligne")?.reference).toBeUndefined();
 });
 
+test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)", () => {
+  for (const id of [
+    "B04-donnees-anciennes",
+    "B29-moi",
+    "B29-moi-invite",
+    "B29-mes-zones",
+    "B29-modifications-non-enregistrees",
+    "B29-recuperation-necessaire",
+  ]) {
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
+  }
+  // Built from the components: no frame yet, for the next handoff.
+  for (const id of ["B29-modifier-mes-zones", "B29-zone-archivee", "B29-zones-invite"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

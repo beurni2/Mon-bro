@@ -9,6 +9,14 @@ import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me } from "../screens/Me.tsx";
+import {
+  GuestZones,
+  LeaveQuestion,
+  Overview,
+  Recovery,
+  type OverviewProps,
+  type ZonesEditor,
+} from "../screens/MyPreferences.tsx";
 import { Plans } from "../screens/Plans.tsx";
 import {
   InactiveStep,
@@ -80,9 +88,14 @@ const number = (props: Partial<SignInNumberProps>) => (
   />
 );
 
-const home = () => (
+const home = (stale?: boolean) => (
   <WithTabs active="accueil">
-    <Home name={fixtures.name} zones={fixtures.zones} onPlans={noop} />
+    <Home
+      name={fixtures.name}
+      zones={fixtures.zones}
+      stale={stale ? { refreshedAt: labServerTime, onRetry: noop } : null}
+      onPlans={noop}
+    />
   </WithTabs>
 );
 
@@ -111,6 +124,48 @@ const zonesStep = (props: Partial<ZonesStepProps>) => (
     onSave={noop}
     {...props}
   />
+);
+
+/** Mes préférences for Ben, as handoff 1's F16 and F17 draw it: Ouagadougou, Gounghin, Pissy and
+ * Patte d'Oie, Ouaga 2000 the zone F17 adds. */
+const editor = (selected: readonly string[]): ZonesEditor => ({
+  cities: fixtures.cities.filter((one) => one.active),
+  city: ouagadougou,
+  open: false,
+  onOpen: noop,
+  onCity: noop,
+  zones: fixtures.cityZones,
+  shown: fixtures.cityZones,
+  selected,
+  onToggle: noop,
+  search: "",
+  onSearch: noop,
+  cityClosed: false,
+  noCity: false,
+  none: false,
+});
+const withOuaga2000 = [...fixtures.zones, "Ouaga 2000"];
+const overview = (props: Partial<OverviewProps>) => (
+  <WithTabs active="moi">
+    <Overview
+      onBack={noop}
+      name={fixtures.name}
+      phoneSuffix={fixtures.phoneSuffix}
+      nameField={null}
+      onEditName={noop}
+      city={ouagadougou.name}
+      zones={fixtures.zones}
+      pending={false}
+      archived={null}
+      editor={null}
+      onEditZones={noop}
+      saved={false}
+      loading={false}
+      busy={false}
+      onSave={noop}
+      {...props}
+    />
+  </WithTabs>
 );
 
 /** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it; M20 / Aucune
@@ -183,8 +238,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B03-aucune-zone": () => zonesStep({ selected: [], none: true }),
   "B03-hors-ligne": () => zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop } }),
-  "B04-peu-d-offres": home,
+  "B04-peu-d-offres": () => home(),
   "B04-peu-d-offres-bas": () => atEnd(home()),
+  "B04-donnees-anciennes": () => home(true),
   "B08-aucune-recherche": () => (
     <WithTabs active="recherches">
       <Searches zones={fixtures.zones} />
@@ -202,12 +258,43 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B29-moi": () => (
     <WithTabs active="moi">
-      <Me signedIn phoneSuffix={fixtures.phoneSuffix} onPro={noop} onSignOut={noop} />
+      <Me
+        signedIn
+        name={fixtures.name}
+        phoneSuffix={fixtures.phoneSuffix}
+        onPreferences={noop}
+        onPro={noop}
+        onSignOut={noop}
+      />
     </WithTabs>
   ),
   "B29-moi-invite": () => (
     <WithTabs active="moi">
-      <Me signedIn={false} onSignIn={noop} />
+      <Me signedIn={false} zones={{ city: ouagadougou.name, zones: fixtures.zones }} onSignIn={noop} onZones={noop} />
+    </WithTabs>
+  ),
+  "B29-mes-zones": () => overview({}),
+  "B29-modifier-mes-zones": () =>
+    overview({ editor: editor([...benZones, "zone_ouaga_2000"]), zones: withOuaga2000, pending: true }),
+  "B29-zone-archivee": () => overview({ archived: "Ouaga 2000 n’est plus proposée." }),
+  "B29-modifications-non-enregistrees": () => (
+    <WithTabs active="moi">
+      <LeaveQuestion
+        changed={{ zones: withOuaga2000 }}
+        lines={["Tu as ajouté Ouaga 2000 à tes zones habituelles."]}
+        offline={false}
+        busy={false}
+        onSave={noop}
+        onDrop={noop}
+        onStay={noop}
+      />
+    </WithTabs>
+  ),
+  "B29-hors-connexion": () => overview({ offline: true, stale: { refreshedAt: labServerTime, onRetry: noop } }),
+  "B29-recuperation-necessaire": () => <Recovery onBack={noop} onSupport={noop} />,
+  "B29-zones-invite": () => (
+    <WithTabs active="moi">
+      <GuestZones onBack={noop} editor={editor(benZones)} busy={false} onSave={noop} />
     </WithTabs>
   ),
   "M04-rien-a-traiter": () => pro("home", "accueil"),

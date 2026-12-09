@@ -8,6 +8,8 @@ import type { TestInstance } from "test-renderer";
 import { fixtures } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
+import { Me } from "../src/screens/Me.tsx";
+import { LeaveQuestion } from "../src/screens/MyPreferences.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty } from "../src/screens/Pro.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
@@ -376,17 +378,139 @@ describe("B03", () => {
   });
 });
 
-describe("Moi", () => {
-  test("signed in, the number shows by its last two digits, with the way into Espace Pro", async () => {
+describe("Moi and Mes préférences", () => {
+  const style = (node: TestInstance) =>
+    Object.assign({}, ...[node.props.style as object | object[]].flat(3).filter(Boolean)) as {
+      minHeight?: number;
+    };
+
+  test("signed in (F09): the first name, the number by its last two digits, Mes préférences, Espace Pro in handoff 2's words", async () => {
     await show("B29-moi");
+    expect(screen.getByText(fixtures.name)).toBeTruthy();
     expect(screen.getByText(tb("me.numberValue", { suffix: fixtures.phoneSuffix }))).toBeTruthy();
-    expect(screen.getByTestId("me-pro")).toBeTruthy();
+    expect(screen.getByText("Mes préférences")).toBeTruthy();
+    expect(screen.getByText("Crée ou gère ton activité.")).toBeTruthy();
+    expect(screen.getByText("Accéder à Espace Pro")).toBeTruthy();
+    expect(screen.getByText("Me déconnecter")).toBeTruthy();
+    // F09's line names notifications and privacy, which aren't built (T53).
+    expect(screen.queryByText(/notifications/)).toBeNull();
+    expect(style(screen.getByTestId("me-preferences")).minHeight).toBeGreaterThanOrEqual(48);
   });
 
-  test("a guest is offered to sign in, and no Espace Pro", async () => {
+  test("a guest (F10): the invitation, Continuer avec mon numéro, the zones on this phone; no Espace Pro", async () => {
     await show("B29-moi-invite");
-    expect(screen.getByTestId("me-sign-in")).toBeTruthy();
+    expect(screen.getByText("Découvre Mon Bro à ton rythme")).toBeTruthy();
+    expect(screen.getByText("Continuer avec mon numéro")).toBeTruthy();
+    expect(screen.getByText("Tes zones sur ce téléphone")).toBeTruthy();
+    expect(screen.getByText("Gounghin · Pissy · Patte d’Oie")).toBeTruthy();
+    expect(screen.getByText("Choix temporaires de ta visite.")).toBeTruthy();
+    expect(screen.getByText("Modifier mes zones")).toBeTruthy();
     expect(screen.queryByTestId("me-pro")).toBeNull();
+  });
+
+  test("a guest with no zone yet is offered to choose them", async () => {
+    await render(<Me signedIn={false} zones={null} onSignIn={noop} onZones={noop} />);
+    expect(screen.getByText("Aucune zone choisie sur ce téléphone.")).toBeTruthy();
+    expect(screen.getByText("Choisir mes zones")).toBeTruthy();
+  });
+
+  test("Mes préférences (F16): Profil and Mes zones with their links, the notice, the save; no notifications or privacy yet", async () => {
+    await show("B29-mes-zones");
+    expect(screen.getAllByText("Mes préférences")).toHaveLength(2);
+    expect(screen.getByText("Prénom")).toBeTruthy();
+    expect(screen.getByText("Modifier mon profil")).toBeTruthy();
+    expect(screen.getByText("Ouagadougou")).toBeTruthy();
+    expect(screen.getByText("Gounghin · Pissy · Patte d’Oie")).toBeTruthy();
+    expect(screen.getByText("Les changements de zones s’appliquent à tes prochaines recherches.")).toBeTruthy();
+    expect(screen.getByText("Enregistrer mes préférences")).toBeTruthy();
+    expect(screen.queryByText("Notifications")).toBeNull();
+    expect(screen.queryByText("Confidentialité")).toBeNull();
+    for (const id of ["settings-edit-name", "settings-edit-zones"]) {
+      const link = screen.getByTestId(id);
+      expect(link.props.accessibilityRole).toBe("button");
+      expect(style(link).minHeight).toBeGreaterThanOrEqual(48);
+    }
+  });
+
+  test("the zones open in their card: the city, the boxes with their state, the count, the change in progress", async () => {
+    await show("B29-modifier-mes-zones");
+    expect(screen.getByLabelText(tb("prefs.cityField", { city: "Ouagadougou" }))).toBeTruthy();
+    const added = screen.getByLabelText("Ouaga 2000");
+    expect(added.props.accessibilityRole).toBe("checkbox");
+    expect(added.props.accessibilityState).toEqual({ checked: true });
+    expect(style(added).minHeight).toBeGreaterThanOrEqual(48);
+    expect(screen.getByText("4 zones sélectionnées")).toBeTruthy();
+    expect(screen.getByText("Modification en cours")).toBeTruthy();
+  });
+
+  test("an archived zone is named, with the others kept", async () => {
+    await show("B29-zone-archivee");
+    expect(screen.getByText("Ouaga 2000 n’est plus proposée.")).toBeTruthy();
+    expect(screen.getByText("Tes autres zones restent enregistrées. Tu peux en choisir une autre.")).toBeTruthy();
+  });
+
+  test("leaving with changes (F17): the changed card, the question, its three answers", async () => {
+    await show("B29-modifications-non-enregistrees");
+    const hidden = { includeHiddenElements: true };
+    expect(screen.getByText("Gounghin · Pissy · Patte d’Oie · Ouaga 2000", hidden)).toBeTruthy();
+    expect(screen.getByText("Modification en cours", hidden)).toBeTruthy();
+    expect(screen.getByText("Garder tes modifications\u00a0?")).toBeTruthy();
+    expect(screen.getByText("Tu as ajouté Ouaga 2000 à tes zones habituelles.")).toBeTruthy();
+    expect(screen.getByText("Enregistrer et quitter")).toBeTruthy();
+    expect(screen.getByText("Quitter sans enregistrer")).toBeTruthy();
+    expect(screen.getByText("Continuer à modifier")).toBeTruthy();
+  });
+
+  test("offline, Enregistrer et quitter is disabled with the reason; the other two still answer", async () => {
+    await render(
+      <LeaveQuestion
+        changed={{ zones: ["Gounghin"] }}
+        lines={["Tu as retiré Pissy de tes zones habituelles."]}
+        offline
+        busy={false}
+        onSave={noop}
+        onDrop={noop}
+        onStay={noop}
+      />,
+    );
+    expect(screen.getByText(tb("prefs.offlineReason"))).toBeTruthy();
+    expect(screen.getByTestId("settings-leave-save").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId("settings-leave-drop").props.accessibilityState).not.toMatchObject({ disabled: true });
+  });
+
+  test("recovery needed (F18): its words, and Récupérer mon compte disabled with its reason beside it", async () => {
+    await show("B29-recuperation-necessaire");
+    expect(screen.getByText("Vérifie ton accès")).toBeTruthy();
+    expect(screen.getByText("Récupération nécessaire")).toBeTruthy();
+    expect(screen.getByText("Assistance Mon Bro")).toBeTruthy();
+    expect(screen.getByText(tb("signin.lostUnavailable"))).toBeTruthy();
+    expect(screen.getByTestId("settings-recovery-submit").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByText("Contacter l’assistance")).toBeTruthy();
+    expect(screen.getByText("Revenir à Moi")).toBeTruthy();
+  });
+
+  test("a guest's zones: the city and the boxes, the notice that they stay on this phone", async () => {
+    await show("B29-zones-invite");
+    expect(screen.getByText("Tes zones sur ce téléphone")).toBeTruthy();
+    expect(screen.getByText("Ces choix restent sur ce téléphone et servent à ta découverte.")).toBeTruthy();
+    expect(screen.getByLabelText("Gounghin").props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByText("Enregistrer mes zones")).toBeTruthy();
+  });
+});
+
+describe("Accueil offline (F20)", () => {
+  test("Hors connexion, the last refresh in branch time, read in full to a screen reader, and Réessayer", async () => {
+    await show("B04-donnees-anciennes");
+    expect(screen.getByText("Hors connexion")).toBeTruthy();
+    expect(screen.getByText("Les informations ci-dessous viennent de ta dernière visite.")).toBeTruthy();
+    expect(screen.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeTruthy();
+    expect(screen.getByLabelText("Dernière actualisation · mercredi 2 décembre 2026 à 08:40")).toBeTruthy();
+    expect(screen.getByTestId("home-retry").props.accessibilityRole).toBe("button");
+  });
+
+  test("online, no banner", async () => {
+    await show("B04-peu-d-offres");
+    expect(screen.queryByText("Hors connexion")).toBeNull();
   });
 });
 

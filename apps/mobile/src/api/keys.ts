@@ -9,6 +9,8 @@ export const keys = {
   localities: () => ["localities"] as const,
   zones: (localityId: string) => ["zones", localityId] as const,
   categories: () => ["categories"] as const,
+  /** A guest's choices, read from the phone (src/prefs/guest.ts): already on it, never persisted. */
+  guest: () => ["guest"] as const,
   branch: (branchId: string, ...rest: string[]) => ["branch", branchId, ...rest] as const,
   merchant: (merchantId: string, ...rest: string[]) => ["merchant", merchantId, ...rest] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */

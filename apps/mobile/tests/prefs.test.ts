@@ -1,6 +1,6 @@
-// B03's pieces on their own: the guest's choices on the phone (src/prefs/guest.ts), the destination
-// a link can name (src/nav/destination.ts), the zone search (src/prefs/search.ts) and the choices in
-// words (src/prefs/words.ts).
+// B03's and Mes préférences' pieces on their own: the guest's choices on the phone
+// (src/prefs/guest.ts), the destination a link can name (src/nav/destination.ts), the zone search
+// (src/prefs/search.ts) and the choices in words (src/prefs/words.ts), with what changed (F17).
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { holds } from "../src/api/profile.ts";
@@ -14,7 +14,7 @@ import {
   takeGuestChoices,
 } from "../src/prefs/guest.ts";
 import { matches } from "../src/prefs/search.ts";
-import { choicesLine, listOf, selectedLine, summaryLine } from "../src/prefs/words.ts";
+import { archivedLine, changeLines, choicesLine, listOf, selectedLine, summaryLine } from "../src/prefs/words.ts";
 import { API_URL } from "../src/session/api.ts";
 
 const ouaga = { id: "loc_ouagadougou", name: "Ouagadougou" };
@@ -128,6 +128,51 @@ describe("the choices in words", () => {
     expect(selectedLine(3)).toBe("3 zones sélectionnées");
     expect(summaryLine("Ouagadougou", 1)).toBe("Ouagadougou · 1 zone");
     expect(summaryLine("Ouagadougou", 3)).toBe("Ouagadougou · 3 zones");
+  });
+});
+
+describe("what changed, as F17 says it before leaving", () => {
+  const patteDoie = { id: "zone_patte_doie", name: "Patte d’Oie" };
+  const ouaga2000 = { id: "zone_ouaga_2000", name: "Ouaga 2000" };
+  const ben = { name: "Ben", city: ouaga, zones: [gounghin, pissy, patteDoie] };
+
+  test("nothing changed: nothing to say", () => {
+    expect(changeLines(ben, { ...ben, zones: [patteDoie, gounghin, pissy] })).toEqual([]);
+    expect(changeLines(ben, { ...ben, name: " Ben " })).toEqual([]);
+  });
+
+  test("a zone added, in F17's words", () => {
+    expect(changeLines(ben, { ...ben, zones: [...ben.zones, ouaga2000] })).toEqual([
+      "Tu as ajouté Ouaga 2000 à tes zones habituelles.",
+    ]);
+  });
+
+  test("zones added and removed, each listed in French", () => {
+    expect(changeLines(ben, { ...ben, zones: [patteDoie, ouaga2000] })).toEqual([
+      "Tu as ajouté Ouaga 2000 à tes zones habituelles.",
+      "Tu as retiré Gounghin et Pissy de tes zones habituelles.",
+    ]);
+  });
+
+  test("another city: the city, its zones added, the old ones removed", () => {
+    const bobo = { id: "loc_bobo_dioulasso", name: "Bobo-Dioulasso" };
+    expect(changeLines(ben, { ...ben, city: bobo, zones: [{ id: "zone_dafra", name: "Dafra" }] })).toEqual([
+      "Tu as choisi Bobo-Dioulasso comme ville.",
+      "Tu as ajouté Dafra à tes zones habituelles.",
+      "Tu as retiré Gounghin, Pissy et Patte d’Oie de tes zones habituelles.",
+    ]);
+  });
+
+  test("the first name first", () => {
+    expect(changeLines(ben, { ...ben, name: "Benjamin", zones: [gounghin, pissy] })).toEqual([
+      "Tu as modifié ton prénom.",
+      "Tu as retiré Patte d’Oie de tes zones habituelles.",
+    ]);
+  });
+
+  test("an archived zone named, singular and plural", () => {
+    expect(archivedLine([patteDoie])).toBe("Patte d’Oie n’est plus proposée.");
+    expect(archivedLine([patteDoie, pissy])).toBe("Patte d’Oie et Pissy ne sont plus proposées.");
   });
 });
 
