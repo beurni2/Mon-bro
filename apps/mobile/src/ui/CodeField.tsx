@@ -55,9 +55,8 @@ export function CodeField({ label, value, onChange, error, hint, progressLabel, 
                 focused && i === value.length && !error ? styles.next : null,
               ]}
             >
-              <Txt variant="section" accessible={false}>
-                {digit === "" ? EMPTY : TYPED}
-              </Txt>
+              {/* The frames' `.digit` takes the body's size and weight. */}
+              <Txt accessible={false}>{digit === "" ? EMPTY : TYPED}</Txt>
             </View>
           ))}
         </View>

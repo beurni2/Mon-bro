@@ -12,7 +12,7 @@
 // Tabs for the buyer's four tabs and Espace Pro's five (ux §01).
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -77,6 +77,10 @@ function settle(next: Fit, items: readonly TabItem[]): Fit {
   return columns === next.columns ? next : { ...next, columns };
 }
 
+// TEMPORARY PROBE (app/st1-frames): what the bar saw on the emulator, drawn over it in the Lab's
+// shots, to find why its 200 % fit never settled there. Removed in the next commit.
+let mounts = 0;
+
 /** The bar, measured afresh whenever the phone's text size changes. */
 export function TabBarView(props: { items: readonly TabItem[]; active: string; onSelect: (name: string) => void }) {
   const { fontScale } = useWindowDimensions();
@@ -96,10 +100,16 @@ function Bar({
   const count = items.length;
   const [fit, setFit] = useState<Fit>({ columns: count, scale: 1, inner: 0, widths: {} });
   const { scale, columns } = fit;
+  const { fontScale } = useWindowDimensions();
+  const [probe, setProbe] = useState(() => {
+    mounts += 1;
+    return { mount: mounts, nav: [] as number[], texts: 0 };
+  });
   const wrapped = columns < count;
   const sized = scale < 1 ? { fontSize: size.tab.fontSize * scale, lineHeight: size.tab.lineHeight * scale } : null;
   const measured = (name: string) => (event: LayoutChangeEvent) => {
     const width = Math.ceil(event.nativeEvent.layout.width);
+    setProbe((was) => ({ ...was, texts: was.texts + 1 }));
     setFit((was) =>
       // A width laid out at an earlier scale, or one already known, changes nothing.
       was.scale !== scale || was.widths[name] === width
@@ -109,6 +119,7 @@ function Bar({
   };
   const sizedBar = (event: LayoutChangeEvent) => {
     const inner = Math.floor(event.nativeEvent.layout.width) - 2 * EDGE;
+    setProbe((was) => ({ ...was, nav: [...was.nav, inner] }));
     setFit((was) => {
       if (was.inner === inner) return was;
       // A new width: the columns again from the phone's size, the labels measured again if shrunk.
@@ -141,6 +152,14 @@ function Bar({
           </Txt>
         ))}
       </View>
+      <Text style={styles.probe} accessible={false}>
+        {/* eslint-disable-next-line monbro/no-inline-copy -- TEMPORARY PROBE, removed in the next commit */}
+        {`m${String(probe.mount)} f${String(fontScale)} nav[${probe.nav.join(",")}] t${String(probe.texts)} c${String(columns)} s${String(scale)} i${String(fit.inner)} w(${Object.entries(
+          fit.widths,
+        )
+          .map(([k, v]) => `${k.slice(0, 3)}:${String(v)}`)
+          .join(",")})`}
+      </Text>
       {items.map((item) => {
         const on = item.name === active;
         return (
@@ -213,6 +232,7 @@ const styles = StyleSheet.create({
   measure: { position: "absolute", top: 0, left: 0, width: 1000, opacity: 0, alignItems: "flex-start" },
   bar: { position: "absolute", top: 0, width: 24, height: 3, borderRadius: 3, backgroundColor: color.forest },
   barWrapped: { top: 2 },
+  probe: { position: "absolute", bottom: 0, left: 4, right: 4, fontSize: 9, lineHeight: 11, color: "#C00" },
   label: { textAlign: "center" },
   on: { color: color.forest, fontFamily: "SourceSans3_700Bold" },
   off: { color: color.secondary },
