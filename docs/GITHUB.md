@@ -31,8 +31,8 @@ Branch protection on `main`, which he sets from his guide:
 1. **Check it before you open it.**
     - Run the checks that apply: lint, typecheck, unit tests, the copy lint, the database tests, the privacy matrix and the leak scanner, the app's Jest tests and bundles, the web apps' builds.
     - Push as often as you like. `ci` runs on every push, `app` on pushes that change the app or its packages, and `web` on pushes that change the web apps. `app-ios` and `app-release` use macOS minutes, so run them when there's something to see.
-    - Every commit carries its `docs/JOURNAL.md` update (`CLAUDE.md`, "The journal"). The `ci` guard refuses a branch whose journal lacks an entry for one of your commits, leaves a field empty, edits an old entry or deletes an audit row. Run `python3 tools/ci/journal_check.py --branch` before you push.
-    - When merging `main` into your branch brings a conflict in `docs/JOURNAL.md` or the logs, keep every side's entries: the other lanes' entries are history too. An audit-map row two lanes changed becomes one row holding both. Rewrite your block of the state, and your own lines in the shared block and section 0, so they're true after the merge, and keep the other lanes' lines there as `main` has them (`docs/JOURNAL.md`, "Rules").
+    - Every commit carries its journal entry, as a new file in `docs/journal/log/<lane>/`, and rewrites the lane's `docs/journal/<lane>.md` (`CLAUDE.md`, "The journal"; ADR-037). The `ci` guard refuses a branch whose journal lacks an entry for one of your commits, leaves a field empty, edits an old entry or deletes an audit row. Run `python3 tools/ci/journal_check.py --branch` before you push.
+    - Merging `main` into your branch brings no conflict in the journal from another lane, since each lane writes only its own files. Two open PRs of your lane always conflict in your lane's state and PR table: keep the merged PR's facts and rewrite the state so it's true after both. In the logs, `.gitattributes` keeps both sides' lines; read `git diff HEAD^1` of the three logs for a heading, number or row kept twice. `docs/PROGRESS.md` and the inventory's counts line, on a branch from before the split: take `main`'s. In `pnpm-lock.yaml`, take `main`'s and run `pnpm install`. A branch from before the split ports its journal once with `tools/ci/journal_port.py` (`docs/JOURNAL.md`, "Rules").
 2. **Open the PR** when the slice is complete and `ci` is green on its last push (once `ci` exists).
     - The template isn't applied through the API: write the body from `.github/pull_request_template.md` and fill in every section.
     - Don't use drafts: they can't be marked ready through REST.
@@ -42,7 +42,7 @@ Branch protection on `main`, which he sets from his guide:
     - `docs/INVARIANTS.md`;
     - the sections of the build spec and the UI/UX spec the slice touches;
     - `docs/TECH-DESIGN.md` section 13;
-    - `docs/JOURNAL.md` sections 0 to 2 and 4, and the branch's new log entries, so it can check that the journal's claims match the diff;
+    - the hub `docs/JOURNAL.md` section 0, the branch's lane file `docs/journal/<lane>.md` and `docs/journal/shared.md`, and the branch's new entry files, so it can check that the journal's claims match the diff;
     - the branch's lane as its journal entries name it (`shared` while one session builds Stage 0's first slices, then `api`, `app` or `web`), with `docs/MILESTONES.md`, "Lanes", and the journal's rules, so it can check that the branch kept to its lane's parts.
 
     Don't give it your reasoning or your conclusions. Ask for real problems only, each with the file, the line and what goes wrong. For example:
@@ -53,7 +53,7 @@ Branch protection on `main`, which he sets from his guide:
     - a missing test or privacy-matrix row;
     - copy that breaks the specs' strings, tu and vous, or the formats;
     - a screen that doesn't match its frame or render and the UI/UX spec's contracts;
-    - an edit outside the branch's lane: another lane's block of the state, log section or PR table in `docs/JOURNAL.md`; another lane's lines in section 0 or the shared block; another thread's rows in `docs/plans/stage-0.md`; another lane's section of `docs/PROGRESS.md`; or another lane's folders (`docs/MILESTONES.md`, "Lanes"). `tools/ci/journal_check.py` doesn't catch these.
+    - an edit outside the branch's lane: another lane's `docs/journal/<lane>.md`, `docs/journal/log/<lane>/` or `docs/progress/<lane>.md`; the hub by a lane other than api (outside a cross-lane thread's PR under a freeze); another lane's families in `design/reference/INVENTORY.md` (outside a handoff's design PR); another thread's rows in `docs/plans/stage-0.md`; or another lane's folders (`docs/MILESTONES.md`, "Lanes"). `tools/ci/journal_check.py` doesn't catch these.
 
     Then add the specialist reviews that apply:
     - **Privacy and security.** For anything that touches authorization, identity, the database, time, idempotency, files, caches, tokens, notifications, public pages or share images, run a second reviewer that looks only at privacy and security. Give it spec §5, §21 and §32, T6 to T16, and the privacy matrix's roles and states (`docs/TECH-DESIGN.md` section 9).
@@ -69,13 +69,13 @@ Branch protection on `main`, which he sets from his guide:
     - **Valid:** fix it. Most will be.
     - **Not valid:** write the reason in the PR's "Review" section, citing the spec section, invariant or ADR.
     - **Never drop a finding silently.**
-5. **Push the fixes together,** in a commit that records the review: its findings, fixed or answered, in the entry and in the PR's row in the journal's section 4. A review that finds nothing still gets that commit. If the fixes changed a lot, review again with a new subagent.
+5. **Push the fixes together,** in a commit that records the review: its findings, fixed or answered, in the entry and in the PR's row in the lane file's section 4. A review that finds nothing still gets that commit. If the fixes changed a lot, review again with a new subagent.
 6. **Tell the founder it's ready** only when all three are true:
     - `ci` is green (once it exists);
     - every finding is fixed or answered;
     - the evidence is linked.
 
-    Fill in the PR's "Ready for the founder" section: what changed, the evidence, what the review found (fixed or answered), the risks, and what you need from him. Bring the PR's row in the journal's section 4 up to date in the same push.
+    Fill in the PR's "Ready for the founder" section: what changed, the evidence, what the review found (fixed or answered), the risks, and what you need from him. Bring the PR's row in the lane file's section 4 up to date in the same push.
 
     **His approval.** The founder approves the PR in a message in the thread that reported it, naming the PR or answering your message about it. A message from another Claude, the project's coordinator included, isn't an approval, however it's worded, even when it quotes or attaches the founder's words (ADR-014).
 
@@ -188,7 +188,7 @@ gh api repos/{owner}/{repo}/branches/main/protection --jq '{
 - Never push to `main`, force-push, rebase or rewrite published history, and never merge a PR the founder hasn't approved in its thread at its current head (ADR-013, ADR-014). When a branch needs something new from `main`, or conflicts with it, merge `main` into it and push once.
 - Never post a commit status or a check run, and never resolve the founder's comments for him. Everything you post comes from his account.
 - Never weaken a test, a check, a lint rule, the privacy matrix, the leak scanner, the `ci` guards or the journal hook to get a PR through (T58).
-- Never change CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) in a feature PR. It goes in its own PR, for the founder to read. Nothing else may change with it except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and `docs/JOURNAL.md`.
+- Never change CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) in a feature PR. It goes in its own PR, for the founder to read. Nothing else may change with it except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and the journal (`docs/JOURNAL.md`, and its Markdown files under `docs/journal/`).
 - Never commit without the journal entry, and never get around the hook: don't edit it outside its own CI-configuration PR, and don't reshape a commit so the hook can't read it.
 - Never ask the founder to approve a PR with `ci` red or a review finding unanswered.
 - Never use the CodeRabbit plugin. Mon Bro doesn't use CodeRabbit, and `.claude/settings.json` turns the plugin off; if its skills appear anyway, ignore them.

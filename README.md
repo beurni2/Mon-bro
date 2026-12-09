@@ -13,7 +13,7 @@ A marketplace for shoppers and shops in Burkina Faso, in French, with prices in 
 | File | What it is |
 |---|---|
 | [`CLAUDE.md`](CLAUDE.md) | How Claude Code works on this repository |
-| [`docs/JOURNAL.md`](docs/JOURNAL.md) | Everything about the project in one place: what it is, where it stands, what's next, the audit map, the log of every commit, the PRs and evidence, and how to audit it. Start here |
+| [`docs/JOURNAL.md`](docs/JOURNAL.md) and [`docs/journal/`](docs/journal/) | Everything about the project in one place: what it is, where each lane stands, what's next, the audit map, the log of every commit (one file each), the PRs and evidence, and how to audit it. Start here |
 | [`docs/mon-bro-build-spec-v1.md`](docs/mon-bro-build-spec-v1.md) | The marketplace build specification V1: product behaviour, money, the API and the acceptance tests |
 | [`docs/mon-bro-uiux-spec-v1.md`](docs/mon-bro-uiux-spec-v1.md) | The UI/UX design specification V1: 72 screen families, components, French copy and accessibility |
 | [`docs/mon-bro-brand-guide-v1.md`](docs/mon-bro-brand-guide-v1.md) | The brand guide V1, with the brand files in [`design/reference/brand/`](design/reference/brand/) |
@@ -30,5 +30,5 @@ A marketplace for shoppers and shops in Burkina Faso, in French, with prices in 
 - Every change reaches `main` through a pull request.
 - CI must be green, and every PR gets an independent review before the founder sees it (`docs/GITHUB.md`).
 - The founder approves each PR in its thread; Claude Code then merges it.
-- Every commit updates `docs/JOURNAL.md`: a hook refuses a commit without it, and CI refuses a branch whose entries are missing or incomplete.
+- Every commit adds its journal entry in `docs/journal/log/<lane>/` and rewrites its lane's `docs/journal/<lane>.md`: a hook refuses a commit without the journal, and CI refuses a branch whose entries are missing or incomplete.
 - CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) changes only in its own PR.

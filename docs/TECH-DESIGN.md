@@ -58,7 +58,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
 | `tools/ci/` | The scripts CI and the journal hook run, with their tests | CI-configuration PRs only (T58) |
 | `tools/ops/`, `infra/` | The scripts the `ops` workflow runs; `fly.toml` files and Dockerfiles | api |
 | `design/reference/` | `ux-v1/`, `brand/`, `claude-design/`, `components/`, `screens/`, `INVENTORY.md` | app, within ADR-021 |
-| `docs/` | The sources, the rulebook, the journal and the logs; `docs/reference/` (the founder's bundle as delivered), `docs/plans/`, `docs/design/`, `docs/spikes/`, `docs/policy/`, `docs/runbooks/` | shared, by `docs/MILESTONES.md`, "Lanes" |
+| `docs/` | The sources, the rulebook, the journal (the hub `JOURNAL.md`, and `journal/` with each lane's file and its log entries, one file each: ADR-037) and the logs; `progress/` (each lane's short view, indexed by `PROGRESS.md`); `docs/reference/` (the founder's bundle as delivered), `docs/plans/`, `docs/design/`, `docs/spikes/`, `docs/policy/`, `docs/runbooks/` | shared, by `docs/MILESTONES.md`, "Lanes" |
 | `.github/`, `.claude/`, `.yamllint.yaml` | The workflows and the PR template; Claude Code's project settings; the YAML lint settings | CI-configuration PRs only |
 | The `evidence` branch | An orphan branch, never merged: screenshots, contact sheets, Expo Go links, gate reports, test logs | the workflows and the lanes |
 
@@ -226,7 +226,7 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 - every `tools/ci/*_test.py`, the journal tools' among them.
 
 **Two guards** compare the branch with `main`; both are skipped on `main` itself.
-- **Guard 1:** a branch that changes `.yamllint.yaml`, `.github/`, `.claude/` or `tools/ci/` changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and `docs/JOURNAL.md` (T58).
+- **Guard 1:** a branch that changes `.yamllint.yaml`, `.github/`, `.claude/` or `tools/ci/` changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and the journal (`docs/JOURNAL.md`, and its Markdown files under `docs/journal/`, ADR-037) (T58).
 - **Guard 2:** the journal check, `python3 tools/ci/journal_check.py --branch`.
 
 The final `ci` job has `if: always()` and `needs:` on every other job, and fails unless every result is `success`.
