@@ -21,7 +21,7 @@ import type { Role } from "./matrix.ts";
 import type { Sentinel } from "./world.ts";
 
 /** The audiences the API answers for so far (T9). */
-export type ScannerAudience = "everyone" | "self" | "merchant" | "studio";
+export type ScannerAudience = "everyone" | "self" | "owner" | "branch" | "storefront" | "studio";
 
 export type Whitelists = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
@@ -84,7 +84,9 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
   // A merchant's staff about their merchant and branches: the owner's record with Studio's reason,
   // a branch's details, and the storefront's preview, which is the public storefront's fields alone
   // (W03; T9, T16). A business number only as its last two digits; no member of staff, no document.
-  merchant: {
+  // A merchant's owner about their merchant (M02): its record, its branches by name, its verification
+  // with Studio's reasons and requests; the business number by its last two digits.
+  owner: {
     Merchant: [
       "id",
       "business_name",
@@ -98,7 +100,6 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     ZoneRef: ["id", "name"],
-    LocalityRef: ["id", "name"],
     Verification: [
       "id",
       "status",
@@ -110,9 +111,19 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "version",
     ],
     CampaignEligibility: ["status", "missing"],
+    Error: ERROR_FIELDS,
+  },
+  // A branch's staff about that branch (M20): its details, never the merchant's record.
+  branch: {
     Branch: ["id", "merchant_id", "name", "locality", "zone", "address", "landmark", "hours", "photos", "version"],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
+    Error: ERROR_FIELDS,
+  },
+  // The public storefront as a guest will see it (W03, T16), previewed by the owner or a manager.
+  storefront: {
     StorefrontPreview: ["storefront", "published", "server_time"],
     PublicStorefront: [
       "public_id",
@@ -127,6 +138,9 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "category_ids",
       "standing",
     ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+    OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "width", "height"],
     Error: ERROR_FIELDS,
   },

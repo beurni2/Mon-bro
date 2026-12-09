@@ -93,3 +93,18 @@ export function pathMatches(path: string, url: string): boolean {
     .join("[^/?#]+");
   return new RegExp(`^${pattern}$`, "u").test(url.split("?")[0] ?? "");
 }
+
+/**
+ * The operation a request to `url` reaches: of those whose path matches, the one with the fewest
+ * parameters, as a router prefers a literal segment (`/x/me` before `/x/{id}`).
+ */
+export function operationAt<T extends { readonly method: string; readonly path: string }>(
+  operations: readonly T[],
+  method: string,
+  url: string,
+): T | undefined {
+  const parameters = (path: string) => path.split("{").length - 1;
+  return operations
+    .filter((candidate) => candidate.method === method && pathMatches(candidate.path, url))
+    .sort((a, b) => parameters(a.path) - parameters(b.path))[0];
+}

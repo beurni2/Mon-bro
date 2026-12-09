@@ -37,7 +37,7 @@ import {
   type Row,
   type State,
 } from "./matrix.ts";
-import { documentOperations, pathMatches, routeOf, type DocOperation } from "./operations.ts";
+import { documentOperations, operationAt, routeOf, type DocOperation } from "./operations.ts";
 import {
   scanAnswer,
   scanLogs,
@@ -340,9 +340,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             const stepAnswer = toAnswer(`${where}, a step at ${step.method} ${step.url}`, as?.role ?? role, response);
             answers += 1;
             for (const secret of handedOut(stepAnswer)) logOnly.add(secret);
-            const stepOp = operations.find(
-              (candidate) => candidate.method === step.method && pathMatches(candidate.path, step.url),
-            );
+            const stepOp = operationAt(operations, step.method, step.url);
             steps.push({ answer: stepAnswer, op: stepOp, audience: as?.audience ?? "self" });
             return response;
           };

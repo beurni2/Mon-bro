@@ -186,6 +186,33 @@ describe("every answer", () => {
     expect((await list("")).json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "limit" });
   });
 
+  it("names a field inside an object by its path, a list by its own name, and stops before a name the caller made up", async () => {
+    const { instance } = app();
+    const Body = Type.Object(
+      {
+        first_branch: Type.Object(
+          {
+            name: Type.String({ maxLength: 5 }),
+            hours: Type.Array(Type.Object({ opens: Type.String({ maxLength: 5 }) }, { additionalProperties: false })),
+          },
+          { additionalProperties: false },
+        ),
+      },
+      { additionalProperties: false },
+    );
+    instance.post("/test/nested", { schema: { body: Body } }, (_request, reply) => reply.send({ ok: true }));
+    const param = async (body: unknown) => {
+      const answer = await instance.inject({ method: "POST", url: "/test/nested", payload: body as object });
+      expect(answer.statusCode).toBe(422);
+      return answer.json<Json>()["param"];
+    };
+    expect(await param({ first_branch: { name: "Boutique Awa", hours: [] } })).toBe("first_branch.name");
+    expect(await param({ first_branch: { hours: [] } })).toBe("first_branch.name");
+    expect(await param({ first_branch: { name: "Awa", hours: [{ opens: "trop long" }] } })).toBe("first_branch.hours");
+    expect(await param({})).toBe("first_branch");
+    expect(await param({ first_branch: { name: "Awa", hours: [], awa_ouedraogo: 1 } })).toBe("first_branch");
+  });
+
   it("answers a path it can't even read with the neutral NOT_FOUND, its headers and its log line, never echoing it", async () => {
     const { instance, lines } = app();
     // A route with an id, as the later slices' are, so an over-long one reaches Fastify's own refusal

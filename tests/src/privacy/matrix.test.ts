@@ -58,6 +58,7 @@ describe("the privacy matrix", () => {
       "staff.manager",
       "staff.owner",
       "staff.finance",
+      "staff.revoked",
       "studio.support",
       "studio.finance",
       "studio.admin",

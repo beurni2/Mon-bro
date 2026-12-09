@@ -48,6 +48,21 @@ CREATE TABLE app.branch (
 );
 ALTER TABLE app.branch ENABLE ROW LEVEL SECURITY;
 CREATE INDEX branch_by_merchant ON app.branch (merchant_id);
+-- A branch stays its merchant's, under the ids it was made with: a storefront's link keeps naming the
+-- same branch (T16), and its staff's grants the same shop.
+CREATE FUNCTION app.keep_branch() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF ROW(NEW.id, NEW.merchant_id, NEW.public_id, NEW.created_at)
+       IS DISTINCT FROM ROW(OLD.id, OLD.merchant_id, OLD.public_id, OLD.created_at) THEN
+    RAISE EXCEPTION 'app.branch: update refused: a branch keeps its merchant and its ids'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER branch_ids BEFORE UPDATE ON app.branch
+  FOR EACH ROW EXECUTE FUNCTION app.keep_branch();
 CREATE INDEX branch_by_zone ON app.branch (zone_id);
 
 -- A person's role at a merchant (spec §18, §26: scoped role and validity; T20). The owner's grant
@@ -68,6 +83,10 @@ CREATE TABLE app.staff_grant (
   FOREIGN KEY (branch_id, merchant_id) REFERENCES app.branch (id, merchant_id),
   CHECK ((role = 'owner') = (branch_id IS NULL)),
   CHECK (ends_at IS NULL OR ends_at > starts_at),
+  CHECK (revoked_at IS NULL OR revoked_at >= created_at),
+  -- The owner's grant has no end and can't be revoked (the contract's revokeStaffGrant): with one
+  -- owner per merchant, a merchant left without one could never have another.
+  CHECK (role <> 'owner' OR (ends_at IS NULL AND revoked_at IS NULL)),
   CHECK (updated_at >= created_at)
 );
 ALTER TABLE app.staff_grant ENABLE ROW LEVEL SECURITY;
@@ -79,15 +98,18 @@ CREATE TRIGGER staff_grant_kept BEFORE DELETE ON app.staff_grant
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('staff grants are kept for audit');
 CREATE TRIGGER staff_grant_no_truncate BEFORE TRUNCATE ON app.staff_grant
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('staff grants are kept for audit');
--- What a grant is doesn't change: its merchant, branch, person and role. Only its terms move (its
--- start, while an invitation waits, slice 7; its end), and a revocation, once made, stays.
+-- A grant is its audit record: its merchant, branch, person, role, start and end never change, so
+-- an ended grant can't be revived nor its dates rewritten. The one change is its revocation, written
+-- once, which then stays. (Slice 7's invitations, which may name a number with no account yet, are
+-- their own rows until accepted; a grant is made when one is.)
 CREATE FUNCTION app.keep_grant() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-  IF ROW(NEW.id, NEW.merchant_id, NEW.branch_id, NEW.user_id, NEW.role, NEW.created_at)
-       IS DISTINCT FROM ROW(OLD.id, OLD.merchant_id, OLD.branch_id, OLD.user_id, OLD.role, OLD.created_at)
+  IF ROW(NEW.id, NEW.merchant_id, NEW.branch_id, NEW.user_id, NEW.role, NEW.starts_at, NEW.ends_at, NEW.created_at)
+       IS DISTINCT FROM
+     ROW(OLD.id, OLD.merchant_id, OLD.branch_id, OLD.user_id, OLD.role, OLD.starts_at, OLD.ends_at, OLD.created_at)
      OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at) THEN
-    RAISE EXCEPTION 'app.staff_grant: update refused: a grant keeps its merchant, branch, person, role and revocation'
+    RAISE EXCEPTION 'app.staff_grant: update refused: a grant keeps its terms, and its revocation once made'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NEW;

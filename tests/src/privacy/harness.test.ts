@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
 import { routesOf, runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
-import { pathMatches } from "./operations.ts";
+import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 import { phoneSentinel, plantedCode, type Sentinel } from "./world.ts";
@@ -475,5 +475,17 @@ describe("Fastify's route listing and the contract's paths", () => {
     expect(pathMatches("/v1/merchants/{merchant_id}", "/v1/merchants/")).toBe(false);
     expect(pathMatches("/v1/me", "/v1/me")).toBe(true);
     expect(pathMatches("/v1/me", "/v1/mex")).toBe(false);
+  });
+
+  it("takes the most literal of the operations a step's path matches, as the router does", () => {
+    const operations = [
+      { id: "byId", method: "GET", path: "/v1/things/{thing_id}" },
+      { id: "mine", method: "GET", path: "/v1/things/me" },
+      { id: "change", method: "PATCH", path: "/v1/things/{thing_id}" },
+    ];
+    expect(operationAt(operations, "GET", "/v1/things/me")?.id).toBe("mine");
+    expect(operationAt(operations, "GET", "/v1/things/thg_a")?.id).toBe("byId");
+    expect(operationAt(operations, "PATCH", "/v1/things/me")?.id).toBe("change");
+    expect(operationAt(operations, "DELETE", "/v1/things/me")).toBeUndefined();
   });
 });

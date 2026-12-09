@@ -77,7 +77,7 @@ interface BranchText {
   readonly hours?: readonly Hours[];
 }
 
-/** What's wrong with a branch's text and hours, named under `prefix`, before anything is read. */
+/** What's wrong with a branch's text and hours, named under `prefix`: judged once the policy has passed (T7). */
 function branchFault(branch: BranchText, prefix: string): string | undefined {
   const phone = phoneIn([
     [`${prefix}name`, branch.name],
@@ -101,7 +101,7 @@ async function caller(
   const now = await deps.clock.sample(tx);
   const actor = request.authenticated?.actor;
   if (actor?.kind !== "person") return { refusal: "UNAUTHENTICATED" };
-  const grants = await grantsOf(tx, actor.userId, now);
+  const grants = await grantsOf(tx, actor.userId, now, true);
   return { person: { kind: "person", userId: actor.userId, grants }, now };
 }
 
@@ -274,7 +274,7 @@ async function answerBranch(
 ): Promise<Outcome> {
   const row = await branchRow(tx, branchId);
   if (row === null) return { refusal: "NOT_FOUND" };
-  return { ok: { status, audience: "merchant", schema: "Branch", value: branchOf(branchId, row), now } };
+  return { ok: { status, audience: "branch", schema: "Branch", value: branchOf(branchId, row), now } };
 }
 
 async function answerMerchant(
@@ -285,7 +285,7 @@ async function answerMerchant(
 ): Promise<Outcome> {
   const merchant = await readMerchant(tx, merchantId);
   if (merchant === null) return { refusal: "NOT_FOUND" };
-  return { ok: { status, audience: "merchant", schema: "Merchant", value: merchant, now } };
+  return { ok: { status, audience: "owner", schema: "Merchant", value: merchant, now } };
 }
 
 /** The stored answer's own id: a replay is judged on what the answer names. */
@@ -316,8 +316,10 @@ export async function getMyPro(deps: Deps, request: FastifyRequest, reply: Fasti
     const merchants = new Map<string, string>();
     const branches: Record<string, unknown>[] = [];
     for (const row of rows) {
-      const roles = rolesAt(who.person.grants, { id: row.id, merchantId: row.merchant_id }, who.now);
-      if (roles.size === 0) continue;
+      const branch = { id: row.id, merchantId: row.merchant_id };
+      // Each branch listed is one the authorization module shows the caller (T6), then its roles.
+      if (!decide(who.person, { action: "branch.read", branch }, who.now).allowed) continue;
+      const roles = rolesAt(who.person.grants, branch, who.now);
       merchants.set(row.merchant_id, row.business_name);
       const held: StaffRole[] = STAFF_ROLES.filter((role) => roles.has(role));
       branches.push({
@@ -415,7 +417,9 @@ async function insertBranch(
   tx: postgres.TransactionSql,
   row: { id: string; merchantId: string; localityId: string; branch: FirstBranchBody; at: string },
 ): Promise<void> {
-  const hours = checkedHours(row.branch.hours) ?? [];
+  // The command judged the hours before it came here (`branchFault`): a refusal now is a bug, not input.
+  const hours = checkedHours(row.branch.hours);
+  if (hours === null) throw new Error("insertBranch: hours reached the write unchecked");
   await tx`
     INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
                             version, created_at, updated_at)
@@ -434,7 +438,7 @@ export async function getMerchant(deps: Deps, request: FastifyRequest, reply: Fa
     return merchant === null ? MISSING : { merchant };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  return send(reply, 200, "merchant", "Merchant", answer.merchant);
+  return send(reply, 200, "owner", "Merchant", answer.merchant);
 }
 
 /**
@@ -541,7 +545,7 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
     return row === null ? MISSING : { branch: branchOf(branchId, row) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  return send(reply, 200, "merchant", "Branch", answer.branch);
+  return send(reply, 200, "branch", "Branch", answer.branch);
 }
 
 /**
@@ -627,5 +631,5 @@ export async function getStorefrontPreview(
     };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
-  return send(reply, 200, "merchant", "StorefrontPreview", answer.preview);
+  return send(reply, 200, "storefront", "StorefrontPreview", answer.preview);
 }

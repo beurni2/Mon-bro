@@ -8,11 +8,13 @@ import type { LightMyRequestResponse } from "fastify";
 import type { ScannerAudience } from "./scanner.ts";
 import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import {
+  BRANCH_REF_READERS,
   FIRST_BRANCH_STAFF,
   MERCHANT_STAFF,
   nameSentinel,
   PERSON_ROLES,
   phoneSentinel,
+  SECOND_BRANCH_STAFF,
   type Credentials,
   type PersonRole,
   type Sentinel,
@@ -50,7 +52,6 @@ export const PENDING = {
   "plan.creator": "Stage 7 (Plans d'achat)",
   "plan.member": "Stage 7 (Plans d'achat)",
   "plan.non_member": "Stage 7 (Plans d'achat)",
-  "staff.revoked": "Stage 1 (staff invitations and revocation, slice 7)",
   "staff.suspended_branch": "Stage 1 (staff invitations and revocation, slice 7)",
 } as const satisfies Partial<Record<Role, string>>;
 
@@ -320,13 +321,25 @@ function studioCells(cells: { admin: Cell; support: Cell; finance: Cell }): Reco
   };
 }
 
-/** A cell whose answer is for a merchant's staff about their merchant and branches (T9). */
-function pro(status: number, code?: ErrorCodeName): Cell {
-  return code === undefined ? { status, audience: "merchant" } : { status, code, audience: "merchant" };
+/** A cell whose answer is for the merchant's owner about their merchant: its record (T9). */
+function ofOwner(status: number, code?: ErrorCodeName): Cell {
+  return code === undefined ? { status, audience: "owner" } : { status, code, audience: "owner" };
 }
 
-const NOT_FOUND_PRO = pro(404, "NOT_FOUND");
-const FORBIDDEN_PRO = pro(403, "FORBIDDEN");
+/** A cell whose answer is for a branch's staff about that branch (T9, T20). */
+function ofBranch(status: number, code?: ErrorCodeName): Cell {
+  return code === undefined ? { status, audience: "branch" } : { status, code, audience: "branch" };
+}
+
+/** A cell whose answer is the public storefront as a guest will see it, previewed (T9, T16). */
+function ofStorefront(status: number): Cell {
+  return { status, audience: "storefront" };
+}
+
+// An error's body is the same for every audience (scanner.ts ERROR_FIELDS), so Espace Pro's
+// refusals share these cells, whichever audience the route's answer has.
+const NOT_FOUND_PRO = ofBranch(404, "NOT_FOUND");
+const FORBIDDEN_PRO = ofBranch(403, "FORBIDDEN");
 
 /**
  * The cells of an Espace Pro operation on the world's merchant or one of its branches: the guest
@@ -376,7 +389,7 @@ function registrationRequest(kind: "fresh" | "replay" | "mismatch" | "archived" 
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const name = nameSentinel(`the business name ${role} registers (${kind})`, [role]);
-    const branch = nameSentinel(`the branch ${role} registers (${kind})`, [role]);
+    const branch = nameSentinel(`the branch ${role} registers (${kind})`, [role, ...BRANCH_REF_READERS]);
     const phone = phoneSentinel(`the business number ${role} registers (${kind})`);
     const inName = phoneSentinel(`a number in the business name ${role} registers`);
     const sentinels: Sentinel[] = [name, branch, phone, inName];
@@ -400,7 +413,7 @@ function registrationRequest(kind: "fresh" | "replay" | "mismatch" | "archived" 
         url: "/v1/merchants",
         headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
         payload: body(kind === "replay" ? name.name : first.name),
-        as: { role, audience: "merchant" },
+        as: { role, audience: "owner" },
       });
     }
     return { body: body(kind === "number" ? `Boutique ${inName.e164}` : name.name), headers, sentinels };
@@ -422,11 +435,17 @@ function merchantChange(version: (current: number) => string | undefined, number
   };
 }
 
-/** A branch for the world's merchant, after the steps `kind` names; its name for the owner alone. */
-function branchRequest(kind: "fresh" | "replay" | "archived" | "number" | "keyless") {
+/**
+ * A branch for `merchant` (the world's, unless named), after the steps `kind` names; its name for the
+ * owner alone, and Studio's admin in a preview of its zone.
+ */
+function branchRequest(
+  kind: "fresh" | "replay" | "archived" | "number" | "keyless",
+  merchant: (w: ReturnType<typeof planted>) => string = (w) => w.shops.merchant,
+) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    const name = nameSentinel(`a branch the owner adds (${kind})`, ["staff.owner"]);
+    const name = nameSentinel(`a branch the owner adds (${kind})`, ["staff.owner", ...BRANCH_REF_READERS]);
     const inAddress = phoneSentinel("a number in a branch's address");
     const body = {
       name: name.name,
@@ -438,25 +457,31 @@ function branchRequest(kind: "fresh" | "replay" | "archived" | "number" | "keyle
     if (kind === "replay" && credentials && isPerson(role)) {
       await inject({
         method: "POST",
-        url: `/v1/merchants/${w.shops.merchant}/branches`,
+        url: `/v1/merchants/${merchant(w)}/branches`,
         headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
         payload: body,
-        as: { role, audience: "merchant" },
+        as: { role, audience: "branch" },
       });
     }
     return { body, headers, sentinels: [name, inAddress] };
   };
 }
 
-/** A change to the first branch: a new landmark for those who read it, at `version`. */
-function branchChange(version: (current: number) => string | undefined, number = false) {
+/**
+ * A change to a branch (the first, unless named): a new landmark for `readers`, at `version`, or a
+ * phone number in its name.
+ */
+function branchChange(
+  version: (current: number) => string | undefined,
+  options: { number?: boolean; branch?: (w: ReturnType<typeof planted>) => string; readers?: readonly Role[] } = {},
+) {
   return async ({ world }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    const landmark = nameSentinel("a landmark the first branch's managers set", FIRST_BRANCH_STAFF);
+    const landmark = nameSentinel("a landmark a branch's managers set", options.readers ?? FIRST_BRANCH_STAFF);
     const inName = phoneSentinel("a number in a branch's name");
-    const ifMatch = version(await w.branchVersion(w.shops.branch));
+    const ifMatch = version(await w.branchVersion(options.branch?.(w) ?? w.shops.branch));
     return {
-      body: number ? { name: `Boutique ${inName.e164}` } : { landmark: landmark.name },
+      body: options.number ? { name: `Boutique ${inName.e164}` } : { landmark: landmark.name },
       ...(ifMatch === undefined ? {} : { headers: { "if-match": ifMatch } }),
       sentinels: [landmark, inName],
     };
@@ -548,11 +573,13 @@ function applyRequest(kind: "fresh" | "replay" | "mismatch" | "moved" | "foreign
 }
 
 /** A preview of a fresh zone's archive, of an unknown zone, or of opening an open zone. */
-function previewRequest(target: "fresh" | "unknown" | "open") {
+function previewRequest(target: "fresh" | "unknown" | "open" | "shops") {
   return async ({ world }: CellContext): Promise<Prepared> => {
     if (target === "unknown") {
       return { body: { action: "archive_zone", target_id: `zon_${randomBytes(12).toString("hex")}` } };
     }
+    // The zone the shops' branches are in: the preview names them (affected_branches), for the admin.
+    if (target === "shops") return { body: { action: "archive_zone", target_id: world.ids.zone } };
     const zone = await planted(world).freshZone();
     return { body: { action: target === "open" ? "activate_zone" : "archive_zone", target_id: zone } };
   };
@@ -804,6 +831,49 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Anyone signed in to the app may register: each becomes the owner of its own (spec §18). First
+    // of Espace Pro's rows, so every answer after it is scanned for the merchants the cells made.
+    operationId: "createMerchant",
+    states: [
+      {
+        name: "a merchant in an open zone",
+        database: "answers",
+        request: registrationRequest("fresh"),
+        cells: byKind(UNAUTHENTICATED, ofOwner(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: registrationRequest("replay"),
+        cells: byKind(UNAUTHENTICATED, ofOwner(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key with another business name",
+        database: "answers",
+        request: registrationRequest("mismatch"),
+        cells: byKind(UNAUTHENTICATED, ofOwner(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "a zone Studio archived",
+        database: "answers",
+        request: registrationRequest("archived"),
+        cells: byKind(UNAUTHENTICATED, ofOwner(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "a phone number in the business name",
+        database: "answers",
+        request: registrationRequest("number"),
+        cells: byKind(UNAUTHENTICATED, ofOwner(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: registrationRequest("keyless"),
+        cells: byKind(UNAUTHENTICATED, ofOwner(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // Espace Pro's context: each person's own merchants, branches, roles and capabilities (T20).
     operationId: "getMyPro",
     states: [{ name: "signed in", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) }],
@@ -816,7 +886,7 @@ export const MATRIX: readonly Row[] = [
         name: "the world's merchant",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
-        cells: ownerCells(pro(200)),
+        cells: ownerCells(ofOwner(200)),
       },
       {
         name: "the competitor",
@@ -841,28 +911,35 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: merchantChange(current),
-        cells: ownerCells(pro(200)),
+        cells: ownerCells(ofOwner(200)),
       },
       {
         name: "a new business name at another version",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: merchantChange(another),
-        cells: ownerCells(pro(409, "VERSION_CONFLICT")),
+        cells: ownerCells(ofOwner(409, "VERSION_CONFLICT")),
       },
       {
         name: "a new business name without If-Match",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: merchantChange(() => undefined),
-        cells: ownerCells(pro(422, "INVALID_REQUEST")),
+        cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
       },
       {
         name: "a phone number in the business name",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: merchantChange(current, true),
-        cells: ownerCells(pro(422, "INVALID_REQUEST")),
+        cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.competitor }),
+        request: merchantChange(() => '"1"'),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
     ],
   },
@@ -874,35 +951,42 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: branchRequest("fresh"),
-        cells: ownerCells(pro(201)),
+        cells: ownerCells(ofBranch(201)),
       },
       {
         name: "the same key and body again",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: branchRequest("replay"),
-        cells: ownerCells(pro(201)),
+        cells: ownerCells(ofBranch(201)),
       },
       {
         name: "a zone Studio archived",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: branchRequest("archived"),
-        cells: ownerCells(pro(422, "ZONE_NOT_ACTIVE")),
+        cells: ownerCells(ofBranch(422, "ZONE_NOT_ACTIVE")),
       },
       {
         name: "a phone number in the address",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: branchRequest("number"),
-        cells: ownerCells(pro(422, "INVALID_REQUEST")),
+        cells: ownerCells(ofBranch(422, "INVALID_REQUEST")),
       },
       {
         name: "no Idempotency-Key",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: branchRequest("keyless"),
-        cells: ownerCells(pro(422, "INVALID_REQUEST")),
+        cells: ownerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.competitor }),
+        request: branchRequest("fresh", (w) => w.shops.competitor),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
     ],
   },
@@ -915,18 +999,30 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         cells: shopCells({
-          "staff.owner": pro(200),
-          "staff.manager": pro(200),
-          "staff.finance": pro(200),
-          "seller.eligible_branch": pro(200),
-          "cashier.branch": pro(200),
+          "staff.owner": ofBranch(200),
+          "staff.manager": ofBranch(200),
+          "staff.finance": ofBranch(200),
+          "seller.eligible_branch": ofBranch(200),
+          "cashier.branch": ofBranch(200),
         }),
       },
       {
         name: "the second branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
-        cells: shopCells({ "staff.owner": pro(200), "cashier.other_branch": pro(200) }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": ofBranch(200) }),
+      },
+      {
+        name: "a branch in a zone Studio archived",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.archivedBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200) }),
+      },
+      {
+        name: "the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": ofBranch(200) }),
       },
       {
         name: "an unknown branch",
@@ -944,28 +1040,42 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: branchChange(current),
-        cells: managerCells(pro(200)),
+        cells: managerCells(ofBranch(200)),
       },
       {
         name: "a new landmark at another version",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: branchChange(another),
-        cells: managerCells(pro(409, "VERSION_CONFLICT")),
+        cells: managerCells(ofBranch(409, "VERSION_CONFLICT")),
       },
       {
         name: "a new landmark without If-Match",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: branchChange(() => undefined),
-        cells: managerCells(pro(422, "INVALID_REQUEST")),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
       },
       {
         name: "a phone number in the name",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
-        request: branchChange(current, true),
-        cells: managerCells(pro(422, "INVALID_REQUEST")),
+        request: branchChange(current, { number: true }),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a new landmark at the second branch, where the manager doesn't work",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        request: branchChange(current, { branch: (w) => w.shops.otherBranch, readers: SECOND_BRANCH_STAFF }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "a new landmark at the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: branchChange(current, { branch: (w) => w.shops.competitorBranch, readers: [] }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
     ],
   },
@@ -977,55 +1087,25 @@ export const MATRIX: readonly Row[] = [
         name: "the first branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
-        cells: managerCells(pro(200)),
+        cells: managerCells(ofStorefront(200)),
       },
       {
         name: "the second branch, where the manager doesn't work",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
-        cells: shopCells({ "staff.owner": pro(200), "cashier.other_branch": FORBIDDEN_PRO }),
-      },
-    ],
-  },
-  {
-    // Anyone signed in to the app may register: each becomes the owner of its own (spec §18).
-    operationId: "createMerchant",
-    states: [
-      {
-        name: "a merchant in an open zone",
-        database: "answers",
-        request: registrationRequest("fresh"),
-        cells: byKind(UNAUTHENTICATED, pro(201), UNAUTHENTICATED),
+        cells: shopCells({ "staff.owner": ofStorefront(200), "cashier.other_branch": FORBIDDEN_PRO }),
       },
       {
-        name: "the same key and body again",
+        name: "a branch in a zone Studio archived",
         database: "answers",
-        request: registrationRequest("replay"),
-        cells: byKind(UNAUTHENTICATED, pro(201), UNAUTHENTICATED),
+        params: (world) => ({ branch_id: planted(world).shops.archivedBranch }),
+        cells: shopCells({ "staff.owner": ofStorefront(200) }),
       },
       {
-        name: "the same key with another business name",
+        name: "the competitor's branch",
         database: "answers",
-        request: registrationRequest("mismatch"),
-        cells: byKind(UNAUTHENTICATED, pro(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
-      },
-      {
-        name: "a zone Studio archived",
-        database: "answers",
-        request: registrationRequest("archived"),
-        cells: byKind(UNAUTHENTICATED, pro(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
-      },
-      {
-        name: "a phone number in the business name",
-        database: "answers",
-        request: registrationRequest("number"),
-        cells: byKind(UNAUTHENTICATED, pro(422, "INVALID_REQUEST"), UNAUTHENTICATED),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        request: registrationRequest("keyless"),
-        cells: byKind(UNAUTHENTICATED, pro(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
     ],
   },
@@ -1089,6 +1169,12 @@ export const MATRIX: readonly Row[] = [
         name: "archiving an open zone",
         database: "answers",
         request: previewRequest("fresh"),
+        cells: studioCells({ admin: studio(200), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
+      },
+      {
+        name: "archiving the zone the shops' branches are in",
+        database: "answers",
+        request: previewRequest("shops"),
         cells: studioCells({ admin: studio(200), support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO }),
       },
       {

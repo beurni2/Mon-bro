@@ -298,12 +298,13 @@ describe("Dockerfile.dockerignore", () => {
       .flatMap((copy) => copy.sources);
     expect([...allowed()].sort()).toEqual([...new Set(copied)].sort());
     expect(new Set(allowed()).size).toBe(allowed().length);
-    // Everything out first, and no exclusion after the allowlist but the last four.
+    // Everything out first, and no exclusion after the allowlist but the last five.
     expect(rules()).toEqual([
       "*",
       ...allowed().map((path) => `!${path}`),
       "**/*.test.ts",
       "**/testing.ts",
+      "**/*.py",
       "**/node_modules",
       "**/.*",
     ]);

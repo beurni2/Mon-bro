@@ -33,6 +33,7 @@ export const PERSON_ROLES = [
   "staff.manager",
   "staff.owner",
   "staff.finance",
+  "staff.revoked",
 ] as const satisfies readonly ActiveRole[];
 export type PersonRole = (typeof PERSON_ROLES)[number];
 type StaffWorldRole = Exclude<PersonRole, "buyer.owner" | "buyer.other">;
@@ -56,6 +57,12 @@ export const FIRST_BRANCH_STAFF: readonly Role[] = [
 ];
 /** Who reads the merchant's second branch: its owner and its cashier. */
 export const SECOND_BRANCH_STAFF: readonly Role[] = ["staff.owner", "cashier.other_branch"];
+/**
+ * Who may read a branch by reference besides its own staff: Studio's admin, in a geography change's
+ * preview (GeographyPreview.affected_branches, S01: the branch's id, merchant id and name). Never
+ * Studio's support or finance, who see counts.
+ */
+export const BRANCH_REF_READERS: readonly Role[] = ["studio.admin"];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -129,12 +136,17 @@ export interface PlantedWorld extends World {
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
   foreignPreview(): Promise<string>;
-  /** The shops: the merchant, its first and second branches, and a zone Studio archived. */
+  /**
+   * The shops: the merchant, its first and second branches, its third in a zone Studio archived
+   * (where only its owner works), the competitor and its one branch, and that archived zone.
+   */
   readonly shops: {
     readonly merchant: string;
     readonly branch: string;
     readonly otherBranch: string;
+    readonly archivedBranch: string;
     readonly competitor: string;
+    readonly competitorBranch: string;
     readonly archived: string;
   };
   /** The world's merchant's version now. */
@@ -144,6 +156,7 @@ export interface PlantedWorld extends World {
 }
 
 const AT = "2026-12-02T08:40:00Z";
+const DAY_BEFORE = "2026-12-01T08:40:00Z";
 
 function random(prefix: string): string {
   return `${prefix}_${randomBytes(12).toString("hex")}`;
@@ -292,18 +305,22 @@ export async function plantWorld(
   });
 
   // The shops (spec §18): people with staff grants, each with a name for themselves alone and a
-  // number for no one; the merchants' names, branches and ids for those who work there; the
-  // business numbers for no one (answers carry their last two digits); the verification's reason
-  // and id for the owner alone; a branch's public id for those who may preview its storefront.
+  // number for no one; the merchants' names, branches and ids for those who work there (a branch's
+  // name, id and merchant id for Studio's admin too, in a preview); the business numbers for no one
+  // (answers carry their last two digits); the verification's reason and id for the owner alone; a
+  // branch's public id for those who may preview its storefront. A manager whose grant was revoked
+  // (staff.revoked) holds nothing.
   const archived = random("zon");
   const merchant = random("mer");
   const branch = random("brn");
   const otherBranch = random("brn");
+  const archivedBranch = random("brn");
   const competitor = random("mer");
   const competitorBranch = random("brn");
   const staffUsers = {} as Record<StaffWorldRole, string>;
   const competitorOwner = random("usr");
   const C_STAFF: Role[] = ["seller.competing_branch"];
+  const refs = (roles: readonly Role[]): Role[] => [...roles, ...BRANCH_REF_READERS];
   const shopSentinel = (label: string, forms: readonly string[], visibleTo: readonly Role[]): Sentinel => ({
     label,
     forms,
@@ -313,13 +330,19 @@ export async function plantWorld(
   const competitorName = nameSentinel("the competitor's business name", C_STAFF);
   const businessPhone = phoneSentinel("the merchant's business number");
   const competitorPhone = phoneSentinel("the competitor's business number");
-  const branchName = nameSentinel("the first branch's name", FIRST_BRANCH_STAFF);
+  const branchName = nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF));
   const landmark = nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF);
-  const otherBranchName = nameSentinel("the second branch's name", SECOND_BRANCH_STAFF);
-  const competitorBranchName = nameSentinel("the competitor's branch's name", C_STAFF);
+  const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
+  const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
+  const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
   const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
   const verification = random("ver");
-  const publicIds = { branch: random("bq"), otherBranch: random("bq"), competitor: random("bq") };
+  const publicIds = {
+    branch: random("bq"),
+    otherBranch: random("bq"),
+    archivedBranch: random("bq"),
+    competitor: random("bq"),
+  };
   sentinels.push(
     businessName,
     competitorName,
@@ -328,16 +351,19 @@ export async function plantWorld(
     branchName,
     landmark,
     otherBranchName,
+    archivedBranchName,
     competitorBranchName,
     reason,
-    shopSentinel("the merchant's id", [merchant], MERCHANT_STAFF),
-    shopSentinel("the first branch's id", [branch], FIRST_BRANCH_STAFF),
-    shopSentinel("the second branch's id", [otherBranch], SECOND_BRANCH_STAFF),
-    shopSentinel("the competitor's id", [competitor], C_STAFF),
-    shopSentinel("the competitor's branch's id", [competitorBranch], C_STAFF),
+    shopSentinel("the merchant's id", [merchant], refs(MERCHANT_STAFF)),
+    shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
+    shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
+    shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
+    shopSentinel("the competitor's id", [competitor], refs(C_STAFF)),
+    shopSentinel("the competitor's branch's id", [competitorBranch], refs(C_STAFF)),
     shopSentinel("the verification's id", [verification], ["staff.owner"]),
     shopSentinel("the first branch's public id", [publicIds.branch], ["staff.owner", "staff.manager"]),
     shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
+    shopSentinel("the archived zone's branch's public id", [publicIds.archivedBranch], ["staff.owner"]),
     shopSentinel("the competitor's branch's public id", [publicIds.competitor], []),
   );
   const people: [string, StaffWorldRole | "the competitor's owner"][] = [
@@ -350,6 +376,7 @@ export async function plantWorld(
         "cashier.branch",
         "cashier.other_branch",
         "seller.competing_branch",
+        "staff.revoked",
       ] as const
     ).map((role): [string, StaffWorldRole] => {
       staffUsers[role] = random("usr");
@@ -378,15 +405,16 @@ export async function plantWorld(
                VALUES (${id}, ${name}, ${phone}, 1, ${AT}, ${AT})`;
       await tx`INSERT INTO app.merchant_category (merchant_id, category_id) VALUES (${id}, ${category})`;
     }
-    for (const [id, owner, publicId, name, landmarkText] of [
-      [branch, merchant, publicIds.branch, branchName.name, landmark.name],
-      [otherBranch, merchant, publicIds.otherBranch, otherBranchName.name, null],
-      [competitorBranch, competitor, publicIds.competitor, competitorBranchName.name, null],
+    for (const [id, owner, publicId, name, landmarkText, where] of [
+      [branch, merchant, publicIds.branch, branchName.name, landmark.name, zone],
+      [otherBranch, merchant, publicIds.otherBranch, otherBranchName.name, null, zone],
+      [archivedBranch, merchant, publicIds.archivedBranch, archivedBranchName.name, null, archived],
+      [competitorBranch, competitor, publicIds.competitor, competitorBranchName.name, null, zone],
     ] as const) {
       await tx`
         INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
                                 version, created_at, updated_at)
-        VALUES (${id}, ${owner}, ${publicId}, ${name}, ${zone}, ${locality}, 'Rue 12', ${landmarkText},
+        VALUES (${id}, ${owner}, ${publicId}, ${name}, ${where}, ${locality}, 'Rue 12', ${landmarkText},
                 ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${AT}, ${AT})`;
     }
     await tx`
@@ -410,6 +438,12 @@ export async function plantWorld(
         INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
         VALUES (${random("grt")}, ${of}, ${at}, ${user}, ${role}, ${AT}, ${AT}, ${AT})`;
     }
+    // The manager the owner let go: a grant at the first branch, made the day before and revoked at AT.
+    await tx`
+      INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, revoked_at, created_at,
+                                   updated_at)
+      VALUES (${random("grt")}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
+              ${AT}, ${DAY_BEFORE}, ${AT})`;
   });
 
   /**
@@ -515,7 +549,7 @@ export async function plantWorld(
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
     },
-    shops: { merchant, branch, otherBranch, competitor, archived },
+    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived },
     async merchantVersion() {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.merchant WHERE id = ${merchant}`;
       return row?.version ?? 0;

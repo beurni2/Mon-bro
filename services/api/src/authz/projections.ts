@@ -17,11 +17,15 @@ export type Audience =
   /** The caller about themselves: their sign-in's steps, their session, their profile. */
   | "self"
   /**
-   * A merchant's staff about their merchant and branches (spec §18; T20): the owner's full record,
-   * a branch for the staff the authorization module lets read it, and the public storefront's preview
-   * as guests will see it (W03). Never a whole number: the business number's last two digits only.
+   * A merchant's owner about their merchant (spec §18, M02): its record, its branches by name, and its
+   * verification with Studio's reasons and requests, which are the owner's alone. Never a whole
+   * number: the business number's last two digits only.
    */
-  | "merchant"
+  | "owner"
+  /** A branch's staff about that branch, as the authorization module lets them read it (spec §18; T20). */
+  | "branch"
+  /** The public storefront as guests will see it (W03; T16): previewed by the owner or a manager. */
+  | "storefront"
   /** Studio's staff, through a Studio session (spec §19, §32). */
   | "studio";
 
@@ -63,7 +67,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchAccess: ["branch:BranchRef", "roles[]", "capabilities[]"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
   },
-  merchant: {
+  owner: {
     Merchant: [
       "id",
       "business_name",
@@ -77,7 +81,6 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
     ZoneRef: ["id", "name"],
-    LocalityRef: ["id", "name"],
     Verification: [
       "id",
       "status",
@@ -89,6 +92,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "version",
     ],
     CampaignEligibility: ["status", "missing[]"],
+  },
+  branch: {
     Branch: [
       "id",
       "merchant_id",
@@ -101,10 +106,15 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "photos:PublicPhoto[]",
       "version",
     ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
+  },
+  storefront: {
     StorefrontPreview: ["storefront:PublicStorefront", "published", "server_time"],
-    // The public projection's own fields (T9, T16): what a guest will see, and nothing else.
+    // The public projection's own fields (T9, T16): what a guest will see, and nothing else. W03's
+    // public page (Stage 2) answers through this same list.
     PublicStorefront: [
       "public_id",
       "business_name",
@@ -118,6 +128,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "category_ids[]",
       "standing",
     ],
+    LocalityRef: ["id", "name"],
+    ZoneRef: ["id", "name"],
+    OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "width", "height"],
   },
   studio: {

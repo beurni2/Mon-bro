@@ -57,18 +57,27 @@ describe("project", () => {
 
 describe("the storefront's preview (W03; T9, T16)", () => {
   it("carries exactly the public storefront's fields, so the owner sees what a guest will", () => {
-    const merchant = WHITELISTS.merchant;
-    expect(fieldsOf(merchant["PublicStorefront"]).sort()).toEqual(
+    const storefront = WHITELISTS.storefront;
+    expect(fieldsOf(storefront["PublicStorefront"]).sort()).toEqual(
       Object.keys(schemas["PublicStorefront"]?.properties ?? {}).sort(),
     );
-    expect(fieldsOf(merchant["StorefrontPhoto"]).sort()).toEqual(
+    expect(fieldsOf(storefront["StorefrontPhoto"]).sort()).toEqual(
       Object.keys(schemas["StorefrontPhoto"]?.properties ?? {}).sort(),
     );
-    expect(merchant["StorefrontPreview"]).toEqual(["storefront:PublicStorefront", "published", "server_time"]);
+    expect(storefront["StorefrontPreview"]).toEqual(["storefront:PublicStorefront", "published", "server_time"]);
+  });
+
+  it("keeps the owner's record, and Studio's reasons in it, out of a branch's answer and the storefront", () => {
+    for (const audience of ["branch", "storefront"] as const) {
+      expect(() => project(audience, "Merchant", { id: "mer_a" })).toThrow(/no whitelist/u);
+      expect(WHITELISTS[audience]["Verification"]).toBeUndefined();
+    }
+    expect(() => project("storefront", "Branch", { id: "brn_a" })).toThrow(/no whitelist/u);
+    expect(() => project("owner", "Branch", { id: "brn_a" })).toThrow(/no whitelist/u);
   });
 
   it("drops a merchant's or branch's own id, a number or a member of staff put beside it", () => {
-    const preview = project("merchant", "StorefrontPreview", {
+    const preview = project("storefront", "StorefrontPreview", {
       storefront: {
         public_id: "bq_a",
         id: "brn_a",

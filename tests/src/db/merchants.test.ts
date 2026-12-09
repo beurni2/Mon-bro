@@ -9,8 +9,10 @@ import { appSql, rolledBack, sqlState } from "../database.ts";
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
 
+const BEFORE = "2026-12-01T08:40:00Z";
 const AT = "2026-12-02T08:40:00Z";
 const LATER = "2026-12-03T08:40:00Z";
+const LATER_STILL = "2026-12-04T08:40:00Z";
 const CHECK = "23514";
 const FOREIGN_KEY = "23503";
 const UNIQUE = "23505";
@@ -103,6 +105,28 @@ describe("a merchant and its branches (spec §2, §18; T13, T16, T17)", () => {
     });
   });
 
+  it("keep a branch its merchant's, under its own id and public id; its details change", async () => {
+    await rolledBack(sql, async (tx) => {
+      const where = await place(tx);
+      const a = await shop(tx, where);
+      const b = await shop(tx, where);
+      for (const change of [
+        (sp: TransactionSql) => sp`UPDATE app.branch SET public_id = ${id("bq")} WHERE id = ${a.brn}`,
+        (sp: TransactionSql) => sp`UPDATE app.branch SET merchant_id = ${b.mer} WHERE id = ${a.brn}`,
+        (sp: TransactionSql) => sp`UPDATE app.branch SET id = ${id("brn")} WHERE id = ${a.brn}`,
+        (sp: TransactionSql) => sp`UPDATE app.branch SET created_at = ${LATER} WHERE id = ${a.brn}`,
+      ]) {
+        expect(await sqlState(tx, change)).toBe(REFUSED);
+      }
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.branch SET name = 'Maison Awa 2', updated_at = ${LATER} WHERE id = ${a.brn}`,
+        ),
+      ).toBe("none");
+    });
+  });
+
   it("keep a branch's hours as a list", async () => {
     await rolledBack(sql, async (tx) => {
       const where = await place(tx);
@@ -130,16 +154,32 @@ describe("a staff grant (spec §18, §26; T20)", () => {
     });
   });
 
-  it("is one owner's per merchant", async () => {
+  it("is one owner's per merchant, with no end, never revoked", async () => {
     await rolledBack(sql, async (tx) => {
       const where = await place(tx);
       const a = await shop(tx, where);
-      await grant(tx, a.mer, null, await user(tx), "owner");
+      const owner = id("grt");
+      await grant(tx, a.mer, null, await user(tx), "owner", owner);
       expect(await sqlState(tx, async (sp) => grant(sp, a.mer, null, await user(sp), "owner"))).toBe(UNIQUE);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.staff_grant SET revoked_at = ${LATER}, updated_at = ${LATER} WHERE id = ${owner}`,
+        ),
+      ).toBe(CHECK);
+      const b = await shop(tx, where);
+      expect(
+        await sqlState(
+          tx,
+          async (sp) => sp`
+            INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, ends_at, created_at, updated_at)
+            VALUES (${id("grt")}, ${b.mer}, NULL, ${await user(sp)}, 'owner', ${AT}, ${LATER}, ${AT}, ${AT})`,
+        ),
+      ).toBe(CHECK);
     });
   });
 
-  it("is kept for audit: no delete, no truncate, and its merchant, branch, person and role never change", async () => {
+  it("is kept for audit: no delete, no truncate, and its merchant, branch, person, role, start and end never change", async () => {
     await rolledBack(sql, async (tx) => {
       const where = await place(tx);
       const a = await shop(tx, where);
@@ -155,14 +195,28 @@ describe("a staff grant (spec §18, §26; T20)", () => {
         (sp: TransactionSql) => sp`UPDATE app.staff_grant SET user_id = ${other} WHERE id = ${grt}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_grant SET branch_id = ${second} WHERE id = ${grt}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_grant SET created_at = ${LATER} WHERE id = ${grt}`,
+        (sp: TransactionSql) => sp`UPDATE app.staff_grant SET starts_at = ${LATER} WHERE id = ${grt}`,
+        (sp: TransactionSql) => sp`UPDATE app.staff_grant SET ends_at = ${LATER} WHERE id = ${grt}`,
       ]) {
         expect(await sqlState(tx, change)).toBe(REFUSED);
       }
-      // Its end moves, and a revocation is written once and stays.
-      expect(await sqlState(tx, (sp) => sp`UPDATE app.staff_grant SET ends_at = ${LATER} WHERE id = ${grt}`)).toBe(
-        "none",
-      );
-      expect(await sqlState(tx, (sp) => sp`UPDATE app.staff_grant SET ends_at = ${AT} WHERE id = ${grt}`)).toBe(CHECK);
+      // An ended grant can't be revived: its end stays where it was written.
+      const ended = id("grt");
+      await tx`
+        INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, ends_at, created_at, updated_at)
+        VALUES (${ended}, ${a.mer}, ${a.brn}, ${person}, 'cashier', ${AT}, ${LATER}, ${AT}, ${AT})`;
+      for (const end of [null, LATER_STILL]) {
+        expect(await sqlState(tx, (sp) => sp`UPDATE app.staff_grant SET ends_at = ${end} WHERE id = ${ended}`)).toBe(
+          REFUSED,
+        );
+      }
+      // A revocation is written once, never before the grant was made, and stays.
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.staff_grant SET revoked_at = ${BEFORE}, updated_at = ${LATER} WHERE id = ${grt}`,
+        ),
+      ).toBe(CHECK);
       await tx`UPDATE app.staff_grant SET revoked_at = ${LATER}, updated_at = ${LATER} WHERE id = ${grt}`;
       expect(await sqlState(tx, (sp) => sp`UPDATE app.staff_grant SET revoked_at = NULL WHERE id = ${grt}`)).toBe(
         REFUSED,

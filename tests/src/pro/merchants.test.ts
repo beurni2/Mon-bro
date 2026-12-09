@@ -392,6 +392,33 @@ describe("a merchant's people (spec §18, §32; T7, T20)", () => {
     expect(await status("PATCH", url, ending, { name: "Chez Awa" }, { "if-match": '"1"' })).toBe(404);
     expect(((await call(kit, "GET", "/v1/me/pro", ending.access)).json<Json>()["branches"] as Json[]).length).toBe(0);
   });
+
+  it("makes a write wait for a revocation under way, then finds the grant revoked: it gets nothing (T20)", async () => {
+    const leaving = await staff(kit, at.merchantId, at.branchId, "manager");
+    const url = `/v1/branches/${at.branchId}`;
+    const version = (await call(kit, "GET", url, at.owner.access)).json<Json>()["version"] as number;
+    const started: Promise<number>[] = [];
+    await kit.sql.begin(async (tx) => {
+      // The revocation's transaction holds the grant's row, as slice 7's will; the write must wait.
+      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+      await tx`SELECT id FROM app.staff_grant WHERE user_id = ${leaving.id} FOR UPDATE`;
+      started.push(
+        status("PATCH", url, leaving, { landmark: "Face au marché" }, { "if-match": `"${String(version)}"` }),
+      );
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE ${me?.pid ?? 0}::int = ANY(pg_catalog.pg_blocking_pids(pid))`;
+        if ((row?.waiting ?? 0) > 0) break;
+        if (look === 250) throw new Error("merchants: the write never waited on the grant");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+      await tx`UPDATE app.staff_grant SET revoked_at = ${now}, updated_at = ${now} WHERE user_id = ${leaving.id}`;
+    });
+    expect(await started[0]).toBe(404);
+    expect((await call(kit, "GET", url, at.owner.access)).json<Json>()["version"]).toBe(version);
+  });
 });
 
 describe("changing a merchant and its branches (updateMerchant, createBranch, updateBranch; M20)", () => {
@@ -493,6 +520,26 @@ describe("changing a merchant and its branches (updateMerchant, createBranch, up
       version: 2,
     });
     expect((await patch({ name: "Awa" })).json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 2 });
+  });
+});
+
+describe("two changes at once (T54)", () => {
+  it("let one of two changes at the same version through, and answer the other VERSION_CONFLICT", async () => {
+    const at = await shop(kit, zone.id, [riz.id]);
+    const twice = (url: string, payloads: readonly Json[]) =>
+      Promise.all(
+        payloads.map((payload) =>
+          call(kit, "PATCH", url, at.owner.access, { payload, headers: { "if-match": '"1"' } }),
+        ),
+      );
+    for (const [url, payloads] of [
+      [`/v1/merchants/${at.merchantId}`, [{ business_name: "Awa un" }, { business_name: "Awa deux" }]],
+      [`/v1/branches/${at.branchId}`, [{ name: "Chez Awa un" }, { name: "Chez Awa deux" }]],
+    ] as const) {
+      const answers = await twice(url, payloads);
+      expect(answers.map((answer) => answer.statusCode).sort(), url).toEqual([200, 409]);
+      expect((await call(kit, "GET", url, at.owner.access)).json<Json>()["version"], url).toBe(2);
+    }
   });
 });
 
