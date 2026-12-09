@@ -49,8 +49,9 @@ its thread (ADR-013, ADR-014), so anyone who can merge to main can run ops.
 
 One run at a time: the workflow's concurrency group keeps a started run from being cancelled, but
 GitHub keeps one waiting run per group, and a newer one cancels it. So a script is started only
-once the run before it has finished (docs/JOURNAL.md section 1.2 says the order), and only while
-no deploy-dev run is running or waiting, since deploy-dev's runs share the group.
+once the run before it has finished (the api lane's state says the order: docs/JOURNAL.md
+section 1.2, docs/journal/api.md after ADR-037's split), and only while no deploy-dev run is
+running or waiting, since deploy-dev's runs share the group.
 
 Tests: python3 tools/ci/ops_steps_test.py
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
