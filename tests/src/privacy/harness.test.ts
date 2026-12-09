@@ -445,6 +445,14 @@ describe("the harness", () => {
   });
 });
 
+describe("the world's numbers", () => {
+  it("never draws one twice in a run, so no two cells share a number's sign-in limits", () => {
+    const drawn = Array.from({ length: 3000 }, () => phoneSentinel("a drawn number").e164);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    for (const phone of drawn) expect(phone).toMatch(/^\+22600\d{6}$/u);
+  });
+});
+
 describe("Fastify's route listing and the contract's paths", () => {
   it("reads a child that adds a segment, or the rest of its parent's last one, and refuses any other line", () => {
     const tree = [

@@ -163,12 +163,23 @@ function random(prefix: string): string {
 }
 
 /**
+ * Numbers no sentinel may take: those drawn in this run, and those the database already knows when
+ * the world is planted (an account's, or one with sign-in limits from the suites before). A run
+ * draws some 700 numbers from a million, so without this two would match about one run in five,
+ * and a cell's code request could meet another's resend timer (RATE_LIMITED) or account.
+ */
+const TAKEN_NUMBERS = new Set<string>();
+
+/**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
- * operator assigns; T60, the contract's fixtures), in its three written forms. The scanner also
- * finds it written with spaces, dots or dashes between its digits.
+ * operator assigns; T60, the contract's fixtures), in its three written forms, never one taken
+ * before. The scanner also finds it written with spaces, dots or dashes between its digits.
  */
 export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): Sentinel & { e164: string } {
-  const local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+  let local: string;
+  do local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
+  while (TAKEN_NUMBERS.has(`+226${local}`));
+  TAKEN_NUMBERS.add(`+226${local}`);
   return { label, e164: `+226${local}`, forms: [`+226${local}`, `226${local}`, local], visibleTo };
 }
 
@@ -208,6 +219,11 @@ export async function plantWorld(
   codes: Map<string, string>,
 ): Promise<PlantedWorld> {
   if (auth.testCodes !== codes) throw new Error("privacy: the world's codes must be the app's own test numbers");
+  const known = await sql<{ phone: string }[]>`
+    SELECT phone_e164 AS phone FROM app.user_phone
+    UNION SELECT substr(limit_key, 7) FROM app.sign_in_limit WHERE limit_key LIKE 'phone:%'
+  `;
+  for (const { phone } of known) TAKEN_NUMBERS.add(phone);
   const deps = { sql, clock, auth };
   const locality = random("loc");
   const zone = random("zon");
