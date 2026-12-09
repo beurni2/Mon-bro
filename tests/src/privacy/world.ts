@@ -15,11 +15,12 @@
 // number that signs in has its code fixed before it's asked for (through the SMS adapter's test
 // numbers, as `dev`'s are), and the code is planted for no answer and no log line: so the code
 // request's own answer is scanned for it too.
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import { newSecret, plantSession, seal, totpAt, type AuthConfig, type RecordingSms } from "@monbro/api/testing";
 import type { Sql } from "postgres";
 import { removeAccounts } from "../accounts.ts";
+import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
 /** The roles that are people signed in to the app: the buyers and the shops' staff. */
@@ -158,8 +159,13 @@ export interface PlantedWorld extends World {
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
 
-function random(prefix: string): string {
-  return `${prefix}_${randomBytes(12).toString("hex")}`;
+/**
+ * An id or name for the world's own rows, its tail letters only (96 random bits). In hex, as it was,
+ * a tail held runs of digits, and now and then a planted sign-in code sat inside an answer's id or
+ * name, which the scanner rightly reported (twice in `ci` by 2026-12-09).
+ */
+export function random(prefix: string): string {
+  return `${prefix}_${letters(12)}`;
 }
 
 /**
@@ -171,6 +177,14 @@ function random(prefix: string): string {
 const TAKEN_NUMBERS = new Set<string>();
 
 /**
+ * The last six digits of every number taken, and every code planted: a code is never a number's
+ * last six digits, nor a number's a code. A guard only: no answer carries a whole number today (each
+ * shows its last two digits), and if one ever rightly does, it can't hold a planted code by chance.
+ */
+const TAKEN_ENDINGS = new Set<string>();
+const PLANTED_CODES = new Set<string>();
+
+/**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
  * operator assigns; T60, the contract's fixtures), in its three written forms, never one taken
  * before. The scanner also finds it written with spaces, dots or dashes between its digits.
@@ -178,8 +192,9 @@ const TAKEN_NUMBERS = new Set<string>();
 export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): Sentinel & { e164: string } {
   let local: string;
   do local = `00${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
-  while (TAKEN_NUMBERS.has(`+226${local}`));
+  while (TAKEN_NUMBERS.has(`+226${local}`) || PLANTED_CODES.has(local.slice(-6)));
   TAKEN_NUMBERS.add(`+226${local}`);
+  TAKEN_ENDINGS.add(local.slice(-6));
   return { label, e164: `+226${local}`, forms: [`+226${local}`, `226${local}`, local], visibleTo };
 }
 
@@ -189,19 +204,22 @@ export function phoneSentinel(label: string, visibleTo: readonly Role[] = []): S
  * published text refuses one (T13), and never sits inside an answer's digits by chance.
  */
 export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentinel & { name: string } {
-  const core = randomBytes(5)
-    .toString("hex")
-    .replace(/[0-9a-f]/gu, (digit) => "abcdefghijklmnop".charAt(parseInt(digit, 16)));
+  const core = letters(5);
   const name = `Sentinelle ${core}`;
   return { label, name, forms: [name, core], visibleTo };
 }
 
 /**
  * A sign-in code no answer can carry by chance: its first two digits 6 to 9, so it can't sit inside
- * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait.
+ * an instant's digits (a year, a month, an hour, minutes or seconds start lower), a count or a wait;
+ * never a number's last six digits; and the world's ids and names hold no digit (`random`).
  */
 export function plantedCode(): string {
-  return `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
+  let code: string;
+  do code = `${String(randomInt(6, 10))}${String(randomInt(6, 10))}${String(randomInt(0, 10_000)).padStart(4, "0")}`;
+  while (PLANTED_CODES.has(code) || TAKEN_ENDINGS.has(code));
+  PLANTED_CODES.add(code);
+  return code;
 }
 
 const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
@@ -223,7 +241,10 @@ export async function plantWorld(
     SELECT phone_e164 AS phone FROM app.user_phone
     UNION SELECT substr(limit_key, 7) FROM app.sign_in_limit WHERE limit_key LIKE 'phone:%'
   `;
-  for (const { phone } of known) TAKEN_NUMBERS.add(phone);
+  for (const { phone } of known) {
+    TAKEN_NUMBERS.add(phone);
+    TAKEN_ENDINGS.add(phone.slice(-6));
+  }
   const deps = { sql, clock, auth };
   const locality = random("loc");
   const zone = random("zon");

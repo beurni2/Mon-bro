@@ -14,6 +14,7 @@ import {
   nameSentinel,
   PERSON_ROLES,
   phoneSentinel,
+  random,
   SECOND_BRANCH_STAFF,
   type Credentials,
   type PersonRole,
@@ -490,7 +491,7 @@ function branchChange(
 
 const current = (version: number) => `"${String(version)}"`;
 const another = (version: number) => `"${String(version + 1)}"`;
-const unknownId = (prefix: string) => `${prefix}_${randomBytes(12).toString("hex")}`;
+const unknownId = (prefix: string) => random(prefix);
 
 /** A reason an operator types: kept in the history, which Studio's admin and support read (S01). */
 function reasonSentinel(label: string): Sentinel & { name: string } {
@@ -576,7 +577,7 @@ function applyRequest(kind: "fresh" | "replay" | "mismatch" | "moved" | "foreign
 function previewRequest(target: "fresh" | "unknown" | "open" | "shops") {
   return async ({ world }: CellContext): Promise<Prepared> => {
     if (target === "unknown") {
-      return { body: { action: "archive_zone", target_id: `zon_${randomBytes(12).toString("hex")}` } };
+      return { body: { action: "archive_zone", target_id: random("zon") } };
     }
     // The zone the shops' branches are in: the preview names them (affected_branches), for the admin.
     if (target === "shops") return { body: { action: "archive_zone", target_id: world.ids.zone } };
@@ -792,7 +793,7 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown interest category",
         database: "answers",
         request: profileChange(
-          () => ({ body: { interest_category_ids: [`cat_${randomBytes(12).toString("hex")}`] }, sentinels: [] }),
+          () => ({ body: { interest_category_ids: [random("cat")] }, sentinels: [] }),
           (current) => `"${String(current)}"`,
         ),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),

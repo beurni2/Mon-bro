@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
+import { randomId } from "../random.ts";
 
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -17,7 +18,7 @@ const REFUSED = "23000";
 const REQUEST = `req_${"a".repeat(22)}`;
 
 function id(prefix: string): string {
-  return `${prefix}_${randomUUID().replaceAll("-", "")}`;
+  return randomId(prefix);
 }
 
 async function user(tx: TransactionSql): Promise<string> {

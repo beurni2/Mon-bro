@@ -1,10 +1,10 @@
 // Merchants, branches, staff grants and verification hold the shapes db/migrations/0006_merchants.sql
 // gives them, whatever the API sends (spec §2, §18, §26; T13, T16, T17, T20). Each test writes its
 // own rows, with random ids, in a transaction that is rolled back.
-import { randomUUID } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
+import { randomId } from "../random.ts";
 
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -19,7 +19,7 @@ const UNIQUE = "23505";
 const REFUSED = "23000";
 
 function id(prefix: string): string {
-  return `${prefix}_${randomUUID().replaceAll("-", "")}`;
+  return randomId(prefix);
 }
 
 interface Place {
