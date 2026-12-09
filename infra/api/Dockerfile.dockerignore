@@ -10,6 +10,8 @@
 !packages/contracts/package.json
 !packages/contracts/src
 !packages/contracts/strings
+!packages/domain/package.json
+!packages/domain/src
 !services/api/package.json
 !services/api/src
 

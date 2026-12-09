@@ -15,6 +15,7 @@
 
 import type { ServerNow } from "../time/clock.ts";
 import type { Actor, StaffGrant, StaffRole, StudioRole } from "./actor.ts";
+import { capabilitiesOf, type Capability } from "./capabilities.ts";
 
 export type Refusal = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND";
 export type Decision = { readonly allowed: true } | { readonly allowed: false; readonly refusal: Refusal };
@@ -63,7 +64,12 @@ export type Request =
   /** A branch (getBranch, listBranchStock, listStockMovements): the owner and that branch's own staff. */
   | { readonly action: "branch.read"; readonly branch: BranchFacts }
   /** A branch's details and its stock (updateBranch, recordStockMovement): the owner or a manager there. */
-  | { readonly action: "branch.manage"; readonly branch: BranchFacts };
+  | { readonly action: "branch.manage"; readonly branch: BranchFacts }
+  /**
+   * A task at a branch that one capability allows (spec §18; T20): someone whose roles there give
+   * it. Someone who works there without it is refused; to anyone else the branch doesn't exist.
+   */
+  | { readonly action: "branch.capability"; readonly branch: BranchFacts; readonly capability: Capability };
 
 const ALLOW: Decision = Object.freeze({ allowed: true });
 const refuse = (refusal: Refusal): Decision => Object.freeze({ allowed: false, refusal });
@@ -146,6 +152,11 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "branch.manage": {
       const roles = rolesAt(actor.grants, request.branch, now);
       if (roles.has("owner") || roles.has("manager")) return ALLOW;
+      return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
+    }
+    case "branch.capability": {
+      const roles = rolesAt(actor.grants, request.branch, now);
+      if (capabilitiesOf(roles).includes(request.capability)) return ALLOW;
       return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
     }
   }

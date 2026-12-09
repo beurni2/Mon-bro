@@ -413,6 +413,9 @@ importers:
       '@monbro/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@monbro/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       fastify:
         specifier: 5.12.8
         version: 5.12.8

@@ -3,8 +3,9 @@
 //   1. the receipt, for an operation that takes an `Idempotency-Key`: reserved first, under the
 //      caller's account, the operation and the key, with the SHA-256 of the request's method, path
 //      and canonical body. A key already stored with the same hash answers the stored answer, byte
-//      for byte; with another hash, IDEMPOTENCY_MISMATCH. A second request with the same key waits
-//      on the first's uncommitted row, then reads what it committed;
+//      for byte; with another hash, IDEMPOTENCY_MISMATCH; either only once the policy lets the
+//      caller act now on what the request names, else its refusal (T6, T7). A second request with
+//      the same key waits on the first's uncommitted row, then reads what it committed;
 //   2. the version (`If-Match`), read under the record's lock;
 //   3. the locks, in one order: the account, then the geography's row (Stage 1's commands);
 //   4. the clock, sampled after the locks (T1);
@@ -95,10 +96,13 @@ export interface Receipt {
   readonly key: string;
   readonly hash: Buffer;
   /**
-   * Asked before a stored answer is replayed: the command's policy again, at the server's time, so
-   * a caller who has lost access since gets the refusal, never the answer (T6, T7).
+   * Asked before anything stored under the key is answered (the stored answer replayed, or
+   * IDEMPOTENCY_MISMATCH), with the stored answer's text: the command's policy again, at the
+   * server's time, about what the request and the answer name, so a caller who has lost access
+   * since gets the refusal, never the answer, and a key reused on an object the caller can't see
+   * answers as that object does (T6, T7).
    */
-  readonly mayReplay: (tx: postgres.TransactionSql) => Promise<Refusing>;
+  readonly mayReplay: (tx: postgres.TransactionSql, answer: string) => Promise<Refusing>;
 }
 
 class Refused extends Error {
@@ -112,7 +116,8 @@ class Refused extends Error {
 }
 
 type Reserved =
-  { readonly kind: "reserved" } | { readonly kind: "replay"; readonly status: number; readonly answer: string };
+  | { readonly kind: "reserved" }
+  | { readonly kind: "replay" | "mismatch"; readonly status: number; readonly answer: string };
 
 /** Step 1: reserves the receipt, or finds the one stored under the same key. */
 async function reserve(tx: postgres.TransactionSql, receipt: Receipt): Promise<Reserved> {
@@ -132,8 +137,8 @@ async function reserve(tx: postgres.TransactionSql, receipt: Receipt): Promise<R
     // A committed receipt always holds its answer (db/migrations/0005); this would be a bug.
     throw new Error("command: a receipt was found without its answer");
   }
-  if (!stored.request_sha256.equals(receipt.hash)) throw new Refused("IDEMPOTENCY_MISMATCH", {});
-  return { kind: "replay", status: stored.status, answer: stored.answer };
+  const kind = stored.request_sha256.equals(receipt.hash) ? "replay" : "mismatch";
+  return { kind, status: stored.status, answer: stored.answer };
 }
 
 function sendText(reply: FastifyReply, status: number, text: string): FastifyReply {
@@ -155,9 +160,10 @@ export async function runCommand(
     const answered = await deps.sql.begin(async (tx) => {
       if (receipt) {
         const reserved = await reserve(tx, receipt);
-        if (reserved.kind === "replay") {
-          const refused = await receipt.mayReplay(tx);
+        if (reserved.kind !== "reserved") {
+          const refused = await receipt.mayReplay(tx, reserved.answer);
           if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
+          if (reserved.kind === "mismatch") throw new Refused("IDEMPOTENCY_MISMATCH", {});
           return { status: reserved.status, text: reserved.answer };
         }
       }

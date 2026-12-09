@@ -37,6 +37,7 @@ RUN npm pack --silent pnpm@12.26.0 @pnpm/exe.linux-x64@12.26.0 > /dev/null \
 # from the lockfile those two alone, without the other packages' folders.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/
+COPY packages/domain/package.json packages/domain/
 COPY services/api/package.json services/api/
 # Only what the API needs to run: no dev tools, no Prism, no tests.
 RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --prod --filter "@monbro/api..."
@@ -47,9 +48,11 @@ WORKDIR /app
 # The manifests and node_modules as pnpm laid them: its symlinks are what make a workspace import
 # resolve, to a folder outside node_modules, where Node strips types.
 COPY --from=deps /app/ ./
-# The source of what runs and what it reads: the contract's error messages are a JSON file beside it.
+# The source of what runs and what it reads: the contract's error messages are a JSON file beside it;
+# the domain's shared rules (a phone number in published text, T13) are TypeScript alone.
 COPY packages/contracts/src packages/contracts/src
 COPY packages/contracts/strings packages/contracts/strings
+COPY packages/domain/src packages/domain/src
 COPY services/api/src services/api/src
 # Everything above belongs to root, so the API can change none of it.
 USER node

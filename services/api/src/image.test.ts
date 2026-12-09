@@ -244,8 +244,8 @@ describe("Dockerfile", () => {
   it("has exactly the instructions each stage needs, in order", () => {
     // A new instruction (an ADD, a HEALTHCHECK, an ENTRYPOINT, a second RUN) must come with a test.
     expect(stages().map((stage) => stage.map((instruction) => instruction.name))).toEqual([
-      ["FROM", "WORKDIR", "RUN", "COPY", "COPY", "COPY", "RUN"],
-      ["FROM", "ENV", "WORKDIR", "COPY", "COPY", "COPY", "COPY", "USER", "WORKDIR", "EXPOSE", "CMD"],
+      ["FROM", "WORKDIR", "RUN", "COPY", "COPY", "COPY", "COPY", "RUN"],
+      ["FROM", "ENV", "WORKDIR", "COPY", "COPY", "COPY", "COPY", "COPY", "USER", "WORKDIR", "EXPOSE", "CMD"],
     ]);
     expect(dockerfile()[0]?.name).toBe("ARG");
   });

@@ -71,13 +71,14 @@ describe("the API's routes", () => {
     }
     const want = Object.keys(HANDLERS).map((id) => declared.get(id) ?? `${id} is missing from openapi.json`);
     // Every route Fastify holds, from its own listing (HEAD comes with each GET). A route under
-    // another route's path is printed as its child, four characters in, with only its own segment
-    // (`/v1/me`, then `└── /zones`); a line of any other shape fails the test.
+    // another route's path is printed as its child, four characters in, with only the text it adds:
+    // a segment (`/v1/me`, then `└── /zones`), or the rest of one its parent's path begins
+    // (`/v1/me`, then `└── rchants` for `/v1/merchants`); a line of any other shape fails the test.
     const parents: string[] = [];
     const registered: string[] = [];
     for (const line of instance.printRoutes({ commonPrefix: false }).split("\n")) {
       if (line.trim() === "") continue;
-      const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\/\S*)(?: \(([A-Z, ]+)\))?$/u.exec(line);
+      const match = /^((?:\u2502 {3}| {4})*)[\u251c\u2514]\u2500\u2500 (\S+)(?: \(([A-Z, ]+)\))?$/u.exec(line);
       expect(match?.[2], line).toBeDefined();
       const depth = (match?.[1] ?? "").length / 4;
       expect(depth, line).toBeLessThanOrEqual(parents.length);
@@ -119,7 +120,7 @@ describe("GET /v1/health", () => {
 describe("every answer", () => {
   it("answers a path the API doesn't serve with the neutral NOT_FOUND (T7)", async () => {
     const { instance } = app();
-    for (const url of ["/v1/nothing", "/v1/merchants/mer_x", "/v1/me/zones", "/"]) {
+    for (const url of ["/v1/nothing", "/v1/merchants/mer_x/nothing", "/v1/me/zones", "/"]) {
       const answer = await instance.inject({ method: "GET", url });
       expect(answer.statusCode, url).toBe(404);
       expect(answer.headers["cache-control"]).toBe("private, no-store");
@@ -239,7 +240,7 @@ describe("every answer", () => {
     const answered = lines.map((line) => JSON.parse(line) as Json).filter((line) => line["msg"] === "answered");
     expect(answered.map((line) => [line["route"], line["status"]])).toEqual([
       ["/v1/health", 200],
-      ["(none)", 404],
+      ["/v1/branches/:branch_id", 401],
     ]);
   });
 });

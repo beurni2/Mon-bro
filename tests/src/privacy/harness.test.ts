@@ -3,8 +3,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
-import { runMatrix } from "./harness.ts";
+import { routesOf, runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, byKind, everyRole, type Row } from "./matrix.ts";
+import { pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 import { phoneSentinel, plantedCode, type Sentinel } from "./world.ts";
@@ -441,5 +442,38 @@ describe("the harness", () => {
       [HEALTH_ROW, HIDDEN_ROW],
     );
     expect(only(found, "t7").filter((line) => line.endsWith("echoes the id")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Fastify's route listing and the contract's paths", () => {
+  it("reads a child that adds a segment, or the rest of its parent's last one, and refuses any other line", () => {
+    const tree = [
+      "├── /v1/health (GET)",
+      "├── /v1/me (GET, PATCH)",
+      "│   ├── /zones (PUT)",
+      "│   └── rchants (POST)",
+      "│       └── /:merchant_id (GET, PATCH)",
+      "└── /v1/branches/:branch_id (GET)",
+    ].join("\n");
+    expect(routesOf(tree)).toEqual([
+      "GET /v1/health",
+      "GET /v1/me",
+      "PATCH /v1/me",
+      "PUT /v1/me/zones",
+      "POST /v1/merchants",
+      "GET /v1/merchants/:merchant_id",
+      "PATCH /v1/merchants/:merchant_id",
+      "GET /v1/branches/:branch_id",
+    ]);
+    expect(() => routesOf("└──  /v1/health (GET)")).toThrow(/another shape/u);
+  });
+
+  it("matches a step's path to the contract's, an id in each parameter and no more", () => {
+    expect(pathMatches("/v1/merchants/{merchant_id}/branches", "/v1/merchants/mer_a/branches")).toBe(true);
+    expect(pathMatches("/v1/merchants/{merchant_id}/branches", "/v1/merchants/mer_a/branches?x=1")).toBe(true);
+    expect(pathMatches("/v1/merchants/{merchant_id}", "/v1/merchants/mer_a/branches")).toBe(false);
+    expect(pathMatches("/v1/merchants/{merchant_id}", "/v1/merchants/")).toBe(false);
+    expect(pathMatches("/v1/me", "/v1/me")).toBe(true);
+    expect(pathMatches("/v1/me", "/v1/mex")).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 // their removal afterwards, with everything the sign-in wrote for them (db/migrations/0004_sign_in.sql),
 // so a test file leaves nothing behind for the next.
 import { randomInt, randomUUID } from "node:crypto";
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 
 /**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
@@ -17,9 +17,34 @@ export function installationId(): string {
 }
 
 /**
+ * Removes the merchants `merchantIds` with their branches, categories, verification and staff
+ * grants, and every other grant the accounts `userIds` hold. Grants are kept for audit
+ * (db/migrations/0006), so their delete trigger is set aside for this, in this transaction alone:
+ * it's on again before it commits, and a failure rolls it back with the rest. The table is locked
+ * first, whole, so two files cleaning up at once queue rather than deadlock.
+ */
+export async function removeMerchants(
+  tx: TransactionSql,
+  merchantIds: readonly string[],
+  userIds: readonly string[] = [],
+): Promise<void> {
+  const merchants = merchantIds as string[];
+  const users = userIds as string[];
+  await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
+  await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
+  await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
+  await tx`DELETE FROM app.verification WHERE merchant_id = ANY(${merchants})`;
+  await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
+  await tx`DELETE FROM app.branch WHERE merchant_id = ANY(${merchants})`;
+  await tx`DELETE FROM app.merchant WHERE id = ANY(${merchants})`;
+}
+
+/**
  * Removes the accounts holding `phones`, their sessions, roles, second factors, zones, interests and
- * receipts, and the numbers' and installations' codes and limits. Studio's history and audit trail
- * are append-only and name no account by key (db/migrations/0005), so they stay.
+ * receipts, the merchants they own (`removeMerchants`) and their other grants, and the numbers' and
+ * installations' codes and limits. Studio's history and audit trail are append-only and name no
+ * account by key (db/migrations/0005), so they stay.
  */
 export async function removeAccounts(
   sql: Sql,
@@ -29,11 +54,21 @@ export async function removeAccounts(
   if (phones.length === 0 && installations.length === 0) return;
   const keys = [...phones.map((phone) => `phone:${phone}`), ...installations.map((id) => `installation:${id}`)];
   await sql.begin(async (tx) => {
+    // Before anything reads the grants: removeMerchants takes their table whole (see there).
+    await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
     const users = (
       await tx<{ user_id: string }[]>`
       SELECT user_id FROM app.user_phone WHERE phone_e164 = ANY(${phones as string[]})
     `
     ).map((row) => row.user_id);
+    const owned = await tx<{ merchant_id: string }[]>`
+      SELECT merchant_id FROM app.staff_grant WHERE role = 'owner' AND user_id = ANY(${users})
+    `;
+    await removeMerchants(
+      tx,
+      owned.map((row) => row.merchant_id),
+      users,
+    );
     await tx`DELETE FROM app.session_token WHERE session_id IN (SELECT id FROM app.session WHERE user_id = ANY(${users}))`;
     await tx`DELETE FROM app.session WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.second_factor_token WHERE user_id = ANY(${users})`;

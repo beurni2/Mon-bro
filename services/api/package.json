@@ -16,6 +16,7 @@
   "dependencies": {
     "@fastify/type-provider-typebox": "6.3.0",
     "@monbro/contracts": "workspace:*",
+    "@monbro/domain": "workspace:*",
     "fastify": "5.12.8",
     "postgres": "4.2.0",
     "typebox": "1.4.8"

@@ -84,3 +84,12 @@ export function documentOperations(): DocOperation[] {
 export function routeOf(path: string): string {
   return path.replace(/\{([a-z_]+)\}/gu, ":$1");
 }
+
+/** True when `url` (a path, without its query) is the contract's `path` with an id in each parameter. */
+export function pathMatches(path: string, url: string): boolean {
+  const pattern = path
+    .split(/\{[a-z_]+\}/u)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&"))
+    .join("[^/?#]+");
+  return new RegExp(`^${pattern}$`, "u").test(url.split("?")[0] ?? "");
+}

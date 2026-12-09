@@ -51,6 +51,13 @@ describe("the privacy matrix", () => {
       "guest",
       "buyer.owner",
       "buyer.other",
+      "seller.eligible_branch",
+      "seller.competing_branch",
+      "cashier.branch",
+      "cashier.other_branch",
+      "staff.manager",
+      "staff.owner",
+      "staff.finance",
       "studio.support",
       "studio.finance",
       "studio.admin",
@@ -81,7 +88,10 @@ describe("the privacy matrix", () => {
     for (const row of MATRIX) expect(ids, row.operationId).toContain(row.operationId);
   });
 
-  it("finds nothing wrong in any cell, answer or log line", async () => {
+  // The run is every row's states, as every role, each with its guessed and malformed ids and a
+  // fresh session per request: thousands of answers, one at a time, growing with each slice. Its
+  // time limit is the run's size, not something it checks.
+  it("finds nothing wrong in any cell, answer or log line", { timeout: 10 * 60_000 }, async () => {
     const report = await runMatrix({ matrix: MATRIX, world, build });
     expect(report.findings).toEqual([]);
     // Each row, each state, each role at least once.

@@ -16,6 +16,12 @@ export type Audience =
   | "everyone"
   /** The caller about themselves: their sign-in's steps, their session, their profile. */
   | "self"
+  /**
+   * A merchant's staff about their merchant and branches (spec §18; T20): the owner's full record,
+   * a branch for the staff the authorization module lets read it, and the public storefront's preview
+   * as guests will see it (W03). Never a whole number: the business number's last two digits only.
+   */
+  | "merchant"
   /** Studio's staff, through a Studio session (spec §19, §32). */
   | "studio";
 
@@ -50,6 +56,69 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
+    // Espace Pro's context: the caller's own merchants, branches, roles and capabilities (T20).
+    // Invitations arrive with slice 7, with their own list.
+    ProContext: ["merchants:MerchantRef[]", "branches:BranchAccess[]", "invitations:StaffInvitation[]"],
+    MerchantRef: ["id", "business_name"],
+    BranchAccess: ["branch:BranchRef", "roles[]", "capabilities[]"],
+    BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+  },
+  merchant: {
+    Merchant: [
+      "id",
+      "business_name",
+      "business_phone_suffix",
+      "category_ids[]",
+      "branches:BranchRef[]",
+      "verification:Verification",
+      "campaign_eligibility:CampaignEligibility",
+      "version",
+      "created_at",
+    ],
+    BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+    ZoneRef: ["id", "name"],
+    LocalityRef: ["id", "name"],
+    Verification: [
+      "id",
+      "status",
+      "permitted_activities[]",
+      "requested_items[]",
+      "reason",
+      "submitted_at",
+      "decided_at",
+      "version",
+    ],
+    CampaignEligibility: ["status", "missing[]"],
+    Branch: [
+      "id",
+      "merchant_id",
+      "name",
+      "locality:LocalityRef",
+      "zone:ZoneRef",
+      "address",
+      "landmark",
+      "hours:OpeningHours[]",
+      "photos:PublicPhoto[]",
+      "version",
+    ],
+    OpeningHours: ["day", "opens", "closes"],
+    PublicPhoto: ["id", "url", "width", "height"],
+    StorefrontPreview: ["storefront:PublicStorefront", "published", "server_time"],
+    // The public projection's own fields (T9, T16): what a guest will see, and nothing else.
+    PublicStorefront: [
+      "public_id",
+      "business_name",
+      "name",
+      "locality:LocalityRef",
+      "zone:ZoneRef",
+      "address",
+      "landmark",
+      "hours:OpeningHours[]",
+      "photos:StorefrontPhoto[]",
+      "category_ids[]",
+      "standing",
+    ],
+    StorefrontPhoto: ["url", "width", "height"],
   },
   studio: {
     StudioOverview: [
