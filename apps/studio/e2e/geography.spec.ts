@@ -39,6 +39,11 @@ test("every web fixture is an answer its operation's contract allows", () => {
       // the contract's Error body.
       const error = Schema.Compile(ApiError);
       expect(error.Check(fixture.body), `${name}: ${JSON.stringify(error.Errors(fixture.body))}`).toBe(true);
+      // The Error body is an open object: only its own fields, and one body for every id.
+      expect(Object.keys(ApiError.properties), name).toEqual(
+        expect.arrayContaining(Object.keys(fixture.body as object)),
+      );
+      expect(fixture.bodies, `${name}: an error answers with one body`).toBeUndefined();
       const code = (fixture.body as { code: ErrorCodeName }).code;
       expect([...standardErrors(operation), ...(operation.errors ?? [])], name).toContain(code);
       expect(fixture.status, name).toBe(statusOf(code));
@@ -347,36 +352,85 @@ test("a change already in place when its preview went stale says so, and never o
   expect((await sent("/v1/studio/geography-previews")).length).toBe(1);
 });
 
-test("a preview of a change already in place, made since the page loaded, says so instead of a refusal", async ({
-  page,
-  context,
-}) => {
-  // Ouaga 2000 is closed when the page loads; another operator opens it before this one asks for
-  // the preview, so the API refuses to open what's open (INVALID_REQUEST naming `action`).
-  await openGeography(page, context, { listStudioLocalities: "example=web-ouaga2000-closed" });
-  await mock(context, { previewGeographyChange: "example=web-geography-in-place" });
-  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+// Ouaga 2000 is closed when the page loads; another operator opens it before this one asks for the
+// preview, so the API refuses to open what's open (INVALID_REQUEST naming `action`). The list read
+// again behind the answer still says closed here (a list that lags), so the page shows the change
+// in place on the API's word.
+const IN_PLACE = {
+  listStudioLocalities: "example=web-ouaga2000-closed",
+  previewGeographyChange: "example=web-geography-in-place",
+};
+
+async function expectInPlace(page: Page): Promise<void> {
   await expect(title(page)).toHaveText("Revoir le changement de zone");
+  await expect(title(page)).toBeFocused();
   const done = page.getByRole("region", { name: "Changement déjà en place" });
   await expect(done).toContainText("Cette zone est déjà active.");
   await expect(page.getByText("Aperçu indisponible")).toHaveCount(0);
-  await expect(page.getByText("Référence", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Aperçu périmé" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toHaveCount(0);
   await expect(reasonField(page)).toHaveCount(0);
   const actions = page.getByRole("region", { name: "Action disponible" });
   await expect(actions.getByRole("link", { name: "Consulter l’historique" })).toBeVisible();
+}
+
+test("a preview of a change already in place, made since the page loaded, says so instead of a refusal", async ({
+  page,
+  context,
+}) => {
+  await openGeography(page, context, { listStudioLocalities: "example=web-ouaga2000-closed" });
+  await mock(context, IN_PLACE);
+  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+  await expectInPlace(page);
+  await expect(page.getByText("Référence", { exact: false })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S01-changement-deja-en-place-apercu", ["1280"]);
   expect((await sent("/v1/studio/geography-previews")).map((r) => r.fields)).toEqual([
     { action: "activate_zone", target_id: "zone_ouaga_2000" },
   ]);
-  await actions.getByRole("button", { name: "Revenir aux localités" }).click();
+  await page
+    .getByRole("region", { name: "Action disponible" })
+    .getByRole("button", { name: "Revenir aux localités" })
+    .click();
   await expect(title(page)).toHaveText("Localités et zones");
+});
+
+test('a preview asked again from "Aperçu périmé" for a change now in place says so, and keeps the focus', async ({
+  page,
+  context,
+}) => {
+  await openGeography(page, context, {
+    listStudioLocalities: "example=web-ouaga2000-closed",
+    previewGeographyChange: "example=web-open-ouaga2000",
+  });
+  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+  await reasonField(page).fill("Ouverture de la zone de démonstration.");
+  await mock(context, {
+    listStudioLocalities: "example=web-ouaga2000-closed",
+    applyGeographyChange: "code=409, example=PREVIEW_STALE",
+  });
+  await page.getByRole("button", { name: "Activer la zone" }).click();
+  await expect(page.getByRole("region", { name: "Aperçu périmé" })).toBeVisible();
+  await mock(context, IN_PLACE);
+  await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await expectInPlace(page);
+});
+
+test("the history's way back to a change already in place says so", async ({ page, context }) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, IN_PLACE);
+  await page.goto("/geographie?apercu=activate_zone:zone_ouaga_2000");
+  await expect(title(page)).toHaveText("Revoir le changement de zone");
+  await expect(page.getByRole("region", { name: "Changement déjà en place" })).toContainText(
+    "Cette zone est déjà active.",
+  );
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toHaveCount(0);
 });
 
 for (const [answer, words] of [
   ["code=502", "Le service ne répond pas. Rien n’a été modifié."],
   ["code=404, example=NOT_FOUND", "Ce lieu n’est plus dans la géographie : la liste a été actualisée."],
+  ["code=422, example=INVALID_REQUEST", "La demande n’a pas abouti. Rien n’a été modifié."],
 ] as const) {
   test(`a preview that fails (${answer}) leaves the list, saying why`, async ({ page, context }) => {
     await openGeography(page, context, { previewGeographyChange: answer });

@@ -101,11 +101,11 @@ describe("a preview", () => {
     expect(outcome).toEqual({ ended: false, state: { view: "list", problem: { kind: "gone" } }, reread: true });
   });
 
-  it("of a change already in place goes to the list read again, with nothing to confirm", async () => {
+  it("of a change already in place is marked in place, the list read again, with nothing to confirm", async () => {
     // The API refuses to open what's open or close what's closed as INVALID_REQUEST naming `action`
     // (services/api/src/studio-geography.ts previewGeographyChange): another operator's change, or
-    // the history's way back after a later change. "Changement déjà en place" comes from the list
-    // read again (./flow.tsx StaleView).
+    // the history's way back after a later change. "Changement déjà en place" is on the API's
+    // word, whatever the list read again says (./flow.tsx StaleView).
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "action"));
     const outcome = await previewChange(
       LIST,
@@ -121,6 +121,7 @@ describe("a preview", () => {
         picked: { action: "archive_zone", targetId: "zone_pissy" },
         preview: null,
         reason: "Fermeture",
+        inPlace: true,
       },
       reread: true,
     });
@@ -141,7 +142,7 @@ describe("a preview", () => {
       "tok",
       undefined,
     );
-    expect(outcome).toEqual({ ended: false, state: stale, reread: true });
+    expect(outcome).toEqual({ ended: false, state: { ...stale, inPlace: true }, reread: true });
   });
 
   it("refused as INVALID_REQUEST for anything else is a refusal on the list, with its reference", async () => {
@@ -265,6 +266,17 @@ describe("the state the browser sends back", () => {
       reason: "x",
     };
     expect(stateOf(stale)).toEqual(stale);
+  });
+
+  it("keeps a stale preview's mark of a change in place, and only as true", () => {
+    const stale = {
+      view: "stale",
+      picked: { action: "archive_zone", targetId: "zone_pissy" },
+      preview: null,
+      reason: "",
+    };
+    expect(stateOf({ ...stale, inPlace: true })).toEqual({ ...stale, inPlace: true });
+    expect(stateOf({ ...stale, inPlace: "yes" })).toEqual(stale);
   });
 
   it("is the list when it's anything else, or malformed", () => {

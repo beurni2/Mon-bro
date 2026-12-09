@@ -12,7 +12,9 @@
 // - an `example=web-<name>` in the Prefer header answers with that fixture of e2e/fixtures.ts, for
 //   states the contract's examples don't have: the request still goes to Prism, with
 //   `code=<status>`, so Prism checks it against the contract, and only an answer with the fixture's
-//   status is replaced (anything else passes through, and the test fails on it).
+//   status is replaced (anything else passes through, and the test fails on it). Prism refuses a
+//   request that breaks the contract with 422 and an `sl-violations` header, which an error
+//   fixture's 422 would otherwise hide: such an answer always passes through.
 // It listens on 127.0.0.1 only and runs only under Playwright; nothing in Studio knows it exists.
 import {
   createServer,
@@ -180,7 +182,7 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
     const upstream = forward(
       { host: "127.0.0.1", port: UPSTREAM, method: incoming.method, path, headers },
       (answer) => {
-        if (fixture === null || answer.statusCode !== fixture.status) {
+        if (fixture === null || answer.statusCode !== fixture.status || answer.headers["sl-violations"] !== undefined) {
           outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
           answer.pipe(outgoing);
           return;
