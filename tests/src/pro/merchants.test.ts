@@ -53,6 +53,12 @@ const merchantsOf = async (userId: string) =>
       SELECT count(*)::int AS count FROM app.staff_grant WHERE user_id = ${userId} AND role = 'owner'`
   )[0]?.count;
 
+describe("the tests' own names", () => {
+  it("tag them with letters only, so a tag in a shop's published text never reads as a phone number (T13)", () => {
+    for (let draw = 0; draw < 2000; draw += 1) expect(label()).toMatch(/^[a-p]{8}$/u);
+  });
+});
+
 describe("registering a merchant (createMerchant; M01; spec §18)", () => {
   it("makes the merchant, its first branch, the owner's grant and a draft verification, in one command", async () => {
     const owner = await buyer(kit);

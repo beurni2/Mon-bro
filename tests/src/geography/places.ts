@@ -2,7 +2,7 @@
 // localities, zones and categories with random ids and names, so each file reads only what it
 // made; buyers and Studio staff signed in through the API; and their removal afterwards. Studio's
 // history and audit trail are append-only and stay (db/migrations/0005).
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
@@ -15,8 +15,15 @@ export function uid(prefix: string): string {
   return `${prefix}_${randomUUID().replaceAll("-", "")}`;
 }
 
+/**
+ * A random tag for names: eight letters from a to p (32 random bits). Letters only, so a tag in a
+ * shop's published text never makes the eight-digit run the phone rule refuses (T13,
+ * `holdsPhoneNumber`): eight hex digits, as it was, came out all digits about one draw in 43.
+ */
 export function label(): string {
-  return randomUUID().slice(0, 8);
+  return randomBytes(4)
+    .toString("hex")
+    .replace(/[0-9a-f]/gu, (digit) => "abcdefghijklmnop".charAt(parseInt(digit, 16)));
 }
 
 /** Localities, zones and categories made for one file, removed with `remove`. */
