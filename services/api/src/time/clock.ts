@@ -21,6 +21,15 @@
 //
 // The samples' SQL names every operator and type in pg_catalog, so an operator in a schema on the
 // search path can't move the clock.
+//
+// One reading leaves dev's offset out: `wall`, real time, for the Studio authenticator's codes only
+// (ADR-039). An authenticator app counts its 30-second steps from real time (RFC 6238), and no offset
+// moves it, so against dev's moved clock every right code was refused and the account locked. It is
+// its own type, with its own field name, so it can't stand in for a `ServerNow` here or for
+// `@monbro/domain`'s `ServerTime` in a deadline, an expiry or a record; and `eslint.config.js` refuses
+// a call to `wall` anywhere in the API but the second factor. This is an exception to T5's first
+// bullet and to ADR-011's decision, which put the offset on every reading. On `prod` both readings
+// are the same query.
 
 /** One query in the caller's transaction, as postgres.js runs a tagged template. */
 export type ClockSql = (
@@ -40,14 +49,38 @@ export interface ServerNow {
   readonly epochMicroseconds: bigint;
 }
 
+declare const WALL_NOW: unique symbol;
+
+/**
+ * Real time as the database's clock reads it, without dev's offset (ADR-039): only for checking an
+ * authenticator's code. Never the server's time (T1): a deadline, an expiry or a record takes
+ * `ServerNow`. Its field isn't `epochMicroseconds`, so it can't pass for `@monbro/domain`'s
+ * `ServerTime` either.
+ */
+export interface WallNow {
+  readonly [WALL_NOW]: true;
+  /** Microseconds since 1970-01-01T00:00:00Z, without dev's offset. */
+  readonly wallMicroseconds: bigint;
+}
+
 export interface Clock {
   /** The server's time now, read in `tx` after its locks, under READ COMMITTED (T1). */
   sample(tx: ClockSql): Promise<ServerNow>;
+  /**
+   * Real time now, read in `tx` as `sample` reads it but without dev's offset: only for an
+   * authenticator's code, which follows real time whatever dev's clock says (ADR-039).
+   */
+  wall(tx: ClockSql): Promise<WallNow>;
 }
 
 /** Makes a ServerNow. Only a clock calls it: the server's here, the tests' in ./testing.ts. */
 export function serverNow(epochMicroseconds: bigint): ServerNow {
   return Object.freeze({ epochMicroseconds }) as ServerNow;
+}
+
+/** Makes a WallNow. Only a clock calls it: the server's here, the tests' in ./testing.ts. */
+export function wallNow(wallMicroseconds: bigint): WallNow {
+  return Object.freeze({ wallMicroseconds }) as WallNow;
 }
 
 /**
@@ -73,24 +106,37 @@ export function requireReadCommitted(isolation: unknown): void {
   }
 }
 
-/** The ServerNow in a sample's row, after checking the isolation it was taken under. */
-export function sampled(rows: readonly Record<string, unknown>[]): ServerNow {
+/** The microseconds in a sample's row, after checking the isolation it was taken under. */
+function microsIn(rows: readonly Record<string, unknown>[]): bigint {
   requireReadCommitted(rows[0]?.["isolation"]);
   const answer = rows[0]?.["now_us"];
   if (typeof answer !== "string" || !/^-?[0-9]{1,19}$/u.test(answer)) {
     throw new Error(`time: the clock answered ${String(answer)}, not a whole number of microseconds`);
   }
-  return serverNow(BigInt(answer));
+  return BigInt(answer);
+}
+
+/** The ServerNow in a sample's row, after checking the isolation it was taken under. */
+export function sampled(rows: readonly Record<string, unknown>[]): ServerNow {
+  return serverNow(microsIn(rows));
+}
+
+/** Postgres's own clock now, with no offset: prod's time, and real time on both. */
+async function realTime(tx: ClockSql): Promise<bigint> {
+  return microsIn(
+    await tx`
+      SELECT (extract(epoch FROM pg_catalog.clock_timestamp()) OPERATOR(pg_catalog.*) 1000000)
+               ::pg_catalog.int8::pg_catalog.text AS now_us,
+             pg_catalog.current_setting('transaction_isolation') AS isolation`,
+  );
 }
 
 const PROD_CLOCK: Clock = {
   async sample(tx) {
-    return sampled(
-      await tx`
-        SELECT (extract(epoch FROM pg_catalog.clock_timestamp()) OPERATOR(pg_catalog.*) 1000000)
-                 ::pg_catalog.int8::pg_catalog.text AS now_us,
-               pg_catalog.current_setting('transaction_isolation') AS isolation`,
-    );
+    return serverNow(await realTime(tx));
+  },
+  async wall(tx) {
+    return wallNow(await realTime(tx));
   },
 };
 
@@ -103,6 +149,9 @@ const DEV_CLOCK: Clock = {
                  ::pg_catalog.text AS now_us,
                pg_catalog.current_setting('transaction_isolation') AS isolation`,
     );
+  },
+  async wall(tx) {
+    return wallNow(await realTime(tx));
   },
 };
 

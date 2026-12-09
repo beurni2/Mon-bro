@@ -82,6 +82,21 @@ export default tseslint.config(
       ],
     },
   },
+  // Real time without dev's offset is for the authenticator's codes only (ADR-039): everything else
+  // in the API takes the server's time, `sample` (T1, T5). The time module and the tests may.
+  {
+    files: ["services/api/src/**/*.ts"],
+    ignores: ["**/*.test.ts", "services/api/src/time/**", "services/api/src/auth/second-factor.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[property.name='wall']",
+          message: "Only the second factor reads real time (ADR-039); take the server's time, clock.sample (T1).",
+        },
+      ],
+    },
+  },
   // No copy written straight into the apps' components (ADR-028; tools/lint/no-inline-copy.js).
   {
     files: ["apps/**/*.tsx"],
