@@ -4,7 +4,7 @@
 // keyboard and large text (ux §02, "Sticky actions respect safe areas, keyboard and large text").
 // Expo's Android apps are edge-to-edge, so the window doesn't resize for the keyboard: the padding
 // behaviour lifts the dock on both platforms (Expo's keyboard-handling guide).
-import { createContext, useContext, useRef, type ReactNode } from "react";
+import { createContext, useContext, useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -26,9 +26,11 @@ type Props = {
   testID?: string;
   /** Under a tab bar, the bottom inset belongs to the tab bar. */
   tabbed?: boolean;
+  /** The back chevron, for a screen that returns the reader's focus to it. */
+  backRef?: RefObject<ComponentRef<typeof Pressable> | null> | undefined;
 };
 
-export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed }: Props) {
+export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed, backRef }: Props) {
   const insets = useSafeAreaInsets();
   const atEnd = useContext(OpensAtEnd);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -39,6 +41,7 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         <View style={styles.top}>
           {onBack ? (
             <Pressable
+              ref={backRef}
               onPress={onBack}
               accessibilityRole="button"
               accessibilityLabel={backLabel}

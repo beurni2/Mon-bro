@@ -44,7 +44,7 @@ Where the sources disagree, ADR-017 gives the order: a later explicit founder de
 
     (spec §22; ux §23)
 - **T5. Only `dev` has a clock that can move.** Gates need requests to expire and campaigns to close on demand.
-    - In `dev` the time module adds an offset that `ops` scripts set.
+    - In `dev` the time module adds an offset that `ops` scripts set. One exception: the Studio authenticator's codes are checked against real time, without the offset, as the app counts (ADR-039).
     - In `prod` the offset is a constant zero, and a test proves that a `prod` configuration refuses any other.
 
     (ADR-011)

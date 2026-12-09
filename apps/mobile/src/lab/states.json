@@ -1,46 +1,191 @@
 [
-  { "id": "B01-nouvel-invite", "reference": "design/reference/screens/B01-nouvel-invite.png" },
-  { "id": "B01-nouvel-invite-bas", "reference": "design/reference/screens/B01-nouvel-invite.png" },
-  { "id": "B01-invite-de-retour", "reference": "design/reference/screens/B01-invite-de-retour.png" },
-  { "id": "B01-invite-de-retour-bas", "reference": "design/reference/screens/B01-invite-de-retour.png" },
-  { "id": "B01-lien-conserve", "reference": "design/reference/screens/B01-lien-conserve.png" },
-  { "id": "B01-lien-conserve-bas", "reference": "design/reference/screens/B01-lien-conserve.png" },
-  { "id": "B02-numero", "reference": "design/reference/screens/B02-numero.png" },
-  { "id": "B02-numero-bas", "reference": "design/reference/screens/B02-numero.png" },
-  { "id": "B02-numero-hors-ligne", "reference": "design/reference/screens/B02-numero-hors-ligne.png" },
-  { "id": "B02-numero-trop-d-essais", "reference": "design/reference/screens/B02-numero-trop-d-essais.png" },
-  { "id": "B02-code", "reference": "design/reference/screens/B02-code.png" },
-  { "id": "B02-code-incomplet" },
-  { "id": "B02-code-invalide", "reference": "design/reference/screens/B02-code-invalide.png" },
-  { "id": "B02-code-indisponible", "reference": "design/reference/screens/B02-code-indisponible.png" },
-  { "id": "B02-renvoi-en-attente", "reference": "design/reference/screens/B02-renvoi-en-attente.png" },
-  { "id": "B02-numero-perdu", "reference": "design/reference/screens/B02-numero-perdu.png" },
-  { "id": "B02-verification-interrompue", "reference": "design/reference/screens/B02-verification-interrompue.png" },
+  {
+    "id": "B01-nouvel-invite",
+    "reference": "design/reference/screens/B01-nouvel-invite.png"
+  },
+  {
+    "id": "B01-nouvel-invite-bas",
+    "reference": "design/reference/screens/B01-nouvel-invite.png"
+  },
+  {
+    "id": "B01-invite-de-retour",
+    "reference": "design/reference/screens/B01-invite-de-retour.png"
+  },
+  {
+    "id": "B01-invite-de-retour-bas",
+    "reference": "design/reference/screens/B01-invite-de-retour.png"
+  },
+  {
+    "id": "B01-lien-conserve",
+    "reference": "design/reference/screens/B01-lien-conserve.png"
+  },
+  {
+    "id": "B01-lien-conserve-bas",
+    "reference": "design/reference/screens/B01-lien-conserve.png"
+  },
+  {
+    "id": "B02-numero",
+    "reference": "design/reference/screens/B02-numero.png"
+  },
+  {
+    "id": "B02-numero-bas",
+    "reference": "design/reference/screens/B02-numero.png"
+  },
+  {
+    "id": "B02-numero-hors-ligne",
+    "reference": "design/reference/screens/B02-numero-hors-ligne.png"
+  },
+  {
+    "id": "B02-numero-trop-d-essais",
+    "reference": "design/reference/screens/B02-numero-trop-d-essais.png"
+  },
+  {
+    "id": "B02-code",
+    "reference": "design/reference/screens/B02-code.png"
+  },
+  {
+    "id": "B02-code-incomplet"
+  },
+  {
+    "id": "B02-code-invalide",
+    "reference": "design/reference/screens/B02-code-invalide.png"
+  },
+  {
+    "id": "B02-code-indisponible",
+    "reference": "design/reference/screens/B02-code-indisponible.png"
+  },
+  {
+    "id": "B02-renvoi-en-attente",
+    "reference": "design/reference/screens/B02-renvoi-en-attente.png"
+  },
+  {
+    "id": "B02-numero-perdu",
+    "reference": "design/reference/screens/B02-numero-perdu.png"
+  },
+  {
+    "id": "B02-verification-interrompue",
+    "reference": "design/reference/screens/B02-verification-interrompue.png"
+  },
   {
     "id": "B02-verification-interrompue-sans-lien",
     "reference": "design/reference/screens/B02-verification-interrompue-sans-lien.png"
   },
-  { "id": "B03-nom-et-ville", "reference": "design/reference/screens/B03-nom-et-ville.png" },
-  { "id": "B03-zones", "reference": "design/reference/screens/B03-zones.png" },
-  { "id": "B03-interets", "reference": "design/reference/screens/B03-interets.png" },
-  { "id": "B03-choix-d-invite-restaures", "reference": "design/reference/screens/B03-choix-d-invite-restaures.png" },
-  { "id": "B03-localite-inactive", "reference": "design/reference/screens/B03-localite-inactive.png" },
-  { "id": "B03-aucune-zone", "reference": "design/reference/screens/B03-aucune-zone.png" },
-  { "id": "B03-hors-ligne" },
-  { "id": "B04-peu-d-offres", "reference": "design/reference/screens/B04-peu-d-offres.png" },
-  { "id": "B04-peu-d-offres-bas", "reference": "design/reference/screens/B04-peu-d-offres.png" },
-  { "id": "B08-aucune-recherche", "reference": "design/reference/screens/B08-aucune-recherche.png" },
-  { "id": "B15-aucun-plan-dans-tes-zones", "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png" },
-  { "id": "B15-aucun-plan-d-achat", "reference": "design/reference/screens/B15-aucun-plan-d-achat.png" },
-  { "id": "B29-moi" },
-  { "id": "B29-moi-invite" },
-  { "id": "M04-rien-a-traiter", "reference": "design/reference/screens/M04-rien-a-traiter.png" },
-  { "id": "M05-aucune-demande", "reference": "design/reference/screens/M05-aucune-demande.png" },
-  { "id": "M06-aucune-offre", "reference": "design/reference/screens/M06-aucune-offre.png" },
-  { "id": "M16-aucune-vente", "reference": "design/reference/screens/M16-aucune-vente.png" },
-  { "id": "M20-aucune-boutique" },
-  { "id": "components-boutons", "reference": "design/reference/components/components-02a-bouton-principal.png" },
-  { "id": "components-champs", "reference": "design/reference/components/components-10b-numero-et-code.png" },
-  { "id": "components-navigation", "reference": "design/reference/components/components-11-navigation.png" },
-  { "id": "components-retours", "reference": "design/reference/components/components-12-retours-d-etat.png" }
+  {
+    "id": "B03-nom-et-ville",
+    "reference": "design/reference/screens/B03-nom-et-ville.png"
+  },
+  {
+    "id": "B03-zones",
+    "reference": "design/reference/screens/B03-zones.png"
+  },
+  {
+    "id": "B03-interets",
+    "reference": "design/reference/screens/B03-interets.png"
+  },
+  {
+    "id": "B03-choix-d-invite-restaures",
+    "reference": "design/reference/screens/B03-choix-d-invite-restaures.png"
+  },
+  {
+    "id": "B03-localite-inactive",
+    "reference": "design/reference/screens/B03-localite-inactive.png"
+  },
+  {
+    "id": "B03-aucune-zone",
+    "reference": "design/reference/screens/B03-aucune-zone.png"
+  },
+  {
+    "id": "B03-hors-ligne"
+  },
+  {
+    "id": "B04-peu-d-offres",
+    "reference": "design/reference/screens/B04-peu-d-offres.png"
+  },
+  {
+    "id": "B04-peu-d-offres-bas",
+    "reference": "design/reference/screens/B04-peu-d-offres.png"
+  },
+  {
+    "id": "B04-donnees-anciennes",
+    "reference": "design/reference/screens/B04-donnees-anciennes.png"
+  },
+  {
+    "id": "B08-aucune-recherche",
+    "reference": "design/reference/screens/B08-aucune-recherche.png"
+  },
+  {
+    "id": "B15-aucun-plan-dans-tes-zones",
+    "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
+  },
+  {
+    "id": "B15-aucun-plan-d-achat",
+    "reference": "design/reference/screens/B15-aucun-plan-d-achat.png"
+  },
+  {
+    "id": "B29-moi",
+    "reference": "design/reference/screens/B29-moi.png"
+  },
+  {
+    "id": "B29-moi-invite",
+    "reference": "design/reference/screens/B29-moi-invite.png"
+  },
+  {
+    "id": "B29-mes-zones",
+    "reference": "design/reference/screens/B29-mes-zones.png"
+  },
+  {
+    "id": "B29-modifier-mes-zones"
+  },
+  {
+    "id": "B29-zone-archivee"
+  },
+  {
+    "id": "B29-modifications-non-enregistrees",
+    "reference": "design/reference/screens/B29-modifications-non-enregistrees.png"
+  },
+  {
+    "id": "B29-recuperation-necessaire",
+    "reference": "design/reference/screens/B29-recuperation-necessaire.png"
+  },
+  {
+    "id": "B29-zones-invite"
+  },
+  {
+    "id": "B29-hors-connexion"
+  },
+  {
+    "id": "M04-rien-a-traiter",
+    "reference": "design/reference/screens/M04-rien-a-traiter.png"
+  },
+  {
+    "id": "M05-aucune-demande",
+    "reference": "design/reference/screens/M05-aucune-demande.png"
+  },
+  {
+    "id": "M06-aucune-offre",
+    "reference": "design/reference/screens/M06-aucune-offre.png"
+  },
+  {
+    "id": "M16-aucune-vente",
+    "reference": "design/reference/screens/M16-aucune-vente.png"
+  },
+  {
+    "id": "M20-aucune-boutique"
+  },
+  {
+    "id": "components-boutons",
+    "reference": "design/reference/components/components-02a-bouton-principal.png"
+  },
+  {
+    "id": "components-champs",
+    "reference": "design/reference/components/components-10b-numero-et-code.png"
+  },
+  {
+    "id": "components-navigation",
+    "reference": "design/reference/components/components-11-navigation.png"
+  },
+  {
+    "id": "components-retours",
+    "reference": "design/reference/components/components-12-retours-d-etat.png"
+  }
 ]

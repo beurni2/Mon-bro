@@ -4,6 +4,7 @@
 // bound to the installation that asked; enrolment only inside the window `ops` opens; a new secret
 // voids the old; no code twice in its step; the lock after five failures, lifted only by `ops`.
 import { runStaffCommand } from "@monbro/api";
+import { totpAt } from "@monbro/api/testing";
 import { afterAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "./kit.ts";
 
@@ -311,5 +312,68 @@ describe("verifying the second factor (T21)", () => {
     expect((await second(step.token, kit.totp(secret), installation)).statusCode).toBe(429);
     await runStaffCommand({ sql: kit.sql, clock: kit.clock }, "unlock", staff);
     expect((await second(step.token, kit.totp(secret), installation)).statusCode).toBe(200);
+  });
+});
+
+// Its own kit, so the offset it moves stays with these tests, as it stays on dev.
+describe("the code against real time, whatever dev's clock says (ADR-039)", () => {
+  const moved = makeKit();
+  afterAll(() => moved.close());
+
+  function verify(token: string, code: string, installation: string) {
+    return moved.post("/v1/auth/second-factor/verify", {
+      second_factor_token: token,
+      totp_code: code,
+      installation_id: installation,
+    });
+  }
+
+  it("signs in with the authenticator's code after dev's clock moved past the enrolment, and refuses a code of the moved time", async () => {
+    // As on dev on 9 December: enrolled, then SP3 moved dev's clock 696 seconds ahead (23 steps).
+    const staff = moved.number();
+    const secret = await moved.enrolledStaff(staff);
+    moved.clock.shift(696_000);
+    const installation = moved.installation();
+    const { token } = await moved.studioToken(staff, installation);
+    const ofMovedTime = totpAt(secret, moved.clock.peek().epochMicroseconds);
+    const shown = [-1, 0, 1].map((steps) => moved.totp(secret, steps));
+    expect(shown).not.toContain(ofMovedTime);
+    expect((await verify(token, ofMovedTime, installation)).json<Json>()).toMatchObject({
+      code: "TOTP_INVALID",
+      attempts_left: 4,
+    });
+    const answer = await verify(token, moved.totp(secret), installation);
+    expect(answer.statusCode).toBe(200);
+    // Only the code reads real time: the session's times are still the server's, dev's moved clock (T1).
+    const session = answer.json<{ session: Json }>().session;
+    expect(Date.parse(session["server_time"] as string)).toBe(Number(moved.clock.peek().epochMicroseconds / 1000n));
+  });
+
+  it("still takes no code twice in its step while dev's clock is moved, and takes the next step's", async () => {
+    const staff = moved.number();
+    const secret = await moved.enrolledStaff(staff);
+    moved.clock.shift(696_000);
+    const installation = moved.installation();
+    const first = await moved.studioToken(staff, installation);
+    moved.clock.advance(MINUTE);
+    const next = await moved.studioToken(staff, installation);
+    const code = moved.totp(secret);
+    expect((await verify(first.token, code, installation)).statusCode).toBe(200);
+    expect((await verify(next.token, code, installation)).json<Json>()).toMatchObject({
+      code: "TOTP_INVALID",
+      attempts_left: 4,
+    });
+    moved.clock.advance(30_000);
+    expect((await verify(next.token, moved.totp(secret), installation)).statusCode).toBe(200);
+  });
+
+  it("finishes an enrolment begun while dev's clock is moved with the authenticator's first code", async () => {
+    moved.clock.shift(30 * MINUTE);
+    const staff = moved.number();
+    await moved.grant(staff, "admin");
+    const installation = moved.installation();
+    const { token } = await moved.studioToken(staff, installation);
+    const secret = await moved.enroll(token, installation);
+    expect((await verify(token, moved.totp(secret), installation)).statusCode).toBe(200);
   });
 });

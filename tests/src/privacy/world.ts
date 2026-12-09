@@ -129,7 +129,7 @@ export interface PlantedWorld extends World {
   staff(state: "enrolling" | "enrolled" | "locked"): Promise<Staff>;
   /** Ends the staff member's role through the staff-grant script. */
   revoke(phone: string): Promise<void>;
-  /** The authenticator's code for `secret` at the API's clock's now. */
+  /** The authenticator's code for `secret` at real time, as an app shows it (ADR-039). */
   totp(secret: Buffer): Promise<string>;
   /** The role's account's version now. */
   version(role: PersonRole): Promise<number>;
@@ -580,7 +580,8 @@ export async function plantWorld(
       await runStaffCommand({ sql, clock }, "revoke", phone, "admin");
     },
     async totp(secret) {
-      return totpAt(secret, (await sql.begin((tx) => clock.sample(tx))).epochMicroseconds);
+      // As an authenticator app shows it: from real time (ADR-039).
+      return totpAt(secret, (await sql.begin((tx) => clock.wall(tx))).wallMicroseconds);
     },
     async version(role) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;

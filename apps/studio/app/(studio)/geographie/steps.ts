@@ -11,8 +11,11 @@
 // - A preview the API no longer takes (expired, out of date, or not this operator's) shows "Aperçu
 //   périmé" (F29) with the reason kept, and the list read again: if the change is already in place
 //   (made by another operator, or by a first attempt whose answer was lost), the page says so
-//   rather than offering the opposite change (./flow.tsx StaleView). FORBIDDEN shows the refused
-//   state (F47) without signing out.
+//   rather than offering the opposite change (./flow.tsx StaleView). A preview of a change already
+//   in place (the API's INVALID_REQUEST naming `action`: another operator made it, or the history's
+//   way back was asked after a later change) goes to the same step, marked in place on the API's
+//   word, so the page says so instead of showing a refusal. FORBIDDEN shows the refused state (F47)
+//   without signing out.
 // Each step says when the list must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on: an action forgets the session, a page goes through /deconnexion.
 // Studio's server calls the API with the session's token; the page gets back only what it shows.
@@ -69,6 +72,9 @@ export type GeographyState =
       /** The last preview, whose counts F29 still shows; none when a new one failed. */
       readonly preview: Previewed | null;
       readonly reason: string;
+      /** True when the API refused the preview as asking for the state the place already has:
+       * the change is in place whatever the list read beside it says. */
+      readonly inPlace?: true;
       readonly problem?: Problem;
     }
   | {
@@ -156,7 +162,8 @@ export function stateOf(value: unknown): GeographyState {
   if (value["view"] === "stale" && isRecord(value["picked"])) {
     const picked = pickedOf(`${String(value["picked"]["action"])}:${String(value["picked"]["targetId"])}`);
     if (picked === null) return LIST;
-    return { view: "stale", picked, preview: previewedOf(value["preview"]), reason };
+    const stale = { view: "stale", picked, preview: previewedOf(value["preview"]), reason } as const;
+    return value["inPlace"] === true ? { ...stale, inPlace: true } : stale;
   }
   return LIST;
 }
@@ -206,16 +213,21 @@ export async function previewChange(
     };
     return next({ view: "preview", preview, command: { key: randomUUID(), sentFor: null }, reason: kept });
   }
+  const last = from.view === "stale" ? from.preview : from.view === "preview" ? from.preview : null;
   if (result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") return { ended: true };
     if (result.error.code === "FORBIDDEN") return refused(picked, "previewGeographyChange", result.error.request_id);
     // The locality or zone isn't there any more: the list is read again.
     if (result.error.code === "NOT_FOUND") return next({ view: "list", problem: { kind: "gone" } }, true);
+    // Opening what's open or closing what's closed: "Changement déjà en place" with the history,
+    // and nothing to confirm, on the API's word even if the list, read again behind it, lags.
+    if (result.error.code === "INVALID_REQUEST" && result.error.param === "action") {
+      return next({ view: "stale", picked, preview: last, reason: kept, inPlace: true }, true);
+    }
   }
   // From the list, the list says what failed; from "Aperçu périmé", it stays, with the reason.
   const problem = problemOf(result);
   if (from.view === "list") return next({ view: "list", problem });
-  const last = from.view === "stale" ? from.preview : from.view === "preview" ? from.preview : null;
   return next({ view: "stale", picked, preview: last, reason: kept, problem });
 }
 
