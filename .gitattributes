@@ -1,0 +1,6 @@
+# ADR-037: two lanes' new items at the end of these append-only logs merge by union in a
+# local `git merge origin/main`, instead of conflicting. GitHub's own conflict check ignores
+# this, so a PR can still show a conflict until its lane merges main in.
+docs/DECISIONS.md merge=union
+docs/QUESTIONS.md merge=union
+docs/LIMITATIONS.md merge=union

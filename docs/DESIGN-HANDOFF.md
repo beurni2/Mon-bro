@@ -102,7 +102,8 @@ Below the code block, outside it, tell the founder where the result goes: the br
     - `built from spec`: built from the sources while its frame is still to come;
     - `built`: built from its final frame;
     - `approved`: the founder passed it at a gate.
-- Keep it current in the same commit as the change. The journal's state section quotes its counts.
+- Keep it current in the same commit as the change. Its counts aren't written in it: `python3 tools/ci/inventory_counts.py` prints them, and the app lane's journal file quotes them (ADR-037).
+- Each lane edits only its own families' rows (the lane each family names), except the app lane's design PR for a handoff, which writes every delivered state's final frame and status, the web lane's included (`docs/MILESTONES.md`, "Lanes"). A new known difference (KD) is the app lane's to add; the web lane asks under "Needs from the other lanes".
 
 ## How frames come back
 
