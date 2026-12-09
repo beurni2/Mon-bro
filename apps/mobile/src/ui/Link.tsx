@@ -1,7 +1,9 @@
-// A text link in forest, semibold, in a 48-point target (handoff 1's `.link`).
-import { Pressable, StyleSheet, type ViewStyle } from "react-native";
+// A text link in forest, semibold, in a 48-point target (handoff 1's `.link`), with the forward
+// chevron after its words where the frame draws one (handoff 2's F02, F04, F14: "Réessayer ›").
+import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
-import { touch } from "./theme.ts";
+import { Icon } from "./Icon.tsx";
+import { color, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
 export function Link({
@@ -11,8 +13,14 @@ export function Link({
   align = "start",
   accessibilityLabel,
   style,
+  chevron,
+  role = "link",
 }: {
   label: string;
+  /** "button" for words styled as a link that act rather than go somewhere ("Réessayer"). */
+  role?: "link" | "button";
+  /** The forward chevron after the words (decorative: the words say where it goes). */
+  chevron?: boolean;
   style?: ViewStyle | undefined;
   /** What a screen reader says when the visible words need their context ("Voir tout"). */
   accessibilityLabel?: string | undefined;
@@ -25,7 +33,7 @@ export function Link({
     <Pressable
       testID={testID}
       onPress={onPress}
-      accessibilityRole={onPress ? "link" : "text"}
+      accessibilityRole={onPress ? role : "text"}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [
         styles.link,
@@ -35,9 +43,18 @@ export function Link({
         pressed && styles.pressed,
       ]}
     >
-      <Txt variant="strong" tone="forest" style={[styles.label, align === "end" && styles.endText]}>
-        {label}
-      </Txt>
+      {chevron ? (
+        <View style={styles.inline}>
+          <Txt variant="strong" tone="forest" style={[styles.label, styles.shrink]}>
+            {label}
+          </Txt>
+          <Icon name="forward" size={17} color={color.forest} />
+        </View>
+      ) : (
+        <Txt variant="strong" tone="forest" style={[styles.label, align === "end" && styles.endText]}>
+          {label}
+        </Txt>
+      )}
     </Pressable>
   );
 }
@@ -49,4 +66,6 @@ const styles = StyleSheet.create({
   endText: { textAlign: "right" },
   pressed: { opacity: 0.7 },
   label: { fontFamily: "SourceSans3_600SemiBold" },
+  inline: { flexDirection: "row", alignItems: "center", gap: 7 },
+  shrink: { flexShrink: 1 },
 });

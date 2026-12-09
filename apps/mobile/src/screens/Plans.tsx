@@ -1,6 +1,12 @@
-// B15 · Bons plans / Aucun plan dans tes zones: the segment between Plans d'offre and Plans
-// d'achat as handoff 0's sheet 11 draws it (selection marked by fill, check and label, T49), and
-// each type's empty state in the words and icons of F19 (ux §01, §10).
+// B15 · Les bons plans, from handoff 2's F07 (Aucun plan dans tes zones) and F08 (Aucun plan
+// d'achat): the title and its line, the segment between Plans d'offre and Plans d'achat as handoff
+// 0's sheet 11 draws it (selection marked by fill, check and label, T49), and each kind's empty
+// state with the buyer's zones under it once B03 gives them (the Lab shows Ben's) (ux §01, §10).
+// F07's "Mes plans", its line "Élargis tes zones pour voir les Plans d'offre disponibles." with
+// "Élargir la recherche", and F08's "Créer un Plan d'achat" with the line that offers it ("Tu peux
+// aussi réunir les personnes qui cherchent le même produit."), come with what they need (Mes zones
+// in slice 4, Plans d'offre from Stage 6, creating a Plan d'achat in Stage 7), rather than promise
+// what isn't there: until then the line says what will appear (new copy, as on Accueil).
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -12,10 +18,22 @@ import { Txt } from "../ui/Txt.tsx";
 
 export type PlanKind = "offers" | "buying";
 
-export function Plans({ kind, onKind }: { kind: PlanKind; onKind: (kind: PlanKind) => void }) {
+export function Plans({
+  kind,
+  zones,
+  onKind,
+}: {
+  kind: PlanKind;
+  zones?: readonly string[] | undefined;
+  onKind: (kind: PlanKind) => void;
+}) {
+  const where = zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null;
   return (
     <Screen testID="plans" tabbed>
-      <Txt variant="title">{tb("plans.title")}</Txt>
+      <View style={styles.major}>
+        <Txt variant="title">{tb("plans.title")}</Txt>
+        <Txt variant="sub">{tb("plans.lead")}</Txt>
+      </View>
       <View style={styles.seg} accessibilityRole="tablist">
         {(["offers", "buying"] as const).map((k) => {
           const on = k === kind;
@@ -41,12 +59,14 @@ export function Plans({ kind, onKind }: { kind: PlanKind; onKind: (kind: PlanKin
         })}
       </View>
       {kind === "offers" ? (
-        <StatusCard icon="shop" title={tb("home.noOffers")}>
-          <Txt>{tb("home.noOffersBody")}</Txt>
+        <StatusCard icon="tag" title={tb("plans.noOffers")}>
+          <Txt>{tb("plans.noOffersBody")}</Txt>
+          {where}
         </StatusCard>
       ) : (
-        <StatusCard icon="bag" title={tb("home.noBuying")}>
-          <Txt>{tb("home.noBuyingBody")}</Txt>
+        <StatusCard icon="bag" title={tb("plans.noBuying")}>
+          <Txt>{tb("plans.noBuyingBody")}</Txt>
+          {where}
         </StatusCard>
       )}
     </Screen>
@@ -54,6 +74,7 @@ export function Plans({ kind, onKind }: { kind: PlanKind; onKind: (kind: PlanKin
 }
 
 const styles = StyleSheet.create({
+  major: { gap: 6 },
   seg: {
     flexDirection: "row",
     borderWidth: 1,

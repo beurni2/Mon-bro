@@ -18,12 +18,14 @@ import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
-import { fixtures } from "../../fixtures/lab.ts";
+import { fixtures, labServerTime } from "../../fixtures/lab.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
 
 const noop = () => undefined;
+/** The fixtures' "now" (2 December at 08:40), as the time of a failed try ("Dernier essai"). */
+const triedAt = Date.parse(labServerTime);
 
 function WithTabs({ children, active, pro }: { children: ReactNode; active: string; pro?: boolean }) {
   return (
@@ -82,9 +84,11 @@ const welcome = (variant: "new" | "returning" | "link") => (
 
 const atEnd = (state: ReactNode) => <OpensAtEnd.Provider value>{state}</OpensAtEnd.Provider>;
 
+/** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it; M20 / Aucune
+ * boutique has no branch to name. */
 const pro = (tab: ProTab, route: string) => (
   <WithTabs active={route} pro>
-    <ProEmpty tab={tab} onBack={noop} />
+    <ProEmpty tab={tab} scope={tab === "shop" ? undefined : fixtures.pro} onBack={noop} onRequests={noop} />
   </WithTabs>
 );
 
@@ -97,30 +101,33 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B01-lien-conserve-bas": () => atEnd(welcome("link")),
   "B02-numero": () => number({}),
   "B02-numero-bas": () => atEnd(number({})),
-  "B02-numero-hors-ligne": () => number({ error: "offline" }),
+  "B02-numero-hors-ligne": () => number({ error: "offline", failedAt: triedAt }),
   "B02-numero-trop-d-essais": () => number({ error: "rateLimited", waitLeft: 42 }),
-  "B02-code": () => code({}),
+  // Handoff 1's F05 and F07 draw six dots: a code typed, masked (the frames' script).
+  "B02-code": () => code({ code: fixtures.code }),
   "B02-code-incomplet": () => code({ code: fixtures.code.slice(0, 3), error: "incomplete" }),
   "B02-code-invalide": () => code({ error: "invalid" }),
-  "B02-code-indisponible": () => code({ error: "unavailable" }),
-  "B02-renvoi-en-attente": () => code({ resendIn: 42 }),
+  "B02-code-indisponible": () =>
+    code({ code: fixtures.code, error: "unavailable", failedAt: triedAt, failedAction: "verify" }),
+  "B02-renvoi-en-attente": () => code({ code: fixtures.code, resendIn: 42 }),
   "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
   "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true, linkKept: true }),
+  "B02-verification-interrompue-sans-lien": () => code({ resendIn: 42, resumed: true }),
   "B04-peu-d-offres": home,
   "B04-peu-d-offres-bas": () => atEnd(home()),
   "B08-aucune-recherche": () => (
     <WithTabs active="recherches">
-      <Searches />
+      <Searches zones={fixtures.zones} />
     </WithTabs>
   ),
   "B15-aucun-plan-dans-tes-zones": () => (
     <WithTabs active="bons-plans">
-      <Plans kind="offers" onKind={noop} />
+      <Plans kind="offers" zones={fixtures.zones} onKind={noop} />
     </WithTabs>
   ),
   "B15-aucun-plan-d-achat": () => (
     <WithTabs active="bons-plans">
-      <Plans kind="buying" onKind={noop} />
+      <Plans kind="buying" zones={fixtures.zones} onKind={noop} />
     </WithTabs>
   ),
   "B29-moi": () => (
