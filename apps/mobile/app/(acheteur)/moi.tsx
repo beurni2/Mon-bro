@@ -1,4 +1,5 @@
-// Moi: the account, the switch into Espace Pro (ux §01), signing out.
+// Moi: the account, the switch into Espace Pro (ux §01), signing out. A guest signs in from here
+// and comes back here (T19).
 import { useRouter } from "expo-router";
 
 import { Me } from "../../src/screens/Me.tsx";
@@ -12,7 +13,7 @@ export default function Moi() {
       <Me
         signedIn={false}
         onSignIn={() => {
-          router.push("/connexion");
+          router.push({ pathname: "/connexion", params: { next: "/moi" } });
         }}
       />
     );

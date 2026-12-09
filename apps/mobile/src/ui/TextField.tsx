@@ -1,0 +1,144 @@
+// A one-line text field as sheet 10a draws it ("Produit recherché"): the label above in bold, the
+// field on the surface with the control's edge and radius 12, a forest ring when focused, a
+// critical edge and the error under it when refused, the hint under it otherwise; and the search
+// field of sheet 05 and B03's F11 ("Rechercher une zone"), with the magnifier before the words.
+// When the field is refused, focus comes back to it (ux §03).
+import { useId, useRef, useState, type ComponentRef } from "react";
+import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+
+import { useFocusOnError } from "./a11y.ts";
+import { Icon } from "./Icon.tsx";
+import { color, font, radius, touch, type } from "./theme.ts";
+import { Txt } from "./Txt.tsx";
+
+type Props = {
+  label: string;
+  value: string;
+  onChange: (text: string) => void;
+  onSubmit?: () => void;
+  error?: string | undefined;
+  hint?: string | undefined;
+  maxLength?: number;
+  editable?: boolean;
+  autoComplete?: TextInputProps["autoComplete"];
+  textContentType?: TextInputProps["textContentType"];
+  returnKeyType?: TextInputProps["returnKeyType"];
+  testID?: string;
+};
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  onSubmit,
+  error,
+  hint,
+  maxLength,
+  editable = true,
+  autoComplete,
+  textContentType,
+  returnKeyType = "next",
+  testID,
+}: Props) {
+  const [focused, setFocused] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const labelId = useId();
+  useFocusOnError(error, input);
+  return (
+    <View style={styles.stack}>
+      <Txt variant="strong" nativeID={labelId}>
+        {label}
+      </Txt>
+      <View style={[styles.ring, focused && !error && styles.ringOn]}>
+        <TextInput
+          ref={input}
+          testID={testID}
+          value={value}
+          onChangeText={onChange}
+          onSubmitEditing={onSubmit}
+          onFocus={() => {
+            setFocused(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+          }}
+          editable={editable}
+          maxLength={maxLength}
+          autoComplete={autoComplete}
+          textContentType={textContentType}
+          autoCapitalize="words"
+          returnKeyType={returnKeyType}
+          accessibilityLabel={label}
+          accessibilityLabelledBy={labelId}
+          accessibilityHint={error ?? hint}
+          style={[styles.field, styles.input, error ? styles.invalid : null]}
+        />
+      </View>
+      {error ? (
+        <Txt variant="sub" tone="critical">
+          {error}
+        </Txt>
+      ) : hint ? (
+        <Txt variant="sub">{hint}</Txt>
+      ) : null}
+    </View>
+  );
+}
+
+/** The search field: the magnifier, then what's typed; its label is its placeholder's words. */
+export function SearchField({
+  label,
+  value,
+  onChange,
+  testID,
+}: {
+  label: string;
+  value: string;
+  onChange: (text: string) => void;
+  testID?: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[styles.ring, focused && styles.ringOn]}>
+      <View style={[styles.field, styles.row]}>
+        <Icon name="search" color={color.ink} />
+        <TextInput
+          testID={testID}
+          value={value}
+          onChangeText={onChange}
+          onFocus={() => {
+            setFocused(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+          }}
+          placeholder={label}
+          placeholderTextColor={color.ink}
+          accessibilityLabel={label}
+          autoCorrect={false}
+          returnKeyType="search"
+          style={[styles.input, styles.grow]}
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: 8 },
+  ring: { borderRadius: radius.control + 4, borderWidth: 2, borderColor: "transparent", padding: 2, margin: -4 },
+  ringOn: { borderColor: color.forest },
+  field: {
+    minHeight: touch,
+    borderWidth: 1,
+    borderColor: color.control,
+    borderRadius: radius.control,
+    backgroundColor: color.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
+  invalid: { borderWidth: 2, borderColor: color.critical },
+  input: { ...type.body, fontFamily: font.regular, color: color.ink, padding: 0 },
+  grow: { flex: 1, minWidth: 0 },
+});

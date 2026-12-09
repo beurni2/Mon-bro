@@ -15,6 +15,26 @@ export const fixtures = {
   phone: "00000027",
   phoneSuffix: "27",
   code: "482916",
+  /** B03's lists, as the contract's examples give them (packages/contracts/src/fixtures): the two
+   * cities, Ouagadougou open and Bobo-Dioulasso not yet; Ouagadougou's four zones; the catalog's
+   * five categories. */
+  cities: [
+    { id: "loc_ouagadougou", name: "Ouagadougou", active: true },
+    { id: "loc_bobo_dioulasso", name: "Bobo-Dioulasso", active: false },
+  ],
+  cityZones: [
+    { id: "zone_gounghin", name: "Gounghin" },
+    { id: "zone_ouaga_2000", name: "Ouaga 2000" },
+    { id: "zone_patte_doie", name: "Patte d’Oie" },
+    { id: "zone_pissy", name: "Pissy" },
+  ],
+  categories: [
+    { id: "cat_alimentation", name: "Alimentation" },
+    { id: "cat_electromenager", name: "Électroménager" },
+    { id: "cat_electronique", name: "Électronique" },
+    { id: "cat_energie", name: "Énergie solaire" },
+    { id: "cat_vetements", name: "Vêtements" },
+  ],
 } as const;
 
 /** The answers the Lab's queries start with (src/lab/LabData.tsx), in the contract's shapes and with

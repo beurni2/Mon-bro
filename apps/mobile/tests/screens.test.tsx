@@ -8,6 +8,7 @@ import type { TestInstance } from "test-renderer";
 import { fixtures } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
+import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty } from "../src/screens/Pro.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
@@ -60,7 +61,8 @@ function texts(node: TestInstance | null): string[] {
 function controls(node: TestInstance | null): TestInstance[] {
   if (!node) return [];
   const role = node.props.accessibilityRole as string | undefined;
-  const own = role === "button" || role === "link" || role === "tab" || node.type === "TextInput" ? [node] : [];
+  const own =
+    ["button", "link", "tab", "checkbox", "radio"].includes(role ?? "") || node.type === "TextInput" ? [node] : [];
   return [...own, ...node.children.flatMap((c) => (typeof c === "string" ? [] : controls(c)))];
 }
 
@@ -78,7 +80,7 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
     for (const text of all) expect(text).not.toMatch(/[{}]/);
   });
 
-  test("names every control for a screen reader: buttons, links, tabs and fields", async () => {
+  test("names every control for a screen reader: buttons, links, tabs, boxes, choices and fields", async () => {
     const { root } = await show(id);
     for (const control of controls(root)) {
       const label = control.props.accessibilityLabel as string | undefined;
@@ -241,6 +243,136 @@ describe("B02", () => {
     await render(<>{code({ resumed: true })}</>);
     expect(screen.getByText(tb("signin.interruptedBodyNumber"))).toBeTruthy();
     expect(screen.queryByText(tb("signin.interruptedBody"))).toBeNull();
+  });
+});
+
+describe("B03", () => {
+  const style = (node: TestInstance) =>
+    Object.assign({}, ...[node.props.style as object | object[]].flat(3).filter(Boolean)) as {
+      minHeight?: number;
+    };
+  const zones = (props: Partial<ZonesStepProps>) => (
+    <ZonesStep
+      onBack={noop}
+      city="Ouagadougou"
+      zones={fixtures.cityZones}
+      shown={fixtures.cityZones}
+      selected={[]}
+      onToggle={noop}
+      search=""
+      onSearch={noop}
+      none={false}
+      busy={false}
+      onSave={noop}
+      {...props}
+    />
+  );
+
+  test("each step under the top bar, with its step and its words (F10 to F12)", async () => {
+    await show("B03-nom-et-ville");
+    expect(screen.getByText(tb("prefs.header"))).toBeTruthy();
+    expect(screen.getByText(tb("prefs.step", { step: 1 }))).toBeTruthy();
+    expect(screen.getByText("Faisons connaissance")).toBeTruthy();
+    expect(screen.getByText("Ta ville sert à te montrer les boutiques et les zones disponibles.")).toBeTruthy();
+    expect(screen.getByLabelText(tb("prefs.back"))).toBeTruthy();
+    await show("B03-zones");
+    expect(screen.getByText("Étape 2 sur 3")).toBeTruthy();
+    expect(screen.getByText("Ville · Ouagadougou")).toBeTruthy();
+    expect(screen.getByText("3 zones sélectionnées")).toBeTruthy();
+    expect(screen.getByText(tb("prefs.zonesInfo"))).toBeTruthy();
+    await show("B03-interets");
+    expect(screen.getByText("Étape 3 sur 3")).toBeTruthy();
+    expect(screen.getByText("Facultatif · tu pourras changer tes choix.")).toBeTruthy();
+    expect(screen.getByTestId("prefs-skip")).toBeTruthy();
+  });
+
+  test("zones and interests read as boxes with their state; each is at least 48 points high (T51)", async () => {
+    await show("B03-zones");
+    const gounghin = screen.getByLabelText("Gounghin");
+    expect(gounghin.props.accessibilityRole).toBe("checkbox");
+    expect(gounghin.props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByLabelText("Ouaga 2000").props.accessibilityState).toEqual({ checked: false });
+    expect(style(gounghin).minHeight).toBeGreaterThanOrEqual(48);
+    await show("B03-interets");
+    const chip = screen.getByLabelText("Électronique");
+    expect(chip.props.accessibilityRole).toBe("checkbox");
+    expect(chip.props.accessibilityState).toEqual({ checked: true });
+    expect(style(chip).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
+  test("the cities open as one choice each in a group, an inactive one said so, each at least 48 points high", async () => {
+    const [ouagadougou] = fixtures.cities;
+    const onCity = jest.fn();
+    await render(
+      <NameStep
+        onBack={noop}
+        name="Ben"
+        onName={noop}
+        cities={fixtures.cities}
+        city={ouagadougou}
+        citiesOpen
+        onCities={noop}
+        onCity={onCity}
+        busy={false}
+        onContinue={noop}
+      />,
+    );
+    expect(screen.getByTestId("prefs-city").props.accessibilityState).toEqual({ expanded: true, disabled: false });
+    const bobo = screen.getByLabelText(`Bobo-Dioulasso, ${tb("prefs.cityInactive")}`);
+    expect(bobo.props.accessibilityRole).toBe("radio");
+    expect(bobo.props.accessibilityState).toEqual({ checked: false });
+    expect(screen.getByLabelText("Ouagadougou").props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByTestId("prefs-cities").props.accessibilityRole).toBe("radiogroup");
+    // Each a 48-point target (T51): the field and every city.
+    expect(style(screen.getByTestId("prefs-city")).minHeight).toBeGreaterThanOrEqual(48);
+    expect(style(bobo).minHeight).toBeGreaterThanOrEqual(48);
+    await fireEvent.press(bobo);
+    expect(onCity).toHaveBeenCalledWith(fixtures.cities[1]);
+  });
+
+  test("no zone (F15): the line under the boxes and the panel, in place of the count and the notice", async () => {
+    await show("B03-aucune-zone");
+    expect(screen.getByText("Choisis au moins une zone pour continuer.")).toBeTruthy();
+    expect(screen.getByText("Aucune zone sélectionnée")).toBeTruthy();
+    expect(screen.getByText("Sélectionne au moins une zone pour enregistrer tes préférences.")).toBeTruthy();
+    expect(screen.queryByText(tb("prefs.zonesInfo"))).toBeNull();
+  });
+
+  test("a search with no match says so, and clearing it shows every zone again", async () => {
+    const onSearch = jest.fn();
+    await render(zones({ search: "centre", shown: [], onSearch }));
+    expect(screen.getByText("Aucune zone trouvée")).toBeTruthy();
+    expect(screen.getByText("Modifie ta recherche pour voir les zones disponibles.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("prefs-zones-clear"));
+    expect(onSearch).toHaveBeenCalledWith("");
+  });
+
+  test("offline, saving is disabled with the reason beside it (T52)", async () => {
+    await render(zones({ offline: true, selected: ["zone_gounghin"] }));
+    expect(screen.getByText(tb("prefs.offlineReason"))).toBeTruthy();
+    expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toEqual({ disabled: true, busy: false });
+  });
+
+  test("the zones not read: the failure panel with Réessayer, and no notice", async () => {
+    await show("B03-hors-ligne");
+    expect(screen.getByText(tb("prefs.offlineTitle"))).toBeTruthy();
+    expect(screen.getByText(tb("prefs.offlineBody"))).toBeTruthy();
+    expect(screen.getByTestId("prefs-retry")).toBeTruthy();
+    expect(screen.queryByText(tb("prefs.zonesInfo"))).toBeNull();
+  });
+
+  test("the inactive city (F14) names it, and offers the open city only when there is one", async () => {
+    await show("B03-localite-inactive");
+    expect(screen.getByText("Bobo-Dioulasso")).toBeTruthy();
+    expect(screen.getByText("Mon Bro n’est pas encore disponible ici.")).toBeTruthy();
+    expect(screen.getByText("Choisir Ouagadougou")).toBeTruthy();
+    expect(screen.getByTestId("prefs-browse")).toBeTruthy();
+  });
+
+  test("with no city open, F14 offers none, only the way back to browsing", async () => {
+    await render(<InactiveStep onBack={noop} city="Bobo-Dioulasso" onBrowse={noop} />);
+    expect(screen.queryByTestId("prefs-inactive-pick")).toBeNull();
+    expect(screen.getByTestId("prefs-browse")).toBeTruthy();
   });
 });
 
