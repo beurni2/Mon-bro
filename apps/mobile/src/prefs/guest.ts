@@ -33,7 +33,9 @@ function parse(raw: string | null): GuestChoices | null {
   const { api, locality, zones } = value as { api?: unknown; locality?: unknown; zones?: unknown };
   if (api !== (API_URL ?? "") || !isPlace(locality)) return null;
   if (!Array.isArray(zones) || zones.length === 0 || !zones.every(isPlace)) return null;
-  return { locality: { id: locality.id, name: locality.name }, zones: zones.map(({ id, name }) => ({ id, name })) };
+  // Each zone once: the save sends them as a set (the contract's `zone_ids` are unique).
+  const unique = zones.filter((zone, at) => zones.findIndex((one) => one.id === zone.id) === at);
+  return { locality: { id: locality.id, name: locality.name }, zones: unique.map(({ id, name }) => ({ id, name })) };
 }
 
 /** The guest's choices kept on this phone, if any are this API's and of this shape. */

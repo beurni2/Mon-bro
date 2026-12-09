@@ -133,7 +133,8 @@
     "retry": "Réessayer",
     "offlineReason": "Tu es hors ligne. Reconnecte-toi pour enregistrer.",
     "conflict": "Ton profil vient de changer. Vérifie tes choix puis réessaie.",
-    "listAnd": "{list} et {last}"
+    "listAnd": "{list} et {last}",
+    "choicesLine": "{city} · {zones}"
   },
   "tabs": {
     "home": "Accueil",

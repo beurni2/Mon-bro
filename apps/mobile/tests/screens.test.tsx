@@ -300,7 +300,7 @@ describe("B03", () => {
     expect(style(chip).minHeight).toBeGreaterThanOrEqual(48);
   });
 
-  test("the cities open as one choice each, an inactive one said so", async () => {
+  test("the cities open as one choice each in a group, an inactive one said so, each at least 48 points high", async () => {
     const [ouagadougou] = fixtures.cities;
     const onCity = jest.fn();
     await render(
@@ -322,6 +322,10 @@ describe("B03", () => {
     expect(bobo.props.accessibilityRole).toBe("radio");
     expect(bobo.props.accessibilityState).toEqual({ checked: false });
     expect(screen.getByLabelText("Ouagadougou").props.accessibilityState).toEqual({ checked: true });
+    expect(screen.getByTestId("prefs-cities").props.accessibilityRole).toBe("radiogroup");
+    // Each a 48-point target (T51): the field and every city.
+    expect(style(screen.getByTestId("prefs-city")).minHeight).toBeGreaterThanOrEqual(48);
+    expect(style(bobo).minHeight).toBeGreaterThanOrEqual(48);
     await fireEvent.press(bobo);
     expect(onCity).toHaveBeenCalledWith(fixtures.cities[1]);
   });

@@ -42,6 +42,14 @@ describe("the guest's choices on the phone", () => {
     expect(await readGuestChoices()).toEqual({ locality: ouaga, zones: [gounghin] });
   });
 
+  test("keep each zone once, as the save sends them (the contract's zone_ids are unique)", async () => {
+    await AsyncStorage.setItem(
+      GUEST_KEY,
+      JSON.stringify({ api: API_URL, locality: ouaga, zones: [gounghin, pissy, gounghin] }),
+    );
+    expect(await readGuestChoices()).toEqual({ locality: ouaga, zones: [gounghin, pissy] });
+  });
+
   test.each([
     ["another API's", { api: "https://elsewhere.example", locality: ouaga, zones: [gounghin] }],
     ["without a city", { api: API_URL, zones: [gounghin] }],

@@ -10,7 +10,7 @@ export function listOf(names: readonly string[]): string {
 }
 
 export const choicesLine = (choices: GuestChoices) =>
-  `${choices.locality.name} · ${listOf(choices.zones.map((zone) => zone.name))}`;
+  tb("prefs.choicesLine", { city: choices.locality.name, zones: listOf(choices.zones.map((zone) => zone.name)) });
 
 /** "1 zone sélectionnée", "3 zones sélectionnées"; nothing for none (F15 shows its own line). */
 export const selectedLine = (count: number): string | null =>

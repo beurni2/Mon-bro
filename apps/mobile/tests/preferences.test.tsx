@@ -6,7 +6,8 @@
 // - No zone can't continue (F15), and nothing is sent.
 // - The guest's zones come back once (B01 / Invité de retour, F13), never to the next account.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { notifyManager } from "@tanstack/react-query";
+import { act, fireEvent, renderRouter, screen, testRouter, waitFor } from "expo-router/testing-library";
 import { join } from "node:path";
 import { BackHandler } from "react-native";
 
@@ -51,7 +52,7 @@ type Profile = {
   created_at: string;
 };
 type Call = { method: string; path: string; query: string; ifMatch: string | undefined; body: unknown };
-type Reply = Response | Error;
+type Reply = Response | Error | Promise<Response>;
 
 let profile: Profile;
 let open: Record<string, boolean>;
@@ -147,6 +148,11 @@ beforeEach(async () => {
   calls = [];
   replies = new Map();
   backs.length = 0;
+  // Expo Router's testing library fakes the timers, and TanStack tells its observers through a
+  // timer: told at once, every screen sees each answer as it would on a phone.
+  notifyManager.setScheduler((tell) => {
+    tell();
+  });
   watchConsole();
   const listen = BackHandler.addEventListener.bind(BackHandler);
   jest.spyOn(BackHandler, "addEventListener").mockImplementation((name, handler) => {
@@ -172,8 +178,15 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  notifyManager.setScheduler((tell) => setTimeout(tell, 0));
+  // The cache's timers too: told at once, a query a screen left can set a real one as it unmounts.
+  queryClient.clear();
   expectNothingSaid(["00000027", "482916", session.access_token, session.refresh_token]);
   jest.restoreAllMocks();
+});
+
+afterAll(() => {
+  queryClient.clear();
 });
 
 const reply = (route: string, ...answers: Reply[]) => {
@@ -488,9 +501,9 @@ test("a zone closed since it was listed: unticked, said, and the save goes witho
   expect(sent("PUT", "/v1/me/zones").at(-1)?.body).toEqual({ locality_id: ouaga.id, zone_ids: ["zone_gounghin"] });
 });
 
-test("a number in the name is refused on the field (T13); the interests chosen are saved", async () => {
+test("a name the API refuses is said on the field; the interests chosen are saved", async () => {
   signedIn();
-  reply("PATCH /v1/me", refusal(400, "INVALID_REQUEST", { param: "display_name" }));
+  reply("PATCH /v1/me", refusal(422, "INVALID_REQUEST", { param: "display_name" }));
   await renderRouter(app, { initialUrl: "/preferences" });
   await fireEvent.changeText(await screen.findByTestId("prefs-name-field"), "Awa 70000027");
   await fireEvent.press(screen.getByTestId("prefs-continue"));
@@ -529,4 +542,92 @@ test("a guest who opens B03 by a link goes to the start, and the phone's choices
   expect(await screen.findByTestId("welcome")).toBeTruthy();
   expect(router.getPathname()).toBe("/");
   expect(await AsyncStorage.getItem(GUEST_KEY)).not.toBeNull();
+});
+
+/** An answer held until the test lets it go. */
+function held(): { answer: Promise<Response>; release: (response: Response) => void } {
+  let release: (response: Response) => void = () => undefined;
+  const answer = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  return { answer, release };
+}
+
+test("Back during a save waits for its answer; the city stays as chosen while the name saves", async () => {
+  signedIn();
+  const name = held();
+  const zones = held();
+  reply("PATCH /v1/me", name.answer);
+  reply("PUT /v1/me/zones", zones.answer);
+  await renderRouter(app, { initialUrl: "/preferences" });
+  await fireEvent.changeText(await screen.findByTestId("prefs-name-field"), "Awa");
+  await fireEvent.press(screen.getByTestId("prefs-continue"));
+  await waitFor(() => {
+    expect(sent("PATCH", "/v1/me")).toHaveLength(1);
+  });
+  expect(screen.getByTestId("prefs-city").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("prefs-city"));
+  expect(screen.queryByTestId("prefs-cities")).toBeNull();
+  expect(await pressBack()).toBe(true);
+  expect(screen.getByTestId("prefs-name")).toBeTruthy();
+  await act(async () => {
+    name.release(
+      answer("PATCH", "/v1/me", new URLSearchParams(), `"${String(profile.version)}"`, { display_name: "Awa" }),
+    );
+    await name.answer;
+  });
+  await fireEvent.press(await screen.findByTestId("prefs-zone-zone_gounghin"));
+  await fireEvent.press(screen.getByTestId("prefs-zones-save"));
+  await waitFor(() => {
+    expect(sent("PUT", "/v1/me/zones")).toHaveLength(1);
+  });
+  // Back and a box pressed while the zones save do nothing; the answer then moves to step 3.
+  expect(await pressBack()).toBe(true);
+  await fireEvent.press(screen.getByTestId("prefs-zone-zone_pissy"));
+  expect(screen.getByTestId("prefs-zones")).toBeTruthy();
+  expect(checked("prefs-zone-zone_pissy")).toBe(false);
+  await act(async () => {
+    zones.release(
+      answer("PUT", "/v1/me/zones", new URLSearchParams(), `"${String(profile.version)}"`, {
+        locality_id: ouaga.id,
+        zone_ids: ["zone_gounghin"],
+      }),
+    );
+    await zones.answer;
+  });
+  expect(await screen.findByTestId("prefs-interests")).toBeTruthy();
+});
+
+test("step 2 holds its save until the zones are read; the keyboard's Next continues as the button does", async () => {
+  signedIn();
+  profile = { ...newAccount(), display_name: "Awa" };
+  const zones = held();
+  reply("GET /v1/zones", zones.answer);
+  await renderRouter(app, { initialUrl: "/preferences" });
+  await fireEvent(await screen.findByTestId("prefs-name-field"), "submitEditing");
+  expect(await screen.findByTestId("prefs-zones")).toBeTruthy();
+  expect(screen.getByText(tb("prefs.loading"))).toBeTruthy();
+  expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("prefs-zones-save"));
+  expect(screen.queryByTestId("prefs-zones-none")).toBeNull();
+  await act(async () => {
+    zones.release(answer("GET", "/v1/zones", new URLSearchParams({ locality_id: ouaga.id }), undefined, undefined));
+    await zones.answer;
+  });
+  expect(await screen.findByTestId("prefs-zone-zone_gounghin")).toBeTruthy();
+  expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: false });
+  expect(sent("PUT", "/v1/me/zones")).toEqual([]);
+});
+
+test("a complete profile deletes a guest's choices left by a sign-in whose profile read failed", async () => {
+  profile = { ...newAccount(), display_name: "Ben", locality: ouaga, zones: [gounghin], profile_complete: true };
+  reply("GET /v1/me", new TypeError("Network request failed"));
+  await saveGuestChoices({ locality: ouaga, zones: [pissy] });
+  await renderRouter(app, { initialUrl: "/connexion" });
+  await signInThroughB02();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  await waitFor(async () => {
+    expect(await AsyncStorage.getItem(GUEST_KEY)).toBeNull();
+  });
+  expect(screen.queryByTestId("prefs-name")).toBeNull();
 });

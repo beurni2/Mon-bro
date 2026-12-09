@@ -92,6 +92,9 @@ export function PreferencesFlow({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ kind: Stopped["kind"]; action: Action } | null>(null);
   const [refusal, setRefusal] = useState<string>();
+  /** Whether the guest's choices apply: an account with no zones yet, as B03 opened. Fixed then, so
+   * the profile each save returns (with zones, once they're saved) doesn't change where Back goes. */
+  const [restorable] = useState(() => guest !== null && me.zones.length === 0);
 
   /** The profile as last saved: each save's answer replaces the cached one. `saved` follows it on
    * screen; `latest()` reads it at the moment a save is sent. */
@@ -131,14 +134,15 @@ export function PreferencesFlow({
   const offeredIds = categoryList ? new Set(categoryList.map((category) => category.id)) : null;
   const chosenInterests = offeredIds ? interests.filter((id) => offeredIds.has(id)) : interests;
 
-  /** The guest's zones apply to an account with none yet, in the guest's own city. */
-  const restoring = guest !== null && me.zones.length === 0 && city?.id === guest.locality.id;
+  /** The guest's zones apply to an account with none yet, in the guest's own city; the ones still
+   * open, once the zones are read (null until then). */
+  const restoring = restorable && guest !== null && city?.id === guest.locality.id;
   const restored =
-    restoring && zoneList ? zoneList.filter((zone) => guest.zones.some((one) => one.id === zone.id)) : [];
+    restoring && zoneList ? zoneList.filter((zone) => guest.zones.some((one) => one.id === zone.id)) : null;
 
   let shownStep: StepName = step;
   if ((step === "zones" || step === "restored") && cityClosed) shownStep = "inactive";
-  else if (step === "restored" && restored.length === 0) shownStep = "zones";
+  else if (step === "restored" && (!restoring || restored?.length === 0)) shownStep = "zones";
 
   const clear = () => {
     setRefusal(undefined);
@@ -179,11 +183,13 @@ export function PreferencesFlow({
   /** Where step 1 leads for a city: the inactive city, the guest's choices, or the zones. */
   function onward(to: Place, isOpen: boolean) {
     setCitiesOpen(false);
+    // The city stays the one chosen, whatever a later read of the cities says.
+    setPicked(to);
     if (!isOpen) {
       setStep("inactive");
       return;
     }
-    if (guest !== null && me.zones.length === 0 && to.id === guest.locality.id) {
+    if (restorable && guest !== null && to.id === guest.locality.id) {
       setSelected(guest.zones.map((zone) => zone.id));
       setStep("restored");
       return;
@@ -231,7 +237,8 @@ export function PreferencesFlow({
 
   async function saveZones() {
     clear();
-    if (!city) return;
+    // Which zones are still open decides what's sent: nothing before they're read.
+    if (!city || zoneList === null) return;
     if (chosen.length === 0) {
       setNone(true);
       return;
@@ -296,9 +303,12 @@ export function PreferencesFlow({
   }
 
   function back() {
+    // A save under way decides where the step goes once it's answered.
+    if (busy) return;
     clear();
     setNone(false);
-    if (shownStep === "name") onLeave();
+    if (shownStep === "name" && citiesOpen) setCitiesOpen(false);
+    else if (shownStep === "name") onLeave();
     else if (shownStep === "interests") setStep(via);
     else setStep("name");
   }
@@ -344,8 +354,9 @@ export function PreferencesFlow({
         refusal={refusal}
         offline={offline}
         city={city?.name ?? ""}
-        zones={restored.map((zone) => zone.name)}
+        zones={restored?.map((zone) => zone.name) ?? null}
         onEdit={() => {
+          if (busy) return;
           clear();
           setStep("zones");
         }}
@@ -366,6 +377,7 @@ export function PreferencesFlow({
         zones={zoneList}
         selected={chosen}
         onToggle={(id) => {
+          if (busy) return;
           setNone(false);
           setRefusal(undefined);
           setSelected((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]));
@@ -390,6 +402,7 @@ export function PreferencesFlow({
         categories={topCategories}
         selected={chosenInterests}
         onToggle={(id) => {
+          if (busy) return;
           setRefusal(undefined);
           setPicks(interests.includes(id) ? interests.filter((one) => one !== id) : [...interests, id]);
         }}
@@ -416,9 +429,11 @@ export function PreferencesFlow({
       city={listed ?? (city ? { ...city, active: true } : null)}
       citiesOpen={citiesOpen}
       onCities={() => {
+        if (busy) return;
         setCitiesOpen((now) => !now);
       }}
       onCity={(one) => {
+        if (busy) return;
         setPicked(one);
         setCityError(undefined);
         setCitiesOpen(false);

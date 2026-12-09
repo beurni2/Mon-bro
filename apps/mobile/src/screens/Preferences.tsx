@@ -9,8 +9,8 @@
 // A failure no field is at fault for (offline, the service down) shows B02's panel (handoff 2's
 // F02) above the dock, with what was kept and "Réessayer", which repeats what failed. Offline, the
 // step's button is disabled with the reason beside it (T52).
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { type ComponentRef, type ReactNode, useEffect, useRef } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { selectedLine, summaryLine } from "../prefs/words.ts";
@@ -78,7 +78,7 @@ function Frame({
 function Step({ step, title }: { step: 1 | 2 | 3; title: string }) {
   return (
     <View style={styles.heading}>
-      <Txt variant="sub">{tb("prefs.step", { step })}</Txt>
+      <Txt variant="fine">{tb("prefs.step", { step })}</Txt>
       <Txt variant="title" accessibilityRole="header">
         {title}
       </Txt>
@@ -91,12 +91,15 @@ function Action({
   onPress,
   busy,
   offline,
+  disabled,
   testID,
 }: {
   label: string;
   onPress: () => void;
   busy?: boolean | undefined;
   offline?: boolean | undefined;
+  /** Not yet: what the step needs is still being read, or couldn't be. */
+  disabled?: boolean | undefined;
   testID: string;
 }) {
   return (
@@ -107,7 +110,7 @@ function Action({
         onPress={onPress}
         busy={Boolean(busy)}
         busyLabel={tb("prefs.busy")}
-        disabled={Boolean(offline)}
+        disabled={Boolean(offline) || Boolean(disabled)}
         testID={testID}
       />
     </>
@@ -129,12 +132,23 @@ export type NameStepProps = Frame & {
   cityError?: string | undefined;
   busy: boolean;
   onContinue: () => void;
+  /** "Continuer" held: the profile is still being read, or couldn't be. */
+  waiting?: boolean | undefined;
 };
 
 /** F10 · Nom et ville. */
 export function NameStep(props: NameStepProps) {
-  const { name, onName, nameError, cities, city, citiesOpen, onCities, onCity, cityError, busy, onContinue } = props;
+  const { name, onName, nameError, cities, city, citiesOpen, onCities, onCity, cityError, busy, onContinue, waiting } =
+    props;
   useAnnounce(cityError ?? null, cityError);
+  // The list closes once a city is chosen, or with Back: focus goes back to the field (T51).
+  const field = useRef<ComponentRef<typeof Pressable>>(null);
+  const wasOpen = useRef(citiesOpen);
+  useEffect(() => {
+    if (wasOpen.current && !citiesOpen && field.current)
+      AccessibilityInfo.sendAccessibilityEvent(field.current, "focus");
+    wasOpen.current = citiesOpen;
+  }, [citiesOpen]);
   return (
     <Frame
       {...props}
@@ -145,6 +159,7 @@ export function NameStep(props: NameStepProps) {
           onPress={onContinue}
           busy={busy}
           offline={props.offline}
+          disabled={waiting}
           testID="prefs-continue"
         />
       }
@@ -158,16 +173,18 @@ export function NameStep(props: NameStepProps) {
         maxLength={60}
         autoComplete="given-name"
         textContentType="givenName"
-        editable={!busy}
+        editable={!busy && !waiting}
+        onSubmit={onContinue}
         testID="prefs-name-field"
       />
       <View style={styles.stack}>
         <Txt variant="strong">{tb("prefs.cityLabel")}</Txt>
         <Pressable
-          onPress={cities ? onCities : undefined}
+          ref={field}
+          onPress={cities && !busy ? onCities : undefined}
           accessibilityRole="button"
           accessibilityLabel={tb("prefs.cityField", { city: city?.name ?? tb("prefs.cityNone") })}
-          accessibilityState={{ expanded: citiesOpen, disabled: !cities }}
+          accessibilityState={{ expanded: citiesOpen, disabled: !cities || busy }}
           testID="prefs-city"
           style={[styles.field, cityError ? styles.invalid : null]}
         >
@@ -177,7 +194,7 @@ export function NameStep(props: NameStepProps) {
           </Txt>
         </Pressable>
         {citiesOpen && cities ? (
-          <View testID="prefs-cities">
+          <View accessibilityRole="radiogroup" accessibilityLabel={tb("prefs.cityLabel")} testID="prefs-cities">
             {cities.map((one) => (
               <RadioRow
                 key={one.id}
@@ -235,6 +252,7 @@ export function ZonesStep(props: ZonesStepProps) {
           onPress={onSave}
           busy={busy}
           offline={props.offline}
+          disabled={zones === null}
           testID="prefs-zones-save"
         />
       }
@@ -354,7 +372,8 @@ export function InterestsStep(props: InterestsStepProps) {
 
 export type RestoredProps = Frame & {
   city: string;
-  zones: readonly string[];
+  /** The guest's zones still open; null while the city's zones are being read. */
+  zones: readonly string[] | null;
   onEdit: () => void;
   busy: boolean;
   onContinue: () => void;
@@ -374,6 +393,7 @@ export function RestoredStep(props: RestoredProps) {
           onPress={onContinue}
           busy={busy}
           offline={props.offline}
+          disabled={zones === null}
           testID="prefs-restored-continue"
         />
       }
@@ -383,12 +403,12 @@ export function RestoredStep(props: RestoredProps) {
       </Txt>
       <StatusCard icon="check" title={tb("prefs.restoredPanel")}>
         <Txt>{tb("prefs.restoredBody")}</Txt>
-        <Txt variant="sub">{summaryLine(city, zones.length)}</Txt>
+        {zones ? <Txt variant="sub">{summaryLine(city, zones.length)}</Txt> : null}
       </StatusCard>
       <Card>
         <Txt variant="section">{tb("prefs.myZones")}</Txt>
-        <Txt>{zones.join(" · ")}</Txt>
-        <Link label={tb("prefs.editZones")} chevron onPress={onEdit} testID="prefs-restored-edit" />
+        {zones ? <Txt>{zones.join(" · ")}</Txt> : props.stopped ? null : <Loading />}
+        <Link label={tb("prefs.editZones")} chevron role="button" onPress={onEdit} testID="prefs-restored-edit" />
       </Card>
     </Frame>
   );
@@ -426,7 +446,12 @@ export function InactiveStep(props: InactiveProps) {
         <Txt>{tb("prefs.inactiveBody")}</Txt>
       </StatusCard>
       {openCity && onPick ? (
-        <Link label={tb("prefs.inactivePick", { city: openCity })} onPress={onPick} testID="prefs-inactive-pick" />
+        <Link
+          label={tb("prefs.inactivePick", { city: openCity })}
+          role="button"
+          onPress={onPick}
+          testID="prefs-inactive-pick"
+        />
       ) : null}
     </Frame>
   );

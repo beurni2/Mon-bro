@@ -6,6 +6,9 @@
 // `archived_zones`). Only the screen in front acts, so tabs left under sign-in wait for it to
 // finish. Once per session and launch: a buyer who leaves B03 isn't sent back at once; the next
 // launch offers it again. B03 opened by a link marks itself offered too.
+//
+// A complete profile deletes a guest's choices left on the phone: the account's own zones win, and
+// choices left by a sign-in whose profile read failed are never offered to the next account.
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused, usePathname, useRouter } from "expo-router";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
@@ -15,6 +18,7 @@ import { keys } from "../api/keys.ts";
 import { meQuery } from "../api/profile.ts";
 import { destinationOf } from "../nav/destination.ts";
 import { useSession } from "../session/SessionProvider.tsx";
+import { clearGuestChoices } from "./guest.ts";
 
 /** The session (its cache tag) B03 was last offered to, since the app started. */
 type Offered = { was: (tag: string) => boolean; mark: (tag: string) => void };
@@ -61,6 +65,10 @@ export function usePreferencesGate(): void {
   const signedIn = session.status === "signedIn";
   const me = useQuery({ queryKey: keys.me(), queryFn: meQuery(send), enabled: signedIn });
   const incomplete = signedIn && me.data?.data.profile_complete === false;
+  const complete = signedIn && me.data?.data.profile_complete === true;
+  useEffect(() => {
+    if (complete) void clearGuestChoices();
+  }, [complete]);
   useEffect(() => {
     if (!incomplete || !focused || cacheTag === null || offered.was(cacheTag)) return;
     offered.mark(cacheTag);
