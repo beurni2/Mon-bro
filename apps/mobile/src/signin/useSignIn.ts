@@ -12,7 +12,9 @@ import { toE164 } from "../ui/fields.ts";
 import { secondsLeft, secondsUntil } from "./clock.ts";
 import { failureOf, initial, reduce, type Failure } from "./machine.ts";
 
-export function useSignIn(onDone: () => void) {
+/** `onDone` runs once signed in, with the step still busy, so it can read what it needs before the
+ * screen leaves (the profile, for B03). */
+export function useSignIn(onDone: () => void | Promise<void>) {
   const [state, dispatch] = useReducer(reduce, undefined, () => initial());
   const [now, setNow] = useState(() => Date.now());
   const { signedIn } = useSession();
@@ -128,8 +130,10 @@ export function useSignIn(onDone: () => void) {
       return;
     }
     await clearPending().catch(() => undefined);
+    await Promise.resolve()
+      .then(onDone)
+      .catch(() => undefined);
     dispatch({ type: "signedIn" });
-    onDone();
   }, [state, fail, refused, signedIn, onDone]);
 
   const changeNumber = useCallback(() => {

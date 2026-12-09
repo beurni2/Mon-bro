@@ -70,7 +70,11 @@ const unavailable = (status: number): Answer => ({ kind: "refused", status, erro
 
 export type Send = (request: ApiRequest) => Promise<Answer>;
 
-export function authorized(store: TokenStore, fetcher: Fetch = fetch, base: string | null = API_URL): Send {
+/** The phone's `fetch`, looked up at each request rather than once when the client is made, so
+ * whatever stands in for it later (the tests' fake network) is the one used. */
+const globalFetch: Fetch = (input, init) => fetch(input, init);
+
+export function authorized(store: TokenStore, fetcher: Fetch = globalFetch, base: string | null = API_URL): Send {
   let refreshing: { token: string; outcome: Promise<Outcome> } | null = null;
 
   const held = () => store.read().catch(() => null);

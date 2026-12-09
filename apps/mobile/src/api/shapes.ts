@@ -3,10 +3,13 @@
 // its guard is refused like any other, never trusted. tests/api-shapes.test.ts checks every guard
 // against the contract's own examples. Each slice adds the guards of the operations its screens read.
 import type { Static } from "typebox";
-import type { Me, ProContext } from "@monbro/contracts";
+import type { CategoryList, LocalityList, Me, ProContext, ZoneList } from "@monbro/contracts";
 
 export type MeBody = Static<typeof Me>;
 export type ProBody = Static<typeof ProContext>;
+export type LocalityListBody = Static<typeof LocalityList>;
+export type ZoneListBody = Static<typeof ZoneList>;
+export type CategoryListBody = Static<typeof CategoryList>;
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -57,4 +60,28 @@ export function isProContext(value: unknown): value is ProBody {
     isListOf(value.branches, isBranchAccess) &&
     isListOf(value.invitations, isInvitation)
   );
+}
+
+const isLocality = (value: unknown) => isRef(value) && typeof (value as Fields).active === "boolean";
+
+/** `GET /v1/localities`: every city, open or not, so B03 can explain one that isn't open. */
+export function isLocalityList(value: unknown): value is LocalityListBody {
+  return isObject(value) && isListOf(value.items, isLocality);
+}
+
+/** `GET /v1/zones`: a city's open zones, each in that city. */
+export function isZoneList(value: unknown): value is ZoneListBody {
+  return (
+    isObject(value) &&
+    isText(value.locality_id) &&
+    isListOf(value.items, (zone) => isRef(zone) && (zone as Fields).locality_id === value.locality_id)
+  );
+}
+
+const isCategory = (value: unknown) =>
+  isRef(value) && ((value as Fields).parent_id === undefined || isText((value as Fields).parent_id));
+
+/** `GET /v1/categories`: the catalog's open categories, parents before their children. */
+export function isCategoryList(value: unknown): value is CategoryListBody {
+  return isObject(value) && isListOf(value.items, isCategory);
 }

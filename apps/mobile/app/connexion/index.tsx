@@ -1,13 +1,22 @@
 // B02 · Connexion: the number, then the code (src/signin/useSignIn.ts). On the code step, Android's
 // Back and the screen's chevron both go back to the number ("Modifier mon numéro"), and iOS's swipe
 // is off, so the step isn't left by accident (ux §01, "Back, resume and account gates"). Once signed
-// in, the stack is emptied and the buyer lands on Accueil, with no way back into sign-in; B03's
-// preferences join here with Stage 1. Someone already signed in who reaches it (by a link, say) goes
-// to Accueil: a second sign-in would replace a session without ending it.
-import { Redirect, Stack, useRouter } from "expo-router";
+// in, the profile is read with the step still busy, the stack is emptied, and the buyer lands at the
+// destination they came from (`next`, T19), with no way back into sign-in; if the profile is
+// incomplete, B03 opens over it at once (src/prefs/gate.tsx), and if it couldn't be read, once it
+// answers. A complete profile's account keeps its own zones, so a guest's choices on the phone are
+// deleted (src/prefs/guest.ts). Someone already signed in who reaches it (by a link, say) goes to the
+// destination: a second sign-in would replace a session without ending it.
+import { useQueryClient } from "@tanstack/react-query";
+import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { BackHandler } from "react-native";
 
+import { useApi } from "../../src/api/ApiContext.tsx";
+import { keys } from "../../src/api/keys.ts";
+import { meQuery } from "../../src/api/profile.ts";
+import { destinationOf } from "../../src/nav/destination.ts";
+import { clearGuestChoices } from "../../src/prefs/guest.ts";
 import { SignInCode } from "../../src/screens/SignInCode.tsx";
 import { SignInNumber } from "../../src/screens/SignInNumber.tsx";
 import { useSession } from "../../src/session/SessionProvider.tsx";
@@ -17,9 +26,17 @@ import { useSignIn } from "../../src/signin/useSignIn.ts";
 export default function SignIn() {
   const router = useRouter();
   const { session } = useSession();
-  const flow = useSignIn(() => {
+  const send = useApi();
+  const client = useQueryClient();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const destination = destinationOf(next);
+  const flow = useSignIn(async () => {
+    const me = await client
+      .query({ queryKey: keys.me(), queryFn: meQuery(send), staleTime: 0, retry: false })
+      .catch(() => null);
+    if (me?.data.profile_complete) await clearGuestChoices();
     if (router.canDismiss()) router.dismissAll();
-    router.replace("/accueil");
+    router.replace(destination);
   });
   const { state, changeNumber } = flow;
   const onCode = state.step === "code";
@@ -36,7 +53,7 @@ export default function SignIn() {
   }, [onCode, changeNumber]);
 
   if (state.step === "done") return null;
-  if (session.status === "signedIn" && state.step === "number" && !state.busy) return <Redirect href="/accueil" />;
+  if (session.status === "signedIn" && state.step === "number" && !state.busy) return <Redirect href={destination} />;
   const options = <Stack.Screen options={{ gestureEnabled: !onCode }} />;
   if (state.step === "number") {
     return (

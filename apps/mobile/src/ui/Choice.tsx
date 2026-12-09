@@ -1,0 +1,119 @@
+// Choices as sheet 08 draws them ("Sélection et consentement"): a box beside its label (free and
+// ticked: the forest box with its check), one choice of a list (the ring, then the forest disc
+// with its check), and a filter chip (fully rounded, the forest edge and a check once chosen).
+// Each is its own 48-point target (T51), says its role and state to a screen reader, and never
+// shows its state by colour alone: the check and the edge carry it too (T49). B03 uses them for
+// the zones (F11), the city (built from this sheet) and the interests (F12).
+import { Pressable, StyleSheet, View } from "react-native";
+
+import { Icon } from "./Icon.tsx";
+import { color, font, touch } from "./theme.ts";
+import { Txt } from "./Txt.tsx";
+
+type Props = {
+  label: string;
+  checked: boolean;
+  onPress: () => void;
+  /** A second line under the label ("Localité non desservie"). */
+  line?: string | undefined;
+  testID?: string | undefined;
+};
+
+export function CheckRow({ label, checked, onPress, testID }: Props) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+      testID={testID}
+      style={styles.row}
+    >
+      <View style={[styles.box, checked && styles.on]}>
+        {checked ? <Icon name="check" size={18} color={color.cream} /> : null}
+      </View>
+      <Txt style={styles.label}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+export function RadioRow({ label, checked, onPress, line, testID }: Props) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked }}
+      accessibilityLabel={line ? `${label}, ${line}` : label}
+      testID={testID}
+      style={styles.row}
+    >
+      <View style={[styles.disc, checked && styles.on]}>
+        {checked ? <Icon name="check" size={16} color={color.cream} /> : null}
+      </View>
+      <View style={styles.label}>
+        <Txt>{label}</Txt>
+        {line ? <Txt variant="sub">{line}</Txt> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+export function Chip({ label, checked, onPress, testID }: Props) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+      testID={testID}
+      style={({ pressed }) => [styles.chip, checked && styles.chipOn, pressed && styles.pressed]}
+    >
+      {checked ? <Icon name="check" size={18} color={color.forest} /> : null}
+      <Txt variant="strong" tone={checked ? "forest" : "ink"} style={styles.chipLabel}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { minHeight: touch + 8, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
+  box: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: color.control,
+    backgroundColor: color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  disc: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: color.control,
+    backgroundColor: color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  on: { backgroundColor: color.forest, borderColor: color.forest },
+  label: { flex: 1, minWidth: 0 },
+  chip: {
+    minHeight: touch,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: color.control,
+    backgroundColor: color.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    maxWidth: "100%",
+  },
+  chipOn: { borderWidth: 3, borderColor: color.forest, paddingHorizontal: 14 },
+  chipLabel: { fontFamily: font.semibold, flexShrink: 1 },
+  pressed: { opacity: 0.85 },
+});

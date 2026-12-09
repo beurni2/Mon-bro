@@ -20,6 +20,13 @@
     "id": "B02-verification-interrompue-sans-lien",
     "reference": "design/reference/screens/B02-verification-interrompue-sans-lien.png"
   },
+  { "id": "B03-nom-et-ville", "reference": "design/reference/screens/B03-nom-et-ville.png" },
+  { "id": "B03-zones", "reference": "design/reference/screens/B03-zones.png" },
+  { "id": "B03-interets", "reference": "design/reference/screens/B03-interets.png" },
+  { "id": "B03-choix-d-invite-restaures", "reference": "design/reference/screens/B03-choix-d-invite-restaures.png" },
+  { "id": "B03-localite-inactive", "reference": "design/reference/screens/B03-localite-inactive.png" },
+  { "id": "B03-aucune-zone", "reference": "design/reference/screens/B03-aucune-zone.png" },
+  { "id": "B03-hors-ligne" },
   { "id": "B04-peu-d-offres", "reference": "design/reference/screens/B04-peu-d-offres.png" },
   { "id": "B04-peu-d-offres-bas", "reference": "design/reference/screens/B04-peu-d-offres.png" },
   { "id": "B08-aucune-recherche", "reference": "design/reference/screens/B08-aucune-recherche.png" },

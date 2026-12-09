@@ -3,7 +3,7 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
-import { isMe, isProContext } from "../src/api/shapes.ts";
+import { isCategoryList, isLocalityList, isMe, isProContext, isZoneList } from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
 type Operation = { operationId?: string; responses?: Record<string, { content?: Record<string, Content> }> };
@@ -45,4 +45,24 @@ test("an answer missing what the screens rely on is refused", () => {
 test("a field the app doesn't know yet is accepted: answers may gain fields (the contract's rule)", () => {
   const [me] = examples("getMe") as Record<string, unknown>[];
   expect(isMe({ ...me, something_new: true })).toBe(true);
+});
+
+test("every example of B03's lists passes its guard; one missing what B03 relies on is refused", () => {
+  for (const [operation, guard] of [
+    ["listLocalities", isLocalityList],
+    ["listZones", isZoneList],
+    ["listCategories", isCategoryList],
+  ] as const) {
+    expect(examples(operation).length).toBeGreaterThan(0);
+    for (const value of examples(operation)) expect(guard(value)).toBe(true);
+  }
+  const [cities] = examples("listLocalities") as { items: Record<string, unknown>[] }[];
+  expect(isLocalityList({ items: [{ ...cities?.items[0], active: "yes" }] })).toBe(false);
+  expect(isLocalityList({ items: [{ id: "loc_ouagadougou" }] })).toBe(false);
+  const [zones] = examples("listZones") as { locality_id: string; items: Record<string, unknown>[] }[];
+  // A zone of another city in a city's list is no answer to the question.
+  expect(isZoneList({ ...zones, items: [{ ...zones?.items[0], locality_id: "loc_bobo_dioulasso" }] })).toBe(false);
+  expect(isZoneList({ items: zones?.items })).toBe(false);
+  expect(isCategoryList({ items: [{ id: "cat_tv", name: "TV", parent_id: 3 }] })).toBe(false);
+  expect(isCategoryList(null)).toBe(false);
 });

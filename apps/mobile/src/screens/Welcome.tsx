@@ -13,7 +13,7 @@ import { Wordmark } from "../ui/Wordmark.tsx";
 
 export type WelcomeProps = {
   variant: "new" | "returning" | "link";
-  /** The guest's choices, as one line ("Ouagadougou · Gounghin, Pissy et Patte d’Oie"), once B03 exists. */
+  /** The guest's choices kept on the phone, as one line ("Ouagadougou · Gounghin, Pissy et Patte d’Oie"). */
   choices?: string | undefined;
   link?: { product: string; branch: string } | undefined;
   onSignIn: () => void;

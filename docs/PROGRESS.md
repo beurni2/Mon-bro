@@ -31,9 +31,10 @@ Keep this current. It's the short view, and the first file the next session read
     - Stage 1's plan, PR #36, merged at 20:56 UTC (`91876cf`): `docs/plans/stage-1-app.md` (eight slices), handoff 2's brief for all three lanes (54 frames), FQ34. The founder sent handoff 2; its export came back at 21:17 UTC and passes the app lane's draft check (54 of 54 frames, six small differences, none blocking).
     - Slice 2, PR #40, merged at 23:30 UTC (`ecda336`): the data layer in `apps/mobile/src/api/` (one client for the contract, the shared token refresh, the contract's errors, commands with their idempotency key, the persisted cache, the Lab's client that never sends), reviewed for privacy and security.
     - Slice 8, PR #43, merged at 23:47 UTC (`9803be3`): handoff 2's delivery as it arrived, its 54 frames in `design/reference/screens/`, the inventory, `docs/design/handoff-2/check.md` (D1 to D7).
+    - Slice 9, PR #45, merged at 02:15 UTC on 2026-12-09 (`ffa959e`): twelve Stage 0 states rebuilt from handoff 2's frames (B01 / Invité de retour, B02's four refusals, B08, B15's two, M04 to M16) and both tab bars wrapped at 200 %.
 - **In progress:**
-    - slice 9, `app/st1-frames`: twelve Stage 0 states rebuilt from handoff 2's frames (B01 / Invité de retour, B02's four refusals with "Dernier essai" and "Réessayer", B08, B15's two, M04 to M16) and both tab bars wrapped at 200 % (two by two, three then two). Tests and checks pass; a fresh review's findings fixed or answered; the `app` workflow's shots beside the frames checked (the 200 % bars now two rows on the emulator too); PR #45 open, waiting for the founder's card.
-- **Next:** PR #45's card and merge; then slices 3 to 7 as the api lane's endpoints land.
+    - slice 3, `app/st1-preferences`: B03 after a first sign-in (first name and city, zones, optional interests), landing where the buyer was going; F14 for a closed city and F15 for no zone; a guest's choices kept on the phone, offered back once after sign-in and on the launch (B01 / Invité de retour). Tests and checks pass on the fixtures; next, the shots beside the frames, the Expo Go preview, a fresh review, the PR. On `dev`, B03 stops at F14 until the founder opens Ouagadougou in Studio.
+- **Next:** slice 3's PR and card; then slices 4 to 7 as the api lane's endpoints land.
 - **Needs from the other lanes:** the api lane's Stage 1 endpoints on `dev`, in the order the plan lists (until then the app builds on the fixtures and the mock).
 
 ## web lane

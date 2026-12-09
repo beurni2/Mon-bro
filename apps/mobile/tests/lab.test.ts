@@ -47,6 +47,21 @@ test("the states rebuilt from handoff 2's frames each sit beside their own frame
   }
 });
 
+test("B03's states each sit beside their own frame of handoff 1 (app/st1-preferences)", () => {
+  for (const id of [
+    "B03-nom-et-ville",
+    "B03-zones",
+    "B03-interets",
+    "B03-choix-d-invite-restaures",
+    "B03-localite-inactive",
+    "B03-aucune-zone",
+  ]) {
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
+  }
+  // Built from the components and B02's failure panel: no frame yet.
+  expect(STATES.find((s) => s.id === "B03-hors-ligne")?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);

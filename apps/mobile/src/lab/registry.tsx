@@ -10,6 +10,14 @@ import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me } from "../screens/Me.tsx";
 import { Plans } from "../screens/Plans.tsx";
+import {
+  InactiveStep,
+  InterestsStep,
+  NameStep,
+  RestoredStep,
+  ZonesStep,
+  type ZonesStepProps,
+} from "../screens/Preferences.tsx";
 import { ProEmpty, type ProTab } from "../screens/Pro.tsx";
 import { Searches } from "../screens/Searches.tsx";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
@@ -84,6 +92,27 @@ const welcome = (variant: "new" | "returning" | "link") => (
 
 const atEnd = (state: ReactNode) => <OpensAtEnd.Provider value>{state}</OpensAtEnd.Provider>;
 
+/** B03 for Ben in Ouagadougou, as handoff 1's F10 to F15 draw it: Gounghin, Pissy and Patte d'Oie
+ * ticked (F11), Électronique among the interests (F12). */
+const [ouagadougou, bobo] = fixtures.cities;
+const benZones = ["zone_gounghin", "zone_pissy", "zone_patte_doie"];
+const zonesStep = (props: Partial<ZonesStepProps>) => (
+  <ZonesStep
+    onBack={noop}
+    city={ouagadougou.name}
+    zones={fixtures.cityZones}
+    shown={fixtures.cityZones}
+    selected={benZones}
+    onToggle={noop}
+    search=""
+    onSearch={noop}
+    none={false}
+    busy={false}
+    onSave={noop}
+    {...props}
+  />
+);
+
 /** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it; M20 / Aucune
  * boutique has no branch to name. */
 const pro = (tab: ProTab, route: string) => (
@@ -113,6 +142,47 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B02-numero-perdu": () => <LostNumber onBack={noop} onSupport={noop} initialPhone={fixtures.phone} />,
   "B02-verification-interrompue": () => code({ resendIn: 42, resumed: true, linkKept: true }),
   "B02-verification-interrompue-sans-lien": () => code({ resendIn: 42, resumed: true }),
+  "B03-nom-et-ville": () => (
+    <NameStep
+      onBack={noop}
+      name={fixtures.name}
+      onName={noop}
+      cities={fixtures.cities}
+      city={ouagadougou}
+      citiesOpen={false}
+      onCities={noop}
+      onCity={noop}
+      busy={false}
+      onContinue={noop}
+    />
+  ),
+  "B03-zones": () => zonesStep({}),
+  "B03-interets": () => (
+    <InterestsStep
+      onBack={noop}
+      categories={fixtures.categories}
+      selected={["cat_electronique"]}
+      onToggle={noop}
+      busy={false}
+      onFinish={noop}
+      onSkip={noop}
+    />
+  ),
+  "B03-choix-d-invite-restaures": () => (
+    <RestoredStep
+      onBack={noop}
+      city={ouagadougou.name}
+      zones={fixtures.zones}
+      onEdit={noop}
+      busy={false}
+      onContinue={noop}
+    />
+  ),
+  "B03-localite-inactive": () => (
+    <InactiveStep onBack={noop} city={bobo.name} openCity={ouagadougou.name} onPick={noop} onBrowse={noop} />
+  ),
+  "B03-aucune-zone": () => zonesStep({ selected: [], none: true }),
+  "B03-hors-ligne": () => zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop } }),
   "B04-peu-d-offres": home,
   "B04-peu-d-offres-bas": () => atEnd(home()),
   "B08-aucune-recherche": () => (

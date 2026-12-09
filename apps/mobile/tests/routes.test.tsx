@@ -20,6 +20,23 @@ const session = {
   api: "https://monbro-api-dev.fly.dev",
 };
 
+/** Ben, whose profile is complete: no B03 for him (src/prefs/gate.tsx). */
+const ben = {
+  id: "usr_ben",
+  phone_suffix: "27",
+  display_name: "Ben",
+  locality: { id: "loc_ouagadougou", name: "Ouagadougou" },
+  zones: [{ id: "zone_gounghin", name: "Gounghin" }],
+  archived_zones: [],
+  interest_category_ids: [],
+  profile_complete: true,
+  version: 3,
+  created_at: "2026-11-20T10:00:00.000Z",
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
 const urlOf = (input: string | URL | Request) =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
@@ -32,6 +49,11 @@ beforeEach(() => {
   answers = [];
   watchConsole();
   jest.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    // The buyer's tabs and sign-in read the profile for B03 (src/prefs/gate.tsx): a complete one
+    // here, kept out of `fetched`, which holds what each test's own steps send. B03's own flows are
+    // in preferences.test.tsx.
+    if ((init?.method ?? "GET") === "GET" && new URL(urlOf(input)).pathname === "/v1/me")
+      return Promise.resolve(json(200, ben));
     fetched.push({ url: urlOf(input), headers: init?.headers, body: init?.body });
     const next = answers.shift() ?? new Response(null, { status: 204 });
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
@@ -59,7 +81,7 @@ test("a guest sees Bienvenue as a new guest; browsing opens Accueil", async () =
   expect(first.getPathname()).toBe("/accueil");
   await first.unmount();
 
-  // Until B03 keeps a guest's choices (Stage 1), nothing claims they were kept.
+  // Without a guest's choices on the phone (src/prefs/guest.ts), nothing claims they were kept.
   await renderRouter(app, { initialUrl: "/" });
   expect(await screen.findByText(tb("welcome.browse"))).toBeTruthy();
   expect(screen.queryByText(tb("welcome.returningBody"))).toBeNull();
@@ -180,9 +202,6 @@ test("signing out forgets the account here and tells the API", async () => {
   ]);
   expect(SecureStore.__items.has("mb.signout.pending")).toBe(false);
 });
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 test("signing out after the access token's 15 minutes refreshes first, so the server still ends the session", async () => {
   signIn();
