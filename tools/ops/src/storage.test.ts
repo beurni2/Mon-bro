@@ -3,7 +3,15 @@
 import { BUCKETS, PRIVATE_BUCKET, PUBLIC_BUCKET } from "@monbro/api";
 import { describe, expect, it } from "vitest";
 import { recordingFetch, type FetchCall } from "./fakes.ts";
-import { bucketProblems, bucketsOf, differences, putBuckets, secretKey } from "./storage.ts";
+import {
+  askStorage,
+  bucketProblems,
+  bucketsOf,
+  differences,
+  MAX_BODY_BYTES,
+  putBuckets,
+  secretKey,
+} from "./storage.ts";
 
 const REF = "abcdefghijklmnopqrst";
 const KEY = "sb_secret_AbCdEf0123456789_xyz";
@@ -74,6 +82,26 @@ describe("the key", () => {
         if (bad.trim().length > "sb_secret_".length) expect((error as Error).message).not.toContain(bad.trim());
       }
     }
+  });
+});
+
+describe("one call to Storage", () => {
+  it("follows no redirect, so a key never reaches another host, and reads the body as JSON or bytes", async () => {
+    const fake = recordingFetch(() => ({ status: 200, json: { ok: true } }));
+    const reply = await askStorage(fake.fetch, `${BASE}/bucket`, { headers: { apikey: KEY } });
+    expect(fake.calls[0]?.redirect).toBe("error");
+    expect(reply?.json).toEqual({ ok: true });
+    const bytes = recordingFetch(() => ({ status: 200, bytes: Uint8Array.from([1, 2, 3]) }));
+    expect([...((await askStorage(bytes.fetch, `${BASE}/x`, {}))?.bytes ?? [])]).toEqual([1, 2, 3]);
+  });
+
+  it("answers nothing for a body past its limit, or no answer at all", async () => {
+    const big = recordingFetch(() => ({ status: 200, bytes: new Uint8Array(MAX_BODY_BYTES + 1) }));
+    expect(await askStorage(big.fetch, `${BASE}/x`, {})).toBeUndefined();
+    const most = recordingFetch(() => ({ status: 200, bytes: new Uint8Array(MAX_BODY_BYTES) }));
+    expect((await askStorage(most.fetch, `${BASE}/x`, {}))?.bytes.length).toBe(MAX_BODY_BYTES);
+    const none = recordingFetch(() => undefined);
+    expect(await askStorage(none.fetch, `${BASE}/x`, {})).toBeUndefined();
   });
 });
 

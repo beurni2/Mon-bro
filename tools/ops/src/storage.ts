@@ -37,16 +37,52 @@ export interface StorageReply {
 }
 
 const TIMEOUT_MS = 20_000;
+/** The most of a body read: Storage's lists and errors are far smaller, and the test object is 70 bytes. */
+export const MAX_BODY_BYTES = 1_000_000;
 
-/** One call, its body read whole and kept from every message; undefined when nothing answered in time. */
+/** The body, read up to MAX_BODY_BYTES; undefined past it. */
+async function bodyOf(response: Response): Promise<Uint8Array | undefined> {
+  if (response.body === null) return new Uint8Array();
+  const reader = response.body.getReader() as {
+    read(): Promise<{ readonly done: boolean; readonly value?: Uint8Array }>;
+    cancel(): Promise<void>;
+  };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const read = await reader.read();
+    if (read.done || read.value === undefined) break;
+    const value = read.value;
+    total += value.length;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return bytes;
+}
+
+/**
+ * One call, its body read whole (up to MAX_BODY_BYTES) and kept from every message; undefined when
+ * nothing answered in time, the body was larger, or Storage redirected: a call carrying a key follows
+ * no redirect, so the key never reaches another host.
+ */
 export async function askStorage(
   fetcher: typeof fetch,
   url: string,
   init: RequestInit,
 ): Promise<StorageReply | undefined> {
   try {
-    const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const response = await fetcher(url, { ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const bytes = await bodyOf(response);
+    if (bytes === undefined) return undefined;
     let json: unknown;
     try {
       json = JSON.parse(new TextDecoder().decode(bytes));

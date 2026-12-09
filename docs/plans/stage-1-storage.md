@@ -16,13 +16,14 @@ Written on 9 December 2026 by the api thread, after the founder approved ADR-038
     1. the control: the secret key lists the buckets;
     2. no bucket is public but `monbro-public`;
     3. both buckets as `ops storage` makes them, and no other;
-    4. a test object (a 1-by-1 PNG under `probe/`, `Cache-Control: no-store`) put in `monbro-private` with the secret key, and read back with it (the controls);
-    5. the publishable key can't read it, nor list `monbro-private`; nobody reads it at the public address (`/object/public/…`);
-    6. a signed read URL, made with the key for 10 seconds, reads it; 10 seconds after its expiry it no longer does (ADR-010's check against Supabase's CDN);
-    7. the test object removed, and gone; tried even when a check before failed.
+    4. a test object (a 1-by-1 PNG under `probe/`, with the private bucket's `Cache-Control`, `PRIVATE_CACHE_CONTROL` in `buckets.ts`, `no-store`) put in `monbro-private` with the secret key, and read back with it (the controls);
+    5. the publishable key can't read it; nobody reads it at the public address (`/object/public/…`);
+    6. the secret key lists it under `probe/` (the control), and the publishable key lists nothing in `monbro-private`;
+    7. a signed read URL, made with the key for 10 seconds, reads it; 10 seconds after its expiry Storage refuses it by its JWT check (`InvalidJWT`), not a cache (ADR-010's check against Supabase's CDN);
+    8. the test object removed, and gone; tried even when a check before failed, and when the put had no answer or a server error (the object may be there), but not when Storage refused the put.
 
-    No line carries a key, a signed URL or an object's path: statuses and counts only (T57).
-- **Supabase Auth's sign-ups** (`signUpCheck`): Mon Bro signs nobody in through Supabase Auth, so its public settings must say sign-ups are off (`disable_signup`), or anyone with the publishable key could make an `authenticated` user. It stands in for the probe user that `docs/plans/stage-0-ops.md` promised (made through Auth's admin API): the database layer already shows `authenticated` holds no grant and no policy, and with sign-ups off no outsider gets that role. It is wired with the Storage checks in slice 5, after the founder turns sign-ups off (a step in that PR).
+    A refusal counts only as Storage's own: HTTP 4xx with its own 403 or 404 in the body's `statusCode` (after the expiry, its `InvalidJWT`). A 401 (the key refused at the gateway), a 429 (a limit), a 5xx, a bare 4xx from something in between, or a redirect (every call carrying a key is made with `redirect: "error"`) fails the check. A check whose control failed is failed as "not asked", since a refusal then would prove nothing. Bodies are read up to 1 000 000 bytes. No line carries a key, a signed URL, its token or an object's path: statuses, Storage's own status and error codes, and counts only (T57); the signed URL and its token are each held from every line.
+- **Supabase Auth's sign-ups and users** (`signUpCheck`, `authUsersCheck`): Mon Bro signs nobody in through Supabase Auth, so its public settings must say sign-ups are off (`disable_signup`) and anonymous sign-ins too (`external.anonymous_users` not true), or anyone with the publishable key could make an `authenticated` user; and Auth's admin list of users, asked with the secret key, must be empty, so nobody holds that role now. Together they stand in for the probe user that `docs/plans/stage-0-ops.md` promised (made through Auth's admin API): the database layer already shows `authenticated` holds no grant and no policy. They are wired with the Storage checks in slice 5, after the founder turns sign-ups off (a step in that PR).
 - `tools/ops/src/output.ts`: `SUPABASE_SECRET_KEY` among the secret variables.
 
 ## 2. Tests first
@@ -36,9 +37,18 @@ Written on 9 December 2026 by the api thread, after the founder approved ADR-038
     - both as wanted: nothing sent but the two lists;
     - another bucket there, or a second list that still differs: an error, naming counts, never a name the founder didn't choose.
 - `tools/ops/src/run.test.ts` `storage`: the variables; the key held; nothing staged when the buckets fail; staged on `monbro-api-dev` when they pass; no secret in any line (`expectNoSecret`).
-- `tools/ops/src/supabase-probe.test.ts` `storageChecks` and `signUpCheck`: a project as it should be passes every check; each fault fails its own check (a second public bucket, a wrong setting, the publishable key reading the object or listing it, the public address serving it, a signed URL still working after its expiry, the removal refused); the removal is tried after a failure; no line carries a key, a signed URL or the object's path.
+- `tools/ops/src/storage.test.ts` "one call to Storage": `redirect: "error"` on every call; a body past 1 000 000 bytes answers nothing.
+- `tools/ops/src/supabase-probe.test.ts` `storageChecks`, `signUpCheck` and `authUsersCheck`, on a fake that answers as Storage does (HTTP 400, its own status and code in the body): a project as it should be passes every check; each fault fails its own check (a second public bucket, a wrong setting, the publishable key reading the object or listing it, its key refused or limited, the public address serving it or a bare 403 from something in between, a signed URL still working after its expiry or refused but not by Storage's JWT check, the removal refused); a failed control (the read back, the secret key's list, the signed URL's first read) leaves what depends on it "not asked"; the removal is tried after any failure and after a put with no answer or a 5xx, never after Storage refused the put; the delete names exactly the test object; no line carries a key, a signed URL, its token or the object's path; anonymous sign-ins on fail; a user in Auth fails, naming none.
 
-## 3. Not in this slice
+## 3. What the review added
+
+One fresh review of `f648904` (security and general): no high; 2 medium (the probe took any 4xx as Storage's refusal, so a gateway's 401, a limit's 429 or a proxy's 403 passed; `signUpCheck` alone didn't show that nobody already holds `authenticated`), and low findings: no positive control for the list; no removal after a put with no answer; no `redirect: "error"` on calls carrying a key; the private `Cache-Control` not in `buckets.ts` for slice 5; dependent checks counted after their control failed; error lines without Storage's own code; the fake's delete not checked; the token not held alone; no limit on a body. All fixed in the next commit (sections 1 and 2 as now written).
+
+Answered, not changed:
+- **The legacy key as a stand-in** (ADR-038, Consequences, if Storage refuses a secret key): `storage.ts` `secretKey` refuses anything but `sb_secret_…`, so that fallback is a code change (the pattern, and the probe's `hold`), in its own PR with a row in `docs/LIMITATIONS.md`, not a secret swapped on its own.
+- **Slice 5's uploads** put each private object with `PRIVATE_CACHE_CONTROL`, in the upload URL the API signs; slice 5's plan says so.
+
+## 4. Not in this slice
 
 - The jobs (`ops.yml`'s `storage`, the probe's key in `ops.yml` and `deploy-dev.yml`, `tools/ci/ops_steps.py`): slice 5b, under a freeze.
 - Wiring `storageChecks` and `signUpCheck` into `ops supabase-probe`: slice 5, with the routes.

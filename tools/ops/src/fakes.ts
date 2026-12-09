@@ -35,6 +35,8 @@ export interface FetchCall {
   readonly body: string | undefined;
   /** A body sent as bytes (an object put in Storage), else undefined. */
   readonly bytes: Uint8Array | undefined;
+  /** The call's redirect mode, as given: Storage's calls give "error". */
+  readonly redirect: RequestInit["redirect"];
 }
 
 /** A fake's answer: a status, and a JSON body or raw bytes (an object read from Storage). */
@@ -61,6 +63,7 @@ export function recordingFetch(reply: (call: FetchCall) => FakeReply | undefined
       headers,
       body: typeof init?.body === "string" ? init.body : undefined,
       bytes: init?.body instanceof Uint8Array ? new Uint8Array(init.body) : undefined,
+      redirect: init?.redirect,
     };
     calls.push(call);
     const answer = reply(call);

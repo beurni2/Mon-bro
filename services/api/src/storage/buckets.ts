@@ -38,3 +38,10 @@ export const PUBLIC_BUCKET: BucketSpec = {
 };
 
 export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];
+
+/**
+ * The `Cache-Control` every object of the private bucket is put with, which Storage serves back with
+ * it, so no cache between keeps a private file past its signed URL (T14). Slice 5's signed uploads
+ * set it too; the probe's test object does.
+ */
+export const PRIVATE_CACHE_CONTROL = "no-store";
