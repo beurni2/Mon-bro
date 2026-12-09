@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for tools/ci/journal_check.py. Run: python3 tools/ci/journal_check_test.py
 
-Each test makes a scratch clone whose origin/main holds this repository's docs/JOURNAL.md, works
+Each test makes a scratch clone whose origin/main holds the journal as it was before ADR-037's split
+(tools/ci/testdata/JOURNAL-before-split.md, a copy of docs/JOURNAL.md at ef82f6f, frozen), works
 on branches the way the lanes would, and runs the check there.
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
@@ -16,7 +17,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "journal_check.py")
-JOURNAL = os.path.join(HERE, "..", "..", "docs", "JOURNAL.md")
+# The one-file journal as it stood just before ADR-037's split, frozen: the old mode's tests need
+# its blocks 1.1 to 1.4 and sections 3.1 to 3.4, which the hub no longer has after the split.
+JOURNAL = os.path.join(HERE, "testdata", "JOURNAL-before-split.md")
 LOG_SECTIONS = {"shared": "### 3.1 Shared and Stage 0\n\n", "api": "### 3.2 api lane\n\n",
                 "app": "### 3.3 app lane\n\n", "web": "### 3.4 web lane\n\n"}
 STATE_BLOCKS = {"shared": "### 1.1 ", "api": "### 1.2 ", "app": "### 1.3 ", "web": "### 1.4 "}

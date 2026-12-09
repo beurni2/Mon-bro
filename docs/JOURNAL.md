@@ -434,6 +434,14 @@ Add a row per section as its code lands: "spec §6 Le Prix du Jour", "spec §12 
 
 ### 3.1 Shared and Stage 0
 
+#### 2026-12-09 20:49 UTC · shared · claude/journal-fixture-179684929611126 · PR none
+**Did:** `tools/ci/journal_check_test.py` builds its scratch journals from `tools/ci/testdata/JOURNAL-before-split.md`, a copy of `docs/JOURNAL.md` at `ef82f6f`, frozen, instead of the live `docs/JOURNAL.md` (`JOURNAL`, the docstring). No test, check or assertion changes.
+**Why:** ADR-037's move (`claude/lane-split-17968486232453`) failed `ci`'s `tools` job on `c10ac2a` and `5aca6a4`: the old mode's tests find blocks 1.1 to 1.4 and edit lines of the live journal (`touch_state`: `StopIteration`), and the move takes those out of the hub. The tests exercise the one-file journal, so they need that journal, not whatever the hub becomes. Guard 1 keeps this change out of the move's PR.
+**Verified:** `python3 tools/ci/journal_check_test.py`: 56 passed here. On a scratch worktree of the move's branch with this file and the fixture, every `tools/ci/*_test.py` passed through `python3 -I -m unittest discover` as `ci` runs them (ten files). `python3 tools/ci/journal_check.py --branch` and `python3 tools/ci/ci_config_guard.py` pass on this branch.
+**Not verified:** `ci` on this commit, until the push.
+**Decisions and questions:** None.
+**Next:** Open this PR once `ci` passes and post the founder's card; on merge, merge `main` into the move's branch and push it.
+
 #### 2026-12-09 19:48 UTC · shared · claude/project-thread-35s7ze · PR #49
 **Did:** Recorded PR #49's number in block 1.1 and table 4.1. Nothing else changed.
 **Why:** GitHub gave the number when the PR opened (`docs/MILESTONES.md`, "Numbers").
