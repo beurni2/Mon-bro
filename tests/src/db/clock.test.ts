@@ -131,9 +131,9 @@ describe("dev's clock", () => {
       const wall = await dev.wall(tx);
       const after = await prod.sample(tx);
       const moved = await dev.sample(tx);
-      expect(wall.epochMicroseconds).toBeGreaterThanOrEqual(before.epochMicroseconds);
-      expect(wall.epochMicroseconds).toBeLessThanOrEqual(after.epochMicroseconds);
-      expect(moved.epochMicroseconds - wall.epochMicroseconds).toBeGreaterThanOrEqual(HOUR_US);
+      expect(wall.wallMicroseconds).toBeGreaterThanOrEqual(before.epochMicroseconds);
+      expect(wall.wallMicroseconds).toBeLessThanOrEqual(after.epochMicroseconds);
+      expect(moved.epochMicroseconds - wall.wallMicroseconds).toBeGreaterThanOrEqual(HOUR_US);
     });
   });
 

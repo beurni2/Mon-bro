@@ -55,7 +55,7 @@ describe("the time module", () => {
     expect(sample.texts.join("")).not.toMatch(/dev_clock/u);
     // Its real time is the same query (ADR-039).
     const wall = stub([[{ now_us: "1796200800000002", isolation: "read committed" }]]);
-    expect((await prod.wall(wall)).epochMicroseconds).toBe(1_796_200_800_000_002n);
+    expect((await prod.wall(wall)).wallMicroseconds).toBe(1_796_200_800_000_002n);
     expect(wall.texts).toEqual(sample.texts);
   });
 
@@ -76,7 +76,7 @@ describe("the time module", () => {
     await expect(dev.sample(stub([[{ now_us: null, isolation: "read committed" }]]))).rejects.toThrow(/microseconds/u);
     // Real time, for the authenticator's codes only, leaves the offset out (ADR-039), under the same checks.
     const wall = stub([[{ now_us: "1796200800000003", isolation: "read committed" }]]);
-    expect((await dev.wall(wall)).epochMicroseconds).toBe(1_796_200_800_000_003n);
+    expect((await dev.wall(wall)).wallMicroseconds).toBe(1_796_200_800_000_003n);
     expect(wall.texts.join("")).not.toMatch(/dev_clock|offset/u);
     expect(wall.texts.join("")).toMatch(/pg_catalog\.clock_timestamp\(\)/u);
     await expect(dev.wall(stub([[{ now_us: "1796200800000003", isolation: "serializable" }]]))).rejects.toThrow(
@@ -99,14 +99,15 @@ describe("the time module", () => {
     const clock = fakeClock("2026-12-02T08:40:00Z");
     clock.shift(696_000);
     expect(toInstant(clock.peek())).toBe("2026-12-02T08:51:36.000Z");
-    expect(clock.peekWall().epochMicroseconds).toBe(1_796_200_800_000_000n);
-    expect((await clock.wall(stub([[{ isolation: "read committed" }]]))).epochMicroseconds).toBe(
-      1_796_200_800_000_000n,
-    );
+    expect(clock.peekWall().wallMicroseconds).toBe(1_796_200_800_000_000n);
+    expect((await clock.wall(stub([[{ isolation: "read committed" }]]))).wallMicroseconds).toBe(1_796_200_800_000_000n);
     clock.advance(1000);
-    expect(clock.peekWall().epochMicroseconds).toBe(1_796_200_801_000_000n);
+    expect(clock.peekWall().wallMicroseconds).toBe(1_796_200_801_000_000n);
     expect(toInstant(clock.peek())).toBe("2026-12-02T08:51:37.000Z");
     clock.set("2026-12-03T00:00:00Z");
-    expect(clock.peek().epochMicroseconds - clock.peekWall().epochMicroseconds).toBe(696_000_000n);
+    expect(clock.peek().epochMicroseconds - clock.peekWall().wallMicroseconds).toBe(696_000_000n);
+    expect(() => {
+      clock.shift(-1);
+    }).toThrow(/only moves forward/u);
   });
 });

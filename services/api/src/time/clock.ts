@@ -25,8 +25,11 @@
 // One reading leaves dev's offset out: `wall`, real time, for the Studio authenticator's codes only
 // (ADR-039). An authenticator app counts its 30-second steps from real time (RFC 6238), and no offset
 // moves it, so against dev's moved clock every right code was refused and the account locked. It is
-// its own type, so it can't stand in for the server's time in a deadline, an expiry or a record. On
-// `prod` both readings are the same query.
+// its own type, with its own field name, so it can't stand in for a `ServerNow` here or for
+// `@monbro/domain`'s `ServerTime` in a deadline, an expiry or a record; and `eslint.config.js` refuses
+// a call to `wall` anywhere in the API but the second factor. This is an exception to T5's first
+// bullet and to ADR-011's decision, which put the offset on every reading. On `prod` both readings
+// are the same query.
 
 /** One query in the caller's transaction, as postgres.js runs a tagged template. */
 export type ClockSql = (
@@ -51,12 +54,13 @@ declare const WALL_NOW: unique symbol;
 /**
  * Real time as the database's clock reads it, without dev's offset (ADR-039): only for checking an
  * authenticator's code. Never the server's time (T1): a deadline, an expiry or a record takes
- * `ServerNow`, and the two types don't mix.
+ * `ServerNow`. Its field isn't `epochMicroseconds`, so it can't pass for `@monbro/domain`'s
+ * `ServerTime` either.
  */
 export interface WallNow {
   readonly [WALL_NOW]: true;
-  /** Microseconds since 1970-01-01T00:00:00Z. */
-  readonly epochMicroseconds: bigint;
+  /** Microseconds since 1970-01-01T00:00:00Z, without dev's offset. */
+  readonly wallMicroseconds: bigint;
 }
 
 export interface Clock {
@@ -75,8 +79,8 @@ export function serverNow(epochMicroseconds: bigint): ServerNow {
 }
 
 /** Makes a WallNow. Only a clock calls it: the server's here, the tests' in ./testing.ts. */
-export function wallNow(epochMicroseconds: bigint): WallNow {
-  return Object.freeze({ epochMicroseconds }) as WallNow;
+export function wallNow(wallMicroseconds: bigint): WallNow {
+  return Object.freeze({ wallMicroseconds }) as WallNow;
 }
 
 /**

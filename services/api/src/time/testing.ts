@@ -58,6 +58,8 @@ export function fakeClock(start: string | Date): FakeClock {
       now += BigInt(ms) * 1000n;
     },
     shift(ms) {
+      // As dev's offset, only forward (db/dev/dev_clock.sql's triggers).
+      if (ms < 0) throw new Error("time: dev's offset only moves forward");
       now += BigInt(ms) * 1000n;
       offset += BigInt(ms) * 1000n;
     },

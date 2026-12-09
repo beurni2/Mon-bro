@@ -188,14 +188,13 @@ export async function verifySecondFactor(
     const sealed = factor.secretSealed ?? (pendingHere ? factor.pendingSealed : null);
     // Real time, not the server's: on dev, whose clock an offset moves, the server's time would
     // refuse every right code (ADR-039).
-    const wall = await deps.clock.wall(tx);
     const step =
       sealed === null
         ? null
         : acceptedStep(
             unseal(deps.auth.totpKey, userId, sealed),
             totpCode,
-            wall.epochMicroseconds,
+            (await deps.clock.wall(tx)).wallMicroseconds,
             factor.lastUsedStep,
           );
     const at = pgInstant(now);

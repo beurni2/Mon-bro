@@ -1,8 +1,8 @@
 // The second factor's codes (spec §32: staff MFA; ADR-008; T21): TOTP, RFC 6238, over HOTP, RFC
 // 4226, with SHA-1, six digits and 30-second steps, which every authenticator app reads from an
-// `otpauth://totp/` link. A code is taken for the step of the server's time or the step on either
-// side (a phone's clock that's a little off), and never for a step at or before the last one used,
-// so no code works twice. Checked against RFC 6238's own test vectors (totp.test.ts).
+// `otpauth://totp/` link. A code is taken for the step of real time (the database's clock without
+// dev's offset, as the app counts, ADR-039) or the step on either side (a phone's clock that's a
+// little off), and never for a step at or before the last one used, so no code works twice. Checked against RFC 6238's own test vectors (totp.test.ts).
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 

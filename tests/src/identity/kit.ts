@@ -41,7 +41,7 @@ export interface Kit {
   studioToken(phone: string, installation: string): Promise<{ token: string; enrollmentRequired: boolean }>;
   /** Enrols with `token` and answers the secret from the link. */
   enroll(token: string, installation: string): Promise<Buffer>;
-  /** The authenticator's code for `secret` at the clock's time, `steps` steps on. */
+  /** The authenticator's code for `secret` at real time (without the clock's offset, ADR-039), `steps` steps on. */
   totp(secret: Buffer, steps?: number): string;
   /** Makes an enrolled staff member and answers its secret (one Studio sign-in spent on it). */
   enrolledStaff(phone: string, role?: StudioRole): Promise<Buffer>;
@@ -159,7 +159,7 @@ export function makeKit(options: { testCodes?: Record<string, string> } = {}): K
       return secretOf(answer.json<Json>()["otpauth_uri"] as string);
     },
     // As an authenticator app shows it: from real time, without dev's offset (ADR-039).
-    totp: (secret, steps = 0) => totpAt(secret, clock.peekWall().epochMicroseconds + BigInt(steps) * 30_000_000n),
+    totp: (secret, steps = 0) => totpAt(secret, clock.peekWall().wallMicroseconds + BigInt(steps) * 30_000_000n),
     async enrolledStaff(phone, role = "admin") {
       await kit.grant(phone, role);
       const installation = kit.installation();
