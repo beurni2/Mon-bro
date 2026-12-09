@@ -4,7 +4,8 @@
 // front still sends the request to Prism first, with `code=<status>`, so Prism checks the request
 // against the contract as for any other; only an answer with the fixture's status is replaced.
 // e2e/geography.spec.ts checks every fixture against its operation's answer schema in
-// packages/contracts, so a fixture can't drift from the contract.
+// packages/contracts, or, for an error answer, against the operation's error codes and the
+// contract's Error body, so a fixture can't drift from the contract.
 // The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
@@ -433,6 +434,20 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       geography_version: 1,
       expires_at: "2026-12-02T09:10:00Z",
       server_time: SERVER_TIME,
+    },
+  },
+  // Opening Ouaga 2000 once it's open: the API refuses a change that changes nothing as
+  // INVALID_REQUEST naming `action` (services/api/src/studio-geography.ts previewGeographyChange).
+  // An error answer, so e2e/geography.spec.ts checks it against the operation's error codes and
+  // the contract's Error body, with the code's own status and message.
+  "web-geography-in-place": {
+    ...preview,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_geography_in_place",
+      param: "action",
     },
   },
   // Closing Pissy, with two seconds left, and more branches than it names: "Aperçu périmé" comes

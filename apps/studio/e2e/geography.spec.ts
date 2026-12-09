@@ -3,7 +3,7 @@
 // F48, F49), "Aperçu périmé" (F29), "Changement appliqué" (F30), the history (F31) and the refused
 // state (F47), with what Studio's server sent the API: the change's fields, its Idempotency-Key kept
 // across a retry of the same body and changed with the body, and the session's token.
-import { OPERATIONS } from "@monbro/contracts";
+import { ApiError, messageOf, OPERATIONS, standardErrors, statusOf, type ErrorCodeName } from "@monbro/contracts";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
@@ -33,11 +33,18 @@ test("every web fixture is an answer its operation's contract allows", () => {
     const operation = OPERATIONS.find((op) => op.id === fixture.operation);
     expect(operation, `${name}: ${fixture.operation} is in the contract`).toBeDefined();
     if (operation === undefined) continue;
-    expect([fixture.method, fixture.path, fixture.status], name).toEqual([
-      operation.method.toUpperCase(),
-      operation.path,
-      operation.ok.status,
-    ]);
+    expect([fixture.method, fixture.path], name).toEqual([operation.method.toUpperCase(), operation.path]);
+    if (fixture.status !== operation.ok.status) {
+      // An error answer: a code the operation answers, with that code's status and message, in
+      // the contract's Error body.
+      const error = Schema.Compile(ApiError);
+      expect(error.Check(fixture.body), `${name}: ${JSON.stringify(error.Errors(fixture.body))}`).toBe(true);
+      const code = (fixture.body as { code: ErrorCodeName }).code;
+      expect([...standardErrors(operation), ...(operation.errors ?? [])], name).toContain(code);
+      expect(fixture.status, name).toBe(statusOf(code));
+      expect((fixture.body as { message: string }).message, name).toBe(messageOf(code));
+      continue;
+    }
     expect("json" in operation.ok, `${name}: ${fixture.operation} answers JSON`).toBe(true);
     if (!("json" in operation.ok)) continue;
     const check = Schema.Compile(operation.ok.json);
@@ -338,6 +345,33 @@ test("a change already in place when its preview went stale says so, and never o
   await actions.getByRole("button", { name: "Revenir aux localités" }).click();
   await expect(title(page)).toHaveText("Localités et zones");
   expect((await sent("/v1/studio/geography-previews")).length).toBe(1);
+});
+
+test("a preview of a change already in place, made since the page loaded, says so instead of a refusal", async ({
+  page,
+  context,
+}) => {
+  // Ouaga 2000 is closed when the page loads; another operator opens it before this one asks for
+  // the preview, so the API refuses to open what's open (INVALID_REQUEST naming `action`).
+  await openGeography(page, context, { listStudioLocalities: "example=web-ouaga2000-closed" });
+  await mock(context, { previewGeographyChange: "example=web-geography-in-place" });
+  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+  await expect(title(page)).toHaveText("Revoir le changement de zone");
+  const done = page.getByRole("region", { name: "Changement déjà en place" });
+  await expect(done).toContainText("Cette zone est déjà active.");
+  await expect(page.getByText("Aperçu indisponible")).toHaveCount(0);
+  await expect(page.getByText("Référence", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toHaveCount(0);
+  await expect(reasonField(page)).toHaveCount(0);
+  const actions = page.getByRole("region", { name: "Action disponible" });
+  await expect(actions.getByRole("link", { name: "Consulter l’historique" })).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S01-changement-deja-en-place-apercu", ["1280"]);
+  expect((await sent("/v1/studio/geography-previews")).map((r) => r.fields)).toEqual([
+    { action: "activate_zone", target_id: "zone_ouaga_2000" },
+  ]);
+  await actions.getByRole("button", { name: "Revenir aux localités" }).click();
+  await expect(title(page)).toHaveText("Localités et zones");
 });
 
 for (const [answer, words] of [
