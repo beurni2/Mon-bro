@@ -17,12 +17,14 @@ import {
   bobo,
   checked,
   gounghin,
+  held,
   installFakeApi,
   ouaga,
   ouaga2000,
   patteDoie,
   pissy,
   pressBack,
+  refusal,
   removeFakeApi,
   reply,
   sent,
@@ -89,6 +91,8 @@ test("a zone added, then Back: F17 asks; Continuer à modifier keeps it; Quitter
 
   await fireEvent.press(screen.getByTestId("settings-leave-stay"));
   expect(await screen.findByTestId("settings")).toBeTruthy();
+  expect(screen.queryByTestId("settings-leave")).toBeNull();
+  // The screen beneath stayed as it was: the zones still open, Ouaga 2000 still ticked.
   expect(checked(`settings-zone-${ouaga2000.id}`)).toBe(true);
 
   await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
@@ -163,6 +167,7 @@ test("Android's Back closes the question and keeps the changes", async () => {
   expect(await screen.findByTestId("settings-leave")).toBeTruthy();
   expect(await pressBack()).toBe(true);
   expect(await screen.findByTestId("settings")).toBeTruthy();
+  expect(screen.queryByTestId("settings-leave")).toBeNull();
   expect(checked(`settings-zone-${ouaga2000.id}`)).toBe(true);
 });
 
@@ -184,13 +189,20 @@ test("no zone ticked: F15's line and panel, and nothing sent", async () => {
   expect(writes()).toEqual([]);
 });
 
-test("offline: the save is disabled with the reason, and Accueil shows the last refresh in branch time", async () => {
+test("offline: the save is disabled with the reason, F20's panel heads Mes préférences, and Accueil shows the last refresh in branch time", async () => {
   await openPreferences();
-  await addOuaga2000();
+  await fireEvent.press(screen.getByTestId("settings-edit-zones"));
+  expect(await screen.findByTestId(`settings-zone-${ouaga2000.id}`)).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
+  // Nothing changed yet, and still nothing can be saved.
   expect(screen.getByText(tb("prefs.offlineReason"))).toBeTruthy();
+  expect(screen.getByTestId("settings-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("settings-stale")).toBeTruthy();
+  expect(screen.getByText(tb("home.lastRefresh", { when: "9 décembre à 8 h" }))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId(`settings-zone-${ouaga2000.id}`));
+  expect(screen.getByText(tb("settings.pending"))).toBeTruthy();
   expect(screen.getByTestId("settings-save").props.accessibilityState).toMatchObject({ disabled: true });
 
   await fireEvent.press(screen.getByTestId("tab-accueil"));
@@ -252,6 +264,7 @@ test("an archived zone is named in Mes zones, and the next save drops it", async
 test("a zone closed since it was listed: said, unticked, and the save goes without it", async () => {
   await openPreferences();
   await addOuaga2000();
+  await fireEvent.press(screen.getByTestId(`settings-zone-${pissy.id}`));
   world.openZones = world.openZones.filter((zone) => zone.id !== ouaga2000.id);
   await fireEvent.press(screen.getByTestId("settings-save"));
   expect(await screen.findByText(tb("prefs.zoneGone"))).toBeTruthy();
@@ -259,6 +272,15 @@ test("a zone closed since it was listed: said, unticked, and the save goes witho
     expect(screen.queryByTestId(`settings-zone-${ouaga2000.id}`)).toBeNull();
   });
   expect(world.profile.zones).toEqual([gounghin, pissy, patteDoie]);
+
+  // Saved again: the zones still ticked, without the closed one, and Pissy still removed.
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByTestId("settings-saved")).toBeTruthy();
+  expect(writes().at(-1)).toEqual([
+    "PUT /v1/me/zones",
+    '"4"',
+    { locality_id: ouaga.id, zone_ids: [gounghin.id, patteDoie.id] },
+  ]);
 });
 
 test("a guest picks a city and zones: kept on the phone, shown on Moi and Accueil, nothing sent", async () => {
@@ -295,7 +317,8 @@ test("a guest leaving the zones with a change is asked too; leaving without one 
   await fireEvent.press(screen.getByTestId("me-guest-zones-edit"));
   await fireEvent.press(await screen.findByTestId(`guest-zone-${pissy.id}`));
   await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
-  expect(await screen.findByText("Tu as ajouté Pissy à tes zones habituelles.")).toBeTruthy();
+  // A guest's zones are this phone's for now, not "habituelles".
+  expect(await screen.findByText("Tu as ajouté Pissy à tes zones.")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("settings-leave-drop"));
   expect(await screen.findByText("Gounghin")).toBeTruthy();
   expect(JSON.parse((await AsyncStorage.getItem(GUEST_KEY)) ?? "null")).toMatchObject({ zones: [gounghin] });
@@ -308,8 +331,187 @@ test("a guest's zones screen with every city closed, as on dev before Ouagadougo
   expect(screen.getByTestId("guest-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
 });
 
-test("Mes préférences opened by a guest goes to Moi; a guest's zones opened signed in go to Mes préférences", async () => {
+test("Mes préférences opened by a guest goes to Moi", async () => {
   const router = await renderRouter(app, { initialUrl: "/moi/preferences" });
   expect(await screen.findByTestId("me")).toBeTruthy();
   expect(router.getPathname()).toBe("/moi");
+});
+
+test("a guest's zones opened signed in go to Mes préférences", async () => {
+  signedIn();
+  world.profile = ben();
+  const router = await renderRouter(app, { initialUrl: "/moi/zones" });
+  expect(await screen.findByTestId("settings")).toBeTruthy();
+  expect(router.getPathname()).toBe("/moi/preferences");
+});
+
+test("Mes préférences opened by a link: its chevron goes back to Moi", async () => {
+  signedIn();
+  world.profile = ben();
+  const router = await renderRouter(app, { initialUrl: "/moi/preferences" });
+  expect(await screen.findByTestId("settings")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
+  expect(await screen.findByTestId("me")).toBeTruthy();
+  expect(router.getPathname()).toBe("/moi");
+});
+
+test("an archived zone and nothing else changed: Enregistrer sends Mes zones as they stand once, and the notice goes", async () => {
+  signedIn();
+  world.profile = { ...ben(), archived_zones: [ouaga2000] };
+  world.openZones = world.openZones.filter((zone) => zone.id !== ouaga2000.id);
+  const router = await renderRouter(app, { initialUrl: "/moi" });
+  await fireEvent.press(await screen.findByTestId("me-preferences"));
+  expect(await screen.findByTestId("settings-archived")).toBeTruthy();
+  // Nothing to ask about on leaving: the archived zone is Studio's change, not the person's.
+  expect(screen.queryByText(tb("settings.pending"))).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByTestId("settings-saved")).toBeTruthy();
+  expect(writes()).toEqual([
+    ["PUT /v1/me/zones", '"4"', { locality_id: ouaga.id, zone_ids: [gounghin.id, pissy.id, patteDoie.id] }],
+  ]);
+  expect(world.profile.archived_zones).toEqual([]);
+  expect(screen.queryByTestId("settings-archived")).toBeNull();
+
+  // Nothing left to send.
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(writes()).toHaveLength(1);
+  await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
+  expect(await screen.findByTestId("me")).toBeTruthy();
+  expect(router.getPathname()).toBe("/moi");
+});
+
+test("Android's Back while Enregistrer et quitter is saving does nothing; the save then leaves", async () => {
+  const router = await openPreferences();
+  await addOuaga2000();
+  const put = held();
+  reply("PUT /v1/me/zones", put.reply);
+  await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
+  await fireEvent.press(await screen.findByTestId("settings-leave-save"));
+
+  expect(await pressBack()).toBe(true);
+  // The question's chevron, then its own button, disabled.
+  for (const stay of screen.getAllByLabelText(tb("settings.leaveStay"))) await fireEvent.press(stay);
+  expect(screen.getByTestId("settings-leave")).toBeTruthy();
+
+  await put.release();
+  expect(await screen.findByTestId("me")).toBeTruthy();
+  expect(router.getPathname()).toBe("/moi");
+  expect(writes()).toHaveLength(1);
+});
+
+test("the chevron while Enregistrer mes préférences is saving does nothing, and asks nothing", async () => {
+  const router = await openPreferences();
+  await addOuaga2000();
+  const put = held();
+  reply("PUT /v1/me/zones", put.reply);
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
+  expect(screen.queryByTestId("settings-leave")).toBeNull();
+  expect(router.getPathname()).toBe("/moi/preferences");
+
+  await put.release();
+  expect(await screen.findByTestId("settings-saved")).toBeTruthy();
+  expect(router.getPathname()).toBe("/moi/preferences");
+  await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
+  expect(await screen.findByTestId("me")).toBeTruthy();
+});
+
+test("the profile changed on another phone: said, and the first name typed stays", async () => {
+  await openPreferences();
+  await fireEvent.press(screen.getByTestId("settings-edit-name"));
+  await fireEvent.changeText(screen.getByTestId("settings-name-field"), "Benjamin");
+  world.profile = { ...world.profile, display_name: "Ben B.", version: 5 };
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByText(tb("prefs.conflict"))).toBeTruthy();
+  expect(screen.getByTestId("settings-name-field").props.value).toBe("Benjamin");
+  expect(world.profile.display_name).toBe("Ben B.");
+});
+
+test("a first name the service refuses: said under the field", async () => {
+  await openPreferences();
+  await fireEvent.press(screen.getByTestId("settings-edit-name"));
+  await fireEvent.changeText(screen.getByTestId("settings-name-field"), "Ben 70 00 00 27");
+  reply("PATCH /v1/me", refusal(422, "INVALID_REQUEST", { param: "display_name" }));
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByText(tb("prefs.nameRefused"))).toBeTruthy();
+  expect(world.profile.display_name).toBe("Ben");
+});
+
+test("the first name saved but the zones not: Réessayer sends only the zones, at the new version", async () => {
+  await openPreferences();
+  await fireEvent.press(screen.getByTestId("settings-edit-name"));
+  await fireEvent.changeText(screen.getByTestId("settings-name-field"), "Benjamin");
+  await addOuaga2000();
+  reply("PUT /v1/me/zones", refusal(503, "SERVICE_UNAVAILABLE"));
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByTestId("prefs-stopped")).toBeTruthy();
+  expect(screen.getByText(tb("prefs.unavailableBody"))).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId("prefs-retry"));
+  expect(await screen.findByTestId("settings-saved")).toBeTruthy();
+  const zones = { locality_id: ouaga.id, zone_ids: [gounghin.id, pissy.id, patteDoie.id, ouaga2000.id] };
+  expect(writes()).toEqual([
+    ["PATCH /v1/me", '"4"', { display_name: "Benjamin" }],
+    ["PUT /v1/me/zones", '"5"', zones],
+    ["PUT /v1/me/zones", '"5"', zones],
+  ]);
+});
+
+test("the city closed before the save: said, and the cities read again (none open now)", async () => {
+  await openPreferences();
+  await addOuaga2000();
+  world.open = { [ouaga.id]: false, [bobo.id]: false };
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByTestId("prefs-refusal")).toHaveTextContent(tb("settings.cityClosed"));
+  expect(await screen.findByTestId("settings-no-city")).toBeTruthy();
+  expect(world.profile.zones).toEqual([gounghin, pissy, patteDoie]);
+});
+
+test("Modifier mes zones offline with the lists never read: the offline panel, not a wait without end", async () => {
+  await openPreferences();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(screen.getByTestId("settings-edit-zones"));
+  expect(await screen.findByTestId("prefs-stopped")).toBeTruthy();
+  expect(screen.getByText(tb("prefs.offlineTitle"))).toBeTruthy();
+});
+
+test("Enregistrer et quitter that fails: the question closes on the screen as it was, with the panel", async () => {
+  const router = await openPreferences();
+  await addOuaga2000();
+  reply("PUT /v1/me/zones", refusal(503, "SERVICE_UNAVAILABLE"));
+  await fireEvent.press(screen.getByLabelText(tb("prefs.back")));
+  await fireEvent.press(await screen.findByTestId("settings-leave-save"));
+  expect(await screen.findByTestId("prefs-stopped")).toBeTruthy();
+  expect(screen.queryByTestId("settings-leave")).toBeNull();
+  expect(router.getPathname()).toBe("/moi/preferences");
+  expect(checked(`settings-zone-${ouaga2000.id}`)).toBe(true);
+});
+
+test("Accueil's Réessayer asks the network even when the phone says it's offline", async () => {
+  signedIn();
+  world.profile = ben();
+  await renderRouter(app, { initialUrl: "/accueil" });
+  expect(await screen.findByText(tb("home.greeting", { name: "Ben" }))).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(screen.getByTestId("home-stale")).toBeTruthy();
+  const before = sent("GET", "/v1/me").length;
+  await fireEvent.press(screen.getByTestId("home-retry"));
+  await waitFor(() => {
+    expect(sent("GET", "/v1/me").length).toBe(before + 1);
+  });
+});
+
+test("a guest's zones the phone can't keep: said in words, the choices still on the screen", async () => {
+  await renderRouter(app, { initialUrl: "/moi/zones" });
+  await fireEvent.press(await screen.findByTestId(`guest-zone-${gounghin.id}`));
+  jest.spyOn(AsyncStorage, "setItem").mockRejectedValueOnce(new Error("full"));
+  await fireEvent.press(screen.getByTestId("guest-zones-save"));
+  expect(await screen.findByText(tb("settings.guestSaveFailed"))).toBeTruthy();
+  expect(screen.queryByTestId("prefs-stopped")).toBeNull();
+  expect(checked(`guest-zone-${gounghin.id}`)).toBe(true);
 });

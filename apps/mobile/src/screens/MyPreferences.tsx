@@ -28,6 +28,7 @@ import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { CityPicker, ZoneBoxes, type CityPickerProps, type ZoneBoxesProps } from "./Places.tsx";
 import { Action, Frame, type Frame as FrameProps } from "./Preferences.tsx";
+import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** The city and zones open for changes: the shared components' props, less their testID prefix. */
 export type ZonesEditor = Omit<CityPickerProps, "id" | "busy" | "hint"> &
@@ -74,9 +75,9 @@ function Editor({ editor, busy, stopped, id }: { editor: ZonesEditor; busy: bool
   );
 }
 
-function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
+function Row({ label, value, last, spoken }: { label: string; value: string; last?: boolean; spoken?: string }) {
   return (
-    <View style={[styles.row, last ? null : styles.rule]}>
+    <View style={[styles.row, last ? null : styles.rule]} accessible accessibilityLabel={spoken ?? `${label} ${value}`}>
       <Txt variant="sub">{label}</Txt>
       <Txt variant="strong" style={styles.value}>
         {value}
@@ -105,6 +106,8 @@ export type OverviewProps = FrameProps & {
   saved: boolean;
   /** The profile is still being read. */
   loading: boolean;
+  /** Offline, with the time of the profile's last answer (F20's panel). */
+  stale?: Stale | null | undefined;
   busy: boolean;
   onSave: () => void;
 };
@@ -134,6 +137,7 @@ export function Overview(props: OverviewProps) {
       <Txt variant="title" accessibilityRole="header">
         {tb("settings.title")}
       </Txt>
+      {props.stale ? <StalePanel stale={props.stale} id="settings" /> : null}
       {loading ? (
         props.stopped ? null : (
           <Txt variant="sub">{tb("prefs.loading")}</Txt>
@@ -157,7 +161,12 @@ export function Overview(props: OverviewProps) {
             ) : (
               <Row label={tb("settings.nameRow")} value={name} />
             )}
-            <Row label={tb("me.numberRow")} value={tb("me.numberValue", { suffix: phoneSuffix })} last={!!nameField} />
+            <Row
+              label={tb("me.numberRow")}
+              value={tb("me.numberValue", { suffix: phoneSuffix })}
+              spoken={tb("me.numberSpoken", { suffix: phoneSuffix })}
+              last={!!nameField}
+            />
             {nameField ? null : (
               <Link
                 label={tb("settings.editProfile")}

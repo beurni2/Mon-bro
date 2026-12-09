@@ -5,6 +5,9 @@ import { Stack } from "expo-router";
 
 import { color } from "../../../src/ui/theme.ts";
 
+/** A link straight to Mes préférences still has Moi beneath it, for its chevron to return to. */
+export const unstable_settings = { initialRouteName: "index" };
+
 export default function MoiStack() {
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.cream } }} />;
 }

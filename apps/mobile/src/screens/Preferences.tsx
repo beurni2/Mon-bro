@@ -9,7 +9,7 @@
 // A failure no field is at fault for (offline, the service down) shows B02's panel (handoff 2's
 // F02) above the dock, with what was kept and "Réessayer", which repeats what failed. Offline, the
 // step's button is disabled with the reason beside it (T52).
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -27,8 +27,9 @@ import { CityPicker, ZoneBoxes, type City, type Place } from "./Places.tsx";
 
 export type { City, Place };
 
-/** What stopped a read or a save, with the way to try it again. */
-export type Stopped = { kind: "offline" | "unavailable"; retry: () => void };
+/** What stopped a read or a save, with the way to try it again. `nothingKept`: the screen has no
+ * choices yet to keep (the profile couldn't be read), so the panel doesn't say they're kept. */
+export type Stopped = { kind: "offline" | "unavailable"; retry: () => void; nothingKept?: boolean };
 
 export type Frame = {
   onBack: () => void;
@@ -37,6 +38,8 @@ export type Frame = {
   refusal?: string | undefined;
   /** Offline: the step's button is disabled, with the reason beside it. */
   offline?: boolean | undefined;
+  /** The top bar's chevron, for a screen that returns the reader's focus to it. */
+  backRef?: ComponentProps<typeof Screen>["backRef"];
 };
 
 /** A step's frame: the top bar with its chevron, the body, the refusal and the failure panel under
@@ -51,13 +54,26 @@ export function Frame({
   testID,
   header = tb("prefs.header"),
   tabbed = false,
+  backRef,
 }: Frame & { dock: ReactNode; children: ReactNode; testID: string; header?: string; tabbed?: boolean }) {
   const title = stopped ? tb(stopped.kind === "offline" ? "prefs.offlineTitle" : "prefs.unavailableTitle") : undefined;
-  const body = stopped ? tb(stopped.kind === "offline" ? "prefs.offlineBody" : "prefs.unavailableBody") : undefined;
+  const body = stopped
+    ? stopped.nothingKept
+      ? tb(stopped.kind === "offline" ? "prefs.readOfflineBody" : "prefs.readUnavailableBody")
+      : tb(stopped.kind === "offline" ? "prefs.offlineBody" : "prefs.unavailableBody")
+    : undefined;
   useAnnounce(stopped?.kind ?? null, title && body ? `${title}. ${body}` : undefined);
   useAnnounce(refusal ?? null, refusal);
   return (
-    <Screen title={header} onBack={onBack} backLabel={tb("prefs.back")} dock={dock} testID={testID} tabbed={tabbed}>
+    <Screen
+      title={header}
+      onBack={onBack}
+      backLabel={tb("prefs.back")}
+      dock={dock}
+      testID={testID}
+      tabbed={tabbed}
+      backRef={backRef}
+    >
       {children}
       {refusal ? (
         <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="prefs-refusal">

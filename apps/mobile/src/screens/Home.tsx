@@ -12,10 +12,8 @@
 // Home shows no offers yet, so its line speaks of the information below.
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-
 import { tb } from "../copy/index.ts";
-import { Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Card, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -23,10 +21,7 @@ import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
 import type { PlanKind } from "./Plans.tsx";
-
-/** Offline, with the server's time of the last answer (null if none was kept) and the way to read
- * again. */
-export type Stale = { refreshedAt: string | null; onRetry: () => void };
+import { StalePanel, type Stale } from "./Stale.tsx";
 
 export type HomeProps = {
   name?: string | undefined;
@@ -34,14 +29,6 @@ export type HomeProps = {
   stale?: Stale | null | undefined;
   onPlans: (kind: PlanKind) => void;
 };
-
-function lastRefresh(at: string): { text: string; spoken: string } {
-  const when = new Date(at);
-  return {
-    text: tb("home.lastRefresh", { when: formatDateTime(when, { now: when }) }),
-    spoken: tb("home.lastRefresh", { when: formatFullDateTime(when) }),
-  };
-}
 
 export function Home({ name, zones, stale, onPlans }: HomeProps) {
   return (
@@ -62,18 +49,7 @@ export function Home({ name, zones, stale, onPlans }: HomeProps) {
           </View>
         ) : null}
       </View>
-      {stale ? (
-        <FailurePanel
-          tone="wait"
-          icon="offline"
-          title={tb("home.offlineTitle")}
-          when={stale.refreshedAt ? lastRefresh(stale.refreshedAt) : undefined}
-          retry={{ label: tb("home.retry"), onPress: stale.onRetry, testID: "home-retry" }}
-          testID="home-stale"
-        >
-          {tb("home.offlineBody")}
-        </FailurePanel>
-      ) : null}
+      {stale ? <StalePanel stale={stale} id="home" /> : null}
       <Card tone="hero">
         <Txt variant="title" tone="cream">
           {tb("home.heroTitle")}

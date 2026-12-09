@@ -4,40 +4,55 @@
 // the leave it held, "Quitter sans enregistrer" drops the changes and goes on with it, and
 // "Continuer à modifier", or Android's Back (F17's annotation), closes the question. Moving to
 // another tab removes nothing, so it asks nothing and the changes stay on the screen.
+//
+// While a save is under way, a leave is held too, and asks nothing: the save decides. Android's
+// Back then does nothing, so the question can't close under "Enregistrer et quitter" and leave the
+// screen after all once the save answers. The question closes by itself if nothing is left to ask
+// about.
 import { usePreventRemove } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 
-export function useLeaveGuard(changed: boolean) {
-  const [held, setHeld] = useState<{ repeat: () => void } | null>(null);
+export function useLeaveGuard(changed: boolean, busy = false) {
+  /** The leave that was held, to go on with. */
+  const held = useRef<(() => void) | null>(null);
+  const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const disable = usePreventRemove(changed && !leaving, ({ repeat }) => {
-    setHeld({ repeat });
+  const disable = usePreventRemove((changed || busy) && !leaving, ({ repeat }) => {
+    if (busy || !changed) return;
+    held.current = repeat;
+    setAsking(true);
   });
 
+  // Nothing left to ask about (the changes saved or undone elsewhere): the question closes.
+  if (asking && !changed && !busy) setAsking(false);
+
   useEffect(() => {
-    if (!held) return;
+    if (!asking) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setHeld(null);
+      if (!busy) setAsking(false);
       return true;
     });
     return () => {
       sub.remove();
     };
-  }, [held]);
+  }, [asking, busy]);
 
   return {
     /** The question is showing. */
-    asking: held !== null,
-    /** "Continuer à modifier": the question closes, the changes stay. */
+    asking,
+    /** "Continuer à modifier", or a save from the question that didn't go through: the question
+     * closes, the changes stay. */
     stay: () => {
-      setHeld(null);
+      setAsking(false);
     },
     /** Goes on with the leave that was held, the changes dropped or saved. */
     go: () => {
+      const repeat = held.current;
+      held.current = null;
       setLeaving(true);
-      setHeld(null);
-      held?.repeat();
+      setAsking(false);
+      repeat?.();
     },
     /** Leaves somewhere of the screen's own choosing, once its changes are saved. */
     leave: (navigate: () => void) => {

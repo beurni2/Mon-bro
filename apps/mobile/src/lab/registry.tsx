@@ -290,6 +290,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />
     </WithTabs>
   ),
+  "B29-hors-connexion": () => overview({ offline: true, stale: { refreshedAt: labServerTime, onRetry: noop } }),
   "B29-recuperation-necessaire": () => <Recovery onBack={noop} onSupport={noop} />,
   "B29-zones-invite": () => (
     <WithTabs active="moi">

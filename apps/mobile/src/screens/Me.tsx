@@ -43,10 +43,10 @@ function SignedIn({ name, phoneSuffix, onPreferences, onPro, onSignOut }: Extrac
   return (
     <>
       <Card>
-        <Txt variant="section" testID="me-name">
+        <Txt variant="section" accessibilityRole="header" testID="me-name">
           {name ?? tb("me.profileTitle")}
         </Txt>
-        <View style={styles.row}>
+        <View style={styles.row} accessible accessibilityLabel={tb("me.numberSpoken", { suffix: phoneSuffix })}>
           <Txt variant="sub">{tb("me.numberRow")}</Txt>
           <Txt variant="strong">{tb("me.numberValue", { suffix: phoneSuffix })}</Txt>
         </View>

@@ -3,6 +3,7 @@
 // it), the chosen city's open zones (`GET /v1/zones`), the zones ticked, the search. It starts from
 // the choices as saved; another city starts with no zone ticked, and the saved city again with its
 // saved zones. A zone that closed since it was chosen is left out of `chosen`, so it's never sent.
+// Mes préférences reads the lists only once its zones are open for changes (`reading`).
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -15,9 +16,9 @@ import { matches } from "./search.ts";
 
 export type Start = { city: Place | null; zones: readonly Place[] };
 
-export function usePlaces(start: Start) {
+export function usePlaces(start: Start, reading = true) {
   const send = useApi();
-  const cities = useQuery({ queryKey: keys.localities(), queryFn: localitiesQuery(send) });
+  const cities = useQuery({ queryKey: keys.localities(), queryFn: localitiesQuery(send), enabled: reading });
   const active: readonly City[] | null = cities.data?.data.items.filter((one) => one.active) ?? null;
   const [picked, setPicked] = useState<Place | null>(null);
   const [open, setOpen] = useState(false);
@@ -32,7 +33,7 @@ export function usePlaces(start: Start) {
   const zones = useQuery({
     queryKey: keys.zones(city?.id ?? ""),
     queryFn: zonesQuery(send, city?.id ?? ""),
-    enabled: city !== null,
+    enabled: reading && city !== null,
   });
   const zoneList: readonly Place[] | null = zones.data?.data.items ?? null;
   const openIds = zoneList ? new Set(zoneList.map((zone) => zone.id)) : null;

@@ -4,12 +4,13 @@
 // offline Accueil shows as its last refresh (T1, T52). A guest: the choices kept on this phone
 // (src/prefs/guest.ts), read through the query `["guest"]` so a screen that saves them can tell the
 // others at once (`keepGuest`); the network isn't asked.
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { meQuery } from "../api/profile.ts";
+import type { Send } from "../api/session.ts";
 import type { MeBody } from "../api/shapes.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { readGuestChoices, saveGuestChoices, type GuestChoices } from "./guest.ts";
@@ -42,9 +43,20 @@ export async function keepGuest(client: QueryClient, choices: GuestChoices): Pro
   client.setQueryData(keys.guest(), choices);
 }
 
+/** "Réessayer" offline: reads the profile now, whatever the phone says of its connection (a query
+ * left to itself waits, paused, until the phone says it's online). A read held paused is called
+ * off first, so this one goes out; a failure leaves the profile as it was. */
+export async function refreshMe(client: QueryClient, send: Send): Promise<void> {
+  await client.cancelQueries({ queryKey: keys.me() });
+  await client
+    .query({ queryKey: keys.me(), queryFn: meQuery(send), networkMode: "always", retry: false, staleTime: 0 })
+    .catch(() => undefined);
+}
+
 export function useBuyerScope(): Scope {
   const { session } = useSession();
   const send = useApi();
+  const client = useQueryClient();
   const online = useOnline();
   const signedIn = session.status === "signedIn";
   const me = useQuery({ queryKey: keys.me(), queryFn: meQuery(send), enabled: signedIn });
@@ -59,7 +71,7 @@ export function useBuyerScope(): Scope {
       me: profile,
       offline: !online || (me.error !== null && failureOf(me.error).kind === "offline"),
       refreshedAt: me.data?.at ?? null,
-      refresh: () => void me.refetch(),
+      refresh: () => void refreshMe(client, send),
     };
   }
   const choices = guest.data ?? null;

@@ -151,6 +151,9 @@
     "id": "B29-zones-invite"
   },
   {
+    "id": "B29-hors-connexion"
+  },
+  {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
   },

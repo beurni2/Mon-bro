@@ -26,16 +26,20 @@ type Place = { id: string; name: string };
 export type Choices = { name: string; city: Place | null; zones: readonly Place[] };
 
 /** One sentence per change, the first name first, then the city, the zones added, the zones
- * removed; nothing changed, none. A name differing only by its spaces is the same name. */
-export function changeLines(saved: Choices, now: Choices): string[] {
+ * removed; nothing changed, none. A name differing only by its spaces is the same name. A guest's
+ * zones are this phone's for now, not "habituelles" (`guest`). */
+export function changeLines(saved: Choices, now: Choices, guest = false): string[] {
   const lines: string[] = [];
   if (now.name.trim() !== saved.name.trim()) lines.push(tb("settings.changedName"));
   if (now.city && now.city.id !== saved.city?.id) lines.push(tb("settings.changedCity", { city: now.city.name }));
   const added = now.zones.filter((zone) => !saved.zones.some((one) => one.id === zone.id));
   const removed = saved.zones.filter((zone) => !now.zones.some((one) => one.id === zone.id));
   const names = (zones: readonly Place[]) => listOf(zones.map((zone) => zone.name));
-  if (added.length > 0) lines.push(tb("settings.addedZones", { zones: names(added) }));
-  if (removed.length > 0) lines.push(tb("settings.removedZones", { zones: names(removed) }));
+  const [addedKey, removedKey] = guest
+    ? (["settings.guestAddedZones", "settings.guestRemovedZones"] as const)
+    : (["settings.addedZones", "settings.removedZones"] as const);
+  if (added.length > 0) lines.push(tb(addedKey, { zones: names(added) }));
+  if (removed.length > 0) lines.push(tb(removedKey, { zones: names(removed) }));
   return lines;
 }
 

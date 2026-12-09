@@ -4,10 +4,11 @@
 // desservie" under its name; focus goes back to the field once the list closes (T51). The zones:
 // the search, then the city's open zones as boxes (sheet 05), or "Aucune zone trouvée" with the way
 // to clear the search. Built from the components; each screen's own frame says where they sit.
-import { type ComponentRef, useEffect, useRef } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
+import { type ComponentRef, useRef } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { useFocusOnClose } from "../ui/a11y.ts";
 import { Card } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -38,11 +39,7 @@ export type CityPickerProps = {
 
 export function CityPicker({ cities, city, open, onOpen, onCity, error, hint, busy, id }: CityPickerProps) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    if (wasOpen.current && !open && field.current) AccessibilityInfo.sendAccessibilityEvent(field.current, "focus");
-    wasOpen.current = open;
-  }, [open]);
+  useFocusOnClose(open, field);
   return (
     <View style={styles.stack}>
       <Txt variant="strong">{tb("prefs.cityLabel")}</Txt>

@@ -37,11 +37,11 @@ Home greets the buyer by name and shows their zones, from their profile or, for 
 
 ## Snapshots
 
-`B29-moi`, `B29-moi-invite`, `B29-mes-zones`, `B29-modifications-non-enregistrees`, `B29-recuperation-necessaire` and `B04-donnees-anciennes` beside F09, F10, F16, F17, F18 and F20, at 390 and 320 points and 200 % text; `B04-peu-d-offres` as before. Built from the components, new rows for the next handoff: `B29-modifier-mes-zones` (the zones open in their card), `B29-zone-archivee`, `B29-zones-invite`. The Lab goes from 42 states to 48, below the 130 the plan sets before splitting the displays.
+`B29-moi`, `B29-moi-invite`, `B29-mes-zones`, `B29-modifications-non-enregistrees`, `B29-recuperation-necessaire` and `B04-donnees-anciennes` beside F09, F10, F16, F17, F18 and F20, at 390 and 320 points and 200 % text; `B04-peu-d-offres` as before. Built from the components, new rows for the next handoff: `B29-modifier-mes-zones` (the zones open in their card), `B29-zone-archivee`, `B29-zones-invite`, and, after the review, `B29-hors-connexion` (Mes préférences offline, F20's panel). The Lab goes from 42 states to 49, below the 130 the plan sets before splitting the displays.
 
 ## For the next handoff
 
-Three states have no frame and are built from the components: Mes préférences with the zones open in their card (the city's list, the search, the boxes), Mes zones naming an archived zone, and a guest choosing zones on the phone (Moi, invité → "Modifier mes zones"). The next handoff's brief asks for them, with F16's notifications and privacy cards once their routes exist.
+Four states have no frame and are built from the components: Mes préférences with the zones open in their card (the city's list, the search, the boxes), Mes zones naming an archived zone, Mes préférences offline (F20's panel over F16), and a guest choosing zones on the phone (Moi, invité → "Modifier mes zones"). The next handoff's brief asks for them, with F16's notifications and privacy cards once their routes exist.
 
 ## On `dev`
 

@@ -54,7 +54,9 @@ export type Profile = {
   created_at: string;
 };
 export type Call = { method: string; path: string; query: string; ifMatch: string | undefined; body: unknown };
-export type Reply = Response | Error | Promise<Response>;
+/** A queued answer: a response, a network error, a response to come, or one held until a test lets
+ * it go, then answered as the fake API would (`held`). */
+export type Reply = Response | Error | Promise<Response> | ((next: () => Response) => Promise<Response>);
 
 export const newAccount = (): Profile => ({
   id: "usr_new",
@@ -201,7 +203,8 @@ export async function installFakeApi(): Promise<void> {
     const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
     world.calls.push({ method, path: url.pathname, query: url.search, ifMatch: headers["If-Match"], body });
     const queued = world.replies.get(`${method} ${url.pathname}`)?.shift();
-    const reply = queued ?? answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
+    const next = () => answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
+    const reply = typeof queued === "function" ? queued(next) : (queued ?? next());
     return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
   });
 }
@@ -219,6 +222,22 @@ export function removeFakeApi(): void {
 export const reply = (route: string, ...answers: Reply[]) => {
   world.replies.set(route, [...(world.replies.get(route) ?? []), ...answers]);
 };
+/** An answer held until `release()`, so a test can act while a save is under way. */
+export function held(): { reply: Reply; release: () => Promise<void> } {
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return {
+    reply: (next) => gate.then(next),
+    release: async () => {
+      await act(async () => {
+        open();
+        await gate;
+      });
+    },
+  };
+}
 export const sent = (method: string, path: string) =>
   world.calls.filter((call) => call.method === method && call.path === path);
 /** The writes sent, as `[method path, If-Match, body]`. */
