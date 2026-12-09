@@ -1,7 +1,7 @@
 // Every Lab state renders from its fixtures, every control has a role and a name (T51), no
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
-import { fireEvent, render, screen, type RenderResult } from "@testing-library/react-native";
+import { fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
 import { AccessibilityInfo, TextInput } from "react-native";
 import type { TestInstance } from "test-renderer";
 
@@ -285,6 +285,7 @@ describe("tab bar", () => {
     const items = proTabs();
     // 352 points inside: 70 − 6 = 64 per label; "Demandes" reports 68 at 130 %.
     await laidOut(items, 360, (label) => Math.ceil(((big[label] ?? 0) * 13) / 20));
+    expect(rows()).toEqual([]);
     for (const item of items) {
       const style = flat(screen.getByTestId(`tab-${item.name}`));
       expect(style.flex).toBe(1);
@@ -310,12 +311,17 @@ describe("tab bar", () => {
   const flat = (node: TestInstance) =>
     Object.assign({}, ...(([] as unknown[]).concat(node.props.style).flat(3).filter(Boolean) as object[])) as {
       flex?: number;
-      flexBasis?: string;
-      flexGrow?: number;
       minHeight?: number;
       minWidth?: number;
       fontSize?: number;
     };
+  /** The labels of each row's tabs, when the bar wraps into rows of its own; none in one row. */
+  const rows = () =>
+    screen.queryAllByTestId(/^tab-row-/).map((row) =>
+      within(row)
+        .getAllByRole("tab")
+        .map((tab) => tab.props.accessibilityLabel as string),
+    );
   const sizes = (items: readonly TabItem[]) =>
     items.map((item) => flat(screen.getAllByText(item.label).at(-1) as TestInstance).fontSize);
   // Bold labels at 200 % (24 points), roughly as Source Sans 3 sets them; at 100 %, half.
@@ -333,10 +339,13 @@ describe("tab bar", () => {
   test("at 200 % on 390 points, the buyer's bar wraps into two rows of two, each item 80 points high", async () => {
     const items = buyerTabs();
     await laidOut(items, 390, (label) => big[label] ?? 0);
+    expect(rows()).toEqual([
+      ["Accueil", "Recherches"],
+      ["Bons plans", "Moi"],
+    ]);
     for (const item of items) {
       const style = flat(screen.getByTestId(`tab-${item.name}`));
-      expect(style.flexBasis).toBe("45%");
-      expect(style.flexGrow).toBe(1);
+      expect(style.flex).toBe(1);
       expect(style.minHeight).toBe(80);
       expect(style.minWidth).toBeGreaterThanOrEqual(48);
     }
@@ -353,9 +362,13 @@ describe("tab bar", () => {
   test("at 200 % on 390 points, Espace Pro's bar wraps into three then two, in its order", async () => {
     const items = proTabs();
     await laidOut(items, 390, (label) => big[label] ?? 0);
+    expect(rows()).toEqual([
+      ["Accueil", "Demandes", "Offres"],
+      ["Ventes", "Boutique"],
+    ]);
     for (const item of items) {
       const style = flat(screen.getByTestId(`tab-${item.name}`));
-      expect(style.flexBasis).toBe("30%");
+      expect(style.flex).toBe(1);
       expect(style.minHeight).toBe(80);
     }
     expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel as string)).toEqual([
@@ -374,10 +387,10 @@ describe("tab bar", () => {
     "at 100 % on 320 points, %s bar stays one row, each item 58 points high and at least 48 wide",
     async (_, items) => {
       await laidOut(items, 320, (label) => Math.ceil((big[label] ?? 0) / 2));
+      expect(rows()).toEqual([]);
       for (const item of items) {
         const style = flat(screen.getByTestId(`tab-${item.name}`));
         expect(style.flex).toBe(1);
-        expect(style.flexBasis).toBeUndefined();
         expect(style.minHeight).toBe(58);
         expect(style.minWidth).toBeGreaterThanOrEqual(48);
       }
@@ -393,7 +406,7 @@ describe("tab bar", () => {
     // Laid out at that size, every label fits: the scale stays, and the columns too.
     await report(items, (label) => Math.floor((big[label] ?? 0) * 0.92));
     expect(sizes(items)[0]).toBeCloseTo(12 * 0.92);
-    expect(flat(screen.getByTestId("tab-demandes")).flexBasis).toBe("30%");
+    expect(rows()).toHaveLength(2);
   });
 
   test("a single row whose widest label overflows its item still shrinks every label by the same amount", async () => {
@@ -420,7 +433,7 @@ describe("tab bar", () => {
     await fireEvent(screen.getByTestId("tab-bar"), "layout", layout(390));
     await report(items, (label) => big[label] ?? 0);
     expect(sizes(items).every((fontSize) => fontSize === undefined || fontSize === 12)).toBe(true);
-    expect(flat(screen.getByTestId("tab-demandes")).flexBasis).toBe("30%");
+    expect(rows()).toHaveLength(2);
   });
 });
 
