@@ -37,7 +37,17 @@ interface Seen {
   readonly fields: Readonly<Record<string, string>>;
 }
 
-const FIELDS = ["action", "target_id", "preview_id", "reason", "decision"] as const;
+const FIELDS = [
+  "action",
+  "target_id",
+  "preview_id",
+  "reason",
+  "decision",
+  "outcome",
+  "variant_id",
+  "source_variant_id",
+  "target_variant_id",
+] as const;
 const LISTS = ["permitted_activities", "requested_items"] as const;
 
 /** The body's JSON object, or null. */
@@ -161,7 +171,9 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
         }
         // Prism took the request; the fixture answers it, with Prism's other headers (its Date).
         answer.resume();
-        const text = JSON.stringify(fixture.body);
+        // A fixture can answer per id: the body named by the path's last segment, else its body.
+        const id = decodeURIComponent((path.split("?")[0] ?? "").split("/").at(-1) ?? "");
+        const text = JSON.stringify(fixture.bodies?.[id] ?? fixture.body);
         const headers = { ...answer.headers };
         delete headers["content-length"];
         delete headers["transfer-encoding"];

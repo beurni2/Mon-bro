@@ -14,10 +14,9 @@
 // field a decision lacks.
 import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
 
 import type { VerificationBody } from "../../../../src/api.ts";
-import { REASON_MAX } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import {
@@ -41,7 +40,9 @@ import {
 import { Icon, type IconName } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
 import { AccessCard } from "../../access.tsx";
+import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
+import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { verificationStep } from "./actions.ts";
@@ -203,35 +204,6 @@ const STATUS_LOOK: Readonly<Record<VerificationStatus, { icon: IconName; tone: "
   restricted: { icon: "warning", tone: "neutral" },
   rejected: { icon: "warning", tone: "neutral" },
 };
-
-/** A card with a pictogram in a cream circle beside its title, as F52's status cards. */
-function CircleCard({
-  id,
-  icon,
-  tone,
-  title,
-  children,
-}: {
-  readonly id: string;
-  readonly icon: IconName;
-  readonly tone: "confirmed" | "neutral" | "warn";
-  readonly title: string;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <section className={`card ${tone}`} aria-labelledby={id}>
-      <div className="with-circle">
-        <span className="circle">
-          <Icon name={icon} />
-        </span>
-        <h2 id={id} className="card-lead">
-          {title}
-        </h2>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 /** "Vérification de la boutique · En examen" (F52, F43): the status, then what it permits or asks
  * for, and Studio's last reason: an approval's is the note the shop never reads, and says so. */
@@ -623,59 +595,6 @@ function useDraft(state: FormState) {
       setTouched(true);
     },
   };
-}
-
-/** The reason's field, with its help and what it lacks. */
-function ReasonField({
-  label,
-  help,
-  missing,
-  placeholder,
-  value,
-  required,
-  invalid,
-  onChange,
-  onBlur,
-}: {
-  readonly label: string;
-  readonly help: string;
-  readonly missing: string;
-  readonly placeholder: string;
-  readonly value: string;
-  readonly required: boolean;
-  readonly invalid: boolean;
-  readonly onChange: (value: string) => void;
-  readonly onBlur: () => void;
-}) {
-  return (
-    <>
-      <label htmlFor="field-reason" className="card-lead">
-        {label}
-      </label>
-      <textarea
-        id="field-reason"
-        name="reason"
-        rows={3}
-        maxLength={REASON_MAX}
-        required={required}
-        className={invalid ? "reason-field invalid" : "reason-field"}
-        placeholder={placeholder}
-        aria-invalid={invalid}
-        aria-describedby="reason-help reason-error"
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        onBlur={onBlur}
-      />
-      <p id="reason-help" className="secondary">
-        {help}
-      </p>
-      <p id="reason-error" className="field-error" role="alert">
-        {invalid ? missing : null}
-      </p>
-    </>
-  );
 }
 
 /** A checkbox per choice, in a fieldset with its legend, and what it lacks. */
