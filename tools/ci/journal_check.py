@@ -335,6 +335,11 @@ def entry_file_problems(path, text):
     heading, body = found[0]
     problems.extend(f"{path}: {p}" for p in entry_problems(heading, body))
     lane, day, hour, minute = match.groups()
+    branch = heading.split(" · ")[2] if heading.count(" · ") >= 3 else ""
+    slug = re.sub(r"[^A-Za-z0-9._-]", "-", branch)
+    stem = path.rsplit("/", 1)[1][len("YYYY-MM-DD-HHMM-"):-len(".md")]
+    if stem != slug and not re.fullmatch(re.escape(slug) + r"-\d+", stem):
+        problems.append(f"{path}: the file name's branch isn't the heading's ({slug})")
     if lane_of(heading) != lane:
         problems.append(f"{path}: the heading's lane isn't the folder's ({lane})")
     elif not heading.startswith(f"#### {day} {hour}:{minute} UTC · "):
@@ -509,7 +514,7 @@ def check_split_branch(base):
             problems.append(f"{LANE_FILE.format(lane)} is missing")
         elif head_line is None:
             problems.append(f"{LANE_FILE.format(lane)} has no \"**Updated:**\" line in its state")
-        elif head_line == base_line:
+        elif head_line == base_line or "by the handoff" in head_line:
             problems.append(f"the \"Updated\" line of {LANE_FILE.format(lane)} didn't change: "
                             "rewrite your lane's state, and its line (**Updated:** YYYY-MM-DD "
                             "HH:MM UTC, <branch>)")

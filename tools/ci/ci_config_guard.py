@@ -7,7 +7,8 @@ tools/ci/ci_config_guard.py (beurni2/tadayo at 9e4fda0, ADR-018), unchanged but 
 A branch that changes CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`)
 changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and
 `docs/JOURNAL.md`, with the journal's own files under `docs/journal/` once the lanes' layout
-exists (ADR-037: each lane's file and its entry files). So the founder reads every change to the
+exists (ADR-037: each lane's file, docs/journal/<lane>.md, and its entry files,
+docs/journal/log/<lane>/YYYY-MM-DD-HHMM-<branch>.md; nothing else there). So the founder reads every change to the
 checks on its own.
 
 It compares the branch with the point where it left main (`git diff origin/main...HEAD`), so a
@@ -23,13 +24,16 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
 import os
+import re
 import subprocess
 import sys
 
 CI_FILES = {".yamllint.yaml"}
 CI_DIRS = (".github/", ".claude/", "tools/ci/")
 LOGS = {"docs/DECISIONS.md", "docs/LIMITATIONS.md", "docs/JOURNAL.md"}
-JOURNAL_DIR = "docs/journal/"  # the lanes' journal files (ADR-037)
+# The lanes' journal files (ADR-037): each lane's file, and each entry file in its lane's folder.
+JOURNAL_FILES = {f"docs/journal/{lane}.md" for lane in ("shared", "api", "app", "web")}
+JOURNAL_ENTRY = re.compile(r"^docs/journal/log/(shared|api|app|web)/\d{4}-\d{2}-\d{2}-\d{4}-[A-Za-z0-9._-]+\.md$")
 
 
 def git(*args):
@@ -53,7 +57,7 @@ def changed_paths():
 
 
 def is_log(path):
-    return path in LOGS or (path.startswith(JOURNAL_DIR) and path.endswith(".md"))
+    return path in LOGS or path in JOURNAL_FILES or bool(JOURNAL_ENTRY.match(path))
 
 
 def check(paths):

@@ -563,6 +563,20 @@ class SplitLayoutTest(unittest.TestCase):
         self.c.commit("wrong time")
         self.assertFails("aren't the file name's")
 
+    def test_file_name_must_carry_the_heading_branch(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write("docs/journal/log/api/2026-12-06-1001-web-st0-slice.md", entry(1, "api"))
+        self.c.commit("wrong branch")
+        self.assertFails("the file name's branch isn't the heading's")
+
+    def test_a_numbered_name_for_two_entries_in_one_minute(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.touch_lane("api")
+        self.c.write("docs/journal/log/api/2026-12-06-1001-api-st0-slice-2.md", entry(1, "api"))
+        self.c.commit("second in the minute")
+        self.assertPasses()
+
     def test_two_entries_in_one_file_fail(self):
         self.c.write("src/a.txt", "a\n")
         self.c.touch_lane("api")
@@ -622,10 +636,11 @@ class SplitMigrationTest(unittest.TestCase):
         self.c.run("git", "checkout", "-q", "feature")
         merged = self.c.run("git", "merge", "--no-commit", "origin/main", check=False)
         self.assertNotEqual(merged.returncode, 0, "the hub should conflict")
-        ported = subprocess.run([sys.executable, "-I", PORT], cwd=self.c.work, env=self.c.env,
-                                capture_output=True, text=True)
+        ported = subprocess.run([sys.executable, "-I", PORT], cwd=self.c.path("docs"),
+                                env=self.c.env, capture_output=True, text=True)
         self.assertEqual(ported.returncode, 0, ported.stderr)
         self.assertIn("docs/journal/log/app/", ported.stdout)
+        self.assertIn("'## 1. State of the project'", ported.stdout)  # the state lines to carry
         self.c.touch_lane("app")
         self.c.run("git", "add", "-A")
         self.c.run("git", "commit", "-q", "--no-edit")
@@ -658,6 +673,25 @@ class SplitMigrationTest(unittest.TestCase):
         self.c.run("git", "commit", "-q", "--no-edit")
         code, err = self.c.check()
         self.assertEqual(code, 0, err)
+
+    def test_an_entry_it_cant_name_changes_nothing(self):
+        self.c.write("src/a.txt", "a\n")
+        self.c.add_entry(entry(1, "app", heading="#### 2026-12-06 · app · app/x · PR none"), "app")
+        self.c.commit("a malformed heading")
+        self.c.run("git", "checkout", "-q", "-b", "split", "origin/main")
+        self.c.make_split()
+        self.c.write(entry_name(5, "shared"), entry(5, "shared"))
+        self.c.commit("split")
+        self.c.squash_merge("split", "split (#2)")
+        self.c.run("git", "checkout", "-q", "feature")
+        self.c.run("git", "merge", "-q", "--no-commit", "origin/main")
+        before = self.c.journal()
+        ported = subprocess.run([sys.executable, "-I", PORT], cwd=self.c.work, env=self.c.env,
+                                capture_output=True, text=True)
+        self.assertEqual(ported.returncode, 1)
+        self.assertIn("Nothing was changed", ported.stderr)
+        self.assertEqual(self.c.journal(), before)
+        self.assertFalse(os.path.isdir(self.c.path("docs/journal/log/app")))
 
     def test_unported_branch_fails(self):
         self.c.work_commit(1, "app")

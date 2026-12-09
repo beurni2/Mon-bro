@@ -67,6 +67,12 @@ class InventoryCountsTest(unittest.TestCase):
         text = SAMPLE.replace("ux §27 · web lane · Stage 0.", "ux §27 · Stage 0.")
         _, _, _, problems = ic.count(text)
         self.assertTrue(any("S01 / Bureau" in p for p in problems), problems)
+        self.assertTrue(any("names no lane" in p and "S01" in p for p in problems), problems)
+
+    def test_an_empty_family_without_a_lane_is_a_problem(self):
+        text = SAMPLE.replace("### Pages the specs imply", "### W09 · Empty\n\nNo lane here.\n\n### Pages the specs imply")
+        _, _, _, problems = ic.count(text)
+        self.assertTrue(any("W09" in p for p in problems), problems)
 
     def test_a_row_without_a_status_is_a_problem(self):
         text = SAMPLE.replace("| spec only |", "|  |")

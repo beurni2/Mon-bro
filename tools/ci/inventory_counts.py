@@ -37,11 +37,15 @@ def count(text):
     in_states, group, lane, header = False, None, None, None
     for line in text.splitlines():
         if line.startswith("## "):
+            if in_states and group and lane is None:
+                problems.append(f"{group}: its family names no lane")
             in_states, group, header = line.strip() == "## States", None, None
             continue
         if not in_states:
             continue
         if line.startswith("### "):
+            if group and lane is None:
+                problems.append(f"{group}: its family names no lane")
             match = FAMILY.match(line)
             group, lane, header = line[4:].strip(), None, None
             if not match:
@@ -75,6 +79,8 @@ def count(text):
             continue
         states[row_lane] += 1
         statuses[row_lane][status] += 1
+    if group and lane is None:
+        problems.append(f"{group}: its family names no lane")
     return families, states, statuses, problems
 
 

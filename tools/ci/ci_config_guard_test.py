@@ -104,9 +104,18 @@ class GuardTest(unittest.TestCase):
                           "docs/journal/log/api/2026-12-09-1900-api-x.md")
         self.assertPasses()
 
-    def test_only_markdown_under_the_journal_folder_counts(self):
-        self.clone.change("tools/ci/ci_steps.py", "docs/journal/run.sh")
-        self.assertFails("docs/journal/run.sh")
+    def test_only_the_journal_files_under_its_folder_count(self):
+        for path in ["docs/journal/run.sh", "docs/journal/notes.md", "docs/journal/x/y.md",
+                     "docs/journal/log/api/notes.md", "docs/journal/log/other/2026-12-09-1900-x.md"]:
+            with self.subTest(path=path):
+                clone = Clone()
+                try:
+                    clone.change("tools/ci/ci_steps.py", path)
+                    code, out = clone.guard()
+                    self.assertEqual(code, 1, out)
+                    self.assertIn(path, out)
+                finally:
+                    clone.close()
 
     def test_a_feature_branch_passes(self):
         self.clone.change("packages/domain/src/a.ts", "docs/JOURNAL.md", "docs/PROGRESS.md")
