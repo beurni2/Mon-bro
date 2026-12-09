@@ -35,6 +35,7 @@ export {
 } from "./db/migrate.ts";
 export type { AppliedMigration, MigrationFile } from "./db/migrate.ts";
 export type { Deps } from "./deps.ts";
+export { runCommand, type Outcome, type Receipt, type Refusing } from "./command.ts";
 export { newId } from "./ids.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
 export { LIMITS } from "./auth/limits.ts";

@@ -16,7 +16,11 @@ export function installationId(): string {
   return randomUUID();
 }
 
-/** Removes the accounts holding `phones`, their sessions, roles and second factors, and the numbers' and installations' codes and limits. */
+/**
+ * Removes the accounts holding `phones`, their sessions, roles, second factors, zones, interests and
+ * receipts, and the numbers' and installations' codes and limits. Studio's history and audit trail
+ * are append-only and name no account by key (db/migrations/0005), so they stay.
+ */
 export async function removeAccounts(
   sql: Sql,
   phones: readonly string[],
@@ -36,6 +40,8 @@ export async function removeAccounts(
     await tx`DELETE FROM app.studio_second_factor WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.buyer_zone WHERE user_id = ANY(${users})`;
+    await tx`DELETE FROM app.buyer_interest WHERE user_id = ANY(${users})`;
+    await tx`DELETE FROM app.idempotency_record WHERE caller_id = ANY(${users})`;
     await tx`DELETE FROM app.user_phone WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.app_user WHERE id = ANY(${users})`;
     await tx`DELETE FROM app.sign_in_code WHERE phone_e164 = ANY(${phones as string[]})`;

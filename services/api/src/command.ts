@@ -1,0 +1,242 @@
+// The command path (T54; docs/plans/stage-1-geography.md, "The command path"): every write is one
+// command, in one transaction, in this order:
+//   1. the receipt, for an operation that takes an `Idempotency-Key`: reserved first, under the
+//      caller's account, the operation and the key, with the SHA-256 of the request's method, path
+//      and canonical body. A key already stored with the same hash answers the stored answer, byte
+//      for byte; with another hash, IDEMPOTENCY_MISMATCH. A second request with the same key waits
+//      on the first's uncommitted row, then reads what it committed;
+//   2. the version (`If-Match`), read under the record's lock;
+//   3. the locks, in one order: the account, then the geography's row (Stage 1's commands);
+//   4. the clock, sampled after the locks (T1);
+//   5. the policy, asked of the authorization module again with the object's facts (T6);
+//   6. the write, with its audit event and its outbox events (T55);
+//   7. the receipt's answer, stored, then the commit.
+// Steps 2 to 6 are the command's own (`body`); this module runs 1 and 7 around them, and rolls the
+// whole transaction back on a refusal, its receipt included, so a retry is judged afresh and a
+// refusal never leaves anything written.
+
+import { createHash } from "node:crypto";
+import type { ErrorCodeName } from "@monbro/contracts";
+import type { FastifyReply } from "fastify";
+import type postgres from "postgres";
+import { JSON_TYPE, NO_STORE, problem, type ErrorFacts } from "./answers.ts";
+import { project, type Audience } from "./authz/projections.ts";
+import type { Deps } from "./deps.ts";
+import { newId } from "./ids.ts";
+import type { ServerNow } from "./time/clock.ts";
+import { pgInstant } from "./time/instants.ts";
+
+const IF_MATCH = /^"([1-9][0-9]{0,9})"$/u;
+
+/** The version `If-Match` names (the contract's `"3"`), or undefined when it's missing or isn't one. */
+export function ifMatch(header: unknown): number | undefined {
+  const match = typeof header === "string" ? IF_MATCH.exec(header) : null;
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** The `Idempotency-Key` (a UUID, the contract's), in lower case; undefined when it's missing or isn't one. */
+export function idempotencyKey(header: unknown): string | undefined {
+  return typeof header === "string" && KEY.test(header) ? header.toLowerCase() : undefined;
+}
+
+/** JSON with every object's keys in code-point order, at every depth; lists keep their order. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, inner]) => inner !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, inner]) => `${JSON.stringify(key)}:${canonicalJson(inner)}`).join(",")}}`;
+  }
+  // A request without a body is undefined, which JSON can't hold; a parsed body holds nothing else
+  // JSON can't.
+  if (value === undefined) return "null";
+  return JSON.stringify(value);
+}
+
+/**
+ * The receipt's hash of a request: its method, its path (without the query) and its body in
+ * canonical JSON, so the same body written with its keys in another order is the same command.
+ */
+export function requestHash(method: string, url: string, body: unknown): Buffer {
+  const path = url.split("?")[0] ?? "";
+  return createHash("sha256")
+    .update(canonicalJson([method.toUpperCase(), path, body ?? null]))
+    .digest();
+}
+
+/** What a command's body ends with: its answer, or a refusal that writes nothing. */
+export type Outcome =
+  | {
+      readonly ok: {
+        readonly status: 200 | 201 | 202;
+        readonly audience: Audience;
+        readonly schema: string;
+        readonly value: Readonly<Record<string, unknown>>;
+        /** The clock the body sampled after its locks: the receipt's time. */
+        readonly now: ServerNow;
+      };
+    }
+  | { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
+
+/** What a check before a replay ends with: nothing, or the refusal to answer instead. */
+export type Refusing = { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts } | undefined;
+
+/**
+ * A command's receipt, for an operation that takes an `Idempotency-Key`. Its stored answer is the
+ * projected answer as first sent, kept for the caller's retries: a command whose answer carries a
+ * restricted value (a pickup code, a document's reference; T13) must not store it here as it is.
+ */
+export interface Receipt {
+  readonly callerId: string;
+  readonly operationId: string;
+  readonly key: string;
+  readonly hash: Buffer;
+  /**
+   * Asked before a stored answer is replayed: the command's policy again, at the server's time, so
+   * a caller who has lost access since gets the refusal, never the answer (T6, T7).
+   */
+  readonly mayReplay: (tx: postgres.TransactionSql) => Promise<Refusing>;
+}
+
+class Refused extends Error {
+  readonly refusal: ErrorCodeName;
+  readonly facts: ErrorFacts;
+  constructor(refusal: ErrorCodeName, facts: ErrorFacts) {
+    super(refusal);
+    this.refusal = refusal;
+    this.facts = facts;
+  }
+}
+
+type Reserved =
+  { readonly kind: "reserved" } | { readonly kind: "replay"; readonly status: number; readonly answer: string };
+
+/** Step 1: reserves the receipt, or finds the one stored under the same key. */
+async function reserve(tx: postgres.TransactionSql, receipt: Receipt): Promise<Reserved> {
+  const inserted = await tx`
+    INSERT INTO app.idempotency_record (caller_id, operation_id, idempotency_key, request_sha256)
+    VALUES (${receipt.callerId}, ${receipt.operationId}, ${receipt.key}, ${receipt.hash})
+    ON CONFLICT DO NOTHING
+    RETURNING 1
+  `;
+  if (inserted.length > 0) return { kind: "reserved" };
+  const [stored] = await tx<{ request_sha256: Buffer; status: number | null; answer: string | null }[]>`
+    SELECT request_sha256, status, answer FROM app.idempotency_record
+    WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+      AND idempotency_key = ${receipt.key}
+  `;
+  if (!stored || stored.status === null || stored.answer === null) {
+    // A committed receipt always holds its answer (db/migrations/0005); this would be a bug.
+    throw new Error("command: a receipt was found without its answer");
+  }
+  if (!stored.request_sha256.equals(receipt.hash)) throw new Refused("IDEMPOTENCY_MISMATCH", {});
+  return { kind: "replay", status: stored.status, answer: stored.answer };
+}
+
+function sendText(reply: FastifyReply, status: number, text: string): FastifyReply {
+  return reply.code(status).header("cache-control", NO_STORE).type(JSON_TYPE).send(text);
+}
+
+/**
+ * Runs `body` as one command (T54), with its receipt when `receipt` is given, and answers. The body
+ * takes its locks, samples the clock, asks the authorization module and writes; a refusal it
+ * returns rolls everything back.
+ */
+export async function runCommand(
+  deps: Deps,
+  reply: FastifyReply,
+  receipt: Receipt | undefined,
+  body: (tx: postgres.TransactionSql) => Promise<Outcome>,
+): Promise<FastifyReply> {
+  try {
+    const answered = await deps.sql.begin(async (tx) => {
+      if (receipt) {
+        const reserved = await reserve(tx, receipt);
+        if (reserved.kind === "replay") {
+          const refused = await receipt.mayReplay(tx);
+          if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
+          return { status: reserved.status, text: reserved.answer };
+        }
+      }
+      const outcome = await body(tx);
+      if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
+      const { status, audience, schema, value, now } = outcome.ok;
+      const text = JSON.stringify(project(audience, schema, value));
+      if (receipt) {
+        await tx`
+          UPDATE app.idempotency_record
+          SET status = ${status}, answer = ${text}, stored_at = ${pgInstant(now.epochMicroseconds)}
+          WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+            AND idempotency_key = ${receipt.key}
+        `;
+      }
+      return { status, text };
+    });
+    return await sendText(reply, answered.status, answered.text);
+  } catch (error) {
+    if (error instanceof Refused) return problem(reply, error.refusal, error.facts);
+    throw error;
+  }
+}
+
+// The geography's lock: the bytes of "monbro:g" read as a bigint, as the migrations' lock is
+// "monbro:m" (./db/migrate.ts), so neither takes the other's.
+const GEOGRAPHY_LOCK = 0x6d6f6e62726f3a67n;
+
+/**
+ * The geography's lock (step 3, after the account's): shared by a command that relies on what's
+ * open (a buyer's save of Mes zones, a preview's counts), taken whole by a Studio change, so the two
+ * never interleave and changes come one at a time. An advisory lock held to the transaction's end,
+ * so it needs no row (db/migrations/0005 says why).
+ */
+export async function lockGeography(tx: postgres.TransactionSql, mode: "shared" | "whole"): Promise<void> {
+  const key = GEOGRAPHY_LOCK.toString();
+  if (mode === "shared") await tx`SELECT pg_catalog.pg_advisory_xact_lock_shared(${key}::pg_catalog.int8)`;
+  else await tx`SELECT pg_catalog.pg_advisory_xact_lock(${key}::pg_catalog.int8)`;
+}
+
+/** An operator's change, for Studio's audit trail (spec §19), written with the change. */
+export interface AuditEvent {
+  readonly actorId: string;
+  readonly action: string;
+  readonly targetType: "locality" | "zone";
+  readonly targetId: string;
+  readonly reason: string;
+  readonly requestId: string;
+  readonly now: ServerNow;
+}
+
+export async function audit(tx: postgres.TransactionSql, event: AuditEvent): Promise<void> {
+  await tx`
+    INSERT INTO app.audit_event (id, actor_id, action, target_type, target_id, reason, request_id, occurred_at)
+    VALUES (${newId("aud")}, ${event.actorId}, ${event.action}, ${event.targetType}, ${event.targetId},
+            ${event.reason}, ${event.requestId}, ${pgInstant(event.now.epochMicroseconds)})
+  `;
+}
+
+/** An event for the outbox (T55), committed with the change; its payload holds ids and versions only. */
+export interface OutboxEvent {
+  readonly type: "geography.changed";
+  readonly aggregateType: "locality" | "zone";
+  readonly aggregateId: string;
+  readonly aggregateVersion: number;
+  readonly requestId: string;
+  readonly now: ServerNow;
+  readonly payload: Readonly<Record<string, string | number>>;
+}
+
+/** The payloads' schema version: raised when a payload's shape changes. */
+export const OUTBOX_SCHEMA_VERSION = 1;
+
+export async function outbox(tx: postgres.TransactionSql, event: OutboxEvent): Promise<void> {
+  await tx`
+    INSERT INTO app.outbox_event (event_id, event_type, aggregate_type, aggregate_id, aggregate_version,
+                                  occurred_at, correlation_id, schema_version, payload)
+    VALUES (${newId("evt")}, ${event.type}, ${event.aggregateType}, ${event.aggregateId},
+            ${event.aggregateVersion}, ${pgInstant(event.now.epochMicroseconds)}, ${event.requestId},
+            ${OUTBOX_SCHEMA_VERSION}, ${tx.json(event.payload)})
+  `;
+}

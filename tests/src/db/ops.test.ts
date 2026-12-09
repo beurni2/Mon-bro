@@ -94,11 +94,20 @@ describe("the bootstrap, as ops runs it", () => {
   });
 });
 
-/** Empties every table of app but the ledger, inside `tx`, as a fresh `dev` is before anything runs. */
+/**
+ * Empties every table of app but the ledger, inside `tx`, as a fresh `dev` is before anything runs.
+ * Studio's history and audit trail refuse a truncate (db/migrations/0005), so their triggers are
+ * set aside for it, in this transaction alone, which the test rolls back with everything else.
+ */
 async function emptied(tx: TransactionSql): Promise<void> {
   const tables = await tx<{ name: string }[]>`
     SELECT c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'app' AND c.relkind IN ('r', 'p') AND c.relname <> 'schema_migrations'`;
+  const kept = await tx<{ name: string; trigger: string }[]>`
+    SELECT c.relname AS name, t.tgname AS trigger FROM pg_catalog.pg_trigger t
+      JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'app' AND NOT t.tgisinternal AND t.tgname LIKE '%\\_no\\_truncate'`;
+  for (const { name, trigger } of kept) await tx.unsafe(`ALTER TABLE app."${name}" DISABLE TRIGGER "${trigger}"`);
   await tx.unsafe(`TRUNCATE ${tables.map((t) => `app."${t.name}"`).join(", ")} CASCADE`);
 }
 

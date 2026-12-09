@@ -42,6 +42,13 @@ const ERROR_FIELDS = [
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
     Health: ["status", "server_time"],
+    // What anyone chooses from (T19): the geography and the categories, about no one.
+    LocalityList: ["items"],
+    Locality: ["id", "name", "country_code", "time_zone", "active"],
+    ZoneList: ["locality_id", "geography_version", "items"],
+    Zone: ["id", "locality_id", "name"],
+    CategoryList: ["items"],
+    Category: ["id", "name", "parent_id"],
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -68,11 +75,31 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ZoneRef: ["id", "name"],
     Error: ERROR_FIELDS,
   },
-  // Studio's staff, through a Studio session: counts and roles, no buyer and no number.
+  // Studio's staff, through a Studio session: counts, roles and the geography; no buyer, no number.
   studio: {
     StudioOverview: ["viewer_roles", "localities", "active_branches", "queues", "environment", "server_time"],
     "StudioOverview.localities": ["active", "inactive"],
     StudioQueue: ["queue", "open"],
+    // The geography as Studio runs it (S01), and its history with each operator's id and name.
+    StudioLocalityList: ["geography_version", "items"],
+    StudioLocality: ["id", "name", "active", "zones"],
+    StudioZone: ["id", "name", "active", "branch_count"],
+    GeographyPreview: [
+      "preview_id",
+      "action",
+      "target_id",
+      "impact",
+      "affected_branches",
+      "geography_version",
+      "expires_at",
+      "server_time",
+    ],
+    Impact: ["branches", "buyers", "open_requests"],
+    BranchRef: ["id", "merchant_id", "name", "zone"],
+    ZoneRef: ["id", "name"],
+    GeographyChange: ["id", "action", "target_id", "reason", "by", "geography_version", "effective_at"],
+    Operator: ["user_id", "display_name"],
+    GeographyChangePage: ["items", "next_cursor"],
     Error: ERROR_FIELDS,
   },
 };

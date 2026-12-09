@@ -14,8 +14,15 @@ import {
   verifySignInCode,
 } from "./auth/handlers.ts";
 import type { Deps } from "./deps.ts";
+import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
-import { getMe, updateMe } from "./me.ts";
+import { getMe, replaceMyZones, updateMe } from "./me.ts";
+import {
+  applyGeographyChange,
+  listGeographyChanges,
+  listStudioLocalities,
+  previewGeographyChange,
+} from "./studio-geography.ts";
 import { getStudioOverview } from "./studio.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
@@ -31,17 +38,21 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   signOut: signOutHandler,
   getMe,
   updateMe,
+  replaceMyZones,
+  listLocalities,
+  listZones,
+  listCategories,
   getStudioOverview,
+  listStudioLocalities,
+  previewGeographyChange,
+  applyGeographyChange,
+  listGeographyChanges,
 };
 
 const STAGE_1 = "Stage 1";
 
 /** The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The operations"). */
 export const PLANNED: Readonly<Record<string, string>> = {
-  replaceMyZones: STAGE_1,
-  listLocalities: STAGE_1,
-  listZones: STAGE_1,
-  listCategories: STAGE_1,
   searchVariants: STAGE_1,
   getVariant: STAGE_1,
   proposeVariant: STAGE_1,
@@ -64,10 +75,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   revokeStaffGrant: STAGE_1,
   createUpload: STAGE_1,
   getUpload: STAGE_1,
-  listStudioLocalities: STAGE_1,
-  previewGeographyChange: STAGE_1,
-  applyGeographyChange: STAGE_1,
-  listGeographyChanges: STAGE_1,
   listStudioCatalogProposals: STAGE_1,
   getStudioCatalogProposal: STAGE_1,
   decideCatalogProposal: STAGE_1,
