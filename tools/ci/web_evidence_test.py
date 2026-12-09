@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -228,6 +229,9 @@ class Check(Scratch):
             "a README": ("README.md", b"# free text"),
             "a sheet that is not a JPEG": ("contact-site-1280.jpg", PNG),
             "a sheet for no app": ("contact-other-390.jpg", JPEG),
+            "a page for no app": ("contact-other-1280-p1.jpg", JPEG),
+            "a page numbered 0": ("contact-site-1280-p0.jpg", JPEG),
+            "a page without its letter": ("contact-site-1280-2.jpg", JPEG),
             "another folder": ("other/a-390.png", PNG),
             "a stray file": ("index.html", b"x"),
             "a file too big": ("studio/S01-big-390.png", PNG + b"0" * web_evidence.MAX_BYTES),
@@ -239,6 +243,13 @@ class Check(Scratch):
                 write(os.path.join(source, path), data)
                 with self.assertRaises(ValueError):
                     web_evidence.check(source)
+
+    def test_takes_a_width_s_pages_in_order(self):
+        for page in ("p2", "p10", "p1"):
+            write(os.path.join(self.source, f"contact-studio-1280-{page}.jpg"), JPEG)
+        _, sheets = web_evidence.check(self.source)
+        self.assertEqual(sheets, ["contact-site-390.jpg", "contact-studio-1280-p1.jpg", "contact-studio-1280-p2.jpg",
+                                  "contact-studio-1280-p10.jpg", "contact-studio-390.jpg"])
 
     def test_refuses_a_sheet_for_an_app_without_screenshots(self):
         shutil.rmtree(os.path.join(self.source, "studio"))
@@ -526,22 +537,41 @@ class Pages(Scratch):
         shots = self.shots(*[(390, 400)] * 12)
         self.assertEqual(web_evidence.pages(shots, 6, budget=1000), [shots])
 
-    def test_rows_of_the_tallest_tile_decide_where_a_page_ends(self):
+    def test_rows_add_up_to_where_a_page_ends(self):
         # Tiles of 440: two rows of two fit under 1000, a third row doesn't.
         shots = self.shots(*[(390, 400)] * 5)
         self.assertEqual(web_evidence.pages(shots, 2, budget=1000), [shots[:4], shots[4:]])
-        # A taller shot raises every tile of its page: 2 rows of 640 don't fit, so it starts a page.
+        # A row is as tall as its tallest tile: 440 then 640 is over 1000, so the 600 starts a page.
         mixed = self.shots((390, 400), (390, 400), (390, 600), (390, 400))
         self.assertEqual(web_evidence.pages(mixed, 2, budget=1000), [mixed[:2], mixed[2:]])
+        # Short rows don't count as tall ones: 440 + 140 + 340 fits under 1000.
+        rows = self.shots((390, 400), (390, 400), (390, 100), (390, 100), (390, 300), (390, 300))
+        self.assertEqual(web_evidence.pages(rows, 2, budget=1000), [rows])
 
     def test_scales_to_the_sheet_s_width(self):
         # 1280 x 2000 at 640 wide is a tile of 1000 + 40: one row a page under 1100.
         shots = self.shots(*[(1280, 2000)] * 4)
         self.assertEqual(web_evidence.pages(shots, 3, 640, budget=1100), [shots[:3], shots[3:]])
 
+    def test_scaled_tiles_are_all_as_tall_as_the_tallest(self):
+        # Two rows of 140 fit under 1500; a 1040 makes both rows 1040 (2080), so it starts a page,
+        # where rows of their own height (140 + 1040) would have fitted.
+        shots = self.shots(*[(1280, 200)] * 5, (1280, 2000))
+        self.assertEqual(web_evidence.pages(shots, 3, 640, budget=1500), [shots[:5], shots[5:]])
+        self.assertEqual(web_evidence.sheet_height([140, 140, 140, 140, 140, 1040], 3, True), 2080)
+        self.assertEqual(web_evidence.sheet_height([140, 140, 140, 140, 140, 1040], 3, False), 1180)
+
     def test_a_shot_taller_than_the_budget_has_a_page_of_its_own(self):
         shots = self.shots((390, 400), (390, 5000), (390, 400))
         self.assertEqual(web_evidence.pages(shots, 6, budget=1000), [[shots[0]], [shots[1]], [shots[2]]])
+
+    def test_refuses_a_shot_no_sheet_can_hold(self):
+        for size, columns, scaled in (((390, 40000), 6, None), ((6000, 400), 6, None), ((40000, 400), 3, 640)):
+            with self.subTest(size=size):
+                with self.assertRaises(ValueError):
+                    web_evidence.pages(self.shots(size), columns, scaled)
+        # Wide at 1280 is scaled to 640 before it's tiled: three columns fit.
+        self.assertEqual(len(web_evidence.pages(self.shots((20000, 400)), 3, 640)), 1)
 
     def test_refuses_anything_but_a_png(self):
         path = os.path.join(self.root, "x.png")
@@ -550,6 +580,10 @@ class Pages(Scratch):
         with self.assertRaises(ValueError):
             web_evidence.png_size(path)
         png_header(path, 0, 10)
+        with self.assertRaises(ValueError):
+            web_evidence.png_size(path)
+        with open(path, "wb") as f:
+            f.write(web_evidence.PNG + (12).to_bytes(4, "big") + b"IHDR" + b"\0\0\0\x0a" * 2)
         with self.assertRaises(ValueError):
             web_evidence.png_size(path)
 
@@ -595,22 +629,17 @@ class Sheets(Scratch):
         self.assertGreater(first, second + 500)
 
     def test_reads_each_screenshot_as_a_png_only(self):
-        # A GIF named like a screenshot: its header is refused before ImageMagick, which would read
-        # it by its content without `png:`, sees it.
+        # A GIF named like a screenshot: ImageMagick would read it by its content without `png:`.
         folder = os.path.join(self.root, "run")
         os.makedirs(os.path.join(folder, "site"))
-        gif = os.path.join(folder, "site", "a-390.png")
-        self.sh("convert", "-size", "10x10", "xc:red", "gif:" + gif)
+        self.sh("convert", "-size", "10x10", "xc:red", "gif:" + os.path.join(folder, "site", "a-390.png"))
+        # The header's check refuses it first...
         with self.assertRaises(ValueError):
             web_evidence.contact_sheets(folder, "site")
-        # A PNG's header on a GIF's body passes the header's check; `png:` still refuses it.
-        with open(gif, "rb") as f:
-            body = f.read()
-        png_header(gif, 10, 10)
-        with open(gif, "ab") as f:
-            f.write(body)
-        with self.assertRaises(subprocess.CalledProcessError):
-            web_evidence.contact_sheets(folder, "site")
+        # ...and past that check, `png:` still does.
+        with mock.patch.object(web_evidence, "png_size", return_value=(10, 10)):
+            with self.assertRaises(subprocess.CalledProcessError):
+                web_evidence.contact_sheets(folder, "site")
 
 
 if __name__ == "__main__":

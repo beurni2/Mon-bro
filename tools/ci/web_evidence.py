@@ -51,15 +51,20 @@ RESERVED = ("gates",)
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 ZERO = "0" * 40
 SHOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.png")
-SHEET = re.compile(rf"contact-({'|'.join(APPS)})-({'|'.join(WIDTHS)})(?:-p[1-9][0-9]?)?\.jpg")
+SHEET = re.compile(rf"contact-({'|'.join(APPS)})-({'|'.join(WIDTHS)})(?:-p([1-9][0-9]?))?\.jpg")
 PNG = b"\x89PNG\r\n\x1a\n"
 JPEG = b"\xff\xd8\xff"
 MAX_BYTES = 20 * 1024 * 1024  # far above a full-page screenshot or a sheet
-# ImageMagick's policy refuses an image over 32 768 pixels high (Ubuntu's policy.xml, 32KP), and a
-# sheet's tiles are all as tall as its tallest screenshot: a page holds the rows that fit under
-# SHEET_HEIGHT, each tile counted with its label and margins (TILE_EXTRA). docs/LIMITATIONS.md.
+# ImageMagick's policy refuses an image over 32 768 pixels high or wide (Ubuntu's policy.xml,
+# 32KP). `montage` with a tile size (`640x`, the 1280 sheets) makes every tile as tall as the
+# sheet's tallest; without one, each row is as tall as its own tallest tile; its columns are as
+# wide as its widest (measured with ImageMagick 6.9.12). A page holds the rows that fit under
+# SHEET_HEIGHT, each tile counted with its label and margins (TILE_EXTRA, measured at 37).
+# docs/LIMITATIONS.md.
+IMAGE_LIMIT = 32768
 SHEET_HEIGHT = 24000
 TILE_EXTRA = 40
+MAX_PAGES = 99  # SHEET's page numbers
 
 
 def say(text):
@@ -153,26 +158,38 @@ def png_size(path):
     """A PNG's width and height, from its header, or ValueError for anything else."""
     with open(path, "rb") as f:
         head = f.read(24)
+    if len(head) < 24 or head[:8] != PNG or head[8:16] != (13).to_bytes(4, "big") + b"IHDR":
+        raise ValueError(f"not a screenshot: {path}")
     width, height = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
-    if len(head) < 24 or head[:8] != PNG or head[12:16] != b"IHDR" or width == 0 or height == 0:
+    if width == 0 or height == 0:
         raise ValueError(f"not a screenshot: {path}")
     return width, height
 
 
+def sheet_height(tiles, columns, uniform):
+    """A sheet's height for these tiles' heights, in order: every row as tall as the tallest tile
+    when `uniform` (montage given a tile size), else each row as tall as its own tallest."""
+    rows = [tiles[start:start + columns] for start in range(0, len(tiles), columns)]
+    return len(rows) * max(tiles) if uniform else sum(max(row) for row in rows)
+
+
 def pages(shots, columns, scaled_width=None, budget=SHEET_HEIGHT):
-    """The shots, in order, cut into pages whose rows of tiles stay under `budget` pixels: a tile is
-    as tall as the page's tallest shot (scaled to `scaled_width` when given) plus its label and
-    margins. A shot taller than the budget gets a page of its own."""
-    made, page, tallest = [], [], 0
+    """The shots, in order, cut into pages under `budget` pixels high (`sheet_height`): a tile is
+    the shot, scaled to `scaled_width` when given (which makes the tiles uniform), with its label
+    and margins. A shot taller than the budget gets a page of its own. ValueError for a shot no
+    sheet can hold under ImageMagick's limit: larger than it, or so wide that its columns would
+    pass it."""
+    made, page, tiles = [], [], []
     for shot in shots:
         width, height = png_size(shot)
+        if max(width, height) > IMAGE_LIMIT or columns * ((scaled_width or width) + 16) > IMAGE_LIMIT:
+            raise ValueError(f"too large for a contact sheet ({width}x{height}): {shot}")
         tile = (height * scaled_width // width if scaled_width else height) + TILE_EXTRA
-        rows = -(-(len(page) + 1) // columns)
-        if page and rows * max(tallest, tile) > budget:
+        if page and sheet_height([*tiles, tile], columns, scaled_width is not None) > budget:
             made.append(page)
-            page, tallest = [], 0
+            page, tiles = [], []
         page.append(shot)
-        tallest = max(tallest, tile)
+        tiles.append(tile)
     if page:
         made.append(page)
     return made
@@ -189,6 +206,8 @@ def contact_sheets(folder, app, budget=SHEET_HEIGHT):
         columns, scaled = (3, 640) if width == "1280" else (6, None)
         size = ["-tile", f"{columns}x", "-geometry", f"{scaled}x+8+8" if scaled else "+8+8"]
         cut = pages(shots, columns, scaled, budget)
+        if len(cut) > MAX_PAGES:
+            raise ValueError(f"{len(cut)} pages of {app}'s {width} screenshots: more than {MAX_PAGES}")
         for number, page in enumerate(cut, 1):
             name = f"contact-{app}-{width}.jpg" if len(cut) == 1 else f"contact-{app}-{width}-p{number}.jpg"
             # The label settings come before the images they name; png: reads each file as a PNG only.
@@ -212,6 +231,12 @@ def readme(branch, sha, run_url, counts, sheets):
     return "\n".join(lines) + "\n"
 
 
+def sheet_order(name):
+    """A sheet's place: by app, then width, then page number (`-p2` before `-p10`)."""
+    match = SHEET.fullmatch(name)
+    return match.group(1), WIDTHS.index(match.group(2)), int(match.group(3) or 0)
+
+
 def check(folder):
     """What a folder `shoot` made holds: each app's screenshots, and the contact sheets. Anything
     else in it is refused."""
@@ -228,6 +253,7 @@ def check(folder):
             raise ValueError(f"not evidence: {path}")
     if not shots:
         raise ValueError(f"no app's screenshots in {folder}")
+    sheets.sort(key=sheet_order)
     for sheet in sheets:
         if SHEET.fullmatch(sheet).group(1) not in shots:
             raise ValueError(f"a contact sheet for an app with no screenshots: {sheet}")
