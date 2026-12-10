@@ -164,15 +164,14 @@ export function Resend(props: ResendFlowProps) {
         const answer = await updateBranch(send, branchId, read.version, change);
         client.setQueryData(keys.branch(answer.data.id), answer);
       }
-      const documents = await sending.sendDocuments(
-        askedDocuments.map((kind) => ({ kind, attachment: attachments[kind] })),
-        saved,
-      );
+      const picked = askedDocuments.map((kind) => ({ kind, attachment: attachments[kind] }));
+      const documents = await sending.sendDocuments(picked, saved);
       if (documents === null) return;
       const said = await sendSubmission(send, client, submit, merchant.id, documents);
       if (said.kind === "unsent") setStopped(said.stopped);
       else if (said.kind === "incomplete") setRefusal(tp("resend.errors.incomplete"));
-      else if (said.kind === "refused") refused(said.failure);
+      else if (said.kind === "refused" && !sending.documentsRefused(said.failure, picked, merchant.id))
+        refused(said.failure);
     } catch (error) {
       refused(failureOf(error));
     } finally {

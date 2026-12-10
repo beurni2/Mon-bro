@@ -180,7 +180,7 @@ export function isBranch(value: unknown): value is BranchBody {
     typeof value.address === "string" &&
     isOptional(value.landmark, (landmark) => typeof landmark === "string") &&
     isListOf(value.hours, isPeriod) &&
-    Array.isArray(value.photos) &&
+    isListOf(value.photos, (photo) => isObject(photo) && isText(photo.id)) &&
     isWhole(value.version, 1)
   );
 }

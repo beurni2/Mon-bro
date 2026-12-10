@@ -124,7 +124,36 @@ export function useSending() {
     return list;
   }
 
-  return { attachPhoto, photoPending, sendDocuments };
+  /** A submission refused for its documents, said on the document's card, never as the business's:
+   * NOT_FOUND naming `documents` (an upload not this merchant's, or already submitted: its card asks
+   * for another pick, and the merchant is read again, since a submission may have gone through) or
+   * MEDIA_NOT_READY naming it (still being checked: the file stays). `documents.<n>` names the n-th
+   * document sent (those with a file, in order, as `sendDocuments` sent them); `documents` alone, each.
+   * True only when a card says it; else the screen says the refusal itself. */
+  function documentsRefused(
+    failure: Failure,
+    documents: readonly { attachment: Attachment }[],
+    merchantId: string,
+  ): boolean {
+    const param = failure.kind === "missing" || failure.kind === "rule" ? failure.param : null;
+    const index = param === "documents" ? null : /^documents\.(\d+)(?:\.|$)/.exec(param ?? "");
+    if (param !== "documents" && !index) return false;
+    const reason =
+      failure.kind === "missing"
+        ? "again"
+        : failure.kind === "rule" && failure.code === "MEDIA_NOT_READY"
+          ? "slow"
+          : null;
+    if (reason === null) return false;
+    const sentCards = documents.filter(({ attachment }) => attachment.file !== null);
+    const named = index ? sentCards.slice(Number(index[1]), Number(index[1]) + 1) : sentCards;
+    if (named.length === 0) return false;
+    for (const { attachment } of named) attachment.fail(reason);
+    if (reason === "again") void client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
+    return true;
+  }
+
+  return { attachPhoto, documentsRefused, photoPending, sendDocuments };
 }
 
 /** The documents the last submission said are missing, in the contract's order. */
