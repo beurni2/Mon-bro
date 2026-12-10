@@ -11,6 +11,9 @@
 //   nothing changed sends the same key (./flow.tsx ProblemPanel), whose answer settles it. Until
 //   then the attempt stays in doubt (`unanswered`, src/command.ts unansweredAfter), and a
 //   STATE_CONFLICT answered to another key says the decision recorded may be the operator's own.
+// - An acceptance an active variant already holds (INVALID_REQUEST naming `outcome`: the same
+//   equivalence key or label) says so, and offers the match ("Rattacher à une référence existante",
+//   matchInstead), with the proposal read again: it lists that variant first.
 // - A proposal decided meanwhile (STATE_CONFLICT) shows "Proposition déjà décidée" with the
 //   proposal read again behind it ("Proposition modifiée" if it's still in review) and the text
 //   typed shown for the record; nothing is sent again.
@@ -45,7 +48,11 @@ export type Problem =
   | { readonly kind: "refused"; readonly reference: string }
   | { readonly kind: "gone" }
   /** The variant chosen for a match isn't in the catalog any more (NOT_FOUND naming `variant_id`). */
-  | { readonly kind: "variantGone" };
+  | { readonly kind: "variantGone" }
+  /** An acceptance the catalog already holds: an active variant has the proposal's equivalence key
+   * or label (INVALID_REQUEST naming `outcome`). The match is the way, to that variant, which the
+   * proposal read again lists first among its possible duplicates. */
+  | { readonly kind: "held" };
 
 /** The decision forms: accept as a new variant, match to an existing one, reject (F34). */
 export type FormView = Outcome;
@@ -187,6 +194,16 @@ export function openForm(view: FormView, proposal: string): FormState {
   };
 }
 
+/** From an acceptance the catalog already holds, the match, with a new key: an earlier attempt that
+ * got no answer stays in doubt, so a conflict still says the decision recorded may be the
+ * operator's own. */
+export function matchInstead(from: FormState): FormState {
+  return {
+    ...openForm("match", from.proposal),
+    ...(from.unanswered === undefined ? {} : { unanswered: from.unanswered }),
+  };
+}
+
 function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
   return result.kind === "error" ? { kind: "refused", reference: result.error.request_id } : { kind: "unreachable" };
 }
@@ -274,6 +291,11 @@ export async function decide(
       return next({ ...kept, ...stillDoubt, command, problem: { kind: "variantGone" } });
     }
     if (code === "NOT_FOUND") return next({ ...kept, ...stillDoubt, command, problem: { kind: "gone" } }, true);
+    // The API's word for an acceptance an active variant already holds (its equivalence key or its
+    // label): nothing written; the proposal is read again, so the match lists that variant first.
+    if (code === "INVALID_REQUEST" && result.error.param === "outcome" && draft.outcome === "accept") {
+      return next({ ...kept, ...stillDoubt, command, problem: { kind: "held" } }, true);
+    }
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
       return next({

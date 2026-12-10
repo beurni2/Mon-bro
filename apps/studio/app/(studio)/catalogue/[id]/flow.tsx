@@ -306,29 +306,39 @@ function ProposalView(shared: Shared) {
             </section>
           )}
           <PhotosCard proposal={proposal} />
-          <section className="card" aria-labelledby="compare">
-            <h2 id="compare">{t("catalog.proposal.compareTitle")}</h2>
-            <p>{t("catalog.proposal.compare")}</p>
-            <h3>{t("catalog.proposal.duplicates")}</h3>
-            {proposal.possible_duplicates.length === 0 ? (
-              <p className="secondary">{t("catalog.proposal.noDuplicate")}</p>
-            ) : (
-              <ul className="plain-list">
-                {proposal.possible_duplicates.map((variant) => (
-                  <li key={variant.id}>{variant.label}</li>
-                ))}
-              </ul>
-            )}
-            {waiting && shared.canDecide ? (
-              <form action={shared.act} className="decision">
-                <input type="hidden" name="intent" value="open" />
-                <input type="hidden" name="proposal" value={proposal.id} />
-                <button type="submit" name="form" value="match" className="secondary-button" disabled={shared.pending}>
-                  {t("catalog.proposal.search")}
-                </button>
-              </form>
-            ) : null}
-          </section>
+          {/* The close references help a decision; a decided proposal has none to show (the API
+              lists none once it's decided), so its card would say none was found. */}
+          {waiting ? (
+            <section className="card" aria-labelledby="compare">
+              <h2 id="compare">{t("catalog.proposal.compareTitle")}</h2>
+              <p>{t("catalog.proposal.compare")}</p>
+              <h3>{t("catalog.proposal.duplicates")}</h3>
+              {proposal.possible_duplicates.length === 0 ? (
+                <p className="secondary">{t("catalog.proposal.noDuplicate")}</p>
+              ) : (
+                <ul className="plain-list">
+                  {proposal.possible_duplicates.map((variant) => (
+                    <li key={variant.id}>{variant.label}</li>
+                  ))}
+                </ul>
+              )}
+              {shared.canDecide ? (
+                <form action={shared.act} className="decision">
+                  <input type="hidden" name="intent" value="open" />
+                  <input type="hidden" name="proposal" value={proposal.id} />
+                  <button
+                    type="submit"
+                    name="form"
+                    value="match"
+                    className="secondary-button"
+                    disabled={shared.pending}
+                  >
+                    {t("catalog.proposal.search")}
+                  </button>
+                </form>
+              ) : null}
+            </section>
+          ) : null}
         </div>
         <div className="stack">
           {waiting ? null : <DecisionCard record={proposal} today={shared.today} id="decision" />}
@@ -381,7 +391,7 @@ function ProposalView(shared: Shared) {
 /** What a decision's step didn't get through, with the request's reference when there is one. A
  * decision that got no answer may have been recorded, and its retry with nothing changed gets the
  * first receipt (T54). */
-function ProblemPanel({ problem }: { readonly problem: Problem }) {
+function ProblemPanel({ problem, pending = false }: { readonly problem: Problem; readonly pending?: boolean }) {
   const unknown = problem.kind === "unreachable";
   return (
     <StatusPanel
@@ -394,6 +404,22 @@ function ProblemPanel({ problem }: { readonly problem: Problem }) {
       {problem.kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
       {problem.kind === "gone" ? <p>{t("catalog.problem.gone")}</p> : null}
       {problem.kind === "variantGone" ? <p>{t("catalog.problem.variantGone")}</p> : null}
+      {problem.kind === "held" ? (
+        <>
+          <p>{t("catalog.problem.held")}</p>
+          <button
+            type="submit"
+            name="intent"
+            value="open"
+            formNoValidate
+            className="secondary-button"
+            disabled={pending}
+          >
+            {t("catalog.proposal.match")}
+          </button>
+          <input type="hidden" name="form" value="match" />
+        </>
+      ) : null}
       {problem.kind === "refused" ? (
         <>
           <p>{t("common.unchangedRefused")}</p>
@@ -528,7 +554,7 @@ function AcceptView({ state, ...shared }: Shared & { readonly state: FormState }
             <div className="decision">
               <NoteField form={form} />
               <AfterRow status="accepted" />
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} pending={shared.pending} />}
               <FormButtons
                 shared={shared}
                 label={t("catalog.accept.confirm")}

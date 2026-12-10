@@ -336,6 +336,40 @@ test("a match chooses a close reference or one found with the catalog's search, 
   });
 });
 
+test("an acceptance the catalog already holds says so, and leads to the match with that variant first", async ({
+  page,
+  context,
+}) => {
+  await openProposal(
+    page,
+    context,
+    { getStudioCatalogProposal: "example=web-proposal-tv", decideCatalogProposal: "code=422, example=web-accept-held" },
+    "/catalogue/cpr_tv_43",
+  );
+  await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
+  await expect(title(page)).toHaveText("Ajouter au catalogue");
+  const note = page.getByRole("textbox", { name: "Note pour le dossier" });
+  await note.fill("Nouveau modèle.");
+  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
+  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
+  await expect(problem.getByRole("heading", { name: "Décision non enregistrée" })).toBeFocused();
+  await expect(problem).toContainText(
+    /^Décision non enregistréeUne référence active du catalogue décrit déjà ce produit, ou porte déjà ce libellé\. Rien n’a été ajouté\. Rattachez la proposition à cette référence\s: elle est la première des références proches\.Rattacher à une référence existante$/u,
+  );
+  // The note stays, and the same body would send the same key (T54).
+  await expect(note).toHaveValue("Nouveau modèle.");
+  await accessible(page);
+  await shoot(page, "S02-ajout-deja-au-catalogue", ["1280", "390"]);
+  await problem.getByRole("button", { name: "Rattacher à une référence existante" }).click();
+  await expect(title(page)).toHaveText("Rattacher à une référence existante");
+  await expect(title(page)).toBeFocused();
+  const close = page.getByRole("group", { name: "Références proches" });
+  await expect(close.getByRole("radio").first()).toHaveAccessibleName(/^Smart TV 43 pouces/u);
+  await expect(page.getByRole("textbox", { name: "Note pour le dossier" })).toHaveValue("");
+  const requests = await sent("/v1/studio/catalog-proposals/cpr_tv_43/decisions");
+  expect(requests.map((r) => r.fields)).toEqual([{ outcome: "accept", reason: "Nouveau modèle." }]);
+});
+
 test("a rejection's reason is what the shop reads, and says what's missing (F34; FQ33)", async ({ page, context }) => {
   await openProposal(page, context, { decideCatalogProposal: "example=web-decided-rejected" });
   await page.getByRole("button", { name: "Refuser avec un motif" }).click();

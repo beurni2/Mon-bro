@@ -740,7 +740,8 @@
       "unknownTitle": "Réponse non reçue",
       "unknown": "Le service n’a pas répondu : la décision a peut-être été enregistrée. Confirmez à nouveau sans rien modifier : elle ne sera enregistrée qu’une fois.",
       "gone": "Cette proposition n’est plus accessible.",
-      "variantGone": "La référence choisie n’est plus dans le catalogue. Choisissez-en une autre."
+      "variantGone": "La référence choisie n’est plus dans le catalogue. Choisissez-en une autre.",
+      "held": "Une référence active du catalogue décrit déjà ce produit, ou porte déjà ce libellé. Rien n’a été ajouté. Rattachez la proposition à cette référence : elle est la première des références proches."
     },
     "merge": {
       "pageTitle": "Fusionner deux références",

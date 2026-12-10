@@ -94,6 +94,26 @@ describe("a proposal's forms", () => {
     );
   });
 
+  it("go from an acceptance to the match for the form's own proposal, whatever id the page sent, and nowhere else", async () => {
+    const acceptForm = {
+      ...matchForm,
+      view: "accept",
+      draft: { outcome: "accept", variant: "", reason: "Nouveau." },
+    } as const;
+    const opened = await proposalStep(
+      acceptForm,
+      formData({ intent: "open", form: "match", proposal: "cpr_autre", reason: "Nouveau." }),
+    );
+    expect(opened).toMatchObject({ view: "match", proposal: "cpr_riz_5kg", draft: { outcome: "match", reason: "" } });
+    expect(opened).not.toMatchObject({ command: { key: KEY } });
+    for (const to of ["reject", "accept", "approve"]) {
+      expect(await proposalStep(acceptForm, formData({ intent: "open", form: to }))).toBe(acceptForm);
+    }
+    const rejectForm = { ...matchForm, view: "reject", draft: { outcome: "reject", variant: "", reason: "" } } as const;
+    expect(await proposalStep(rejectForm, formData({ intent: "open", form: "match" }))).toBe(rejectForm);
+    expect(called).not.toHaveBeenCalled();
+  });
+
   it("search with the words typed and keep the draft, with the mock's cookie", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 200, data: { items: [] } });
     const state = await proposalStep(

@@ -10,6 +10,7 @@ import {
   draftOf,
   findVariants,
   formOf,
+  matchInstead,
   openForm,
   stateOf,
   type FormState,
@@ -245,6 +246,26 @@ describe("a decision", () => {
     expect(outcome).toMatchObject({ reread: false, state: { view: "match", problem: { kind: "variantGone" } } });
   });
 
+  it("says an acceptance an active variant already holds isn't recorded, keeping the form and its key, and reads the proposal again", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
+    const outcome = await decide(form("accept"), accept, "tok", undefined);
+    expect(outcome).toMatchObject({
+      reread: true,
+      state: { view: "accept", draft: accept, command: { key: KEY }, problem: { kind: "held" } },
+    });
+  });
+
+  it("names nothing held for a match refused naming outcome, nor for an acceptance refused naming another field", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
+    expect(stateIn(await decide(form("match"), match, "tok", undefined))).toMatchObject({
+      problem: { kind: "refused", reference: "req_invalid_request" },
+    });
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
+    expect(stateIn(await decide(form("accept"), accept, "tok", undefined))).toMatchObject({
+      problem: { kind: "refused" },
+    });
+  });
+
   it("reads the page again when the proposal itself is gone (T7: as if it never existed)", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     expect(await decide(form("accept"), accept, "tok", undefined)).toMatchObject({
@@ -275,6 +296,25 @@ describe("a decision", () => {
     if (state.view !== "accept") throw new Error("still the form");
     expect(state.command).toMatchObject({ sentFor: null });
     expect(state.command.key).not.toBe(KEY);
+  });
+});
+
+describe("from an acceptance the catalog already holds", () => {
+  it("opens the match with a new key and no note, for the same proposal", () => {
+    const state = matchInstead(form("accept", { draft: accept, problem: { kind: "held" } }));
+    expect(state).toMatchObject({
+      view: "match",
+      proposal: "cpr_riz_5kg",
+      draft: { outcome: "match", variant: "", reason: "" },
+    });
+    expect(state.command.sentFor).toBeNull();
+    expect(state.command.key).not.toBe(KEY);
+    expect(state).not.toHaveProperty("problem");
+  });
+
+  it("keeps an earlier attempt in doubt, so a conflict can still say it may be the operator's own", () => {
+    expect(matchInstead(form("accept", { unanswered: "*" }))).toMatchObject({ view: "match", unanswered: "*" });
+    expect(matchInstead(form("accept"))).not.toHaveProperty("unanswered");
   });
 });
 
