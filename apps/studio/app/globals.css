@@ -1341,6 +1341,12 @@ h3 {
   justify-self: start;
 }
 
+/* The merchant search above, then the switch's own fields. */
+.new-switch + .new-switch {
+  padding-top: var(--mon_bro-space-4);
+  border-top: 1px solid var(--hairline);
+}
+
 @media (max-width: 959px) {
   /* The bar keeps its height; the page takes the rest. */
   .studio {
