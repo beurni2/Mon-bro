@@ -32,9 +32,13 @@ the scripts it runs, and by hand):
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
   for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
   state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
-  a screenshot, `shots/<id>-<variant>.png`.
-- `sheets`: one labelled contact sheet per variant, and each state's 390 screenshot beside its
-  `reference` (a render or final frame under design/reference/), with ImageMagick.
+  a screenshot, `shots/<id>-<variant>.png`. The status bar is in Android's demo mode (DEMO), so
+  a state that didn't change makes the same file byte for byte, which `evidence` stores once.
+- `sheets`: labelled contact sheets, one per screen (a state's id up to its first "-", `family`)
+  and display, `contact-<screen>-<variant>.jpg`, cut into pages under 24 000 pixels when one would
+  be taller (`-p<n>`, tools/ci/web_evidence.py `pages`); and each state's 390 screenshot beside its
+  `reference` (a render or final frame under design/reference/), with ImageMagick. A run that
+  changes one screen changes only that screen's sheets.
 - `publish`, the one job that may write: checks the folder, writes the README, and puts it under
   `<branch>/<short-sha>/app/` on `evidence`, keeping an `expo-go.md` that `app-preview` put there.
 
@@ -104,7 +108,11 @@ PACKAGE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+")
 # The app's name as Android shows it, quoted into a Maestro pattern: no backslash or quote.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 '.-]{0,59}")
 SHOT = re.compile(rf"({STATE.pattern})-({'|'.join(re.escape(v) for v in sorted(VARIANTS, key=len, reverse=True))})\.png")
-SHEET = re.compile(rf"contact-({'|'.join(re.escape(v) for v in VARIANTS)})\.jpg")
+# A screen's sheet at a display: `contact-<screen>-<variant>.jpg`, or its pages (`-p1`, `-p2`, ...).
+FAMILY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]*")
+SHEET = re.compile(rf"contact-({FAMILY.pattern})-({'|'.join(re.escape(v) for v in sorted(VARIANTS, key=len, reverse=True))})"
+                   r"(?:-p([1-9][0-9]?))?\.jpg")
+SHEET_WIDTH, SHEET_COLUMNS = 390, 6
 BESIDE = re.compile(rf"beside-({STATE.pattern})\.jpg")
 PREVIEW = "expo-go.md"
 # What the update job hands to the publishing job: ids only; the Markdown is written by publish.
@@ -113,13 +121,15 @@ MAX_PREVIEW_BYTES = 4 * 1024
 RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # Time limits, each below its step's, so a command that hangs is stopped with its output in the
 # log and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only). On GitHub's runners
-# (run 47933369346) Maestro takes 12 to 22 s to start and 5 to 7 s a state; a display gets 60 s
-# and 10 s a state. MAX_STATES keeps the three displays, one after another, inside the emulator
-# step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab needs the
-# displays split across jobs, in a CI-configuration PR. 150 states make about 450 screenshots of
-# 50 to 150 KB, 25 to 70 MB a run on `evidence`.
-MAX_STATES = 150
-DISPLAY_START, PER_STATE = 60, 10
+# (run 48631509584, 106 states; docs/LIMITATIONS.md, 2026-12-10) Maestro takes 26 to 43 s to open
+# a display's first state, then 1.9 to 2.8 s a state on average (6.7 s at most); a display gets
+# 90 s and 4.8 s a state. MAX_STATES keeps the three displays, one after another, inside the
+# emulator step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab
+# needs the displays split across jobs, in a CI-configuration PR. A screenshot is 85 to 260 KB:
+# 300 states make 900 of them, about 150 MB, but a state that didn't change since an earlier run
+# makes the same file (DEMO), which `evidence` holds once.
+MAX_STATES = 300
+DISPLAY_START, PER_STATE = 90, 4.8
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
 RETRY_ROOM = 15 * 60  # a whole build took 10 to 14 minutes on GitHub's runners
@@ -426,7 +436,23 @@ def display(variant):
             ["adb", "shell", "settings", "put", "system", "font_scale", font]]
 
 
-RESET = [["adb", "shell", "wm", "size", "reset"], ["adb", "shell", "wm", "density", "reset"],
+# Android's demo mode for the status bar (SystemUI), set after each display change: the same clock
+# (the fixtures' 08:40), full battery, full Wi-Fi and signal, and no notification icon, so that
+# only the app's own pixels change between runs. Without it every screenshot differed in its
+# status bar, and `evidence` kept a new copy of every state on every run (docs/LIMITATIONS.md,
+# 2026-12-10).
+DEMO_BROADCAST = "am broadcast -a com.android.systemui.demo -e command"
+DEMO = ["adb", "shell", " && ".join([
+    "settings put global sysui_demo_allowed 1",
+    f"{DEMO_BROADCAST} enter",
+    f"{DEMO_BROADCAST} clock -e hhmm 0840",
+    f"{DEMO_BROADCAST} battery -e level 100 -e plugged false",
+    f"{DEMO_BROADCAST} network -e wifi show -e level 4",
+    f"{DEMO_BROADCAST} network -e mobile show -e datatype none -e level 4",
+    f"{DEMO_BROADCAST} notifications -e visible false",
+])]
+RESET = [["adb", "shell", f"{DEMO_BROADCAST} exit"],
+         ["adb", "shell", "wm", "size", "reset"], ["adb", "shell", "wm", "density", "reset"],
          ["adb", "shell", "settings", "put", "system", "font_scale", "1.0"]]
 
 
@@ -498,6 +524,7 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
             for command in display(variant):
                 run(command, check=True, timeout=ADB_TIMEOUT)
             run(["adb", "shell", "am", "force-stop", package], check=True, timeout=ADB_TIMEOUT)
+            run(DEMO, check=True, timeout=ADB_TIMEOUT)
             name = os.path.join(work, f"lab-{variant}.yaml")
             with open(name, "w", encoding="utf-8") as f:
                 f.write(flow(package, scheme, name, states, variant))
@@ -508,7 +535,7 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
                 passed = run([maestro, "test", "--test-output-dir", output, name], cwd=work,
                              timeout=limit).returncode == 0
             except subprocess.TimeoutExpired:
-                say(f"Maestro was still running at {variant} after {limit} s")
+                say(f"Maestro was still running at {variant} after {limit:g} s")
                 passed = False
             if not passed:
                 failed.append(variant)
@@ -545,20 +572,39 @@ def image(path):
     return ("png:" if path.lower().endswith(".png") else "jpg:") + path
 
 
+def family(state):
+    """The screen a state belongs to: its id up to the first "-" ("B02" for
+    "B02-code-indisponible", "components" for "components-boutons")."""
+    return state.split("-")[0]
+
+
+def sheet_name(screen, variant, page=None):
+    return f"contact-{screen}-{variant}{f'-p{page}' if page else ''}.jpg"
+
+
 def sheets(folder, run=subprocess.run):
-    """A contact sheet per display, and each state's 390 screenshot beside its reference."""
+    """Each screen's contact sheet at each display, in pages when one would be too tall, and each
+    state's 390 screenshot beside its reference."""
     with open(os.path.join(folder, "states.json"), encoding="utf-8") as f:
         states = parse_states(f.read())
     os.remove(os.path.join(folder, "states.json"))
     shots = os.path.join(folder, "shots")
     label = ["-font", "DejaVu-Sans", "-pointsize", "14", "-background", "#FAF8F2", "-quality", "82"]
-    for variant in VARIANTS:
-        files = [os.path.join(shots, f"{item['id']}-{variant}.png") for item in states]
-        # The label settings come before the images they name.
-        run(["montage", "-label", "%t", *label[:4], *(image(p) for p in files),
-             "-tile", f"{min(6, len(files))}x", "-geometry", "390x+8+8", *label[4:],
-             f"jpg:{os.path.join(folder, f'contact-{variant}.jpg')}"],
-            check=True)
+    screens = {}
+    for item in states:  # each screen's states in the Lab's order
+        screens.setdefault(family(item["id"]), []).append(item["id"])
+    for screen, ids in screens.items():
+        for variant in VARIANTS:
+            files = [os.path.join(shots, f"{state}-{variant}.png") for state in ids]
+            columns = min(SHEET_COLUMNS, len(files))
+            cut = evidence.pages(files, columns, SHEET_WIDTH)
+            for number, page in enumerate(cut, 1):
+                name = sheet_name(screen, variant, number if len(cut) > 1 else None)
+                # The label settings come before the images they name.
+                run(["montage", "-label", "%t", *label[:4], *(image(p) for p in page),
+                     "-tile", f"{columns}x", "-geometry", f"{SHEET_WIDTH}x+8+8", *label[4:],
+                     f"jpg:{os.path.join(folder, name)}"],
+                    check=True)
     for item in states:
         if item["reference"]:
             shot = os.path.join(shots, f"{item['id']}-390.png")
@@ -595,8 +641,18 @@ def check(folder):
                      if f"{state}-{variant}.png" not in shots)
     if missing:
         raise ValueError(f"screenshots missing: {', '.join(missing[:10])}")
-    if sheet_names != sorted(f"contact-{variant}.jpg" for variant in VARIANTS):
-        raise ValueError(f"not a contact sheet for each display: {', '.join(sheet_names) or 'none'}")
+    # Each screen's sheet at each display, whole or in pages numbered from 1, and no other sheet.
+    pages = {}
+    for name in sheet_names:
+        screen, variant, page = SHEET.fullmatch(name).groups()
+        pages.setdefault((screen, variant), []).append(int(page) if page else 0)
+    wanted = {(family(state), variant) for state in states for variant in VARIANTS}
+    for key in sorted(wanted | set(pages)):
+        numbers = sorted(pages.get(key, []))
+        whole_or_pages = numbers == [0] or (len(numbers) > 1 and numbers == list(range(1, len(numbers) + 1)))
+        if key not in wanted or not whole_or_pages:
+            raise ValueError(f"not a contact sheet for each screen and display: {key[0]} at {key[1]} has "
+                             f"{', '.join(sheet_name(*key, n or None) for n in numbers) or 'none'}")
     for name in beside:
         if BESIDE.fullmatch(name).group(1) not in states:
             raise ValueError(f"a side-by-side for a state with no screenshot: {name}")
@@ -609,9 +665,11 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
              "(`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the "
              "Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with "
-             "200 % text.", "",
+             "200 % text. The status bar is in Android's demo mode, the same in every run (08:40).", "",
              f"- `shots/`: {len(shots)} screenshots of {states} states."]
-    lines += [f"- `{name}`: a contact sheet." for name in sheet_names]
+    for name in sheet_names:
+        screen, variant, page = SHEET.fullmatch(name).groups()
+        lines.append(f"- `{name}`: {screen}'s contact sheet at {variant}{f', page {page}' if page else ''}.")
     lines += [f"- `{name}`: the state at 390 points beside its reference." for name in beside]
     lines.append(f"- `{PREVIEW}`, when there: the branch's Expo Go link, from the `app-preview` workflow.")
     return "\n".join(lines) + "\n"
