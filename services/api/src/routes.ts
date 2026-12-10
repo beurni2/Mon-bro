@@ -14,6 +14,7 @@ import {
   verifySignInCode,
 } from "./auth/handlers.ts";
 import type { Deps } from "./deps.ts";
+import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
 import { getMe, replaceMyZones, updateMe } from "./me.ts";
@@ -39,6 +40,7 @@ import {
   getStudioVerification,
   listStudioVerifications,
 } from "./studio-verification.ts";
+import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import { getStudioOverview } from "./studio.ts";
 import { createUpload, getUpload } from "./uploads.ts";
 import { submitVerification } from "./verification.ts";
@@ -80,16 +82,19 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioVerification,
   createDocumentReadUrl,
   decideVerification,
+  searchVariants,
+  getVariant,
+  proposeVariant,
+  listCatalogProposals,
+  listStudioCatalogProposals,
+  getStudioCatalogProposal,
+  decideCatalogProposal,
 };
 
 const STAGE_1 = "Stage 1";
 
 /** The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The operations"). */
 export const PLANNED: Readonly<Record<string, string>> = {
-  searchVariants: STAGE_1,
-  getVariant: STAGE_1,
-  proposeVariant: STAGE_1,
-  listCatalogProposals: STAGE_1,
   listBranchStock: STAGE_1,
   recordStockMovement: STAGE_1,
   listStockMovements: STAGE_1,
@@ -97,9 +102,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   inviteStaff: STAGE_1,
   acceptStaffGrant: STAGE_1,
   revokeStaffGrant: STAGE_1,
-  listStudioCatalogProposals: STAGE_1,
-  getStudioCatalogProposal: STAGE_1,
-  decideCatalogProposal: STAGE_1,
   previewVariantMerge: STAGE_1,
   mergeVariants: STAGE_1,
   listFeatureSwitches: STAGE_1,

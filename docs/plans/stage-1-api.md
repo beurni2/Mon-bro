@@ -98,6 +98,8 @@ Studio's smoke tests (`apps/studio/e2e`, against the mock in `ci`'s `web-smoke`)
 
 ## 7. Slice 6, the catalog and the stock ledger (`api/st1-catalog-stock`)
 
+- **Update 2026-12-10:** slice 6 is two PRs: `api/st1-catalog` (migration 0010; the catalog, proposals and S02; `docs/plans/stage-1-catalog.md`), then `api/st1-stock` (migration 0011; the ledger and merges). Slice 7's migration becomes 0012.
+
 - **Routes:**
     - public: `searchVariants`, `getVariant`;
     - Espace Pro: `proposeVariant`, `listCatalogProposals`, `listBranchStock`, `recordStockMovement`, `listStockMovements`;

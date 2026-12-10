@@ -20,6 +20,7 @@
 //   for its caller, a signed upload URL of the pending object it names (`upload_id`); a branch
 //   photo's `url` for those who read the branch or its dossier, a signed read URL of that photo's
 //   checked copy (its `id`), and for the storefront, of a checked copy (the storefront shows no id);
+//   a catalog proposal's photo's `url` for the branch's staff or Studio's admin, the same way;
 //   a document's read URL for Studio, of the document the path names, with its download name. In no
 //   other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
@@ -59,6 +60,26 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     Zone: ["id", "locality_id", "name"],
     CategoryList: ["items"],
     Category: ["id", "name", "parent_id"],
+    // The shared catalog (spec §6, §26): what a variant is, about no one.
+    VariantPage: ["items", "next_cursor"],
+    Variant: [
+      "id",
+      "label",
+      "product_id",
+      "product_name",
+      "category_id",
+      "brand",
+      "grade",
+      "pack",
+      "specs",
+      "status",
+      "merged_into",
+      "version",
+    ],
+    Pack: ["count", "container", "size"],
+    PackSize: ["value", "unit"],
+    Spec: ["key", "label", "value"],
+    VariantRef: ["id", "label"],
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -135,6 +156,16 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
+    // The branch's proposals of a missing product (M07): as the shop wrote them, with Studio's
+    // decision and, for a rejection alone, its reason; never the note to Studio, nor who proposed.
+    CatalogProposalPage: ["items", "next_cursor"],
+    CatalogProposal: ["id", "branch", "proposed", "photos", "status", "variant", "reason", "created_at", "decided_at"],
+    BranchRef: ["id", "merchant_id", "name", "zone"],
+    ProposedVariant: ["category_id", "product_name", "brand", "grade", "pack", "specs"],
+    Pack: ["count", "container", "size"],
+    PackSize: ["value", "unit"],
+    Spec: ["key", "label", "value"],
+    VariantRef: ["id", "label"],
     Error: ERROR_FIELDS,
   },
   // The public storefront as a guest will see it (W03, T16), previewed by the owner or a manager.
@@ -212,6 +243,29 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     VerificationEvent: ["status", "at", "by", "reason"],
     CampaignEligibility: ["status", "missing"],
     DocumentReadUrl: ["url", "expires_at", "server_time"],
+    // S02 (spec §19): a proposal with its merchant and branch, the shop's note, its photos, the
+    // variants it may duplicate, and the decision with its operator; never who proposed.
+    StudioCatalogProposalPage: ["items", "next_cursor"],
+    StudioCatalogProposal: [
+      "id",
+      "merchant",
+      "branch",
+      "proposed",
+      "note",
+      "photos",
+      "status",
+      "possible_duplicates",
+      "created_at",
+      "variant",
+      "reason",
+      "decided_at",
+      "decided_by",
+    ],
+    ProposedVariant: ["category_id", "product_name", "brand", "grade", "pack", "specs"],
+    Pack: ["count", "container", "size"],
+    PackSize: ["value", "unit"],
+    Spec: ["key", "label", "value"],
+    VariantRef: ["id", "label"],
     Error: ERROR_FIELDS,
   },
 };
@@ -283,6 +337,13 @@ const DOSSIER_PHOTOS: SignedPlace = {
   kind: "read",
   object: { sibling: "id" },
 };
+/** A proposal's photos (M07, S02): for the branch's staff, or Studio's admin; in a page, each item's. */
+const proposalPhotos = (audience: ScannerAudience, page: boolean): SignedPlace => ({
+  audience,
+  path: [...(page ? ["items", "[]"] : []), "photos", "[]", "url"],
+  kind: "read",
+  object: { sibling: "id" },
+});
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
@@ -294,6 +355,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
   createDocumentReadUrl: [{ audience: "studio", path: ["url"], kind: "document", object: { param: "document_id" } }],
+  proposeVariant: [proposalPhotos("branch", false)],
+  listCatalogProposals: [proposalPhotos("branch", true)],
+  listStudioCatalogProposals: [proposalPhotos("studio", true)],
+  getStudioCatalogProposal: [proposalPhotos("studio", false)],
+  decideCatalogProposal: [proposalPhotos("studio", false)],
 };
 
 /**
