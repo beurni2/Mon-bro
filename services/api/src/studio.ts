@@ -1,8 +1,8 @@
 // Studio's overview (the contract's getStudioOverview; S01; spec §19, §32): the operator's roles,
 // the market's shape, the queues and the API's environment (so Studio can say paid joins are
 // simulated on `dev`, T44), for a Studio session holding a role the operation names. The branches
-// count those in an open zone (slice 4); proposals and verifications reach Studio's queues with
-// their own slices, so those counts are zero until then.
+// count those in an open zone (slice 4); the verifications queue counts those waiting for Studio's
+// decision (slice 5v); catalog proposals reach their queue with slice 6, so that count is zero until then.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -25,15 +25,17 @@ export async function getStudioOverview(
     const now = await deps.clock.sample(tx);
     const decision = decide(actor, { action: "studio.call", roles: ROLES }, now);
     if (!decision.allowed) return { refusal: decision.refusal };
-    const [counts] = await tx<{ active: number; inactive: number; branches: number }[]>`
+    const [counts] = await tx<{ active: number; inactive: number; branches: number; verifications: number }[]>`
       SELECT count(*) FILTER (WHERE active)::int AS active, count(*) FILTER (WHERE NOT active)::int AS inactive,
              (SELECT count(*)::int FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
-              JOIN app.locality l ON l.id = z.locality_id WHERE z.active AND l.active) AS branches
+              JOIN app.locality l ON l.id = z.locality_id WHERE z.active AND l.active) AS branches,
+             (SELECT count(*)::int FROM app.verification WHERE status = 'submitted') AS verifications
       FROM app.locality
     `;
     return {
       counts: { active: counts?.active ?? 0, inactive: counts?.inactive ?? 0 },
       branches: counts?.branches ?? 0,
+      verifications: counts?.verifications ?? 0,
       now,
     };
   });
@@ -44,7 +46,7 @@ export async function getStudioOverview(
     active_branches: answer.branches,
     queues: [
       { queue: "catalog_proposals", open: 0 },
-      { queue: "verifications", open: 0 },
+      { queue: "verifications", open: answer.verifications },
     ],
     environment: deps.environment,
     server_time: contractInstant(answer.now.epochMicroseconds),

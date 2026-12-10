@@ -20,6 +20,8 @@ export interface ErrorFacts {
   readonly attempts_left?: number;
   readonly retry_after_seconds?: number;
   readonly available?: number;
+  /** With VERIFICATION_INCOMPLETE: each item still missing, in the contract's VerificationItem order. */
+  readonly missing?: readonly string[];
 }
 
 /** The body of an error, as the contract's Error. */

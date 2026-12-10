@@ -23,7 +23,8 @@
 // - With Supabase's secret key, which ADR-038 gives the probe's jobs in GitHub's environment `dev`
 //   (slice 5u wired these in; `docs/plans/stage-1-uploads.md`): `authUsersCheck`, Auth holds no user;
 //   and `storageChecks`, the buckets `ops storage` makes, a test object with the controls that show a
-//   refusal would have seen something, and ADR-010's expiry of a signed read URL.
+//   refusal would have seen something, a signed read URL's download served as an attachment, and
+//   ADR-010's expiry of a signed read URL.
 //
 // The probe runs on the runner. No check's name or note holds a key, a token, a signed URL, an
 // object's path or a word of an answer's body: statuses, codes and counts only (T57).
@@ -404,6 +405,8 @@ const TEST_OBJECT = Uint8Array.from(
 /** How long the signed read URL lives, and how long after that it is asked again. */
 export const SIGNED_SECONDS = 10;
 export const PAST_EXPIRY_MS = (SIGNED_SECONDS + 10) * 1000;
+/** How long the read URL signed in a batch lives: long enough to read it once with its download name. */
+export const BATCH_SECONDS = 60;
 
 const sameBytes = (reply: StorageReply | undefined) =>
   reply !== undefined &&
@@ -465,8 +468,8 @@ export interface StorageTools {
  * Storage's checks, in order: the secret key lists the buckets (the control); none is public but
  * the derivatives'; both are as `ops storage` makes them; then a test object in the private bucket,
  * read back and listed with the key (the controls), refused to the publishable key and at the public
- * address, not listed to the publishable key, read through a signed URL before its expiry and refused
- * after it (ADR-010); and last, whatever failed before, the object removed and gone. A refusal counts
+ * address, not listed to the publishable key, read through a signed URL before its expiry, served as
+ * an attachment with a download name, and refused after it (ADR-010); and last, whatever failed before, the object removed and gone. A refusal counts
  * only as Storage's own, by its body's code; a check whose control failed is failed, not asked.
  */
 export async function storageChecks(
@@ -596,6 +599,8 @@ export async function storageChecks(
     }
 
     const signName = "storage: the secret key signs a read URL that reads the test object";
+    const downloadName =
+      "storage: a read URL signed in a batch, as the API signs them, serves the test object as an attachment with a download name (Studio's document reads)";
     const afterName = "storage: the signed URL stops reading it after its expiry, despite Supabase's CDN (ADR-010)";
     const signed = await askStorage(fetcher, `${base}/object/sign/${object}`, {
       method: "POST",
@@ -613,6 +618,7 @@ export async function storageChecks(
               ? "its answer has no signed URL"
               : storageAnswered(signed),
         ),
+        notAsked(downloadName),
         notAsked(afterName),
       );
     } else {
@@ -626,8 +632,61 @@ export async function storageChecks(
         beforeDone ? pass(signName) : fail(signName, before === undefined ? NO_ANSWER : storageAnswered(before)),
       );
       if (!beforeDone) {
-        checks.push(notAsked(afterName));
+        checks.push(notAsked(downloadName), notAsked(afterName));
       } else {
+        // As the API signs every read (services/api/src/storage/supabase.ts, signReads: one batch call)
+        // and Studio reads a document (asAttachment): Storage's renderer sends Content-Disposition
+        // attachment for `download`, so a browser saves the file and never shows it as a page. Whether a
+        // nosniff header came too is noted, not asked: Storage's own code sends none, and an attachment
+        // isn't shown whatever its type.
+        const batch = await askStorage(fetcher, `${base}/object/sign/${PRIVATE_BUCKET.id}`, {
+          method: "POST",
+          headers: { ...secret, "content-type": "application/json" },
+          body: JSON.stringify({ expiresIn: BATCH_SECONDS, paths: [path] }),
+        });
+        const item =
+          batch?.status === 200 && Array.isArray(batch.json)
+            ? (batch.json as unknown[]).find((each) => field(each, "path") === path)
+            : undefined;
+        const batchPath = field(item, "signedURL");
+        if (
+          typeof batchPath !== "string" ||
+          !batchPath.startsWith(`/object/sign/${object}?`) ||
+          !/[?&]token=[^&]+/u.test(batchPath)
+        ) {
+          checks.push(
+            fail(
+              downloadName,
+              batch === undefined
+                ? NO_ANSWER
+                : batch.status === 200
+                  ? "its batch answer has no signed URL of the test object"
+                  : storageAnswered(batch),
+            ),
+          );
+        } else {
+          const batchUrl = `${base}${batchPath}`;
+          tools.hold(batchUrl);
+          const batchToken = new URL(batchUrl).searchParams.get("token");
+          if (batchToken !== null && batchToken !== "") tools.hold(batchToken);
+          const download = await askStorage(fetcher, `${batchUrl}&download=${file}`, {});
+          const disposition = download?.headers.get("content-disposition") ?? "";
+          const nosniff = download?.headers.get("x-content-type-options")?.trim().toLowerCase() === "nosniff";
+          if (sameBytes(download) && /^attachment\b/iu.test(disposition)) {
+            checks.push(pass(downloadName, nosniff ? "with nosniff" : "without nosniff"));
+          } else {
+            checks.push(
+              fail(
+                downloadName,
+                download === undefined
+                  ? NO_ANSWER
+                  : sameBytes(download)
+                    ? `it came ${disposition === "" ? "with no Content-Disposition" : "not as an attachment"}`
+                    : storageAnswered(download),
+              ),
+            );
+          }
+        }
         await tools.sleep(PAST_EXPIRY_MS);
         const after = storageWhy(await askStorage(fetcher, url, {}), expiredByStorage);
         const waited = String(PAST_EXPIRY_MS / 1000 - SIGNED_SECONDS);

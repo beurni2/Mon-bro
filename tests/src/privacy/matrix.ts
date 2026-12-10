@@ -9,6 +9,7 @@ import type { ScannerAudience } from "./scanner.ts";
 import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import {
   BRANCH_REF_READERS,
+  DOSSIER_READERS,
   FIRST_BRANCH_STAFF,
   MERCHANT_STAFF,
   nameSentinel,
@@ -389,7 +390,8 @@ function keyed(keyless: boolean): { key: string; headers: Record<string, string>
 function registrationRequest(kind: "fresh" | "replay" | "mismatch" | "archived" | "number" | "keyless") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    const name = nameSentinel(`the business name ${role} registers (${kind})`, [role]);
+    // A merchant's name is in Studio's queue too (S03).
+    const name = nameSentinel(`the business name ${role} registers (${kind})`, [role, ...DOSSIER_READERS]);
     const branch = nameSentinel(`the branch ${role} registers (${kind})`, [role, ...BRANCH_REF_READERS]);
     const phone = phoneSentinel(`the business number ${role} registers (${kind})`);
     const inName = phoneSentinel(`a number in the business name ${role} registers`);
@@ -407,7 +409,7 @@ function registrationRequest(kind: "fresh" | "replay" | "mismatch" | "archived" 
     });
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
-      const first = nameSentinel(`the first business name ${role} registers under the key`, [role]);
+      const first = nameSentinel(`the first business name ${role} registers under the key`, [role, ...DOSSIER_READERS]);
       sentinels.push(first);
       await inject({
         method: "POST",
@@ -425,7 +427,7 @@ function registrationRequest(kind: "fresh" | "replay" | "mismatch" | "archived" 
 function merchantChange(version: (current: number) => string | undefined, number = false) {
   return async ({ world }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    const name = nameSentinel("a business name the owner sets", MERCHANT_STAFF);
+    const name = nameSentinel("a business name the owner sets", [...MERCHANT_STAFF, ...DOSSIER_READERS]);
     const inName = phoneSentinel("a number in a business name");
     const ifMatch = version(await w.merchantVersion());
     return {
@@ -536,6 +538,23 @@ function branchChange(
   };
 }
 
+/**
+ * A change of the first branch's photos at its current version: its photo kept, and a fresh one of
+ * the caller's own attached (the owner's, for a caller who may not attach), its id for the branch's
+ * readers.
+ */
+function photoChange() {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const fresh = await w.freshPhoto(role);
+    return {
+      body: { photo_upload_ids: [w.shops.uploads.photo, fresh] },
+      headers: { "if-match": `"${String(await w.branchVersion(w.shops.branch))}"` },
+      sentinels: [{ label: "a fresh photo's id", forms: [fresh], visibleTo: FIRST_BRANCH_STAFF }],
+    };
+  };
+}
+
 const current = (version: number) => `"${String(version)}"`;
 const another = (version: number) => `"${String(version + 1)}"`;
 const unknownId = (prefix: string) => random(prefix);
@@ -632,6 +651,94 @@ function previewRequest(target: "fresh" | "unknown" | "open" | "shops") {
     return { body: { action: target === "open" ? "activate_zone" : "archive_zone", target_id: zone } };
   };
 }
+
+/**
+ * A submission of a merchant's verification (submitVerification; spec §18), as `kind` names it: the
+ * owner's second merchant, complete, sent under a key the owner sent it under just before (a
+ * replay: the step submits it, the cell's request replays it), or again under a fresh key once it's
+ * submitted; the world's merchant with nothing more (incomplete), an identity document named with
+ * a branch, or no key. A note goes with each, for Studio's dossier readers alone.
+ */
+function submissionRequest(kind: "replay" | "again" | "incomplete" | "misplaced" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const note = nameSentinel(`a note to Studio with a submission (${kind})`, DOSSIER_READERS);
+    const documents =
+      kind === "misplaced"
+        ? [{ upload_id: w.shops.uploads.ownerReady, kind: "identity_document", branch_id: w.shops.branch }]
+        : [];
+    const body = { note: note.name, documents };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "staff.owner" && credentials) {
+      await inject({
+        method: "POST",
+        url: `/v1/merchants/${w.shops.ready}/verification-submissions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "owner" },
+      });
+    }
+    return { body, headers, sentinels: [note] };
+  };
+}
+
+/** A dossier's verification, for the path. */
+function dossierAt(which: "review" | "approve" | "replay") {
+  return (world: World) => ({ verification_id: planted(world).shops.dossiers[which].verification });
+}
+
+/**
+ * A decision on a dossier (decideVerification; spec §19), at its current version unless `kind` says
+ * otherwise: an approval, a rejection (of one already decided), a request for information sent
+ * under a key the admin sent it under just before (a replay: the step decides, the cell's request
+ * replays), at another version, a restriction of all three activities, without If-Match, or without
+ * a key. The reason is in the history, which Studio's admin and support read.
+ */
+function decisionRequest(
+  which: "review" | "approve" | "replay",
+  kind: "approve" | "reject" | "replay" | "stale" | "everything" | "unmatched" | "keyless",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.shops.dossiers[which].verification;
+    const reason = reasonSentinel(`a decision's reason (${kind})`);
+    const activities = ["answer_requests", "confirm_daily_prices", "offer_plans"];
+    const body =
+      kind === "approve"
+        ? { decision: "approve", permitted_activities: activities, reason: reason.name }
+        : kind === "replay"
+          ? { decision: "request_information", requested_items: ["identity_document"], reason: reason.name }
+          : kind === "everything"
+            ? { decision: "restrict", permitted_activities: activities, reason: reason.name }
+            : { decision: "reject", reason: reason.name };
+    const version = await w.verificationVersion(id);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      await inject({
+        method: "POST",
+        url: `/v1/studio/verifications/${id}/decisions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: AS_ADMIN,
+      });
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason] };
+  };
+}
+
+/** A reason to read a document: audited, and in no answer. */
+function readRequest() {
+  return (): Promise<Prepared> => {
+    const reason = nameSentinel("a reason to read a document", []);
+    return Promise.resolve({ body: { reason: reason.name }, sentinels: [reason] });
+  };
+}
+
+/** Admin's alone; support and finance FORBIDDEN, as Studio's sessions are before anything is looked up. */
+const ADMIN_ONLY = (admin: Cell) => studioCells({ admin, support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO });
+/** Admin's and support's (S03); finance FORBIDDEN. */
+const DOSSIER_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, finance: FORBIDDEN_STUDIO });
 
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
 export const MATRIX: readonly Row[] = [
@@ -1091,6 +1198,13 @@ export const MATRIX: readonly Row[] = [
         cells: managerCells(ofBranch(200)),
       },
       {
+        name: "a fresh photo of the caller's own added to the branch's photo",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: photoChange(),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
         name: "a new landmark at another version",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
@@ -1153,6 +1267,56 @@ export const MATRIX: readonly Row[] = [
         name: "the competitor's branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // The owner's submission (M02; spec §18): its receipt, the policy, the state, the documents, then
+    // what's missing; the answer the owner's Verification. Last of the branch rows: the owner's second
+    // merchant is submitted here.
+    operationId: "submitVerification",
+    states: [
+      {
+        name: "the owner's complete dossier, the same key and body again",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.ready }),
+        request: submissionRequest("replay"),
+        cells: shopCells({ "staff.owner": ofOwner(201) }),
+      },
+      {
+        name: "a dossier already submitted",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.ready }),
+        request: submissionRequest("again"),
+        cells: shopCells({ "staff.owner": ofOwner(409, "STATE_CONFLICT") }),
+      },
+      {
+        name: "the world's merchant, with a branch in an archived zone and branches without photos",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: submissionRequest("incomplete"),
+        cells: ownerCells(ofOwner(422, "VERIFICATION_INCOMPLETE")),
+      },
+      {
+        name: "an identity document named with a branch",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: submissionRequest("misplaced"),
+        cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: submissionRequest("keyless"),
+        cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.competitor }),
+        request: submissionRequest("incomplete"),
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
     ],
@@ -1384,6 +1548,147 @@ export const MATRIX: readonly Row[] = [
         name: "the history",
         database: "answers",
         cells: studioCells({ admin: studio(200), support: studio(200), finance: FORBIDDEN_STUDIO }),
+      },
+    ],
+  },
+  {
+    // The verification queue (S03): every merchant's, with its name, to admin and support.
+    operationId: "listStudioVerifications",
+    states: [
+      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the verifications waiting for Studio",
+        database: "answers",
+        request: () => Promise.resolve({ query: { status: "submitted" } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the queue's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("ver") } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Admin's decision (T54, T55): its receipt, the verification, the version, the state. Before the
+    // dossier's reads, so they read the history it makes.
+    operationId: "decideVerification",
+    states: [
+      {
+        name: "an approval at the current version",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: decisionRequest("approve", "approve"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a verification already decided",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: decisionRequest("approve", "reject"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a request for information, the same key and body again",
+        database: "answers",
+        params: dossierAt("replay"),
+        request: decisionRequest("replay", "replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a decision at another version",
+        database: "answers",
+        params: dossierAt("review"),
+        request: decisionRequest("review", "stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a restriction of all three activities",
+        database: "answers",
+        params: dossierAt("review"),
+        request: decisionRequest("review", "everything"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a decision without If-Match",
+        database: "answers",
+        params: dossierAt("review"),
+        request: decisionRequest("review", "unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: dossierAt("review"),
+        request: decisionRequest("review", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A dossier (S03): the merchant, its branches with their photos' signed read URLs, its documents'
+    // facts, the history, to admin and support.
+    operationId: "getStudioVerification",
+    states: [
+      {
+        name: "a submitted dossier",
+        database: "answers",
+        params: dossierAt("review"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an approved dossier",
+        database: "answers",
+        params: dossierAt("approve"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a dossier Studio asked more of",
+        database: "answers",
+        params: dossierAt("replay"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown verification",
+        database: "answers",
+        params: () => ({ verification_id: unknownId("ver") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A document's contents (ADR-010; T13, T14): a signed read URL, minutes long, for admin alone,
+    // with an audited reason; a photo isn't a document.
+    operationId: "createDocumentReadUrl",
+    states: [
+      {
+        name: "an identity document",
+        database: "answers",
+        params: (world) => ({ document_id: planted(world).shops.dossiers.review.identityDocument }),
+        request: readRequest(),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a branch document",
+        database: "answers",
+        params: (world) => ({ document_id: planted(world).shops.dossiers.review.branchDocument }),
+        request: readRequest(),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a branch's photo",
+        database: "answers",
+        params: (world) => ({ document_id: planted(world).shops.uploads.photo }),
+        request: readRequest(),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown document",
+        database: "answers",
+        params: () => ({ document_id: unknownId("upl") }),
+        request: readRequest(),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],
   },

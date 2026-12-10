@@ -34,6 +34,8 @@ export interface StorageReply {
   readonly json: unknown;
   /** The body as it came, for an object read back. */
   readonly bytes: Uint8Array;
+  /** The answer's headers: how Storage serves an object (its Content-Disposition). */
+  readonly headers: Headers;
 }
 
 const TIMEOUT_MS = 20_000;
@@ -89,7 +91,7 @@ export async function askStorage(
     } catch {
       json = undefined;
     }
-    return { status: response.status, json, bytes };
+    return { status: response.status, json, bytes, headers: response.headers };
   } catch {
     return undefined;
   }

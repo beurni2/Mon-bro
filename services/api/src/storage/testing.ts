@@ -1,5 +1,5 @@
 // An in-memory Storage for the tests (docs/plans/stage-1-uploads.md section 2): it keeps objects by
-// bucket and path, signs upload URLs at an address no real host has (`storage.invalid`, so the leak
+// bucket and path, signs upload and read URLs at an address no real host has (`storage.invalid`, so the leak
 // scanner can find one anywhere it shouldn't be), plays the phone's `PUT` at such a URL, records every
 // call, and fails on demand.
 
@@ -30,6 +30,8 @@ export interface FakeStorage extends StorageAdapter {
    * didn't sign, or when the object is already there (a signed upload never overwrites).
    */
   arrive(url: string, bytes: Uint8Array, contentType: string, cacheControl?: string): boolean;
+  /** What a signed read URL the fake made reads, and for how long; undefined for any other URL. */
+  readSigned(url: string): { readonly name: string; readonly seconds: number } | undefined;
   /** The next `times` calls of `operation` fail with `kind`. */
   failNext(operation: StorageOperation, kind: StorageFaultKind, times?: number): void;
   /**
@@ -39,10 +41,21 @@ export interface FakeStorage extends StorageAdapter {
   beforeCall: (() => void | Promise<void>) | undefined;
 }
 
+/**
+ * A signed URL's token, in letters q to z and digits 0 to 5 alone: the privacy world's planted names
+ * are letters a to p and its codes start with two digits 6 to 9 (tests/src/privacy/world.ts), so a
+ * token never holds one by chance, however many URLs a run signs.
+ */
+function fakeToken(): string {
+  const alphabet = "qrstuvwxyz012345";
+  return [...randomBytes(24)].map((byte) => `${alphabet[byte >> 4] ?? ""}${alphabet[byte & 15] ?? ""}`).join("");
+}
+
 export function fakeStorage(): FakeStorage {
   const objects = new Map<string, StoredObject>();
   const calls: FakeCall[] = [];
   const tokens = new Map<string, string>();
+  const reads = new Map<string, { readonly name: string; readonly seconds: number }>();
   const failures: { operation: StorageOperation; kind: StorageFaultKind }[] = [];
 
   const enter = async (fake: FakeStorage, operation: StorageOperation, bucket: string, paths: readonly string[]) => {
@@ -65,9 +78,24 @@ export function fakeStorage(): FakeStorage {
       await enter(fake, "sign_upload", bucket, [path]);
       // As Storage: a signed upload never replaces an object, so it isn't signed for one already there.
       if (objects.has(`${bucket}/${path}`)) throw new StorageFault("sign_upload", "exists", 409);
-      const token = randomBytes(24).toString("base64url");
+      const token = fakeToken();
       tokens.set(token, `${bucket}/${path}`);
       return `${FAKE_STORAGE_BASE}/object/upload/sign/${bucket}/${path}?token=${token}`;
+    },
+
+    async signReads(bucket, paths, seconds) {
+      // As the adapter: nothing to sign asks Storage nothing.
+      if (paths.length === 0) return new Map();
+      await enter(fake, "sign_read", bucket, paths);
+      const signed = new Map<string, string>();
+      for (const path of paths) {
+        // As Storage: an object that isn't there isn't signed.
+        if (!objects.has(`${bucket}/${path}`)) throw new StorageFault("sign_read", "refused", 400);
+        const token = fakeToken();
+        reads.set(token, { name: `${bucket}/${path}`, seconds });
+        signed.set(path, `${FAKE_STORAGE_BASE}/object/sign/${bucket}/${path}?token=${token}`);
+      }
+      return signed;
     },
 
     async read(bucket, path, maxBytes) {
@@ -99,6 +127,13 @@ export function fakeStorage(): FakeStorage {
       }
       objects.set(name, { bytes, contentType, cacheControl });
       return true;
+    },
+
+    readSigned(url) {
+      const parsed = new URL(url);
+      const token = parsed.searchParams.get("token");
+      const read = token === null ? undefined : reads.get(token);
+      return read !== undefined && parsed.pathname.endsWith(`/object/sign/${read.name}`) ? read : undefined;
     },
 
     failNext(operation, kind, times = 1) {

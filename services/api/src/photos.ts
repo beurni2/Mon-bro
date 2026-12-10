@@ -1,0 +1,163 @@
+// A branch's photos (the contract's Branch.photos and `photo_upload_ids`; M20; F22, F25; ADR-010; T7,
+// T14, T24; docs/plans/stage-1-verification.md section 1). A photo is a ready `branch_photo` upload of
+// the branch's merchant, attached in its place on the list; its id is the upload's. One taken off is
+// kept, detached, and never attached again (the history, F25; Studio's evidence, spec §19).
+//
+// No public copy exists before Stage 2's public pages: everyone who sees a photo now (the branch's
+// staff, its owner's storefront preview, Studio) gets a signed read URL of the worker's checked copy,
+// an hour long, signed after the answer's transaction in one call, so nothing outside the database is
+// asked while a lock is held (T24), and never stored (a receipt keeps the answer without it).
+
+import type postgres from "postgres";
+import type { Refused } from "./pro.ts";
+import { decide } from "./authz/decide.ts";
+import type { Person } from "./authz/actor.ts";
+import type { Deps } from "./deps.ts";
+import { PRIVATE_BUCKET } from "./storage/buckets.ts";
+import type { ServerNow } from "./time/clock.ts";
+import { pgInstant } from "./time/instants.ts";
+import { checkedPath } from "./uploads.ts";
+
+/** How long a photo's signed read URL works: long enough to show a screen, short enough to stay private. */
+export const PHOTO_URL_SECONDS = 3600;
+
+/** A photo's facts as the database has them: the contract's PublicPhoto, before its URL is signed. */
+export interface PhotoFacts {
+  readonly id: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The photos attached to each of `branchIds`, in their order (a branch with none maps to an empty list). */
+export async function photosOf(
+  tx: postgres.TransactionSql,
+  branchIds: readonly string[],
+): Promise<Map<string, PhotoFacts[]>> {
+  const photos = new Map<string, PhotoFacts[]>(branchIds.map((id) => [id, []]));
+  if (branchIds.length === 0) return photos;
+  const rows = await tx<{ branch_id: string; id: string; width: number; height: number }[]>`
+    SELECT p.branch_id, p.upload_id AS id, u.width, u.height
+    FROM app.branch_photo p JOIN app.upload u ON u.id = p.upload_id
+    WHERE p.branch_id = ANY(${branchIds as string[]}) AND p.detached_at IS NULL
+    ORDER BY p.branch_id, p.position, p.upload_id
+  `;
+  for (const row of rows) photos.get(row.branch_id)?.push({ id: row.id, width: row.width, height: row.height });
+  return photos;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** The photo objects in `list`, if it is one: a projected answer's `photos`. */
+export function photoList(list: unknown): Record<string, unknown>[] {
+  return Array.isArray(list) ? list.filter(isRecord) : [];
+}
+
+/**
+ * Signs a read URL for each photo, after the transaction, and puts it in the photo's `url`: one call
+ * to Storage for all of them. A photo's checked copy is always there once attached; if Storage can't
+ * sign one, the answer fails rather than show a photo as missing.
+ */
+export async function signPhotos(
+  deps: Pick<Deps, "storage">,
+  photos: readonly Record<string, unknown>[],
+): Promise<void> {
+  const ids = photos.map((photo) => photo["id"]).filter((id): id is string => typeof id === "string");
+  const signed = await deps.storage.signReads(PRIVATE_BUCKET.id, ids.map(checkedPath), PHOTO_URL_SECONDS);
+  for (const photo of photos) {
+    const url = typeof photo["id"] === "string" ? signed.get(checkedPath(photo["id"])) : undefined;
+    if (url === undefined) throw new Error("photos: a photo's read URL wasn't signed");
+    photo["url"] = url;
+  }
+}
+
+/** `runCommand`'s finish for a Branch answer: its photos' URLs signed. */
+export function finishBranch(deps: Pick<Deps, "storage">) {
+  return async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
+    const out = structuredClone(answer) as Record<string, unknown>;
+    await signPhotos(deps, photoList(out["photos"]));
+    return out;
+  };
+}
+
+const PHOTOS: Refused = { refusal: "NOT_FOUND", facts: { param: "photo_upload_ids" } };
+const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_upload_ids" } };
+
+/**
+ * Makes `ids` the branch's photos, in order (`photo_upload_ids`), under the branch's lock and then
+ * the uploads' (`lockUploads`), which the command took before its clock (the slice's lock order). An id is one
+ * of the branch's own photos, kept; or the caller's own `branch_photo` upload of this merchant, never
+ * attached anywhere, which `decide`'s `upload.create` still lets the caller make: anything else is
+ * NOT_FOUND (T7), and one not ready MEDIA_NOT_READY. Answers "unchanged" when `ids` are already the
+ * photos in that order, and writes nothing then.
+ */
+export async function attachPhotos(
+  tx: postgres.TransactionSql,
+  attach: {
+    readonly branchId: string;
+    readonly merchantId: string;
+    readonly ids: readonly string[];
+    readonly person: Person;
+    readonly now: ServerNow;
+  },
+): Promise<"changed" | "unchanged" | Refused> {
+  const current = (
+    await tx<{ upload_id: string }[]>`
+      SELECT upload_id FROM app.branch_photo
+      WHERE branch_id = ${attach.branchId} AND detached_at IS NULL
+      ORDER BY position, upload_id
+    `
+  ).map((row) => row.upload_id);
+  if (current.length === attach.ids.length && current.every((id, index) => id === attach.ids[index])) {
+    return "unchanged";
+  }
+  const added = [...attach.ids].filter((id) => !current.includes(id)).sort();
+  if (added.length > 0) {
+    if (
+      !decide(
+        attach.person,
+        { action: "upload.create", merchantId: attach.merchantId, purpose: "branch_photo" },
+        attach.now,
+      ).allowed
+    ) {
+      return PHOTOS;
+    }
+    // After the uploads' lock, in a statement of its own, so it sees an attachment committed while
+    // this command waited for it.
+    const rows = await tx<
+      { id: string; merchant_id: string; uploader_id: string; purpose: string; status: string; attached: boolean }[]
+    >`
+      SELECT u.id, u.merchant_id, u.uploader_id, u.purpose, u.status,
+             EXISTS (SELECT 1 FROM app.branch_photo p WHERE p.upload_id = u.id) AS attached
+      FROM app.upload u WHERE u.id = ANY(${added}) ORDER BY u.id
+    `;
+    const usable = rows.filter(
+      (row) =>
+        row.merchant_id === attach.merchantId &&
+        row.uploader_id === attach.person.userId &&
+        row.purpose === "branch_photo" &&
+        !row.attached,
+    );
+    if (usable.length !== added.length) return PHOTOS;
+    if (usable.some((row) => row.status !== "ready")) return NOT_READY;
+  }
+  const at = pgInstant(attach.now.epochMicroseconds);
+  const gone = current.filter((id) => !attach.ids.includes(id));
+  if (gone.length > 0) {
+    await tx`
+      UPDATE app.branch_photo SET detached_at = ${at}
+      WHERE branch_id = ${attach.branchId} AND upload_id = ANY(${gone}) AND detached_at IS NULL
+    `;
+  }
+  for (const [position, id] of attach.ids.entries()) {
+    if (current.includes(id)) {
+      await tx`UPDATE app.branch_photo SET position = ${position} WHERE upload_id = ${id} AND position <> ${position}`;
+    } else {
+      await tx`
+        INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
+        VALUES (${id}, ${attach.merchantId}, ${attach.branchId}, ${position}, ${at})
+      `;
+    }
+  }
+  return "changed";
+}

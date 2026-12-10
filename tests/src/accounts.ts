@@ -18,10 +18,12 @@ export function installationId(): string {
 
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
- * grants, and every other grant the accounts `userIds` hold. Grants are kept for audit
- * (db/migrations/0006), so their delete trigger is set aside for this, in this transaction alone:
- * it's on again before it commits, and a failure rolls it back with the rest. The table is locked
- * first, whole, so two files cleaning up at once queue rather than deadlock.
+ * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
+ * documents and the verification's history are kept for audit (db/migrations/0006, 0008), so their
+ * delete triggers are set aside for this, in this transaction alone: on again before it commits,
+ * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
+ * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
+ * caller's grants before it touches the other three (services/api/src/verification.ts says so).
  */
 export async function removeMerchants(
   tx: TransactionSql,
@@ -31,9 +33,24 @@ export async function removeMerchants(
   const merchants = merchantIds as string[];
   const users = userIds as string[];
   await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
+  await tx`LOCK TABLE app.branch_photo, app.verification_document, app.verification_event IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
+  // What 0008 keeps: the photos and documents of these merchants or made by these accounts, and the
+  // merchants' verification history.
+  const uploads = tx`SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
+  await tx`ALTER TABLE app.branch_photo DISABLE TRIGGER branch_photo_kept`;
+  await tx`DELETE FROM app.branch_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
+  await tx`ALTER TABLE app.branch_photo ENABLE TRIGGER branch_photo_kept`;
+  await tx`ALTER TABLE app.verification_document DISABLE TRIGGER verification_document_kept`;
+  await tx`DELETE FROM app.verification_document WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
+  await tx`ALTER TABLE app.verification_document ENABLE TRIGGER verification_document_kept`;
+  await tx`ALTER TABLE app.verification_event DISABLE TRIGGER verification_event_kept`;
+  await tx`
+    DELETE FROM app.verification_event
+    WHERE verification_id IN (SELECT id FROM app.verification WHERE merchant_id = ANY(${merchants}))`;
+  await tx`ALTER TABLE app.verification_event ENABLE TRIGGER verification_event_kept`;
   // Their uploads and the worker's jobs for them (db/migrations/0007).
   await tx`
     DELETE FROM app.job WHERE kind = 'upload.check' AND subject_id IN (

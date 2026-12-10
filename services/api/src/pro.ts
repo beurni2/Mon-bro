@@ -1,6 +1,8 @@
 // Espace Pro's merchants and branches (the contract's getMyPro, createMerchant, getMerchant,
 // updateMerchant, createBranch, getBranch, updateBranch and getStorefrontPreview; spec §2, §18, §26,
-// §32; M01 to M03, M20; T6, T7, T13, T17, T20, T54; docs/plans/stage-1-merchants.md).
+// §32; M01 to M03, M20; T6, T7, T13, T17, T20, T54; docs/plans/stage-1-merchants.md). A branch's
+// photos are ./photos.ts's: attached by `photo_upload_ids`, their read URLs signed after the commit
+// (docs/plans/stage-1-verification.md).
 //
 // Every decision is the authorization module's (`decide`), from the caller's grants as the database
 // holds them, read again in the handler's own transaction after its locks (../grants.ts), at the
@@ -23,13 +25,23 @@ import { problem, type ErrorFacts } from "./answers.ts";
 import { STAFF_ROLES, type Person, type StaffRole } from "./authz/actor.ts";
 import { capabilitiesOf } from "./authz/capabilities.ts";
 import { decide, rolesAt, type BranchFacts, type Request } from "./authz/decide.ts";
-import { idempotencyKey, ifMatch, lockGeography, requestHash, runCommand, type Outcome } from "./command.ts";
+import {
+  canonicalJson,
+  idempotencyKey,
+  ifMatch,
+  lockGeography,
+  requestHash,
+  runCommand,
+  type Outcome,
+} from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { grantsOf } from "./grants.ts";
 import { newId } from "./ids.ts";
+import { attachPhotos, finishBranch, photosOf, signPhotos, type PhotoFacts } from "./photos.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+import { lockUploads } from "./uploads.ts";
 
 export type Refused = { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
 
@@ -119,7 +131,11 @@ export async function allowed(
 }
 
 /** A branch's facts as the database has them (its merchant), locked when `lock` says so. */
-async function branchFacts(tx: postgres.TransactionSql, branchId: string, lock = false): Promise<BranchFacts | null> {
+export async function branchFacts(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  lock = false,
+): Promise<BranchFacts | null> {
   const rows = lock
     ? await tx<{ merchant_id: string }[]>`SELECT merchant_id FROM app.branch WHERE id = ${branchId} FOR UPDATE`
     : await tx<{ merchant_id: string }[]>`SELECT merchant_id FROM app.branch WHERE id = ${branchId}`;
@@ -137,7 +153,7 @@ async function offered(tx: postgres.TransactionSql, ids: readonly string[]): Pro
 }
 
 /** The zone's locality, if the zone is open: active, in an active locality (spec §2). */
-async function openZone(tx: postgres.TransactionSql, zoneId: string): Promise<string | null> {
+export async function openZone(tx: postgres.TransactionSql, zoneId: string): Promise<string | null> {
   const [row] = await tx<{ locality_id: string }[]>`
     SELECT z.locality_id FROM app.zone z JOIN app.locality l ON l.id = z.locality_id
     WHERE z.id = ${zoneId} AND z.active AND l.active
@@ -146,7 +162,7 @@ async function openZone(tx: postgres.TransactionSql, zoneId: string): Promise<st
 }
 
 /** The categories a merchant sells that are offered now, in French order, as the storefront names them. */
-async function categoriesOf(tx: postgres.TransactionSql, merchantId: string): Promise<string[]> {
+export async function categoriesOf(tx: postgres.TransactionSql, merchantId: string): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
     SELECT c.id FROM app.merchant_category mc
     JOIN app.category c ON c.id = mc.category_id
@@ -158,7 +174,7 @@ async function categoriesOf(tx: postgres.TransactionSql, merchantId: string): Pr
 }
 
 /** Campaign eligibility has no record before paid campaigns (T44): nothing is met yet. */
-const NOT_STARTED = {
+export const NOT_STARTED = {
   status: "not_started",
   missing: ["settlement_identity", "operational_readiness", "paid_feature"],
 };
@@ -223,7 +239,7 @@ async function readMerchant(tx: postgres.TransactionSql, merchantId: string): Pr
   };
 }
 
-interface BranchRow {
+export interface BranchRow {
   merchant_id: string;
   public_id: string;
   name: string;
@@ -239,7 +255,7 @@ interface BranchRow {
   version: number;
 }
 
-async function branchRow(tx: postgres.TransactionSql, branchId: string): Promise<BranchRow | null> {
+export async function branchRow(tx: postgres.TransactionSql, branchId: string): Promise<BranchRow | null> {
   const [row] = await tx<BranchRow[]>`
     SELECT b.merchant_id, b.public_id, b.name, l.id AS locality_id, l.name AS locality_name,
            l.active AS locality_active, z.id AS zone_id, z.name AS zone_name, z.active AS zone_active,
@@ -250,8 +266,11 @@ async function branchRow(tx: postgres.TransactionSql, branchId: string): Promise
   return row ?? null;
 }
 
-/** The branch as its staff see it (the contract's Branch). Photos arrive with uploads (slice 5). */
-function branchOf(branchId: string, row: BranchRow): Record<string, unknown> {
+/**
+ * The branch as its staff see it (the contract's Branch), its photos without their URLs: those are
+ * signed once the transaction is over (./photos.ts `signPhotos`).
+ */
+export function branchOf(branchId: string, row: BranchRow, photos: readonly PhotoFacts[]): Record<string, unknown> {
   return {
     id: branchId,
     merchant_id: row.merchant_id,
@@ -261,7 +280,7 @@ function branchOf(branchId: string, row: BranchRow): Record<string, unknown> {
     address: row.address,
     ...(row.landmark === null ? {} : { landmark: row.landmark }),
     hours: row.hours,
-    photos: [],
+    photos: photos.map((photo) => ({ ...photo })),
     version: row.version,
   };
 }
@@ -274,7 +293,8 @@ async function answerBranch(
 ): Promise<Outcome> {
   const row = await branchRow(tx, branchId);
   if (row === null) return { refusal: "NOT_FOUND" };
-  return { ok: { status, audience: "branch", schema: "Branch", value: branchOf(branchId, row), now } };
+  const photos = (await photosOf(tx, [branchId])).get(branchId) ?? [];
+  return { ok: { status, audience: "branch", schema: "Branch", value: branchOf(branchId, row, photos), now } };
 }
 
 async function answerMerchant(
@@ -480,16 +500,11 @@ export async function updateMerchant(deps: Deps, request: FastifyRequest, reply:
   });
 }
 
-/** Photos arrive with uploads (slice 5): until then no upload is one of this merchant's. */
-function photosRefused(ids: readonly string[] | undefined): Refused | undefined {
-  return ids !== undefined && ids.length > 0
-    ? { refusal: "NOT_FOUND", facts: { param: "photo_upload_ids" } }
-    : undefined;
-}
-
 /**
  * Adds a branch (createBranch; M20), for the merchant's owner, in an open zone: the geography's
- * lock shared, so the zone stays open until it commits (spec §2; T17).
+ * lock shared, so the zone stays open until it commits (spec §2; T17), then the merchant's row
+ * shared, so a verification being submitted judges every branch (./verification.ts). Its photos are
+ * attached as `updateBranch` attaches them.
  */
 export async function createBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { merchant_id: merchantId } = request.params as { merchant_id: string };
@@ -512,26 +527,42 @@ export async function createBranch(deps: Deps, request: FastifyRequest, reply: F
       return "refusal" in who ? who : undefined;
     },
   };
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    await lockGeography(tx, "shared");
-    const who = await allowed(deps, tx, request, { action: "merchant.manage", merchantId });
-    if ("refusal" in who) return who;
-    const fault = branchFault(body, "");
-    if (fault !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: fault } };
-    const photos = photosRefused(body.photo_upload_ids);
-    if (photos) return photos;
-    const localityId = await openZone(tx, body.zone_id);
-    if (localityId === null) return { refusal: "ZONE_NOT_ACTIVE", facts: { param: "zone_id" } };
-    const branchId = newId("brn");
-    await insertBranch(tx, {
-      id: branchId,
-      merchantId,
-      localityId,
-      branch: body,
-      at: pgInstant(who.now.epochMicroseconds),
-    });
-    return answerBranch(tx, branchId, 201, who.now);
-  });
+  return runCommand(
+    deps,
+    reply,
+    receipt,
+    async (tx): Promise<Outcome> => {
+      await lockGeography(tx, "shared");
+      await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR SHARE`;
+      await lockUploads(tx, merchantId, body.photo_upload_ids);
+      const who = await allowed(deps, tx, request, { action: "merchant.manage", merchantId });
+      if ("refusal" in who) return who;
+      const fault = branchFault(body, "");
+      if (fault !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: fault } };
+      const localityId = await openZone(tx, body.zone_id);
+      if (localityId === null) return { refusal: "ZONE_NOT_ACTIVE", facts: { param: "zone_id" } };
+      const branchId = newId("brn");
+      await insertBranch(tx, {
+        id: branchId,
+        merchantId,
+        localityId,
+        branch: body,
+        at: pgInstant(who.now.epochMicroseconds),
+      });
+      if (body.photo_upload_ids !== undefined && body.photo_upload_ids.length > 0) {
+        const attached = await attachPhotos(tx, {
+          branchId,
+          merchantId,
+          ids: body.photo_upload_ids,
+          person: who.person,
+          now: who.now,
+        });
+        if (typeof attached !== "string") return attached;
+      }
+      return answerBranch(tx, branchId, 201, who.now);
+    },
+    finishBranch(deps),
+  );
 }
 
 export async function getBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -542,46 +573,77 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
     const who = await allowed(deps, tx, request, { action: "branch.read", branch: facts });
     if ("refusal" in who) return who;
     const row = await branchRow(tx, branchId);
-    return row === null ? MISSING : { branch: branchOf(branchId, row) };
+    const photos = (await photosOf(tx, [branchId])).get(branchId) ?? [];
+    return row === null ? MISSING : { branch: branchOf(branchId, row, photos) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  // After the transaction (T24).
+  await signPhotos(deps, answer.branch["photos"] as Record<string, unknown>[]);
   return send(reply, 200, "branch", "Branch", answer.branch);
 }
 
 /**
  * Changes a branch's details (updateBranch; M20), for the owner or a manager there, under
  * `If-Match`: its row locked, then the clock and the grants, then the header and the version. It
- * keeps its zone (the contract's first form).
+ * keeps its zone (the contract's first form). `photo_upload_ids` replaces its photos (./photos.ts).
+ * A change that changes nothing (the app's retry once its first try went through) writes nothing
+ * and answers the branch as it is, its version unchanged.
  */
 export async function updateBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
   const body = request.body as BranchText & { photo_upload_ids?: string[] };
   const expected = ifMatch(request.headers["if-match"]);
-  return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
-    const facts = await branchFacts(tx, branchId, true);
-    if (facts === null) return { refusal: "NOT_FOUND" };
-    const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
-    if ("refusal" in who) return who;
-    const fault = branchFault(body, "");
-    if (fault !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: fault } };
-    if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
-    const [row] = await tx<{ version: number }[]>`SELECT version FROM app.branch WHERE id = ${branchId}`;
-    if (!row) return { refusal: "NOT_FOUND" };
-    if (row.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: row.version } };
-    const photos = photosRefused(body.photo_upload_ids);
-    if (photos) return photos;
-    const hours = body.hours === undefined ? null : checkedHours(body.hours);
-    await tx`
-      UPDATE app.branch
-      SET name = COALESCE(${body.name ?? null}, name),
-          address = COALESCE(${body.address ?? null}, address),
-          landmark = COALESCE(${body.landmark ?? null}, landmark),
-          hours = COALESCE(${hours === null ? null : tx.json(hours)}, hours),
-          version = version + 1, updated_at = ${pgInstant(who.now.epochMicroseconds)}
-      WHERE id = ${branchId}
-    `;
-    return answerBranch(tx, branchId, 200, who.now);
-  });
+  return runCommand(
+    deps,
+    reply,
+    undefined,
+    async (tx): Promise<Outcome> => {
+      const facts = await branchFacts(tx, branchId, true);
+      if (facts === null) return { refusal: "NOT_FOUND" };
+      await lockUploads(tx, facts.merchantId, body.photo_upload_ids);
+      const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
+      if ("refusal" in who) return who;
+      const fault = branchFault(body, "");
+      if (fault !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: fault } };
+      if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
+      const [row] = await tx<
+        { version: number; name: string; address: string; landmark: string | null; hours: Hours[] }[]
+      >`SELECT version, name, address, landmark, hours FROM app.branch WHERE id = ${branchId}`;
+      if (!row) return { refusal: "NOT_FOUND" };
+      if (row.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: row.version } };
+      let photosChanged = false;
+      if (body.photo_upload_ids !== undefined) {
+        const attached = await attachPhotos(tx, {
+          branchId,
+          merchantId: facts.merchantId,
+          ids: body.photo_upload_ids,
+          person: who.person,
+          now: who.now,
+        });
+        if (typeof attached !== "string") return attached;
+        photosChanged = attached === "changed";
+      }
+      const hours = body.hours === undefined ? null : checkedHours(body.hours);
+      const detailsChanged =
+        (body.name !== undefined && body.name !== row.name) ||
+        (body.address !== undefined && body.address !== row.address) ||
+        (body.landmark !== undefined && body.landmark !== row.landmark) ||
+        (hours !== null && canonicalJson(hours) !== canonicalJson(row.hours));
+      if (detailsChanged || photosChanged) {
+        await tx`
+          UPDATE app.branch
+          SET name = COALESCE(${body.name ?? null}, name),
+              address = COALESCE(${body.address ?? null}, address),
+              landmark = COALESCE(${body.landmark ?? null}, landmark),
+              hours = COALESCE(${hours === null ? null : tx.json(hours)}, hours),
+              version = version + 1, updated_at = ${pgInstant(who.now.epochMicroseconds)}
+          WHERE id = ${branchId}
+        `;
+      }
+      return answerBranch(tx, branchId, 200, who.now);
+    },
+    finishBranch(deps),
+  );
 }
 
 /**
@@ -621,7 +683,7 @@ export async function getStorefrontPreview(
           address: row.address,
           ...(row.landmark === null ? {} : { landmark: row.landmark }),
           hours: row.hours,
-          photos: [],
+          photos: (await photosOf(tx, [branchId])).get(branchId) ?? [],
           category_ids: await categoriesOf(tx, facts.merchantId),
           standing: !open ? "closed" : merchant.status === "restricted" ? "restricted" : "verified",
         },
@@ -631,5 +693,8 @@ export async function getStorefrontPreview(
     };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  // After the transaction (T24): each photo's read URL; the storefront's projection then drops the
+  // photo's id, which the shop's own forms use (StorefrontPhoto).
+  await signPhotos(deps, answer.preview.storefront.photos as unknown as Record<string, unknown>[]);
   return send(reply, 200, "storefront", "StorefrontPreview", answer.preview);
 }

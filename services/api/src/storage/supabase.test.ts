@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readStorageConfig } from "./config.ts";
-import { isNotFound, StorageFault, supabaseStorage } from "./supabase.ts";
+import { asAttachment, isNotFound, StorageFault, supabaseStorage } from "./supabase.ts";
 
 const KEY = "sb_secret_AbCdEf0123456789_xyz";
 const BASE = "https://abcdefghijklmnopqrst.supabase.co/storage/v1";
@@ -97,6 +97,104 @@ describe("the Supabase storage adapter", () => {
         supabaseStorage({ base: BASE, secretKey: KEY }, fetcher).signUpload("monbro-private", "pending/upl_x"),
       ).rejects.toMatchObject({ operation: "sign_upload", kind: "unavailable" });
     }
+  });
+
+  it("signs reads of several objects in one call, with the key, for the seconds asked, following no redirect", async () => {
+    const { seen, fetcher } = recording(() =>
+      json(200, [
+        { error: null, path: "checked/upl_b", signedURL: `/object/sign/monbro-private/checked/upl_b?token=${TOKEN}` },
+        { error: null, path: "checked/upl_a", signedURL: `/object/sign/monbro-private/checked/upl_a?token=${TOKEN}` },
+      ]),
+    );
+    const signed = await supabaseStorage({ base: BASE, secretKey: KEY }, fetcher).signReads(
+      "monbro-private",
+      ["checked/upl_a", "checked/upl_b", "checked/upl_a"],
+      3600,
+    );
+    expect([...signed.entries()]).toEqual([
+      ["checked/upl_b", `${BASE}/object/sign/monbro-private/checked/upl_b?token=${TOKEN}`],
+      ["checked/upl_a", `${BASE}/object/sign/monbro-private/checked/upl_a?token=${TOKEN}`],
+    ]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe(`${BASE}/object/sign/monbro-private`);
+    expect(seen[0]?.init.method).toBe("POST");
+    expect(seen[0]?.init.redirect).toBe("error");
+    expect(headersOf(seen[0]?.init ?? {})).toEqual({
+      apikey: KEY,
+      authorization: `Bearer ${KEY}`,
+      "content-type": "application/json",
+    });
+    expect(JSON.parse(seen[0]?.init.body as string)).toEqual({
+      expiresIn: 3600,
+      paths: ["checked/upl_a", "checked/upl_b"],
+    });
+  });
+
+  it("asks Storage nothing when there's nothing to sign", async () => {
+    const { seen, fetcher } = recording(() => json(200, []));
+    expect(
+      (await supabaseStorage({ base: BASE, secretKey: KEY }, fetcher).signReads("monbro-private", [], 60)).size,
+    ).toBe(0);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("refuses a read Storage couldn't sign, and a signed answer for another object, without its token, or short", async () => {
+    const sign = (answer: unknown) =>
+      supabaseStorage({ base: BASE, secretKey: KEY }, recording(() => json(200, answer)).fetcher).signReads(
+        "monbro-private",
+        ["checked/upl_x"],
+        300,
+      );
+    // An object that isn't there: Storage names it with an error and no URL.
+    await expect(
+      sign([{ error: "Either the object does not exist", path: "checked/upl_x", signedURL: null }]),
+    ).rejects.toMatchObject({ operation: "sign_read", kind: "refused" });
+    for (const answer of [
+      [
+        {
+          error: null,
+          path: "checked/upl_x",
+          signedURL: `/object/sign/monbro-private/checked/upl_other?token=${TOKEN}`,
+        },
+      ],
+      [{ error: null, path: "checked/upl_x", signedURL: "/object/sign/monbro-private/checked/upl_x?" }],
+      [
+        {
+          error: null,
+          path: "checked/upl_x",
+          signedURL: `/object/upload/sign/monbro-private/checked/upl_x?token=${TOKEN}`,
+        },
+      ],
+      [
+        {
+          error: null,
+          path: "checked/upl_other",
+          signedURL: `/object/sign/monbro-private/checked/upl_other?token=${TOKEN}`,
+        },
+      ],
+      [],
+      { signedURL: `/object/sign/monbro-private/checked/upl_x?token=${TOKEN}` },
+    ]) {
+      await expect(sign(answer), JSON.stringify(answer)).rejects.toMatchObject({
+        operation: "sign_read",
+        kind: "unavailable",
+      });
+    }
+    await expect(
+      supabaseStorage(
+        { base: BASE, secretKey: KEY },
+        recording(() => storageError("403", "Unauthorized")).fetcher,
+      ).signReads("monbro-private", ["checked/upl_x"], 300),
+    ).rejects.toMatchObject({ operation: "sign_read", kind: "refused" });
+  });
+
+  it("names a signed read URL's download, so Storage serves it as an attachment under that name", () => {
+    expect(asAttachment(`${BASE}/object/sign/monbro-private/checked/upl_x?token=${TOKEN}`, "upl_x.pdf")).toBe(
+      `${BASE}/object/sign/monbro-private/checked/upl_x?token=${TOKEN}&download=upl_x.pdf`,
+    );
+    expect(asAttachment(`${BASE}/object/sign/b/p?token=t`, "a b&c.pdf")).toBe(
+      `${BASE}/object/sign/b/p?token=t&download=a%20b%26c.pdf`,
+    );
   });
 
   it("reads an object's bytes, and an absent one as absent", async () => {
