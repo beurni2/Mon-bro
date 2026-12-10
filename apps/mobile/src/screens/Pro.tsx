@@ -5,10 +5,11 @@
 // "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
 // M04 / Rien à traiter (F12, with D6's line), M05 / Aucune demande (F13), M06 / Aucune offre (F14) and
 // M16 / Aucune vente (F17), each naming the branch under its panel. M04's "Répondre aux recherches"
-// and M06's "Voir les demandes" open Demandes; F12's "Créer un Plan d'offre" and "Confirmer mes Prix
-// du Jour" come with the stages that build them, and "Dernière actualisation" once the dashboard
-// reads its queue (Stage 2). "Revenir à mes achats" returns to the buyer's Moi, where the mode was
-// entered: the frames draw no way back but Android's Back, and iOS has none.
+// and M06's "Voir les demandes" open Demandes, M06's "Catalogue partagé" opens M07 (slice 6); F12's
+// "Créer un Plan d'offre" and "Confirmer mes Prix du Jour" come with the stages that build them, and
+// "Dernière actualisation" once the dashboard reads its queue (Stage 2). "Revenir à mes achats"
+// returns to the buyer's Moi, where the mode was entered: the frames draw no way back but Android's
+// Back, and iOS has none.
 //
 // M20 / Aucune boutique is worded by state (handoff 2's D3, F18): no business yet, "Aucune entreprise
 // créée" and "Commencer l'inscription"; M01's first step kept on this phone, F18's own card with
@@ -209,6 +210,7 @@ export function ProEmpty({
   scope,
   onBack,
   onRequests,
+  onCatalog,
   header,
 }: {
   tab: ProTab;
@@ -216,6 +218,8 @@ export function ProEmpty({
   onBack?: () => void;
   /** Opens Demandes (M04's "Répondre aux recherches", M06's "Voir les demandes"). */
   onRequests?: () => void;
+  /** Opens M07 · Catalogue partagé (M06, slice 6). */
+  onCatalog?: () => void;
   header?: ReactNode;
 }) {
   const empty = EMPTY[tab];
@@ -254,6 +258,9 @@ export function ProEmpty({
           {panel}
           {tab === "offers" && onRequests ? (
             <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
+          ) : null}
+          {tab === "offers" && onCatalog ? (
+            <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
           ) : null}
         </>
       )}

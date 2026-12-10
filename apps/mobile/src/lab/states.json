@@ -250,6 +250,63 @@
     "reference": "design/reference/screens/M06-aucune-offre.png"
   },
   {
+    "id": "M07-recherche",
+    "reference": "design/reference/screens/M07-recherche.png"
+  },
+  {
+    "id": "M07-recherche-bas",
+    "reference": "design/reference/screens/M07-recherche.png"
+  },
+  {
+    "id": "M07-aucun-resultat",
+    "reference": "design/reference/screens/M07-aucun-resultat.png"
+  },
+  {
+    "id": "M07-produit-propose",
+    "reference": "design/reference/screens/M07-produit-propose.png"
+  },
+  {
+    "id": "M07-produit-propose-bas",
+    "reference": "design/reference/screens/M07-produit-propose.png"
+  },
+  {
+    "id": "M07-en-revue",
+    "reference": "design/reference/screens/M07-en-revue.png"
+  },
+  {
+    "id": "M07-proposition-refusee"
+  },
+  {
+    "id": "M11-aucun-article",
+    "reference": "design/reference/screens/M11-aucun-article.png"
+  },
+  {
+    "id": "M11-stock"
+  },
+  {
+    "id": "M11-historique",
+    "reference": "design/reference/screens/M11-historique.png"
+  },
+  {
+    "id": "M11-historique-bas",
+    "reference": "design/reference/screens/M11-historique.png"
+  },
+  {
+    "id": "M11-hors-connexion"
+  },
+  {
+    "id": "M11-comptage",
+    "reference": "design/reference/screens/M11-comptage.png"
+  },
+  {
+    "id": "M11-ecart",
+    "reference": "design/reference/screens/M11-ecart.png"
+  },
+  {
+    "id": "M11-allocation-refusee",
+    "reference": "design/reference/screens/M11-allocation-refusee.png"
+  },
+  {
     "id": "M16-aucune-vente",
     "reference": "design/reference/screens/M16-aucune-vente.png"
   },

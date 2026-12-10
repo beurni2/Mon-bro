@@ -32,6 +32,9 @@ type Actions = {
 };
 
 export type PhotoCardProps = Actions & {
+  /** The façade's photo for an application (the default), or a product's for a catalog proposal
+   * (M07, F34: "Photo du produit"). */
+  of?: "facade" | "product" | undefined;
   /** Nothing yet; a photo chosen on this screen; the branch's photo already saved. */
   state: "none" | "chosen" | "saved";
   /** F25: Studio asked for a readable photo; the one before stays in the history. */
@@ -94,15 +97,24 @@ function Action(props: {
 /** The façade's photo (F22, F25). */
 export function PhotoCard(props: PhotoCardProps) {
   const disabled = Boolean(props.disabled);
-  const title = tp("attach.photoTitle");
+  const product = props.of === "product";
+  const title = tp(product ? "attach.productTitle" : "attach.photoTitle");
   const line =
     props.state === "chosen"
-      ? tp(props.goesWith === "request" ? "attach.photoChosenRequest" : "attach.photoChosen")
-      : props.requested
-        ? tp("attach.photoKept")
-        : props.state === "saved"
-          ? tp("attach.photoSaved")
-          : tp("attach.photoNone");
+      ? tp(
+          product
+            ? "attach.productChosen"
+            : props.goesWith === "request"
+              ? "attach.photoChosenRequest"
+              : "attach.photoChosen",
+        )
+      : product
+        ? tp("attach.productNone")
+        : props.requested
+          ? tp("attach.photoKept")
+          : props.state === "saved"
+            ? tp("attach.photoSaved")
+            : tp("attach.photoNone");
   const error = props.error ? errorWords(props.error, "photo") : "";
   return (
     <Card testID={props.testID}>

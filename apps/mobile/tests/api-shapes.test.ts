@@ -5,13 +5,20 @@ import openapi from "@monbro/contracts/openapi.json";
 
 import {
   isBranch,
+  isCatalogProposal,
+  isCatalogProposalPage,
   isCategoryList,
   isLocalityList,
   isMe,
   isMerchant,
   isProContext,
+  isStockMovement,
+  isStockMovementPage,
+  isStockPage,
   isTicket,
   isUpload,
+  isVariant,
+  isVariantPage,
   isVerification,
   isZoneList,
 } from "../src/api/shapes.ts";
@@ -124,4 +131,33 @@ test("every example of POST /v1/uploads and GET /v1/uploads/{id} passes its guar
   expect(isUpload({ ...upload, status: undefined })).toBe(false);
   expect(isUpload({ ...upload, content_type: "image/gif" })).toBe(false);
   expect(isUpload({ ...upload, something_new: 1 })).toBe(true);
+});
+
+test("every example of the catalog's and the stock's answers passes its guard (slice 6)", () => {
+  const cases: [string, (value: unknown) => boolean][] = [
+    ["searchVariants", isVariantPage],
+    ["getVariant", isVariant],
+    ["proposeVariant", isCatalogProposal],
+    ["listCatalogProposals", isCatalogProposalPage],
+    ["listBranchStock", isStockPage],
+    ["recordStockMovement", isStockMovement],
+    ["listStockMovements", isStockMovementPage],
+  ];
+  for (const [operation, guard] of cases) {
+    expect([operation, examples(operation).length > 0]).toEqual([operation, true]);
+    for (const value of examples(operation)) expect([operation, guard(value)]).toEqual([operation, true]);
+  }
+});
+
+test("a stock line whose counts don't add up, or a variant without its pack, is refused", () => {
+  const [page] = examples("listBranchStock") as { items: { counts: { free: number } }[] }[];
+  const line = page?.items[0];
+  expect(line).toBeDefined();
+  if (!line) return;
+  expect(isStockPage({ items: [{ ...line, counts: { ...line.counts, free: line.counts.free + 1 } }] })).toBe(false);
+  const [variant] = examples("getVariant") as Record<string, unknown>[];
+  expect(isVariant({ ...variant, pack: undefined })).toBe(false);
+  expect(isVariant({ ...variant, status: "deleted" })).toBe(false);
+  const [movement] = examples("recordStockMovement") as Record<string, unknown>[];
+  expect(isStockMovement({ ...movement, reason: "gift" })).toBe(false);
 });

@@ -278,6 +278,9 @@ export function ShopHome() {
       onOpenPro={() => {
         router.navigate("/pro/accueil");
       }}
+      onStock={() => {
+        router.push("/pro/boutique/stock");
+      }}
     />
   );
 }
@@ -298,6 +301,9 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
       settlements={hasCapability(active.capabilities, "view_settlements")}
       onContinue={() => {
         router.navigate("/pro/accueil");
+      }}
+      onStock={() => {
+        router.push("/pro/boutique/stock");
       }}
     />
   );

@@ -167,6 +167,11 @@ export const world: {
   uploads: Map<string, FakeUpload>;
   /** What the worker says of each file put, in turn: "ready" when none is queued. */
   verdicts: ("ready" | "processing" | "type" | "size" | "unreadable")[];
+  /** Slice 6: the shared catalog, the proposals made, each branch's stock lines and movements. */
+  variants: Variant[];
+  proposals: Proposal[];
+  stock: Map<string, Line[]>;
+  movements: Movement[];
 } = {
   profile: newAccount(),
   open: {},
@@ -180,6 +185,10 @@ export const world: {
   receipts: new Map(),
   uploads: new Map(),
   verdicts: [],
+  variants: [],
+  proposals: [],
+  stock: new Map(),
+  movements: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -418,6 +427,189 @@ export const json = (status: number, body: unknown) =>
 export const refusal = (status: number, code: string, facts: object = {}) =>
   json(status, { code, message: "x", request_id: "r", ...facts });
 
+// Slice 6: the shared catalog and the branches' stock (M07, M11), as the contract describes them.
+export type Variant = {
+  id: string;
+  label: string;
+  product_id: string;
+  product_name: string;
+  category_id: string;
+  brand?: string;
+  pack: { count: number; container?: string; size?: { value: number; unit: string } };
+  specs: { key: string; label: string; value: string }[];
+  status: "active" | "merged" | "archived";
+  version: number;
+};
+export type Counts = { on_hand: number; free: number; reserved: number; pooled: number };
+export type Line = { variant: { id: string; label: string }; counts: Counts; version: number; updated_at: string };
+export type Movement = {
+  id: string;
+  branch_id: string;
+  variant: { id: string; label: string };
+  reason: string;
+  on_hand_delta: number;
+  free_delta: number;
+  reserved_delta: number;
+  pooled_delta: number;
+  counts_after: Counts;
+  version_after: number;
+  note?: string;
+  recorded_by: { source: "branch"; display_name?: string };
+  recorded_at: string;
+};
+export type Proposal = {
+  id: string;
+  branch: Branch["ref"];
+  proposed: unknown;
+  photos: unknown[];
+  status: string;
+  variant?: { id: string; label: string };
+  reason?: string;
+  created_at: string;
+  decided_at?: string;
+};
+
+export const RIZ: Variant = {
+  id: "var_riz_parfume_marque_du_marche_25kg",
+  label: "Riz parfumé · Marque du Marché · sac de 25 kg",
+  product_id: "prd_riz_parfume_marque_du_marche_25kg",
+  product_name: "Riz parfumé",
+  category_id: "cat_alimentation",
+  brand: "Marque du Marché",
+  pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" } },
+  specs: [],
+  status: "active",
+  version: 1,
+};
+export const TV: Variant = {
+  id: "var_smart_tv_43",
+  label: "Smart TV 43 pouces",
+  product_id: "prd_smart_tv_43",
+  product_name: "Smart TV",
+  category_id: "cat_tv",
+  pack: { count: 1 },
+  specs: [{ key: "ecran_pouces", label: "Écran", value: "43 pouces" }],
+  status: "active",
+  version: 1,
+};
+const VARIANTS = [RIZ, TV];
+
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** A branch's stock line, as a first count would leave it (tests set what they need). */
+export function stockAt(branchId: string, variant: Variant, counts: Partial<Counts> & { on_hand: number }): Line {
+  const full = { free: counts.on_hand, reserved: 0, pooled: 0, ...counts };
+  const line = { variant: { id: variant.id, label: variant.label }, counts: full, version: 1, updated_at: SERVER_TIME };
+  world.stock.set(branchId, [...(world.stock.get(branchId) ?? []), line]);
+  return line;
+}
+
+const accessAt = (branchId: string) => world.pro.branches.find((one) => one.branch.id === branchId);
+
+function catalogAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  if (method === "GET" && path === "/v1/catalog/variants") {
+    const words = fold(query.get("q") ?? "")
+      .split(/\s+/)
+      .filter(Boolean);
+    const items = world.variants.filter(
+      (variant) => variant.status === "active" && words.every((word) => fold(variant.label).includes(word)),
+    );
+    return json(200, { items });
+  }
+  if (method === "POST" && path === "/v1/catalog/proposals") {
+    const sent = body as { branch_id: string; proposed: unknown; photo_upload_ids?: string[] };
+    const access = accessAt(sent.branch_id);
+    if (!access) return refusal(404, "NOT_FOUND", { param: "branch_id" });
+    const refused = uploadRefused(
+      sent.photo_upload_ids ?? [],
+      access.branch.merchant_id,
+      "catalog_photo",
+      "photo_upload_ids",
+    );
+    if (refused) return refused;
+    const proposal: Proposal = {
+      id: `prp_${String(world.proposals.length + 1)}`,
+      branch: access.branch,
+      proposed: sent.proposed,
+      photos: (sent.photo_upload_ids ?? []).map(photoOf),
+      status: "submitted",
+      created_at: SERVER_TIME,
+    };
+    world.proposals.unshift(proposal);
+    return json(201, proposal);
+  }
+  const proposals = /^\/v1\/merchants\/([^/]+)\/catalog-proposals$/.exec(path);
+  if (method === "GET" && proposals) {
+    const merchantId = proposals[1] ?? "";
+    if (!world.pro.branches.some((one) => one.branch.merchant_id === merchantId)) return refusal(404, "NOT_FOUND");
+    return json(200, { items: world.proposals.filter((one) => one.branch.merchant_id === merchantId) });
+  }
+  const stock = /^\/v1\/branches\/([^/]+)\/(stock|stock-movements)$/.exec(path);
+  if (!stock) return null;
+  const [, branchId = "", sub] = stock;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  const lines = world.stock.get(branchId) ?? [];
+  if (method === "GET" && sub === "stock")
+    return json(200, { items: [...lines].sort((a, b) => a.variant.label.localeCompare(b.variant.label)) });
+  if (method === "GET") {
+    const variantId = query.get("variant_id");
+    return json(200, {
+      items: world.movements.filter(
+        (one) => one.branch_id === branchId && (variantId === null || one.variant.id === variantId),
+      ),
+    });
+  }
+  if (method !== "POST") return null;
+  if (!access.capabilities.includes("adjust_stock")) return refusal(403, "FORBIDDEN");
+  const sent = body as {
+    reason: "count" | "discrepancy";
+    variant_id: string;
+    counted_on_hand?: number;
+    quantity?: number;
+    expected_version: number;
+    note?: string;
+  };
+  const variant = world.variants.find((one) => one.id === sent.variant_id);
+  if (!variant) return refusal(404, "NOT_FOUND", { param: "variant_id" });
+  if (variant.status !== "active") return refusal(409, "STATE_CONFLICT");
+  const line = lines.find((one) => one.variant.id === variant.id);
+  const version = line?.version ?? 0;
+  if (sent.expected_version !== version) return refusal(409, "VERSION_CONFLICT", { current_version: version });
+  const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
+  const delta = sent.reason === "count" ? (sent.counted_on_hand ?? 0) - before.on_hand : -(sent.quantity ?? 0);
+  if (before.free + delta < 0) return refusal(409, "STOCK_CONFLICT", { available: before.free });
+  const after = { ...before, on_hand: before.on_hand + delta, free: before.free + delta };
+  const next: Line = {
+    variant: { id: variant.id, label: variant.label },
+    counts: after,
+    version: version + 1,
+    updated_at: SERVER_TIME,
+  };
+  world.stock.set(branchId, [...lines.filter((one) => one !== line), next]);
+  const movement: Movement = {
+    id: `mvt_${String(world.movements.length + 1)}`,
+    branch_id: branchId,
+    variant: next.variant,
+    reason: sent.reason,
+    on_hand_delta: delta,
+    free_delta: delta,
+    reserved_delta: 0,
+    pooled_delta: 0,
+    counts_after: after,
+    version_after: next.version,
+    ...(sent.note === undefined ? {} : { note: sent.note }),
+    recorded_by: { source: "branch", display_name: "Awa" },
+    recorded_at: SERVER_TIME,
+  };
+  world.movements.unshift(movement);
+  return json(201, movement);
+}
+
 function saved(change: Partial<Profile>): Response {
   const profile = { ...world.profile, ...change, version: world.profile.version + 1 };
   profile.profile_complete = Boolean(profile.display_name && profile.locality && profile.zones.length > 0);
@@ -435,7 +627,10 @@ export function answer(
   ifMatch: string | undefined,
   body: unknown,
 ): Response {
-  const pro = proAnswer(method, path, ifMatch, body) ?? uploadAnswer(method, path, body);
+  const pro =
+    catalogAnswer(method, path, query, body) ??
+    proAnswer(method, path, ifMatch, body) ??
+    uploadAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
   if (versioned && ifMatch !== `"${String(world.profile.version)}"`)
@@ -508,6 +703,10 @@ export async function installFakeApi(): Promise<void> {
   world.receipts = new Map();
   world.uploads = new Map();
   world.verdicts = [];
+  world.variants = VARIANTS.map((one) => ({ ...one }));
+  world.proposals = [];
+  world.stock = new Map();
+  world.movements = [];
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

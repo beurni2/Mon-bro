@@ -153,7 +153,7 @@ export function useSending() {
     return true;
   }
 
-  return { attachPhoto, documentsRefused, photoPending, sendDocuments };
+  return { attachPhoto, documentsRefused, photoPending, sendDocuments, upload };
 }
 
 /** The documents the last submission said are missing, in the contract's order. */

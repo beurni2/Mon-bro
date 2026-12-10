@@ -1,0 +1,452 @@
+// M11 · Stock de la boutique, in Espace Pro's Boutique tab (ux §16: "Count branch stock, review
+// allocation history and report discrepancies. Block over-allocation."; spec §9;
+// docs/plans/stage-1-app-pro-catalog-stock.md):
+// - F16 · Aucun article: the panel and "Ouvrir le catalogue"; and the branch's lines, each with its
+//   stock on hand and free stock, opening its history (built from components).
+// - F37 · Historique des allocations: the four counts (FQ30's default for the Plan d'offre's units),
+//   the movements newest first, each with its reason, its units, who recorded it and when, in branch
+//   time; "Compter le stock" and "Signaler un écart" for a person who may move stock. F37's "Dans le
+//   pool de 30" card waits for Stage 4's pools: the contract has no per-pool counts (T53).
+// - F36 · Comptage: the counts read when the count started, "Quantité physiquement comptée",
+//   "Motif du comptage", F36's line, "Enregistrer le comptage". A new article says no stock is
+//   recorded yet.
+// - F38 · Écart: "Stock réellement présent", the required "Motif", the difference to be recorded,
+//   "Enregistrer l'écart". F38's "Vérification nécessaire" shows only while units are reserved or in a
+//   Plan d'offre, since only then is it true.
+// - F39 · Allocation impossible: a Lab state until Plans d'offre allocate stock (Stage 6).
+// The free stock is the emphasised row, as the frames draw it; every count is a whole number of units.
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+
+import { tp } from "../copy/index.ts";
+import { grouped, unitsWord } from "../pro/catalogWords.ts";
+import { Button } from "../ui/Button.tsx";
+import { ActionCard, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Link } from "../ui/Link.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { TextField } from "../ui/TextField.tsx";
+import { color, hairline, touch } from "../ui/theme.ts";
+import { Txt } from "../ui/Txt.tsx";
+import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Offline, Problems, type Stopped } from "./Register.tsx";
+
+export type StockCounts = { on_hand: number; free: number; reserved: number; pooled: number };
+
+/** The four counts, free stock last and emphasised (F36 to F39), each row read as one. */
+export function CountsCard({ title, counts, testID }: { title?: string; counts: StockCounts; testID?: string }) {
+  const rows = [
+    { label: tp("stock.onHand"), value: counts.on_hand, id: "on-hand" },
+    { label: tp("stock.reserved"), value: counts.reserved, id: "reserved" },
+    { label: tp("stock.pooled"), value: counts.pooled, id: "pooled" },
+  ];
+  return (
+    <Card testID={testID}>
+      {title ? <Txt variant="section">{title}</Txt> : null}
+      {rows.map((row, index) => (
+        <View
+          key={row.id}
+          accessible
+          accessibilityLabel={`${row.label}, ${unitsWord(row.value)}`}
+          testID={testID ? `${testID}-${row.id}` : undefined}
+          style={[styles.row, index > 0 && styles.rule]}
+        >
+          <Txt variant="sub" style={styles.grow}>
+            {row.label}
+          </Txt>
+          <Txt variant="strong">{grouped(row.value)}</Txt>
+        </View>
+      ))}
+      <View
+        accessible
+        accessibilityLabel={`${tp("stock.free")}, ${unitsWord(counts.free)}`}
+        testID={testID ? `${testID}-free` : undefined}
+        style={styles.free}
+      >
+        <Txt variant="strong" style={styles.grow}>
+          {tp("stock.free")}
+        </Txt>
+        <Txt variant="section" tone="forest">
+          {grouped(counts.free)}
+        </Txt>
+      </View>
+    </Card>
+  );
+}
+
+/** The article and where it is: its label, then the branch (F36's "Boutique · Maison Awa ·
+ * Gounghin", F37's "Maison Awa · Gounghin"). */
+function Article({ label, place }: { label: string; place: string }) {
+  return (
+    <Card>
+      <Txt variant="strong">{label}</Txt>
+      <Txt variant="sub">{place}</Txt>
+    </Card>
+  );
+}
+
+export type StockLineItem = { id: string; label: string; onHand: number; free: number };
+
+export type StockListProps = {
+  header: ReactNode;
+  /** "Maison Awa · Gounghin". */
+  place: string;
+  lines: readonly StockLineItem[];
+  stale?: ProStale | null | undefined;
+  onLine: (id: string) => void;
+  onCatalog: () => void;
+};
+
+/** F16 · Aucun article, and the branch's lines. */
+export function StockList({ header, place, lines, stale, onLine, onCatalog }: StockListProps) {
+  const empty = lines.length === 0;
+  return (
+    <Screen
+      testID={empty ? "stock-empty" : "stock-list"}
+      tabbed
+      header={header}
+      dock={empty ? <Button label={tp("stock.openCatalog")} onPress={onCatalog} testID="stock-catalog" /> : undefined}
+    >
+      <Txt variant="title">{tp("stock.title")}</Txt>
+      {stale ? <ProStalePanel stale={stale} id="stock" /> : null}
+      {empty ? (
+        <StatusCard icon="list" title={tp("stock.emptyTitle")}>
+          <Txt>{tp("stock.emptyBody")}</Txt>
+          <Txt variant="sub">{place}</Txt>
+        </StatusCard>
+      ) : (
+        <>
+          {lines.map((line) => (
+            <ActionCard
+              key={line.id}
+              title={line.label}
+              line={tp("stock.line", { onHand: grouped(line.onHand), free: grouped(line.free) })}
+              onPress={() => {
+                onLine(line.id);
+              }}
+              testID={`stock-line-${line.id}`}
+            />
+          ))}
+          <Link label={tp("stock.openCatalog")} onPress={onCatalog} chevron testID="stock-catalog" />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+export type MovementItem = { id: string; reason: string; units: string; by: string; at: string; note?: string };
+
+export type StockHistoryProps = {
+  header: ReactNode;
+  label: string;
+  place: string;
+  counts: StockCounts;
+  /** Newest first; null while they're read. */
+  movements: readonly MovementItem[] | null;
+  now: string;
+  /** The person may move this branch's stock (`adjust_stock`). */
+  onCount?: (() => void) | undefined;
+  onGap?: (() => void) | undefined;
+  /** Moves are held offline (nothing is queued, T52). */
+  offline?: boolean | undefined;
+  stale?: ProStale | null | undefined;
+  stopped?: Stopped | null | undefined;
+};
+
+/** F37 · Historique des allocations. */
+export function StockHistory(props: StockHistoryProps) {
+  const now = new Date(props.now);
+  return (
+    <Screen testID="stock-history" tabbed header={props.header}>
+      <Txt variant="title">{tp("stock.historyTitle")}</Txt>
+      {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
+      <Article label={props.label} place={props.place} />
+      <CountsCard counts={props.counts} testID="stock-counts" />
+      {props.onCount ? (
+        <Button
+          label={tp("stock.count")}
+          onPress={props.onCount}
+          disabled={Boolean(props.offline)}
+          testID="stock-count"
+        />
+      ) : null}
+      <Card testID="stock-movements">
+        <Txt variant="section">{tp("stock.movements")}</Txt>
+        {props.movements === null ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+        {props.movements?.length === 0 ? <Txt variant="sub">{tp("stock.noMovements")}</Txt> : null}
+        {props.movements?.map((movement, index) => {
+          const at = new Date(movement.at);
+          const by = tp("stock.by", { who: movement.by, when: formatDateTime(at, { now }) });
+          const spokenBy = tp("stock.by", { who: movement.by, when: formatFullDateTime(at) });
+          const note = movement.note ? tp("stock.note", { note: movement.note }) : null;
+          return (
+            <View
+              key={movement.id}
+              accessible
+              accessibilityLabel={[`${movement.reason}, ${movement.units}`, spokenBy, note].filter(Boolean).join(". ")}
+              testID={`stock-movement-${movement.id}`}
+              style={[styles.movement, index > 0 && styles.rule]}
+            >
+              <View style={styles.inline}>
+                <Txt variant="sub" style={styles.grow}>
+                  {movement.reason}
+                </Txt>
+                <Txt variant="strong">{movement.units}</Txt>
+              </View>
+              <Txt variant="fine">{by}</Txt>
+              {note ? <Txt variant="fine">{note}</Txt> : null}
+            </View>
+          );
+        })}
+      </Card>
+      <Problems stopped={props.stopped} id="stock-history" />
+      {props.onGap ? (
+        <Link
+          label={tp("stock.gap")}
+          onPress={props.onGap}
+          chevron
+          disabled={Boolean(props.offline)}
+          testID="stock-gap"
+        />
+      ) : null}
+      {props.onCount || props.onGap ? <Offline offline={props.offline} /> : null}
+    </Screen>
+  );
+}
+
+type MoveForm = {
+  header: ReactNode;
+  label: string;
+  /** "Maison Awa · Gounghin". */
+  place: string;
+  busy?: boolean | undefined;
+  offline?: boolean | undefined;
+  stopped?: Stopped | null | undefined;
+  /** A refusal said in words, with its title when it's a panel (STOCK_CONFLICT: "Stock insuffisant"). */
+  refusal?: { title?: string | undefined; body: string } | null | undefined;
+  onSave: () => void;
+};
+
+function Refusal({ refusal, id }: { refusal: MoveForm["refusal"]; id: string }) {
+  if (!refusal) return null;
+  if (!refusal.title) return <Problems refusal={refusal.body} id={id} />;
+  return (
+    <FailurePanel tone="stopped" icon="warning" title={refusal.title} testID={`${id}-refusal`}>
+      {refusal.body}
+    </FailurePanel>
+  );
+}
+
+export type StockCountProps = MoveForm & {
+  /** The line as read when the count started; null for an article not yet in the branch's stock. */
+  counts: StockCounts | null;
+  counted: string;
+  onCounted: (text: string) => void;
+  countedError?: string | undefined;
+  note: string;
+  onNote: (text: string) => void;
+};
+
+/** F36 · Comptage. */
+export function StockCount(props: StockCountProps) {
+  return (
+    <Screen
+      testID="stock-count-form"
+      tabbed
+      header={props.header}
+      dock={
+        <Button
+          label={tp("stock.countSave")}
+          onPress={props.onSave}
+          busy={Boolean(props.busy)}
+          busyLabel={tp("stock.busy")}
+          disabled={Boolean(props.offline)}
+          testID="stock-count-save"
+        />
+      }
+    >
+      <Txt variant="title">{tp("stock.count")}</Txt>
+      <Article label={props.label} place={tp("stock.branchLine", { place: props.place })} />
+      {props.counts ? (
+        <CountsCard title={tp("stock.recorded")} counts={props.counts} testID="stock-count-counts" />
+      ) : (
+        <Txt variant="sub" testID="stock-count-new">
+          {tp("stock.newLine")}
+        </Txt>
+      )}
+      <TextField
+        label={tp("stock.counted")}
+        value={props.counted}
+        onChange={props.onCounted}
+        error={props.countedError}
+        keyboardType="number-pad"
+        maxLength={7}
+        editable={!props.busy}
+        testID="stock-counted"
+      />
+      <TextField
+        label={tp("stock.countReason")}
+        value={props.note}
+        onChange={props.onNote}
+        maxLength={300}
+        autoCapitalize="sentences"
+        editable={!props.busy}
+        focusOnError={!props.countedError}
+        testID="stock-count-note"
+      />
+      <Txt variant="sub">{tp("stock.countNote")}</Txt>
+      <Refusal refusal={props.refusal} id="stock-count" />
+      <Problems stopped={props.stopped} id="stock-count" />
+      <Offline offline={props.offline} />
+    </Screen>
+  );
+}
+
+export type StockGapProps = MoveForm & {
+  counts: StockCounts;
+  present: string;
+  onPresent: (text: string) => void;
+  presentError?: string | undefined;
+  motive: string;
+  onMotive: (text: string) => void;
+  motiveError?: string | undefined;
+  /** The units the discrepancy takes, once the count typed is below stock on hand. */
+  missing: number | null;
+};
+
+/** F38 · Écart. */
+export function StockGap(props: StockGapProps) {
+  const committed = props.counts.reserved + props.counts.pooled > 0;
+  return (
+    <Screen
+      testID="stock-gap-form"
+      tabbed
+      header={props.header}
+      dock={
+        <Button
+          label={tp("stock.gapSave")}
+          onPress={props.onSave}
+          busy={Boolean(props.busy)}
+          busyLabel={tp("stock.busy")}
+          disabled={Boolean(props.offline)}
+          testID="stock-gap-save"
+        />
+      }
+    >
+      <Txt variant="title">{tp("stock.gap")}</Txt>
+      <Card>
+        <Txt variant="strong">{props.label}</Txt>
+        <Txt variant="sub">{props.place}</Txt>
+      </Card>
+      <CountsCard counts={props.counts} testID="stock-gap-counts" />
+      <TextField
+        label={tp("stock.present")}
+        placeholder={tp("stock.presentPlaceholder")}
+        value={props.present}
+        onChange={props.onPresent}
+        error={props.presentError}
+        keyboardType="number-pad"
+        maxLength={7}
+        editable={!props.busy}
+        testID="stock-present"
+      />
+      {props.missing !== null ? (
+        <Txt variant="sub" testID="stock-gap-preview">
+          {tp("stock.gapPreview", { units: unitsWord(props.missing) })}
+        </Txt>
+      ) : null}
+      <TextField
+        label={tp("stock.motive")}
+        placeholder={tp("stock.motivePlaceholder")}
+        value={props.motive}
+        onChange={props.onMotive}
+        error={props.motiveError}
+        focusOnError={!props.presentError}
+        maxLength={300}
+        autoCapitalize="sentences"
+        editable={!props.busy}
+        testID="stock-motive"
+      />
+      {committed ? (
+        <FailurePanel tone="stopped" icon="warning" title={tp("stock.checkTitle")} testID="stock-gap-check">
+          {tp("stock.checkBody")}
+        </FailurePanel>
+      ) : null}
+      <Txt variant="sub">{props.place}</Txt>
+      <Refusal refusal={props.refusal} id="stock-gap" />
+      <Problems stopped={props.stopped} id="stock-gap" />
+      <Offline offline={props.offline} />
+    </Screen>
+  );
+}
+
+export type AllocationRefusedProps = {
+  header: ReactNode;
+  label: string;
+  place: string;
+  counts: StockCounts;
+  asked: number;
+  checkedAt: string;
+  now: string;
+  onChange: () => void;
+  onSee: () => void;
+};
+
+/** F39 · Allocation impossible: a Lab state until Plans d'offre allocate stock (Stage 6, A09). */
+export function AllocationRefused(props: AllocationRefusedProps) {
+  const at = new Date(props.checkedAt);
+  return (
+    <Screen
+      testID="stock-allocation-refused"
+      tabbed
+      header={props.header}
+      dock={<Button label={tp("stock.allocChange")} onPress={props.onChange} testID="stock-allocation-change" />}
+    >
+      <Txt variant="title">{tp("stock.allocTitle")}</Txt>
+      <Card>
+        <Txt variant="strong">{props.label}</Txt>
+        <Txt variant="sub">{props.place}</Txt>
+      </Card>
+      <CountsCard counts={props.counts} />
+      <TextField
+        label={tp("stock.allocQty")}
+        value={grouped(props.asked)}
+        onChange={() => undefined}
+        error={tp("stock.allocMax", { units: unitsWord(props.counts.free) })}
+        focusOnError={false}
+        keyboardType="number-pad"
+      />
+      <FailurePanel
+        tone="stopped"
+        icon="warning"
+        title={tp("stock.allocShort")}
+        when={{
+          text: tp("stock.checkedAt", { when: formatDateTime(at, { now: new Date(props.now) }) }),
+          spoken: tp("stock.checkedAt", { when: formatFullDateTime(at) }),
+        }}
+      >
+        {tp("stock.allocBody", { asked: unitsWord(props.asked), free: unitsWord(props.counts.free) })}
+      </FailurePanel>
+      <Txt variant="sub">{props.place}</Txt>
+      <Link label={tp("stock.allocSee")} onPress={props.onSee} chevron />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
+  rule: { borderTopWidth: 1, borderTopColor: hairline.row },
+  grow: { flex: 1 },
+  free: {
+    minHeight: touch,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    backgroundColor: color.cream,
+    borderRadius: 8,
+  },
+  movement: { gap: 2, paddingVertical: 8 },
+  inline: { flexDirection: "row", alignItems: "center", gap: 12 },
+});

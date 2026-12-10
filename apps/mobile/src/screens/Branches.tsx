@@ -20,6 +20,7 @@ import type { DraftKind } from "../pro/drafts.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Checks, Notice, StatusCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -141,6 +142,8 @@ export type RoleProps = {
   /** Without `view_settlements`, F32's card says so. */
   settlements: boolean;
   onContinue: () => void;
+  /** M11 · Stock de la boutique, for the active branch (slice 6). */
+  onStock?: (() => void) | undefined;
   /** Offline, the role as last read, with the time of that answer (T52). */
   stale?: ProStale | null | undefined;
 };
@@ -155,6 +158,7 @@ export function ActiveRole({
   capabilities,
   settlements,
   onContinue,
+  onStock,
   stale,
 }: RoleProps) {
   return (
@@ -184,6 +188,7 @@ export function ActiveRole({
           <Txt>{tp("branches.settlementsDeniedBody")}</Txt>
         </StatusCard>
       )}
+      {onStock ? <Link label={tp("stock.entry")} onPress={onStock} chevron testID="role-stock" /> : null}
     </Screen>
   );
 }

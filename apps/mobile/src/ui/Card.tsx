@@ -163,14 +163,18 @@ export function ActionCard({
 export function Rows({
   title,
   rows,
+  bare,
   testID,
 }: {
   title?: string | undefined;
   rows: readonly { label: string; value: string; testID?: string }[];
+  /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
+  bare?: boolean | undefined;
   testID?: string | undefined;
 }) {
+  const Frame = bare ? View : Card;
   return (
-    <Card testID={testID} style={styles.rowsCard}>
+    <Frame testID={testID} style={styles.rowsCard}>
       {title ? (
         <Txt variant="section" style={styles.rowsTitle}>
           {title}
@@ -192,7 +196,7 @@ export function Rows({
           </Txt>
         </View>
       ))}
-    </Card>
+    </Frame>
   );
 }
 

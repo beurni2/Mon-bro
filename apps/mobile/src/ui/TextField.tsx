@@ -25,6 +25,13 @@ type Props = {
   autoComplete?: TextInputProps["autoComplete"];
   textContentType?: TextInputProps["textContentType"];
   returnKeyType?: TextInputProps["returnKeyType"];
+  /** "number-pad" for a count of units, "decimal-pad" for a pack's amount. */
+  keyboardType?: TextInputProps["keyboardType"];
+  /** Words shown in the empty field, as a frame draws them ("Quantité comptée"); the label still
+   * names the field. */
+  placeholder?: string | undefined;
+  /** "words" for a name (the default), "sentences" for a note or a variant. */
+  autoCapitalize?: TextInputProps["autoCapitalize"];
   testID?: string;
 };
 
@@ -41,6 +48,9 @@ export function TextField({
   autoComplete,
   textContentType,
   returnKeyType = "next",
+  keyboardType,
+  placeholder,
+  autoCapitalize = "words",
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -69,7 +79,10 @@ export function TextField({
           maxLength={maxLength}
           autoComplete={autoComplete}
           textContentType={textContentType}
-          autoCapitalize="words"
+          autoCapitalize={autoCapitalize}
+          keyboardType={keyboardType}
+          placeholder={placeholder}
+          placeholderTextColor={color.ink}
           returnKeyType={returnKeyType}
           accessibilityLabel={label}
           accessibilityLabelledBy={labelId}
