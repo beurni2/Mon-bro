@@ -3,14 +3,17 @@
 // document, PDF, JPEG or PNG (`expo-document-picker`). Both pickers copy the file into the app's cache
 // (`ImagePicker/`, `DocumentPicker/`); what's kept of a pick is that copy's address, its type, its
 // exact size and the key of its upload, in the screen's memory only, never on the phone's storage.
-// A type the contract doesn't take, an empty file or one over 10 MB is refused before anything is
-// sent, and its copy deleted. `forgetPicked` deletes a copy once its screen is done with it (sent,
-// refused, removed, or the screen left); `purgePicked` deletes both folders at sign-out and when the
-// app starts, so no document outlives the person's session on the phone. Only copies inside those two
-// folders are ever deleted: a file elsewhere is the person's own.
+// The type is the one the copy's first bytes say (a photo the picker re-encoded as JPEG is a JPEG,
+// whatever type it reports), so the type the server is asked for is the bytes' own. A type the
+// contract doesn't take, an empty file or one over 10 MB is refused before anything is sent, and its
+// copy deleted. `forgetPicked` deletes a copy once its screen is done with it (sent, refused, removed,
+// or the screen left); `purgePicked` deletes both folders, and every copy a picker gave since the app
+// started, at sign-out and when the app starts. Only a picker's copies are ever deleted: a file
+// elsewhere is the person's own. iOS keeps one more copy of a document, out of the app's reach
+// (docs/LIMITATIONS.md, "A picked document's copy in iOS's temporary folder").
 import { randomUUID } from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
-import { Directory, File, Paths } from "expo-file-system";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 
 import { MAX_BYTES, type LocalFile, type UploadType } from "../api/uploads.ts";
@@ -24,48 +27,46 @@ const FOLDERS = ["ImagePicker", "DocumentPicker"] as const;
 const PHOTO_TYPES: readonly UploadType[] = ["image/jpeg", "image/png"];
 const DOCUMENT_TYPES: readonly UploadType[] = ["image/jpeg", "image/png", "application/pdf"];
 
-const EXTENSIONS: Readonly<Record<string, UploadType>> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  pdf: "application/pdf",
-};
-
-/** The picker's own type when it gives one, else the copy's extension; null when it isn't allowed. */
-export function typeOf(
-  mime: string | null | undefined,
-  uri: string,
-  allowed: readonly UploadType[],
-): UploadType | null {
-  const given = mime?.toLowerCase().split(";")[0]?.trim();
-  const type =
-    given !== undefined && given !== ""
-      ? given === "image/jpg"
-        ? "image/jpeg"
-        : given
-      : EXTENSIONS[/\.([a-z0-9]+)$/i.exec(uri)?.[1]?.toLowerCase() ?? ""];
-  return allowed.find((one) => one === type) ?? null;
+/** The type a file's first bytes say it is, of the three the contract takes; null for any other. */
+export function sniffed(head: Uint8Array): UploadType | null {
+  const starts = (...bytes: number[]) => bytes.every((byte, at) => head[at] === byte);
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (starts(0x25, 0x50, 0x44, 0x46, 0x2d)) return "application/pdf";
+  return null;
 }
 
-const decoded = (uri: string) => {
-  try {
-    return decodeURI(uri);
-  } catch {
-    return uri;
-  }
-};
+/** The copies the pickers gave since the app started, by address, in memory only. */
+const given = new Set<string>();
 
-/** Whether a copy is one of the pickers', inside the app's cache (compared decoded: in Expo Go the
- * cache is inside the project's own folder, whose name each module may encode its own way). */
+/** A file's own address, decoded once more than the URI is (so an encoded "/" or "." counts), and
+ * null when it isn't a plain file of the phone or climbs out of its folder. */
+function pathOf(uri: string): string | null {
+  let path: string;
+  try {
+    path = decodeURIComponent(uri);
+  } catch {
+    return null;
+  }
+  if (!path.startsWith("file://") || path.split("/").includes("..")) return null;
+  return path;
+}
+
+/** Whether a copy is one of the pickers': one a picker gave since the app started, or one inside
+ * their folders in the app's cache (compared decoded: in Expo Go the cache is inside the project's
+ * own folder, whose name each module may encode its own way). */
 export function isPickerCopy(uri: string): boolean {
-  const path = decoded(uri);
-  const cache = decoded(Paths.cache.uri).replace(/\/?$/, "/");
-  return !path.includes("/../") && FOLDERS.some((folder) => path.startsWith(`${cache}${folder}/`));
+  const path = pathOf(uri);
+  if (path === null) return false;
+  if (given.has(uri)) return true;
+  const cache = (pathOf(Paths.cache.uri) ?? "").replace(/\/?$/, "/");
+  return cache !== "/" && FOLDERS.some((folder) => path.startsWith(`${cache}${folder}/`));
 }
 
 /** Deletes a pick's copy, if it's a picker's; never throws. */
 export function forgetPicked(file: Pick<LocalFile, "uri"> | null | undefined): void {
   if (!file || !isPickerCopy(file.uri)) return;
+  given.delete(file.uri);
   try {
     const copy = new File(file.uri);
     if (copy.exists) copy.delete();
@@ -74,8 +75,10 @@ export function forgetPicked(file: Pick<LocalFile, "uri"> | null | undefined): v
   }
 }
 
-/** Deletes every copy the pickers left in the app's cache. */
+/** Deletes every copy the pickers left: their folders in the app's cache, and any copy a picker
+ * gave elsewhere since the app started. */
 export function purgePicked(): void {
+  for (const uri of [...given]) forgetPicked({ uri });
   for (const folder of FOLDERS) {
     try {
       const directory = new Directory(Paths.cache, folder);
@@ -86,17 +89,43 @@ export function purgePicked(): void {
   }
 }
 
-function checked(uri: string, mime: string | null | undefined, allowed: readonly UploadType[]): PickResult {
-  const type = typeOf(mime, uri, allowed);
-  let size: number;
+/** The first bytes of a copy; empty when it can't be read. */
+function headOf(copy: File): Uint8Array {
+  try {
+    const handle = copy.open(FileMode.ReadOnly);
+    try {
+      return handle.readBytesSync(8);
+    } finally {
+      handle.close();
+    }
+  } catch {
+    return new Uint8Array(0);
+  }
+}
+
+function checked(uri: string, allowed: readonly UploadType[]): PickResult {
+  if (pathOf(uri) === null) return { kind: "refused", reason: "unreadable" };
+  given.add(uri);
+  let size = 0;
+  let head: Uint8Array = new Uint8Array(0);
   try {
     const copy = new File(uri);
-    size = copy.exists ? copy.size : 0;
+    if (copy.exists) {
+      size = copy.size;
+      head = headOf(copy);
+    }
   } catch {
     size = 0;
   }
+  const type = sniffed(head);
   const refusal: PickRefusal | null =
-    type === null ? "type" : size <= 0 ? "unreadable" : size > MAX_BYTES ? "size" : null;
+    size <= 0 || head.length === 0
+      ? "unreadable"
+      : type === null || !allowed.includes(type)
+        ? "type"
+        : size > MAX_BYTES
+          ? "size"
+          : null;
   if (refusal !== null || type === null) {
     forgetPicked({ uri });
     return { kind: "refused", reason: refusal ?? "type" };
@@ -126,9 +155,12 @@ export async function pickPhoto(source: "gallery" | "camera"): Promise<PickResul
       ? await ImagePicker.launchCameraAsync(PHOTO_OPTIONS)
       : await ImagePicker.launchImageLibraryAsync(PHOTO_OPTIONS);
   const [asset, ...more] = result.canceled ? [] : result.assets;
-  for (const extra of more) forgetPicked(extra);
+  for (const extra of more) {
+    given.add(extra.uri);
+    forgetPicked(extra);
+  }
   if (!asset) return { kind: "cancelled" };
-  return checked(asset.uri, asset.mimeType, PHOTO_TYPES);
+  return checked(asset.uri, PHOTO_TYPES);
 }
 
 /** A verification document: a PDF or a photo of it, one file. */
@@ -139,7 +171,10 @@ export async function pickDocument(): Promise<PickResult> {
     multiple: false,
   });
   const [asset, ...more] = result.canceled ? [] : result.assets;
-  for (const extra of more) forgetPicked(extra);
+  for (const extra of more) {
+    given.add(extra.uri);
+    forgetPicked(extra);
+  }
   if (!asset) return { kind: "cancelled" };
-  return checked(asset.uri, asset.mimeType, DOCUMENT_TYPES);
+  return checked(asset.uri, DOCUMENT_TYPES);
 }

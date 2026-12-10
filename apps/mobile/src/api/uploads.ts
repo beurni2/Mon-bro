@@ -4,7 +4,9 @@
 // the worker has checked it. The ticket and its URL live only inside `sendUpload`: never in the query
 // cache, a note on the phone, a log or an error, since anyone holding the URL could use it (T15). The
 // `PUT` goes to storage without the session's token or a cookie, and follows no redirect, so the file
-// reaches only the URL issued for it.
+// reaches only the URL issued for it. The file's bytes are read from its copy before anything is
+// asked: a copy gone from the cache, or one whose size changed since it was picked, is refused as
+// unreadable (its card asks for another), never sent with a size the server didn't sign for.
 //
 // A screen holds one `Progress` per picked file, in memory only: the upload's id once the server has
 // issued it. A try that failed after that asks where the upload stands before anything else, so a
@@ -60,17 +62,20 @@ export type Sent =
   | { kind: "ready"; uploadId: string }
   | { kind: "rejected"; reason: Rejection | null }
   /** Still being checked after POLLS tries: the file is on the server, and a later try only asks. */
-  | { kind: "slow" };
+  | { kind: "slow" }
+  /** The server no longer has this file's upload (its URL ran out long ago): only another pick, with
+   * a key of its own, can start one. */
+  | { kind: "gone" };
 
 /** One `PUT` to storage; resolves with the HTTP status, rejects when nothing came back. */
 export type Put = (request: {
   url: string;
   headers: Record<string, string>;
-  uri: string;
+  body: Uint8Array;
   signal: AbortSignal;
 }) => Promise<number>;
 
-export type Deps = { put: Put; wait: (ms: number) => Promise<void> };
+export type Deps = { put: Put; read: (uri: string) => Promise<Uint8Array>; wait: (ms: number) => Promise<void> };
 
 /** How long one `PUT` may take: 10 MB on a weak 3G connection (about 500 kbit/s) takes close to three
  * minutes. */
@@ -80,12 +85,13 @@ export const POLL_MS = 2_000;
  * signing (services/api's upload worker, PR #63): 30 tries, about a minute. */
 export const POLLS = 30;
 
-const putToStorage: Put = async ({ url, headers, uri, signal }) => {
-  const bytes = await new File(uri).bytes();
+/** The `PUT` itself: the bytes only (a Blob would add a Content-Type of its own), without the
+ * session's cookies, and refused if storage answers with a redirect. */
+export const putToStorage: Put = async ({ url, headers, body, signal }) => {
   const response = await expoFetch(url, {
     method: "PUT",
     headers,
-    body: bytes,
+    body,
     credentials: "omit",
     redirect: "error",
     signal,
@@ -95,14 +101,26 @@ const putToStorage: Put = async ({ url, headers, uri, signal }) => {
 
 const defaults: Deps = {
   put: putToStorage,
+  read: (uri) => new File(uri).bytes(),
   wait: (ms) =>
     new Promise((resolve) => {
       setTimeout(resolve, ms);
     }),
 };
 
-const readUpload = (send: Send, uploadId: string) =>
-  fetched(send, { method: "GET", path: "/v1/uploads/{upload_id}", params: { upload_id: uploadId } }, isUpload);
+/** Raised inside `sendUpload` when the upload asked about is no more (NOT_FOUND). */
+class Gone extends Error {}
+
+async function readUpload(send: Send, uploadId: string): Promise<UploadBody> {
+  try {
+    return (
+      await fetched(send, { method: "GET", path: "/v1/uploads/{upload_id}", params: { upload_id: uploadId } }, isUpload)
+    ).data;
+  } catch (error) {
+    if (error instanceof FailureError && error.failure.kind === "missing") throw new Gone();
+    throw error;
+  }
+}
 
 function settled(upload: UploadBody, progress: Progress): Sent | null {
   if (upload.status === "ready") {
@@ -124,14 +142,37 @@ export async function sendUpload(
   progress: Progress,
   deps: Deps = defaults,
 ): Promise<Sent> {
+  try {
+    return await attempt(send, file, purpose, merchantId, progress, deps);
+  } catch (error) {
+    if (error instanceof Gone) return { kind: "gone" };
+    throw error;
+  }
+}
+
+async function attempt(
+  send: Send,
+  file: LocalFile,
+  purpose: UploadPurpose,
+  merchantId: string,
+  progress: Progress,
+  deps: Deps,
+): Promise<Sent> {
   if (progress.ready && progress.uploadId !== null) return { kind: "ready", uploadId: progress.uploadId };
   let upload: UploadBody | null = null;
   if (progress.uploadId !== null) {
-    upload = (await readUpload(send, progress.uploadId)).data;
+    upload = await readUpload(send, progress.uploadId);
     const done = settled(upload, progress);
     if (done) return done;
   }
   if (upload === null || upload.status === "pending") {
+    let bytes: Uint8Array;
+    try {
+      bytes = await deps.read(file.uri);
+    } catch {
+      return { kind: "rejected", reason: "unreadable" };
+    }
+    if (bytes.length !== file.size) return { kind: "rejected", reason: "unreadable" };
     let ticket;
     try {
       ticket = await fetched(
@@ -145,20 +186,26 @@ export async function sendUpload(
         isTicket,
       );
     } catch (error) {
-      // The file reached storage since: nothing to put again, only the check to wait for.
+      // The file reached storage since: nothing to put again, only the check to wait for (and with
+      // no upload known to wait for, none this key can still make).
       const arrived = error instanceof FailureError && error.failure.kind === "stateConflict";
-      if (!arrived || progress.uploadId === null) throw error;
+      if (!arrived) throw error;
+      if (progress.uploadId === null) throw new Gone();
       return await waitFor(send, progress.uploadId, progress, deps);
     }
     progress.uploadId = ticket.data.upload_id;
     const headers = Object.fromEntries(ticket.data.headers.map((header) => [header.name, header.value]));
+    // The type storage will be told is the one the server was asked for, and the bytes' own
+    // (src/pro/picked.ts reads it from them).
+    const declared = ticket.data.headers.find((header) => header.name.toLowerCase() === "content-type");
+    if (declared && declared.value.toLowerCase() !== file.type) throw new FailureError({ kind: "unavailable" });
     const controller = new AbortController();
     const timer = setTimeout(() => {
       controller.abort();
     }, PUT_TIMEOUT_MS);
     let status: number;
     try {
-      status = await deps.put({ url: ticket.data.upload_url, headers, uri: file.uri, signal: controller.signal });
+      status = await deps.put({ url: ticket.data.upload_url, headers, body: bytes, signal: controller.signal });
     } catch {
       throw new FailureError({ kind: "offline" });
     } finally {
@@ -167,7 +214,7 @@ export async function sendUpload(
     // Refused by storage: the URL ran out, or this file is already there from a try whose answer was
     // lost. The upload's state says which.
     if (status < 200 || status > 299) {
-      upload = (await readUpload(send, ticket.data.upload_id)).data;
+      upload = await readUpload(send, ticket.data.upload_id);
       const done = settled(upload, progress);
       if (done) return done;
       if (upload.status === "pending") throw new FailureError({ kind: "unavailable" });
@@ -181,7 +228,7 @@ export async function sendUpload(
 async function waitFor(send: Send, uploadId: string, progress: Progress, deps: Deps): Promise<Sent> {
   for (let poll = 0; poll < POLLS; poll += 1) {
     if (poll > 0) await deps.wait(POLL_MS);
-    const done = settled((await readUpload(send, uploadId)).data, progress);
+    const done = settled(await readUpload(send, uploadId), progress);
     if (done) return done;
   }
   return { kind: "slow" };

@@ -939,7 +939,131 @@ test("F25 offline: Renvoyer is held with the reason, and the cards' actions too 
   await waitFor(() => {
     expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
   });
-  expect(screen.getByTestId("verification-photo-gallery").props.onPress).toBeUndefined();
+  expect(screen.getByTestId("verification-photo-gallery").props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+const addressValue = () => (screen.getByTestId("verification-address").props as { value: string }).value;
+
+test("F25: the branch changed elsewhere meanwhile (VERSION_CONFLICT): the field shows its address as it is now, and nothing more is sent", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Précisez l’adresse de retrait.",
+    requested_items: ["branch_address"],
+  });
+  await openBoutique();
+  await waitFor(() => {
+    expect(addressValue()).toBe("Adresse · Gounghin");
+  });
+  await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
+  const branch = world.branches.get("brn_mer_1_1");
+  if (branch) Object.assign(branch, { address: "Rue 56.78, changée ailleurs", version: 2 });
+  // The branch read again, slowly: until it answers, the field keeps what was typed.
+  const reread = held();
+  reply("GET /v1/branches/brn_mer_1_1", reread.reply);
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("resend.errors.conflict"))).toBeTruthy();
+  expect(addressValue()).toBe("Rue 12.34, près du marché");
+  await reread.release();
+  await waitFor(() => {
+    expect(addressValue()).toBe("Rue 56.78, changée ailleurs");
+  });
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"1"']);
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
+  // Sent again from what it is now: the new version, and the submission.
+  await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"1"', '"2"']);
+});
+
+test("F25: a submission refused for another reason is said, never left silent", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Ajoutez votre pièce d’identité.",
+    requested_items: ["identity_document"],
+  });
+  await openBoutique();
+  nextDocument();
+  await fireEvent.press(await screen.findByTestId("verification-document-identity_document-add"));
+  reply(
+    "POST /v1/merchants/mer_1/verification-submissions",
+    refusal(409, "MEDIA_NOT_READY", { param: "documents" }),
+    refusal(403, "FORBIDDEN"),
+  );
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("attach.errors.slow"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("register.errors.forbidden"))).toBeTruthy();
+  // The document was sent once: each retry named the same upload.
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+});
+
+test("F25: a submission whose answer was lost, then another document chosen: a new key (never IDEMPOTENCY_MISMATCH), the server says it's already sent, and Boutique shows En examen", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Ajoutez votre pièce d’identité.",
+    requested_items: ["identity_document"],
+  });
+  await openBoutique();
+  const first = nextDocument({ name: "cnib.pdf" });
+  await fireEvent.press(await screen.findByTestId("verification-document-identity_document-add"));
+  reply("POST /v1/merchants/mer_1/verification-submissions", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-stopped")).toBeTruthy();
+  // Said as offline, as it was; and the document, accepted, isn't kept on the phone any longer.
+  expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
+  expect(filesLeft()).not.toContain(first);
+  expect(screen.getByText(tp("attach.documentChosenRequest"))).toBeTruthy();
+  nextDocument({ name: "cnib-nette.pdf" });
+  await fireEvent.press(screen.getByTestId("verification-document-identity_document-replace"));
+  await fireEvent.press(screen.getByTestId("verification-retry"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  const submissions = sent("POST", "/v1/merchants/mer_1/verification-submissions");
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]?.key).not.toBe(submissions[1]?.key);
+  // Submitted once, by the first try.
+  expect(world.merchants.get("mer_1")?.verification.version).toBe(2);
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a file the server refuses by its type when asked for its URL is said on its card, not as the business's", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("POST /v1/uploads", refusal(422, "INVALID_REQUEST", { param: "content_type" }));
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByText(tp("attach.errors.photoType"))).toBeTruthy();
+  expect(screen.queryByTestId("register-refusal")).toBeNull();
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a photo the branch refuses (NOT_FOUND naming photo_upload_ids): said on its card, to choose again; the business is kept", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("PATCH /v1/branches/brn_mer_1_1", refusal(404, "NOT_FOUND", { param: "photo_upload_ids" }));
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByText(tp("attach.errors.again"))).toBeTruthy();
+  expect(screen.getByTestId("register-place-kept")).toBeTruthy();
+  expect(world.merchants.size).toBe(1);
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a first branch whose answer was lost, then the details changed: said as saved meanwhile, and no try makes a second branch", async () => {
+  addMerchant("Maison Awa", []);
+  signIn();
+  await renderRouter(app, { initialUrl: "/inscription/boutique" });
+  expect(await screen.findByTestId("register-branch")).toBeTruthy();
+  await fillBranch();
+  reply("POST /v1/merchants/mer_1/branches", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("register-stopped")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("register-address"), "Rue 56.78");
+  await fireEvent.press(screen.getByTestId("register-retry"));
+  expect(await screen.findByText(tp("register.errors.alreadySaved"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  await waitFor(() => {
+    expect(sent("POST", "/v1/merchants/mer_1/branches")).toHaveLength(3);
+  });
+  expect(new Set(sent("POST", "/v1/merchants/mer_1/branches").map((call) => call.key)).size).toBe(1);
+  expect(world.merchants.get("mer_1")?.branches).toHaveLength(1);
 });
 
 test("signing out deletes the copies the pickers left in the app's cache", async () => {

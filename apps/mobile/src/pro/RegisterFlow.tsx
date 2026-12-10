@@ -426,8 +426,15 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       return;
     }
     if (failure.kind === "idempotencyMismatch") {
+      // An earlier try of this action reached the server: the business or branch exists. Its key
+      // stays held, so no try from this screen makes a second one; Boutique lists it.
       void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+      if (mode.kind === "add") void client.invalidateQueries({ queryKey: keys.merchant(mode.merchantId), exact: true });
       setErrors({ refusal: tp("register.errors.alreadySaved") });
+      return;
+    }
+    if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
+      setErrors({ refusal: tp("attach.errors.slow") });
       return;
     }
     if (failure.kind === "forbidden") {
@@ -508,8 +515,11 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       }
       return { merchantId: mode.merchantId, branchId: branch.id };
     } catch (error) {
-      create.settle(error);
-      refused(failureOf(error), action);
+      const failure = failureOf(error);
+      // A branch's key is kept after IDEMPOTENCY_MISMATCH (its first try made it): a new key would
+      // make a second branch. A business's is kept by `createKey` already.
+      if (!(mode.kind === "add" && failure.kind === "idempotencyMismatch")) create.settle(error);
+      refused(failure, action);
       return null;
     }
   }
@@ -535,7 +545,17 @@ function BranchForm({ mode: given }: { mode: Mode }) {
           saved,
         );
         if (documents === null) return;
-        await sendSubmission(send, client, submit, saved.merchantId, documents);
+        const said = await sendSubmission(send, client, submit, saved.merchantId, documents);
+        // Sent, incomplete or not known to have arrived: Boutique says which. Already sent or
+        // decided: Boutique shows where it stands. Any other refusal is said here, on step 2.
+        if (
+          said.kind === "refused" &&
+          said.failure.kind !== "stateConflict" &&
+          said.failure.kind !== "idempotencyMismatch"
+        ) {
+          refused(said.failure, action);
+          return;
+        }
       } catch (error) {
         refused(failureOf(error), action);
         return;

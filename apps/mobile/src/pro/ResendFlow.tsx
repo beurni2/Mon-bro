@@ -72,6 +72,12 @@ export function Resend(props: ResendFlowProps) {
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [stopped, setStopped] = useState<"offline" | "unavailable" | null>(null);
 
+  /** The branch as it is now, its address in the field (after a change made elsewhere). */
+  async function reread() {
+    const fresh = await branch.refetch();
+    if (fresh.data) setAddress(fresh.data.data.address);
+  }
+
   /** Says a refusal: on the address when it's at fault, else in words or as B02's panel. */
   function refused(failure: Failure) {
     if (failure.kind === "offline" || failure.kind === "unavailable") {
@@ -84,8 +90,7 @@ export function Resend(props: ResendFlowProps) {
     }
     if (failure.kind === "versionConflict") {
       // Changed elsewhere meanwhile: shown as it is now, for the person to check before sending again.
-      setAddress(null);
-      void branch.refetch();
+      void reread();
       setRefusal(tp("resend.errors.conflict"));
       return;
     }
@@ -93,7 +98,21 @@ export function Resend(props: ResendFlowProps) {
       setRefusal(tp("register.errors.forbidden"));
       return;
     }
-    if (failure.kind === "missing" || failure.kind === "stateConflict") {
+    // Already sent (an earlier try reached the server) or decided meanwhile: the merchant, read
+    // again by sendSubmission, shows where it stands.
+    if (failure.kind === "stateConflict") {
+      setRefusal(tp("register.errors.submitted"));
+      return;
+    }
+    if (failure.kind === "idempotencyMismatch") {
+      setRefusal(tp("register.errors.alreadySaved"));
+      return;
+    }
+    if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
+      setRefusal(tp("attach.errors.slow"));
+      return;
+    }
+    if (failure.kind === "missing") {
       void client.invalidateQueries({ queryKey: keys.merchant(merchant.id), exact: true });
       void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
       setRefusal(tp("register.errors.gone"));
@@ -151,8 +170,9 @@ export function Resend(props: ResendFlowProps) {
       );
       if (documents === null) return;
       const said = await sendSubmission(send, client, submit, merchant.id, documents);
-      if (said?.unsent) setStopped("unavailable");
-      else if (said && said.missing.length > 0) setRefusal(tp("resend.errors.incomplete"));
+      if (said.kind === "unsent") setStopped(said.stopped);
+      else if (said.kind === "incomplete") setRefusal(tp("resend.errors.incomplete"));
+      else if (said.kind === "refused") refused(said.failure);
     } catch (error) {
       refused(failureOf(error));
     } finally {

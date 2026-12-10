@@ -308,6 +308,7 @@
     "readable": "Ajouter une photo lisible",
     "replace": "Remplacer",
     "remove": "Retirer",
+    "actionOn": "{action}, {what}",
     "documentAdd": "Ajouter un document",
     "documentAsked": "Nécessaire à l’examen du dossier. PDF, JPEG ou PNG, 10 Mo au plus.",
     "documentChosen": "Document choisi, envoyé avec le dossier.",
@@ -324,7 +325,8 @@
       "camera": "L’appareil photo n’est pas autorisé. Choisissez une photo dans la galerie, ou autorisez l’appareil photo dans les réglages du téléphone.",
       "slow": "Le fichier est encore en cours de vérification. Réessayez dans un instant.",
       "photoNeeded": "Ajoutez une photo de la façade pour soumettre le dossier.",
-      "documentNeeded": "Ajoutez ce document pour soumettre le dossier."
+      "documentNeeded": "Ajoutez ce document pour soumettre le dossier.",
+      "again": "Ce fichier n’a pas pu être envoyé : choisissez-le de nouveau."
     }
   },
   "resend": {

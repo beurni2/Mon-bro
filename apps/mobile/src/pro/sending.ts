@@ -4,7 +4,9 @@
 // `photo_upload_ids`, If-Match from a fresh read), the documents for the submission. A file refused
 // or still being checked is said on its card; a failure to reach the server is thrown for the screen
 // to say. A retry sends nothing the server already has: each file's upload is resumed by its key, and
-// a photo already on the branch isn't put again.
+// a photo already on the branch isn't put again. A file's copy is deleted once the server has
+// accepted it (its upload's id is all a retry needs), and a refusal about the file itself (its type
+// or size, or an upload the server no longer has) is said on its card, never as the business's.
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -13,9 +15,10 @@ import type { Failure } from "../api/failures.ts";
 import { keys } from "../api/keys.ts";
 import { branchQuery, updateBranch, type BranchChange, type SubmittedDocument } from "../api/pro.ts";
 import { FailureError } from "../api/query.ts";
-import { sendUpload, useProgress } from "../api/uploads.ts";
+import { sendUpload, useProgress, type UploadPurpose } from "../api/uploads.ts";
 import { DOCUMENT_KINDS, type DocumentKind } from "../screens/Attachments.tsx";
 import type { Attachment } from "./attach.ts";
+import { forgetPicked } from "./picked.ts";
 
 /** Where the application went: its merchant and its branch. */
 export type Saved = { merchantId: string; branchId: string };
@@ -33,6 +36,34 @@ export function useSending() {
   /** Whether a photo is picked that isn't on the branch yet. */
   const photoPending = (photo: Attachment) => photo.file !== null && photoOn !== photo.file.key;
 
+  /** Sends one attachment's file, or finds it already sent: its upload's id once the server has
+   * accepted it, else null, said on its card. Throws what isn't about the file. */
+  async function upload(attachment: Attachment, purpose: UploadPurpose, merchantId: string): Promise<string | null> {
+    const file = attachment.file;
+    if (!file) return null;
+    let sent;
+    try {
+      sent = await sendUpload(send, file, purpose, merchantId, progressOf(file.key));
+    } catch (error) {
+      const failure = failureOf(error);
+      if (failure.kind === "invalid" && (failure.param === "content_type" || failure.param === "byte_size")) {
+        attachment.fail(failure.param === "content_type" ? "type" : "size");
+        return null;
+      }
+      throw error;
+    }
+    if (sent.kind === "gone") {
+      attachment.fail("again");
+      return null;
+    }
+    if (sent.kind !== "ready") {
+      attachment.fail(sent.kind === "slow" ? "slow" : (sent.reason ?? "unreadable"));
+      return null;
+    }
+    forgetPicked(file);
+    return sent.uploadId;
+  }
+
   /** Puts the photo picked on the branch, with `change` in the same write, at `version` (else the
    * branch's version read just before); false when it couldn't (said on the card, or thrown). */
   async function attachPhoto(
@@ -42,11 +73,8 @@ export function useSending() {
   ): Promise<boolean> {
     const file = photo.file;
     if (!file || photoOn === file.key) return true;
-    const sent = await sendUpload(send, file, "branch_photo", saved.merchantId, progressOf(file.key));
-    if (sent.kind !== "ready") {
-      photo.fail(sent.kind === "slow" ? "slow" : (sent.reason ?? "unreadable"));
-      return false;
-    }
+    const uploadId = await upload(photo, "branch_photo", saved.merchantId);
+    if (uploadId === null) return false;
     try {
       const at =
         version ??
@@ -58,7 +86,7 @@ export function useSending() {
             retry: false,
           })
         ).data.version;
-      const answer = await updateBranch(send, saved.branchId, at, { ...change, photo_upload_ids: [sent.uploadId] });
+      const answer = await updateBranch(send, saved.branchId, at, { ...change, photo_upload_ids: [uploadId] });
       client.setQueryData(keys.branch(answer.data.id), answer);
     } catch (error) {
       const failure = failureOf(error);
@@ -66,8 +94,9 @@ export function useSending() {
         photo.fail("slow");
         return false;
       }
+      // The server doesn't know this upload for the branch: another pick starts anew.
       if (failure.kind === "missing" && failure.param === "photo_upload_ids") {
-        photo.fail("unreadable");
+        photo.fail("again");
         return false;
       }
       throw error;
@@ -83,15 +112,11 @@ export function useSending() {
   ): Promise<SubmittedDocument[] | null> {
     const list: SubmittedDocument[] = [];
     for (const { kind, attachment } of documents) {
-      const file = attachment.file;
-      if (!file) continue;
-      const sent = await sendUpload(send, file, "verification_document", saved.merchantId, progressOf(file.key));
-      if (sent.kind !== "ready") {
-        attachment.fail(sent.kind === "slow" ? "slow" : (sent.reason ?? "unreadable"));
-        return null;
-      }
+      if (!attachment.file) continue;
+      const uploadId = await upload(attachment, "verification_document", saved.merchantId);
+      if (uploadId === null) return null;
       list.push({
-        upload_id: sent.uploadId,
+        upload_id: uploadId,
         kind,
         ...(kind === "branch_document" ? { branch_id: saved.branchId } : {}),
       });

@@ -4,7 +4,7 @@ Written on 10 December 2026 by the app thread, from `docs/plans/stage-1-app-pro-
 
 ## Goal
 
-The owner adds the façade's photo while registering or completing the application, adds a document only when the server asks for it, and answers Studio's request (F25) from M02 by sending what it asked for again. A file goes only to the signed upload URL the API issued for it; nothing on the phone keeps the URL, and the copy the picker leaves in the app's cache is deleted once it's sent, once it fails, and at sign-out.
+The owner adds the façade's photo while registering or completing the application, adds a document only when the server asks for it, and answers Studio's request (F25) from M02 by sending what it asked for again. A file goes only to the signed upload URL the API issued for it; nothing on the phone keeps the URL, and the copy the picker leaves in the app's cache is deleted once the server has accepted it, once it fails, when its screen closes, at sign-out, at the session's end and when the app starts. (iOS keeps one more copy of a picked document where the app can't reach: `docs/LIMITATIONS.md`.)
 
 ## How it's built
 
@@ -14,6 +14,23 @@ The owner adds the façade's photo while registering or completing the applicati
 - **Documents, only as asked.** When the last submission's `VERIFICATION_INCOMPLETE` names `identity_document` or `branch_document`, F23 lists them as rows ("Pièce d'identité", "Justificatif de la boutique": "À ajouter"), and step 2 shows a card for each ("Ajouter un document"); "Soumettre le dossier" asks for each on its card before anything is sent ("Ajoutez ce document pour soumettre le dossier."), and they go with the next submission (`documents: [{ upload_id, kind, branch_id }]`, the branch's id with a branch document). A document is shown back only by its kind and state, never its name or a preview. Likewise a photo the server said is missing.
 - **F25, Informations demandées** (`src/pro/ResendFlow.tsx`). M02 shows what Studio asked for as F25 does: the pickup address as a field when `branch_address` is asked (the branch's address to start with), "Pièce demandée" with each piece, the photo card ("Ajouter une photo lisible", "La photo précédente est conservée dans l'historique.") for `branch_photo`, a document card for each document asked, and "Renvoyer les éléments demandés" in the dock. It asks for each piece on its card first, then sends the address and the photo in one `PATCH /v1/branches/{id}` (If-Match the version read: a change made elsewhere is shown, never written over), then the documents with the submission (`submitVerification`, which the server accepts from `needs_information`), and Boutique shows M02 / En examen. An item the app can't change yet (the business's name, number or categories, the zone, the hours) stays listed with the line that it can be sent later (T53).
 - **Strings** in `strings/pro.json` (vous), with the copy lint.
+
+## After the independent review (at `d8adc74`)
+
+A fresh reviewer found no blocker for privacy or money, and these, all fixed in the commit after it:
+
+- **The file is read before anything is asked.** `sendUpload` reads the copy's bytes first (`Deps.read`); a copy gone from the cache, or one whose size changed since it was picked, is refused as unreadable on its card (another pick), never sent as "offline" forever, and never with a size the server didn't sign for. A ticket whose `Content-Type` isn't the file's is refused before the `PUT`.
+- **The type is the bytes' own.** `picked.ts` reads a copy's first bytes (`sniffed`: JPEG, PNG, PDF), not the picker's reported type: Android's picker re-encodes a HEIC or WebP photo as JPEG but reports the original type, and a PDF named ".jpg" isn't a photo.
+- **Every refusal is said.** `sendSubmission` gives what happened (`Submitted`: sent, incomplete, unsent with offline or unavailable, refused with its failure); F25 says each refusal (already sent, saved meanwhile, a file still being checked, the role, the business gone); step 2 says one on its own screen and goes to Boutique when the merchant shows where it stands.
+- **A new body is a new action.** `useCommand`'s `key(body)` starts a new key when the documents sent change after a try nobody knows the end of; a server that took the first answers STATE_CONFLICT (re-read: En examen), never IDEMPOTENCY_MISMATCH.
+- **No second branch.** On M01 for a business with no branch, IDEMPOTENCY_MISMATCH keeps the branch's key held (as step 1's key already is for the business), so no try from that screen makes a second branch.
+- **Failures about the file stay on its card.** createUpload's INVALID_REQUEST naming `content_type` or `byte_size` reads as the card's "type" or "size"; an upload the server no longer has (`getUpload` NOT_FOUND, or STATE_CONFLICT with no upload known) is `gone` ("Ce fichier n'a pas pu être envoyé : choisissez-le de nouveau.").
+- **F25's conflict** shows the branch's address as the server reads it now, once read again (not the cached one).
+- **Copies.** A copy is deleted once the server has accepted it; `forgetPicked` deletes any copy a picker gave since the app started (the iOS image picker can write at the cache's root), and refuses an address with a `..` segment once fully decoded (`%2F` included).
+- **The ticket's URL** can't carry a name and password, nor a header a credential, a cookie or the host.
+- **Accessibility.** The cards' actions are buttons in words, named with their card ("Remplacer, Pièce d'identité"), and heard as unavailable while held (`Link`'s `disabled`).
+- **Resend** is keyed by its branch; the fake API's MEDIA_NOT_READY is 409, as the contract says.
+- **Recorded, not fixed:** iOS's extra copy of a picked document (`docs/LIMITATIONS.md`); `expo prebuild` applying `expo-image-picker`'s plugin on its own, with English prompts and the microphone, in the store builds (FQ38).
 
 ## Tests, written first (`apps/mobile/tests/`)
 
@@ -34,4 +51,5 @@ Built from the components: the photo card's states (chosen, sending, being check
 
 - `expo/fetch` with a binary body is what SDK 58's documentation shows for a `POST`; the `PUT` is the same call, unproven until `dev`. The Lab and the fake API stand in until the api lane's uploads are on `dev` (its slice 5, PR #63), and `submitVerification` with documents until its 5v.
 - Whether `GET /v1/branches/{id}` lists a draft merchant's photo before approval (the api plan keeps the public derivative back until approval): the app reads "a photo is there" from `photos.length` and shows no image, so either reading works.
-- The camera in Expo Go asks Expo Go's own permission text: the store build's text comes at the store switch (Stage 5).
+- The camera in Expo Go asks Expo Go's own permission text: the store build's text comes at the store switch (Stage 5); FQ38.
+- `main`'s API still answers NOT_FOUND for any `photo_upload_ids` on a branch (`services/api/src/pro.ts`, `photosRefused`) until the api lane wires photos; on `dev`, a photo then reads "Ce fichier n'a pas pu être lu" on its card.

@@ -186,23 +186,27 @@ export function isBranch(value: unknown): value is BranchBody {
 }
 
 /** An HTTP header's name, as RFC 9110 spells a token, and a value without a line break: a ticket's
- * header can't smuggle another header or a second request into the `PUT`. */
+ * header can't smuggle another header or a second request into the `PUT`. Nor can it name a
+ * credential, a cookie or the host: the `PUT` carries none (src/api/uploads.ts). */
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const CREDENTIAL = /^(authorization|cookie|host|proxy-.*)$/i;
 const isHeader = (value: unknown) =>
   isObject(value) &&
   typeof value.name === "string" &&
   TOKEN.test(value.name) &&
+  !CREDENTIAL.test(value.name) &&
   typeof value.value === "string" &&
   !/[\r\n\0]/.test(value.value);
 
 /** `POST /v1/uploads`: where to put one file. Only an https URL is taken (the contract's pattern),
- * so a file never travels in the clear; the screens never see it (src/api/uploads.ts). */
+ * so a file never travels in the clear, and one without a name and password in it; the screens
+ * never see it (src/api/uploads.ts). */
 export function isTicket(value: unknown): value is TicketBody {
   return (
     isObject(value) &&
     isText(value.upload_id) &&
     typeof value.upload_url === "string" &&
-    /^https:\/\/[^/?#\s]+\/\S*$/.test(value.upload_url) &&
+    /^https:\/\/[^/?#@\s]+\/\S*$/.test(value.upload_url) &&
     isListOf(value.headers, isHeader) &&
     isInstant(value.expires_at)
   );

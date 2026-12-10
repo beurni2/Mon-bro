@@ -10,6 +10,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { commandHeaders, type HeldCommand } from "./commands.ts";
+import type { Failure } from "./failures.ts";
 import { keys } from "./keys.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -140,33 +141,48 @@ export function keepVerification(client: QueryClient, merchantId: string, answer
   client.removeQueries({ queryKey: submissionKey(merchantId), exact: true });
 }
 
+/** What a submission's try came to: sent (the cache holds the new verification); refused as
+ * incomplete (VERIFICATION_INCOMPLETE, with what's missing); not known to have reached the server;
+ * or refused for another reason, which the screen says. */
+export type Submitted =
+  | { kind: "sent" }
+  | { kind: "incomplete"; missing: string[] }
+  | { kind: "unsent"; stopped: "offline" | "unavailable" }
+  | { kind: "refused"; failure: Failure };
+
 /** Sends the application for review with the screen's held command (the same key for every retry
- * of this action, T54), and keeps what the answer says: the new verification, or what's missing
- * (VERIFICATION_INCOMPLETE), or that the try didn't reach the server. One already submitted or
- * decided (STATE_CONFLICT) reads the merchant again, which shows where it stands. Gives what was
- * kept: null once submitted. */
+ * of this action, T54; a new one once the documents sent change), and keeps what the answer says:
+ * the new verification, or what's missing (VERIFICATION_INCOMPLETE), or that the try didn't reach
+ * the server, for M01 / Dossier incomplet. One already submitted or decided (STATE_CONFLICT), or a
+ * key the server already knows with another body (IDEMPOTENCY_MISMATCH), reads the merchant again,
+ * which shows where it stands; the screen says the refusal. */
 export async function sendSubmission(
   send: Send,
   client: QueryClient,
   command: HeldCommand,
   merchantId: string,
   documents: readonly SubmittedDocument[] = [],
-): Promise<Submission | null> {
+): Promise<Submitted> {
   try {
-    const answer = await submitVerification(send, command.key(), merchantId, documents);
+    const answer = await submitVerification(send, command.key(JSON.stringify(documents)), merchantId, documents);
     command.settle();
     keepVerification(client, merchantId, answer);
-    return null;
+    return { kind: "sent" };
   } catch (error) {
     command.settle(error);
-    const failure = error instanceof FailureError ? error.failure : null;
-    const said: Submission =
-      failure?.kind === "rule" && failure.code === "VERIFICATION_INCOMPLETE"
-        ? { missing: failure.missing, unsent: false }
-        : { missing: [], unsent: failure === null || failure.kind === "offline" || failure.kind === "unavailable" };
-    client.setQueryData<Submission>(submissionKey(merchantId), said);
-    if (failure?.kind === "stateConflict")
+    const failure: Failure = error instanceof FailureError ? error.failure : { kind: "unavailable" };
+    if (failure.kind === "rule" && failure.code === "VERIFICATION_INCOMPLETE") {
+      client.setQueryData<Submission>(submissionKey(merchantId), { missing: failure.missing, unsent: false });
+      return { kind: "incomplete", missing: failure.missing };
+    }
+    if (failure.kind === "offline" || failure.kind === "unavailable") {
+      client.setQueryData<Submission>(submissionKey(merchantId), { missing: [], unsent: true });
+      return { kind: "unsent", stopped: failure.kind };
+    }
+    if (failure.kind === "stateConflict" || failure.kind === "idempotencyMismatch") {
+      client.removeQueries({ queryKey: submissionKey(merchantId), exact: true });
       await client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
-    return said;
+    }
+    return { kind: "refused", failure };
   }
 }

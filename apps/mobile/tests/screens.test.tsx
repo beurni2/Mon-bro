@@ -846,7 +846,10 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Adresse physique")).toBeTruthy();
     expect(screen.getByText("Photo de la façade")).toBeTruthy();
     expect(screen.getByText("Photo choisie, envoyée avec le dossier.")).toBeTruthy();
-    expect(screen.getByTestId("register-photo-replace").props.accessibilityRole).toBe("link");
+    // An action, not a way somewhere: a button in words, named with its card for a screen reader.
+    expect(screen.getByTestId("register-photo-replace").props.accessibilityRole).toBe("button");
+    expect(screen.getByTestId("register-photo-replace").props.accessibilityLabel).toBe("Remplacer, Photo de la façade");
+    expect(screen.getByTestId("register-photo-remove").props.accessibilityLabel).toBe("Retirer, Photo de la façade");
     expect(style(screen.getByTestId("register-photo-replace")).minHeight).toBeGreaterThanOrEqual(48);
     expect(screen.getByText("Retirer")).toBeTruthy();
     expect(screen.getByText("Soumettre le dossier")).toBeTruthy();
@@ -887,7 +890,7 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(error.props.accessibilityRole).toBe("alert");
     expect(screen.getByText("Ce fichier n’a pas pu être lu\u00A0: choisissez-en un autre.")).toBeTruthy();
     for (const id of ["register-photo-gallery", "register-photo-camera"]) {
-      expect(screen.getByTestId(id).props.accessibilityRole).toBe("link");
+      expect(screen.getByTestId(id).props.accessibilityRole).toBe("button");
       expect(style(screen.getByTestId(id)).minHeight).toBeGreaterThanOrEqual(48);
     }
     expect(screen.getByText("Ajouter une photo")).toBeTruthy();
@@ -903,6 +906,13 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Ajouter un document")).toBeTruthy();
     expect(screen.getByText("Ajoutez ce document pour soumettre le dossier.")).toBeTruthy();
     expect(screen.getByTestId("register-document-branch_document-error").props.accessibilityRole).toBe("alert");
+    // Two cards, the same words on their actions: a screen reader hears which card each acts on.
+    expect(screen.getByTestId("register-document-identity_document-replace").props.accessibilityLabel).toBe(
+      "Remplacer, Pièce d’identité",
+    );
+    expect(screen.getByTestId("register-document-branch_document-add").props.accessibilityLabel).toBe(
+      "Ajouter un document, Justificatif de la boutique",
+    );
   });
 
   test.each([
@@ -953,7 +963,10 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     await show("M02-informations-demandees-envoi");
     expect(screen.getByText("Envoi…")).toBeTruthy();
     expect(screen.getByText("Photo choisie, envoyée avec les éléments demandés.")).toBeTruthy();
-    expect(screen.getByTestId("verification-photo-replace").props.onPress).toBeUndefined();
+    // Held, and heard as unavailable rather than as plain text.
+    const replace = screen.getByTestId("verification-photo-replace");
+    expect(replace.props.accessibilityRole).toBe("button");
+    expect(replace.props.accessibilityState).toMatchObject({ disabled: true });
   });
 
   test("M02 / En examen: the date it was sent, read in full; the file transmitted; no dock", async () => {

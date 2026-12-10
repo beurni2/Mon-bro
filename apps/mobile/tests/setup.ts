@@ -34,8 +34,15 @@ jest.mock("expo-network", () => ({
 // nothing, as if the person closed them. A `PUT` through `expo/fetch` goes to the same fetch the
 // fake API answers (tests/fake-api.ts).
 jest.mock("expo-file-system", () => {
-  const files = new Map<string, number>();
+  // Each file by address: its size, and its first bytes (the rest reads as zeros).
+  const files = new Map<string, { size: number; head: number[] }>();
   const uriOf = (part: string | { uri: string }) => (typeof part === "string" ? part : part.uri);
+  const content = (uri: string, length: number) => {
+    const file = files.get(uri);
+    const bytes = new Uint8Array(Math.min(length, file?.size ?? 0));
+    bytes.set((file?.head ?? []).slice(0, bytes.length));
+    return bytes;
+  };
   class File {
     readonly uri: string;
     constructor(...parts: (string | { uri: string })[]) {
@@ -45,13 +52,22 @@ jest.mock("expo-file-system", () => {
       return files.has(this.uri);
     }
     get size() {
-      return files.get(this.uri) ?? 0;
+      return files.get(this.uri)?.size ?? 0;
     }
     delete() {
       if (!files.delete(this.uri)) throw new Error("no such file");
     }
     bytes() {
-      return Promise.resolve(new Uint8Array(files.get(this.uri) ?? 0));
+      if (!files.has(this.uri)) return Promise.reject(new Error("no such file"));
+      return Promise.resolve(content(this.uri, files.get(this.uri)?.size ?? 0));
+    }
+    open() {
+      if (!files.has(this.uri)) throw new Error("no such file");
+      const uri = this.uri;
+      return {
+        readBytesSync: (length: number) => content(uri, length),
+        close: () => undefined,
+      };
     }
   }
   class Directory {
@@ -66,7 +82,13 @@ jest.mock("expo-file-system", () => {
       for (const uri of [...files.keys()]) if (uri.startsWith(this.uri)) files.delete(uri);
     }
   }
-  return { __files: files, File, Directory, Paths: { cache: { uri: "file:///data/app/cache/" } } };
+  return {
+    __files: files,
+    File,
+    Directory,
+    FileMode: { ReadOnly: "r" },
+    Paths: { cache: { uri: "file:///data/app/cache/" } },
+  };
 });
 jest.mock("expo-image-picker", () => {
   const queue: unknown[] = [];

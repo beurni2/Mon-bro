@@ -244,6 +244,8 @@ export function ShopHome() {
   if (status === "needs_information")
     return (
       <Resend
+        // Another branch chosen: another form, nothing typed or picked carried over.
+        key={active.branch.id}
         header={header}
         merchant={{ ...shown, verification: { ...shown.verification, status } }}
         branchId={active.branch.id}

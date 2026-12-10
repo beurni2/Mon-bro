@@ -4,7 +4,8 @@
 // built from the same components (no frame yet: the next handoff's). A document is shown only by
 // its kind and whether one is chosen, never its name or a preview (T14); a photo isn't shown either:
 // the copy stays a file on its way to the server. What went wrong is said under the card, in words,
-// and announced (T49).
+// and announced (T49). Each action is a button in words; a screen reader hears which card it acts on
+// ("Remplacer, Pièce d'identité"), and hears it unavailable while the application is sent.
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
@@ -19,8 +20,9 @@ export type DocumentKind = "identity_document" | "branch_document";
 export const DOCUMENT_KINDS: readonly DocumentKind[] = ["identity_document", "branch_document"];
 
 /** What a card says went wrong: a file refused (on the phone or by the server), the camera not
- * allowed, the check still running, or the file still needed for the submission. */
-export type AttachError = "type" | "size" | "unreadable" | "camera" | "slow" | "needed";
+ * allowed, the check still running, the file still needed for the submission, or an upload the
+ * server no longer has (the file must be chosen again). */
+export type AttachError = "type" | "size" | "unreadable" | "camera" | "slow" | "needed" | "again";
 
 type Actions = {
   /** Disabled while the application is being sent, or offline. */
@@ -68,10 +70,31 @@ function Title({ title }: { title: string }) {
   );
 }
 
+/** One of a card's actions: words in forest that act, named with their card for a screen reader. */
+function Action(props: {
+  label: string;
+  of?: string | undefined;
+  onPress: () => void;
+  disabled: boolean;
+  testID: string;
+}) {
+  return (
+    <Link
+      role="button"
+      label={props.label}
+      accessibilityLabel={props.of ? tp("attach.actionOn", { action: props.label, what: props.of }) : undefined}
+      onPress={props.onPress}
+      disabled={props.disabled}
+      style={styles.wide}
+      testID={props.testID}
+    />
+  );
+}
+
 /** The façade's photo (F22, F25). */
 export function PhotoCard(props: PhotoCardProps) {
-  const active = !props.disabled;
-  const act = (run: () => void) => (active ? run : undefined);
+  const disabled = Boolean(props.disabled);
+  const title = tp("attach.photoTitle");
   const line =
     props.state === "chosen"
       ? tp(props.goesWith === "request" ? "attach.photoChosenRequest" : "attach.photoChosen")
@@ -83,44 +106,47 @@ export function PhotoCard(props: PhotoCardProps) {
   const error = props.error ? errorWords(props.error, "photo") : "";
   return (
     <Card testID={props.testID}>
-      <Title title={tp("attach.photoTitle")} />
+      <Title title={title} />
       <Txt variant="sub" testID={`${props.testID}-line`}>
         {line}
       </Txt>
       {props.state === "chosen" ? (
         <View style={styles.links}>
-          <Link
+          <Action
             label={tp("attach.replace")}
-            onPress={act(props.onGallery)}
-            style={styles.wide}
+            of={title}
+            onPress={props.onGallery}
+            disabled={disabled}
             testID={`${props.testID}-replace`}
           />
-          <Link
+          <Action
             label={tp("attach.remove")}
-            onPress={act(props.onRemove)}
-            style={styles.wide}
+            of={title}
+            onPress={props.onRemove}
+            disabled={disabled}
             testID={`${props.testID}-remove`}
           />
         </View>
       ) : props.state === "saved" && !props.requested ? (
-        <Link
+        <Action
           label={tp("attach.replace")}
-          onPress={act(props.onGallery)}
-          style={styles.wide}
+          of={title}
+          onPress={props.onGallery}
+          disabled={disabled}
           testID={`${props.testID}-replace`}
         />
       ) : (
         <View style={styles.links}>
-          <Link
+          <Action
             label={tp(props.requested ? "attach.readable" : "attach.gallery")}
-            onPress={act(props.onGallery)}
-            style={styles.wide}
+            onPress={props.onGallery}
+            disabled={disabled}
             testID={`${props.testID}-gallery`}
           />
-          <Link
+          <Action
             label={tp("attach.camera")}
-            onPress={act(props.onCamera)}
-            style={styles.wide}
+            onPress={props.onCamera}
+            disabled={disabled}
             testID={`${props.testID}-camera`}
           />
         </View>
@@ -140,12 +166,12 @@ export type DocumentCardProps = Actions & {
 
 /** A document the server asked for: "Pièce d'identité", "Justificatif de la boutique". */
 export function DocumentCard(props: DocumentCardProps) {
-  const active = !props.disabled;
-  const act = (run: () => void) => (active ? run : undefined);
+  const disabled = Boolean(props.disabled);
+  const title = tp(`attach.kind.${props.kind}`);
   const error = props.error ? errorWords(props.error, "document") : "";
   return (
     <Card testID={props.testID}>
-      <Title title={tp(`attach.kind.${props.kind}`)} />
+      <Title title={title} />
       <Txt variant="sub" testID={`${props.testID}-line`}>
         {props.chosen
           ? tp(props.goesWith === "request" ? "attach.documentChosenRequest" : "attach.documentChosen")
@@ -153,24 +179,27 @@ export function DocumentCard(props: DocumentCardProps) {
       </Txt>
       {props.chosen ? (
         <View style={styles.links}>
-          <Link
+          <Action
             label={tp("attach.replace")}
-            onPress={act(props.onPick)}
-            style={styles.wide}
+            of={title}
+            onPress={props.onPick}
+            disabled={disabled}
             testID={`${props.testID}-replace`}
           />
-          <Link
+          <Action
             label={tp("attach.remove")}
-            onPress={act(props.onRemove)}
-            style={styles.wide}
+            of={title}
+            onPress={props.onRemove}
+            disabled={disabled}
             testID={`${props.testID}-remove`}
           />
         </View>
       ) : (
-        <Link
+        <Action
           label={tp("attach.documentAdd")}
-          onPress={act(props.onPick)}
-          style={styles.wide}
+          of={title}
+          onPress={props.onPick}
+          disabled={disabled}
           testID={`${props.testID}-add`}
         />
       )}

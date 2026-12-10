@@ -299,7 +299,7 @@ function uploadRefused(ids: readonly string[], merchantId: string, purpose: stri
     const upload = world.uploads.get(id);
     if (!upload || upload.merchant_id !== merchantId || upload.purpose !== purpose)
       return refusal(404, "NOT_FOUND", { param });
-    if (upload.status !== "ready") return refusal(422, "MEDIA_NOT_READY", { param });
+    if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param });
   }
   return null;
 }
