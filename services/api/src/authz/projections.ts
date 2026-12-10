@@ -353,6 +353,48 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     "VariantMergePreview.affected": ["branches", "stock_lines", "units"],
     VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
+    // S14 (spec §19; T13, T44): the switches with their scopes' names (a branch's with its zone), a
+    // preview's counts, the history with its operators; the merchants with their branches for the
+    // scope picker (nothing of a verification, an owner or staff); the operators, masked (T13).
+    FeatureSwitchList: ["items:FeatureSwitch[]"],
+    FeatureSwitch: ["key", "scope", "scope_id", "scope_name", "scope_zone:ZoneRef", "enabled", "version", "changed_at"],
+    FeatureSwitchPreview: [
+      "preview_id",
+      "key",
+      "scope",
+      "scope_id",
+      "scope_name",
+      "scope_zone:ZoneRef",
+      "enabled",
+      "impact:Impact",
+      "expires_at",
+      "server_time",
+    ],
+    FeatureSwitchChange: [
+      "id",
+      "key",
+      "scope",
+      "scope_id",
+      "scope_name",
+      "scope_zone:ZoneRef",
+      "enabled",
+      "reason",
+      "by:Operator",
+      "version",
+      "effective_at",
+    ],
+    FeatureSwitchChangePage: ["items:FeatureSwitchChange[]", "next_cursor"],
+    StudioMerchantPage: ["items:StudioMerchant[]", "next_cursor"],
+    StudioMerchant: ["id", "business_name", "branches:BranchRef[]"],
+    StudioStaffList: ["items:StudioStaffMember[]"],
+    StudioStaffMember: [
+      "user_id",
+      "display_name",
+      "phone_suffix",
+      "roles[]",
+      "second_factor_enrolled",
+      "last_signed_in_at",
+    ],
   },
 };
 

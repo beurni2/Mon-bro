@@ -94,7 +94,7 @@ export function comparable(answer: LightMyRequestResponse): string {
   return JSON.stringify({ status: answer.statusCode, headers, body });
 }
 
-export function makeKit(options: { testCodes?: Record<string, string> } = {}): Kit {
+export function makeKit(options: { testCodes?: Record<string, string>; environment?: "dev" | "prod" } = {}): Kit {
   const sql = appSql(6);
   const clock = fakeClock(START);
   const auth = testAuth(options.testCodes);
@@ -102,7 +102,7 @@ export function makeKit(options: { testCodes?: Record<string, string> } = {}): K
   const logs: string[] = [];
   const storage = fakeStorage();
   const app = buildApp(
-    { sql, clock, auth, sms, environment: "dev", storage },
+    { sql, clock, auth, sms, environment: options.environment ?? "dev", storage },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   const phones: string[] = [];

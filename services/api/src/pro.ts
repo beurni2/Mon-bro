@@ -658,8 +658,10 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
  * What guests will see of a branch (getStorefrontPreview; M20, Aperçu public; W03): the contract's
  * PublicStorefront and nothing else (T9, T16), for the owner or a manager there. It's published
  * once the merchant's verification is approved, restricted included (spec §18, §32). Its standing:
- * closed when its zone or locality is closed (spec §21), restricted when the verification is,
- * otherwise verified, as it will read once approved.
+ * closed when its zone or locality is closed (spec §21), or when the branch is suspended (every
+ * feature switched off at it or its merchant from S14, db/migrations/0013 `app.branch_suspended`;
+ * still published, so an existing link explains it), restricted when the verification is, otherwise
+ * verified, as it will read once approved.
  */
 export async function getStorefrontPreview(
   deps: Deps,
@@ -673,13 +675,13 @@ export async function getStorefrontPreview(
     const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
     if ("refusal" in who) return who;
     const row = await branchRow(tx, branchId);
-    const [merchant] = await tx<{ business_name: string; status: string }[]>`
-      SELECT m.business_name, v.status
+    const [merchant] = await tx<{ business_name: string; status: string; suspended: boolean }[]>`
+      SELECT m.business_name, v.status, app.branch_suspended(${branchId}) AS suspended
       FROM app.merchant m JOIN app.verification v ON v.merchant_id = m.id
       WHERE m.id = ${facts.merchantId}
     `;
     if (row === null || !merchant) return MISSING;
-    const open = row.zone_active && row.locality_active;
+    const open = row.zone_active && row.locality_active && !merchant.suspended;
     return {
       preview: {
         storefront: {
