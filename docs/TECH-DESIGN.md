@@ -59,7 +59,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
 | `tools/ops/`, `infra/` | The scripts the `ops` workflow runs; `fly.toml` files and Dockerfiles | api |
 | `design/reference/` | `ux-v1/`, `brand/`, `claude-design/`, `components/`, `screens/`, `INVENTORY.md` | app, within ADR-021 |
 | `docs/` | The sources, the rulebook, the journal (the hub `JOURNAL.md`, and `journal/` with each lane's file and its log entries, one file each: ADR-037) and the logs; `progress/` (each lane's short view, indexed by `PROGRESS.md`); `docs/reference/` (the founder's bundle as delivered), `docs/plans/`, `docs/design/`, `docs/spikes/`, `docs/policy/`, `docs/runbooks/` | shared, by `docs/MILESTONES.md`, "Lanes" |
-| `.github/`, `.claude/`, `.yamllint.yaml`, `.gitattributes` | The workflows and the PR template; Claude Code's project settings; the YAML lint settings; how git merges the three logs (`merge=union`, ADR-037), any `.gitattributes` counting | CI-configuration PRs only |
+| `.github/`, `.claude/`, `.yamllint.yaml`, `.gitattributes` | The workflows and the PR template; Claude Code's project settings; the YAML lint settings; how git merges the three logs (`merge=union`, ADR-037); a `.gitattributes` in any folder counts | CI-configuration PRs only |
 | The `evidence` branch | An orphan branch, never merged: screenshots, contact sheets, Expo Go links, gate reports, test logs | the workflows and the lanes |
 
 **The `evidence` branch** keeps only what each run touched, the full sets at gates, contact sheets as JPEG, and a monthly reset with the founder's yes, because every clone fetches it.
@@ -225,10 +225,10 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 - the copy lint over every string file;
 - every `tools/ci/*_test.py`, the journal tools' among them.
 
-**Three guards**, all skipped on `main` itself; the first two compare the branch with `main`.
+**Three guards and the ratchet** (`ci_steps.py ratchet`: no target on `main` goes missing from the branch), all in the `guards` job and all skipped on `main` itself; guards 1 and 2 and the ratchet compare the branch with `main`.
 - **Guard 1:** a branch that changes `.yamllint.yaml`, any `.gitattributes`, `.github/`, `.claude/` or `tools/ci/` changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and the journal (`docs/JOURNAL.md`, and its Markdown files under `docs/journal/`, ADR-037) (T58).
 - **Guard 2:** the journal check, `python3 tools/ci/journal_check.py --branch`.
-- **Guard 3:** `python3 tools/ci/log_numbers.py`: no ADR heading, FQ entry or limitation (its Limit cell) written twice in `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md`, and no field line twice in one ADR or FQ entry, which their `merge=union` would otherwise keep silently (ADR-037). A line inside an item's text kept twice still passes, so reading `git diff HEAD^1` of the logs after merging `main` stays the rule (`docs/GITHUB.md`). On `main`, `tools/ci/log_numbers_test.py` reads the logs in the `tools` job.
+- **Guard 3:** `python3 tools/ci/log_numbers.py`: no ADR heading, FQ entry or limitation (its Limit cell) written twice in `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md`, and no field line twice in one ADR or FQ entry, which their `merge=union` would otherwise keep silently (ADR-037). A line inside an item's text kept twice still passes, so reading `git diff HEAD^1` of the logs after merging `main` stays the rule (`docs/GITHUB.md`). On `main` and on every branch, the `tools` job's `tools/ci/log_numbers_test.py` (`test_the_repository_s_logs_pass`) reads the real logs too.
 
 The final `ci` job has `if: always()` and `needs:` on every other job, and fails unless every result is `success`.
 
