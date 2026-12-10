@@ -187,3 +187,11 @@ export function submit(
     headers: key === null ? {} : { "idempotency-key": key },
   });
 }
+
+/** An answer as T7 compares two: its status, its headers but the date, length and request id, its body but the request id. */
+export function comparable(answer: LightMyRequestResponse): Json {
+  const varying = new Set(["date", "content-length", "x-request-id"]);
+  const headers = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !varying.has(name)));
+  const body = Object.fromEntries(Object.entries(answer.json<Json>()).filter(([name]) => name !== "request_id"));
+  return { status: answer.statusCode, headers, body };
+}

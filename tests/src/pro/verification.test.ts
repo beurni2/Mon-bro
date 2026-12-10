@@ -5,8 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { label, Places } from "../geography/places.ts";
-import { addBranch, patchBranch, plantUpload, shop, staff, submit, verify, withPhoto, type Shop } from "./shops.ts";
+import { label, Places, uid } from "../geography/places.ts";
+import { addBranch, comparable, plantUpload, shop, staff, submit, verify, withPhoto, type Shop } from "./shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -236,6 +236,20 @@ describe("submitVerification (spec §18; M02)", () => {
     expect((await verificationOf(boutique))["status"]).toBe("draft");
   });
 
+  it("answers a competitor's document exactly as an id that names nothing, headers and body (T7)", async () => {
+    const boutique = await readyShop();
+    const theirs = await plantUpload(kit, rival.merchantId, rival.owner.id, "verification_document");
+    const answers = [];
+    for (const id of [theirs, uid("upl")]) {
+      const answer = await submit(kit, boutique.owner.access, boutique.merchantId, {
+        documents: [{ upload_id: id, kind: "identity_document" }],
+      });
+      answers.push(comparable(answer));
+    }
+    expect(answers[0]).toEqual(answers[1]);
+    expect(answers[0]?.["status"]).toBe(404);
+  });
+
   it("refuses a document already submitted, on a resubmission", async () => {
     const boutique = await readyShop();
     const document = await plantUpload(kit, boutique.merchantId, boutique.owner.id, "verification_document");
@@ -287,27 +301,28 @@ describe("submitVerification (spec §18; M02)", () => {
     expect((await submit(kit, undefined, boutique.merchantId)).statusCode).toBe(401);
   });
 
-  it("keeps a branch's photo from going while a submission is judged: the branch is locked first", async () => {
+  it("judges a submission after a photo's removal under way commits: it waits for the branch, then finds no photo", async () => {
     const boutique = await readyShop();
-    const photos = (await kit.get(`/v1/branches/${boutique.branchId}`, boutique.owner.access)).json<{
-      photos: Json[];
-      version: number;
-    }>();
-    const [submitted, emptied] = await Promise.all([
-      submit(kit, boutique.owner.access, boutique.merchantId),
-      patchBranch(kit, boutique.owner.access, boutique.branchId, { photo_upload_ids: [] }, photos.version),
-    ]);
-    // Either order is fine, but a submission never commits on a branch whose photo has gone.
-    expect(emptied.statusCode).toBe(200);
-    if (submitted.statusCode === 201) {
-      const [event] = await kit.sql<{ at: Date }[]>`
-        SELECT e.occurred_at AS at FROM app.verification_event e JOIN app.verification v ON v.id = e.verification_id
-        WHERE v.merchant_id = ${boutique.merchantId}`;
-      const [detached] = await kit.sql<{ at: Date }[]>`
-        SELECT detached_at AS at FROM app.branch_photo WHERE branch_id = ${boutique.branchId}`;
-      expect(event?.at.getTime()).toBeLessThanOrEqual(detached?.at.getTime() ?? 0);
-    } else {
-      expect(submitted.json<Json>()).toMatchObject({ code: "VERIFICATION_INCOMPLETE", missing: ["branch_photo"] });
-    }
+    const started: Promise<{ statusCode: number; json: () => unknown }>[] = [];
+    await kit.sql.begin(async (tx) => {
+      // The removal holds the branch's row, as updateBranch does, and takes the photo off.
+      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+      await tx`SELECT id FROM app.branch WHERE id = ${boutique.branchId} FOR UPDATE`;
+      await tx`
+        UPDATE app.branch_photo SET detached_at = '2026-12-02T08:42:00Z'
+        WHERE branch_id = ${boutique.branchId} AND detached_at IS NULL`;
+      started.push(submit(kit, boutique.owner.access, boutique.merchantId));
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE ${me?.pid ?? 0}::int = ANY(pg_catalog.pg_blocking_pids(pid))`;
+        if ((row?.waiting ?? 0) > 0) break;
+        if (look === 250) throw new Error("verification: the submission never waited on the branch");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const answer = await started[0];
+    expect(answer?.json()).toMatchObject({ code: "VERIFICATION_INCOMPLETE", missing: ["branch_photo"] });
+    expect((await verificationOf(boutique))["status"]).toBe("draft");
   });
 });

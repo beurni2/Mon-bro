@@ -538,6 +538,23 @@ function branchChange(
   };
 }
 
+/**
+ * A change of the first branch's photos at its current version: its photo kept, and a fresh one of
+ * the caller's own attached (the owner's, for a caller who may not attach), its id for the branch's
+ * readers.
+ */
+function photoChange() {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const fresh = await w.freshPhoto(role);
+    return {
+      body: { photo_upload_ids: [w.shops.uploads.photo, fresh] },
+      headers: { "if-match": `"${String(await w.branchVersion(w.shops.branch))}"` },
+      sentinels: [{ label: "a fresh photo's id", forms: [fresh], visibleTo: FIRST_BRANCH_STAFF }],
+    };
+  };
+}
+
 const current = (version: number) => `"${String(version)}"`;
 const another = (version: number) => `"${String(version + 1)}"`;
 const unknownId = (prefix: string) => random(prefix);
@@ -1178,6 +1195,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: branchChange(current),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
+        name: "a fresh photo of the caller's own added to the branch's photo",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: photoChange(),
         cells: managerCells(ofBranch(200)),
       },
       {

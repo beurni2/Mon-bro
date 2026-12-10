@@ -88,7 +88,8 @@ export type Refusing = { readonly refusal: ErrorCodeName; readonly facts?: Error
 /**
  * A command's receipt, for an operation that takes an `Idempotency-Key`. Its stored answer is the
  * projected answer as first sent, kept for the caller's retries: a command whose answer carries a
- * restricted value (a pickup code, a document's reference; T13) must not store it here as it is.
+ * restricted value (a pickup code, a signed URL; T13) must not store it here as it is: a signed URL
+ * is added after the commit, by `runCommand`'s `finish`.
  */
 export interface Receipt {
   readonly callerId: string;

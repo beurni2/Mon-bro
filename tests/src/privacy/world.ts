@@ -201,6 +201,11 @@ export interface PlantedWorld extends World {
   merchantVersion(): Promise<number>;
   /** A branch's version now. */
   branchVersion(branchId: string): Promise<number>;
+  /**
+   * A new ready photo of the merchant's, never attached: the manager's for the manager, the owner's
+   * for anyone else (whose attaching it is refused before it's looked at).
+   */
+  freshPhoto(role: Role): Promise<string>;
   /** A verification's version now. */
   verificationVersion(verificationId: string): Promise<number>;
 }
@@ -836,6 +841,12 @@ export async function plantWorld(
     async branchVersion(branchId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch WHERE id = ${branchId}`;
       return row?.version ?? 0;
+    },
+    async freshPhoto(role) {
+      const id = random("upl");
+      const uploader = role === "staff.manager" ? staffUsers["staff.manager"] : staffUsers["staff.owner"];
+      await sql.begin((tx) => readyUpload(tx, id, merchant, uploader, "branch_photo"));
+      return id;
     },
     async verificationVersion(verificationId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.verification WHERE id = ${verificationId}`;

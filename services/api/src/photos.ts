@@ -84,8 +84,8 @@ const PHOTOS: Refused = { refusal: "NOT_FOUND", facts: { param: "photo_upload_id
 const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_upload_ids" } };
 
 /**
- * Makes `ids` the branch's photos, in order (`photo_upload_ids`), under the branch's lock, which the
- * command took first; the uploads are locked after it, by id (the slice's lock order). An id is one
+ * Makes `ids` the branch's photos, in order (`photo_upload_ids`), under the branch's lock and then
+ * the uploads' (`lockUploads`), which the command took before its clock (the slice's lock order). An id is one
  * of the branch's own photos, kept; or the caller's own `branch_photo` upload of this merchant, never
  * attached anywhere, which `decide`'s `upload.create` still lets the caller make: anything else is
  * NOT_FOUND (T7), and one not ready MEDIA_NOT_READY. Answers "unchanged" when `ids` are already the
@@ -122,12 +122,14 @@ export async function attachPhotos(
     ) {
       return PHOTOS;
     }
+    // After the uploads' lock, in a statement of its own, so it sees an attachment committed while
+    // this command waited for it.
     const rows = await tx<
       { id: string; merchant_id: string; uploader_id: string; purpose: string; status: string; attached: boolean }[]
     >`
       SELECT u.id, u.merchant_id, u.uploader_id, u.purpose, u.status,
              EXISTS (SELECT 1 FROM app.branch_photo p WHERE p.upload_id = u.id) AS attached
-      FROM app.upload u WHERE u.id = ANY(${added}) ORDER BY u.id FOR UPDATE OF u
+      FROM app.upload u WHERE u.id = ANY(${added}) ORDER BY u.id
     `;
     const usable = rows.filter(
       (row) =>

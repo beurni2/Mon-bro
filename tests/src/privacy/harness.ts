@@ -209,8 +209,20 @@ function echoed(bad: string): string {
   }
 }
 
-function toAnswer(where: string, role: ActiveRole, response: LightMyRequestResponse): Answer {
-  return { where, role, status: response.statusCode, headers: response.headers, body: response.body };
+function toAnswer(
+  where: string,
+  role: ActiveRole,
+  response: LightMyRequestResponse,
+  params?: Readonly<Record<string, string>>,
+): Answer {
+  return {
+    where,
+    role,
+    status: response.statusCode,
+    headers: response.headers,
+    body: response.body,
+    ...(params === undefined ? {} : { params }),
+  };
 }
 
 /** An answer as T7 compares it: everything but the date and the request's own id. */
@@ -367,6 +379,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
               headers: { ...headers, ...prepared.headers },
               ...(prepared.body === undefined ? {} : { payload: prepared.body }),
             }),
+            params,
           );
           answers += 1;
           for (const secret of handedOut(answer)) logOnly.add(secret);
@@ -395,6 +408,7 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
               headers: { ...headers, ...prepared.headers },
               ...(prepared.body === undefined ? {} : { payload: prepared.body }),
             }),
+            guessed,
           );
           answers += 1;
           for (const secret of handedOut(guess)) logOnly.add(secret);

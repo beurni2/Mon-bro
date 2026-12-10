@@ -52,7 +52,10 @@ CREATE TABLE app.branch_photo (
   CHECK (detached_at IS NULL OR detached_at >= attached_at)
 );
 ALTER TABLE app.branch_photo ENABLE ROW LEVEL SECURITY;
-CREATE INDEX branch_photo_attached ON app.branch_photo (branch_id, position) WHERE detached_at IS NULL;
+-- One attached photo per place on a branch's list, checked at commit, since a change moves several.
+ALTER TABLE app.branch_photo ADD CONSTRAINT branch_photo_one_per_place
+  EXCLUDE USING btree (branch_id WITH =, position WITH =) WHERE (detached_at IS NULL)
+  DEFERRABLE INITIALLY DEFERRED;
 CREATE TRIGGER branch_photo_ready BEFORE INSERT ON app.branch_photo
   FOR EACH ROW EXECUTE FUNCTION app.attachable_upload('branch_photo');
 CREATE TRIGGER branch_photo_kept BEFORE DELETE ON app.branch_photo
@@ -98,10 +101,13 @@ CREATE TABLE app.verification_event (
   -- share an instant.
   version integer NOT NULL CHECK (version > 1),
   UNIQUE (verification_id, version),
+  -- So a document names a submission of its own verification.
+  UNIQUE (id, verification_id),
   CHECK ((by_party = 'merchant') = (status = 'submitted')),
   CHECK (by_party = 'merchant' OR note IS NULL),
   CHECK (by_party = 'studio' OR reason IS NULL),
   CHECK (status = 'needs_information' OR requested_items = '[]'::jsonb),
+  CHECK (status <> 'needs_information' OR pg_catalog.jsonb_array_length(requested_items) > 0),
   CHECK (status IN ('approved', 'restricted') OR permitted_activities = '{}')
 );
 ALTER TABLE app.verification_event ENABLE ROW LEVEL SECURITY;
@@ -118,17 +124,18 @@ CREATE TABLE app.verification_document (
   upload_id app.id PRIMARY KEY,
   merchant_id app.id NOT NULL,
   verification_id app.id NOT NULL,
-  submission_id app.id NOT NULL REFERENCES app.verification_event (id),
+  submission_id app.id NOT NULL,
   kind text NOT NULL CHECK (kind IN ('identity_document', 'branch_document')),
   branch_id app.id,
   submitted_at timestamptz NOT NULL,
   FOREIGN KEY (upload_id, merchant_id) REFERENCES app.upload (id, merchant_id),
   FOREIGN KEY (verification_id, merchant_id) REFERENCES app.verification (id, merchant_id),
+  FOREIGN KEY (submission_id, verification_id) REFERENCES app.verification_event (id, verification_id),
   FOREIGN KEY (branch_id, merchant_id) REFERENCES app.branch (id, merchant_id),
   CHECK ((kind = 'branch_document') = (branch_id IS NOT NULL))
 );
 ALTER TABLE app.verification_document ENABLE ROW LEVEL SECURITY;
-CREATE INDEX verification_document_by_verification ON app.verification_document (verification_id, submitted_at);
+CREATE INDEX verification_document_by_verification ON app.verification_document (verification_id, submission_id);
 CREATE TRIGGER verification_document_ready BEFORE INSERT ON app.verification_document
   FOR EACH ROW EXECUTE FUNCTION app.attachable_upload('verification_document');
 CREATE TRIGGER verification_document_kept BEFORE UPDATE OR DELETE ON app.verification_document

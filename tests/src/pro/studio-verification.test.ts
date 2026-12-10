@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { call, label, operator, Places } from "../geography/places.ts";
+import { call, label, operator, Places, uid } from "../geography/places.ts";
 import { plantUpload, shop, submit, withPhoto, type Shop } from "./shops.ts";
 
 const kit = makeKit();
@@ -68,15 +68,28 @@ function decideAs(
   });
 }
 
-/** Every page of the queue, as admin, filtered by `status` if given. */
-async function queue(status?: string): Promise<Json[]> {
+/** One page of the queue, as admin. */
+async function queuePage(query: {
+  status?: string;
+  cursor?: string;
+  limit: number;
+}): Promise<{ items: Json[]; next_cursor?: string }> {
+  const search = new URLSearchParams({
+    limit: String(query.limit),
+    ...(query.status ? { status: query.status } : {}),
+    ...(query.cursor ? { cursor: query.cursor } : {}),
+  });
+  const answer = await kit.get(`/v1/studio/verifications?${search.toString()}`, admin.access);
+  expect(answer.statusCode).toBe(200);
+  return answer.json<{ items: Json[]; next_cursor?: string }>();
+}
+
+/** Every page of the queue from `cursor` (or the start), as admin, filtered by `status` if given. */
+async function queue(status?: string, from?: string, limit = 2): Promise<Json[]> {
   const items: Json[] = [];
-  let cursor: string | undefined;
+  let cursor = from;
   for (;;) {
-    const query = new URLSearchParams({ limit: "2", ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) });
-    const answer = await kit.get(`/v1/studio/verifications?${query.toString()}`, admin.access);
-    expect(answer.statusCode).toBe(200);
-    const page = answer.json<{ items: Json[]; next_cursor?: string }>();
+    const page = await queuePage({ limit, ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) });
     items.push(...page.items);
     if (page.next_cursor === undefined) return items;
     cursor = page.next_cursor;
@@ -113,9 +126,100 @@ describe("the queue (listStudioVerifications)", () => {
     expect((await queue("submitted")).map((item) => item["id"])).not.toContain(decided.verificationId);
   });
 
-  it("refuses a cursor that names no verification, and the finance role", async () => {
-    const answer = await kit.get(`/v1/studio/verifications?cursor=ver_nothing`, admin.access);
-    expect([answer.statusCode, answer.json<Json>()["param"]]).toEqual([422, "cursor"]);
+  it("orders those not waiting by their last submission, whatever the order of Studio's decisions", async () => {
+    const first = await submitted();
+    kit.clock.advance(60_000);
+    const second = await submitted();
+    kit.clock.advance(60_000);
+    const asked = await submitted();
+    for (const at of [second, first]) {
+      const answer = await decideAs(admin.access, at.verificationId, {
+        decision: "reject",
+        reason: "Adresse introuvable.",
+      });
+      expect(answer.statusCode).toBe(201);
+    }
+    await decideAs(admin.access, asked.verificationId, {
+      decision: "request_information",
+      requested_items: ["branch_hours"],
+      reason: "Ajoutez vos horaires.",
+    });
+    const mine = new Set([first.verificationId, second.verificationId, asked.verificationId]);
+    const order = (await queue(undefined, undefined, 100))
+      .map((item) => item["id"])
+      .filter((id) => mine.has(id as string));
+    expect(order).toEqual([first.verificationId, second.verificationId, asked.verificationId]);
+  });
+
+  /** The cursor after `id` in the queue filtered by `status`: its page ends with it. */
+  async function cursorAfter(id: string, status: string): Promise<string> {
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await queuePage({ status, limit: 100, ...(cursor ? { cursor } : {}) });
+      const index = page.items.findIndex((item) => item["id"] === id);
+      if (index >= 0) {
+        const exact = await queuePage({ status, limit: index + 1, ...(cursor ? { cursor } : {}) });
+        expect(exact.items.at(-1)?.["id"]).toBe(id);
+        if (exact.next_cursor === undefined) throw new Error("studio-verification: nothing after the item");
+        return exact.next_cursor;
+      }
+      if (page.next_cursor === undefined) throw new Error("studio-verification: the item isn't in the queue");
+      cursor = page.next_cursor;
+    }
+  }
+
+  it("keeps the next page where the last one ended when its last item is decided meanwhile", async () => {
+    const ended = await submitted();
+    kit.clock.advance(60_000);
+    const next = await submitted();
+    kit.clock.advance(60_000);
+    const after = await submitted();
+    const cursor = await cursorAfter(ended.verificationId, "submitted");
+    expect(cursor).not.toContain(ended.verificationId);
+    await decideAs(admin.access, ended.verificationId, { decision: "reject", reason: "Adresse introuvable." });
+    const rest = (await queue("submitted", cursor, 100)).map((item) => item["id"]);
+    expect(rest).not.toContain(ended.verificationId);
+    expect(rest.filter((id) => id === next.verificationId || id === after.verificationId)).toEqual([
+      next.verificationId,
+      after.verificationId,
+    ]);
+  });
+
+  it("keeps the next page where the last one ended when its last item is resubmitted meanwhile, and shows it once", async () => {
+    const ended = await submitted();
+    kit.clock.advance(60_000);
+    const next = await submitted();
+    const cursor = await cursorAfter(ended.verificationId, "submitted");
+    await decideAs(admin.access, ended.verificationId, {
+      decision: "request_information",
+      requested_items: ["branch_hours"],
+      reason: "Ajoutez vos horaires.",
+    });
+    kit.clock.advance(60_000);
+    expect((await submit(kit, ended.owner.access, ended.merchantId)).statusCode).toBe(201);
+    const rest = (await queue("submitted", cursor, 100)).map((item) => item["id"]);
+    expect(rest.filter((id) => id === next.verificationId || id === ended.verificationId)).toEqual([
+      next.verificationId,
+      ended.verificationId,
+    ]);
+  });
+
+  it("refuses a cursor that names no place in the queue, and the finance role", async () => {
+    const decided = await submitted();
+    await decideAs(admin.access, decided.verificationId, { decision: "reject", reason: "Adresse introuvable." });
+    const [decision] = await kit.sql<{ id: string }[]>`
+      SELECT id FROM app.verification_event WHERE verification_id = ${decided.verificationId} AND by_party = 'studio'`;
+    for (const cursor of [
+      "ver_nothing",
+      decided.verificationId,
+      `0.${uid("vev")}`,
+      `1.${decision?.id ?? ""}`,
+      `n.${uid("ver")}`,
+      `2.${uid("vev")}`,
+    ]) {
+      const answer = await kit.get(`/v1/studio/verifications?cursor=${encodeURIComponent(cursor)}`, admin.access);
+      expect([cursor, answer.statusCode, answer.json<Json>()["param"]]).toEqual([cursor, 422, "cursor"]);
+    }
     expect((await kit.get("/v1/studio/verifications", finance.access)).statusCode).toBe(403);
   });
 
@@ -265,7 +369,7 @@ describe("a document's contents (createDocumentReadUrl; ADR-010; FQ37)", () => {
 });
 
 describe("a decision (decideVerification; spec §19)", () => {
-  it("approves with the activities: the verification, its history, the audit and the outbox, and the owner sees it", async () => {
+  it("approves with the activities: the verification, its history, the audit and the outbox; the owner sees it, without the reason", async () => {
     const boutique = await submitted();
     const answer = await decideAs(admin.access, boutique.verificationId, {
       decision: "approve",
@@ -280,16 +384,21 @@ describe("a decision (decideVerification; spec §19)", () => {
       requested_items: [],
       version: 3,
     });
-    expect((body["history"] as Json[]).map((event) => event["status"])).toEqual(["submitted", "approved"]);
+    expect((body["history"] as Json[]).map((event) => [event["status"], event["reason"]])).toEqual([
+      ["submitted", undefined],
+      ["approved", "Adresse et façade vérifiées."],
+    ]);
     const owner = (await kit.get(`/v1/merchants/${boutique.merchantId}`, boutique.owner.access)).json<{
       verification: Json;
     }>().verification;
     expect(owner).toMatchObject({
       status: "approved",
       permitted_activities: ["answer_requests", "offer_plans"],
-      reason: "Adresse et façade vérifiées.",
       decided_at: expect.any(String) as string,
     });
+    // The contract's Verification carries Studio's reason only with needs_information, restricted or
+    // rejected: an approval's is Studio's own.
+    expect(owner).not.toHaveProperty("reason");
     const [audit] = await kit.sql<{ actor_id: string; action: string; reason: string }[]>`
       SELECT actor_id, action, reason FROM app.audit_event WHERE target_id = ${boutique.verificationId}`;
     expect(audit).toEqual({
@@ -386,6 +495,92 @@ describe("a decision (decideVerification; spec §19)", () => {
     >`SELECT id FROM app.verification WHERE merchant_id = ${draft.merchantId}`;
     const notYet = await decideAs(admin.access, row?.id ?? "", { decision: "reject", reason: "Pas encore." }, 1);
     expect(notYet.json<Json>()["code"]).toBe("STATE_CONFLICT");
+  });
+
+  it("decides only a submitted verification: STATE_CONFLICT from each other state", async () => {
+    const draft = await shop(kit, zoneId, [rizId]);
+    const [row] = await kit.sql<
+      { id: string }[]
+    >`SELECT id FROM app.verification WHERE merchant_id = ${draft.merchantId}`;
+    const states: [string, string, number][] = [[row?.id ?? "", "draft", 1]];
+    const decisions: Json[] = [
+      { decision: "request_information", requested_items: ["branch_hours"], reason: "Ajoutez vos horaires." },
+      { decision: "approve", permitted_activities: ["answer_requests"] },
+      { decision: "restrict", permitted_activities: ["answer_requests"], reason: "Plans d'offre plus tard." },
+      { decision: "reject", reason: "Adresse introuvable." },
+    ];
+    for (const decision of decisions) {
+      const boutique = await submitted();
+      const answer = await decideAs(admin.access, boutique.verificationId, decision);
+      expect(answer.statusCode).toBe(201);
+      states.push([boutique.verificationId, answer.json<Json>()["status"] as string, 3]);
+    }
+    expect(states.map(([, status]) => status)).toEqual([
+      "draft",
+      "needs_information",
+      "approved",
+      "restricted",
+      "rejected",
+    ]);
+    for (const [id, status, version] of states) {
+      for (const decision of decisions) {
+        const answer = await decideAs(admin.access, id, decision, version);
+        expect([status, decision["decision"], answer.statusCode, answer.json<Json>()["code"]]).toEqual([
+          status,
+          decision["decision"],
+          409,
+          "STATE_CONFLICT",
+        ]);
+      }
+    }
+  });
+
+  it("approves a resubmission at its version, the whole history in order", async () => {
+    const boutique = await submitted();
+    await decideAs(admin.access, boutique.verificationId, {
+      decision: "request_information",
+      requested_items: ["branch_hours"],
+      reason: "Ajoutez vos horaires.",
+    });
+    expect((await submit(kit, boutique.owner.access, boutique.merchantId)).statusCode).toBe(201);
+    const stale = await decideAs(
+      admin.access,
+      boutique.verificationId,
+      { decision: "reject", reason: "Trop tard." },
+      3,
+    );
+    expect(stale.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: 4 });
+    const answer = await decideAs(
+      admin.access,
+      boutique.verificationId,
+      { decision: "approve", permitted_activities: ["confirm_daily_prices"] },
+      4,
+    );
+    expect(answer.statusCode).toBe(201);
+    const body = answer.json<Json>();
+    expect(body).toMatchObject({ status: "approved", permitted_activities: ["confirm_daily_prices"], version: 5 });
+    expect((body["history"] as Json[]).map((event) => [event["status"], event["by"]])).toEqual([
+      ["submitted", "merchant"],
+      ["needs_information", "studio"],
+      ["submitted", "merchant"],
+      ["approved", "studio"],
+    ]);
+    expect(body["requested_items"]).toEqual([]);
+  });
+
+  it("keeps the decision when Storage can't sign after the commit, and the retry with the key answers it", async () => {
+    const boutique = await submitted();
+    const key = randomUUID();
+    const body = { decision: "approve", permitted_activities: ["answer_requests"] };
+    kit.storage.failNext("sign_read", "unavailable");
+    expect((await decideAs(admin.access, boutique.verificationId, body, 2, key)).statusCode).toBe(500);
+    const [row] = await kit.sql<{ status: string; version: number }[]>`
+      SELECT status, version FROM app.verification WHERE id = ${boutique.verificationId}`;
+    expect(row).toEqual({ status: "approved", version: 3 });
+    const again = await decideAs(admin.access, boutique.verificationId, body, 2, key);
+    expect(again.statusCode).toBe(201);
+    const photo = (again.json<Json>()["branches"] as { photos: { url: string }[] }[])[0]?.photos[0];
+    expect(kit.storage.readSigned(photo?.url ?? "")?.name).toBe(`monbro-private/checked/${boutique.photo}`);
   });
 
   it("checks If-Match and the key, replays the first answer for the same key, and writes once (T54)", async () => {

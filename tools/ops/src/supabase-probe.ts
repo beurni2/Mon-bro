@@ -405,6 +405,8 @@ const TEST_OBJECT = Uint8Array.from(
 /** How long the signed read URL lives, and how long after that it is asked again. */
 export const SIGNED_SECONDS = 10;
 export const PAST_EXPIRY_MS = (SIGNED_SECONDS + 10) * 1000;
+/** How long the read URL signed in a batch lives: long enough to read it once with its download name. */
+export const BATCH_SECONDS = 60;
 
 const sameBytes = (reply: StorageReply | undefined) =>
   reply !== undefined &&
@@ -598,7 +600,7 @@ export async function storageChecks(
 
     const signName = "storage: the secret key signs a read URL that reads the test object";
     const downloadName =
-      "storage: the signed URL with a download name serves the test object as an attachment (Studio's document reads)";
+      "storage: a read URL signed in a batch, as the API signs them, serves the test object as an attachment with a download name (Studio's document reads)";
     const afterName = "storage: the signed URL stops reading it after its expiry, despite Supabase's CDN (ADR-010)";
     const signed = await askStorage(fetcher, `${base}/object/sign/${object}`, {
       method: "POST",
@@ -632,26 +634,58 @@ export async function storageChecks(
       if (!beforeDone) {
         checks.push(notAsked(downloadName), notAsked(afterName));
       } else {
-        // As Studio's read URL for a document (services/api/src/storage/supabase.ts, asAttachment):
-        // Storage's renderer sends Content-Disposition attachment for `download`, so a browser saves the
-        // file and never shows it as a page. Whether a nosniff header came too is noted, not asked:
-        // Storage's own code sends none, and an attachment isn't shown whatever its type.
-        const download = await askStorage(fetcher, `${url}&download=${file}`, {});
-        const disposition = download?.headers.get("content-disposition") ?? "";
-        const nosniff = download?.headers.get("x-content-type-options")?.trim().toLowerCase() === "nosniff";
-        if (sameBytes(download) && /^attachment\b/iu.test(disposition)) {
-          checks.push(pass(downloadName, nosniff ? "with nosniff" : "without nosniff"));
-        } else {
+        // As the API signs every read (services/api/src/storage/supabase.ts, signReads: one batch call)
+        // and Studio reads a document (asAttachment): Storage's renderer sends Content-Disposition
+        // attachment for `download`, so a browser saves the file and never shows it as a page. Whether a
+        // nosniff header came too is noted, not asked: Storage's own code sends none, and an attachment
+        // isn't shown whatever its type.
+        const batch = await askStorage(fetcher, `${base}/object/sign/${PRIVATE_BUCKET.id}`, {
+          method: "POST",
+          headers: { ...secret, "content-type": "application/json" },
+          body: JSON.stringify({ expiresIn: BATCH_SECONDS, paths: [path] }),
+        });
+        const item =
+          batch?.status === 200 && Array.isArray(batch.json)
+            ? (batch.json as unknown[]).find((each) => field(each, "path") === path)
+            : undefined;
+        const batchPath = field(item, "signedURL");
+        if (
+          typeof batchPath !== "string" ||
+          !batchPath.startsWith(`/object/sign/${object}?`) ||
+          !/[?&]token=[^&]+/u.test(batchPath)
+        ) {
           checks.push(
             fail(
               downloadName,
-              download === undefined
+              batch === undefined
                 ? NO_ANSWER
-                : sameBytes(download)
-                  ? `it came ${disposition === "" ? "with no Content-Disposition" : "not as an attachment"}`
-                  : storageAnswered(download),
+                : batch.status === 200
+                  ? "its batch answer has no signed URL of the test object"
+                  : storageAnswered(batch),
             ),
           );
+        } else {
+          const batchUrl = `${base}${batchPath}`;
+          tools.hold(batchUrl);
+          const batchToken = new URL(batchUrl).searchParams.get("token");
+          if (batchToken !== null && batchToken !== "") tools.hold(batchToken);
+          const download = await askStorage(fetcher, `${batchUrl}&download=${file}`, {});
+          const disposition = download?.headers.get("content-disposition") ?? "";
+          const nosniff = download?.headers.get("x-content-type-options")?.trim().toLowerCase() === "nosniff";
+          if (sameBytes(download) && /^attachment\b/iu.test(disposition)) {
+            checks.push(pass(downloadName, nosniff ? "with nosniff" : "without nosniff"));
+          } else {
+            checks.push(
+              fail(
+                downloadName,
+                download === undefined
+                  ? NO_ANSWER
+                  : sameBytes(download)
+                    ? `it came ${disposition === "" ? "with no Content-Disposition" : "not as an attachment"}`
+                    : storageAnswered(download),
+              ),
+            );
+          }
         }
         await tools.sleep(PAST_EXPIRY_MS);
         const after = storageWhy(await askStorage(fetcher, url, {}), expiredByStorage);

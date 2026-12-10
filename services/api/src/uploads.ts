@@ -38,6 +38,24 @@ export const pendingPath = (uploadId: string) => `pending/${uploadId}`;
 /** Where the worker puts its checked, stripped copy: the only one read after it (T14). */
 export const checkedPath = (uploadId: string) => `checked/${uploadId}`;
 
+/**
+ * Locks `ids`' uploads of the merchant, by id, for a command that attaches them (a branch's photos,
+ * a submission's documents): the last of the slice's locks, taken before the clock (T1). A statement
+ * after it sees every attachment committed before the lock was granted, so two commands attaching
+ * one upload can't both find it free. An id of another merchant, or none, locks nothing: the command
+ * refuses it later as missing (T7).
+ */
+export async function lockUploads(
+  tx: postgres.TransactionSql,
+  merchantId: string,
+  ids: readonly string[] | undefined,
+): Promise<void> {
+  if (ids === undefined || ids.length === 0) return;
+  await tx`
+    SELECT id FROM app.upload WHERE id = ANY(${[...ids]}) AND merchant_id = ${merchantId} ORDER BY id FOR UPDATE
+  `;
+}
+
 interface UploadBody {
   readonly purpose: UploadPurpose;
   readonly content_type: "image/jpeg" | "image/png" | "application/pdf";

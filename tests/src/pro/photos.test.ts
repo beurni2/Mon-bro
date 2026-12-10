@@ -5,8 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { call, label, Places } from "../geography/places.ts";
-import { addBranch, patchBranch, plantUpload, shop, staff, type Person, type Shop } from "./shops.ts";
+import { call, label, Places, uid } from "../geography/places.ts";
+import { addBranch, comparable, patchBranch, plantUpload, shop, staff, type Person, type Shop } from "./shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -80,7 +80,7 @@ describe("attaching photos (photo_upload_ids)", () => {
     expect(photosOf(read)[0]?.url).not.toBe(photos[0]?.url);
   });
 
-  it("writes nothing for a change that changes nothing: the app's retry once its first try went through", async () => {
+  it("writes nothing for a change that changes nothing, such as a retry once the first try went through", async () => {
     const branchId = await freshBranch();
     const photo = await plantUpload(kit, boutique.merchantId, boutique.owner.id, "branch_photo");
     const first = await patchBranch(kit, boutique.owner.access, branchId, { photo_upload_ids: [photo] });
@@ -159,6 +159,49 @@ describe("attaching photos (photo_upload_ids)", () => {
     expect(row?.n).toBe(0);
   });
 
+  it("answers a competitor's photo exactly as an id that names nothing, headers and body (T7)", async () => {
+    const branchId = await freshBranch();
+    const version = await versionOf(branchId, boutique.owner.access);
+    const theirs = await plantUpload(kit, rival.merchantId, rival.owner.id, "branch_photo");
+    const answers = [];
+    for (const id of [theirs, uid("upl")]) {
+      const answer = await patchBranch(kit, boutique.owner.access, branchId, { photo_upload_ids: [id] }, version);
+      answers.push(comparable(answer));
+    }
+    expect(answers[0]).toEqual(answers[1]);
+  });
+
+  it("makes a second attach of one photo wait for the first, then answers it NOT_FOUND, never a fault", async () => {
+    const first = await freshBranch();
+    const second = await freshBranch();
+    const photo = await plantUpload(kit, boutique.merchantId, boutique.owner.id, "branch_photo");
+    const version = await versionOf(second, boutique.owner.access);
+    const started: Promise<{ statusCode: number; json: () => unknown }>[] = [];
+    await kit.sql.begin(async (tx) => {
+      // The first attach holds the upload's lock, as updateBranch's does, and attaches it.
+      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+      await tx`SELECT id FROM app.upload WHERE id = ${photo} FOR UPDATE`;
+      await tx`
+        INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
+        VALUES (${photo}, ${boutique.merchantId}, ${first}, 0, '2026-12-02T08:41:00Z')`;
+      started.push(patchBranch(kit, boutique.owner.access, second, { photo_upload_ids: [photo] }, version));
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE ${me?.pid ?? 0}::int = ANY(pg_catalog.pg_blocking_pids(pid))`;
+        if ((row?.waiting ?? 0) > 0) break;
+        if (look === 250) throw new Error("photos: the second attach never waited on the upload");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const answer = await started[0];
+    expect([answer?.statusCode, (answer?.json() as Json)["param"]]).toEqual([404, "photo_upload_ids"]);
+    const rows = await kit.sql<
+      { branch_id: string }[]
+    >`SELECT branch_id FROM app.branch_photo WHERE upload_id = ${photo}`;
+    expect(rows).toEqual([{ branch_id: first }]);
+  });
+
   it("answers MEDIA_NOT_READY for the caller's photo still being checked, or refused", async () => {
     const branchId = await freshBranch();
     for (const status of ["pending", "processing", "rejected"] as const) {
@@ -234,6 +277,26 @@ describe("createBranch with photos", () => {
     expect(again.statusCode).toBe(201);
     expect(again.json<Json>()["id"]).toBe(first.json<Json>()["id"]);
     expect(photosOf(again)[0]?.url).not.toBe(photosOf(first)[0]?.url);
+    expect(kit.storage.readSigned(photosOf(again)[0]?.url ?? "")?.name).toBe(`monbro-private/checked/${photo}`);
+  });
+
+  it("keeps the branch when Storage can't sign after the commit, and the retry with the key answers it", async () => {
+    const photo = await plantUpload(kit, boutique.merchantId, boutique.owner.id, "branch_photo");
+    const key = randomUUID();
+    const name = `Annexe ${label()}`;
+    const body = { name, address: "Rue 9", hours: [], zone_id: zoneId, photo_upload_ids: [photo] };
+    const post = () =>
+      call(kit, "POST", `/v1/merchants/${boutique.merchantId}/branches`, boutique.owner.access, {
+        payload: body,
+        headers: { "idempotency-key": key },
+      });
+    kit.storage.failNext("sign_read", "unavailable");
+    expect((await post()).statusCode).toBe(500);
+    const [row] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.branch WHERE name = ${name}`;
+    expect(row?.n).toBe(1);
+    const again = await post();
+    expect(again.statusCode).toBe(201);
+    expect(photosOf(again).map((item) => item.id)).toEqual([photo]);
     expect(kit.storage.readSigned(photosOf(again)[0]?.url ?? "")?.name).toBe(`monbro-private/checked/${photo}`);
   });
 

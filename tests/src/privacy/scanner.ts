@@ -16,10 +16,12 @@
 // - storage: what only a signed URL or an object's place carries, the fake Storage's address
 //   (services/api/src/storage/testing.ts, `storage.invalid`), a URL's token, a private object's path
 //   (`pending/upl…`, `checked/upl…`) or the private bucket's name, appears only where a signed URL
-//   belongs, as that kind of URL (`SIGNED_URL_AT`): createUpload's `upload_url` for its caller, a
-//   signed upload URL of a pending object; a branch photo's `url` for those who read the branch, its
-//   storefront or its dossier, a signed read URL of a checked object; a document's read URL for
-//   Studio, the same with its download name. In no other field, header, answer or log line (T14, T57).
+//   belongs, as that kind of URL, of its own object (`SIGNED_URL_AT`): createUpload's `upload_url`
+//   for its caller, a signed upload URL of the pending object it names (`upload_id`); a branch
+//   photo's `url` for those who read the branch or its dossier, a signed read URL of that photo's
+//   checked copy (its `id`), and for the storefront, of a checked copy (the storefront shows no id);
+//   a document's read URL for Studio, of the document the path names, with its download name. In no
+//   other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
 import { FAKE_STORAGE_BASE, PRIVATE_BUCKET } from "@monbro/api/testing";
@@ -240,11 +242,11 @@ const TOKEN = "token=[A-Za-z0-9_-]+";
 const SIGNED_FORMS = {
   // For the uploader's one PUT of a pending object (ADR-010).
   upload: new RegExp(
-    `^${escaped(FAKE_STORAGE_BASE)}/object/upload/sign/${PRIVATE_BUCKET.id}/pending/${ID}\\?${TOKEN}$`,
+    `^${escaped(FAKE_STORAGE_BASE)}/object/upload/sign/${PRIVATE_BUCKET.id}/pending/(${ID})\\?${TOKEN}$`,
     "u",
   ),
   // To read the worker's checked copy, an hour long (a branch's photo).
-  read: new RegExp(`^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/${ID}\\?${TOKEN}$`, "u"),
+  read: new RegExp(`^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/(${ID})\\?${TOKEN}$`, "u"),
   // To read a checked document, minutes long, served as an attachment under the document's own name.
   document: new RegExp(
     `^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/(${ID})\\?${TOKEN}&download=\\1\\.(?:pdf|jpg|png)$`,
@@ -258,50 +260,84 @@ function escaped(text: string): string {
 
 /**
  * Where a signed URL may be: an operation's answer to one audience, at a path of fields (`[]` for
- * each item of a list), as one kind. Anything else at that path is a finding; the URL's marks
- * anywhere else are too.
+ * each item of a list), as one kind, of its own object: the upload its sibling field names
+ * (`{ sibling }`), or the one the request's path names (`{ param }`). Anything else at that path is a
+ * finding; the URL's marks anywhere else are too. `null` names no object: only for an answer with no
+ * id of its object to compare (the storefront's photos, which carry no id, Stage 1).
  */
 interface SignedPlace {
   readonly audience: ScannerAudience;
   readonly path: readonly string[];
   readonly kind: keyof typeof SIGNED_FORMS;
+  readonly object: { readonly sibling: string } | { readonly param: string } | null;
 }
-const BRANCH_PHOTOS: SignedPlace = { audience: "branch", path: ["photos", "[]", "url"], kind: "read" };
+const BRANCH_PHOTOS: SignedPlace = {
+  audience: "branch",
+  path: ["photos", "[]", "url"],
+  kind: "read",
+  object: { sibling: "id" },
+};
 const DOSSIER_PHOTOS: SignedPlace = {
   audience: "studio",
   path: ["branches", "[]", "photos", "[]", "url"],
   kind: "read",
+  object: { sibling: "id" },
 };
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
-  createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload" }],
+  createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
   getBranch: [BRANCH_PHOTOS],
   updateBranch: [BRANCH_PHOTOS],
-  getStorefrontPreview: [{ audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "read" }],
+  getStorefrontPreview: [
+    { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "read", object: null },
+  ],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
-  createDocumentReadUrl: [{ audience: "studio", path: ["url"], kind: "document" }],
+  createDocumentReadUrl: [{ audience: "studio", path: ["url"], kind: "document", object: { param: "document_id" } }],
 };
 
 /**
  * `body` with each signed URL at `place` taken out (null), and a note for each value there that isn't
- * that kind of URL.
+ * that kind of URL of its own object. `params` are the request path's ids.
  */
-function withoutSigned(body: unknown, place: SignedPlace, wrong: string[]): unknown {
-  const visit = (value: unknown, path: readonly string[], at: string): unknown => {
+function withoutSigned(
+  body: unknown,
+  place: SignedPlace,
+  params: Readonly<Record<string, string>> | undefined,
+  wrong: string[],
+): unknown {
+  const object = place.object;
+  const visit = (value: unknown, path: readonly string[], at: string, parent: unknown): unknown => {
     const [step, ...rest] = path;
     if (step === undefined) {
-      if (typeof value === "string" && SIGNED_FORMS[place.kind].test(value)) return null;
-      wrong.push(`${at} isn't a signed ${place.kind} URL`);
-      return value;
+      const named = typeof value === "string" ? SIGNED_FORMS[place.kind].exec(value)?.[1] : undefined;
+      if (named === undefined) {
+        wrong.push(`${at} isn't a signed ${place.kind} URL`);
+        return value;
+      }
+      const own =
+        object === null
+          ? named
+          : "sibling" in object
+            ? isObject(parent)
+              ? parent[object.sibling]
+              : undefined
+            : params?.[object.param];
+      if (own !== named) {
+        wrong.push(`${at} is a signed ${place.kind} URL of another object than its own`);
+        return value;
+      }
+      return null;
     }
     if (step === "[]") {
-      return Array.isArray(value) ? value.map((item, index) => visit(item, rest, `${at}[${String(index)}]`)) : value;
+      return Array.isArray(value)
+        ? value.map((item, index) => visit(item, rest, `${at}[${String(index)}]`, item))
+        : value;
     }
     if (!isObject(value) || !(step in value)) return value;
-    return { ...value, [step]: visit(value[step], rest, `${at}.${step}`) };
+    return { ...value, [step]: visit(value[step], rest, `${at}.${step}`, value) };
   };
-  return visit(body, place.path, "$");
+  return visit(body, place.path, "$", undefined);
 }
 
 export interface Finding {
@@ -317,6 +353,8 @@ export interface Answer {
   readonly status: number;
   readonly headers: Readonly<Record<string, string | string[] | number | undefined>>;
   readonly body: string;
+  /** The ids in the request's path, by name, where known: a signed URL's own object may be one. */
+  readonly params?: Readonly<Record<string, string>>;
 }
 
 const NO_STORE = "private, no-store";
@@ -509,7 +547,7 @@ export function scanAnswer(
     const wrong: string[] = [];
     let rest: unknown = body;
     for (const place of SIGNED_URL_AT[op.id] ?? []) {
-      if (place.audience === audience) rest = withoutSigned(rest, place, wrong);
+      if (place.audience === audience) rest = withoutSigned(rest, place, answer.params, wrong);
     }
     for (const note of wrong) add("storage", note);
     kept = JSON.stringify(rest);

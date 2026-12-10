@@ -74,13 +74,48 @@ interface SummaryRow {
   document_count: number;
   submitted_us: string | null;
   waiting: number;
-  sort_at: string;
+  submission_id: string | null;
+}
+
+/** A queue position: waiting or not, the last submission's instant (or none), and the id. */
+interface Position {
+  readonly waiting: number;
+  readonly sortAt: string;
+  readonly id: string;
+}
+
+const CURSOR = /^([01n])\.([a-z][a-z0-9]{0,15}_[A-Za-z0-9_-]{22})$/;
+
+/** The cursor after `row`: where it stood, by its last submission's id, or its own id if never submitted. */
+function cursorAfter(row: SummaryRow): string {
+  return row.submission_id === null ? `n.${row.id}` : `${String(row.waiting)}.${row.submission_id}`;
+}
+
+/**
+ * Where a cursor stands in the queue, or null when it names nothing. It names the last item's place
+ * as the page saw it, through things that never change (a submission event, append-only, or the
+ * verification's id), so a decision or a resubmission since moves the item, never the place: the
+ * next page starts where the last one ended. It carries no time.
+ */
+async function positionOf(tx: postgres.TransactionSql, cursor: string): Promise<Position | null> {
+  const match = CURSOR.exec(cursor);
+  if (match === null) return null;
+  const [, mark = "", id = ""] = match;
+  if (mark === "n") {
+    const [found] = await tx<{ id: string }[]>`SELECT id FROM app.verification WHERE id = ${id}`;
+    return found === undefined ? null : { waiting: 1, sortAt: "infinity", id: found.id };
+  }
+  const [event] = await tx<{ verification_id: string; sort_at: string }[]>`
+    SELECT verification_id, occurred_at::text AS sort_at
+    FROM app.verification_event WHERE id = ${id} AND by_party = 'merchant'
+  `;
+  return event === undefined ? null : { waiting: Number(mark), sortAt: event.sort_at, id: event.verification_id };
 }
 
 /**
  * The queue (listStudioVerifications): waiting for Studio first, oldest submission first; then the
- * rest by their last submission; never submitted last; each tie by id. The cursor is the last item's
- * own id, which says nothing else.
+ * rest by their last submission; never submitted last; each tie by id. The cursor names the last
+ * item's place (`positionOf`).
  */
 export async function listStudioVerifications(
   deps: Deps,
@@ -94,29 +129,34 @@ export async function listStudioVerifications(
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "listStudioVerifications", now);
     if ("refusal" in actor) return actor;
-    let after: { waiting: number; sort_at: string; id: string } | null = null;
+    let after: Position | null = null;
     if (query.cursor !== undefined) {
-      const [from] = await tx<{ waiting: number; sort_at: string }[]>`
-        SELECT (CASE WHEN status = 'submitted' THEN 0 ELSE 1 END) AS waiting,
-               COALESCE(submitted_at, 'infinity'::timestamptz)::text AS sort_at
-        FROM app.verification WHERE id = ${query.cursor}
-      `;
-      if (!from) return { invalid: "cursor" };
-      after = { ...from, id: query.cursor };
+      after = await positionOf(tx, query.cursor);
+      if (after === null) return { invalid: "cursor" };
     }
     const rows = await tx<SummaryRow[]>`
-      SELECT v.id, v.merchant_id, m.business_name, v.status,
-             (SELECT count(*)::int FROM app.branch b WHERE b.merchant_id = v.merchant_id) AS branch_count,
-             (SELECT count(*)::int FROM app.verification_document d WHERE d.verification_id = v.id) AS document_count,
-             (EXTRACT(EPOCH FROM v.submitted_at) * 1000000)::int8::text AS submitted_us,
-             (CASE WHEN v.status = 'submitted' THEN 0 ELSE 1 END) AS waiting,
-             COALESCE(v.submitted_at, 'infinity'::timestamptz)::text AS sort_at
-      FROM app.verification v JOIN app.merchant m ON m.id = v.merchant_id
-      WHERE (${status}::text IS NULL OR v.status = ${status})
-        AND (${after === null} OR
-             ((CASE WHEN v.status = 'submitted' THEN 0 ELSE 1 END), COALESCE(v.submitted_at, 'infinity'::timestamptz), v.id)
-               > (${after?.waiting ?? 0}::int, ${after?.sort_at ?? "infinity"}::timestamptz, ${after?.id ?? ""}::text))
-      ORDER BY waiting, COALESCE(v.submitted_at, 'infinity'::timestamptz), v.id
+      SELECT q.id, q.merchant_id, q.business_name, q.status, q.branch_count, q.document_count,
+             (EXTRACT(EPOCH FROM q.submitted_at) * 1000000)::int8::text AS submitted_us,
+             q.waiting, q.submission_id
+      FROM (
+        SELECT v.id, v.merchant_id, m.business_name, v.status,
+               (SELECT count(*)::int FROM app.branch b WHERE b.merchant_id = v.merchant_id) AS branch_count,
+               (SELECT count(*)::int FROM app.verification_document d WHERE d.verification_id = v.id) AS document_count,
+               s.occurred_at AS submitted_at, s.id AS submission_id,
+               (CASE WHEN v.status = 'submitted' THEN 0 ELSE 1 END) AS waiting,
+               COALESCE(s.occurred_at, 'infinity'::timestamptz) AS sort_at
+        FROM app.verification v
+        JOIN app.merchant m ON m.id = v.merchant_id
+        LEFT JOIN LATERAL (
+          SELECT e.id, e.occurred_at FROM app.verification_event e
+          WHERE e.verification_id = v.id AND e.by_party = 'merchant'
+          ORDER BY e.version DESC LIMIT 1
+        ) s ON true
+        WHERE ${status}::text IS NULL OR v.status = ${status}
+      ) q
+      WHERE ${after === null} OR (q.waiting, q.sort_at, q.id)
+              > (${after?.waiting ?? 0}::int, ${after?.sortAt ?? "infinity"}::timestamptz, ${after?.id ?? ""}::text)
+      ORDER BY q.waiting, q.sort_at, q.id
       LIMIT ${limit + 1}
     `;
     return { rows };
@@ -137,7 +177,7 @@ export async function listStudioVerifications(
   const last = answer.rows.length > limit ? answer.rows[limit - 1] : undefined;
   return send(reply, 200, "studio", "StudioVerificationPage", {
     items,
-    ...(last === undefined ? {} : { next_cursor: last.id }),
+    ...(last === undefined ? {} : { next_cursor: cursorAfter(last) }),
   });
 }
 
@@ -196,11 +236,12 @@ async function dossierOf(tx: postgres.TransactionSql, verificationId: string): P
            u.content_type, u.ready_byte_size AS byte_size,
            (EXTRACT(EPOCH FROM u.ready_at) * 1000000)::int8::text AS ready_us
     FROM app.verification_document d
+    JOIN app.verification_event e ON e.id = d.submission_id
     JOIN app.upload u ON u.id = d.upload_id
     LEFT JOIN app.branch b ON b.id = d.branch_id
     LEFT JOIN app.zone z ON z.id = b.zone_id
     WHERE d.verification_id = ${row.id}
-    ORDER BY d.submitted_at, d.upload_id
+    ORDER BY e.version, d.upload_id
   `;
   const events = await tx<
     {
@@ -427,11 +468,14 @@ export async function decideVerification(
       const requested = body.decision === "request_information" ? inItemOrder(body.requested_items) : [];
       const status = STATUS_AFTER[body.decision];
       const reason = body.reason ?? null;
+      // The merchant reads Studio's reason only with needs_information, restricted or rejected (the
+      // contract's Verification): an approval's stays in the history and the audit.
+      const shown = body.decision === "approve" ? null : reason;
       const at = pgInstant(now.epochMicroseconds);
       await tx`
         UPDATE app.verification
         SET status = ${status}, permitted_activities = ${activities},
-            requested_items = ${tx.json(requested)}, reason = ${reason}, decided_at = ${at},
+            requested_items = ${tx.json(requested)}, reason = ${shown}, decided_at = ${at},
             version = version + 1, updated_at = ${at}
         WHERE id = ${verificationId}
       `;

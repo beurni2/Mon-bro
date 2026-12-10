@@ -41,6 +41,7 @@ import { attachPhotos, finishBranch, photosOf, signPhotos, type PhotoFacts } fro
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+import { lockUploads } from "./uploads.ts";
 
 export type Refused = { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
 
@@ -533,6 +534,7 @@ export async function createBranch(deps: Deps, request: FastifyRequest, reply: F
     async (tx): Promise<Outcome> => {
       await lockGeography(tx, "shared");
       await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR SHARE`;
+      await lockUploads(tx, merchantId, body.photo_upload_ids);
       const who = await allowed(deps, tx, request, { action: "merchant.manage", merchantId });
       if ("refusal" in who) return who;
       const fault = branchFault(body, "");
@@ -598,6 +600,7 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
     async (tx): Promise<Outcome> => {
       const facts = await branchFacts(tx, branchId, true);
       if (facts === null) return { refusal: "NOT_FOUND" };
+      await lockUploads(tx, facts.merchantId, body.photo_upload_ids);
       const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
       if ("refusal" in who) return who;
       const fault = branchFault(body, "");

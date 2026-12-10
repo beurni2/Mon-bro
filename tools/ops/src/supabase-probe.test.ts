@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { recordingFetch, type FetchCall } from "./fakes.ts";
 import {
   authUsersCheck,
+  BATCH_SECONDS,
   dataApiChecks,
   doorChecks,
   PAST_EXPIRY_MS,
@@ -421,6 +422,7 @@ const BASE = `https://${REF}.supabase.co/storage/v1`;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const FILE = `${"ab".repeat(12)}.png`;
 const SIGNED_TOKEN = "eyJhbGciOiJIUzI1NiJ9.signed.token";
+const BATCH_TOKEN = "eyJhbGciOiJIUzI1NiJ9.batch.token";
 const asWanted = () => [
   {
     id: "monbro-private",
@@ -456,6 +458,8 @@ type Fault =
   | "download shown"
   | "download unnamed"
   | "download sniffed"
+  | "batch refused"
+  | "batch unsigned"
   | "removal refused"
   | "list refused";
 
@@ -513,11 +517,30 @@ function storageProject(fault?: Fault) {
       const path = url.slice(BASE.length);
       return asSecret ? { status: 200, json: { signedURL: `${path}?token=${SIGNED_TOKEN}` } } : forbidden;
     }
+    // The API's batch signature (signReads): each path with its URL, or with an error and none.
+    if (url === `${BASE}/object/sign/monbro-private` && call.method === "POST") {
+      expect(JSON.parse(call.body ?? "{}")).toEqual({ expiresIn: BATCH_SECONDS, paths: [`probe/${FILE}`] });
+      if (!asSecret || fault === "batch refused")
+        return { status: 400, json: { statusCode: "403", error: "Unauthorized" } };
+      const signedURL = `/object/sign/monbro-private/probe/${FILE}?token=${BATCH_TOKEN}`;
+      return {
+        status: 200,
+        json: [
+          fault === "batch unsigned"
+            ? {
+                path: `probe/${FILE}`,
+                signedURL: null,
+                error: "Either the object does not exist or you do not have access to it",
+              }
+            : { path: `probe/${FILE}`, signedURL, error: null },
+        ],
+      };
+    }
     if (url.startsWith(`${BASE}${SIGNED}`) && call.method === "GET") {
-      expect(new URL(url).searchParams.get("token")).toBe(SIGNED_TOKEN);
+      const download = new URL(url).searchParams.get("download");
+      expect(new URL(url).searchParams.get("token")).toBe(download === null ? SIGNED_TOKEN : BATCH_TOKEN);
       if (stored === undefined) return notFound;
       if (fault === "signed URL doesn't read") return forbidden;
-      const download = new URL(url).searchParams.get("download");
       if (download !== null && !slept) {
         expect(download).toBe(FILE);
         const headers: Record<string, string> =
@@ -571,7 +594,7 @@ describe("Storage, with the secret key", () => {
     list: "storage: the publishable key lists nothing in monbro-private",
     sign: "storage: the secret key signs a read URL that reads the test object",
     download:
-      "storage: the signed URL with a download name serves the test object as an attachment (Studio's document reads)",
+      "storage: a read URL signed in a batch, as the API signs them, serves the test object as an attachment with a download name (Studio's document reads)",
     after: "storage: the signed URL stops reading it after its expiry, despite Supabase's CDN (ADR-010)",
     gone: "storage: the test object is removed, and gone",
   } as const;
@@ -585,11 +608,13 @@ describe("Storage, with the secret key", () => {
     expect(fake.stored()).toBeUndefined();
     const put = fake.calls.find((call) => call.method === "POST" && call.url.includes("/object/monbro-private/"));
     expect([...(put?.bytes ?? []).slice(0, 8)]).toEqual(PNG_SIGNATURE);
-    expect(fake.held).toHaveLength(2);
+    expect(fake.held).toHaveLength(4);
     expect(fake.held[0]).toContain(`token=${SIGNED_TOKEN}`);
     expect(fake.held[1]).toBe(SIGNED_TOKEN);
+    expect(fake.held[2]).toContain(`token=${BATCH_TOKEN}`);
+    expect(fake.held[3]).toBe(BATCH_TOKEN);
     const lines = checks.map(reportLine).join("\n");
-    for (const secret of [SECRET, KEY, "token=", SIGNED_TOKEN, "probe/", "abababab"])
+    for (const secret of [SECRET, KEY, "token=", SIGNED_TOKEN, BATCH_TOKEN, "probe/", "abababab"])
       expect(lines).not.toContain(secret);
   });
 
@@ -625,6 +650,8 @@ describe("Storage, with the secret key", () => {
     ["removal refused", NAMES.gone, "it answered HTTP 500, a server error, which proves nothing: run the probe again"],
     ["download shown", NAMES.download, "it came not as an attachment"],
     ["download unnamed", NAMES.download, "it came with no Content-Disposition"],
+    ["batch refused", NAMES.download, "it answered HTTP 400 (Storage: 403 Unauthorized)"],
+    ["batch unsigned", NAMES.download, "its batch answer has no signed URL of the test object"],
   ] as const)("fail on %s, in that check alone, and still remove the object", async (fault, name, note) => {
     const fake = supabase(fault);
     const checks = await run(fake);

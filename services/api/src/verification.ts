@@ -19,6 +19,7 @@ import { newId } from "./ids.ts";
 import { allowed, categoriesOf, type Refused } from "./pro.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+import { lockUploads } from "./uploads.ts";
 
 /** The contract's VerificationItem, in its order: `missing` and `requested_items` follow it. */
 export const VERIFICATION_ITEMS = [
@@ -182,7 +183,7 @@ function askedDocuments(row: VerificationRow): DocumentKind[] {
 }
 
 /**
- * Checks each document's upload, locked by id after the branches: the caller's own
+ * Checks each document's upload, locked by id after the branches (`lockUploads`): the caller's own
  * `verification_document` upload of this merchant, never submitted before, which `decide`'s
  * `upload.create` still lets the caller make, and a branch document's branch one of the merchant's;
  * anything else NOT_FOUND (T7), then one not ready MEDIA_NOT_READY.
@@ -205,7 +206,7 @@ async function documentsRefused(
   >`
     SELECT u.id, u.merchant_id, u.uploader_id, u.purpose, u.status,
            EXISTS (SELECT 1 FROM app.verification_document d WHERE d.upload_id = u.id) AS submitted
-    FROM app.upload u WHERE u.id = ANY(${ids}) ORDER BY u.id FOR UPDATE OF u
+    FROM app.upload u WHERE u.id = ANY(${ids}) ORDER BY u.id
   `;
   const usable = rows.filter(
     (row) =>
@@ -266,6 +267,11 @@ export async function submitVerification(
     await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR UPDATE`;
     const row = await verificationRow(tx, merchantId, true);
     await lockBranches(tx, merchantId);
+    await lockUploads(
+      tx,
+      merchantId,
+      body.documents.map((document) => document.upload_id),
+    );
     const who = await allowed(deps, tx, request, asked);
     if ("refusal" in who) return who;
     if (!row) return { refusal: "NOT_FOUND" };
