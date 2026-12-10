@@ -146,9 +146,49 @@ class LogNumbersTest(unittest.TestCase):
         out = self.check(2, limitations="| Date | What |\n|---|---|\n| a | b |\n")
         self.assertIn("docs/LIMITATIONS.md: the table at line 1 has no Limit column", out)
 
-    def test_a_row_without_a_limit_cell_is_unreadable(self):
+    def test_a_row_with_another_number_of_cells_is_unreadable(self):
         out = self.check(2, limitations=LIMITATIONS + "| 2026-12-04 |\n")
-        self.assertIn("line 7 has no Limit cell", out)
+        self.assertIn("line 7 doesn't have its header's 5 cells (it has 1)", out)
+        # An unescaped pipe in the Date cell would shift the Limit column.
+        out = self.check(2, limitations=LIMITATIONS + "| 2026-12-04 | a | No GraphQL | b | c | d |\n")
+        self.assertIn("(it has 6)", out)
+
+    def test_a_fence_left_open_is_unreadable(self):
+        # Without this, a stray fence hides every heading after it, a repeat included.
+        stray = DECISIONS.replace("## ADR-002", "```\n## ADR-002") + "\n## ADR-002 · Again\n"
+        out = self.check(2, decisions=stray)
+        self.assertIn("docs/DECISIONS.md: the fence at line 13 is never closed", out)
+
+    def test_a_fence_closes_only_on_its_own_character(self):
+        tilde = DECISIONS.replace("```\n## ADR-001 · <short", "```\n~~~\n## ADR-001 · <short")
+        self.check(0, decisions=tilde)
+        out = self.check(2, decisions=DECISIONS.replace("and why.\n```", "and why.\n~~~"))
+        self.assertIn("never closed", out)
+
+    def test_an_adr_field_twice_fails(self):
+        twice = DECISIONS.replace("Context: b.", "Context: b.\nContext: b, as the other branch had it.")
+        out = self.check(1, decisions=twice)
+        self.assertIn("docs/DECISIONS.md: ADR-002 has 2 Context lines (lines 14, 15)", out)
+
+    def test_an_fq_field_twice_fails(self):
+        twice = QUESTIONS.replace("    - **Default:** Ouagadougou.",
+                                  "    - **Default:** Ouagadougou.\n    - **Default:** Bobo-Dioulasso.")
+        out = self.check(1, questions=twice)
+        self.assertIn("docs/QUESTIONS.md: FQ2 has 2 Default lines (lines 13, 14)", out)
+
+    def test_fields_count_per_item(self):
+        # Each ADR has its own Context line, each FQ its own Default: no repeat across items.
+        self.check(0)
+
+    def test_a_heading_ends_an_item(self):
+        # The lines under the next heading are not the last item's, even shaped like its fields.
+        intro = QUESTIONS.replace("## Open\n", "## Open\n\nEach entry reads:\n    - **Default:** what's built.\n")
+        self.check(0, questions=intro)
+
+    def test_a_bold_fq_in_a_sub_bullet_isn_t_an_entry(self):
+        nested = QUESTIONS.replace("    - **Default:** Ouagadougou.",
+                                   "    - **Default:** Ouagadougou.\n    - **FQ1. Is related.**")
+        self.check(0, questions=nested)
 
     def test_runs_from_the_command_line(self):
         result = subprocess.run([sys.executable, "-I", os.path.join(HERE, "log_numbers.py")],
@@ -158,8 +198,8 @@ class LogNumbersTest(unittest.TestCase):
 
 
 class UnionMergeTest(unittest.TestCase):
-    """The case the guard exists for: two branches each append ADR-003, and a local merge under
-    the repository's own .gitattributes keeps both instead of conflicting."""
+    """The cases the guard exists for: two branches change the logs, and a local merge under the
+    repository's own .gitattributes keeps both sides instead of conflicting."""
 
     def git(self, *args):
         result = subprocess.run(["git", *args], cwd=self.work, env=self.env,
@@ -181,21 +221,44 @@ class UnionMergeTest(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "logs")
 
-    def append(self, title):
-        with open(os.path.join(self.work, ln.DECISIONS), "a", encoding="utf-8") as handle:
-            handle.write(f"\n## ADR-003 · {title} · 2026-12-10 · proposed\nContext: {title}.\n")
-        self.git("commit", "-q", "-am", title)
+    def change(self, path, edit, message):
+        full = os.path.join(self.work, path)
+        with open(full, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(full, "w", encoding="utf-8") as handle:
+            handle.write(edit(text))
+        self.git("commit", "-q", "-am", message)
 
-    def test_two_branches_taking_one_number_merge_and_then_fail(self):
+    def merged(self, path, edit_a, edit_b):
+        """Lane A's branch changes path with edit_a, main with edit_b; lane A merges main."""
         self.git("checkout", "-q", "-b", "lane-a")
-        self.append("Lane A's choice")
+        self.change(path, edit_a, "lane A")
         self.git("checkout", "-q", "main")
-        self.append("Lane B's choice")
+        self.change(path, edit_b, "lane B")
         self.git("checkout", "-q", "lane-a")
         self.git("merge", "-q", "--no-edit", "main")  # no conflict: merge=union
-        code, out = run_guard(self.work)
+        return run_guard(self.work)
+
+    def test_two_branches_taking_one_number_merge_and_then_fail(self):
+        def adr(title):
+            return lambda text: text + f"\n## ADR-003 · {title} · 2026-12-10 · proposed\nContext: {title}.\n"
+        code, out = self.merged(ln.DECISIONS, adr("Lane A's choice"), adr("Lane B's choice"))
         self.assertEqual(code, 1, out)
         self.assertIn("ADR-003 is written 2 times", out)
+
+    def test_two_branches_changing_one_default_merge_and_then_fail(self):
+        def default(words):
+            return lambda text: text.replace("the spec's (FQ2 says more).", words)
+        code, out = self.merged(ln.QUESTIONS, default("Lane A's words."), default("Lane B's words."))
+        self.assertEqual(code, 1, out)
+        self.assertIn("FQ1 has 2 Default lines", out)
+
+    def test_two_branches_changing_one_status_merge_and_then_fail(self):
+        def status(words):
+            return lambda text: text.replace("| REST | Confirmed |", f"| REST | {words} |")
+        code, out = self.merged(ln.LIMITATIONS, status("Lane A's check"), status("Lane B's check"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("«No GraphQL» is written 2 times", out)
 
 
 if __name__ == "__main__":

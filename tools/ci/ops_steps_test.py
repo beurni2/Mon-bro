@@ -902,14 +902,71 @@ class DeployLimitsTest(unittest.TestCase):
                     ts_milliseconds("x.ts", name)
 
 
-# What each tools/ops script reads from its environment, read from the sources: a job must hold
-# exactly what its script reads, so that no secret reaches a runner whose script never reads it
-# (slice 5b's review, finding 2). run.ts's top-level functions and scripts are blocks that end at a
-# `}` or `};` in the first column; a block reads the names in its `readVariables(…, [ … ])` lists,
-# the token of each `flyFor(…, "<scope>")`, and whatever the run.ts functions it calls read.
+# What each tools/ops script reads from its environment, read from the sources: a job holds no
+# variable its script doesn't read, so that no secret reaches a runner whose script never reads it
+# (slice 5b's review, finding 2). Not the other way: tools/ops isn't CI configuration, so a script
+# that comes to read a new variable lands first and its job gains it in the CI-configuration PR
+# after (until then the script stops, naming it); a variable a script drops leaves its job first.
+# run.ts, its comments taken out, is read as blocks: its top-level functions and scripts, each
+# ending at a `}` or `};` in the first column. A block reads the names in its `readVariables(…,
+# [ … ])` lists and its `env.NAME` reads, the token of each `flyFor(…, "<scope>")`, and whatever the
+# run.ts functions it calls read. What it can't follow (an arrow function's reads, say) it leaves
+# out, which fails the test for a job holding that variable rather than passing it.
 BLOCK_START = re.compile(r"^(?:export )?(?:async )?function (\w+)|^const (\w+): Script = \{", re.M)
-READ_LIST = re.compile(r"readVariables\(\s*[\w.]+,\s*\[([^\]]*)\]")
+READ_LIST = re.compile(r"readVariables(?:<[^>]*>)?\(\s*[\w.]+,\s*\[([^\]]*)\]")
+ENV_READ = re.compile(r"\benv\.([A-Z][A-Z0-9_]*)\b|\benv\[\s*\"([A-Z0-9_]+)\"\s*\]")
 FLY_SCOPE = re.compile(r"flyFor\([^()]*?\"(org|api|site|studio)\"")
+REGEX_BEFORE = set("=(,:!&|?{};[")
+
+
+def ts_code(source):
+    """The TypeScript source without its comments, its lines where they were. A string or regex
+    literal is kept as it is; one left open, or a quoted string past its line's end, raises
+    ValueError rather than reading on wrong."""
+    out, index, quote, line = [], 0, None, 1
+    while index < len(source):
+        char = source[index]
+        if char == "\n":
+            line += 1
+            if quote in ('"', "'", "/"):
+                raise ValueError(f"line {line - 1}: a {quote} literal runs past its line")
+        if quote:
+            out.append(char)
+            if char == "\\" and index + 1 < len(source):
+                out.append(source[index + 1])
+                index += 2
+                continue
+            if quote == "/" and char == "[":
+                quote = "/["
+            elif quote == "/[" and char == "]":
+                quote = "/"
+            elif char == quote and quote != "/[":
+                quote = None
+            index += 1
+            continue
+        if source.startswith("//", index):
+            end = source.find("\n", index)
+            index = len(source) if end < 0 else end
+            continue
+        if source.startswith("/*", index):
+            end = source.find("*/", index + 2)
+            if end < 0:
+                raise ValueError(f"line {line}: a comment never closes")
+            out.append("\n" * source.count("\n", index, end))
+            line += source.count("\n", index, end)
+            index = end + 2
+            continue
+        if char in "\"'`":
+            quote = char
+        elif char == "/":
+            before = "".join(out).rstrip()[-1:]
+            if before == "" or before in REGEX_BEFORE:
+                quote = "/"
+        out.append(char)
+        index += 1
+    if quote:
+        raise ValueError(f"a {quote} literal never closes")
+    return "".join(out)
 
 
 def ts_blocks(source):
@@ -947,6 +1004,7 @@ def block_reads(name, blocks, tokens, seen=()):
     found = set()
     for listed in READ_LIST.findall(body):
         found |= set(re.findall(r"\"([A-Z0-9_]+)\"", listed))
+    found |= {dotted or quoted for dotted, quoted in ENV_READ.findall(body)}
     found |= {tokens[scope] for scope in FLY_SCOPE.findall(body)}
     for other in blocks:
         if other != name and other not in seen and not other.endswith("Script") and \
@@ -965,31 +1023,31 @@ def ts_scripts(source):
 
 class ScriptVariablesTest(unittest.TestCase):
     def setUp(self):
-        self.run_ts = ts_source("run.ts")
+        self.run_ts = ts_code(ts_source("run.ts"))
         self.blocks = ts_blocks(self.run_ts)
-        self.tokens = fly_tokens(ts_source("environment.ts"))
+        self.tokens = fly_tokens(ts_code(ts_source("environment.ts")))
         self.scripts = ts_scripts(self.run_ts)
 
-    def test_each_job_holds_exactly_what_its_script_reads(self):
+    def test_no_job_holds_a_variable_its_script_doesn_t_read(self):
         for name, script in ops_steps.SCRIPTS.items():
             with self.subTest(script=name):
                 if script.arguments[:1] == ("deploy",):
                     app = script.arguments[1].removeprefix("--app=")
-                    expected = {self.tokens[app]}
+                    reads = {self.tokens[app]} | block_reads("deployScript", self.blocks, self.tokens)
                 else:
-                    expected = block_reads(self.scripts[name], self.blocks, self.tokens)
-                self.assertEqual(set(script.variables), expected)
+                    reads = block_reads(self.scripts[name], self.blocks, self.tokens)
+                self.assertLessEqual(set(script.variables), reads)
 
-    def test_every_tools_ops_script_has_its_jobs(self):
+    def test_each_job_runs_a_tools_ops_script(self):
         named = {script.arguments[0] if script.arguments else name for name, script in ops_steps.SCRIPTS.items()}
-        self.assertEqual(named, set(self.scripts))
+        self.assertLessEqual(named, set(self.scripts))
         self.assertEqual({s.arguments[1] for s in ops_steps.SCRIPTS.values() if s.arguments[:1] == ("deploy",)},
                          {"--app=api", "--app=site", "--app=studio"})
 
     def test_a_deploy_reads_its_app_s_token_and_what_github_sets(self):
         # The deploy jobs' one variable is their app's token (above); deploy.ts also reads what GitHub
         # sets in every job (SCRIPTS' comment), and flyFor with the app it was given.
-        deploy = ts_source("deploy.ts")
+        deploy = ts_code(ts_source("deploy.ts"))
         listed = set()
         for names in READ_LIST.findall(deploy):
             listed |= set(re.findall(r"\"([A-Z0-9_]+)\"", names))
@@ -1006,16 +1064,23 @@ class ScriptVariablesTest(unittest.TestCase):
             'function ignored(ctx: X): Z {', '  readVariables(ctx.env, ["NOT_READ"]);', '}',
             'const oneScript: Script = {', '  async run(ctx) {', '    other(ctx);',
             '    readVariables(ctx.env, [', '      "C",', '    ]);', '  },', '};',
-            'const twoScript: Script = {', '  async run(ctx) {', '    flyFor(ctx.spawn, ctx.env, "org");', '  },', '};',
+            'const twoScript: Script = {', '  async run(ctx) {', '    flyFor(ctx.spawn, ctx.env, "org");',
+            '    readVariables<Two>(ctx.env, ["D"]);', '    use(ctx.env.E, env["F"], process.env.lower);',
+            '    // not read: helper(ctx), readVariables(ctx.env, ["G"])', '    /* nor ignored(ctx) */',
+            '    say("https://x.example/a // b", /["/]+/u, `${"// c"}`);', '  },', '};',
             'export const SCRIPTS: Readonly<Record<string, Script>> = {', '  one: oneScript,',
             '  "two-x": twoScript,', '};'])
-        blocks = ts_blocks(source)
+        blocks = ts_blocks(ts_code(source))
         tokens = {"api": "TA", "site": "TS", "studio": "TT", "org": "TO"}
         self.assertEqual(block_reads("oneScript", blocks, tokens), {"A", "B", "C", "TS"})
-        self.assertEqual(block_reads("twoScript", blocks, tokens), {"TO"})
+        self.assertEqual(block_reads("twoScript", blocks, tokens), {"TO", "D", "E", "F"})
+        self.assertIn('"https://x.example/a // b"', blocks["twoScript"])
         self.assertEqual(ts_scripts(source), {"one": "oneScript", "two-x": "twoScript"})
 
     def test_the_reader_refuses_what_it_can_t_read(self):
+        for source in ['say("open\n");', "/* open", "x = `open", "x = /open\n/;"]:
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                ts_code(source)
         with self.assertRaises(ValueError):
             ts_blocks("function never(x) {\n  return 1;")
         with self.assertRaises(ValueError):

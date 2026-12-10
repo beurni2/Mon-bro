@@ -122,7 +122,7 @@ class GuardTest(unittest.TestCase):
         self.assertPasses()
 
     def test_each_kind_of_ci_configuration_counts(self):
-        for path in [".yamllint.yaml", ".gitattributes", ".claude/settings.json",
+        for path in [".yamllint.yaml", ".gitattributes", "docs/.gitattributes", ".claude/settings.json",
                      "tools/ci/ci_steps.py", ".github/pull_request_template.md"]:
             with self.subTest(path=path):
                 clone = Clone()

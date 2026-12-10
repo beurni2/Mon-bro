@@ -58,7 +58,8 @@ their targets:
                 only tools/ci on the path, which fails when a file runs no test
   guards        guard 1 (ci_config_guard.py), guard 2 (journal_check.py --branch), the ratchet
                 and guard 3 (log_numbers.py: no ADR, FQ or limitation written twice by a union
-                merge, ADR-037); all four skipped on main
+                merge, ADR-037); all four skipped on main, where tools-tests' log_numbers_test.py
+                still reads the real logs
   ratchet       the ratchet alone, as the guards step runs it
   verdict       the final `ci` job: fails unless every job in $NEEDS (the workflow's
                 `toJSON(needs)`) succeeded. ci_steps_test.py checks that ci.yml's `ci` job

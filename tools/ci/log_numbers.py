@@ -5,21 +5,31 @@
 
 docs/DECISIONS.md, docs/QUESTIONS.md and docs/LIMITATIONS.md merge by union (.gitattributes,
 ADR-037): when two lanes' branches both add an item at the end, a local `git merge origin/main`
-keeps both sides' lines instead of conflicting. That is the point, but it also keeps both sides
-when two branches take the same number, or when each changes the same item differently: both
-versions stay, one after the other, and no other check notices. This one does:
+keeps both sides' lines instead of conflicting. That is the point, but it also keeps both sides of
+a line two branches changed, silently. This guard finds what it can read of that:
 
-- docs/DECISIONS.md: each ADR heading (`## ADR-043 · …`) once;
-- docs/QUESTIONS.md: each FQ entry (`- **FQ51. …**`) once, Decided and Open together;
-- docs/LIMITATIONS.md: each row's Limit cell once. Its rows have no number, and a row two branches
-  changed comes back as two rows with the same limit.
+- docs/DECISIONS.md: each ADR heading (`## ADR-043 · …`) once, and in each ADR at most one
+  `Context:`, `Decision:`, `Alternatives:`, `Consequences:` and `Links:` line;
+- docs/QUESTIONS.md: each FQ entry (`- **FQ51. …**`, in the first column) once, Decided and Open
+  together, and in each entry at most one `**Default:**`, `Needed by` and `Decided by the founder`
+  line;
+- docs/LIMITATIONS.md: each row's Limit cell once, and every row as many cells as its header. Its
+  rows have no number; a row whose Status two branches changed comes back as two rows with one
+  limit.
 
-Lines inside fenced code blocks don't count (DECISIONS.md's format shows `## ADR-001` in one).
-Numbers compare as numbers, so ADR-43 and ADR-043 are the same ADR. `root` defaults to the current
-directory, which the guards step runs from (the repository's root).
+So two branches taking one number, or both changing one heading, entry line, field line or Status,
+fail here. Other lines kept twice don't: a line inside a field's text, or a row whose Limit one
+branch changed while another changed its Status. Reading `git diff HEAD^1` of the three logs after
+each merge of main (docs/GITHUB.md) stays the rule; this is its backstop.
 
-Exit 0 when each appears once, 1 when one repeats (each printed with its lines), 2 when a log is
-missing or its table has no Limit column.
+Lines inside fenced code blocks don't count (DECISIONS.md's format shows `## ADR-001` in one); a
+fence left open is an error. Numbers compare as numbers, so ADR-43 and ADR-043 are the same ADR.
+`root` defaults to the current directory, which the guards step runs from (the repository's root).
+The guards step runs this off main only, with the other guards; on main and on every branch, the
+tools job's log_numbers_test.py (test_the_repository_s_logs_pass) reads the real logs too.
+
+Exit 0 when each appears once, 1 when one repeats (each printed with its lines), 2 when a log
+can't be read: missing, a fence left open, no Limit column, or a row whose cells don't match it.
 
 Tests: python3 tools/ci/log_numbers_test.py
 CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
@@ -34,8 +44,14 @@ QUESTIONS = "docs/QUESTIONS.md"
 LIMITATIONS = "docs/LIMITATIONS.md"
 
 ADR_HEADING = re.compile(r"^#{1,6}\s*ADR-0*(\d+)\b")
-FQ_ENTRY = re.compile(r"^\s*[-*]\s+\*\*FQ0*(\d+)\b")
-FENCE = re.compile(r"^\s*(```|~~~)")
+ANY_HEADING = re.compile(r"^#{1,6}\s")
+ADR_FIELDS = {name: re.compile(r"^%s:" % name)
+              for name in ("Context", "Decision", "Alternatives", "Consequences", "Links")}
+FQ_ENTRY = re.compile(r"^[-*]\s+\*\*FQ0*(\d+)\b")
+FQ_FIELDS = {"Default": re.compile(r"^\s+[-*]\s+\*\*Default\b"),
+             "Needed by": re.compile(r"^\s+[-*]\s+Needed by\b"),
+             "Decided by the founder": re.compile(r"^\s+[-*]\s+Decided by the founder\b")}
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 SEPARATOR = re.compile(r"^\|[\s:|-]+\|?\s*$")
 CELL_BORDER = re.compile(r"(?<!\\)\|")
 
@@ -45,24 +61,55 @@ class Unreadable(Exception):
 
 
 def outside_fences(text):
-    """Yields (line number, line) for each line outside a fenced code block."""
-    fenced = False
+    """Yields (line number, line) for each line outside a fenced code block. A fence closes only on
+    the same character, at least as many; one still open at the end raises Unreadable."""
+    fence = None
     for number, line in enumerate(text.splitlines(), start=1):
-        if FENCE.match(line):
-            fenced = not fenced
+        mark = FENCE.match(line)
+        if mark and fence is None:
+            fence = (mark.group(1), number)
             continue
-        if not fenced:
+        if mark and mark.group(1)[0] == fence[0][0] and len(mark.group(1)) >= len(fence[0]):
+            fence = None
+            continue
+        if fence is None:
             yield number, line
+    if fence is not None:
+        raise Unreadable(f"the fence at line {fence[1]} is never closed")
 
 
-def numbered(text, pattern):
-    """Maps each number the pattern finds to the lines it's on."""
-    found = {}
+def items(text, entry):
+    """Maps each number the entry pattern finds to its copies, each (its line, its own lines): the
+    (line number, line) pairs after it, up to the next entry or heading."""
+    found, current = {}, None
     for number, line in outside_fences(text):
-        match = pattern.match(line)
+        match = entry.match(line)
         if match:
-            found.setdefault(int(match.group(1)), []).append(number)
+            current = (number, [])
+            found.setdefault(int(match.group(1)), []).append(current)
+        elif ANY_HEADING.match(line):
+            current = None
+        elif current is not None:
+            current[1].append((number, line))
     return found
+
+
+def repeated(text, entry, fields, name):
+    """Each number written twice, and each field written twice inside one item, as printable
+    lines; with how many numbers the file holds."""
+    problems = []
+    found = items(text, entry)
+    for key, copies in found.items():
+        if len(copies) > 1:
+            where = ", ".join(str(line) for line, _ in copies)
+            problems.append(f"{name(key)} is written {len(copies)} times (lines {where})")
+        for _, own in copies:
+            for field, pattern in fields.items():
+                at = [number for number, line in own if pattern.match(line)]
+                if len(at) > 1:
+                    where = ", ".join(str(number) for number in at)
+                    problems.append(f"{name(key)} has {len(at)} {field} lines (lines {where})")
+    return problems, len(found)
 
 
 def cells(line):
@@ -86,8 +133,9 @@ def tables(text):
         yield table
 
 
-def limits(text):
-    """Maps each row's Limit cell to the lines it's on, over every table in the file."""
+def limit_repeats(text):
+    """Each Limit cell written twice, over every table in the file, as printable lines; with how
+    many limits the file holds."""
     found = {}
     for table in tables(text):
         header = cells(table[0][1])
@@ -98,10 +146,16 @@ def limits(text):
             if SEPARATOR.match(line.strip()):
                 continue
             row = cells(line)
-            if column >= len(row):
-                raise Unreadable(f"line {number} has no Limit cell")
+            if len(row) != len(header):
+                raise Unreadable(f"line {number} doesn't have its header's {len(header)} cells "
+                                 f"(it has {len(row)})")
             found.setdefault(row[column], []).append(number)
-    return found
+    problems = []
+    for limit, lines in found.items():
+        if len(lines) > 1:
+            where = ", ".join(str(line) for line in lines)
+            problems.append(f"the limitation «{limit[:80]}» is written {len(lines)} times (lines {where})")
+    return problems, len(found)
 
 
 def read(root, path):
@@ -117,20 +171,16 @@ def repeats(root):
     holds. Raises Unreadable naming the log that can't be read."""
     problems, counts = [], {}
     checks = [
-        (DECISIONS, "ADRs", lambda text: numbered(text, ADR_HEADING), lambda n: f"ADR-{n:03d}"),
-        (QUESTIONS, "FQs", lambda text: numbered(text, FQ_ENTRY), lambda n: f"FQ{n}"),
-        (LIMITATIONS, "limitations", limits, lambda limit: f"the limitation «{limit[:80]}»"),
+        (DECISIONS, "ADRs", lambda text: repeated(text, ADR_HEADING, ADR_FIELDS, lambda n: f"ADR-{n:03d}")),
+        (QUESTIONS, "FQs", lambda text: repeated(text, FQ_ENTRY, FQ_FIELDS, lambda n: f"FQ{n}")),
+        (LIMITATIONS, "limitations", limit_repeats),
     ]
-    for path, kind, find, name in checks:
+    for path, kind, check in checks:
         try:
-            found = find(read(root, path))
+            found, counts[kind] = check(read(root, path))
         except Unreadable as error:
             raise Unreadable(f"{path}: {error}") from error
-        counts[kind] = len(found)
-        for key, lines in found.items():
-            if len(lines) > 1:
-                where = ", ".join(str(line) for line in lines)
-                problems.append(f"{path}: {name(key)} is written {len(lines)} times (lines {where})")
+        problems += [f"{path}: {problem}" for problem in found]
     return problems, counts
 
 
@@ -147,7 +197,7 @@ def main(argv):
         print("log numbers: a union merge (ADR-037) kept two branches' versions. Keep one: if two "
               "branches took the same number, give the later one the next free number from the "
               "coordinator and change its references; if both changed one item, merge their "
-              "changes into one. Say so in the commit's journal entry.")
+              "changes into one line. Say so in the commit's journal entry.")
         return 1
     print("log numbers: passed: " + ", ".join(f"{n} {kind}" for kind, n in counts.items()) +
           ", each written once")
