@@ -311,6 +311,9 @@
     "reference": "design/reference/screens/M11-allocation-refusee.png"
   },
   {
+    "id": "M11-reference-fusionnee"
+  },
+  {
     "id": "M16-aucune-vente",
     "reference": "design/reference/screens/M16-aucune-vente.png"
   },

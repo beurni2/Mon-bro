@@ -286,6 +286,7 @@ export function isVariant(value: unknown): value is VariantBody {
     isPack(value.pack) &&
     isListOf(value.specs, isSpec) &&
     (value.status === "active" || value.status === "merged" || value.status === "archived") &&
+    isOptional(value.merged_into, isVariantRef) &&
     isWhole(value.version, 1)
   );
 }

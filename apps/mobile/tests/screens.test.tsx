@@ -1135,6 +1135,15 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByText(tp("stock.gapPreview", { units: `3${NBSP}unités` }))).toBeTruthy();
   });
 
+  test("a count on a merged reference names the one it became, with a button to it", async () => {
+    await show("M11-reference-fusionnee");
+    expect(screen.getByTestId("stock-count-refusal")).toBeTruthy();
+    expect(screen.getByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+    expect(screen.getByText(tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }))).toBeTruthy();
+    expect(screen.getByRole("button", { name: tp("stock.openNext") })).toBeTruthy();
+    expect(screen.getByTestId("stock-count-save").props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
   test("offline, the count and the discrepancy are disabled with the reason beside them (T52)", async () => {
     await show("M11-hors-connexion");
     expect(screen.getByTestId("stock-history-stale")).toBeTruthy();

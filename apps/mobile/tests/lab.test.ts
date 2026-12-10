@@ -65,7 +65,7 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
   // Built from the components: no frame yet, for the next handoff.
-  for (const id of ["M07-proposition-refusee", "M11-stock", "M11-hors-connexion"])
+  for (const id of ["M07-proposition-refusee", "M11-stock", "M11-hors-connexion", "M11-reference-fusionnee"])
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
