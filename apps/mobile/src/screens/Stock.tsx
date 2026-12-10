@@ -222,8 +222,16 @@ type MoveForm = {
   busy?: boolean | undefined;
   offline?: boolean | undefined;
   stopped?: Stopped | null | undefined;
-  /** A refusal said in words, with its title when it's a panel (STOCK_CONFLICT: "Stock insuffisant"). */
-  refusal?: { title?: string | undefined; body: string } | null | undefined;
+  /** A refusal said in words, with its title when it's a panel (STOCK_CONFLICT: "Stock insuffisant"),
+   * and where to go instead when there's somewhere (a merged reference's replacement). */
+  refusal?:
+    | {
+        title?: string | undefined;
+        body: string;
+        action?: { label: string; onPress: () => void; testID: string } | undefined;
+      }
+    | null
+    | undefined;
   onSave: () => void;
 };
 
@@ -231,7 +239,7 @@ function Refusal({ refusal, id }: { refusal: MoveForm["refusal"]; id: string }) 
   if (!refusal) return null;
   if (!refusal.title) return <Problems refusal={refusal.body} id={id} />;
   return (
-    <FailurePanel tone="stopped" icon="warning" title={refusal.title} testID={`${id}-refusal`}>
+    <FailurePanel tone="stopped" icon="warning" title={refusal.title} retry={refusal.action} testID={`${id}-refusal`}>
       {refusal.body}
     </FailurePanel>
   );

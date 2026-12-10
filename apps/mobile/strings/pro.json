@@ -496,10 +496,13 @@
       "shortTitle": "Stock insuffisant",
       "shortBody": "Le stock libre est de {units}. Le stock est conservé.",
       "inactive": "Cette référence n’est plus active dans le catalogue. Le stock est conservé.",
+      "mergedTitle": "Référence fusionnée",
+      "merged": "L’équipe Mon Bro a fusionné cette référence avec {label}, où son stock a été reporté. Rien n’a été enregistré.",
       "forbidden": "Votre rôle ne permet pas de gérer le stock de cette boutique.",
       "gone": "Cette boutique n’est plus accessible depuis ce compte.",
       "invalid": "Vérifiez les informations saisies, puis réessayez."
-    }
+    },
+    "openNext": "Ouvrir la référence qui la remplace"
   },
   "storefront": {
     "link": "Fiche de la boutique",

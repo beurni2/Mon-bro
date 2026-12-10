@@ -14,7 +14,9 @@
 //   its key, the same for every retry of the same move (T54); a retry sends what the screen shows.
 // - A discrepancy takes the units found missing: stock on hand less what's really there, which must
 //   be below stock on hand, with what happened (spec §9, physical exceptions). STOCK_CONFLICT says
-//   the free stock the answer gives; STATE_CONFLICT, that the reference is no longer active.
+//   the free stock the answer gives; STATE_CONFLICT, that the reference is no longer active, or, when
+//   Studio merged it, the reference it became (`successorOf`, through `getVariant`'s `merged_into`),
+//   with a way to it: its stock moved there with the merge, so nothing is sent again for it.
 // Offline, the lines and their history read from the phone with the time of their last answer
 // (T52), and the moves wait: nothing is queued.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -38,6 +40,7 @@ import type { Failure } from "../api/failures.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
+import type { Send } from "../api/session.ts";
 import { tp } from "../copy/index.ts";
 import { AccessDenied } from "../screens/Branches.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
@@ -293,7 +296,40 @@ function applyMovement(client: QueryClient, branchId: string, movement: OwnMovem
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "movements", variantId), exact: true });
 }
 
-type Refusal = { title?: string; body: string } | null;
+type Refusal = {
+  title?: string;
+  body: string;
+  /** Where to go instead: the reference a merged one became. */
+  action?: { label: string; onPress: () => void; testID: string };
+} | null;
+
+/** How many merges `successorOf` follows before it gives up (Studio refuses a cycle; a chain this
+ * long would be an error worth saying as "no longer active"). */
+const MERGE_STEPS = 5;
+
+/** The active reference a merged one became, read afresh (Studio's merges can chain: each merged
+ * variant names the one it went into, spec §19); null if it's archived instead, still active, or
+ * the chain ends nowhere active within `MERGE_STEPS`. */
+async function successorOf(
+  client: QueryClient,
+  send: Send,
+  variantId: string,
+): Promise<{ id: string; label: string } | null> {
+  let id = variantId;
+  for (let step = 0; step <= MERGE_STEPS; step += 1) {
+    const answer = await client.query({
+      queryKey: keys.variant(id),
+      queryFn: variantQuery(send, id),
+      staleTime: 0,
+      retry: false,
+    });
+    const variant = answer.data;
+    if (variant.status === "active") return id === variantId ? null : { id, label: variant.label };
+    if (variant.status !== "merged" || !variant.merged_into || step === MERGE_STEPS) return null;
+    id = variant.merged_into.id;
+  }
+  return null;
+}
 
 /** One move of the line, sent with its held key; its refusals said in words, the line read again
  * when the server says it moved. */
@@ -356,10 +392,26 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
           });
           await reread();
           return;
-        case "stateConflict":
-          setRefusal({ body: tp("stock.errors.inactive") });
-          await reread();
+        case "stateConflict": {
+          const next = await successorOf(client, send, variantId).catch(() => null);
+          if (!next) {
+            setRefusal({ body: tp("stock.errors.inactive") });
+            await reread();
+            return;
+          }
+          setRefusal({
+            title: tp("stock.errors.mergedTitle"),
+            body: tp("stock.errors.merged", { label: next.label }),
+            action: {
+              label: tp("stock.openNext"),
+              testID: "stock-open-next",
+              onPress: () => {
+                router.replace({ pathname: "/pro/boutique/article", params: { variant: next.id } });
+              },
+            },
+          });
           return;
+        }
         case "missing":
           if (failure.param === "variant_id") setRefusal({ body: tp("stock.errors.inactive") });
           else {

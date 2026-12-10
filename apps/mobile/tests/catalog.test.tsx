@@ -616,6 +616,59 @@ test("the server's refusals are said: not enough free stock, with what's free, a
   expect(screen.getByTestId("stock-gap-form")).toBeTruthy();
 });
 
+test("a count on a reference Studio merged meanwhile names the reference it became, through every merge, and opens it", async () => {
+  // The api lane's note of 2026-12-10: a movement on a merged variant answers STATE_CONFLICT; the
+  // reference it became is `getVariant`'s `merged_into`, which can chain. Its stock moved with the merge.
+  const SURVIVOR = { ...RIZ, id: "var_riz_parfume_25kg", label: "Riz parfumé · sac de 25 kg" };
+  const DUPLICATE = {
+    ...RIZ,
+    id: "var_riz_parfume_doublon",
+    label: "Riz parfumé · doublon",
+    status: "merged" as const,
+    merged_into: { id: SURVIVOR.id, label: SURVIVOR.label },
+  };
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, RIZ, { on_hand: 10 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
+
+  // Studio merges the rice into a duplicate, and the duplicate into the survivor, with its units.
+  world.variants.push(DUPLICATE, SURVIVOR);
+  const rice = world.variants.find((one) => one.id === RIZ.id);
+  if (rice) Object.assign(rice, { status: "merged", merged_into: { id: DUPLICATE.id, label: DUPLICATE.label } });
+  world.stock.set(BRANCH, []);
+  stockAt(BRANCH, SURVIVOR, { on_hand: 10 });
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+
+  expect(await screen.findByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByText(tp("stock.errors.merged", { label: SURVIVOR.label }))).toBeTruthy();
+  expect(sent("GET", `/v1/catalog/variants/${DUPLICATE.id}`)).toHaveLength(1);
+  expect(sent("POST", MOVES)).toHaveLength(1);
+  await fireEvent.press(screen.getByTestId("stock-open-next"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/article");
+  expect(router.getSearchParams()).toEqual({ variant: SURVIVOR.id });
+  expect(screen.getByText(SURVIVOR.label)).toBeTruthy();
+  // Nothing was sent again: the person counts under the reference it became, from its own line.
+  expect(sent("POST", MOVES)).toHaveLength(1);
+});
+
+test("a discrepancy on a reference Studio archived meanwhile says it's no longer active, with nowhere to go", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/ecart?variant=${TV.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-present"), "8");
+  await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
+  const tv = world.variants.find((one) => one.id === TV.id);
+  if (tv) tv.status = "archived";
+  await fireEvent.press(screen.getByTestId("stock-gap-save"));
+  expect(await screen.findByText(tp("stock.errors.inactive"))).toBeTruthy();
+  expect(screen.queryByTestId("stock-open-next")).toBeNull();
+  expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toHaveLength(1);
+});
+
 test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le catalogue opens M07", async () => {
   const router = await openAs("/pro/boutique");
   await fireEvent.press(await screen.findByTestId("verification-stock"));
