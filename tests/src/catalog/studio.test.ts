@@ -84,13 +84,43 @@ const read = (token: string, proposalId: string) =>
     headers: { authorization: `Bearer ${token}` },
   });
 
-const queue = (query: Record<string, string>) =>
-  kit.app.inject({
+/**
+ * The queue is every shop's, so it holds proposals other files or an interrupted run left: their
+ * photos' checked copies go in this file's fake Storage, as the real one holds every attached photo's,
+ * so their read URLs sign.
+ */
+async function queue(query: Record<string, string>): Promise<LightMyRequestResponse> {
+  const photos = await kit.sql<{ upload_id: string }[]>`SELECT upload_id FROM app.catalog_proposal_photo`;
+  for (const { upload_id: id } of photos) {
+    if (!kit.storage.objects.has(`monbro-private/checked/${id}`)) {
+      kit.storage.objects.set(`monbro-private/checked/${id}`, {
+        bytes: new Uint8Array([1]),
+        contentType: "image/jpeg",
+        cacheControl: "no-store",
+      });
+    }
+  }
+  return kit.app.inject({
     method: "GET",
     url: "/v1/studio/catalog-proposals",
     query,
     headers: { authorization: `Bearer ${admin.access}` },
   });
+}
+
+/** Every item of the queue for `query`, page by page. */
+async function wholeQueue(query: Record<string, string>): Promise<Json[]> {
+  const items: Json[] = [];
+  let cursor: string | undefined;
+  do {
+    const answer = await queue({ ...query, limit: "100", ...(cursor === undefined ? {} : { cursor }) });
+    expect(answer.statusCode).toBe(200);
+    const page = answer.json<{ items: Json[]; next_cursor?: string }>();
+    items.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor !== undefined);
+  return items;
+}
 
 describe("the queue (listStudioCatalogProposals)", () => {
   it("puts the waiting first, oldest first, then the decided, and a decision between pages moves nothing", async () => {
@@ -123,7 +153,7 @@ describe("the queue (listStudioCatalogProposals)", () => {
     const waiting = await proposal();
     const rejected = await proposal();
     await decide(admin.access, rejected, { outcome: "reject", reason: "Hors catalogue." });
-    const submitted = (await queue({ status: "submitted", limit: "100" })).json<{ items: Json[] }>().items;
+    const submitted = await wholeQueue({ status: "submitted" });
     expect(submitted.map((item) => item["id"])).toContain(waiting);
     expect(submitted.map((item) => item["id"])).not.toContain(rejected);
     expect(submitted.every((item) => item["status"] === "submitted")).toBe(true);
@@ -393,6 +423,27 @@ describe("deciding (decideCatalogProposal)", () => {
     expect(answer.json<Json>()["param"]).toBe("outcome");
     const duplicates = (await read(admin.access, id)).json<{ possible_duplicates: Json[] }>().possible_duplicates;
     expect(duplicates[0]).toEqual({ id: rice.id, label: rice.label });
+  });
+
+  it("refuses to accept a proposal whose label an active variant shows, though its key differs", async () => {
+    // Six candles with no pack named read "lot de 6", as one pack named "lot de 6" does.
+    const own = label();
+    const shown = await plantVariant(kit, category, {
+      productName: `Bougies ${own}`,
+      pack: { count: 1, container: "lot de 6" },
+      specs: [],
+    });
+    const id = await proposal({ product_name: `Bougies ${own}`, brand: undefined, pack: { count: 6 } });
+    const answer = await decide(admin.access, id, { outcome: "accept" });
+    expect(answer.statusCode).toBe(422);
+    expect(answer.json<Json>()["param"]).toBe("outcome");
+    const [row] = await kit.sql<{ status: string }[]>`SELECT status FROM app.catalog_proposal WHERE id = ${id}`;
+    expect(row?.status).toBe("submitted");
+    const waiting = (await read(admin.access, id)).json<{ possible_duplicates: Json[] }>();
+    expect(waiting.possible_duplicates).toEqual([{ id: shown.id, label: shown.label }]);
+    // Matched instead: a decided proposal names its variant, and shows no possible duplicate.
+    expect((await decide(admin.access, id, { outcome: "match", variant_id: shown.id })).statusCode).toBe(201);
+    expect((await read(admin.access, id)).json<{ possible_duplicates: Json[] }>().possible_duplicates).toEqual([]);
   });
 
   it("leaves one variant when two identical proposals are accepted at once", async () => {

@@ -17,6 +17,7 @@ import {
   equivalenceKey,
   fold,
   searchWords,
+  variantLabel,
   type Pack,
   type PackSize,
   type Spec,
@@ -223,22 +224,36 @@ export function factsOf(proposed: {
   };
 }
 
+/** The longest label or equivalence key the catalog keeps (db/migrations/0010: `variant.label`, `equivalence_key`). */
+export const CATALOG_TEXT_MAX = 2000;
+/** The largest pack count the database keeps (`pack_count`, an integer column). */
+const COUNT_MAX = 2_147_483_647;
+
+/** Text that names something unfit for the catalog: a phone number in it (T13), or no letter or digit to compare. */
+function unfit(text: string | undefined): boolean {
+  return text !== undefined && (holdsPhoneNumber(text) || fold(text) === "");
+}
+
 /**
  * What's wrong with a proposal's text, by its field (the contract's ApiError `param`), judged once the
- * policy has passed (T7): text that becomes the catalog's public label refuses a phone number (T13); a
- * product's name needs a letter or a digit to be found; two specs can't share a key.
+ * policy has passed (T7): text that becomes the catalog's public label refuses a phone number (T13),
+ * and needs a letter or a digit to be compared; two specs can't share a key; a count the database
+ * can't hold. Then the label as a whole (`proposed`): the fields it joins can't make a number between
+ * them, and it and the equivalence key must fit what the catalog keeps.
  */
 export function proposalFault(proposed: Proposed): string | undefined {
-  if (holdsPhoneNumber(proposed.product_name) || fold(proposed.product_name) === "") return "proposed.product_name";
-  if (proposed.brand !== undefined && holdsPhoneNumber(proposed.brand)) return "proposed.brand";
-  if (proposed.grade !== undefined && holdsPhoneNumber(proposed.grade)) return "proposed.grade";
-  if (proposed.pack.container !== undefined && holdsPhoneNumber(proposed.pack.container)) {
-    return "proposed.pack.container";
-  }
+  if (unfit(proposed.product_name)) return "proposed.product_name";
+  if (unfit(proposed.brand)) return "proposed.brand";
+  if (unfit(proposed.grade)) return "proposed.grade";
+  if (unfit(proposed.pack.container)) return "proposed.pack.container";
+  if (proposed.pack.count > COUNT_MAX) return "proposed.pack.count";
   const keys = new Set(proposed.specs.map((spec) => spec.key));
   if (keys.size !== proposed.specs.length) return "proposed.specs";
-  if (proposed.specs.some((spec) => holdsPhoneNumber(spec.label) || holdsPhoneNumber(spec.value))) {
-    return "proposed.specs";
+  if (proposed.specs.some((spec) => unfit(spec.label) || unfit(spec.value))) return "proposed.specs";
+  const facts = factsOf(proposed);
+  const label = variantLabel(facts);
+  if (holdsPhoneNumber(label) || label.length > CATALOG_TEXT_MAX || equivalenceKey(facts).length > CATALOG_TEXT_MAX) {
+    return "proposed";
   }
   return undefined;
 }

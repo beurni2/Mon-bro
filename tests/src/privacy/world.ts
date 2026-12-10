@@ -227,19 +227,21 @@ export interface PlantedWorld extends World {
   verificationVersion(verificationId: string): Promise<number>;
   /**
    * The catalog (S02, M07): an active variant in the world's category, one merged into it, a word of
-   * their label to search for, and the proposals (`Proposals`).
+   * their label to search for, the proposals (`Proposals`), and the photo of the one to read.
    */
   readonly catalog: {
     readonly variant: string;
     readonly merged: string;
     readonly word: string;
     readonly proposals: Proposals;
+    readonly photo: string;
   };
   /**
    * A new ready catalog photo of the merchant's, never attached: the manager's for the manager, the
-   * owner's for anyone else (whose attaching it is refused before it's looked at, or as not theirs).
+   * owner's for anyone else (whose attaching it is refused before it's looked at, or as not theirs);
+   * or a colleague's: the owner's for the manager, the manager's for anyone else.
    */
-  freshCatalogPhoto(role: Role): Promise<string>;
+  freshCatalogPhoto(role: Role, whose?: "own" | "colleague"): Promise<string>;
 }
 
 /**
@@ -947,7 +949,7 @@ export async function plantWorld(
       await tx`INSERT INTO app.catalog_proposal_photo (upload_id, merchant_id, proposal_id, position)
                VALUES (${photo}, ${merchant}, ${proposals.review}, 0)`;
     });
-    return { variant, merged, word, proposals };
+    return { variant, merged, word, proposals, photo };
   }
 
   /** A person role's account. */
@@ -1041,9 +1043,10 @@ export async function plantWorld(
       return id;
     },
     catalog,
-    async freshCatalogPhoto(role) {
+    async freshCatalogPhoto(role, whose = "own") {
       const id = random("upl");
-      const uploader = role === "staff.manager" ? staffUsers["staff.manager"] : staffUsers["staff.owner"];
+      const manager = (role === "staff.manager") === (whose === "own");
+      const uploader = manager ? staffUsers["staff.manager"] : staffUsers["staff.owner"];
       await sql.begin((tx) => readyUpload(tx, id, merchant, uploader, "catalog_photo"));
       return id;
     },

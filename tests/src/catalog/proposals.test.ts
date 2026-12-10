@@ -169,6 +169,17 @@ describe("proposing a missing product (proposeVariant)", () => {
       expect(answer.statusCode).toBe(422);
       expect(answer.json<Json>()["param"]).toBe(param);
     }
+    // Each field passes alone, but the label joins them: "Riz 70 · 12 34 56" holds a number there.
+    const joined: Json[] = [
+      { product_name: "Riz 70", brand: "12 34 56" },
+      { brand: undefined, specs: [{ key: "ref", label: "Réf 70", value: "12 34 56" }] },
+      { brand: "Lot 7012", pack: { count: 1, size: { value: 3456, unit: "g" } } },
+    ];
+    for (const overrides of joined) {
+      const answer = await propose(clerk.access, { branch_id: boutique.branchId, proposed: proposed(overrides) });
+      expect(answer.statusCode).toBe(422);
+      expect(answer.json<Json>()["param"]).toBe("proposed");
+    }
     // The note goes to Studio alone, where a number may help; it's not published.
     expect((await propose(clerk.access, body(boutique.branchId, { note: `Appelez le ${number}` }))).statusCode).toBe(
       201,
@@ -198,6 +209,41 @@ describe("proposing a missing product (proposeVariant)", () => {
     });
     expect(empty.statusCode).toBe(422);
     expect(empty.json<Json>()["param"]).toBe("proposed.product_name");
+    // A brand, a grade, a container or a spec with nothing to compare would key as none at all.
+    const blank: [Json, string][] = [
+      [{ brand: "—" }, "proposed.brand"],
+      [{ grade: "***" }, "proposed.grade"],
+      [{ pack: { count: 1, container: "·" } }, "proposed.pack.container"],
+      [{ specs: [{ key: "taille", label: "Taille", value: "—" }] }, "proposed.specs"],
+    ];
+    for (const [overrides, param] of blank) {
+      const answer = await propose(clerk.access, { branch_id: boutique.branchId, proposed: proposed(overrides) });
+      expect(answer.statusCode).toBe(422);
+      expect(answer.json<Json>()["param"]).toBe(param);
+    }
+  });
+
+  it("refuses what the catalog couldn't keep: a count past the database's, a label or key too long", async () => {
+    const huge = await propose(clerk.access, {
+      branch_id: boutique.branchId,
+      proposed: proposed({ pack: { count: 2_147_483_648 } }),
+    });
+    expect(huge.statusCode).toBe(422);
+    expect(huge.json<Json>()["param"]).toBe("proposed.pack.count");
+    // Twenty specs at the contract's longest make a label past 2 000 characters.
+    const specs = Array.from({ length: 20 }, (_, at) => ({
+      key: `spec_${String.fromCharCode(97 + at)}`,
+      label: `Caractéristique ${String.fromCharCode(97 + at)}`.padEnd(40, "e"),
+      value: "Valeur longue ".repeat(6).slice(0, 80).trim(),
+    }));
+    const long = await propose(clerk.access, { branch_id: boutique.branchId, proposed: proposed({ specs }) });
+    expect(long.statusCode).toBe(422);
+    expect(long.json<Json>()["param"]).toBe("proposed");
+    // Ten of them fit.
+    expect(
+      (await propose(clerk.access, { branch_id: boutique.branchId, proposed: proposed({ specs: specs.slice(0, 10) }) }))
+        .statusCode,
+    ).toBe(201);
   });
 
   it("refuses a category that isn't offered, as missing, naming it", async () => {

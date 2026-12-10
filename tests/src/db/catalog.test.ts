@@ -36,13 +36,14 @@ async function product(tx: TransactionSql, cat: string, name = "Riz parfumé", k
 async function variant(
   tx: TransactionSql,
   prd: string,
-  overrides: { key?: string; status?: string; mergedInto?: string | null } = {},
+  overrides: { key?: string; label?: string; status?: string; mergedInto?: string | null } = {},
 ): Promise<string> {
   const vrt = id("var");
   await tx`
     INSERT INTO app.variant (id, product_id, label, brand, pack_count, pack_container, size_value, size_unit, specs,
                              equivalence_key, search_text, status, merged_into, version, created_at, updated_at)
-    VALUES (${vrt}, ${prd}, 'Riz parfumé · sac de 25 kg', 'Marque du Marché', 1, 'sac', 25, 'kg', '[]'::jsonb,
+    VALUES (${vrt}, ${prd}, ${overrides.label ?? `Riz parfumé · sac de 25 kg · ${vrt}`}, 'Marque du Marché', 1, 'sac',
+            25, 'kg', '[]'::jsonb,
             ${overrides.key ?? id("key")}, 'riz parfume sac de 25 kg 25kg', ${overrides.status ?? "active"},
             ${overrides.mergedInto ?? null}, 1, ${AT}, ${AT})`;
   return vrt;
@@ -107,6 +108,17 @@ describe("products and variants (spec §6, §26; T59)", () => {
     });
   });
 
+  it("give no two active variants one label; a merged or archived one leaves its label free", async () => {
+    await rolledBack(sql, async (tx) => {
+      const prd = await product(tx, await category(tx));
+      const target = await variant(tx, prd, { label: "Riz · 25 kg" });
+      expect(await sqlState(tx, (sp) => variant(sp, prd, { label: "Riz · 25 kg" }))).toBe(UNIQUE);
+      await variant(tx, prd, { label: "Riz · 50 kg", status: "merged", mergedInto: target });
+      expect(await sqlState(tx, (sp) => variant(sp, prd, { label: "Riz · 50 kg" }))).toBe("none");
+      expect(await sqlState(tx, (sp) => variant(sp, prd, { key: id("key").padEnd(2001, "x") }))).toBe(CHECK);
+    });
+  });
+
   it("keep what makes a variant comparable; its label, status and version change, the version up", async () => {
     await rolledBack(sql, async (tx) => {
       const prd = await product(tx, await category(tx));
@@ -152,8 +164,23 @@ describe("products and variants (spec §6, §26; T59)", () => {
              app.starts_a_word('riz parfume sac de 25 kg 25kg', '25') AS whole,
              app.starts_a_word('riz parfume sac de 25 kg 25kg', '2') AS part,
              app.starts_a_word('riz parfume sac de 5 kg 5kg', '5') AS compact,
-             app.starts_a_word('riz parfume sac de 50 kg', '5') AS fifty`;
-    expect(row).toEqual({ prefix: true, inside: false, whole: true, part: false, compact: true, fifty: false });
+             app.starts_a_word('riz parfume sac de 50 kg', '5') AS fifty,
+             app.starts_a_word('huile 0d5 l 0d5l 500ml', '5') AS half,
+             app.starts_a_word('riz 25d5 kg 25d5kg', '25') AS decimal,
+             app.starts_a_word('huile 0d75 l 0d75l', '0d7') AS shorter,
+             app.starts_a_word('huile 0d75 l 0d75l', '0d75') AS exact`;
+    expect(row).toEqual({
+      prefix: true,
+      inside: false,
+      whole: true,
+      part: false,
+      compact: true,
+      fifty: false,
+      half: false,
+      decimal: false,
+      shorter: false,
+      exact: true,
+    });
   });
 });
 

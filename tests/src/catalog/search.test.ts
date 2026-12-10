@@ -14,6 +14,7 @@ let food: string;
 let rice: string;
 let closed: string;
 let underClosed: string;
+let grocery: string;
 const planted: Record<string, Planted> = {};
 
 interface Page {
@@ -80,6 +81,26 @@ beforeAll(async () => {
     specs: [],
   });
   planted["off"] = await plantVariant(kit, closed, { productName: `Riz fermé ${tag}`, pack: { count: 1 }, specs: [] });
+  // Sizes written with decimals and in other units, in a category of their own.
+  grocery = (await places.category(true, undefined, `Épicerie ${tag}`)).id;
+  const oil = (value: number, unit: "l" | "ml") => ({
+    productName: `Huile d'arachide ${tag}`,
+    pack: { count: 1, size: { value, unit } },
+    specs: [],
+  });
+  planted["half"] = await plantVariant(kit, grocery, oil(0.5, "l"));
+  planted["five"] = await plantVariant(kit, grocery, oil(5, "l"), { productId: planted["half"].productId });
+  planted["threeQuarters"] = await plantVariant(kit, grocery, oil(0.75, "l"), { productId: planted["half"].productId });
+  planted["sugar"] = await plantVariant(kit, grocery, {
+    productName: `Sucre ${tag}`,
+    pack: { count: 1, size: { value: 1000, unit: "g" } },
+    specs: [],
+  });
+  planted["quarter"] = await plantVariant(kit, grocery, {
+    productName: `Riz long ${tag}`,
+    pack: { count: 1, size: { value: 0.25, unit: "kg" } },
+    specs: [],
+  });
 });
 afterAll(async () => {
   await places.remove();
@@ -108,6 +129,28 @@ describe("searching the catalog (searchVariants)", () => {
     expect(labels((await search({ q: `riz ${tag} 5kg` })).page)).toEqual([planted["parfume5"]?.label]);
     expect(labels((await search({ q: `riz ${tag} 50` })).page)).toEqual([planted["brise"]?.label]);
     expect((await search({ q: `riz ${tag} 2` })).page.items).toEqual([]);
+  });
+
+  it("reads a decimal as one number, and a size in its other units", async () => {
+    const found = async (q: string) => labels((await search({ q, category_id: grocery })).page);
+    // 5 L is never 0,5 L, written with or without its space, with a comma or a point.
+    expect(await found(`huile ${tag} 5 l`)).toEqual([planted["five"]?.label]);
+    expect(await found(`huile ${tag} 5l`)).toEqual([planted["five"]?.label]);
+    expect(await found(`huile ${tag} 5`)).toEqual([planted["five"]?.label]);
+    expect(await found(`huile ${tag} 0,5 L`)).toEqual([planted["half"]?.label]);
+    expect(await found(`huile ${tag} 0.5l`)).toEqual([planted["half"]?.label]);
+    // 0,7 isn't 0,75, nor 75 0,75.
+    expect(await found(`huile ${tag} 0,7`)).toEqual([]);
+    expect(await found(`huile ${tag} 75`)).toEqual([]);
+    // One pack in another unit: 0,75 L is 750 ml, 1 000 g is 1 kg; 25 kg finds no 0,25 kg.
+    expect(await found(`huile ${tag} 750 ml`)).toEqual([planted["threeQuarters"]?.label]);
+    expect(await found(`sucre ${tag} 1 kg`)).toEqual([planted["sugar"]?.label]);
+    expect(await found(`sucre ${tag} 1000 g`)).toEqual([planted["sugar"]?.label]);
+    expect(await found(`sucre ${tag} 1 000 g`)).toEqual([planted["sugar"]?.label]);
+    expect(await found(`sucre ${tag} 1`)).toEqual([planted["sugar"]?.label]);
+    expect(await found(`sucre ${tag} 000`)).toEqual([]);
+    expect(await found(`riz ${tag} 25 kg`)).toEqual([]);
+    expect(await found(`riz ${tag} 250 g`)).toEqual([planted["quarter"]?.label]);
   });
 
   it("puts first the variants with more words matching a whole word, then by label", async () => {

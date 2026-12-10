@@ -37,12 +37,13 @@ const LIGATURES: Readonly<Record<string, string>> = { œ: "oe", æ: "ae", ß: "s
 /**
  * Text as the catalog compares it: no accents and no case, every run of anything but a letter or a
  * digit one space, none at either end ("Patte d’Oie" is "patte d oie", "Riz parfumé" "riz parfume").
+ * Compatibility forms are read as the letters they stand for ("ﬁlet" is "filet", "Ｒｉｚ" "riz").
  */
 export function fold(text: string): string {
   return text
     .toLowerCase()
     .replace(/[œæßøđł]/gu, (letter) => LIGATURES[letter] ?? letter)
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/gu, " ")
     .trim();
@@ -133,42 +134,100 @@ function specText(spec: Spec): string {
 }
 
 /**
- * The label every price shows (the contract's Variant.label): the product, its brand or grade, its
- * pack, then each spec, joined by " · " ("Riz parfumé · Marque du Marché · sac de 25 kg").
+ * The label every price shows (the contract's Variant.label): the product, its brand, its grade, its
+ * pack, then each spec, joined by " · " ("Riz parfumé · Marque du Marché · sac de 25 kg"). Brand and
+ * grade both, so two variants that differ only by one never read the same.
  */
 export function variantLabel(facts: VariantFacts): string {
-  const parts = [facts.productName, facts.brand ?? facts.grade, packText(facts.pack), ...facts.specs.map(specText)];
+  const parts = [facts.productName, facts.brand, facts.grade, packText(facts.pack), ...facts.specs.map(specText)];
   return parts.filter((part): part is string => part !== undefined && part !== "").join(" · ");
 }
 
 /**
- * What a search reads (searchVariants): the folded label, product, brand, grade, container and
- * specs, with the size written also without its space ("25kg"), each word once, in order.
+ * Text with each number one word: a decimal's digits joined by "d" ("0,5" and "0.5" are "0d5"), and
+ * a space before a group of three digits dropped ("1 000" is "1000"), so "5" can't be read inside
+ * "0,5 L", nor "1" inside "1 000 g".
  */
-export function searchText(facts: VariantFacts, label: string): string {
-  const size = facts.pack.size;
-  const compact = size === undefined ? "" : `${decimalText(size.value)}${size.unit}`;
-  const words = fold(
-    [
-      label,
-      facts.productName,
-      facts.brand ?? "",
-      facts.grade ?? "",
-      facts.pack.container ?? "",
-      ...facts.specs.flatMap((spec) => [spec.label, spec.value]),
-      compact,
-    ].join(" "),
-  ).split(" ");
-  return [...new Set(words.filter((word) => word !== ""))].join(" ");
+function numbersWhole(text: string): string {
+  return text.replace(/(\d)[ \u00a0\u202f](?=\d{3}(?!\d))/gu, "$1").replace(/(\d)[.,](?=\d)/gu, "$1d");
 }
 
-/** The words of a search (searchVariants' `q`), folded, each once. */
-export function searchWords(query: string): string[] {
-  return [
-    ...new Set(
-      fold(query)
-        .split(" ")
-        .filter((word) => word !== ""),
+/** A folded number, decimals written with "d" ("25", "0d75"). */
+const NUMBER = /^\d+(?:d\d+)?$/u;
+/** The units a pack's size is written in, folded. */
+const UNIT_WORDS: ReadonlySet<string> = new Set(["g", "kg", "ml", "l"]);
+
+/** Each number followed by a unit, written as one word as well ("25 kg" gives "25kg"). */
+function compactSizes(words: readonly string[]): string[] {
+  const compact: string[] = [];
+  for (let at = 0; at + 1 < words.length; at += 1) {
+    const [number = "", unit = ""] = [words[at], words[at + 1]];
+    if (NUMBER.test(number) && UNIT_WORDS.has(unit)) compact.push(`${number}${unit}`);
+  }
+  return compact;
+}
+
+/** `text` (a plain decimal) divided by 1000, as a plain decimal. */
+function thousandth(text: string): string {
+  const [whole = "", fraction = ""] = text.split(".");
+  const padded = whole.padStart(4, "0");
+  return trimmed(`${padded.slice(0, -3)}.${padded.slice(-3)}${fraction}`);
+}
+
+/**
+ * A size as a search finds it, one word each: as written, in grams or millilitres, and in kilograms
+ * or litres ("0,75 L" gives "0d75l" and "750ml"; "1 000 g" gives "1000g" and "1kg"), since the
+ * equivalence key makes them one pack.
+ */
+function sizeWords(size: PackSize): string[] {
+  const value = trimmed(decimalText(size.value));
+  const large = size.unit === "kg" || size.unit === "l";
+  const base = large ? thousandTimes(value) : value;
+  const [baseUnit, largeUnit] = size.unit === "g" || size.unit === "kg" ? ["g", "kg"] : ["ml", "l"];
+  return [`${value}${size.unit}`, `${base}${baseUnit}`, `${thousandth(base)}${largeUnit}`].map((word) =>
+    word.replace(".", "d"),
+  );
+}
+
+/**
+ * What a search reads (searchVariants): the folded label, product, brand, grade, container and
+ * specs, each number one word; then each number and unit written together, and the pack's size in
+ * its other units ("25kg", "25000g"); each word once, in order.
+ */
+export function searchText(facts: VariantFacts, label: string): string {
+  const words = fold(
+    numbersWhole(
+      [
+        label,
+        facts.productName,
+        facts.brand ?? "",
+        facts.grade ?? "",
+        facts.pack.container ?? "",
+        ...facts.specs.flatMap((spec) => [spec.label, spec.value]),
+      ].join(" "),
     ),
-  ];
+  )
+    .split(" ")
+    .filter((word) => word !== "");
+  const size = facts.pack.size;
+  return [...new Set([...words, ...compactSizes(words), ...(size === undefined ? [] : sizeWords(size))])].join(" ");
+}
+
+/**
+ * The words of a search (searchVariants' `q`), folded as the search text is, each number and the
+ * unit after it one word ("riz 25 kg" is "riz", "25kg"), each word once.
+ */
+export function searchWords(query: string): string[] {
+  const words = fold(numbersWhole(query))
+    .split(" ")
+    .filter((word) => word !== "");
+  const merged: string[] = [];
+  for (let at = 0; at < words.length; at += 1) {
+    const [word = "", next = ""] = [words[at], words[at + 1]];
+    if (NUMBER.test(word) && UNIT_WORDS.has(next)) {
+      merged.push(`${word}${next}`);
+      at += 1;
+    } else merged.push(word);
+  }
+  return [...new Set(merged)];
 }

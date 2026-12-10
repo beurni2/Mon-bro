@@ -10,8 +10,10 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { holdsPhoneNumber } from "@monbro/domain/text";
 import {
   branchRefOf,
+  CATALOG_TEXT_MAX,
   factsOf,
   finishPhotos,
   packOf,
@@ -32,27 +34,18 @@ import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 /** How many possible duplicates a proposal shows. */
 export const DUPLICATES_SHOWN = 5;
 
-interface Candidate {
-  id: string;
-  label: string;
-  brand: string | null;
-  grade: string | null;
-  pack_count: number;
-  pack_container: string | null;
-  size_value: string | null;
-  size_unit: "g" | "kg" | "ml" | "l" | null;
-}
-
 /**
- * The active variants the proposal may duplicate, at most five: the one holding its equivalence key
- * first (or what the variant holding it was merged into, followed to an active one), then those whose
- * text has every word of the proposed product's name (as the search finds words), by how many of its brand or grade and its pack
- * they share, then by label in French order, then by id.
+ * The active variants a waiting proposal may duplicate, at most five: the one holding its equivalence
+ * key first (or what the variant holding it was merged into, followed to an active one), then those
+ * whose text has every word of the proposed product's name (as the search finds words), by how many
+ * of its brand, its grade and its pack (count and size) they share, read from their equivalence keys,
+ * then by label in French order, then by id. A decided proposal has none: it named its variant.
  */
 export async function possibleDuplicates(
   tx: postgres.TransactionSql,
   row: ProposalRow,
 ): Promise<{ id: string; label: string }[]> {
+  if (row.status !== "submitted") return [];
   const held = await tx<{ id: string; label: string }[]>`
     WITH RECURSIVE chain AS (
       SELECT v.id, v.label, v.status, v.merged_into FROM app.variant v WHERE v.equivalence_key = ${row.equivalence_key}
@@ -61,31 +54,23 @@ export async function possibleDuplicates(
     )
     SELECT id, label FROM chain WHERE status = 'active'
   `;
-  const words = searchWords(row.product_name);
-  const heldIds = held.map((variant) => variant.id);
-  const candidates = await tx<Candidate[]>`
-    SELECT v.id, v.label, v.brand, v.grade, v.pack_count, v.pack_container, v.size_value::text AS size_value,
-           v.size_unit
-    FROM app.variant v
-    WHERE v.status = 'active' AND NOT (v.id = ANY(${heldIds}))
-      AND NOT EXISTS (SELECT 1 FROM unnest(${words}::text[]) w WHERE NOT app.starts_a_word(v.search_text, w))
-    ORDER BY v.label COLLATE app.fr, v.id
-    LIMIT 200
-  `;
-  const named = fold(row.brand ?? row.grade ?? "");
   const pack = packOf(row);
-  const sizeOf = (size: ReturnType<typeof packOf>["size"]) => (size === undefined ? "" : baseSize(size));
-  const shares = (candidate: Candidate): number => {
-    const sameName = named !== "" && fold(candidate.brand ?? candidate.grade ?? "") === named ? 1 : 0;
-    const theirs = packOf(candidate);
-    const samePack = theirs.count === pack.count && sizeOf(theirs.size) === sizeOf(pack.size) ? 1 : 0;
-    return sameName + samePack;
-  };
-  // A stable sort keeps the label order among candidates that share as much.
-  const ranked = candidates
-    .map((candidate) => ({ candidate, score: shares(candidate) }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ candidate }) => ({ id: candidate.id, label: candidate.label }));
+  const brand = fold(row.brand ?? "");
+  const grade = fold(row.grade ?? "");
+  const size = pack.size === undefined ? "" : baseSize(pack.size);
+  const ranked = await tx<{ id: string; label: string }[]>`
+    SELECT v.id, v.label
+    FROM app.variant v
+    WHERE v.status = 'active' AND NOT (v.id = ANY(${held.map((variant) => variant.id)}))
+      AND NOT EXISTS (
+        SELECT 1 FROM unnest(${searchWords(row.product_name)}::text[]) w WHERE NOT app.starts_a_word(v.search_text, w))
+    ORDER BY ((${brand} <> '' AND (v.equivalence_key::jsonb ->> 1) = ${brand})::int
+              + (${grade} <> '' AND (v.equivalence_key::jsonb ->> 2) = ${grade})::int
+              + ((v.equivalence_key::jsonb ->> 3) = ${String(pack.count)}
+                 AND (v.equivalence_key::jsonb ->> 4) = ${size})::int) DESC,
+             v.label COLLATE app.fr, v.id
+    LIMIT ${DUPLICATES_SHOWN}
+  `;
   return [...held, ...ranked].slice(0, DUPLICATES_SHOWN);
 }
 
@@ -226,8 +211,10 @@ const STATUS_AFTER = { accept: "accepted", match: "matched", reject: "rejected" 
 /**
  * The variant an accept makes, as the shop wrote it: its product found by the folded name in the
  * proposal's category, or made, so a name spelled another way joins the product it names (and the
- * label takes that product's name). Null when a variant already holds the proposal's equivalence key,
- * whether found first or made by an accept committed meanwhile: it's matched, not accepted.
+ * label takes that product's name). Null when it can't be made, and the accept is refused: a variant
+ * already holds the proposal's equivalence key, or an active one its label (found first, or made by
+ * an accept committed meanwhile); or the label, with that product's name, would hold a phone number
+ * (T13) or be longer than the catalog keeps. Studio matches it instead, or rejects it.
  */
 async function acceptedVariant(
   tx: postgres.TransactionSql,
@@ -256,13 +243,14 @@ async function acceptedVariant(
     productName: product.name,
   };
   const label = variantLabel(facts);
+  if (holdsPhoneNumber(label) || label.length > CATALOG_TEXT_MAX) return null;
   const [variant] = await tx<{ id: string }[]>`
     INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value, size_unit,
                              specs, equivalence_key, search_text, status, version, created_at, updated_at)
     VALUES (${newId("var")}, ${product.id}, ${label}, ${row.brand}, ${row.grade}, ${row.pack_count},
             ${row.pack_container}, ${row.size_value}::numeric, ${row.size_unit}, ${tx.json(row.specs)},
             ${row.equivalence_key}, ${searchText(facts, label)}, 'active', 1, ${at}, ${at})
-    ON CONFLICT (equivalence_key) DO NOTHING
+    ON CONFLICT DO NOTHING
     RETURNING id
   `;
   return variant ?? null;

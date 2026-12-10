@@ -221,3 +221,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: 7 days, for a shop that prepares its dossier over several sittings (the app attaches on the screen that sent the file, so it doesn't need it today); or 1 hour, the least a slow connection needs.
     - Needed by: `api/st1-upload-retention`, before it merges.
     - Decided by the founder on 10 December 2026, in the api thread, by approving PR #68 at `5c8c631` (decision card, 12:57 UTC), whose card asked it: the default, 24 hours at least (between 24 and 25 hours), as built in `services/api/src/upload-retention.ts` `UNATTACHED_KEEP_MS`. PR #68 merged as `6df05cd`.
+- **FQ41. Whether a shop may propose missing catalog products before Studio verifies it, or while it's restricted.**
+    - A shop proposes a product the shared catalog lacks from one of its branches (M07; `proposeVariant`), and Studio accepts, matches or rejects each proposal (S02). Spec §6 says "Merchants propose missing catalog entries for review" and gates it on nothing; spec §18's verification permits activities (`answer_requests`, `confirm_daily_prices`, `offer_plans`), none of which names the catalog. A shop setting up its catalog while its dossier waits would want to propose; a shop Studio hasn't checked could fill the queue.
+    - **Default:** any merchant's owner, manager or sales clerk may propose from their branch, verified or not, restricted or not; every proposal waits for Studio's review, and nothing proposed is public until Studio accepts it.
+    - The other readings: only a verified merchant proposes; or a merchant proposes once it has submitted its dossier; or a restricted merchant can't.
+    - Needed by: `api/st1-catalog`, before it merges.

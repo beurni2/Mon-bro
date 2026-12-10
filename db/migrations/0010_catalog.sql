@@ -38,7 +38,7 @@ CREATE TABLE app.variant (
   size_value numeric CHECK (size_value > 0),
   size_unit text CHECK (size_unit IN ('g', 'kg', 'ml', 'l')),
   specs jsonb NOT NULL CHECK (pg_catalog.jsonb_typeof(specs) = 'array'),
-  equivalence_key text NOT NULL UNIQUE CHECK (pg_catalog.char_length(equivalence_key) > 0),
+  equivalence_key text NOT NULL UNIQUE CHECK (pg_catalog.char_length(equivalence_key) BETWEEN 1 AND 2000),
   search_text text NOT NULL CHECK (search_text OPERATOR(pg_catalog.~) '^[a-z0-9]+( [a-z0-9]+)*$'),
   status text NOT NULL CHECK (status IN ('active', 'merged', 'archived')),
   merged_into app.id REFERENCES app.variant (id),
@@ -52,6 +52,8 @@ CREATE TABLE app.variant (
 );
 ALTER TABLE app.variant ENABLE ROW LEVEL SECURITY;
 CREATE INDEX variant_by_product ON app.variant (product_id);
+-- A label names one active variant, so a price that shows it can't be taken for another's (spec §6).
+CREATE UNIQUE INDEX variant_active_label ON app.variant (label) WHERE status = 'active';
 CREATE INDEX variant_merged_into ON app.variant (merged_into) WHERE merged_into IS NOT NULL;
 CREATE FUNCTION app.keep_variant() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
@@ -82,12 +84,13 @@ CREATE TRIGGER variant_no_truncate BEFORE TRUNCATE ON app.variant
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('variants are kept');
 
 -- Whether `word` starts a word of `folded` (both folded as the API folds them: letters a to z and
--- digits, one space between words), a number only as a whole number: "parfum" starts "parfume", "5"
--- starts "5 kg" and "5kg" but not "25 kg" or "50 kg". The catalog's search asks it of each word.
+-- digits, one space between words, a decimal's digits joined by "d", as in "0d5"), a number only as a
+-- whole number: "parfum" starts "parfume"; "5" starts "5 kg" and "5kg" but not "25 kg", "50 kg" or
+-- "5d5 kg"; "0d7" doesn't start "0d75". The catalog's search asks it of each word.
 CREATE FUNCTION app.starts_a_word(folded text, word text) RETURNS boolean
   LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
-  SELECT CASE WHEN word OPERATOR(pg_catalog.~) '^[0-9]+$'
-              THEN (' ' || folded) OPERATOR(pg_catalog.~) (' ' || word || '([^0-9]|$)')
+  SELECT CASE WHEN word OPERATOR(pg_catalog.~) '^[0-9]+(d[0-9]+)?$'
+              THEN (' ' || folded) OPERATOR(pg_catalog.~) (' ' || word || '(?![0-9]|d[0-9])')
               ELSE pg_catalog.strpos(' ' || folded, ' ' || word) > 0 END
 $$;
 
@@ -110,7 +113,7 @@ CREATE TABLE app.catalog_proposal (
   size_value numeric CHECK (size_value > 0),
   size_unit text CHECK (size_unit IN ('g', 'kg', 'ml', 'l')),
   specs jsonb NOT NULL CHECK (pg_catalog.jsonb_typeof(specs) = 'array'),
-  equivalence_key text NOT NULL CHECK (pg_catalog.char_length(equivalence_key) > 0),
+  equivalence_key text NOT NULL CHECK (pg_catalog.char_length(equivalence_key) BETWEEN 1 AND 2000),
   note text CHECK (app.is_reason(note)),
   request_id text NOT NULL CHECK (app.is_request_id(request_id)),
   created_at timestamptz NOT NULL,

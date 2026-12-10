@@ -136,7 +136,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
     // A shop's proposals of a missing product (M07): as written, with Studio's decision; a reason
-    // only with a rejection (the handler leaves an accept's out), never the note to Studio.
+    // only with a rejection (catalog.ts `proposalOf` leaves an accept's and a match's out: the
+    // privacy matrix plants those for Studio's admin alone, so a regression shows), never the note
+    // to Studio.
     CatalogProposalPage: ["items:CatalogProposal[]", "next_cursor"],
     CatalogProposal: [
       "id",

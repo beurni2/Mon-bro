@@ -21,11 +21,11 @@ INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_c
 VALUES
   ('var_riz_parfume_marque_du_marche_25kg', 'prd_riz_parfume_marque_du_marche_25kg',
    'Riz parfumé · Marque du Marché · sac de 25 kg', 'Marque du Marché', NULL, 1, 'sac', 25, 'kg', '[]',
-   '["riz parfume","marque du marche","",1,"g:25000",[]]', 'riz parfume marque du marche sac de 25 kg 25kg',
+   '["riz parfume","marque du marche","",1,"g:25000",[]]', 'riz parfume marque du marche sac de 25 kg 25kg 25000g',
    'active', NULL, 1, '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z'),
   ('var_huile_vegetale_5l', 'prd_huile_vegetale_5l',
    'Huile végétale · 5 L', NULL, NULL, 1, 'bidon', 5, 'l', '[]',
-   '["huile vegetale","","",1,"ml:5000",[]]', 'huile vegetale 5 l bidon 5l',
+   '["huile vegetale","","",1,"ml:5000",[]]', 'huile vegetale 5 l bidon 5l 5000ml',
    'active', NULL, 1, '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z'),
   ('var_ventilateur_sur_pied', 'prd_ventilateur_sur_pied',
    'Ventilateur sur pied', NULL, NULL, 1, NULL, NULL, NULL, '[]',

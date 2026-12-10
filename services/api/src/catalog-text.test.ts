@@ -29,8 +29,18 @@ describe("folding", () => {
     expect(fold("!!!")).toBe("");
   });
 
-  it("splits a search into its folded words, each once", () => {
-    expect(searchWords("Riz  RIZ 25 kg")).toEqual(["riz", "25", "kg"]);
+  it("reads compatibility forms as the letters they stand for", () => {
+    expect(fold("ﬁlet")).toBe("filet");
+    expect(fold("Ｒｉｚ ２５")).toBe("riz 25");
+  });
+
+  it("splits a search into its folded words, each once, a number and its unit one word", () => {
+    expect(searchWords("Riz  RIZ 25 kg")).toEqual(["riz", "25kg"]);
+    expect(searchWords("riz 25")).toEqual(["riz", "25"]);
+    expect(searchWords("huile 0,5 L")).toEqual(["huile", "0d5l"]);
+    expect(searchWords("huile 0.5l")).toEqual(["huile", "0d5l"]);
+    expect(searchWords("sucre 1 000 g")).toEqual(["sucre", "1000g"]);
+    expect(searchWords("kg 25")).toEqual(["kg", "25"]);
     expect(searchWords("— ")).toEqual([]);
   });
 });
@@ -97,7 +107,7 @@ describe("the equivalence key (spec §6, §26)", () => {
 });
 
 describe("the label", () => {
-  it("writes the product, its brand or grade, its pack and its specs", () => {
+  it("writes the product, its brand, its grade, its pack and its specs", () => {
     expect(variantLabel(rice)).toBe("Riz parfumé · Marque du Marché · sac de 25 kg");
     expect(variantLabel({ productName: "Huile", pack: { count: 6, size: { value: 1, unit: "l" } }, specs: [] })).toBe(
       "Huile · 6 × 1 L",
@@ -115,6 +125,10 @@ describe("the label", () => {
     expect(
       variantLabel({ productName: "Maïs", grade: "Grade A", pack: { count: 1, container: "sac" }, specs: [] }),
     ).toBe("Maïs · Grade A · sac");
+    // Two variants that differ by their grade alone never read the same.
+    const graded = (grade: string): VariantFacts => ({ ...rice, grade });
+    expect(variantLabel(graded("Extra"))).toBe("Riz parfumé · Marque du Marché · Extra · sac de 25 kg");
+    expect(variantLabel(graded("Extra"))).not.toBe(variantLabel(graded("Standard")));
   });
 
   it("writes a pack of several", () => {
@@ -126,14 +140,25 @@ describe("the label", () => {
 });
 
 describe("the search text", () => {
-  it("holds every folded word once, with the size also written without its space", () => {
+  it("holds every folded word once, each number whole, the size also in one word and in its other units", () => {
     const text = searchText(rice, variantLabel(rice));
-    expect(text).toBe("riz parfume marque du marche sac de 25 kg 25kg");
-    expect(
-      searchText(
-        { productName: "Huile", pack: { count: 1, size: { value: 0.75, unit: "l" } }, specs: [] },
-        "Huile · 0,75 L",
-      ),
-    ).toBe("huile 0 75 l 75l");
+    expect(text).toBe("riz parfume marque du marche sac de 25 kg 25kg 25000g");
+    const oil = (value: number, unit: "l" | "ml"): VariantFacts => ({
+      productName: "Huile",
+      pack: { count: 1, size: { value, unit } },
+      specs: [],
+    });
+    // A decimal is one word: "5", "75" and "5l" aren't in 0,75 L's or 0,5 L's text.
+    expect(searchText(oil(0.75, "l"), "Huile · 0,75 L")).toBe("huile 0d75 l 0d75l 750ml");
+    expect(searchText(oil(0.5, "l"), "Huile · 0,5 L").split(" ")).not.toContain("5l");
+    expect(searchText(oil(5, "l"), "Huile · 5 L")).toBe("huile 5 l 5l 5000ml");
+    // Grouped thousands are one number: "1 000 g" holds no "1" or "000" alone, and is found as 1 kg.
+    const sugar: VariantFacts = {
+      productName: "Sucre",
+      pack: { count: 1, size: { value: 1000, unit: "g" } },
+      specs: [],
+    };
+    expect(searchText(sugar, variantLabel(sugar))).toBe("sucre 1000 g 1000g 1kg");
+    expect(searchText(oil(750, "ml"), variantLabel(oil(750, "ml")))).toBe("huile 750 ml 750ml 0d75l");
   });
 });

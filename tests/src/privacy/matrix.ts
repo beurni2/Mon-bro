@@ -774,11 +774,15 @@ function proposerCells(allowed: Cell, seller: Cell = allowed): Record<ActiveRole
 /**
  * A proposal of a missing product (proposeVariant; M07) at `at`, as `kind` names it: fresh, the same
  * key and body sent just before (a replay: the step proposes, the cell's request replays), with a
- * fresh catalog photo of the caller's own (the owner's, for a caller who may not upload one), a phone
- * number in the product's name, in an unknown category, or without a key. The product's name is for
+ * fresh catalog photo of the caller's own (the owner's, for a caller who may not upload one), a
+ * colleague's, one attached to another proposal, a phone number in the product's name, in an unknown
+ * category, or without a key. The product's name is for
  * the branch's staff and Studio's admin; the note for Studio's admin alone.
  */
-function proposalRequest(kind: "fresh" | "replay" | "photo" | "number" | "category" | "keyless", at = AT_FIRST) {
+function proposalRequest(
+  kind: "fresh" | "replay" | "photo" | "colleague" | "attached" | "number" | "category" | "keyless",
+  at = AT_FIRST,
+) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const name = nameSentinel(`a product ${role} proposes (${kind})`, at.readers);
@@ -786,11 +790,18 @@ function proposalRequest(kind: "fresh" | "replay" | "photo" | "number" | "catego
     const inName = phoneSentinel("a number in a proposed product's name");
     const sentinels: Sentinel[] = [name, note, inName];
     const photos: string[] = [];
-    if (kind === "photo") {
-      const photo = await w.freshCatalogPhoto(role);
+    if (kind === "photo" || kind === "colleague") {
+      const photo = await w.freshCatalogPhoto(role, kind === "photo" ? "own" : "colleague");
       photos.push(photo);
-      sentinels.push({ label: "a fresh catalog photo's id", forms: [photo], visibleTo: at.readers });
+      // A colleague's photo is refused, so it's in no answer; the caller's own, in the branch's.
+      sentinels.push({
+        label: `a fresh catalog photo's id (${kind})`,
+        forms: [photo],
+        visibleTo: kind === "photo" ? at.readers : [],
+      });
     }
+    // The proposal to read's photo, already attached: refused as missing, whoever names it.
+    if (kind === "attached") photos.push(w.catalog.photo);
     const body = {
       branch_id: at.branch(w),
       proposed: {
@@ -1556,6 +1567,18 @@ export const MATRIX: readonly Row[] = [
         cells: proposerCells(ofBranch(201), NOT_FOUND_PRO),
       },
       {
+        name: "with a colleague's catalog photo",
+        database: "answers",
+        request: proposalRequest("colleague"),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "with a photo attached to another proposal",
+        database: "answers",
+        request: proposalRequest("attached"),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
         name: "a phone number in the product's name",
         database: "answers",
         request: proposalRequest("number"),
@@ -1992,6 +2015,12 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(200)),
       },
       {
+        name: "a matched proposal",
+        database: "answers",
+        params: proposalAt("match"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
         name: "a rejected proposal",
         database: "answers",
         params: proposalAt("rejected"),
@@ -2029,6 +2058,27 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: queried({ limit: "1" }),
         cells: shopCells(Object.fromEntries(MERCHANT_STAFF.map((role) => [role, ofBranch(200)]))),
+      },
+      {
+        name: "a cursor at the first branch, which the second branch's cashier doesn't read",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).catalog.proposals.review } }),
+        cells: shopCells({
+          ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, ofBranch(200)])),
+          "cashier.other_branch": ofBranch(422, "INVALID_REQUEST"),
+        }),
+      },
+      {
+        name: "a cursor at the second branch, which the first branch's staff don't read",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).catalog.proposals.rejected } }),
+        cells: shopCells({
+          ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, ofBranch(422, "INVALID_REQUEST")])),
+          "staff.owner": ofBranch(200),
+          "cashier.other_branch": ofBranch(200),
+        }),
       },
       {
         name: "a cursor that isn't one of the merchant's proposals",
