@@ -14,6 +14,7 @@ import { DataProvider } from "../src/api/DataProvider.tsx";
 import { keys } from "../src/api/keys.ts";
 import { SessionProvider, useSession } from "../src/session/SessionProvider.tsx";
 import { clearAccount, readSession, saveSession } from "../src/session/storage.ts";
+import { CACHE, filesLeft, putFile, resetFiles } from "./files.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -84,6 +85,22 @@ test("a session the server revoked signs the phone out and empties the cache, wi
   expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
   expect(await AsyncStorage.getItem(CACHE_KEY)).toBeNull();
   expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test("a picker's copies left from before are deleted when the app starts, and when the server ends the session", async () => {
+  resetFiles();
+  putFile(`${CACHE}DocumentPicker/cnib.pdf`, 10);
+  await saveSession({ ...stored, api: "https://monbro-api-dev.fly.dev" });
+  const hook = await mount();
+  await until(hook, "signedIn");
+  expect(filesLeft()).toEqual([]);
+  putFile(`${CACHE}ImagePicker/facade.jpg`, 10);
+  const held = await appTokens.read();
+  await act(async () => {
+    if (held) await appTokens.ended(held);
+  });
+  expect(hook.result.current.session.status).toBe("guest");
+  expect(filesLeft()).toEqual([]);
 });
 
 const fresh = {

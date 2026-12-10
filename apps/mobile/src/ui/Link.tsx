@@ -15,8 +15,11 @@ export function Link({
   style,
   chevron,
   role = "link",
+  disabled = false,
 }: {
   label: string;
+  /** Shown but not working for now (while something is sent, or offline): said as unavailable. */
+  disabled?: boolean | undefined;
   /** "button" for words styled as a link that act rather than go somewhere ("Réessayer"). */
   role?: "link" | "button";
   /** The forward chevron after the words (decorative: the words say where it goes). */
@@ -33,7 +36,9 @@ export function Link({
     <Pressable
       testID={testID}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole={onPress ? role : "text"}
+      accessibilityState={disabled ? { disabled: true } : undefined}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [
         styles.link,

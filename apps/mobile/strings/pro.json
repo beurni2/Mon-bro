@@ -93,8 +93,6 @@
     "timeHint": "Par exemple 8 h ou 08:30",
     "hoursDone": "Valider les horaires",
     "hoursClear": "Effacer les horaires",
-    "photo": "Photo de la façade",
-    "photoLater": "À ajouter après l’enregistrement",
     "pieces": "Les pièces nécessaires à l’examen sont indiquées dans votre dossier.",
     "submit": "Soumettre le dossier",
     "saveLater": "Enregistrer et continuer plus tard",
@@ -151,7 +149,7 @@
     "after": "Votre boutique sera examinée après l’envoi du dossier complet.",
     "complete": "Compléter mon dossier",
     "backToMe": "Revenir à Moi",
-    "later": "Les photos et les pièces pourront être ajoutées depuis l’application prochainement.",
+    "later": "Les autres éléments demandés pourront être modifiés depuis l’application prochainement.",
     "notSent": "Le dossier n’a pas pu être envoyé. Il reste enregistré et pourra être soumis plus tard.",
     "viewTitle": "Mon dossier",
     "viewBack": "Revenir à Boutique"
@@ -297,5 +295,55 @@
     "run": "{days} · {periods}",
     "range": "{from}–{to}",
     "period": "{opens}–{closes}"
+  },
+  "attach": {
+    "photoTitle": "Photo de la façade",
+    "photoNone": "Une photo lisible de la façade aide l’examen de la boutique.",
+    "photoChosen": "Photo choisie, envoyée avec le dossier.",
+    "photoChosenRequest": "Photo choisie, envoyée avec les éléments demandés.",
+    "photoSaved": "Photo enregistrée.",
+    "photoKept": "La photo précédente est conservée dans l’historique.",
+    "gallery": "Ajouter une photo",
+    "camera": "Prendre une photo",
+    "readable": "Ajouter une photo lisible",
+    "replace": "Remplacer",
+    "remove": "Retirer",
+    "actionOn": "{action}, {what}",
+    "documentAdd": "Ajouter un document",
+    "documentAsked": "Nécessaire à l’examen du dossier. PDF, JPEG ou PNG, 10 Mo au plus.",
+    "documentChosen": "Document choisi, envoyé avec le dossier.",
+    "documentChosenRequest": "Document choisi, envoyé avec les éléments demandés.",
+    "kind": {
+      "identity_document": "Pièce d’identité",
+      "branch_document": "Justificatif de la boutique"
+    },
+    "errors": {
+      "photoType": "Ce fichier n’est pas accepté : choisissez une photo JPEG ou PNG.",
+      "documentType": "Ce fichier n’est pas accepté : choisissez un PDF, ou une photo JPEG ou PNG.",
+      "size": "Ce fichier dépasse 10 Mo : choisissez-en un plus léger.",
+      "unreadable": "Ce fichier n’a pas pu être lu : choisissez-en un autre.",
+      "camera": "L’appareil photo n’est pas autorisé. Choisissez une photo dans la galerie, ou autorisez l’appareil photo dans les réglages du téléphone.",
+      "slow": "Le fichier est encore en cours de vérification. Réessayez dans un instant.",
+      "photoNeeded": "Ajoutez une photo de la façade pour soumettre le dossier.",
+      "documentNeeded": "Ajoutez ce document pour soumettre le dossier.",
+      "again": "Ce fichier n’a pas pu être envoyé : choisissez-le de nouveau."
+    }
+  },
+  "resend": {
+    "address": "Adresse de retrait",
+    "piece": "Pièce demandée",
+    "pieces": "Pièces demandées",
+    "photoReplace": "Photo de la façade à remplacer",
+    "photoAdd": "Photo de la façade à ajouter",
+    "documentAdd": "{kind} à ajouter",
+    "photoLine": "Ajoutez une photo lisible de la façade.",
+    "send": "Renvoyer les éléments demandés",
+    "busy": "Envoi…",
+    "later": "Les autres éléments demandés pourront être envoyés depuis l’application prochainement.",
+    "errors": {
+      "address": "Indiquez l’adresse de retrait.",
+      "incomplete": "Des éléments demandés manquent encore. Ajoutez-les, puis renvoyez.",
+      "conflict": "La boutique a changé entre-temps. Vérifiez, puis renvoyez."
+    }
   }
 }

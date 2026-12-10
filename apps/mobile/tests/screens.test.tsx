@@ -840,11 +840,18 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Enregistrer le dossier")).toBeTruthy();
   });
 
-  test("M01 step 2 (F22): the place, the address, the hours as one line; the photo comes after saving; both actions", async () => {
+  test("M01 step 2 (F22): the place, the address, the hours as one line; the photo chosen; both actions", async () => {
     await show("M01-premiere-boutique");
     expect(screen.getByText("Étape 2 sur 2")).toBeTruthy();
     expect(screen.getByText("Adresse physique")).toBeTruthy();
-    expect(screen.getByText(tp("register.photoLater"))).toBeTruthy();
+    expect(screen.getByText("Photo de la façade")).toBeTruthy();
+    expect(screen.getByText("Photo choisie, envoyée avec le dossier.")).toBeTruthy();
+    // An action, not a way somewhere: a button in words, named with its card for a screen reader.
+    expect(screen.getByTestId("register-photo-replace").props.accessibilityRole).toBe("button");
+    expect(screen.getByTestId("register-photo-replace").props.accessibilityLabel).toBe("Remplacer, Photo de la façade");
+    expect(screen.getByTestId("register-photo-remove").props.accessibilityLabel).toBe("Retirer, Photo de la façade");
+    expect(style(screen.getByTestId("register-photo-replace")).minHeight).toBeGreaterThanOrEqual(48);
+    expect(screen.getByText("Retirer")).toBeTruthy();
     expect(screen.getByText("Soumettre le dossier")).toBeTruthy();
     expect(screen.getByText("Enregistrer et continuer plus tard")).toBeTruthy();
     const hours = screen.getByTestId("register-hours");
@@ -864,7 +871,48 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByLabelText("Photo de la façade, À ajouter")).toBeTruthy();
     expect(screen.getByLabelText("Horaires, À renseigner")).toBeTruthy();
     expect(screen.getByText("Compléter mon dossier")).toBeTruthy();
-    expect(screen.getByText(tp("file.later"))).toBeTruthy();
+    // Step 2 adds the photo and the documents now: nothing is said to come later.
+    expect(screen.queryByText(tp("file.later"))).toBeNull();
+  });
+
+  test("M01 / Dossier incomplet with the documents asked: a row each, only by its kind", async () => {
+    await show("M01-dossier-incomplet-pieces");
+    expect(screen.getByLabelText("Photo de la façade, Ajoutée")).toBeTruthy();
+    expect(screen.getByLabelText("Pièce d’identité, À ajouter")).toBeTruthy();
+    expect(screen.getByLabelText("Justificatif de la boutique, À ajouter")).toBeTruthy();
+    expect(screen.getByText("Compléter mon dossier")).toBeTruthy();
+  });
+
+  test("M01 step 2, the photo refused by the check: said under its card, announced, and both ways to add another", async () => {
+    await show("M01-photo-refusee");
+    expect(screen.getByTestId("register-place-kept")).toBeTruthy();
+    const error = screen.getByTestId("register-photo-error");
+    expect(error.props.accessibilityRole).toBe("alert");
+    expect(screen.getByText("Ce fichier n’a pas pu être lu\u00A0: choisissez-en un autre.")).toBeTruthy();
+    for (const id of ["register-photo-gallery", "register-photo-camera"]) {
+      expect(screen.getByTestId(id).props.accessibilityRole).toBe("button");
+      expect(style(screen.getByTestId(id)).minHeight).toBeGreaterThanOrEqual(48);
+    }
+    expect(screen.getByText("Ajouter une photo")).toBeTruthy();
+    expect(screen.getByText("Prendre une photo")).toBeTruthy();
+  });
+
+  test("M01 step 2 with the documents asked: a card each, by its kind only; one chosen, one still needed", async () => {
+    await show("M01-pieces-demandees");
+    expect(screen.getByText("Photo enregistrée.")).toBeTruthy();
+    expect(screen.getByText("Pièce d’identité")).toBeTruthy();
+    expect(screen.getByText("Document choisi, envoyé avec le dossier.")).toBeTruthy();
+    expect(screen.getByText("Justificatif de la boutique")).toBeTruthy();
+    expect(screen.getByText("Ajouter un document")).toBeTruthy();
+    expect(screen.getByText("Ajoutez ce document pour soumettre le dossier.")).toBeTruthy();
+    expect(screen.getByTestId("register-document-branch_document-error").props.accessibilityRole).toBe("alert");
+    // Two cards, the same words on their actions: a screen reader hears which card each acts on.
+    expect(screen.getByTestId("register-document-identity_document-replace").props.accessibilityLabel).toBe(
+      "Remplacer, Pièce d’identité",
+    );
+    expect(screen.getByTestId("register-document-branch_document-add").props.accessibilityLabel).toBe(
+      "Ajouter un document, Justificatif de la boutique",
+    );
   });
 
   test.each([
@@ -893,13 +941,32 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(style(screen.getByTestId("verification-status")).borderLeftColor).toBe(edge);
   });
 
-  test("M02 / Informations demandées: the team's reason, the items asked for, and that they're sent later", async () => {
+  test("M02 / Informations demandées (F25): the team's reason, the address as a field, the piece asked, the photo card and Renvoyer", async () => {
     await show("M02-informations-demandees");
     expect(screen.getByText(/^Remplacez la photo de la façade illisible/)).toBeTruthy();
-    expect(screen.getByText("Photo de la façade")).toBeTruthy();
-    expect(screen.getByText("Adresse de la boutique")).toBeTruthy();
-    expect(screen.getByText(tp("verification.requestedLater"))).toBeTruthy();
+    expect(screen.getByTestId("verification-address")).toBeTruthy();
+    expect(screen.getByText("Adresse de retrait")).toBeTruthy();
+    expect(screen.getByText("Pièce demandée")).toBeTruthy();
+    expect(screen.getByText("Photo de la façade à remplacer")).toBeTruthy();
+    expect(screen.getByText("Ajoutez une photo lisible de la façade.")).toBeTruthy();
+    expect(screen.getByText("La photo précédente est conservée dans l’historique.")).toBeTruthy();
+    expect(screen.getByText("Ajouter une photo lisible")).toBeTruthy();
+    // Everything asked can be sent from here: nothing is said to come later.
+    expect(screen.queryByTestId("verification-requested")).toBeNull();
     expect(screen.getByText(tp("verification.plansBody.waiting"))).toBeTruthy();
+    const dock = screen.getByTestId("verification-resend");
+    expect(screen.getByText("Renvoyer les éléments demandés")).toBeTruthy();
+    expect(style(dock).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
+  test("M02 / Informations demandées while it's sent: the button says so, the photo's actions held", async () => {
+    await show("M02-informations-demandees-envoi");
+    expect(screen.getByText("Envoi…")).toBeTruthy();
+    expect(screen.getByText("Photo choisie, envoyée avec les éléments demandés.")).toBeTruthy();
+    // Held, and heard as unavailable rather than as plain text.
+    const replace = screen.getByTestId("verification-photo-replace");
+    expect(replace.props.accessibilityRole).toBe("button");
+    expect(replace.props.accessibilityState).toMatchObject({ disabled: true });
   });
 
   test("M02 / En examen: the date it was sent, read in full; the file transmitted; no dock", async () => {

@@ -8,7 +8,9 @@
 // A screen holds its action's command with `useCommand`: `key()` gives the same key for every try
 // until the server has answered the action, and `settle(error)` starts a new command for the next
 // action once it has (a receipt, or a refusal on its merits), but keeps the key after `offline` or
-// `unavailable`, when nobody knows whether the server did it.
+// `unavailable`, when nobody knows whether the server did it. `key(body)` also starts a new command
+// when what's sent changed since the last try (another document chosen, say): that's another
+// action, which a server that did the first refuses on its merits, never IDEMPOTENCY_MISMATCH.
 import { randomUUID } from "expo-crypto";
 import { useMemo, useRef } from "react";
 
@@ -20,13 +22,16 @@ export function newCommand(): Command {
   return { key: randomUUID() };
 }
 
-export type HeldCommand = { key: () => string; settle: (error?: unknown) => void };
+export type HeldCommand = { key: (body?: string) => string; settle: (error?: unknown) => void };
 
 export function useCommand(): HeldCommand {
-  const held = useRef<Command | null>(null);
+  const held = useRef<{ command: Command; body: string } | null>(null);
   return useMemo(
     () => ({
-      key: () => (held.current ??= newCommand()).key,
+      key: (body = "") => {
+        if (held.current?.body !== body) held.current = { command: newCommand(), body };
+        return held.current.command.key;
+      },
       settle: (error?: unknown) => {
         if (!retryable(error)) held.current = null;
       },

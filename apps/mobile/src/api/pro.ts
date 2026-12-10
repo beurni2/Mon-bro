@@ -1,15 +1,16 @@
 // Espace Pro's reads and writes for its set-up (spec §18, §26; docs/plans/stage-1-app-pro-setup.md):
 // `GET /v1/me/pro` (the merchants, the branches with what the person may do there), the owner's
 // merchant and branch, and the commands that register the business (`POST /v1/merchants`), add its
-// first branch when it has none (`POST /v1/merchants/{id}/branches`), change the branch's address and
-// hours (`PATCH /v1/branches/{id}`, versioned) and submit the application
-// (`POST /v1/merchants/{id}/verification-submissions`). Each command names its merchant or branch,
+// first branch when it has none (`POST /v1/merchants/{id}/branches`), change the branch's address,
+// hours and photos (`PATCH /v1/branches/{id}`, versioned) and submit the application with the
+// documents asked for (`POST /v1/merchants/{id}/verification-submissions`). Each command names its merchant or branch,
 // and the server checks the caller's grant there again (T20): choosing a branch on the phone grants
 // nothing. The idempotent ones take the screen's held key, the same for every retry of one action
 // (T54). Screens build these from `useApi()`, never the module's client.
 import type { QueryClient } from "@tanstack/react-query";
 
 import { commandHeaders, type HeldCommand } from "./commands.ts";
+import type { Failure } from "./failures.ts";
 import { keys } from "./keys.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -76,7 +77,9 @@ export const createBranch = (send: Send, key: string, merchantId: string, body: 
     isBranch,
   );
 
-export type BranchChange = Partial<Pick<BranchFields, "address" | "hours">>;
+/** What a branch's owner changes: its address, its hours, and its photos (ready uploads, or its own
+ * photos' ids to keep them), each only when it changed. */
+export type BranchChange = Partial<Pick<BranchFields, "address" | "hours">> & { photo_upload_ids?: string[] };
 
 export const updateBranch = (send: Send, branchId: string, version: number, change: BranchChange) =>
   fetched(
@@ -91,15 +94,27 @@ export const updateBranch = (send: Send, branchId: string, version: number, chan
     isBranch,
   );
 
-/** In 5a the application goes without documents: 5b adds them (docs/plans/stage-1-app-pro-setup.md). */
-export const submitVerification = (send: Send, key: string, merchantId: string) =>
+/** A document sent with the application: a ready upload, its kind, and a branch document's branch. */
+export type SubmittedDocument = {
+  upload_id: string;
+  kind: "identity_document" | "branch_document";
+  branch_id?: string;
+};
+
+/** The application, with the documents the server asked for (spec §18: only as required). */
+export const submitVerification = (
+  send: Send,
+  key: string,
+  merchantId: string,
+  documents: readonly SubmittedDocument[] = [],
+) =>
   fetched(
     send,
     {
       method: "POST",
       path: "/v1/merchants/{merchant_id}/verification-submissions",
       params: { merchant_id: merchantId },
-      body: { documents: [] },
+      body: { documents },
       headers: commandHeaders(key),
     },
     isVerification,
@@ -126,29 +141,48 @@ export function keepVerification(client: QueryClient, merchantId: string, answer
   client.removeQueries({ queryKey: submissionKey(merchantId), exact: true });
 }
 
+/** What a submission's try came to: sent (the cache holds the new verification); refused as
+ * incomplete (VERIFICATION_INCOMPLETE, with what's missing); not known to have reached the server;
+ * or refused for another reason, which the screen says. */
+export type Submitted =
+  | { kind: "sent" }
+  | { kind: "incomplete"; missing: string[] }
+  | { kind: "unsent"; stopped: "offline" | "unavailable" }
+  | { kind: "refused"; failure: Failure };
+
 /** Sends the application for review with the screen's held command (the same key for every retry
- * of this action, T54), and keeps what the answer says: the new verification, or what's missing
- * (VERIFICATION_INCOMPLETE), or that the try didn't reach the server. One already submitted or
- * decided (STATE_CONFLICT) reads the merchant again, which shows where it stands. */
+ * of this action, T54; a new one once the documents sent change), and keeps what the answer says:
+ * the new verification, or what's missing (VERIFICATION_INCOMPLETE), or that the try didn't reach
+ * the server, for M01 / Dossier incomplet. One already submitted or decided (STATE_CONFLICT), or a
+ * key the server already knows with another body (IDEMPOTENCY_MISMATCH), reads the merchant again,
+ * which shows where it stands; the screen says the refusal. */
 export async function sendSubmission(
   send: Send,
   client: QueryClient,
   command: HeldCommand,
   merchantId: string,
-): Promise<void> {
+  documents: readonly SubmittedDocument[] = [],
+): Promise<Submitted> {
   try {
-    const answer = await submitVerification(send, command.key(), merchantId);
+    const answer = await submitVerification(send, command.key(JSON.stringify(documents)), merchantId, documents);
     command.settle();
     keepVerification(client, merchantId, answer);
+    return { kind: "sent" };
   } catch (error) {
     command.settle(error);
-    const failure = error instanceof FailureError ? error.failure : null;
-    const said: Submission =
-      failure?.kind === "rule" && failure.code === "VERIFICATION_INCOMPLETE"
-        ? { missing: failure.missing, unsent: false }
-        : { missing: [], unsent: failure === null || failure.kind === "offline" || failure.kind === "unavailable" };
-    client.setQueryData<Submission>(submissionKey(merchantId), said);
-    if (failure?.kind === "stateConflict")
+    const failure: Failure = error instanceof FailureError ? error.failure : { kind: "unavailable" };
+    if (failure.kind === "rule" && failure.code === "VERIFICATION_INCOMPLETE") {
+      client.setQueryData<Submission>(submissionKey(merchantId), { missing: failure.missing, unsent: false });
+      return { kind: "incomplete", missing: failure.missing };
+    }
+    if (failure.kind === "offline" || failure.kind === "unavailable") {
+      client.setQueryData<Submission>(submissionKey(merchantId), { missing: [], unsent: true });
+      return { kind: "unsent", stopped: failure.kind };
+    }
+    if (failure.kind === "stateConflict" || failure.kind === "idempotencyMismatch") {
+      client.removeQueries({ queryKey: submissionKey(merchantId), exact: true });
       await client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
+    }
+    return { kind: "refused", failure };
   }
 }

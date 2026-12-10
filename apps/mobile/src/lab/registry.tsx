@@ -30,8 +30,9 @@ import {
 import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
 import { ProEmpty, ProHeader, ProNoShop, type NoShop, type ProTab } from "../screens/Pro.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
-import { Verification } from "../screens/Verification.tsx";
-import { capabilityWords, periodsFor, rolesLine } from "../pro/words.ts";
+import type { PhotoCardProps } from "../screens/Attachments.tsx";
+import { Verification, type ResendProps } from "../screens/Verification.tsx";
+import { capabilityWords, hoursLine, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches } from "../screens/Searches.tsx";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
@@ -206,7 +207,15 @@ const hoursEditor: HoursEditor = {
   onClear: noop,
 };
 const workweek = periodsFor(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], "08:00", "18:00");
-const branchStep = (
+const photoCard = (state: PhotoCardProps["state"], error: PhotoCardProps["error"] = null) => ({
+  state,
+  error,
+  onGallery: noop,
+  onCamera: noop,
+  onRemove: noop,
+});
+/** F22, the photo chosen as the frame draws it ("Remplacer"); `more` for the states built from it. */
+const branchStepWith = (more: Partial<Parameters<typeof BranchStep>[0]> = {}) => (
   <BranchStep
     header={awaHeader}
     cities={fixtures.cities.filter((one) => one.active)}
@@ -223,14 +232,31 @@ const branchStep = (
     onAddress={noop}
     hours={workweek}
     editor={hoursEditor}
+    photo={photoCard("chosen")}
     busy={null}
     onSubmit={noop}
     onSaveLater={noop}
+    {...more}
   />
 );
+const branchStep = branchStepWith();
+/** Step 2 again from F23, the branch saved: the photo refused by the server's check. */
+const photoRefused = branchStepWith({
+  kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name },
+  photo: photoCard("none", "unreadable"),
+});
+/** Step 2 again from F23, the last submission asking for the documents: one chosen, one still needed. */
+const piecesAsked = branchStepWith({
+  kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name },
+  photo: photoCard("saved"),
+  documents: [
+    { kind: "identity_document", chosen: true, onPick: noop, onRemove: noop },
+    { kind: "branch_document", chosen: false, error: "needed", onPick: noop, onRemove: noop },
+  ],
+});
 
 /** M02 for Maison Awa, as handoff 1's F24 to F29 draw it. */
-const verification = (merchant: ReturnType<typeof labMerchant>) =>
+const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendProps) =>
   shop(
     <Verification
       header={awaHeader}
@@ -240,8 +266,22 @@ const verification = (merchant: ReturnType<typeof labMerchant>) =>
       onFile={noop}
       onSupport={noop}
       onOpenPro={noop}
+      resend={resend}
     />,
   );
+/** F25: Studio asks for a readable photo of the façade and the pickup address confirmed. */
+const asking = labMerchant("needs_information", {
+  reason: "Remplacez la photo de la façade illisible et confirmez l’adresse de retrait.",
+  requested_items: ["branch_photo", "branch_address"],
+});
+const resendFields = (busy: boolean): ResendProps => ({
+  address: { value: fixtures.address, onChange: noop },
+  photo: { ...photoCard(busy ? "chosen" : "none"), replace: true },
+  documents: [],
+  busy,
+  offline: false,
+  onSend: noop,
+});
 
 /** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
 const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" onSwitch={noop} />;
@@ -410,6 +450,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M01-premiere-boutique": () => branchStep,
   "M01-premiere-boutique-bas": () => atEnd(branchStep),
+  "M01-photo-refusee": () => atEnd(photoRefused),
+  "M01-pieces-demandees": () => atEnd(piecesAsked),
   "M01-dossier-incomplet": () =>
     shop(
       <File
@@ -422,19 +464,31 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         address="saved"
         photo="toAdd"
         hours={null}
-        later
+        onComplete={noop}
+        onBack={noop}
+      />,
+    ),
+  "M01-dossier-incomplet-pieces": () =>
+    shop(
+      <File
+        header={awaHeader}
+        tabbed
+        savedAt="2026-12-02T09:05:00.000Z"
+        now={labServerTime}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        address="saved"
+        photo="added"
+        documents={["identity_document", "branch_document"]}
+        hours={hoursLine(workweek)}
         onComplete={noop}
         onBack={noop}
       />,
     ),
   "M02-en-examen": () => verification(labMerchant("submitted")),
-  "M02-informations-demandees": () =>
-    verification(
-      labMerchant("needs_information", {
-        reason: "Remplacez la photo de la façade illisible et confirmez l’adresse de retrait.",
-        requested_items: ["branch_photo", "branch_address"],
-      }),
-    ),
+  "M02-informations-demandees": () => verification(asking, resendFields(false)),
+  "M02-informations-demandees-bas": () => atEnd(verification(asking, resendFields(false))),
+  "M02-informations-demandees-envoi": () => atEnd(verification(asking, resendFields(true))),
   "M02-approuvee": () =>
     verification(
       labMerchant("approved", {

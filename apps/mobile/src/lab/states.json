@@ -166,7 +166,19 @@
     "reference": "design/reference/screens/M01-premiere-boutique.png"
   },
   {
+    "id": "M01-photo-refusee",
+    "reference": "design/reference/screens/M01-premiere-boutique.png"
+  },
+  {
+    "id": "M01-pieces-demandees",
+    "reference": "design/reference/screens/M01-premiere-boutique.png"
+  },
+  {
     "id": "M01-dossier-incomplet",
+    "reference": "design/reference/screens/M01-dossier-incomplet.png"
+  },
+  {
+    "id": "M01-dossier-incomplet-pieces",
     "reference": "design/reference/screens/M01-dossier-incomplet.png"
   },
   {
@@ -175,6 +187,14 @@
   },
   {
     "id": "M02-informations-demandees",
+    "reference": "design/reference/screens/M02-informations-demandees.png"
+  },
+  {
+    "id": "M02-informations-demandees-bas",
+    "reference": "design/reference/screens/M02-informations-demandees.png"
+  },
+  {
+    "id": "M02-informations-demandees-envoi",
     "reference": "design/reference/screens/M02-informations-demandees.png"
   },
   {

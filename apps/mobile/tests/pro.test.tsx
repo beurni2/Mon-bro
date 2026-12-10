@@ -8,6 +8,7 @@
 //   it, and see their role; a role without the right to answer sees Demandes refused.
 // - Switching branch sends nothing, asks about a draft first, and grants nothing (T20); a branch no
 //   longer listed is never active; sign-out deletes Espace Pro's notes.
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 
@@ -25,6 +26,7 @@ import {
   installFakeApi,
   json,
   ouaga2000,
+  photoOf,
   pissy,
   pressBack,
   refusal,
@@ -32,8 +34,10 @@ import {
   reply,
   sent,
   session,
+  STORAGE,
   world,
 } from "./fake-api.ts";
+import { CACHE, filesLeft, nextDocument, nextPhoto, putFile, refuseCamera } from "./files.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -90,6 +94,14 @@ async function fillBranch(address = "Rue 12.34, près du marché") {
   await fireEvent.changeText(screen.getByTestId("register-opens"), "8");
   await fireEvent.changeText(screen.getByTestId("register-closes"), "18 h");
   await fireEvent.press(screen.getByTestId("register-hours-done"));
+}
+
+/** Picks the façade's photo from the gallery on step 2 (tests/files.ts puts its copy in the cache). */
+async function addPhoto(name = "facade.jpg", size = 240_000) {
+  const uri = nextPhoto({ name, size });
+  await fireEvent.press(screen.getByTestId("register-photo-gallery"));
+  expect(await screen.findByText(tp("attach.photoChosen"))).toBeTruthy();
+  return uri;
 }
 
 async function throughStepOne() {
@@ -199,9 +211,10 @@ test("step 2 sends one POST /v1/merchants with the business and its first branch
   expect(screen.getByText(tp("file.title"))).toBeTruthy();
   expect(screen.getByLabelText(`${tp("file.photo")}, ${tp("file.toAdd")}`)).toBeTruthy();
   expect(screen.getByLabelText(`${tp("file.hours")}, Lundi–samedi · 8\u00A0h–18\u00A0h`)).toBeTruthy();
-  expect(screen.getByText(tp("file.later"))).toBeTruthy();
-  // Only photos and documents are missing, which 5b adds: no "Compléter" to a form that can't.
-  expect(screen.queryByTestId("file-complete")).toBeNull();
+  expect(screen.getByLabelText(`${tp("attach.kind.identity_document")}, ${tp("file.toAdd")}`)).toBeTruthy();
+  expect(screen.queryByText(tp("file.later"))).toBeNull();
+  // Step 2 adds the photo and the documents: "Compléter mon dossier" opens it again.
+  expect(screen.getByTestId("file-complete")).toBeTruthy();
   // F23's rows name the business and the branch's zone; the header carries the same two.
   expect(screen.getByLabelText(`${tp("file.business")}, Maison Awa`)).toBeTruthy();
   expect(screen.getByLabelText(`${tp("file.branch")}, Gounghin`)).toBeTruthy();
@@ -309,6 +322,7 @@ const lostAfterDone = (next: () => Response) => {
 test("a new action gets a new key: Enregistrer then Soumettre from F23 are two commands", async () => {
   await throughStepOne();
   await fillBranch();
+  await addPhoto();
   await fireEvent.press(screen.getByTestId("register-save-later"));
   expect(await screen.findByTestId("file")).toBeTruthy();
   await fireEvent.press(await screen.findByTestId("file-submit"));
@@ -443,6 +457,7 @@ test("a branch changed meanwhile (VERSION_CONFLICT): the form shows it as it is 
 test("a submission that didn't reach the server: F23 says so and offers Soumettre le dossier again", async () => {
   await throughStepOne();
   await fillBranch();
+  await addPhoto();
   reply("POST /v1/merchants/mer_1/verification-submissions", new TypeError("Network request failed"));
   await fireEvent.press(screen.getByTestId("register-submit"));
   expect(await screen.findByTestId("file-not-sent")).toBeTruthy();
@@ -502,8 +517,10 @@ test.each(statuses)(
       screen.getByText(tp("verification.plans", { status: tp(`verification.plansStatus.${plans}`) })),
     ).toBeTruthy();
     if (status === "needs_information") {
-      expect(screen.getByText(tp("verification.item.branch_photo"))).toBeTruthy();
-      expect(screen.getByText(tp("verification.requestedLater"))).toBeTruthy();
+      // F25: the photo asked for, to send again from here.
+      expect(screen.getByText(tp("resend.photoAdd"))).toBeTruthy();
+      expect(screen.getByText(tp("attach.readable"))).toBeTruthy();
+      expect(screen.getByTestId("verification-resend")).toBeTruthy();
       expect(screen.getByText(tp("verification.plansBody.waiting"))).toBeTruthy();
     }
     if (status === "approved" || status === "restricted")
@@ -653,4 +670,411 @@ test("signing out deletes step 1's copy and the active branch from the phone", a
   expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
   expect(SecureStore.__items.has("mb.pro.branch.v1")).toBe(false);
   expect(SecureStore.__items.has("mb.pro.draft.v1")).toBe(false);
+});
+
+// Slice 5b: the façade's photo and the documents (docs/plans/stage-1-app-pro-documents.md).
+
+/** Every call after `from`, as `METHOD host path`, the API's host left out. */
+const trail = (from = 0) =>
+  world.calls.slice(from).map((call) => `${call.method} ${call.host === STORAGE ? `${STORAGE} ` : ""}${call.path}`);
+
+test("step 2 with a photo: the business, then the upload to the signed URL, then the photo on the branch with If-Match, then the submission", async () => {
+  await throughStepOne();
+  await fillBranch();
+  const uri = await addPhoto("facade.jpg", 240_000);
+  const before = world.calls.length;
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+
+  expect(
+    trail(before).filter((call) => !call.startsWith("GET /v1/me/pro") && !call.startsWith("GET /v1/merchants/")),
+  ).toEqual([
+    "POST /v1/merchants",
+    "POST /v1/uploads",
+    `PUT ${STORAGE} /upload/sign/pending/upl_1`,
+    "GET /v1/uploads/upl_1",
+    "GET /v1/branches/brn_mer_1_1",
+    "PATCH /v1/branches/brn_mer_1_1",
+    "POST /v1/merchants/mer_1/verification-submissions",
+  ]);
+  const [ticket] = sent("POST", "/v1/uploads");
+  expect(ticket?.body).toEqual({
+    purpose: "branch_photo",
+    content_type: "image/jpeg",
+    byte_size: 240_000,
+    merchant_id: "mer_1",
+  });
+  expect(ticket?.key).toMatch(/^[0-9a-f-]{36}$/);
+  // The file goes to storage with exactly the ticket's headers: no token, no key, no cookie.
+  const put = world.calls.find((call) => call.host === STORAGE);
+  expect(put?.headers).toEqual({ "Content-Type": "image/jpeg", "Cache-Control": "no-store" });
+  expect(put?.bytes).toBe(240_000);
+  const [patch] = sent("PATCH", "/v1/branches/brn_mer_1_1");
+  expect([patch?.ifMatch, patch?.body]).toEqual(['"1"', { photo_upload_ids: ["upl_1"] }]);
+  expect(world.branches.get("brn_mer_1_1")?.photos).toHaveLength(1);
+  // The picker's copy is deleted once the screen is done with it; the ticket's URL was never kept.
+  expect(filesLeft()).not.toContain(uri);
+  const stored = await AsyncStorage.multiGet(await AsyncStorage.getAllKeys());
+  expect(JSON.stringify(stored)).not.toContain("ticket-sentinel");
+  expect(JSON.stringify([...SecureStore.__items])).not.toContain("ticket-sentinel");
+  expect(
+    JSON.stringify(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.data),
+    ),
+  ).not.toContain("ticket-sentinel");
+});
+
+test("a photo the check refuses: said on its card, step 2 stays with the place kept; another photo goes, and the business is created once", async () => {
+  await throughStepOne();
+  await fillBranch();
+  world.verdicts = ["unreadable"];
+  const first = await addPhoto("floue.jpg");
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("register-photo-error")).toBeTruthy();
+  expect(screen.getByText(tp("attach.errors.unreadable"))).toBeTruthy();
+  expect(screen.getByTestId("register-place-kept")).toBeTruthy();
+  expect(world.merchants.size).toBe(1);
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1")).toHaveLength(0);
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
+  // The refused copy is deleted at once: another must be picked.
+  expect(filesLeft()).not.toContain(first);
+  await addPhoto("nette.jpg");
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("POST", "/v1/merchants")).toHaveLength(1);
+  expect(sent("POST", "/v1/uploads")).toHaveLength(2);
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.body)).toEqual([{ photo_upload_ids: ["upl_2"] }]);
+});
+
+test("a photo still being checked: said on its card; the next try only asks, and puts nothing twice", async () => {
+  await throughStepOne();
+  await fillBranch();
+  world.verdicts = ["processing"];
+  // The check outlasts the screen's wait: every answer about upl_1 says it's still being checked.
+  const processing = () =>
+    json(200, {
+      id: "upl_1",
+      purpose: "branch_photo",
+      content_type: "image/jpeg",
+      status: "processing",
+      created_at: "2026-12-09T08:00:00.000Z",
+    });
+  reply("GET /v1/uploads/upl_1", ...Array.from({ length: 30 }, processing));
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(70_000);
+  });
+  expect(await screen.findByText(tp("attach.errors.slow"))).toBeTruthy();
+  expect(screen.getByText(tp("attach.photoChosen"))).toBeTruthy();
+  const upload = world.uploads.get("upl_1");
+  if (upload) upload.status = "ready";
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  expect(world.calls.filter((call) => call.host === STORAGE)).toHaveLength(1);
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+  expect(screen.getByLabelText(`${tp("file.photo")}, ${tp("file.added")}`)).toBeTruthy();
+});
+
+test("documents asked: F23 lists them, step 2 asks for each before sending, and the submission carries them with their kind", async () => {
+  world.missing = ["identity_document", "branch_document"];
+  await throughStepOne();
+  await fillBranch();
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("attach.kind.branch_document")}, ${tp("file.toAdd")}`)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("file-complete"));
+  expect(await screen.findByTestId("register-document-identity_document")).toBeTruthy();
+  expect(screen.getByText(tp("attach.photoSaved"))).toBeTruthy();
+
+  // Nothing goes until each document asked is chosen.
+  const before = writesSent().length;
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("register-document-identity_document-error")).toBeTruthy();
+  expect(screen.getAllByText(tp("attach.errors.documentNeeded"))).toHaveLength(2);
+  expect(writesSent()).toHaveLength(before);
+
+  const identity = nextDocument({ name: "cnib.pdf", size: 180_000 });
+  await fireEvent.press(screen.getByTestId("register-document-identity_document-add"));
+  nextDocument({ name: "registre.png", size: 90_000, mimeType: "image/png" });
+  await fireEvent.press(screen.getByTestId("register-document-branch_document-add"));
+  expect(await screen.findAllByText(tp("attach.documentChosen"))).toHaveLength(2);
+  // A document is shown only by its kind: never its file's name.
+  expect(screen.queryByText(/cnib\.pdf|registre\.png/)).toBeNull();
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+
+  const tickets = sent("POST", "/v1/uploads").slice(1);
+  expect(tickets.map((call) => call.body)).toEqual([
+    { purpose: "verification_document", content_type: "application/pdf", byte_size: 180_000, merchant_id: "mer_1" },
+    { purpose: "verification_document", content_type: "image/png", byte_size: 90_000, merchant_id: "mer_1" },
+  ]);
+  expect(new Set(tickets.map((call) => call.key)).size).toBe(2);
+  const submissions = sent("POST", "/v1/merchants/mer_1/verification-submissions");
+  expect(submissions.at(-1)?.body).toEqual({
+    documents: [
+      { upload_id: "upl_2", kind: "identity_document" },
+      { upload_id: "upl_3", kind: "branch_document", branch_id: "brn_mer_1_1" },
+    ],
+  });
+  expect(filesLeft()).not.toContain(identity);
+});
+
+test("a file of another type or over 10 MB is refused on its card, and nothing is sent", async () => {
+  await throughStepOne();
+  nextPhoto({ name: "facade.heic", mimeType: "image/heic" });
+  await fireEvent.press(screen.getByTestId("register-photo-gallery"));
+  expect(await screen.findByText(tp("attach.errors.photoType"))).toBeTruthy();
+  nextPhoto({ name: "lourde.jpg", size: 10_000_001 });
+  await fireEvent.press(screen.getByTestId("register-photo-gallery"));
+  expect(await screen.findByText(tp("attach.errors.size"))).toBeTruthy();
+  expect(screen.getByTestId("register-photo-gallery")).toBeTruthy();
+  expect(filesLeft()).toEqual([]);
+  expect(writesSent()).toEqual([]);
+});
+
+test("the camera refused: the card says so and offers the gallery; allowed, the photo taken is chosen", async () => {
+  await throughStepOne();
+  refuseCamera();
+  await fireEvent.press(screen.getByTestId("register-photo-camera"));
+  expect(await screen.findByText(tp("attach.errors.camera"))).toBeTruthy();
+  expect(screen.getByTestId("register-photo-gallery")).toBeTruthy();
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-photo-remove"));
+  expect(await screen.findByText(tp("attach.photoNone"))).toBeTruthy();
+  expect(filesLeft()).toEqual([]);
+});
+
+test("leaving step 2 deletes the photo picked there", async () => {
+  await throughStepOne();
+  const uri = await addPhoto();
+  expect(filesLeft()).toContain(uri);
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("register-business")).toBeTruthy();
+  expect(filesLeft()).not.toContain(uri);
+});
+
+const asking = {
+  reason: "Remplacez la photo de la façade illisible.",
+  requested_items: ["branch_photo", "branch_address"],
+};
+
+test("F25: Renvoyer sends the address and the new photo in one PATCH with If-Match, then submits again, and Boutique shows En examen", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", asking);
+  const branch = world.branches.get("brn_mer_1_1");
+  if (branch) branch.photos = [photoOf("upl_old")];
+  await openBoutique();
+  expect(await screen.findByTestId("verification-needs_information")).toBeTruthy();
+  expect(screen.getByText(tp("resend.photoReplace"))).toBeTruthy();
+  await waitFor(() => {
+    expect((screen.getByTestId("verification-address").props as { value: string }).value).toBe("Adresse · Gounghin");
+  });
+  await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
+  nextPhoto({ name: "lisible.jpg" });
+  await fireEvent.press(screen.getByTestId("verification-photo-gallery"));
+  expect(await screen.findByText(tp("attach.photoChosenRequest"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  const patches = sent("PATCH", "/v1/branches/brn_mer_1_1");
+  expect(patches.map((call) => [call.ifMatch, call.body])).toEqual([
+    ['"1"', { address: "Rue 12.34, près du marché", photo_upload_ids: ["upl_1"] }],
+  ]);
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions").map((call) => call.body)).toEqual([
+    { documents: [] },
+  ]);
+  expect(filesLeft()).toEqual([]);
+});
+
+test("F25 asks for the photo before anything is sent, and says a number in the address on the field (T13)", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", asking);
+  await openBoutique();
+  expect(await screen.findByTestId("verification-resend")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("attach.errors.photoNeeded"))).toBeTruthy();
+  expect(writesSent()).toEqual([]);
+  await waitFor(() => {
+    expect((screen.getByTestId("verification-address").props as { value: string }).value).not.toBe("");
+  });
+  reply("PATCH /v1/branches/brn_mer_1_1", refusal(422, "INVALID_REQUEST", { param: "address" }));
+  nextPhoto();
+  await fireEvent.press(screen.getByTestId("verification-photo-gallery"));
+  await fireEvent.changeText(screen.getByTestId("verification-address"), "Appeler le 70 00 00 27");
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("register.errors.noNumber"))).toBeTruthy();
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
+});
+
+test("F25 with documents asked: each sent for the merchant, then the submission with their kinds", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Ajoutez votre pièce d’identité.",
+    requested_items: ["identity_document", "business_name"],
+  });
+  await openBoutique();
+  expect(await screen.findByTestId("verification-document-identity_document")).toBeTruthy();
+  // What the app can't send yet is listed with the line that it comes later (T53).
+  expect(screen.getByText(tp("verification.item.business_name"))).toBeTruthy();
+  expect(screen.getByText(tp("resend.later"))).toBeTruthy();
+  expect(screen.queryByTestId("verification-address")).toBeNull();
+  nextDocument();
+  await fireEvent.press(screen.getByTestId("verification-document-identity_document-add"));
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1")).toHaveLength(0);
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions").map((call) => call.body)).toEqual([
+    { documents: [{ upload_id: "upl_1", kind: "identity_document" }] },
+  ]);
+});
+
+test("F25 offline: Renvoyer is held with the reason, and the cards' actions too (T52)", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", asking);
+  await openBoutique();
+  expect(await screen.findByTestId("verification-resend")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await waitFor(() => {
+    expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
+  });
+  expect(screen.getByTestId("verification-photo-gallery").props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+const addressValue = () => (screen.getByTestId("verification-address").props as { value: string }).value;
+
+test("F25: the branch changed elsewhere meanwhile (VERSION_CONFLICT): the field shows its address as it is now, and nothing more is sent", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Précisez l’adresse de retrait.",
+    requested_items: ["branch_address"],
+  });
+  await openBoutique();
+  await waitFor(() => {
+    expect(addressValue()).toBe("Adresse · Gounghin");
+  });
+  await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
+  const branch = world.branches.get("brn_mer_1_1");
+  if (branch) Object.assign(branch, { address: "Rue 56.78, changée ailleurs", version: 2 });
+  // The branch read again, slowly: until it answers, the field keeps what was typed.
+  const reread = held();
+  reply("GET /v1/branches/brn_mer_1_1", reread.reply);
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("resend.errors.conflict"))).toBeTruthy();
+  expect(addressValue()).toBe("Rue 12.34, près du marché");
+  await reread.release();
+  await waitFor(() => {
+    expect(addressValue()).toBe("Rue 56.78, changée ailleurs");
+  });
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"1"']);
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
+  // Sent again from what it is now: the new version, and the submission.
+  await fireEvent.changeText(screen.getByTestId("verification-address"), "Rue 12.34, près du marché");
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => call.ifMatch)).toEqual(['"1"', '"2"']);
+});
+
+test("F25: a submission refused for another reason is said, never left silent", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Ajoutez votre pièce d’identité.",
+    requested_items: ["identity_document"],
+  });
+  await openBoutique();
+  nextDocument();
+  await fireEvent.press(await screen.findByTestId("verification-document-identity_document-add"));
+  reply(
+    "POST /v1/merchants/mer_1/verification-submissions",
+    refusal(409, "MEDIA_NOT_READY", { param: "documents" }),
+    refusal(403, "FORBIDDEN"),
+  );
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("attach.errors.slow"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByText(tp("register.errors.forbidden"))).toBeTruthy();
+  // The document was sent once: each retry named the same upload.
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
+});
+
+test("F25: a submission whose answer was lost, then another document chosen: a new key (never IDEMPOTENCY_MISMATCH), the server says it's already sent, and Boutique shows En examen", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Ajoutez votre pièce d’identité.",
+    requested_items: ["identity_document"],
+  });
+  await openBoutique();
+  const first = nextDocument({ name: "cnib.pdf" });
+  await fireEvent.press(await screen.findByTestId("verification-document-identity_document-add"));
+  reply("POST /v1/merchants/mer_1/verification-submissions", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-stopped")).toBeTruthy();
+  // Said as offline, as it was; and the document, accepted, isn't kept on the phone any longer.
+  expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
+  expect(filesLeft()).not.toContain(first);
+  expect(screen.getByText(tp("attach.documentChosenRequest"))).toBeTruthy();
+  nextDocument({ name: "cnib-nette.pdf" });
+  await fireEvent.press(screen.getByTestId("verification-document-identity_document-replace"));
+  await fireEvent.press(screen.getByTestId("verification-retry"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  const submissions = sent("POST", "/v1/merchants/mer_1/verification-submissions");
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]?.key).not.toBe(submissions[1]?.key);
+  // Submitted once, by the first try.
+  expect(world.merchants.get("mer_1")?.verification.version).toBe(2);
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a file the server refuses by its type when asked for its URL is said on its card, not as the business's", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("POST /v1/uploads", refusal(422, "INVALID_REQUEST", { param: "content_type" }));
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByText(tp("attach.errors.photoType"))).toBeTruthy();
+  expect(screen.queryByTestId("register-refusal")).toBeNull();
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a photo the branch refuses (NOT_FOUND naming photo_upload_ids): said on its card, to choose again; the business is kept", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("PATCH /v1/branches/brn_mer_1_1", refusal(404, "NOT_FOUND", { param: "photo_upload_ids" }));
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByText(tp("attach.errors.again"))).toBeTruthy();
+  expect(screen.getByTestId("register-place-kept")).toBeTruthy();
+  expect(world.merchants.size).toBe(1);
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a first branch whose answer was lost, then the details changed: said as saved meanwhile, and no try makes a second branch", async () => {
+  addMerchant("Maison Awa", []);
+  signIn();
+  await renderRouter(app, { initialUrl: "/inscription/boutique" });
+  expect(await screen.findByTestId("register-branch")).toBeTruthy();
+  await fillBranch();
+  reply("POST /v1/merchants/mer_1/branches", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("register-stopped")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("register-address"), "Rue 56.78");
+  await fireEvent.press(screen.getByTestId("register-retry"));
+  expect(await screen.findByText(tp("register.errors.alreadySaved"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  await waitFor(() => {
+    expect(sent("POST", "/v1/merchants/mer_1/branches")).toHaveLength(3);
+  });
+  expect(new Set(sent("POST", "/v1/merchants/mer_1/branches").map((call) => call.key)).size).toBe(1);
+  expect(world.merchants.get("mer_1")?.branches).toHaveLength(1);
+});
+
+test("signing out deletes the copies the pickers left in the app's cache", async () => {
+  signIn();
+  reply("POST /v1/auth/sign-out", refusal(401, "UNAUTHENTICATED"));
+  await renderRouter(app, { initialUrl: "/moi" });
+  const photoCopy = `${CACHE}ImagePicker/facade.jpg`;
+  const documentCopy = `${CACHE}DocumentPicker/cnib.pdf`;
+  putFile(photoCopy, 10);
+  putFile(documentCopy, 10);
+  await fireEvent.press(await screen.findByTestId("me-sign-out"));
+  expect(await screen.findByTestId("me-sign-in")).toBeTruthy();
+  expect(filesLeft()).toEqual([]);
 });

@@ -6,13 +6,15 @@
 // - F22 · Première boutique (step 2 of 2): the city and the zone (src/screens/Places.tsx's picker,
 //   one zone: spec §2), the address, the hours ("Lundi–samedi · 8 h–18 h", FQ29: the editor under
 //   the field is built from the components, one period for the days chosen), the façade's photo
-//   card (5a: "À ajouter après l'enregistrement", no action; 5b uploads it), the notice, "Soumettre
-//   le dossier" and "Enregistrer et continuer plus tard". When the branch already exists ("Compléter
-//   mon dossier"), its city and zone are shown as kept: a branch keeps its zone (the contract's
-//   BranchChange).
+//   card (src/screens/Attachments.tsx: the gallery or the camera, "Remplacer", "Retirer"), a card
+//   for each document the last submission said is missing, the notice, "Soumettre le dossier" and
+//   "Enregistrer et continuer plus tard". When the branch already exists ("Compléter mon dossier",
+//   or a save that went through before the photo did), its city and zone are shown as kept: a
+//   branch keeps its zone (the contract's BranchChange).
 // - F23 · Dossier incomplet: the application saved, the time it was saved in branch time (T4), its
-//   rows with "Enregistrée", "À ajouter" or "À renseigner", and "Compléter mon dossier" while
-//   something this form can fill is missing; what only 5b can add (photos, documents) says so.
+//   rows with "Enregistrée", "Ajoutée", "À ajouter" or "À renseigner" (a document row only when the
+//   server asked for it), and "Compléter mon dossier" while something the form can add is missing;
+//   what no form of the app can change yet says so.
 // A failure no field is at fault for shows B02's panel (handoff 2's F02) above the dock with what was
 // kept and "Réessayer"; offline, the actions are disabled with the reason beside them (T52).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -26,12 +28,18 @@ import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
-import { Icon } from "../ui/Icon.tsx";
 import { PhoneField } from "../ui/PhoneField.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import {
+  DocumentCard,
+  PhotoCard,
+  type DocumentCardProps,
+  type DocumentKind,
+  type PhotoCardProps,
+} from "./Attachments.tsx";
 import { CityPicker, type City, type PickerWords, type Place } from "./Places.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
 
@@ -58,7 +66,8 @@ function Step({ step, title }: { step: 1 | 2; title: string }) {
   );
 }
 
-function Problems({ stopped, refusal }: Pick<Shared, "stopped" | "refusal">) {
+/** A refusal in words, and B02's panel with "Réessayer" when a save or a send stopped. */
+export function Problems({ stopped, refusal, id = "register" }: Pick<Shared, "stopped" | "refusal"> & { id?: string }) {
   const title = stopped
     ? tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")
     : undefined;
@@ -72,7 +81,7 @@ function Problems({ stopped, refusal }: Pick<Shared, "stopped" | "refusal">) {
   return (
     <>
       {refusal ? (
-        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="register-refusal">
+        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID={`${id}-refusal`}>
           {refusal}
         </Txt>
       ) : null}
@@ -81,8 +90,8 @@ function Problems({ stopped, refusal }: Pick<Shared, "stopped" | "refusal">) {
           tone="stopped"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
           title={title}
-          retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "register-retry" }}
-          testID="register-stopped"
+          retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: `${id}-retry` }}
+          testID={`${id}-stopped`}
         >
           {body}
         </FailurePanel>
@@ -91,7 +100,7 @@ function Problems({ stopped, refusal }: Pick<Shared, "stopped" | "refusal">) {
   );
 }
 
-function Offline({ offline }: { offline?: boolean | undefined }) {
+export function Offline({ offline }: { offline?: boolean | undefined }) {
   return offline ? <Txt variant="sub">{tp("stopped.offlineReason")}</Txt> : null;
 }
 
@@ -335,6 +344,10 @@ export type BranchStepProps = Shared & {
   hours: readonly Period[];
   editor: HoursEditor;
   hoursError?: string | undefined;
+  /** The façade's photo card (its actions are held while a save runs, and offline). */
+  photo: Omit<PhotoCardProps, "testID" | "disabled">;
+  /** A card for each document the last submission said is missing. */
+  documents?: readonly Omit<DocumentCardProps, "testID" | "disabled">[] | undefined;
   busy: "submit" | "save" | null;
   onSubmit: () => void;
   onSaveLater: () => void;
@@ -437,15 +450,15 @@ export function BranchStep(props: BranchStepProps) {
           {props.hoursError}
         </Txt>
       ) : null}
-      <Card testID="register-photo">
-        <View style={styles.inline}>
-          <Icon name="document" color={color.ink} />
-          <Txt variant="strong" style={styles.grow}>
-            {tp("register.photo")}
-          </Txt>
-        </View>
-        <Txt variant="sub">{tp("register.photoLater")}</Txt>
-      </Card>
+      <PhotoCard {...props.photo} disabled={inactive} testID="register-photo" />
+      {props.documents?.map((document) => (
+        <DocumentCard
+          key={document.kind}
+          {...document}
+          disabled={inactive}
+          testID={`register-document-${document.kind}`}
+        />
+      ))}
       <Notice>{tp("register.pieces")}</Notice>
       <Problems stopped={props.stopped} refusal={props.refusal} />
     </Screen>
@@ -464,6 +477,8 @@ export type FileProps = {
   zone: string;
   address: FileRow;
   photo: FileRow;
+  /** The documents the server asked for, each "À ajouter". */
+  documents?: readonly DocumentKind[] | undefined;
   /** The hours' line, or null when none is given ("À renseigner"). */
   hours: string | null;
   /** "Compléter mon dossier", while something this form can fill is missing. */
@@ -474,7 +489,7 @@ export type FileProps = {
   submitting?: boolean | undefined;
   /** Offline, what was read before, with the time of its last answer (T52). */
   stale?: ProStale | null | undefined;
-  /** Only photos or documents are missing: 5b's, said honestly. */
+  /** Something is missing that no form of the app can change yet: said honestly. */
   later?: boolean | undefined;
   /** The submission didn't reach the server. */
   notSent?: boolean | undefined;
@@ -495,6 +510,11 @@ export function File(props: FileProps) {
     { label: tp("file.address"), value: tp(`file.${props.address}`), testID: "file-address" },
     { label: tp("file.photo"), value: tp(`file.${props.photo}`), testID: "file-photo" },
     { label: tp("file.hours"), value: props.hours ?? tp("file.toFill"), testID: "file-hours" },
+    ...(props.documents ?? []).map((kind) => ({
+      label: tp(`attach.kind.${kind}`),
+      value: tp("file.toAdd"),
+      testID: `file-${kind}`,
+    })),
   ];
   return (
     <Screen
@@ -549,9 +569,7 @@ const styles = StyleSheet.create({
   heading: { gap: 4 },
   stack: { gap: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  inline: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   grow: { flex: 1, minWidth: 0 },
-  photo: { borderRadius: radius.card },
   // F22's "Horaires" field: the city picker's box, the words at its start (handoff 1's `.field`).
   field: {
     minHeight: touch,

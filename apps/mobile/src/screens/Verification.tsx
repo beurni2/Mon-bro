@@ -7,22 +7,53 @@
 // Left out, not dead ends (T53): "Demander un réexamen" (no appeal route: spec §19's appeal is
 // Studio's), "Voir l'écart de stock" (M11, slice 6), "Compléter le profil de règlement" and F29's line
 // asking for it (settlement, Stage 5), F28's decision card (Studio's reason is already in the
-// status card). F25's resubmission is 5b's: the requested items are listed with the line that they
-// can be sent from the app soon. F29's "Créer un Plan d'offre" stays disabled, as F29 draws it.
+// status card). F29's "Créer un Plan d'offre" stays disabled, as F29 draws it.
+// F25 (`resend`): what Studio asked for that the app can send again, as F25 draws it: "Adresse de
+// retrait" as a field, "Pièce demandée" with each piece, the photo card ("Ajouter une photo
+// lisible"), a card for each document, and "Renvoyer les éléments demandés" in the dock. What the app
+// can't change yet (the business's name, number or categories, the zone, the hours) stays listed
+// with the line that it can be sent from the app soon (T53).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { activityWord, itemWord, plansBody, plansState, statusWord, type Decided } from "../pro/words.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { color, radius } from "../ui/theme.ts";
 import type { IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import {
+  DocumentCard,
+  PhotoCard,
+  type DocumentCardProps,
+  type DocumentKind,
+  type PhotoCardProps,
+} from "./Attachments.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Offline, Problems, type Stopped } from "./Register.tsx";
+
+/** The items F25 can send again; anything else Studio asks for is said to come later. */
+export const RESENDABLE = ["branch_address", "branch_photo", "identity_document", "branch_document"] as const;
+
+/** F25's fields: what Studio asked for that the app sends again. */
+export type ResendProps = {
+  /** "Adresse de retrait", when Studio asked for it. */
+  address?: { value: string; onChange: (text: string) => void; error?: string | undefined } | undefined;
+  /** The photo card, when Studio asked for the façade's photo; `replace` when the branch had one. */
+  photo?: (Omit<PhotoCardProps, "testID" | "disabled" | "requested" | "goesWith"> & { replace: boolean }) | undefined;
+  documents: readonly Omit<DocumentCardProps, "testID" | "disabled" | "goesWith">[];
+  busy: boolean;
+  offline: boolean;
+  onSend: () => void;
+  refusal?: string | undefined;
+  stopped?: Stopped | null | undefined;
+};
 
 const STATUS_ICON: Record<Decided, IconName> = {
   submitted: "clock",
@@ -63,7 +94,29 @@ export type VerificationProps = {
   onOpenPro: () => void;
   /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
+  /** F25's fields and dock, for the owner while Studio asks for information. */
+  resend?: ResendProps | undefined;
 };
+
+/** "Pièce demandée": each piece Studio asked for, and what to do for the photo (F25). */
+function Pieces({ resend }: { resend: ResendProps }) {
+  const lines = [
+    ...(resend.photo ? [tp(resend.photo.replace ? "resend.photoReplace" : "resend.photoAdd")] : []),
+    ...resend.documents.map((one) => tp("resend.documentAdd", { kind: tp(`attach.kind.${one.kind}`) })),
+  ];
+  if (lines.length === 0) return null;
+  return (
+    <View style={styles.stack}>
+      <Txt variant="strong">{tp(lines.length > 1 ? "resend.pieces" : "resend.piece")}</Txt>
+      <Card style={styles.piece} testID="verification-pieces">
+        {lines.map((line) => (
+          <Txt key={line}>{line}</Txt>
+        ))}
+      </Card>
+      {resend.photo ? <Txt variant="sub">{tp("resend.photoLine")}</Txt> : null}
+    </View>
+  );
+}
 
 function when(
   at: string | undefined,
@@ -78,7 +131,17 @@ function when(
   };
 }
 
-export function Verification({ header, merchant, zone, now, onFile, onSupport, onOpenPro, stale }: VerificationProps) {
+export function Verification({
+  header,
+  merchant,
+  zone,
+  now,
+  onFile,
+  onSupport,
+  onOpenPro,
+  stale,
+  resend,
+}: VerificationProps) {
   const { verification, campaign_eligibility: eligibility } = merchant;
   const status = verification.status;
   const plans = plansState(status, eligibility);
@@ -101,6 +164,11 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
   const file = tp("verification.file", { business: merchant.business_name, zone });
   const activities = verification.permitted_activities.map(activityWord);
   const showsActivities = status === "approved" || status === "restricted";
+  const asking = status === "needs_information" ? resend : undefined;
+  /** What Studio asked for that this screen can't send: all of it without F25's fields. */
+  const later = verification.requested_items.filter(
+    (item) => !asking || !(RESENDABLE as readonly string[]).includes(item),
+  );
   return (
     <Screen
       testID={`verification-${status}`}
@@ -109,6 +177,18 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
       dock={
         status === "approved" ? (
           <Button label={tp("verification.openPro")} onPress={onOpenPro} testID="verification-open-pro" />
+        ) : asking ? (
+          <>
+            <Offline offline={asking.offline} />
+            <Button
+              label={tp("resend.send")}
+              onPress={asking.onSend}
+              busy={asking.busy}
+              busyLabel={tp("resend.busy")}
+              disabled={asking.offline && !asking.busy}
+              testID="verification-resend"
+            />
+          </>
         ) : undefined
       }
     >
@@ -129,15 +209,52 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
           <Txt variant="sub">{file}</Txt>
         ) : null}
       </StatusCard>
-      {status === "needs_information" && verification.requested_items.length > 0 ? (
+      {asking ? (
+        <>
+          {asking.address ? (
+            <TextField
+              label={tp("resend.address")}
+              value={asking.address.value}
+              onChange={asking.address.onChange}
+              error={asking.address.error}
+              maxLength={200}
+              autoComplete="street-address"
+              textContentType="fullStreetAddress"
+              editable={!asking.busy}
+              testID="verification-address"
+            />
+          ) : null}
+          <Pieces resend={asking} />
+          {asking.photo ? (
+            <PhotoCard
+              {...asking.photo}
+              requested
+              goesWith="request"
+              disabled={asking.busy || asking.offline}
+              testID="verification-photo"
+            />
+          ) : null}
+          {asking.documents.map((document) => (
+            <DocumentCard
+              key={document.kind}
+              {...document}
+              goesWith="request"
+              disabled={asking.busy || asking.offline}
+              testID={`verification-document-${document.kind satisfies DocumentKind}`}
+            />
+          ))}
+        </>
+      ) : null}
+      {status === "needs_information" && later.length > 0 ? (
         <Card testID="verification-requested">
           <Txt variant="section">{tp("verification.requested")}</Txt>
-          {verification.requested_items.map((item) => (
+          {later.map((item) => (
             <Txt key={item}>{itemWord(item)}</Txt>
           ))}
-          <Txt variant="sub">{tp("verification.requestedLater")}</Txt>
+          <Txt variant="sub">{tp(asking ? "resend.later" : "verification.requestedLater")}</Txt>
         </Card>
       ) : null}
+      {asking ? <Problems stopped={asking.stopped} refusal={asking.refusal} id="verification" /> : null}
       <StatusCard
         icon={PLANS_ICON[plans]}
         title={tp("verification.plans", { status: tp(`verification.plansStatus.${plans}`) })}
@@ -201,6 +318,9 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: 8 },
+  // F25's "Pièce demandée" box: the field's look, its edge in the critical colour (`.field.invalid`).
+  piece: { borderColor: color.critical, borderRadius: radius.control },
   // The links take the screen's width: a link only as wide as its words broke before its last word
   // on the emulator ("Voir mon / dossier").
   wide: { alignSelf: "stretch" },

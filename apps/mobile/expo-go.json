@@ -4,7 +4,10 @@
   "packages": {
     "expo-constants": "Expo's app constants, which Expo Router reads",
     "expo-crypto": "The installation's random id (src/session/storage.ts)",
+    "expo-document-picker": "Picking a verification document (PDF, JPEG or PNG) from the phone's files; its cache copy is deleted after the send and at sign-out (src/pro/picked.ts; T14)",
+    "expo-file-system": "Reading a picked file's size, sending it to the signed upload URL as the body, and deleting the pickers' cache copies (src/pro/picked.ts, src/api/uploads.ts; T14, T15)",
     "expo-font": "Source Sans 3, loaded before the first screen (app/_layout.tsx)",
+    "expo-image-picker": "Choosing or taking the branch's façade photo (src/pro/picked.ts)",
     "expo-linking": "The Lab's links and the site's pages",
     "expo-network": "Whether the phone is online, so commands are disabled offline instead of queued (src/api/online.ts; T52)",
     "expo-router": "The routes (app/), the app's navigation (ux §01)",
