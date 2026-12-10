@@ -71,25 +71,16 @@ export function StaffTeam({ header, stale, owner, members, onMember, onInvite }:
       <Txt variant="title">{tp("staff.title")}</Txt>
       {owner ? (
         <Card testID="staff-owner">
-          <View style={styles.person}>
-            <View style={styles.avatar}>
-              <Icon name="person" color={color.forest} />
-            </View>
-            <View style={styles.grow}>
-              <Txt variant="strong" accessibilityLabel={owner.name.spoken}>
-                {owner.name.text}
-              </Txt>
-              <Txt variant="sub">{owner.scope}</Txt>
-            </View>
-          </View>
+          <Txt variant="section" accessibilityLabel={owner.name.spoken}>
+            {owner.name.text}
+          </Txt>
           <Badge label={tp("roles.owner")} />
+          <Txt variant="sub">{owner.scope}</Txt>
+          {members.length === 0 ? <Txt variant="sub">{tp("staff.alone")}</Txt> : null}
         </Card>
       ) : null}
       {members.length === 0 ? (
-        <Card tone="neutral" testID="staff-alone">
-          <Txt variant="strong">{tp("staff.alone")}</Txt>
-          <Txt>{tp("staff.aloneBody")}</Txt>
-        </Card>
+        <Txt testID="staff-alone">{tp("staff.aloneBody")}</Txt>
       ) : (
         members.map((member) => (
           <ActionCard
@@ -548,15 +539,6 @@ export function StaffInvitation(props: InvitationProps) {
 }
 
 const styles = StyleSheet.create({
-  person: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatar: {
-    width: touch,
-    height: touch,
-    borderRadius: touch / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: color.cream,
-  },
   grow: { flex: 1, minWidth: 0 },
   group: { gap: 4 },
   field: {

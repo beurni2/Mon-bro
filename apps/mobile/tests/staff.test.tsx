@@ -100,8 +100,8 @@ describe("the team (F19)", () => {
     expect(screen.getByText("Ben")).toBeTruthy();
     expect(screen.getByText(tp("roles.owner"))).toBeTruthy();
     expect(screen.getByText(tp("branches.scope", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
-    expect(screen.getByText(tp("staff.alone"))).toBeTruthy();
-    expect(screen.getByText(tp("staff.aloneBody"))).toBeTruthy();
+    expect(screen.getByTestId("staff-owner")).toHaveTextContent(tp("staff.alone"), { exact: false });
+    expect(screen.getByTestId("staff-alone")).toHaveTextContent(tp("staff.aloneBody"));
     expect(lists()).toHaveLength(1);
   });
 
@@ -158,6 +158,8 @@ describe("the team (F19)", () => {
     expect(await screen.findByTestId("denied-staff")).toBeTruthy();
     expect(screen.getByText(tp("branches.denied.staffTitle"))).toBeTruthy();
     expect(screen.getByText(tp("branches.denied.activeRole", { role: tp("roles.manager") }))).toBeTruthy();
+    // Only the owner manages the team: no role change would give it, so no "Pour obtenir ce droit".
+    expect(screen.queryByText(tp("branches.denied.howTitle"))).toBeNull();
     expect(lists()).toHaveLength(0);
   });
 

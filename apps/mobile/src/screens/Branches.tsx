@@ -235,10 +235,13 @@ export function AccessDenied({ header, what, role, onBack }: DeniedProps) {
         <Txt>{tp(`branches.denied.${what}Body`)}</Txt>
         <Txt variant="sub">{tp("branches.denied.activeRole", { role })}</Txt>
       </StatusCard>
-      <Card>
-        <Txt variant="section">{tp("branches.denied.howTitle")}</Txt>
-        <Txt>{tp("branches.denied.howBody")}</Txt>
-      </Card>
+      {/* No role but the owner's manages the team (FQ35), so no role change would give it. */}
+      {what === "staff" ? null : (
+        <Card>
+          <Txt variant="section">{tp("branches.denied.howTitle")}</Txt>
+          <Txt>{tp("branches.denied.howBody")}</Txt>
+        </Card>
+      )}
     </Screen>
   );
 }
