@@ -57,7 +57,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/merchants/{merchant_id}/verification-submissions",
     summary: "Submit the merchant for verification",
     description:
-      "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND.",
+      "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40).",
     idempotent: true,
     body: p.VerificationSubmission,
     ok: { status: 201, json: p.Verification },
@@ -164,7 +164,8 @@ export const PRO_OPERATIONS: Operation[] = [
     method: "get",
     path: "/v1/uploads/{upload_id}",
     summary: "Read an upload's state",
-    description: "For its uploader: whether it's ready to use. It never carries a read URL (T14).",
+    description:
+      "For its uploader: whether it's ready to use. It never carries a read URL (T14). A ready upload stays usable for at least a day after it became ready; one that nothing attached by then is removed within the hour after (FQ40), and then answers NOT_FOUND, as attaching it does: choose the file again.",
     ok: { status: 200, json: Upload },
   },
 ];

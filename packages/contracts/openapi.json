@@ -5125,7 +5125,7 @@
       "post": {
         "operationId": "submitVerification",
         "summary": "Submit the merchant for verification",
-        "description": "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND.",
+        "description": "For its owner (M02; spec §18). Each document names its kind, and a branch document its branch. Something still missing answers VERIFICATION_INCOMPLETE with each item; a verification already submitted or decided answers STATE_CONFLICT, except one that needs information, which this resubmits. An upload or a branch that isn't this merchant's answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40).",
         "parameters": [
           {
             "name": "merchant_id",
@@ -9142,7 +9142,7 @@
       "post": {
         "operationId": "decideVerification",
         "summary": "Decide on a verification",
-        "description": "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT; a restriction that permits all three activities, INVALID_REQUEST naming `permitted_activities`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -9624,7 +9624,7 @@
       "get": {
         "operationId": "getUpload",
         "summary": "Read an upload's state",
-        "description": "For its uploader: whether it's ready to use. It never carries a read URL (T14).",
+        "description": "For its uploader: whether it's ready to use. It never carries a read URL (T14). A ready upload stays usable for at least a day after it became ready; one that nothing attached by then is removed within the hour after (FQ40), and then answers NOT_FOUND, as attaching it does: choose the file again.",
         "parameters": [
           {
             "name": "upload_id",
@@ -10019,7 +10019,7 @@
             },
             "maxItems": 6,
             "uniqueItems": true,
-            "description": "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND."
+            "description": "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40)."
           }
         },
         "additionalProperties": false,
@@ -10077,7 +10077,7 @@
             },
             "maxItems": 6,
             "uniqueItems": true,
-            "description": "Ready uploads with purpose `branch_photo`, issued for this merchant."
+            "description": "Ready uploads with purpose `branch_photo`, issued for this merchant. One removed after a day or more unattached (FQ40) answers NOT_FOUND."
           }
         },
         "additionalProperties": false
@@ -13481,7 +13481,7 @@
         ]
       },
       "UploadStatus": {
-        "description": "pending until the file arrives; processing while the worker checks it; ready to use; rejected when its type, size or content was refused.",
+        "description": "pending until the file arrives; processing while the worker checks it; ready to use, for at least a day: one that nothing attached by then is removed within the hour after, and answers NOT_FOUND (FQ40); rejected when its type, size or content was refused.",
         "type": "string",
         "enum": [
           "pending",
@@ -14051,7 +14051,8 @@
             "items": {
               "$ref": "#/components/schemas/Activity"
             },
-            "uniqueItems": true
+            "uniqueItems": true,
+            "description": "At most two of the three: a restriction that permits all three restricts nothing, and answers INVALID_REQUEST naming `permitted_activities`, after the dossier's own refusals (NOT_FOUND, VERSION_CONFLICT, STATE_CONFLICT)."
           },
           "reason": {
             "type": "string",

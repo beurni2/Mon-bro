@@ -807,11 +807,13 @@ function DecisionView({ state, ...shared }: Shared & { readonly state: FormState
               field="activities"
               legend={t(restrict ? "verification.decision.keptTitle" : "verification.decision.permittedTitle")}
               {...(restrict ? { help: t("verification.decision.keptHelp") } : {})}
-              missing={t("verification.decision.activitiesMissing")}
+              missing={t(restrict ? "verification.decision.restrictAll" : "verification.decision.activitiesMissing")}
               choices={ACTIVITIES}
               chosen={draft.activities}
               word={(activity) => t(`verification.activity.${activity}`)}
-              invalid={shows("activities")}
+              // A restriction keeping all three (src/verification.ts decisionBody) is said at once:
+              // the confirmation stays disabled, and nothing else would say why.
+              invalid={shows("activities") || (restrict && lacking.includes("activities"))}
               name="activity"
               onToggle={(activity, on) => {
                 toggle("activities", activity, on);

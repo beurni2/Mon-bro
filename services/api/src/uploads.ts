@@ -183,7 +183,10 @@ interface UploadRow {
   ready_us: string | null;
 }
 
-/** An upload's state, for its uploader alone, while they may still make it (getUpload). Never a URL (T14). */
+/**
+ * An upload's state, for its uploader alone, while they may still make it (getUpload). Never a URL
+ * (T14). A discarded one answers NOT_FOUND, as one that never was: the contract's statuses are four.
+ */
 export async function getUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { upload_id: uploadId } = request.params as { upload_id: string };
   const answer = await deps.sql.begin(async (tx) => {
@@ -201,7 +204,8 @@ export async function getUpload(deps: Deps, request: FastifyRequest, reply: Fast
       uploaderId: row?.uploader_id ?? "",
     });
     if ("refusal" in who) return who;
-    if (!row) return { refusal: "NOT_FOUND" as const };
+    // A discarded upload is gone, for its uploader too (./upload-retention.ts; FQ40).
+    if (!row || row.status === "discarded") return { refusal: "NOT_FOUND" as const };
     const ready = fromMicros(row.ready_us);
     return {
       upload: {

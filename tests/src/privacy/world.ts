@@ -184,6 +184,8 @@ export interface PlantedWorld extends World {
     readonly uploads: {
       readonly owner: string;
       readonly ownerReady: string;
+      /** The owner's ready photo that nothing attached within a day: discarded, its objects removed (FQ40). */
+      readonly ownerDiscarded: string;
       readonly manager: string;
       readonly revoked: string;
       /** The owner's photo of the first branch, attached: its getBranch carries a signed read URL. */
@@ -433,6 +435,7 @@ export async function plantWorld(
   const uploads = {
     owner: random("upl"),
     ownerReady: random("upl"),
+    ownerDiscarded: random("upl"),
     manager: random("upl"),
     revoked: random("upl"),
     photo: random("upl"),
@@ -467,6 +470,8 @@ export async function plantWorld(
     shopSentinel("the competitor's branch's public id", [publicIds.competitor], []),
     shopSentinel("the owner's upload's id", [uploads.owner], ["staff.owner"]),
     shopSentinel("the owner's ready upload's id", [uploads.ownerReady], ["staff.owner"]),
+    // Gone for everyone, its uploader too (FQ40).
+    shopSentinel("the owner's discarded upload's id", [uploads.ownerDiscarded], []),
     // The worker's facts of its copy: no answer carries them (Upload's whitelist).
     shopSentinel("the ready upload's checked size", ["98765"], []),
     shopSentinel("the manager's upload's id", [uploads.manager], ["staff.manager"]),
@@ -570,6 +575,13 @@ export async function plantWorld(
                               ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
       VALUES (${uploads.ownerReady}, ${merchant}, ${staffUsers["staff.owner"]}, 'branch_photo', 'image/jpeg', 120000,
               'ready', 98765, 3071, 4093, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
+    // Discarded by the retention job, its objects removed (db/migrations/0009).
+    await tx`
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                              ready_byte_size, width, height, url_expires_at, created_at, ready_at, discarded_at,
+                              removed_at, updated_at)
+      VALUES (${uploads.ownerDiscarded}, ${merchant}, ${staffUsers["staff.owner"]}, 'branch_photo', 'image/jpeg',
+              120000, 'discarded', 98765, 3071, 4093, ${AT}, ${DAY_BEFORE}, ${DAY_BEFORE}, ${AT}, ${AT}, ${AT})`;
     // The first branch's photo: the owner's, ready, attached (db/migrations/0008).
     await readyUpload(tx, uploads.photo, merchant, staffUsers["staff.owner"], "branch_photo");
     await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)

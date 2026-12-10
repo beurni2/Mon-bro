@@ -1,0 +1,7 @@
+#### 2026-12-10 11:42 UTC · web · web/st1-verification-dev · PR none
+**Did:** Fixed the fresh-subagent review of `4d2765a` (1 medium, 2 low, 2 nits). Medium: the API's 422 naming `permitted_activities` was mapped to the form's lacking activities, but it can only arrive when Studio's rule finds nothing lacking, so it showed nothing; the mapping is gone, and such a refusal shows the refusal panel with its reference, the key kept (`steps.ts` `decide`'s general path). Low: a test that a restriction keeping all three is never sent (`expect(called).not.toHaveBeenCalled()`), the guard for the form without JavaScript; the 422 test now checks the refusal and the key. Low: the contract doesn't state the rule (no `maxItems` on `VerificationRestrict.permitted_activities`), so Prism can't answer it; asked of the api lane in `docs/progress/web.md`. Nits: the form's live message reads `decisionBody`'s lack instead of repeating the rule (`flow.tsx` `DecisionView`); the string reads "Pour permettre les trois, choisissez « Approuver la boutique »."
+**Why:** `docs/GITHUB.md`, the independent review.
+**Verified:** in the session: 260 unit tests (`src/verification-steps.test.ts` 2 changed or new); the 25 verification smoke tests against Prism; typecheck, lint, Prettier, copy lint; `python3 tools/ci/journal_check.py --branch`.
+**Not verified:** `ci` and `web` on this push (next); S03 signed in on `dev` (the founder's).
+**Decisions and questions:** None.
+**Next:** `ci` and `web` green, then the PR (the state's "Next, in order").

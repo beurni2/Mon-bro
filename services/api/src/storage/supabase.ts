@@ -152,6 +152,11 @@ export function asAttachment(url: string, name: string): string {
 
 /** The most of a batch of read signatures read: a few hundred bytes a URL. */
 const MAX_SIGNED_BYTES = 1_000_000;
+/**
+ * The most of a removal's answer read, for each path: Storage answers every object it removed with its
+ * row (its name, ids, version, times and metadata), several hundred bytes each.
+ */
+const REMOVED_BYTES_EACH = 4096;
 
 /** The object's path in Storage's URLs, each segment escaped (an id holds only `[A-Za-z0-9_-]`). */
 function objectPath(bucket: string, path: string): string {
@@ -291,11 +296,17 @@ export function supabaseStorage(
       if (paths.length === 0) return;
       const reply = answered(
         "remove",
-        await ask("remove", `${config.base}/object/${encodeURIComponent(bucket)}`, {
-          method: "DELETE",
-          headers: { ...key, "content-type": "application/json" },
-          body: JSON.stringify({ prefixes: paths }),
-        }),
+        await ask(
+          "remove",
+          `${config.base}/object/${encodeURIComponent(bucket)}`,
+          {
+            method: "DELETE",
+            headers: { ...key, "content-type": "application/json" },
+            body: JSON.stringify({ prefixes: paths }),
+          },
+          (status) =>
+            status === 200 ? Math.max(MAX_ANSWER_BYTES, REMOVED_BYTES_EACH * paths.length) : MAX_ANSWER_BYTES,
+        ),
       );
       // Storage answers the list of what it removed, an empty one when nothing was there.
       if (reply.status !== 200) throw faultOf("remove", reply.status, reply.json);
