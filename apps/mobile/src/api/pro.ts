@@ -50,11 +50,26 @@ export const merchantQuery = (send: Send, merchantId: string) => async (): Promi
  * again. */
 export type OwnBranch = Omit<BranchBody, "photos"> & { photos: { id: string }[] };
 
-/** The answer's branch without its photos' addresses or sizes. */
-export const ownBranch = (answer: Fetched<BranchBody>): Fetched<OwnBranch> => ({
-  ...answer,
-  data: { ...answer.data, photos: answer.data.photos.map((photo) => ({ id: photo.id })) },
-});
+/** The answer's branch, field by field as the app reads it (a whitelist, as T9 asks of the server:
+ * a field the server adds later stays out of the cache, and so off the phone), its photos by id. */
+export function ownBranch(answer: Fetched<BranchBody>): Fetched<OwnBranch> {
+  const branch = answer.data;
+  return {
+    data: {
+      id: branch.id,
+      merchant_id: branch.merchant_id,
+      name: branch.name,
+      locality: { id: branch.locality.id, name: branch.locality.name },
+      zone: { id: branch.zone.id, name: branch.zone.name },
+      address: branch.address,
+      ...(branch.landmark === undefined ? {} : { landmark: branch.landmark }),
+      hours: branch.hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
+      photos: branch.photos.map((photo) => ({ id: photo.id })),
+      version: branch.version,
+    },
+    at: answer.at,
+  };
+}
 
 export const branchQuery = (send: Send, branchId: string) => async (): Promise<Fetched<OwnBranch>> =>
   ownBranch(

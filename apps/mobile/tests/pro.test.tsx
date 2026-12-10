@@ -9,9 +9,10 @@
 // - Switching branch sends nothing, asks about a draft first, and grants nothing (T20); a branch no
 //   longer listed is never active; sign-out deletes Espace Pro's notes.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { onlineManager } from "@tanstack/react-query";
+import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 
+import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
@@ -78,6 +79,14 @@ async function openBoutique() {
   const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
   return router;
 }
+
+/** What the cache's next save writes to AsyncStorage: its queries as the app's own filter and
+ * serializer keep them (src/api/cache.ts `persistOptions`), without waiting for the persister's
+ * throttle, whose clock runs across tests. */
+const savedCache = () =>
+  JSON.stringify(
+    asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
+  );
 
 async function fillBusiness() {
   await fireEvent.changeText(await screen.findByTestId("register-name"), "Maison Awa");
@@ -732,7 +741,6 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
   expect(queryClient.getQueryData<{ data: { photos: unknown[] } }>(keys.branch("brn_mer_1_1"))?.data.photos).toEqual([
     { id: "pho_upl_1" },
   ]);
-  expect(JSON.stringify(stored)).not.toContain(address);
   expect(
     JSON.stringify(
       queryClient
@@ -741,6 +749,28 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
         .map((query) => query.state.data),
     ),
   ).not.toContain(address);
+  // Once saved: the branch is on the phone, without the address or the ticket.
+  const saved = savedCache();
+  expect(saved).toContain('"brn_mer_1_1"');
+  expect(saved).toContain('"pho_upl_1"');
+  expect(saved).not.toContain(address);
+  expect(saved).not.toContain("ticket-sentinel");
+});
+
+test("a branch read with its photo keeps it by id alone: the photo's signed address in neither the cache nor the phone (the api lane's 5v)", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", asking);
+  const branch = world.branches.get("brn_mer_1_1");
+  if (branch) branch.photos = [photoOf("upl_9")];
+  await openBoutique();
+  expect(await screen.findByTestId("verification-resend")).toBeTruthy();
+  await waitFor(() => {
+    expect(queryClient.getQueryData<{ data: { photos: unknown[] } }>(keys.branch("brn_mer_1_1"))?.data.photos).toEqual([
+      { id: "pho_upl_9" },
+    ]);
+  });
+  const saved = savedCache();
+  expect(saved).toContain('"pho_upl_9"');
+  expect(saved).not.toContain(photoOf("upl_9").url);
 });
 
 test("a photo the check refuses: said on its card, step 2 stays with the place kept; another photo goes, and the business is created once", async () => {
@@ -865,6 +895,33 @@ test("a submission refused for its document (NOT_FOUND naming documents): its ca
     { documents: [{ upload_id: "upl_3", kind: "identity_document" }] },
   ]);
   expect(new Set(submissions.map((call) => call.key)).size).toBe(2);
+});
+
+test("a submission refused while one document is still being checked (MEDIA_NOT_READY naming documents.1): said on that card alone, the files kept, and the retry sends the same", async () => {
+  world.missing = ["identity_document", "branch_document"];
+  await throughStepOne();
+  await fillBranch();
+  await addPhoto();
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("file-complete"));
+  nextDocument({ name: "cnib.pdf", size: 180_000 });
+  await fireEvent.press(await screen.findByTestId("register-document-identity_document-add"));
+  nextDocument({ name: "registre.png", size: 90_000, mimeType: "image/png" });
+  await fireEvent.press(screen.getByTestId("register-document-branch_document-add"));
+  reply("POST /v1/merchants/mer_1/verification-submissions", refusal(409, "MEDIA_NOT_READY", { param: "documents.1" }));
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("register-document-branch_document-error")).toBeTruthy();
+  expect(screen.getByText(tp("attach.errors.slow"))).toBeTruthy();
+  expect(screen.queryByTestId("register-document-identity_document-error")).toBeNull();
+  expect(screen.getAllByText(tp("attach.documentChosen"))).toHaveLength(2);
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  const bodies = sent("POST", "/v1/merchants/mer_1/verification-submissions")
+    .slice(-2)
+    .map((call) => call.body);
+  expect(bodies[0]).toEqual(bodies[1]);
+  expect(sent("POST", "/v1/uploads")).toHaveLength(3);
 });
 
 test("a file of another type or over 10 MB is refused on its card, and nothing is sent", async () => {
@@ -1059,6 +1116,28 @@ test("F25: a submission refused for its document (NOT_FOUND naming documents): i
     { documents: [{ upload_id: "upl_1", kind: "identity_document" }] },
     { documents: [{ upload_id: "upl_2", kind: "identity_document" }] },
   ]);
+});
+
+test("F25: a submission refused while its document is still being checked (MEDIA_NOT_READY naming documents): said on its card, the file kept, and the retry sends the same", async () => {
+  addMerchant("Maison Awa", [gounghin], "needs_information", {
+    reason: "Ajoutez votre pièce d’identité.",
+    requested_items: ["identity_document"],
+  });
+  await openBoutique();
+  nextDocument();
+  await fireEvent.press(await screen.findByTestId("verification-document-identity_document-add"));
+  reply("POST /v1/merchants/mer_1/verification-submissions", refusal(409, "MEDIA_NOT_READY", { param: "documents" }));
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-document-identity_document-error")).toBeTruthy();
+  expect(screen.getByText(tp("attach.errors.slow"))).toBeTruthy();
+  expect(screen.getByText(tp("attach.documentChosenRequest"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("verification-resend"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions").map((call) => call.body)).toEqual([
+    { documents: [{ upload_id: "upl_1", kind: "identity_document" }] },
+    { documents: [{ upload_id: "upl_1", kind: "identity_document" }] },
+  ]);
+  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
 });
 
 test("F25: a submission whose answer was lost, then another document chosen: a new key (never IDEMPOTENCY_MISMATCH), the server says it's already sent, and Boutique shows En examen", async () => {

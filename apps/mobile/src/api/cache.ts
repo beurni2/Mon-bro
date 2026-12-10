@@ -33,7 +33,9 @@ import { FailureError, retryable, type Fetched } from "./query.ts";
 import { API_URL } from "../session/api.ts";
 
 export const CACHE_KEY = "mb.cache.v1";
-export const BUSTER = "2";
+// "3": a branch keeps its photos by id alone (src/api/pro.ts `ownBranch`), so a cache saved before,
+// with photos' addresses, is dropped at launch.
+export const BUSTER = "3";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

@@ -552,7 +552,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
           said.failure.kind !== "stateConflict" &&
           said.failure.kind !== "idempotencyMismatch"
         ) {
-          if (!sending.documentsRefused(said.failure, picked)) refused(said.failure, action);
+          if (!sending.documentsRefused(said.failure, picked, saved.merchantId)) refused(said.failure, action);
           return;
         }
       } catch (error) {

@@ -170,7 +170,8 @@ export function Resend(props: ResendFlowProps) {
       const said = await sendSubmission(send, client, submit, merchant.id, documents);
       if (said.kind === "unsent") setStopped(said.stopped);
       else if (said.kind === "incomplete") setRefusal(tp("resend.errors.incomplete"));
-      else if (said.kind === "refused" && !sending.documentsRefused(said.failure, picked)) refused(said.failure);
+      else if (said.kind === "refused" && !sending.documentsRefused(said.failure, picked, merchant.id))
+        refused(said.failure);
     } catch (error) {
       refused(failureOf(error));
     } finally {
