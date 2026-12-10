@@ -469,6 +469,53 @@ function branchRequest(
 }
 
 /**
+ * The cells of an upload for the world's merchant (ADR-010): `allowed` for the owner, and for the
+ * manager when `manager` (a photo: `manage_branches` at the first branch, FQ35); the merchant's other
+ * staff FORBIDDEN; anyone else NOT_FOUND, as for a missing merchant (T7).
+ */
+function uploadCells(owner: Cell, manager: Cell = FORBIDDEN_PRO): Record<ActiveRole, Cell> {
+  return shopCells({
+    "staff.owner": owner,
+    "staff.manager": manager,
+    "staff.finance": FORBIDDEN_PRO,
+    "seller.eligible_branch": FORBIDDEN_PRO,
+    "cashier.branch": FORBIDDEN_PRO,
+    "cashier.other_branch": FORBIDDEN_PRO,
+  });
+}
+
+/**
+ * A request for a signed upload URL for `merchant` (the world's, unless named): a photo, a
+ * verification document's PDF, or a PDF named a photo; with a fresh key, none, or the key and body
+ * the caller sent just before (a replay signs a fresh URL for the same upload).
+ */
+function uploadRequest(
+  kind: "photo" | "document" | "pdf_photo" | "replay" | "keyless",
+  merchant: (w: ReturnType<typeof planted>) => string = (w) => w.shops.merchant,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const body = {
+      purpose: kind === "document" ? "verification_document" : "branch_photo",
+      content_type: kind === "document" || kind === "pdf_photo" ? "application/pdf" : "image/jpeg",
+      byte_size: 120_000,
+      merchant_id: merchant(w),
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && isPerson(role)) {
+      await inject({
+        method: "POST",
+        url: "/v1/uploads",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+    }
+    return { body, headers };
+  };
+}
+
+/**
  * A change to a branch (the first, unless named): a new landmark for `readers`, at `version`, or a
  * phone number in its name.
  */
@@ -1107,6 +1154,79 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // A signed upload URL for one file (ADR-010; T14): a photo from the owner or a manager there, a
+    // verification document from the owner alone; the answer the caller's own (self).
+    operationId: "createUpload",
+    states: [
+      {
+        name: "a photo for the merchant",
+        database: "answers",
+        request: uploadRequest("photo"),
+        cells: uploadCells(self(201), self(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: uploadRequest("replay"),
+        cells: uploadCells(self(201), self(201)),
+      },
+      {
+        name: "a verification document",
+        database: "answers",
+        request: uploadRequest("document"),
+        cells: uploadCells(self(201)),
+      },
+      {
+        name: "a PDF named a photo",
+        database: "answers",
+        request: uploadRequest("pdf_photo"),
+        cells: uploadCells(self(422, "INVALID_REQUEST"), self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: uploadRequest("keyless"),
+        cells: uploadCells(self(422, "INVALID_REQUEST"), self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a photo for the competitor",
+        database: "answers",
+        request: uploadRequest("photo", (w) => w.shops.competitor),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // An upload's state, for its uploader alone, while they may still upload there (T7, T14).
+    operationId: "getUpload",
+    states: [
+      {
+        name: "the owner's pending photo",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).shops.uploads.owner }),
+        cells: shopCells({ "staff.owner": self(200) }),
+      },
+      {
+        name: "the manager's rejected photo",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).shops.uploads.manager }),
+        cells: shopCells({ "staff.manager": self(200) }),
+      },
+      {
+        name: "the revoked manager's photo",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).shops.uploads.revoked }),
+        cells: shopCells({}),
+      },
+      {
+        name: "an upload that doesn't exist",
+        database: "answers",
+        params: () => ({ upload_id: random("upl") }),
+        cells: shopCells({}),
       },
     ],
   },

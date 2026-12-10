@@ -9,7 +9,7 @@
 // short-lived URLs.
 
 import sharp, { type OutputInfo } from "sharp";
-import { PRIVATE_BUCKET } from "./storage/buckets.ts";
+import { PRIVATE_BUCKET } from "../storage/buckets.ts";
 
 /** The longest side of a checked image, in pixels: enough to read a document, small enough to send. */
 export const MAX_SIDE = 4096;

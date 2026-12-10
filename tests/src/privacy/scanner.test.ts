@@ -6,7 +6,8 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { describe, expect, it } from "vitest";
 import { runMatrix } from "./harness.ts";
 import { ACTIVE_ROLES, everyRole, type Row } from "./matrix.ts";
-import { scanLogs, SCANNER_WHITELISTS, type Check, type Finding, type Whitelists } from "./scanner.ts";
+import { documentOperations } from "./operations.ts";
+import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Check, type Finding, type Whitelists } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
 
 const ROW: Row = {
@@ -182,6 +183,56 @@ describe("the leak scanner", () => {
       expect(logged).toContain(`has a field ${field}, which the API's log lines don't have`);
     }
     expect(logged).toContain("has msg not as the API writes it");
+  });
+
+  it("catches the fake Storage's address out of place: in a body, in a header, in a log line (T14, T57)", async () => {
+    const signed = "https://storage.invalid/storage/v1/object/upload/sign/monbro-private/pending/upl_x?token=abc";
+    const inBody = await findings((app) =>
+      app.get("/v1/health", (_request, reply) => json(reply, { ...OK, status: signed })),
+    );
+    expect(details(inBody, "storage")).toEqual([
+      "the fake Storage's address is in the body, outside a signed upload URL's own field",
+    ]);
+    const inHeader = await findings((app) =>
+      app.get("/v1/health", (_request, reply) => json(reply.header("x-request-id", signed), OK)),
+    );
+    expect(details(inHeader, "storage")).toEqual(["the fake Storage's address is in the x-request-id header"]);
+    const logged = await findings((app) =>
+      app.get("/v1/health", (request, reply) => {
+        request.log.info({ route: signed }, "answered");
+        request.log.info({ route: "/v1/x?token=abc" }, "answered");
+        return json(reply, OK);
+      }),
+    );
+    // Both lines, in every role's cell.
+    expect(logged.filter((finding) => finding.detail === "carries a signed Storage URL")).toHaveLength(
+      2 * ACTIVE_ROLES.length,
+    );
+  });
+
+  it("lets a signed upload URL through only at createUpload's upload_url, for its caller", () => {
+    const op = documentOperations().find((each) => each.id === "createUpload");
+    if (!op) throw new Error("no createUpload in the document");
+    const url = "https://storage.invalid/storage/v1/object/upload/sign/monbro-private/pending/upl_x?token=abc";
+    const ticket = {
+      upload_id: `upl_${"a".repeat(22)}`,
+      upload_url: url,
+      headers: [{ name: "Content-Type", value: "image/jpeg" }],
+      expires_at: "2026-12-02T10:38:00.000Z",
+      server_time: "2026-12-02T08:40:00.000Z",
+    };
+    const answer = (body: unknown) => ({
+      where: "createUpload as staff.owner",
+      role: "staff.owner" as const,
+      status: 201,
+      headers: { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8" },
+      body: JSON.stringify(body),
+    });
+    const storage = (found: Finding[]) => found.filter((finding) => finding.check === "storage");
+    expect(scanAnswer(answer(ticket), op, "self", [])).toEqual([]);
+    expect(storage(scanAnswer(answer(ticket), op, "owner", []))).toHaveLength(1);
+    const moved = { ...ticket, headers: [{ name: "Content-Type", value: url }] };
+    expect(storage(scanAnswer(answer(moved), op, "self", []))).toHaveLength(1);
   });
 
   it("finds a number however it's written, each form on its own", () => {

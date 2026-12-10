@@ -12,9 +12,13 @@
 //   space of French copy included), dots, dashes or underscores between its characters;
 // - log: every line is JSON with only the fields the API's lines have, each as the API writes it
 //   (an allowlist: a new field or message is added here on purpose), and none carries a planted
-//   value, a phone number or a bearer token (T13; ADR-022).
+//   value, a phone number, a bearer token or a signed Storage URL (T13; ADR-022);
+// - storage: the fake Storage's address (services/api/src/storage/testing.ts, `storage.invalid`)
+//   appears only where a signed upload URL belongs, createUpload's `upload_url` for its caller, and
+//   in no other field, header or answer (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
+import { FAKE_STORAGE_BASE } from "@monbro/api/testing";
 import Schema from "typebox/schema";
 import { DOCUMENT, isObject, type DocOperation, type Json, type JsonObject } from "./operations.ts";
 import type { Role } from "./matrix.ts";
@@ -79,6 +83,11 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     MerchantRef: ["id", "business_name"],
     BranchAccess: ["branch", "roles", "capabilities"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
+    // The caller's own uploads (ADR-010): the signed URL to put one file at, and its state after; no
+    // path, no bucket, no size, no merchant.
+    UploadTicket: ["upload_id", "upload_url", "headers", "expires_at", "server_time"],
+    "UploadTicket.headers": ["name", "value"],
+    Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
     Error: ERROR_FIELDS,
   },
   // A merchant's staff about their merchant and branches: the owner's record with Studio's reason,
@@ -173,7 +182,15 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
   },
 };
 
-export type Check = "shape" | "whitelist" | "sentinel" | "log" | "coverage" | "cell" | "t7";
+export type Check = "shape" | "whitelist" | "sentinel" | "log" | "storage" | "coverage" | "cell" | "t7";
+
+/** The fake Storage's address, as the sentinel checks compare text: a signed URL out of place. */
+const STORAGE_HOST = normalized(new URL(FAKE_STORAGE_BASE).host);
+
+/** Where a signed upload URL may be: an operation's answer to one audience, at one top-level field. */
+const SIGNED_URL_AT: Readonly<Record<string, { readonly audience: ScannerAudience; readonly field: string }>> = {
+  createUpload: { audience: "self", field: "upload_url" },
+};
 
 export interface Finding {
   readonly check: Check;
@@ -373,6 +390,18 @@ export function scanAnswer(
       if (forms.some((form) => text.includes(form))) add("sentinel", `${sentinel.label} is in the ${header} header`);
     }
   }
+
+  // Storage: a signed URL only at its field, for its audience; everything else is searched.
+  const allowed = SIGNED_URL_AT[op.id];
+  const kept =
+    allowed?.audience === audience && isObject(body) && typeof body[allowed.field] === "string"
+      ? JSON.stringify({ ...body, [allowed.field]: null })
+      : answer.body;
+  if (normalized(kept).includes(STORAGE_HOST))
+    add("storage", "the fake Storage's address is in the body, outside a signed upload URL's own field");
+  for (const [header, text] of headerTexts) {
+    if (text.includes(STORAGE_HOST)) add("storage", `the fake Storage's address is in the ${header} header`);
+  }
   return findings;
 }
 
@@ -488,6 +517,7 @@ export function scanLogs(lines: readonly string[], sentinels: readonly Sentinel[
     }
     for (const pattern of PHONE_PATTERNS) if (pattern.test(text)) add(`carries a phone number (${pattern.source})`);
     if (BEARER.test(text)) add("carries a bearer token");
+    if (normalized(text).includes(STORAGE_HOST) || /[?&]token=/iu.test(text)) add("carries a signed Storage URL");
   });
   return findings;
 }

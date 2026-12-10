@@ -4,7 +4,7 @@
 // - pending: the file is looked for at `pending/<id>`. Not there: due again soon, until the URL has
 //   ended (and a while after, for the clocks), then done with the upload still pending (a replay of
 //   createUpload makes it due again). There: the upload is `processing`, and the job goes on;
-// - processing: the file is checked (./media.ts); the stripped copy is put at `checked/<id>`, then
+// - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, then
 //   the upload is `ready`; or it's `rejected` with the kind. Then, as for ready:
 // - ready or rejected: the pending object is removed, so a refused file is never readable and the
 //   original, with its metadata, never outlives the check; then the job is done.
@@ -14,7 +14,7 @@
 import type postgres from "postgres";
 import type { Deps } from "./deps.ts";
 import { finishJob, waitJob, type ClaimedJob } from "./jobs.ts";
-import { checkFile, type DeclaredType } from "./media.ts";
+import { checkFile, type DeclaredType } from "./media/check.ts";
 import { PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL } from "./storage/buckets.ts";
 import { pgInstant } from "./time/instants.ts";
 import { checkedPath, pendingPath } from "./uploads.ts";

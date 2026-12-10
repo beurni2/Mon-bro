@@ -1,18 +1,21 @@
 # The dev API's Fly app (docs/plans/stage-0-deploy.md section 1; docs/TECH-DESIGN.md section 8;
 # ADR-024). Adapted from Tadayo's fly.toml (beurni2/tadayo at 9e4fda0, ADR-018). The image comes
 # from Fly's registry, pushed and checked by `ops deploy` (tools/ops/src/deploy.ts), so there is no
-# [build]; its command, `node --disable-sigusr1 src/server.ts`, is the image's own, so none is set
-# here (a command here would have to keep `--disable-sigusr1`: docs/plans/stage-0-image.md). The
-# worker's process group joins with its first job.
+# [build]. Two process groups run the one image (ADR-024; docs/plans/stage-1-uploads.md section 1):
+# `app`, the API, with the image's own command, and `worker`, its jobs; each keeps
+# `--disable-sigusr1` (docs/plans/stage-0-image.md). `ops deploy` requires a Machine of each group on
+# the pushed digest, and the worker's started, since no HTTP check reaches it.
 #
-# Only public values are set here (T57). The secrets, DATABASE_URL, SESSION_KEY, TOTP_KEY and
-# DEV_TEST_CODES, were staged on the app by `ops` (docs/plans/stage-0-ops.md section 4).
+# Only public values are set here (T57): SUPABASE_URL is the project's address, its ref public. The
+# secrets, DATABASE_URL, SESSION_KEY, TOTP_KEY, DEV_TEST_CODES and SUPABASE_SECRET_KEY, were staged on
+# the app by `ops` (docs/plans/stage-0-ops.md section 4; ADR-038).
 # tools/ops/src/deploy-files.test.ts reads this file against the Dockerfile and the contract.
 
 app = "monbro-api-dev"
 primary_region = "cdg"
 
-# server.ts closes the server and its pool on SIGTERM; the time is for a request still in flight.
+# server.ts closes the server and its pool on SIGTERM, worker.ts finishes the job in hand; the time is
+# for a request still in flight or a file being checked.
 kill_signal = "SIGTERM"
 kill_timeout = 30
 
@@ -21,9 +24,15 @@ kill_timeout = 30
 
 [env]
   MONBRO_ENV = "dev"
+  SUPABASE_URL = "https://ysffgnrklsuomorlvqfb.supabase.co"
 
-# The app's Home needs the API within 3 seconds, so one Machine always runs.
+[processes]
+  app = "node --disable-sigusr1 src/server.ts"
+  worker = "node --disable-sigusr1 src/worker.ts"
+
+# The app's Home needs the API within 3 seconds, so one Machine always runs. Only `app` serves.
 [http_service]
+  processes = ["app"]
   internal_port = 8080
   force_https = true
   auto_stop_machines = "off"
@@ -39,6 +48,8 @@ kill_timeout = 30
     timeout = "3s"
     path = "/v1/health"
 
+# Each group's Machines: the worker decodes one image at a time, at most 50 000 000 pixels (about
+# 200 MB; services/api/src/media/check.ts).
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"

@@ -149,6 +149,11 @@ export interface PlantedWorld extends World {
     readonly competitor: string;
     readonly competitorBranch: string;
     readonly archived: string;
+    /**
+     * Uploads for the merchant (ADR-010), each read by its uploader alone: the owner's photo, still
+     * pending; the manager's, rejected; and one the revoked manager made before losing the grant.
+     */
+    readonly uploads: { readonly owner: string; readonly manager: string; readonly revoked: string };
   };
   /** The world's merchant's version now. */
   merchantVersion(): Promise<number>;
@@ -374,6 +379,7 @@ export async function plantWorld(
   const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
   const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
   const verification = random("ver");
+  const uploads = { owner: random("upl"), manager: random("upl"), revoked: random("upl") };
   const publicIds = {
     branch: random("bq"),
     otherBranch: random("bq"),
@@ -402,6 +408,9 @@ export async function plantWorld(
     shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
     shopSentinel("the archived zone's branch's public id", [publicIds.archivedBranch], ["staff.owner"]),
     shopSentinel("the competitor's branch's public id", [publicIds.competitor], []),
+    shopSentinel("the owner's upload's id", [uploads.owner], ["staff.owner"]),
+    shopSentinel("the manager's upload's id", [uploads.manager], ["staff.manager"]),
+    shopSentinel("the revoked manager's upload's id", [uploads.revoked], []),
   );
   const people: [string, StaffWorldRole | "the competitor's owner"][] = [
     ...(
@@ -481,6 +490,18 @@ export async function plantWorld(
                                    updated_at)
       VALUES (${random("grt")}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
               ${AT}, ${DAY_BEFORE}, ${AT})`;
+    const pending: [string, string, string | null][] = [
+      [uploads.owner, staffUsers["staff.owner"], null],
+      [uploads.manager, staffUsers["staff.manager"], "type"],
+      [uploads.revoked, staffUsers["staff.revoked"], null],
+    ];
+    for (const [id, uploader, rejection] of pending) {
+      await tx`
+        INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
+                                url_expires_at, created_at, updated_at)
+        VALUES (${id}, ${merchant}, ${uploader}, 'branch_photo', 'image/jpeg', 120000,
+                ${rejection === null ? "pending" : "rejected"}, ${rejection}, ${AT}, ${DAY_BEFORE}, ${AT})`;
+    }
   });
 
   /**
@@ -587,7 +608,7 @@ export async function plantWorld(
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
     },
-    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived },
+    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived, uploads },
     async merchantVersion() {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.merchant WHERE id = ${merchant}`;
       return row?.version ?? 0;

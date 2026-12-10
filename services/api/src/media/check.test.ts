@@ -1,8 +1,8 @@
 // The worker's check of a file (T14): metadata gone, upright, the declared type and size, a PDF kept.
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { checkFile, MAX_SIDE, sniff } from "./media.ts";
-import { plainPng, PLANTED_PDF as PDF, plantedJpeg, plantedPng } from "./media-testing.ts";
+import { checkFile, MAX_SIDE, sniff } from "./check.ts";
+import { plainPng, PLANTED_PDF as PDF, plantedJpeg, plantedPng } from "./testing.ts";
 
 const contains = (bytes: Uint8Array, text: string) => Buffer.from(bytes).includes(text);
 

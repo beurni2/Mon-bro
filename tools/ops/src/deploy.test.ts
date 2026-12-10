@@ -5,7 +5,17 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { contextRules, deploy, HEALTH, LOCAL_TAG, loginProblem, machinesOf, pushedDigest, tailOf } from "./deploy.ts";
+import {
+  contextRules,
+  deploy,
+  HEALTH,
+  LOCAL_TAG,
+  loginProblem,
+  machinesOf,
+  processGroups,
+  pushedDigest,
+  tailOf,
+} from "./deploy.ts";
 import type { DevApp } from "./environment.ts";
 import { failed, ok, recordingFetch, recordingSpawn, type SpawnCall } from "./fakes.ts";
 import { deployArgs, imageTag } from "./fly.ts";
@@ -32,6 +42,7 @@ const ENV = {
 };
 const CONTAINER = "0123456789abcdef0123456789abcdef";
 const MACHINE = "148ed123a12389";
+const WORKER = "2a8ed123a12389";
 const LOGIN = JSON.stringify({ auths: { "registry.fly.io": { auth: "eDpmYWtl" } } });
 
 const webConfig = (app: DevApp) =>
@@ -48,15 +59,21 @@ const webConfig = (app: DevApp) =>
     },
   ]);
 
-const machines = (...entries: { id?: string; state?: string; digest?: string; image?: string }[]) =>
+const machines = (...entries: { id?: string; state?: string; digest?: string; image?: string; group?: string }[]) =>
   JSON.stringify(
-    entries.map(({ id = MACHINE, state = "started", digest, image }) => ({
+    entries.map(({ id = MACHINE, state = "started", digest, image, group }) => ({
       id,
       state,
       ...(digest === undefined ? {} : { image_ref: { registry: "registry.fly.io", digest } }),
-      config: { image: image ?? "registry.fly.io/x:sha-y" },
+      config: {
+        image: image ?? "registry.fly.io/x:sha-y",
+        ...(group === undefined ? {} : { metadata: { fly_process_group: group } }),
+      },
     })),
   );
+/** The API's two Machines, one in each process group infra/api/fly.toml names. */
+const apiMachines = (worker: { state?: string; digest?: string; group?: string } = {}) =>
+  machines({ digest: DIGEST, group: "app" }, { id: WORKER, digest: DIGEST, group: "worker", ...worker });
 
 /** flyctl's `auth docker`: `docker login` writes the configuration folder it was given. */
 const login =
@@ -81,7 +98,7 @@ function world(app: DevApp, change: (call: SpawnCall) => Spawned | undefined = (
     }
     if (call.command === "flyctl") {
       if (first === "auth") return login()(call);
-      if (first === "machines") return ok(machines({ digest: DIGEST }));
+      if (first === "machines") return ok(app === "api" ? apiMachines() : machines({ digest: DIGEST }));
       return ok();
     }
     if (call.command === "docker") {
@@ -278,6 +295,42 @@ describe("deploy", () => {
       expect(call.options.env?.["FLY_API_TOKEN"]).toBe("api-token-value");
     }
     expect(asks.map((ask) => ask.url)).toEqual([`https://monbro-api-dev.fly.dev${HEALTH.api}`]);
+  });
+
+  it("requires a Machine of each process group the API's fly.toml names, in no other, and the worker's started", async () => {
+    const { spawn } = world("api");
+    const { done, said } = run("api", spawn);
+    await done;
+    expect(said).toContain(
+      `deploy: ${MACHINE} (app, started), ${WORKER} (worker, started) of monbro-api-dev have ${DIGEST}`,
+    );
+    expect(said.at(-1)).toBe(`deploy: ${MACHINE} (app), ${WORKER} (worker) of monbro-api-dev started on ${DIGEST}`);
+    const answer = (...lists: string[]) => {
+      let index = 0;
+      return (call: SpawnCall) =>
+        call.args[0] === "machines" ? ok(lists[Math.min((index += 1) - 1, lists.length - 1)]) : undefined;
+    };
+    const noWorker = world("api", answer(machines({ digest: DIGEST, group: "app" })));
+    await expect(run("api", noWorker.spawn).done).rejects.toThrow(
+      "deploy: monbro-api-dev has no Machine in its process group(s) worker",
+    );
+    const stray = world("api", answer(apiMachines({ group: "cron" })));
+    await expect(run("api", stray.spawn).done).rejects.toThrow(
+      `deploy: ${WORKER} of monbro-api-dev is in no process group fly.toml names`,
+    );
+    const unnamed = world("api", answer(machines({ digest: DIGEST, group: "app" }, { id: WORKER, digest: DIGEST })));
+    await expect(run("api", unnamed.spawn).done).rejects.toThrow(
+      `deploy: ${WORKER} of monbro-api-dev is in no process group fly.toml names`,
+    );
+    const staleWorker = world("api", answer(apiMachines({ digest: OTHER })));
+    await expect(run("api", staleWorker.spawn).done).rejects.toThrow(
+      `deploy: ${WORKER} of monbro-api-dev doesn't have the pushed digest`,
+    );
+    // The health path starts the API's Machine, never the worker's: a stopped worker is refused.
+    const asleep = world("api", answer(apiMachines({ state: "stopped" })));
+    await expect(run("api", asleep.spawn).done).rejects.toThrow(
+      "deploy: no Machine of monbro-api-dev's process group(s) worker is started",
+    );
   });
 
   it("removes the API's image under the tag its image script builds", () => {
@@ -554,10 +607,13 @@ describe("machinesOf", () => {
         ),
       ),
     ).toEqual([
-      { id: MACHINE, state: "started", digest: DIGEST },
-      { id: "3d8d9a1b2c3d4e", state: "started", digest: OTHER },
-      { id: "5e8d9a1b2c3d4e", state: "stopped", digest: OTHER },
-      { id: "6e8d9a1b2c3d4e", state: "started", digest: undefined },
+      { id: MACHINE, state: "started", digest: DIGEST, group: undefined },
+      { id: "3d8d9a1b2c3d4e", state: "started", digest: OTHER, group: undefined },
+      { id: "5e8d9a1b2c3d4e", state: "stopped", digest: OTHER, group: undefined },
+      { id: "6e8d9a1b2c3d4e", state: "started", digest: undefined, group: undefined },
+    ]);
+    expect(machinesOf(machines({ digest: DIGEST, group: "worker" }))).toEqual([
+      { id: MACHINE, state: "started", digest: DIGEST, group: "worker" },
     ]);
   });
 
@@ -567,6 +623,24 @@ describe("machinesOf", () => {
     expect(() => machinesOf("{}")).toThrow("deploy: flyctl's list of Machines isn't a list");
     expect(() => machinesOf(machines({ id: "../etc" }))).toThrow(
       "deploy: flyctl's list of Machines has an entry without a Machine's id",
+    );
+  });
+});
+
+describe("processGroups", () => {
+  it("reads the groups each fly.toml names: the API's two, none for the web apps", () => {
+    const read = (app: DevApp) => processGroups(readFileSync(join(REPO, `infra/${app}/fly.toml`), "utf8"));
+    expect(read("api")).toEqual(["app", "worker"]);
+    expect(read("site")).toEqual([]);
+    expect(read("studio")).toEqual([]);
+  });
+
+  it("refuses a [processes] table it doesn't read, or one that names no group", () => {
+    expect(() => processGroups('[processes]\n  app = ["node", "x"]\n')).toThrow(
+      "deploy: fly.toml's [processes] has a line the deploy doesn't read",
+    );
+    expect(() => processGroups("[processes]\n\n[http_service]\n")).toThrow(
+      "deploy: fly.toml's [processes] names no process group",
     );
   });
 });
