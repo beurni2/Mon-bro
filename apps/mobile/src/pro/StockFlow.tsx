@@ -303,18 +303,18 @@ type Refusal = {
   action?: { label: string; onPress: () => void; testID: string };
 } | null;
 
-/** How many merges `successorOf` follows before it gives up (Studio refuses a cycle; a chain this
- * long would be an error worth saying as "no longer active"). */
-const MERGE_STEPS = 5;
+/** How many merges `successorOf` follows before it gives up (Studio refuses a cycle: a merge's
+ * target must be active, and merged is final; a chain this long would be an error worth saying as
+ * "no longer active"). */
+export const MERGE_STEPS = 5;
+
+/** What became of a reference that can't take a movement any more. */
+type Successor = { kind: "merged"; id: string; label: string } | { kind: "inactive" };
 
 /** The active reference a merged one became, read afresh (Studio's merges can chain: each merged
- * variant names the one it went into, spec §19); null if it's archived instead, still active, or
- * the chain ends nowhere active within `MERGE_STEPS`. */
-async function successorOf(
-  client: QueryClient,
-  send: Send,
-  variantId: string,
-): Promise<{ id: string; label: string } | null> {
+ * variant names the one it went into, spec §19); "inactive" if it's archived, or the chain ends
+ * nowhere active within `MERGE_STEPS` merges. A read that fails throws, for the screen to say so. */
+async function successorOf(client: QueryClient, send: Send, variantId: string): Promise<Successor> {
   let id = variantId;
   for (let step = 0; step <= MERGE_STEPS; step += 1) {
     const answer = await client.query({
@@ -322,18 +322,21 @@ async function successorOf(
       queryFn: variantQuery(send, id),
       staleTime: 0,
       retry: false,
+      // Asked even when the phone says it's offline, so an offline phone fails at once, never paused.
+      networkMode: "always",
     });
     const variant = answer.data;
-    if (variant.status === "active") return id === variantId ? null : { id, label: variant.label };
-    if (variant.status !== "merged" || !variant.merged_into || step === MERGE_STEPS) return null;
+    if (variant.status === "active")
+      return id === variantId ? { kind: "inactive" } : { kind: "merged", id, label: variant.label };
+    if (variant.status !== "merged" || !variant.merged_into || step === MERGE_STEPS) return { kind: "inactive" };
     id = variant.merged_into.id;
   }
-  return null;
+  return { kind: "inactive" };
 }
 
-/** One move of the line, sent with its held key; its refusals said in words, the line read again
- * when the server says it moved. */
-function useMove(branchId: string, variantId: string, restart: (start: Start | null) => void) {
+/** One move of the line. `stocked`: the line held stock at this branch when the screen opened, so a
+ * merge moved it to the reference it became. */
+function useMove(branchId: string, variantId: string, restart: (start: Start | null) => void, stocked: boolean) {
   const send = useApi();
   const client = useQueryClient();
   const router = useRouter();
@@ -342,6 +345,8 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
   /** A try nobody knows the end of; the screen's own `save` tries again with what it shows. */
   const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<Refusal>(null);
+  /** The reference can't take a movement any more (merged or archived): the save is held. */
+  const [closed, setClosed] = useState(false);
   /** A try on its way: a second tap before the screen redraws sends nothing. */
   const flying = useRef(false);
 
@@ -352,6 +357,7 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
         queryFn: lineQuery(send, branchId, variantId),
         staleTime: 0,
         retry: false,
+        networkMode: "always",
       });
       restart(startOf(fresh.data));
     } catch {
@@ -393,20 +399,38 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
           await reread();
           return;
         case "stateConflict": {
-          const next = await successorOf(client, send, variantId).catch(() => null);
-          if (!next) {
+          // The reference is merged or archived: no movement will land on it any more, so nothing is
+          // read again for this screen (its line may be gone: the form keeps what it showed) and the
+          // save is held. The list is read again now, since the merge changed it; the reference's
+          // line and history are marked stale, read again when next shown.
+          let next: Successor;
+          try {
+            next = await successorOf(client, send, variantId);
+          } catch (readFailed) {
+            setStopped(failureOf(readFailed).kind === "offline" ? "offline" : "unavailable");
+            return;
+          }
+          setClosed(true);
+          void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock"), exact: true });
+          void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock", variantId), refetchType: "none" });
+          void client.invalidateQueries({
+            queryKey: keys.branch(branchId, "movements", variantId),
+            refetchType: "none",
+          });
+          if (next.kind === "inactive") {
             setRefusal({ body: tp("stock.errors.inactive") });
-            await reread();
             return;
           }
           setRefusal({
             title: tp("stock.errors.mergedTitle"),
-            body: tp("stock.errors.merged", { label: next.label }),
+            body: tp(stocked ? "stock.errors.merged" : "stock.errors.mergedNew", { label: next.label }),
             action: {
               label: tp("stock.openNext"),
               testID: "stock-open-next",
               onPress: () => {
-                router.replace({ pathname: "/pro/boutique/article", params: { variant: next.id } });
+                // The list, then the reference it became: the merged one's history isn't left beneath.
+                router.dismissTo("/pro/boutique/stock");
+                router.push({ pathname: "/pro/boutique/article", params: { variant: next.id } });
               },
             },
           });
@@ -432,7 +456,7 @@ function useMove(branchId: string, variantId: string, restart: (start: Start | n
     }
   }
 
-  return { busy, stopped, refusal, run };
+  return { busy, stopped, refusal, closed, run };
 }
 
 /** The branch a count or a discrepancy opened for, once known. */
@@ -494,7 +518,7 @@ function CountForm({ context, active }: { context: ProContextState; active: Bran
   const [counted, setCounted] = useState("");
   const [countedError, setCountedError] = useState<string | undefined>(undefined);
   const [note, setNote] = useState("");
-  const move = useMove(branchId, variantId, setStart);
+  const move = useMove(branchId, variantId, setStart, Boolean(start));
   const label = kept?.variant.label ?? variant.data?.data.label;
   // Offline before the fresh read: the copy kept, with the count held.
   const shown = start !== undefined ? start : !online && kept ? startOf(kept) : undefined;
@@ -543,6 +567,7 @@ function CountForm({ context, active }: { context: ProContextState; active: Bran
       onNote={setNote}
       busy={move.busy}
       offline={!online}
+      held={move.closed}
       stopped={move.stopped ? { kind: move.stopped, retry: save } : null}
       refusal={move.refusal}
       onSave={save}
@@ -568,7 +593,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
   const [presentError, setPresentError] = useState<string | undefined>(undefined);
   const [motive, setMotive] = useState("");
   const [motiveError, setMotiveError] = useState<string | undefined>(undefined);
-  const move = useMove(active.branch.id, variantId, setStart);
+  const move = useMove(active.branch.id, variantId, setStart, true);
   // An article not in the stock, or with none on hand when the screen opened, has nothing to take.
   if (first === null || (first && first.counts.on_hand === 0)) return <Redirect href="/pro/boutique/stock" />;
   const shown = start ?? (!online && kept ? startOf(kept) : undefined);
@@ -623,7 +648,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
       missing={missing}
       busy={move.busy}
       offline={!online}
-      held={onHand === 0}
+      held={onHand === 0 || move.closed}
       stopped={move.stopped ? { kind: move.stopped, retry: save } : null}
       refusal={move.refusal}
       onSave={save}

@@ -21,6 +21,7 @@ import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { grouped, unitsWord } from "../pro/catalogWords.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { ActionCard, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -232,10 +233,16 @@ type MoveForm = {
       }
     | null
     | undefined;
+  /** The save held: nothing left to take, or a reference that can't take a movement any more. */
+  held?: boolean | undefined;
   onSave: () => void;
 };
 
 function Refusal({ refusal, id }: { refusal: MoveForm["refusal"]; id: string }) {
+  // A panel's role alone isn't announced when it appears (TalkBack, VoiceOver): say it, as
+  // `Problems` says a refusal in a line.
+  const spoken = refusal?.title ? `${refusal.title}. ${refusal.body}` : null;
+  useAnnounce(spoken, spoken ?? undefined);
   if (!refusal) return null;
   if (!refusal.title) return <Problems refusal={refusal.body} id={id} />;
   return (
@@ -268,7 +275,7 @@ export function StockCount(props: StockCountProps) {
           onPress={props.onSave}
           busy={Boolean(props.busy)}
           busyLabel={tp("stock.busy")}
-          disabled={Boolean(props.offline)}
+          disabled={Boolean(props.offline) || Boolean(props.held)}
           testID="stock-count-save"
         />
       }
@@ -321,8 +328,6 @@ export type StockGapProps = MoveForm & {
   motiveError?: string | undefined;
   /** The units the discrepancy takes, once the count typed is below stock on hand. */
   missing: number | null;
-  /** Nothing left on hand to take (read again after a refusal): the action is held. */
-  held?: boolean | undefined;
 };
 
 /** F38 · Écart. */

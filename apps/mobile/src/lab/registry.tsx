@@ -669,6 +669,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
             body: tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }),
             action: { label: tp("stock.openNext"), onPress: noop, testID: "stock-open-next" },
           }}
+          held
           onSave={noop}
         />,
       ),
