@@ -68,6 +68,7 @@ Decision:
 Alternatives: Building straight from the renders, which would ship their known differences and their fallback font.
 Consequences: Each stage starts with a handoff from the app lane. The inventory tracks each state's render, frame and status.
 Links: FQ3, FQ6, FQ19; T50; `docs/DESIGN-HANDOFF.md`.
+Update 2026-12-10 (the rulebook PR, `claude/ai-catalog-r1`): the line "Product photographs come only from shops" is amended by ADR-046 and T71: catalog photographs are Studio-approved with their rights; an offer's actual-item photos come from shops.
 
 ## ADR-007 · Expo Go for previews, then store builds from Stage 5 · 2026-12-02 · decided
 Context: The founder wants to preview the app in Expo Go (FQ5). Expo Go has since SDK 53 had no push notifications, and it can't show the app's own icon and name or open the app from a link. Since 12 May 2026 it loads only projects its user or their organization owns. Expo recommends store testing tracks for testers. The founder has an Apple Developer account, but his uploaded builds don't appear in TestFlight (FQ26).
@@ -184,6 +185,7 @@ Decision:
 Alternatives: None that keeps one answer per question.
 Consequences: The known differences between renders and rules are listed in `design/reference/INVENTORY.md`, and handoff 0 corrects the key ones.
 Links: spec §41; `docs/INVARIANTS.md`.
+Update 2026-12-10 (the rulebook PR, `claude/ai-catalog-r1`): amended by ADR-043, which ranks the founder's two December 10 specifications.
 
 ## ADR-018 · Tadayo as a read-only reference · 2026-12-02 · decided
 Context: Tadayo (`beurni2/tadayo`, public) is the founder's earlier project, built by Claude Code since 1 November 2026. Its `tools/ci/`, its workflows and its `docs/LIMITATIONS.md` solved the journal tools, the evidence pushes, the Supabase bootstrap and probe, Fly's limits and dozens of session limits. Yuvli, the founder's other project, adapted them (its pack's rows are in `docs/LIMITATIONS.md` here).
@@ -198,6 +200,7 @@ Decision: Stages 0 to 8, with branches named `<lane>/st<stage>-<slice>`, grouped
 Alternatives: The spec's seven milestones as the stages, which would put money, campaigns and buying plans in one stage.
 Consequences: Each gate's evidence includes the spec's exit demonstration for its milestone.
 Links: spec §34; `docs/MILESTONES.md`.
+Update 2026-12-10 (the rulebook PR, `claude/ai-catalog-r1`): amended by ADR-050, which adds Stage 2A after Gate A.
 
 ## ADR-020 · CI runs the bootstrap as a role made like Supabase's `postgres` · 2026-12-02 · decided
 Context: On Supabase, the role `postgres` that runs the bootstrap isn't a superuser. Tadayo found that a statement only a superuser may run passes a plain CI Postgres and fails on `dev`.
@@ -235,6 +238,7 @@ Decision: Full-text search with `unaccent`, a French configuration and a synonym
 Alternatives: A hosted search service, which would see the catalog and queries, and add a dependency.
 Consequences: Search results recheck every predicate at the action (spec §5), because an index lags.
 Links: spec §5, §25; T28.
+Update 2026-12-10 (the rulebook PR, `claude/ai-catalog-r1`): amended by ADR-048: pgvector after exact, alias and full-text retrieval, for the catalog only.
 
 ## ADR-024 · The worker as a process group of the API's image · 2026-12-02 · decided
 Context: Spec §25 asks for one deployable API and a separately scalable worker, with the same transaction boundary for money, allocation and order state.
@@ -486,3 +490,95 @@ Alternatives:
 Consequences: Every Stage 2 command lists its locks in this order in its slice's plan; a slice that needs another object asks for an ADR first.
 Links: spec §9, §14, §31; `docs/INVARIANTS.md` T23, T24, T25; ADR-040; `docs/plans/stage-2-api.md` sections 5 to 7.
 Update 2026-12-10 (api lane, `api/st1-ci-checks`): approved by the founder with PR #80 (decision card at `72d66b4`, 21:55 UTC), merged as `85aade3`. `docs/INVARIANTS.md` T24's first bullet names the new objects in the first Stage 2 slice that takes them.
+
+## ADR-043 · The December 10 specifications as sources, and how the five rank · 2026-12-10 · proposed
+Context: On 10 December 2026 the founder delivered two implementation specifications: "Founder-managed product catalog & AI integration" V1.0 and "AI Shopping Intelligence" V1.1 (`docs/reference/ai-catalog-v1/`; editions `docs/mon-bro-catalog-ai-spec-v1.md` and `docs/mon-bro-ai-shopping-spec-v1.1.md`). Both call themselves refinements: "No new marketplace feature is introduced" (ai, status); the catalog spec "does not replace the marketplace's payment, geographic or brand specifications" (cat, status). They decide, against the build and UI/UX specs, who may see demand (cat §8; AI-04), that the three features never cross (ai §3; AI-02), that Studio owns the catalog and its photographs (cat §2 to §4; AI-03), and that AI guidance and voice are in V1 (AI-01, AI-05). ADR-017 ranks only the three V1 sources.
+Decision: ADR-017 is amended:
+1. A later explicit decision of the founder's wins.
+2. The two December 10 specifications win over the build and UI/UX specs on what they explicitly decide: the catalog's identity model and photographs; merchants' product registration and missing-product submissions; who may see and answer demand; the isolation of the three features; AI guidance, voice search and their models; Founder Studio's catalog and AI modules.
+3. Between the two, the catalog spec governs catalog identity, photos, registration, submissions and eligibility; the AI spec governs guidance, sessions, prompts, voice, models and AI operations. They were read side by side on 10 December 2026 and agree where they overlap.
+4. Otherwise the build spec governs behaviour (money, stock, reservations, campaigns, refunds, the data model and the API's other contracts), the UI/UX spec screens and copy where it agrees with the build spec, and the brand guide the brand.
+5. A spec's text beats its renders. The new specs' illustrative routes, tables and payloads are proposals ("adapt to existing repository conventions", ai §13; cat §11, §12): the repository's contract, tables and names stay its own.
+6. What either new spec marks "proposed" is a default of FQ51 to FQ68 until the founder answers; where the sources are silent, `docs/QUESTIONS.md`'s default stands.
+Alternatives:
+- **Keep ADR-017 and treat the new specs as questions.** It would leave category dispatch, mixed results and shop photographs in force against the founder's newest written decisions.
+- **Let the new specs win everywhere.** They say themselves that money, geography and brand stay with the V1 sources.
+Consequences: `CLAUDE.md`, `docs/INVARIANTS.md` (T64 to T73 and five amended rules), `docs/TECH-DESIGN.md`, `docs/MILESTONES.md` and the journal's section 0 cite the new specs; FQ14 is answered by them. Each lane re-plans Stage 2 from `docs/plans/ai-catalog-r1.md`. To undo: revert the rulebook PR, which restores ADR-017 alone.
+Links: `docs/plans/ai-catalog-r1.md` sections 1 to 4; ADR-017; spec §41.
+
+## ADR-044 · Catalog v2, grown from Stage 1's catalog · 2026-12-10 · proposed
+Context: The catalog spec asks for families and exact variants in versions, category attribute schemas, aliases, shop types, approved media, branch registrations and reviewed submissions (cat §2, §3, §5, §6, §11). Stage 1 built `app.product` (what a variant is a pack of, in one category, its name and category fixed), `app.variant` (brand or grade, pack, net amount, unit, the unique `equivalence_key`, status `active`, `merged` or `archived`), `app.catalog_proposal` with its photos (accept, match or reject, FQ33) and `app.merchant_category` (a shop's declared categories) in migrations 0006 and 0010, with the merges of migration 0011. Spec §26 already lists `category_schema` and `alias`.
+Decision:
+- **Kept and reused:** `app.product` is the family and `app.variant` the exact or generic saleable entry; the variant's `equivalence_key` stays the comparison identity of Le Prix du Jour (cat §9.3).
+- **New, as expansions only (T59):** versioned category attribute schemas; aliases; shop types and their categories (navigation only, cat §2.1); immutable versions of a variant's searchable content and of its image; approved catalog media with their rights; the catalog's lifecycle (draft, review, published, archived) beside Stage 1's status; branch registrations (branch, variant, condition, active, availability, confirmed at; one per branch, variant and condition); submissions that extend `app.catalog_proposal` with consent, "needs information", withdrawal and buyers' suggestions (FQ54, FQ55).
+- **`app.merchant_category`** stays as the shop's declared scope, shown and verified in S03, and never gates demand (T65).
+- **No `prod` exists yet** (`docs/TECH-DESIGN.md` section 8), so cat §14.2's migration of existing merchant records applies only to `dev`, which the api lane reseeds with synthetic entries (FQ56).
+Alternatives:
+- **New tables named as cat §11 proposes** (`catalog_products`, `branch_products`). They would duplicate Stage 1's tables and its merges, and the spec itself asks to adapt to the existing schema.
+- **Registration by category or family.** The specs forbid it (cat §2.3, §16.2; FQ53).
+Consequences: The api lane's Stage 2 gains two slices before its requests (`docs/plans/ai-catalog-r1.md` section 6.1). Stage 1's statuses keep their meaning; the lifecycle's columns come first, their checks after a backfill.
+Links: cat §2, §3, §5, §6, §11, §14.2; spec §26; `db/migrations/0006_merchants.sql`, `0010_catalog.sql`, `0011_stock.sql`; ADR-040.
+
+## ADR-045 · The eligibility predicate in the authorization module · 2026-12-10 · proposed
+Context: Spec §4 routes a request "once per eligible category/branch pair", and Stage 2's api plan dispatches to "a branch in one of the request's zones that sells its category" (`docs/plans/stage-2-api.md`, slice 3). The catalog spec replaces that with a predicate over registered products, with "no category-only fallback", applied at notification, list, search, detail, offer draft and submission, and rechecked on every change (cat §8; AI-04).
+Decision:
+- One SQL function, written once in a migration, and one TypeScript caller in `services/api/src/authz/`, answer `eligible(branch, demand)` as cat §8.1 writes it. Dispatch, Demandes, notifications, search, detail, offer drafts and offer submission all ask it; nothing re-implements it (T6, T65).
+- An ineligible branch's read answers NOT_FOUND, exactly like a missing object (T7). A branch's eligibility is recomputed through the outbox when a registration, zone, demand or catalog version changes, and access never waits for that job: the predicate runs at read time (T55).
+- **The privacy matrix gains roles,** each denied on list, detail, notification payload and offer: `seller.category_only`, `seller.registration_pending`, `seller.registration_paused`, `seller.unavailable`, `seller.attribute_unknown`, `seller.wrong_condition` and `seller.wrong_zone`.
+Alternatives:
+- **A dispatch table written once at publication.** Faster to read, but stale when a registration or zone changes, and the spec says never to rely on a cached notification.
+- **The predicate in each module.** Breaks T6.
+Consequences: Stage 2's dispatch is rewritten before it's built. Gate A's report shows CAT-01 to CAT-04 on `dev` (`docs/plans/ai-catalog-r1.md` section 6.5).
+Links: cat §8, §11.2; ai §6.3, §7.2, §9.3, §14.2; spec §4, §5; T6, T7, T55, T65; `docs/TECH-DESIGN.md` section 9.
+
+## ADR-046 · Catalog photographs as approved public derivatives · 2026-12-10 · proposed
+Context: ADR-010 puts merchandising derivatives in one public bucket, and ADR-006 and T50 say product photographs come only from shops. The catalog spec makes official photographs Studio's, with their rights recorded and labelled exact or representative, keeps shops' and buyers' uploads private, and shows an offer's actual-item photos apart (cat §4; AI-03).
+Decision:
+- A catalog image is uploaded in Studio, checked by the worker (actual type, dimensions, size, malformed content), stripped of its metadata (EXIF and GPS), and kept private as the original. Its square derivatives (160, 320, 640 and 1200 px, FQ56) go to ADR-010's public bucket only once Studio approves it, at paths versioned per image version.
+- Each image records its checksum, rights basis and source, uploader, approver and time, its classification (exact or representative), its French alt text and its version.
+- A revoked image is unpublished at once, and every record that showed it falls back to another approved image or the labelled placeholder (T71, T72).
+- Shops' and buyers' reference photos stay in the private buckets; an offer's actual-item photos stay private to the request's buyer and are shown apart from the official image.
+Alternatives: **Serve catalog images through the API.** Costs bandwidth on weak networks for images that are public by design.
+Consequences: ADR-006's photograph line and T50 are amended. The pilot's catalog needs real photographs the founder has the right to use (FQ56).
+Links: cat §4; ADR-006, ADR-010; T14, T50, T71, T72.
+
+## ADR-047 · The AI module inside the API · 2026-12-10 · proposed
+Context: The AI spec names an orchestrator, language inference, embedding retrieval, a guidance renderer and a voice service (ai §2.1), and asks to "adapt to existing repository conventions rather than duplicate services" (ai §13). The API and the worker share one image (ADR-024).
+Decision:
+- The orchestrator, sessions and messages (versions, reserved message ids), validation, prompt and schema versions, the user-scoped cache and telemetry live in `services/api` as a module; indexing, image derivatives and audio cleanup are jobs in the worker. There's no separate AI deployable: ai §2.1's "services" are modules.
+- One provider adapter per role (language, embedding, cloud speech), each with a fake adapter that every test uses; `ci` never calls the live provider.
+- Cloudflare Workers AI's REST API is called from the API alone, with server-side credentials, once the founder approves it (FQ59).
+Alternatives: **A separate AI service.** Another deployable, another network hop, and a second place where authorization could drift.
+Consequences: Stage 2A builds it (`docs/plans/ai-catalog-r1.md` section 7). The privacy matrix and the leak scanner cover the AI routes like every other.
+Links: ai §2, §4, §12 to §15; ADR-024; T67 to T69.
+
+## ADR-048 · pgvector for catalog embeddings, after exact, alias and full-text retrieval · 2026-12-10 · proposed
+Context: ADR-023 chose Postgres full-text search with `unaccent`. The AI spec adds semantic retrieval: "full-text search, approved aliases and pgvector cosine retrieval, with thresholds calibrated on actual queries" (ai §6.3), one vector per approved searchable catalog version (cat §7.2, §11.2). ADR-041, still to be written in Stage 2's search slice, departs from ADR-023 on requests and text folding.
+Decision:
+- Supabase's `vector` extension, in Paris with the rest of the data, holds 768-dimension vectors keyed by model and searchable hash, one per approved searchable version.
+- Retrieval runs exact identifiers and aliases first, then full-text search, then cosine search; thresholds are calibrated on real queries.
+- Embeddings never decide access (T65), and prices, stock and registrations never re-embed a product.
+Alternatives: **A hosted vector database.** Another processor of the catalog and the queries, outside Paris.
+Consequences: A Supabase extension and its migration in Stage 2A; the Supabase probe still proves the data API closed (T15). Amends ADR-023, and ADR-041 once it's written.
+Links: ai §6.2, §6.3; cat §7.2, §11.2; ADR-023; T15, T65.
+
+## ADR-049 · Voice in two steps · 2026-12-10 · proposed
+Context: The AI spec wants on-device recognition where the device proves support, and consented cloud transcription otherwise (ai §11.1). T61 keeps the app to Expo Go's modules until Stage 5. Expo Go includes `expo-audio`, which records (Expo's documentation, read on 10 December 2026); speech recognition needs a native module Expo Go lacks (`expo-speech-recognition` needs a development build; FQ14 said so).
+Decision:
+- **From Stage 2A:** cloud transcription through the API (Whisper Large V3 Turbo, the spec's candidate, FQ59), recorded with `expo-audio` in Expo Go, after disclosure and consent.
+- **From Stage 5's store builds:** on-device recognition through a native module, used only where the device reports on-device support (T61, T63), falling back to the cloud with consent.
+Alternatives: **Wait for Stage 5 for all voice.** Leaves voice untested until the store switch, and the founder can't try it in Expo Go.
+Consequences: `docs/LIMITATIONS.md` records the platforms' limits. T61 and T70 say so.
+Links: ai §11, §16.1; T61, T63, T70; FQ14, FQ60.
+
+## ADR-050 · The stages re-planned for the catalog and AI · 2026-12-10 · proposed
+Context: ADR-019 maps nine stages to the spec's milestones. The catalog spec's phases (cat §14.3) and the AI spec's build order (ai §19.1) put the catalog, registrations and strict access before any guidance. Stage 2's plans are merged but its requests, dispatch, offers and search aren't built.
+Decision:
+- **Stage 2, before its requests:** catalog v2 (ADR-044), Mes produits and submissions v2, and the predicate (ADR-045). Gate A gains CAT-01 to CAT-04 on `dev`.
+- **Stage 2A, new, after Gate A:** AI guidance and cloud voice for Trouve-moi ça, with their Studio operations. No gate of its own: the founder tries each flow on `dev` as it lands, and Gate B's report carries Stage 2A's evaluation results.
+- **Each feature's guidance in its own stage:** Le Prix du Jour's in Stage 3, on-device voice in Stage 5, Plans d'offre's in Stage 6, Plans d'achat's in Stage 7; the AI release gate, bulk import and the pilot's catalog in Stage 8.
+Alternatives:
+- **Everything in Stage 2.** Gate A would wait for the AI provider's approval and its account.
+- **The catalog after Stage 2.** Stage 2's dispatch would be built by category, then rebuilt.
+Consequences: `docs/MILESTONES.md` gains Stage 2A and each stage's additions; Gate A comes a few slices later (FQ64). Amends ADR-019.
+Links: cat §14.3; ai §19.1; ADR-019; `docs/plans/ai-catalog-r1.md` sections 6 to 8.

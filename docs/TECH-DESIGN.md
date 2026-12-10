@@ -112,13 +112,16 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - `sms`: `dev` test numbers until a provider is approved (FQ11);
     - `partner`: the simulated partner, then the contracted one (FQ21);
     - `push`: FCM and APNs, from Stage 5 (FQ12);
-    - `storage`: signed upload URLs and short-lived read URLs.
+    - `storage`: signed upload URLs and short-lived read URLs;
+    - `ai`: the language, embedding and cloud speech roles, the fake in every test, Cloudflare Workers AI once approved (FQ59).
 - **The simulated partner** (ADR-009) lives in `dev` and in tests only. It implements every adapter operation of spec §15: create and look up a collection, request and look up a refund, instruct and look up a settlement, import a statement, ingest an event. Scripted outcomes cover F01 to F16:
     - success, decline and an unknown status;
     - a success after the hold expired, duplicate and out-of-order events, timeouts;
     - partial refunds, and a statement with a mismatch.
 
     `ops` scripts and test fixtures pick the outcome. Its page and everything it produces are labelled as a simulation.
+- **The AI module** (ADR-047; Stage 2A): the orchestrator, sessions and messages with versions and reserved message ids, mode-bound routes, validation against the mode's allowlist and the category schema with one controlled repair (T67), prompt and schema versions, a cache scoped to the user and the session, and usage and cost telemetry. One provider adapter per role (language, embedding, cloud speech), each with a fake that every test uses; the live provider is called from the API alone, once approved (FQ59), with server-side credentials (T68).
+- **The catalog's jobs** (ADR-044 to ADR-048): embedding indexing through the outbox, which checks the version and searchable hash before it commits (cat §11.2); catalog image derivatives (ADR-046); audio cleanup after transcription and within 24 hours after a failure (T70).
 - **Media.** An upload lands in a pending object. The worker checks its type and size, strips its metadata and makes the derivatives. A merchandising photo's derivatives go to the public bucket; everything else stays private.
 - **Rate limits** on sign-in codes and resends, pickup-code attempts, price inquiries and thread messages.
 
@@ -142,6 +145,8 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - one active payout instruction per payable amount.
 - **Lock order:** campaign, branch stock and pool, participation, finance rows (T24).
 - **Ids.** Public pages use a separate opaque `public_id`. Buying plans and merchant plans have distinct ids, and `origin_buying_plan_id` links a proposal to its demand (spec §29).
+- **Catalog v2** (ADR-044): versioned category schemas, aliases, shop types and their categories, versions of a variant's searchable content and image, approved catalog media with rights, branch registrations (branch, variant, condition; active; availability; confirmed at; unique per branch, variant and condition), and submissions extending `app.catalog_proposal`. The eligibility predicate is one SQL function (ADR-045). Catalog embeddings: 768-dimension `vector` columns (Supabase's extension), unique per model and searchable hash, current version only (ADR-048).
+- **The AI tables** (ai §14; Stage 2A): sessions, messages, the interpretation cache, prompt versions, usage events, catalog and plan embeddings, quality events. Retention: audio deleted after processing and within 24 hours after a failure; transcripts and sessions only for their draft's or request's life (FQ60); usage events keep sanitized measures, never raw input.
 - **Indexes** (spec §26): branch, category and state; request and revision; buyer and recent; zone and active branch; variant and `confirmed_at`.
 - **Error codes** are listed in the contract: for example `QUOTE_EXPIRED`, `OFFER_STALE`, `REVISION_CONFLICT`, `STOCK_CONFLICT`, `CAMPAIGN_FULL`, `CUTOFF_PASSED`, `ATTEMPT_UNRESOLVED`, `ZONE_NOT_ACCEPTED`, `IDEMPOTENCY_MISMATCH`.
 
@@ -195,7 +200,15 @@ The privacy matrix's axes:
     - a buying plan: open, closed, restricted;
     - a branch: active, suspended; a zone: active, archived.
 
-Each acceptance test (A01 to A14, P01 to P07, F01 to F16) and each prototype scenario (UX01 to UX13) has a row in the journal's audit map, naming the test or check that proves it.
+The catalog and AI roles and states (ADR-045; Stage 2's catalog slices, then Stage 2A):
+- **Roles,** each denied on list, detail, notification payload and offer: `seller.category_only`, `seller.registration_pending`, `seller.registration_paused`, `seller.unavailable`, `seller.attribute_unknown`, `seller.wrong_condition`, `seller.wrong_zone`.
+- **States:** a registration: active, paused, unavailable, removed; a submission: draft, pending, needs information, approved, merged, rejected, withdrawn; a catalog entry: draft, review, published, archived; an AI session: each state of ai §4.1.
+
+The catalog and AI tests:
+- **CAT-01 to CAT-11** (cat §15.1) and ai §18.2's regression suite, each where its stage builds it, with the fake provider.
+- **The evaluation harness** (ai §18.1; FQ62), run by hand and in Stage 8's release gate, never in `ci` against the live provider.
+
+Each acceptance test (A01 to A14, P01 to P07, F01 to F16, CAT-01 to CAT-11), each AI requirement (AI-01 to AI-08) and each prototype scenario (UX01 to UX13) has a row in the journal's audit map, naming the test or check that proves it.
 
 ## 10. CI
 
@@ -265,7 +278,7 @@ The founder creates these, and adds the keys when you ask, naming exactly which 
     - an SMS provider (FQ11);
     - FCM and APNs (FQ12);
     - any crash reporting (FQ13);
-    - any AI extraction (FQ14).
+    - the AI provider, Cloudflare Workers AI, the specs' candidate (FQ59). It would see buyers' and merchants' query text and short recordings, never identities, phone numbers, payments or documents, and a budget only in its buyer's own session (T68). Approved for `dev` with synthetic or consented data only, if FQ59's default stands; no real person's text or voice before counsel's review (FQ22). Its secrets, an account id and a token limited to Workers AI, go in Fly's secrets under the names Stage 2A's plan gives. Its hosts: `api.cloudflare.com`, and `developers.cloudflare.com` for the documentation, added to the environment when Stage 2A starts.
 
 **The Claude Code cloud environment.** The founder sets up a Mon Bro environment once, from his guide:
 - the Claude GitHub App installed on `beurni2/Mon-bro`;
@@ -294,6 +307,7 @@ The spec's targets (spec §33). They are engineering objectives to measure, on a
 | A payment's status | 10 seconds at p95 from a verified callback to the buyer's updated view, while online | Server timing |
 | Critical workflows | An alert for any negative stock, imbalance, double redemption, excess return or payout against a disputed amount, with the affected records quarantined | The worker's checks and the incident dashboard |
 | Recovery | RPO 15 minutes, RTO 4 hours, and a restore drill passed before live money | The drill (section 8) |
+| AI guidance (ai §17.1, proposed) | A clarification under 150 ms and a cached interpretation under 300 ms; a fresh interpretation under 3 s and retrieval under 1 s at p95; a short cloud transcription after upload under 5 s at p95; the first text guidance under 5 s at p95; catalog indexing within 60 s of approval at p95 | Server timing, on affordable Androids and local networks, from Stage 2A |
 
 ## 13. Security checklist for every feature
 
@@ -307,3 +321,7 @@ The spec's targets (spec §33). They are engineering objectives to measure, on a
 - **Does it touch stock?** Only through the ledger, in the lock order, never negative (T22 to T24).
 - **Does it decode bytes or fetch a URL?** Images are checked and stripped, with size limits, and nothing malformed is distributed (T14).
 - **Does it need a third party?** Not without the founder's approval (T63).
+- **Does it touch demand?** Only the eligibility predicate decides which branch sees it, at every read and write (T65).
+- **Does it touch AI?** The mode bound by the server; output validated and rendered from templates, never as model text; no mutation from an AI route; no personal data or other people's records in the prompt; descriptions, transcripts and catalog text treated as untrusted (prompt injection); retrieval scoped to the feature and the authorized records (T66 to T68).
+- **Does it record audio?** Consent first, 30 seconds at most, deleted after processing (T70).
+- **Does it publish an image?** Studio-approved, rights recorded, metadata stripped, labelled exact or representative (T71).

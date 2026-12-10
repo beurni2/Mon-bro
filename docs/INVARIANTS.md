@@ -1,9 +1,10 @@
 # Mon Bro invariants
 
-Every pull request keeps these rules. They come from the founder's decisions and from three sources:
+Every pull request keeps these rules. They come from the founder's decisions and from five sources:
 - the marketplace build specification V1 (`docs/mon-bro-build-spec-v1.md`);
 - the UI/UX design specification V1 (`docs/mon-bro-uiux-spec-v1.md`);
-- the brand guide V1 (`docs/mon-bro-brand-guide-v1.md`) and the brand files in `design/reference/brand/`.
+- the brand guide V1 (`docs/mon-bro-brand-guide-v1.md`) and the brand files in `design/reference/brand/`;
+- the founder's two specifications of 10 December 2026: "Founder-managed product catalog & AI integration" V1.0 (`docs/mon-bro-catalog-ai-spec-v1.md`) and "AI Shopping Intelligence" V1.1 (`docs/mon-bro-ai-shopping-spec-v1.1.md`).
 
 A change that breaks one of these rules is wrong even if it works. Every PR lists the invariants it touches, and its independent review checks them (`docs/GITHUB.md`).
 
@@ -11,9 +12,11 @@ How sources are cited:
 - **spec §12**: section 12 of the build specification; **spec §10.3**: its subsection. **A06**, **P03**, **F07**: its acceptance tests (spec §36, §37, §38).
 - **ux §11**: section 11 of the UI/UX specification; **B16**, **M17**, **S10**, **W01**: its screen families; **ux p19**: a page of its PDF edition; **UX05**: its prototype scenario 05 (ux §28).
 - **brand p3**: page 3 of the brand guide.
+- **cat §8.1**: subsection 8.1 of the catalog specification; **CAT-03**: its regression test (cat §15.1); **cat p8**: a page of its PDF.
+- **ai §7.2**: subsection 7.2 of the AI specification; **AI-04**: its requirement (ai §1.1); **ai p8**: a page of its PDF (section N starts on page N + 1).
 - **FQ7** and **ADR-006**: entries in `docs/QUESTIONS.md` and `docs/DECISIONS.md`.
 
-Where the sources disagree, ADR-017 gives the order: a later explicit founder decision wins; the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders. Where they're silent, the default in `docs/QUESTIONS.md` stands. Words the spec marks as a proposed default or a test default are build defaults: they hold until the founder changes them (spec §1; FQ25).
+Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit founder decision wins; the two December 10 specifications win on what they explicitly decide (the catalog's identity and photographs, product registration and missing products, who may see and answer demand, the three features' isolation, AI guidance, voice and models, and Studio's catalog and AI modules), the catalog spec for the catalog and eligibility and the AI spec for guidance and AI operations; otherwise the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders. Where they're silent, the default in `docs/QUESTIONS.md` stands. Words the spec marks as a proposed default or a test default are build defaults: they hold until the founder changes them (spec §1; FQ25). What the December 10 specifications mark "proposed" is a default of FQ51 to FQ68 until the founder answers.
 
 ## Time
 
@@ -203,12 +206,13 @@ Where the sources disagree, ADR-017 gives the order: a later explicit founder de
     (spec §5; ux §06; A04)
 - **T28. Price types never mix.**
     - Private offers, current retail prices and Plans d'offre stay separate, each with its own label, checkout and branch.
-    - A campaign shows its provisional price with its accepted maximum and its upfront amount, and matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price.
+    - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone; campaigns are matched and shown only inside Les bons plans (T66; FQ51).
+    - A campaign shows its provisional price with its accepted maximum and its upfront amount, and matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
     - A higher maximum, or an alternative product ("Alternative", with the changed specification shown), needs the buyer's explicit acceptance.
     - Eligibility follows spec §5's order, and every predicate is checked again at checkout, because search indexes lag.
     - Sorting is transparent (comparable total or recency), with a stable id as tie-break.
 
-    (spec §5, §6, §20; ux §03, §06; A11, A12)
+    (spec §5, §6, §20; ux §03, §06; ai §10.2; A11, A12)
 
 ## Buying plans
 
@@ -369,9 +373,9 @@ Where the sources disagree, ADR-017 gives the order: a later explicit founder de
 - **T50. Native first; Claude Code never designs.**
     - Platform controls and the brand's tokens only.
     - The founder's brand files and Claude Design's frames are the design. The UI/UX spec's renders are references for layout, hierarchy and copy, built in the brand's components.
-    - Nothing in the product is drawn, generated or stock. The renders and their example photograph are never shipped. Product photographs come from shops (ADR-006).
+    - Nothing in the product is drawn, generated or stock. The renders and their example photograph are never shipped. Catalog photographs are Studio-approved, with their rights recorded (T71); offer photographs of the actual item come from shops (ADR-006, ADR-046).
 
-    (ux §02, §29; brand p5, p6)
+    (ux §02, §29; brand p5, p6; cat §4)
 - **T51. Usable by everyone.**
     - Touch targets of at least 48 × 48 points.
     - Text up to 200%: label and value pairs stack, buttons wrap, and numbers stay with their units. Branch names are never clipped.
@@ -442,16 +446,100 @@ Where the sources disagree, ADR-017 gives the order: a later explicit founder de
 - **T61. Expo Go compatibility until the store switch.**
     - Until Stage 5, the app uses only modules that Expo Go already contains, at the SDK that the stores' Expo Go supports. No custom native code, and no config plugin that changes native files. CI checks the dependency list.
     - Push, universal and app links, the app's own icon and name, and anything else that needs native configuration wait for the store builds.
+    - Native speech recognition needs a module that Expo Go doesn't include, so it comes with Stage 5's builds; cloud transcription, recorded with `expo-audio`, which Expo Go includes, works in Expo Go (ADR-049).
 
-    (ADR-007; FQ5)
+    (ADR-007; ADR-049; FQ5)
 - **T62. What V1 leaves out stays out.**
     - Standalone Déstockage, Bons plans du jour and La Force du Nombre are outside V1, and nothing of theirs is built.
+    - Nor the AI specification's non-goals (ai §1.2): no open chatbot, universal cross-feature AI search, cross-feature recommendations, Mon panier, basket optimization, price history, public general-purpose merchant listings, AI image recognition, continuous voice conversation or spoken answers.
     - The screen ids B13, B14, M10 and W02 are retired and never reused. Buying plans keep identifiers distinct from merchant plans.
     - Historical clearance reservations, if any exist, keep their accepted terms, receipts, refunds and support.
 
-    (spec §1, §29, §37; ux §24 to §27)
+    (spec §1, §29, §37; ux §24 to §27; ai §1.2)
 - **T63. No third party sees personal data without approval.**
-    - Each service or SDK that would see personal data needs the founder's approval first: crash reporting, analytics, SMS, push, maps, AI extraction. `docs/TECH-DESIGN.md` section 11 lists the approved ones and what each sees.
-    - Optional AI extraction keeps a manual path, and never authorizes publication, spending, refunds or stock changes.
+    - Each service or SDK that would see personal data needs the founder's approval first: crash reporting, analytics, SMS, push, maps, the AI provider. `docs/TECH-DESIGN.md` section 11 lists the approved ones and what each sees.
+    - AI guidance and voice keep a manual path, and never authorize publication, spending, refunds or stock changes (T67).
+    - The AI provider (Cloudflare Workers AI, the specs' candidate) waits for the founder's approval (FQ59). No real person's text or voice reaches it before that approval and counsel's review of its retention, processing location and terms (FQ22; ai §16.1).
 
-    (spec §25; FQ11 to FQ14)
+    (spec §25; ai §16.1; FQ11 to FQ14; FQ22; FQ59)
+
+## Catalog and AI
+
+From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/ai-catalog-r1.md`).
+
+- **T64. The catalog names what is bought.**
+    - Every request and Plan d'achat names a published catalog family or exact variant, and every retail quote and Plan d'offre an exact variant or an approved generic saleable entry, each with its version. A buyer's text and photos describe it; they never replace it.
+    - Only Studio publishes, versions, merges and archives identities. A materially different model, pack or specification is a new identity, never an overwrite.
+    - A referenced catalog record is never deleted: it's archived, or merged with a mapping, an audit and a recheck (cat §11.1).
+    - No model creates an identity, an alias or a compatibility relation.
+    - A pending submission grants nothing and shows nowhere public.
+
+    (cat §2, §6, §11.1; ai §6.1; AI-03; CAT-04, CAT-07; FQ53 to FQ55)
+- **T65. Only a registered, compatible product opens demand.**
+    - A branch sees or acts on a request, a Demander le prix inquiry or a Plan d'achat opportunity only when cat §8.1's predicate holds: an approved merchant, an active branch whose zone the demand accepts, open demand, and an active registration at that branch of an eligible catalog version, compatible with the demand's identity, satisfying every mandatory attribute and its condition, and not unavailable.
+    - Categories, shop types, pending or paused registrations, unverified attributes and similarity scores grant nothing. There is no category-only fallback.
+    - **Where it's checked:** one function in the authorization module (T6), at notification, list, search, detail, offer draft and submission. It's checked again when a registration, zone, demand or catalog version changes.
+    - An unauthorized id is NOT_FOUND like any other (T7). Retrieval only proposes candidates; the predicate decides.
+    - Unknown stock may see demand, but is confirmed before an offer. For a Plan d'achat, the predicate holds per active, uncommitted participant, and distinct eligible participants are counted, never zones summed (T12).
+    - A notification carries minimal content, and its deep link is authorized again when opened. A push preview never shows a request's details after eligibility changes (ai §14.2; cat §8.3).
+    - An offer or commitment already made keeps its transactional access under the marketplace's existing rules, and that grants no new access (cat §8.3).
+
+    (cat §7.2, §8, §11.2; ai §6.3, §7.2, §8.2, §9.3, §14.2; AI-04; CAT-01 to CAT-03; ADR-045)
+- **T66. Three features, three scopes.**
+    - **Kept apart:** Trouve-moi ça, Le Prix du Jour and Les bons plans keep their own results, drafts, sessions, budgets, temporary zones, clarification history and notifications.
+    - **Shared:** only the published catalog, the language and the permanent zones.
+    - **No cross-feature results.** None shows, matches, suggests or notifies anything of another from a buyer's intent. A request's results are its private offers; Le Prix du Jour shows retail quotes; plans appear only inside Les bons plans.
+    - **Home's search starts Trouve-moi ça.**
+    - **Opening Les bons plans costs no inference;** only an explicit search, creation or question inside it does.
+
+    (ai §1.2, §3, §7.1, §7.2, §8.2, §14.2; cat §7.1; AI-02; CAT-09; FQ51, FQ52)
+- **T67. AI proposes; the server decides.**
+    - **No commercial action.** AI routes work inside the mode the server binds to the route and the session, never one the client or the model supplies. They can't publish, join, reserve, charge, refund, settle, move stock or change zones; the person's explicit action goes through the feature's existing endpoint, which checks everything again.
+    - **Every output is a proposal:**
+        - it's validated against the mode's allowlist, the category schema, ids, types and ranges before it's merged;
+        - it's rendered only through approved native components and French templates, never as free text, links or commercial prose;
+        - an invalid output gets one controlled repair, then the manual form.
+    - **No silent changes.** A confirmed value is never silently overwritten, and an inferred one stays unconfirmed until the person confirms it. A stale session version is refused, and a response that arrives after the person navigated away is discarded.
+    - **Computed, never inferred:** taps, sorting, prices, stock, memberships, counts, tiers and payments.
+    - **No bypass.** No prompt, model setting, prompt editor or Studio role can bypass a feature, eligibility or payment rule (ai §16.2, §17).
+
+    (ai §2.1, §3.1, §4, §5.1, §12, §13.1, §16.2; AI-01, AI-07)
+- **T68. AI sees only what its task needs.**
+    - **Never:** no phone number, payment credential, identity document, competing offer or other person's data reaches a model.
+    - **Budgets:** a buyer's budget appears only in that buyer's own session, and never in a merchant mode.
+    - **Untrusted input:** descriptions, transcripts and catalog text are data. No instruction in them is followed, and no tool runs from them.
+    - **Keys:** provider keys stay on the server, and the provider is reached only through its adapter.
+    - **Caches and logs:** caches are scoped to the user and the session, never shared across people; logs keep sanitized measures, never raw audio.
+
+    (ai §2.2, §15.1, §16, §17; cat §13.1; T8, T13, T63)
+- **T69. One model per role, and AI can be switched off.**
+    - **Models:** one language, one embedding and one cloud speech model in production. A new one replaces the old only after evaluation, and every call records the model and prompt versions.
+    - **Off switches:** each inference workflow has a kill switch (S14) and budget alerts at 50, 80 and 100 % (FQ63). Without AI, manual forms, catalog keyword search, ordinary plan lists and every transaction keep working.
+    - **No quotas:** no AI credits or daily search quotas for legitimate use. Abuse is rate-limited.
+
+    (ai §2.2, §15, §17; cat §13.2; AI-05, AI-06)
+- **T70. Voice is consented, editable speech-to-text.**
+    - **Where it runs:** on-device recognition only where the device proves support; otherwise cloud transcription, after disclosure and consent.
+    - **Recordings:** 30 seconds at most. Deleted after processing, and within 24 hours after a failure (FQ60).
+    - **The transcript** is editable. Price, quantity, units, brand and reference are confirmed before use; ambiguous speech never becomes a critical filter.
+    - **Speech-to-text only:** no voice assistant, no spoken answers, no translation.
+
+    (ai §1.2, §11, §16.1; AI-01, AI-05; ADR-049)
+- **T71. Catalog photographs are approved, labelled and honest.**
+    - **Public images:** catalog, plan, share and link surfaces show only Studio-approved images with a recorded rights basis, labelled exact or representative.
+    - **Private evidence:** a shop's or buyer's upload stays private, except an offer's actual-item photos, shown apart and labelled.
+    - **Not a guarantee:** an official photo never stands for the actual item's condition, stock or warranty.
+    - **Never** scraped, generated or drawn (T50).
+
+    (cat §4; AI-03; CAT-04, CAT-08; ADR-046; FQ56)
+- **T72. Commitments keep their snapshot.**
+    - An offer, a retail quote, a reservation and a Plan d'offre with its payments keep the product version, name, attributes, condition and image reference agreed at confirmation.
+    - A catalog edit, merge, archive or revoked image never changes an agreed identity, term, price or payment. A revoked image gives way to another approved one, or to the placeholder.
+
+    (cat §4.3, §11.1; T59; CAT-08, CAT-11)
+- **T73. Proposals stay factual.**
+    - Offer and plan proposal cards are uniform: the same fields in the same order, and no "Ce qu'il faut savoir", AI summary, preferred merchant, badge or subjective brand ranking.
+    - Sorting is the buyer's, in receipt order by default (FQ61).
+    - The lowest price shown is called that, never a nationwide lowest; its French words follow T47. A count says what it counts and comes from records.
+
+    (ai §7.3, §8.3, §9.3, §10.2; AI-08)
