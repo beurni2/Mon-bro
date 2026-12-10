@@ -130,6 +130,13 @@ export function summaryOf(context: ProContextState, proposal: OwnProposal): Prop
 }
 
 /** The proposals of the active branch's merchant, as read (and kept for offline). */
+/** The tasks that name a catalog variant (spec §6, §9, §18): whoever holds one at the active branch
+ * may propose a missing product from there, as the server's `catalog.propose` decides (the api lane's
+ * `CATALOG_TASKS`). A cashier or finance staff holds none: no "Je ne trouve pas mon produit" for them. */
+const CATALOG_TASKS = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"] as const;
+const mayPropose = (access: { capabilities: readonly string[] } | null) =>
+  access !== null && CATALOG_TASKS.some((task) => hasCapability(access.capabilities, task));
+
 function useProposals(context: ProContextState) {
   const send = useApi();
   const merchantId = context.active?.branch.merchant_id ?? "";
@@ -218,9 +225,13 @@ export function CatalogFlow() {
             }
           : undefined
       }
-      onNotFound={() => {
-        router.push("/pro/offres/proposer");
-      }}
+      onNotFound={
+        mayPropose(active)
+          ? () => {
+              router.push("/pro/offres/proposer");
+            }
+          : undefined
+      }
       proposals={
         items
           ? items
@@ -322,6 +333,8 @@ export function ProposeFlow() {
   if (context.pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   // The drafts kept on the phone are read with Espace Pro's notes: the form opens with its branch's.
   if (!active || context.reading) return <ProWaiting header={header} testID="propose-waiting" />;
+  // A role that can't propose (a link typed by hand) goes back to the search; the server refuses it too.
+  if (!mayPropose(active)) return <Redirect href="/pro/offres/catalogue" />;
   return <ProposeForm key={active.branch.id} branchId={active.branch.id} merchantId={active.branch.merchant_id} />;
 }
 

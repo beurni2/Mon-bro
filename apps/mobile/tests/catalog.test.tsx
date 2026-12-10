@@ -643,6 +643,41 @@ test("a role without the right to manage stock sees F11 at the stock, no read of
   expect(screen.queryByText(tp("catalog.check"))).toBeNull();
 });
 
+test("a cashier searches the catalog but is offered no proposal, and a typed link goes back to the search (the api lane's catalog.propose)", async () => {
+  staff(["confirm_pickups"]);
+  const router = await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
+  await search("riz");
+  expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+  await search("introuvable");
+  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
+  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+  await act(() => {
+    navigation.push("/pro/offres/proposer");
+  });
+  expect(router.getPathname()).toBe("/pro/offres/catalogue");
+  expect(sent("POST", "/v1/catalog/proposals")).toEqual([]);
+});
+
+test("a stock read refused because the right is gone reads Espace Pro again, then shows F11", async () => {
+  staff(["adjust_stock"]);
+  reply("GET /v1/branches/brn_awa/stock", () => {
+    const access = world.pro.branches[0];
+    if (access) access.capabilities = ["answer_requests"];
+    return Promise.resolve(refusal(403, "FORBIDDEN"));
+  });
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("denied-stock")).toBeTruthy();
+  expect(sent("GET", "/v1/me/pro").length).toBeGreaterThan(1);
+});
+
+test("a sales clerk is offered the proposal", async () => {
+  staff(["answer_requests", "confirm_prices"]);
+  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
+  await search("introuvable");
+  expect(await screen.findByTestId("catalog-not-found")).toBeTruthy();
+});
+
 test("offline, the stock shows what was read with the time of its last answer, and its moves wait", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 10 });
