@@ -364,10 +364,11 @@ export const VerificationRestrict = named(
     decision: Type.Literal("restrict"),
     permitted_activities: Type.Array(Activity, {
       uniqueItems: true,
-      // No maxItems: the API judges this after it has found the dossier, so a guessed id still answers
-      // NOT_FOUND first (T7); a schema rule would refuse before the lookup.
+      // No maxItems: the API judges this after the dossier's own checks, and the privacy matrix's T7
+      // check pins that order (a guessed id answers NOT_FOUND in that state); a schema rule would answer
+      // before the lookup, which changing the matrix to allow would weaken (T58). Nothing leaks either way.
       description:
-        "At most two of the three: a restriction that permits all three restricts nothing, and answers INVALID_REQUEST naming `permitted_activities` once the dossier is found.",
+        "At most two of the three: a restriction that permits all three restricts nothing, and answers INVALID_REQUEST naming `permitted_activities`, after the dossier's own refusals (NOT_FOUND, VERSION_CONFLICT, STATE_CONFLICT).",
     }),
     reason: reason(),
   }),

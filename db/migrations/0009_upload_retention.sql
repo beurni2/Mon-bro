@@ -62,7 +62,8 @@ CREATE INDEX upload_to_remove ON app.upload (discarded_at, id) WHERE status = 'd
 
 -- Whether a command attached the upload: as a branch's photo (kept once detached, F25) or a submitted
 -- document (evidence). The one place that says so: the job asks it, and so does the backstop below.
--- Slice 6 adds the catalog's photos.
+-- Every table that names an upload must be here: slice 6 adds the catalog's photos, and
+-- tests/src/uploads/retention.test.ts fails while a table with a foreign key to app.upload is missing.
 CREATE FUNCTION app.upload_in_use(upload_id app.id) RETURNS boolean
   LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT EXISTS (SELECT 1 FROM app.branch_photo p WHERE p.upload_id = upload_in_use.upload_id)
@@ -117,6 +118,26 @@ BEGIN
   IF (OLD.discarded_at IS NOT NULL AND NEW.discarded_at IS DISTINCT FROM OLD.discarded_at)
      OR (OLD.removed_at IS NOT NULL AND NEW.removed_at IS DISTINCT FROM OLD.removed_at) THEN
     RAISE EXCEPTION 'app.upload: update refused: a discarded upload keeps when it was discarded and removed'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+-- Only a ready upload of the purpose named is attached, as in 0008, and now read under a share lock:
+-- an attach that waits for the retention job's lock reads the upload again once it's granted, and
+-- refuses one the job discarded meanwhile. Without the lock, it would read the job's uncommitted
+-- `ready`, and the attachment's foreign key, which only takes a key-share lock, would let it through
+-- once the job committed. The API's attaches lock the upload first anyway (`lockUploads`); this is the
+-- backstop for any that doesn't.
+CREATE OR REPLACE FUNCTION app.attachable_upload() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  PERFORM 1 FROM app.upload u
+  WHERE u.id = NEW.upload_id AND u.status = 'ready' AND u.purpose = TG_ARGV[0]
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'app.%: insert refused: only a ready % upload is attached', TG_TABLE_NAME, TG_ARGV[0]
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NEW;

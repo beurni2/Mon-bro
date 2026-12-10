@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import {
   claimJob,
   ensureRetention,
+  LEASE_MS,
   RETENTION_EVERY_MS,
   retainUploads,
   runWorker,
@@ -135,6 +136,39 @@ async function sweepAll(): Promise<void> {
 }
 
 const newShop = () => shop(kit, zoneId, [rizId]);
+
+/**
+ * The worker's deps, paused at the job's second clock sample, the one after its locks, while
+ * `meanwhile` starts work that must wait for those locks; `waited` says whether it was seen waiting.
+ */
+function pausedAfterLocks(meanwhile: () => void): { deps: WorkerDeps; waited: () => boolean } {
+  let samples = 0;
+  let seen = false;
+  return {
+    deps: {
+      ...deps,
+      clock: {
+        ...kit.clock,
+        sample: async (tx) => {
+          samples += 1;
+          if (samples === 2) {
+            const [held] = await tx`SELECT pg_backend_pid() AS pid`;
+            meanwhile();
+            for (let look = 0; look < 300 && !seen; look += 1) {
+              const [blocked] = await kit.sql<{ n: number }[]>`
+                SELECT count(*)::int AS n FROM pg_stat_activity
+                WHERE ${Number(held?.["pid"] ?? 0)} = ANY(pg_blocking_pids(pid))`;
+              if ((blocked?.n ?? 0) > 0) seen = true;
+              else await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+          }
+          return kit.clock.sample(tx);
+        },
+      },
+    },
+    waited: () => seen,
+  };
+}
 
 describe("the upload.retention job (FQ40)", () => {
   it("discards a ready upload nothing attached a day after it became ready, not a microsecond sooner, and removes its objects", async () => {
@@ -277,29 +311,12 @@ describe("the upload.retention job (FQ40)", () => {
     const job = await claimJob(deps);
     if (!job) throw new Error("no job");
     let attach: ReturnType<typeof patchBranch> | undefined;
-    let samples = 0;
-    const paused: WorkerDeps = {
-      ...deps,
-      clock: {
-        ...kit.clock,
-        // The job's second sample is the one after its locks: the attach starts then, and waits.
-        sample: async (tx) => {
-          samples += 1;
-          if (samples === 2) {
-            const [held] = await tx`SELECT pg_backend_pid() AS pid`;
-            attach = patchBranch(kit, boutique.owner.access, boutique.branchId, { photo_upload_ids: [photo] }, version);
-            for (let look = 0; look < 200; look += 1) {
-              const [blocked] = await kit.sql<{ n: number }[]>`
-                SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${Number(held?.["pid"] ?? 0)} = ANY(pg_blocking_pids(pid))`;
-              if ((blocked?.n ?? 0) > 0) break;
-              await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-          }
-          return kit.clock.sample(tx);
-        },
-      },
-    };
-    expect(await retainUploads(paused, job)).toBe("swept");
+    // The attach starts while the job holds the upload's lock, and waits for it.
+    const paused = pausedAfterLocks(() => {
+      attach = patchBranch(kit, boutique.owner.access, boutique.branchId, { photo_upload_ids: [photo] }, version);
+    });
+    expect(await retainUploads(paused.deps, job)).toBe("swept");
+    expect(paused.waited()).toBe(true);
     const answer = await attach;
     expect([answer?.statusCode, answer?.json<Json>()["code"], answer?.json<Json>()["param"]]).toEqual([
       404,
@@ -308,6 +325,29 @@ describe("the upload.retention job (FQ40)", () => {
     ]);
     expect(await state(photo)).toMatchObject({ status: "discarded" });
     expect(await kit.sql`SELECT 1 FROM app.branch_photo WHERE upload_id = ${photo}`).toHaveLength(0);
+  });
+
+  it("lets only the latest claim set the next run when a lease ran out mid-run, and the files go once", async () => {
+    await sweepAll();
+    const boutique = await newShop();
+    const photo = await plantReady(boutique, nowUs() - DAY_US);
+    await dueNow();
+    const first = await claimJob(deps);
+    kit.clock.advance(LEASE_MS);
+    const second = await claimJob(deps);
+    if (!first || !second) throw new Error("no job");
+    expect([first.kind, second.kind, second.id === first.id, second.crashes]).toEqual([
+      "upload.retention",
+      "upload.retention",
+      true,
+      1,
+    ]);
+    const removals = () => kit.storage.calls.filter((made) => made.paths.includes(`checked/${photo}`)).length;
+    expect(await retainUploads(deps, first)).toBe("superseded");
+    expect(await state(photo)).toMatchObject({ status: "discarded", removed_us: nowUs().toString() });
+    expect(await retainUploads(deps, second)).toBe("swept");
+    expect(removals()).toBe(1);
+    expect(await retentionJobs()).toMatchObject([{ state: "queued", last_error: null, after_ms: RETENTION_EVERY_MS }]);
   });
 });
 
@@ -432,6 +472,52 @@ describe("the database's backstops (FQ40)", () => {
       kit.sql`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
               VALUES (${gone}, ${boutique.merchantId}, ${boutique.branchId}, 1, ${at})`,
     ).rejects.toThrow(/only a ready branch_photo upload is attached/u);
+  });
+});
+
+describe("the database's backstops for attaches (FQ40)", () => {
+  it("refuses an attach that skipped the API's lock and waited for the job's, once the job discarded the upload", async () => {
+    await sweepAll();
+    const boutique = await newShop();
+    const photo = await plantReady(boutique, nowUs() - DAY_US);
+    await dueNow();
+    const job = await claimJob(deps);
+    if (!job) throw new Error("no job");
+    let insert: Promise<unknown> | undefined;
+    // Straight into the table, as a command that forgot `lockUploads` would.
+    const paused = pausedAfterLocks(() => {
+      insert = kit.sql`
+        INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
+        VALUES (${photo}, ${boutique.merchantId}, ${boutique.branchId}, 0, ${iso(nowUs())})`.then(
+        () => "attached",
+        (error: unknown) => error,
+      );
+    });
+    expect(await retainUploads(paused.deps, job)).toBe("swept");
+    expect(paused.waited()).toBe(true);
+    expect(String(await insert)).toMatch(/only a ready branch_photo upload is attached/u);
+    expect(await state(photo)).toMatchObject({ status: "discarded" });
+    expect(await kit.sql`SELECT 1 FROM app.branch_photo WHERE upload_id = ${photo}`).toHaveLength(0);
+  });
+
+  it("names in app.upload_in_use every table that attaches an upload, each behind app.attachable_upload", async () => {
+    const tables = (
+      await kit.sql<{ name: string }[]>`
+        SELECT DISTINCT c.conrelid::regclass::text AS name FROM pg_catalog.pg_constraint c
+        WHERE c.contype = 'f' AND c.confrelid = 'app.upload'::regclass ORDER BY 1`
+    ).map((row) => row.name);
+    expect(tables).toEqual(expect.arrayContaining(["app.branch_photo", "app.verification_document"]));
+    const [definition] = await kit.sql<{ body: string }[]>`
+      SELECT pg_catalog.pg_get_functiondef('app.upload_in_use'::regproc) AS body`;
+    const guarded = (
+      await kit.sql<{ name: string }[]>`
+        SELECT t.tgrelid::regclass::text AS name FROM pg_catalog.pg_trigger t
+        WHERE t.tgfoid = 'app.attachable_upload'::regproc`
+    ).map((row) => row.name);
+    for (const table of tables) {
+      expect(definition?.body, `${table} in app.upload_in_use`).toContain(`${table} `);
+      expect(guarded, `${table} behind app.attachable_upload`).toContain(table);
+    }
   });
 });
 
