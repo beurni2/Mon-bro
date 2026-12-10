@@ -44,10 +44,28 @@ export const merchantQuery = (send: Send, merchantId: string) => async (): Promi
     merchantId,
   );
 
-export const branchQuery = (send: Send, branchId: string) => async (): Promise<Fetched<BranchBody>> =>
-  same(
-    await fetched(send, { method: "GET", path: "/v1/branches/{branch_id}", params: { branch_id: branchId } }, isBranch),
-    branchId,
+/** A branch as the app keeps it: its photos by id alone. A photo's address in an answer is a signed
+ * read address that lasts about an hour, a new one in every answer (the api lane's slice 5v), so it
+ * is kept nowhere, in the cache or on the phone: a screen that shows the photo asks for the branch
+ * again. */
+export type OwnBranch = Omit<BranchBody, "photos"> & { photos: { id: string }[] };
+
+/** The answer's branch without its photos' addresses or sizes. */
+export const ownBranch = (answer: Fetched<BranchBody>): Fetched<OwnBranch> => ({
+  ...answer,
+  data: { ...answer.data, photos: answer.data.photos.map((photo) => ({ id: photo.id })) },
+});
+
+export const branchQuery = (send: Send, branchId: string) => async (): Promise<Fetched<OwnBranch>> =>
+  ownBranch(
+    same(
+      await fetched(
+        send,
+        { method: "GET", path: "/v1/branches/{branch_id}", params: { branch_id: branchId } },
+        isBranch,
+      ),
+      branchId,
+    ),
   );
 
 export type Period = { day: Day; opens: string; closes: string };
@@ -64,34 +82,48 @@ export type MerchantCreate = {
 export const createMerchant = (send: Send, key: string, body: MerchantCreate) =>
   fetched(send, { method: "POST", path: "/v1/merchants", body, headers: commandHeaders(key) }, isMerchant);
 
-export const createBranch = (send: Send, key: string, merchantId: string, body: BranchFields & { zone_id: string }) =>
-  fetched(
-    send,
-    {
-      method: "POST",
-      path: "/v1/merchants/{merchant_id}/branches",
-      params: { merchant_id: merchantId },
-      body,
-      headers: commandHeaders(key),
-    },
-    isBranch,
+export const createBranch = async (
+  send: Send,
+  key: string,
+  merchantId: string,
+  body: BranchFields & { zone_id: string },
+): Promise<Fetched<OwnBranch>> =>
+  ownBranch(
+    await fetched(
+      send,
+      {
+        method: "POST",
+        path: "/v1/merchants/{merchant_id}/branches",
+        params: { merchant_id: merchantId },
+        body,
+        headers: commandHeaders(key),
+      },
+      isBranch,
+    ),
   );
 
 /** What a branch's owner changes: its address, its hours, and its photos (ready uploads, or its own
  * photos' ids to keep them), each only when it changed. */
 export type BranchChange = Partial<Pick<BranchFields, "address" | "hours">> & { photo_upload_ids?: string[] };
 
-export const updateBranch = (send: Send, branchId: string, version: number, change: BranchChange) =>
-  fetched(
-    send,
-    {
-      method: "PATCH",
-      path: "/v1/branches/{branch_id}",
-      params: { branch_id: branchId },
-      body: change,
-      headers: commandHeaders(null, version),
-    },
-    isBranch,
+export const updateBranch = async (
+  send: Send,
+  branchId: string,
+  version: number,
+  change: BranchChange,
+): Promise<Fetched<OwnBranch>> =>
+  ownBranch(
+    await fetched(
+      send,
+      {
+        method: "PATCH",
+        path: "/v1/branches/{branch_id}",
+        params: { branch_id: branchId },
+        body: change,
+        headers: commandHeaders(null, version),
+      },
+      isBranch,
+    ),
   );
 
 /** A document sent with the application: a ready upload, its kind, and a branch document's branch. */

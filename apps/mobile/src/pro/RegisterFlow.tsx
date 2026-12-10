@@ -48,12 +48,12 @@ import {
   updateBranch,
   type BranchChange,
   type Day,
+  type OwnBranch,
   type Period,
   type Submission,
 } from "../api/pro.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { FailureError } from "../api/query.ts";
-import type { BranchBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { usePlaces } from "../prefs/places.ts";
 import type { DocumentKind } from "../screens/Attachments.tsx";
@@ -191,7 +191,7 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
 type Mode =
   | { kind: "new"; draft: Draft }
   | { kind: "add"; merchantId: string; business: string }
-  | { kind: "edit"; merchantId: string; business: string; branch: BranchBody };
+  | { kind: "edit"; merchantId: string; business: string; branch: OwnBranch };
 
 type Next = Mode | { kind: "redirect"; href: "/inscription" | "/pro/boutique" } | { kind: "wait"; failed: unknown };
 
@@ -540,20 +540,19 @@ function BranchForm({ mode: given }: { mode: Mode }) {
           router.dismissTo("/pro/boutique");
           return;
         }
-        const documents = await sending.sendDocuments(
-          asked.map((kind) => ({ kind, attachment: attachments[kind] })),
-          saved,
-        );
+        const picked = asked.map((kind) => ({ kind, attachment: attachments[kind] }));
+        const documents = await sending.sendDocuments(picked, saved);
         if (documents === null) return;
         const said = await sendSubmission(send, client, submit, saved.merchantId, documents);
         // Sent, incomplete or not known to have arrived: Boutique says which. Already sent or
-        // decided: Boutique shows where it stands. Any other refusal is said here, on step 2.
+        // decided: Boutique shows where it stands. A document refused is said on its card; any
+        // other refusal here, on step 2.
         if (
           said.kind === "refused" &&
           said.failure.kind !== "stateConflict" &&
           said.failure.kind !== "idempotencyMismatch"
         ) {
-          refused(said.failure, action);
+          if (!sending.documentsRefused(said.failure, picked)) refused(said.failure, action);
           return;
         }
       } catch (error) {

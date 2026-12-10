@@ -124,7 +124,24 @@ export function useSending() {
     return list;
   }
 
-  return { attachPhoto, photoPending, sendDocuments };
+  /** A submission refused for its documents, said on each document sent, never as the business's:
+   * NOT_FOUND naming `documents` (an upload not this merchant's, or already submitted: its card asks
+   * for another pick) or MEDIA_NOT_READY naming it (still being checked: the file stays). True when
+   * it was one of these. */
+  function documentsRefused(failure: Failure, documents: readonly { attachment: Attachment }[]): boolean {
+    const named = (param: string | null) => param === "documents" || (param?.startsWith("documents.") ?? false);
+    const reason =
+      failure.kind === "missing" && named(failure.param)
+        ? "again"
+        : failure.kind === "rule" && failure.code === "MEDIA_NOT_READY" && named(failure.param)
+          ? "slow"
+          : null;
+    if (reason === null) return false;
+    for (const { attachment } of documents) if (attachment.file) attachment.fail(reason);
+    return true;
+  }
+
+  return { attachPhoto, documentsRefused, photoPending, sendDocuments };
 }
 
 /** The documents the last submission said are missing, in the contract's order. */

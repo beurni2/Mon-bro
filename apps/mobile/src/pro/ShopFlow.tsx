@@ -20,9 +20,16 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { branchQuery, merchantQuery, sendSubmission, submissionKey, type Submission } from "../api/pro.ts";
+import {
+  branchQuery,
+  merchantQuery,
+  sendSubmission,
+  submissionKey,
+  type OwnBranch,
+  type Submission,
+} from "../api/pro.ts";
 import { FailureError } from "../api/query.ts";
-import type { BranchBody, MerchantBody } from "../api/shapes.ts";
+import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { ActiveRole, SwitchBranch, type BusinessBranches } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
@@ -52,7 +59,7 @@ const FILLABLE = ["branch_address", "branch_hours", "branch_photo", "identity_do
 /** What the application lacks: what the last submission said, and what this form can see is
  * empty (the address, the hours). Nothing else is guessed on the phone: what the review needs is
  * the server's to say when the application is sent. */
-export function missingOf(branch: BranchBody, submission: Submission | undefined): string[] {
+export function missingOf(branch: OwnBranch, submission: Submission | undefined): string[] {
   const missing = new Set(submission?.missing ?? []);
   if (branch.address.trim() === "") missing.add("branch_address");
   if (branch.hours.length === 0) missing.add("branch_hours");
@@ -60,12 +67,7 @@ export function missingOf(branch: BranchBody, submission: Submission | undefined
 }
 
 /** F23's rows and actions, from the merchant, its branch, what's missing and the last try. */
-export function fileOf(
-  merchant: MerchantBody,
-  branch: BranchBody,
-  missing: readonly string[],
-  submission?: Submission,
-) {
+export function fileOf(merchant: MerchantBody, branch: OwnBranch, missing: readonly string[], submission?: Submission) {
   const address: FileRow = missing.includes("branch_address") ? "toFill" : "saved";
   const photo: FileRow = branch.photos.length === 0 ? "toAdd" : "added";
   // Step 2 can add the façade's photo too, so a branch without one is offered "Compléter".
