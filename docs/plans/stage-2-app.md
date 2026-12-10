@@ -67,9 +67,9 @@ Every state below, at 390 and 320 points and 200 % text, beside its frame (or it
 
 The brief is `docs/design/handoff-3/brief.md`, in two blocks to paste, each complete on its own:
 - **Part 1, the buyer:** Stage 2's buyer states from B04's pickup due to the storefront, 51 frames and four at 320 points or 200 % text, and two questions.
-- **Part 2, Espace Pro, Founder Studio and the public storefront:** Espace Pro's leads, offers, reservations and counter (21 frames and one at 200 %), Founder Studio's buyer support and request moderation and the public storefront (13 states, from the web lane's list of 10 December 2026), and 11 of Studio's Stage 1 states the web lane built from components (S02, S03, S14), 46 frames in all, and two questions.
+- **Part 2, Espace Pro, Founder Studio and the public storefront:** Espace Pro's leads, offers, reservations and counter (21 frames and one at 200 %), Founder Studio's buyer support and request moderation and the public storefront (13 states, from the web lane's list of 10 December 2026), and 13 of Studio's Stage 1 states the web lane built from components or added since (S02, S03, S14), 48 frames in all, and two questions.
 
-The web lane confirms part 2's descriptions of its 24 states before the founder pastes it. Each export comes back attached in the app thread; slice 10 brings it in, and the web lane builds from its Studio and W03 frames. The web lane adds its new states' rows to the inventory (rule 4 of ADR-037: each lane edits its own families' rows); this PR adds the app's.
+The web lane reviewed part 2's descriptions of its states (through the coordinator, 21:50 UTC); its corrections and two more S14 states from its PR #79 are in. Each export comes back attached in the app thread; slice 10 brings it in, and the web lane builds from its Studio and W03 frames. The web lane adds its new states' rows to the inventory (rule 4 of ADR-037: each lane edits its own families' rows); this PR adds the app's.
 
 ## 7. After the independent review
 

@@ -1,6 +1,6 @@
 # Handoff 3: brief
 
-Written on 10 December 2026 by the app thread for Stage 2 (`docs/plans/stage-2-app.md`, section 6), for all three lanes: Stage 2's buyer and Espace Pro states that no handoff drew (Trouve-moi ça, offers and threads, reservations, pickup and the counter, the receipt, search, the storefront and support), Founder Studio's Stage 2 states and the public storefront from the web lane's list (passed on by the coordinator at 21:09 UTC, 10 December 2026), and 11 of Studio's Stage 1 states the web lane built from components. It comes in two parts, each complete on its own, because one brief would ask for 101 frames. The founder pastes each block into Claude Design, in the project that made handoffs 0 to 2, and attaches each export in the app thread. The app lane brings them into the repository through its design PR (`app/st2-handoff-3`), with its check in this folder.
+Written on 10 December 2026 by the app thread for Stage 2 (`docs/plans/stage-2-app.md`, section 6), for all three lanes: Stage 2's buyer and Espace Pro states that no handoff drew (Trouve-moi ça, offers and threads, reservations, pickup and the counter, the receipt, search, the storefront and support), Founder Studio's Stage 2 states and the public storefront from the web lane's list (passed on by the coordinator at 21:09 UTC, 10 December 2026), and 13 of Studio's Stage 1 states the web lane built from components or added since. It comes in two parts, each complete on its own, because one brief would ask for 103 frames. The founder pastes each block into Claude Design, in the project that made handoffs 0 to 2, and attaches each export in the app thread. The app lane brings them into the repository through its design PR (`app/st2-handoff-3`), with its check in this folder.
 
 ## Part 1: the buyer
 
@@ -127,23 +127,23 @@ Espace Pro (UI/UX spec §16, §17, §18, §22; build spec §5, §9, §14, §18),
 22. "M17 / Retrait / Acquittement / 200 %": your F21 at 200 % text.
 
 Founder Studio, Stage 2, at 1280×800 (UI/UX spec §19, §22, §27; build spec §19, §32), vous or a neutral verb:
-23. "S04 / Recherche masquée": finding a buyer by the phone's last digits or a reference, the results masked by default.
+23. "S04 / Recherche masquée": finding a buyer by the phone's last digits or a reference, the results masked by default, each with a masked customer reference to copy for support (build spec §24).
 24. "S04 / Aucun compte trouvé": no account matches, told apart from an empty queue.
 25. "S04 / Motif d'accès": the reason, linked to a case, asked before an account opens.
-26. "S04 / Compte": the account opened, still masked, with the actions allowed.
+26. "S04 / Compte": the account opened, the access reason and its case at the top, still masked, with the actions allowed; never the private budget, private notes or a pickup code.
 27. "S04 / Récupération ou suppression": a lost or recycled number (old sessions revoked, more proof before the payment history), or a deletion request (what remains and until when, build spec §32), each with its reason.
-28. "S04 / Demande traitée": the request handled, with what changed.
-29. "S05 / Demandes": the request moderation queue, and its empty state; a buyer's private budget is never shown, and a phone number only masked.
-30. "S05 / Demande": one request, without its budget, the phone masked; the decision with its reason, and its effect on the offers and threads (build spec §19).
-31. "S05 / Décision enregistrée": the decision recorded.
+28. "S04 / Demande traitée": the request handled: who handled it, when, the reason, and what changed (every privileged action records its actor and reason).
+29. "S05 / Demandes": the reported requests, each with why it's under review and since when; a buyer's private budget is never shown, and a phone number only masked. Its two empty states told apart, "Aucun dossier à traiter" and "Aucun résultat pour ces filtres" (UI/UX spec §19); draw them beside if they fit.
+30. "S05 / Demande": one request, without its budget, the phone masked; before confirming, the review lists who's affected, the outcome, the effective time and the reason (UI/UX spec §19), and the effect on each open offer, thread and reservation, reservations already made kept (build spec §19).
+31. "S05 / Décision enregistrée": the decision recorded: by whom, when, the reason, and what changed on each open offer and thread.
 
 The public storefront, mobile first at 390×844 (UI/UX spec §21, §27; build spec §18, §21):
-32. "W03 / Fiche": a branch's public page, from your F42 (M20 / Aperçu public) and your sheet 14 (page publique): verified details, hours, address and landmark, photos (the missing-photo state), active Plans d'offre, fresh prices with their confirmation time, reviews from verified purchases.
+32. "W03 / Fiche": a branch's public page, from your F42 (M20 / Aperçu public) and your sheet 14 (page publique): verified details, hours, address and landmark, photos (the missing-photo state), active Plans d'offre, prices each naming its exact pack and confirmation time (only those confirmed in the last 24 hours), reviews from verified purchases; no account or sign-in, light on data, and no "Continuer dans Mon Bro" or share image yet (Stage 5).
 33. "W03 / Restreinte ou fermée": a closed branch, "Boutique indisponible" and "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment.", nothing offered; a suspended branch reads closed and its page stays published. A restricted branch keeps "Boutique vérifiée" with "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."; draw it beside if it fits.
 34. "W03 / Introuvable": an unknown or private link, worded exactly as a missing page.
-35. "W03 / Sections vides": no opportunity and no review yet.
+35. "W03 / Sections vides": no current price, no opportunity and no review yet.
 
-Founder Studio, Stage 1 states built from components so far, at 1280×800:
+Founder Studio, Stage 1 states built from components so far, and two added since, at 1280×800:
 36. "S02 / Ajout": accepting a proposal as a new variant, with a note for the record.
 37. "S02 / Déjà au catalogue": an acceptance the catalog refuses, because a variant already holds the proposal's description or label.
 38. "S02 / Rattachement": matching a proposal to an existing variant, with a note.
@@ -152,9 +152,11 @@ Founder Studio, Stage 1 states built from components so far, at 1280×800:
 41. "S02 / Aperçu périmé": the merge's preview out of date.
 42. "S03 / File": the verification queue: each dossier with its status, branches, documents and when it arrived.
 43. "S14 / Aperçu périmé": a switch's preview out of date.
-44. "S14 / Déjà en place": a switch asked for that's already in place.
+44. "S14 / Déjà en place": a switch asked for that's already in place. Its case with no switch at all reads "Aucun interrupteur n’ouvre cette fonctionnalité à cette portée : elle y est déjà fermée. Rien n’a été modifié.", with no link to the history; draw it beside if it fits.
 45. "S14 / Activation bloquée": paid joins turned on outside the test environment, refused.
 46. "S14 / Interrupteur modifié": a switch changed: what changed, where, by whom, and the reason.
+47. "S14 / Nouvel interrupteur · commerce": a new switch at a merchant found by name: "Chercher un commerce", the results line, and "Portée" grouped by merchant, "<nom> · tout le commerce" (for example "Maison Awa · tout le commerce"), then "<boutique> · <zone>".
+48. "S14 / Aucun interrupteur": no switch set yet: each feature reads "Aucun interrupteur pour cette fonctionnalité : elle reste fermée partout."
 
 Content: the specs' fixtures only. Ben (zones Gounghin, Pissy, Patte d'Oie). Shops: Boutique A · Gounghin, Wend Électronique · Pissy, Maison Awa · Gounghin, Alimentation Wend · Pissy, Comptoir Issa · Patte d'Oie, Boutique Issa · Ouaga 2000. Today is Wednesday 2 December 2026 in Ouagadougou. Phone numbers visibly fictional and masked where the specification masks them. In Studio, the rail's foot reads "Ben · Administration", as in your Studio frames. The cashier's role reads "Caisse". No product photograph or document image: the component sheet's labelled missing-photo state, and a labelled placeholder for a document. Never a real, stock or generated photograph.
 
