@@ -19,7 +19,8 @@ export function installationId(): string {
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
- * documents and the verification's history are kept for audit (db/migrations/0006, 0008), so their
+ * documents, the verification's history and catalog proposals with their photos are kept for audit
+ * (db/migrations/0006, 0008, 0010), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -33,7 +34,9 @@ export async function removeMerchants(
   const merchants = merchantIds as string[];
   const users = userIds as string[];
   await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
-  await tx`LOCK TABLE app.branch_photo, app.verification_document, app.verification_event IN ACCESS EXCLUSIVE MODE`;
+  await tx`
+    LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
+               app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
@@ -51,6 +54,14 @@ export async function removeMerchants(
     DELETE FROM app.verification_event
     WHERE verification_id IN (SELECT id FROM app.verification WHERE merchant_id = ANY(${merchants}))`;
   await tx`ALTER TABLE app.verification_event ENABLE TRIGGER verification_event_kept`;
+  // What 0010 keeps: the merchants' proposals and their photos, and photos these accounts made.
+  await tx`ALTER TABLE app.catalog_proposal_photo DISABLE TRIGGER catalog_proposal_photo_kept`;
+  await tx`
+    DELETE FROM app.catalog_proposal_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
+  await tx`ALTER TABLE app.catalog_proposal_photo ENABLE TRIGGER catalog_proposal_photo_kept`;
+  await tx`ALTER TABLE app.catalog_proposal DISABLE TRIGGER catalog_proposal_kept`;
+  await tx`DELETE FROM app.catalog_proposal WHERE merchant_id = ANY(${merchants})`;
+  await tx`ALTER TABLE app.catalog_proposal ENABLE TRIGGER catalog_proposal_kept`;
   // Their uploads and the worker's jobs for them (db/migrations/0007).
   await tx`
     DELETE FROM app.job WHERE kind = 'upload.check' AND subject_id IN (
@@ -60,6 +71,23 @@ export async function removeMerchants(
   await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.branch WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant WHERE id = ANY(${merchants})`;
+}
+
+/**
+ * Removes the catalog's products and variants in the categories `categoryIds`, which the catalog
+ * keeps (db/migrations/0010): their delete triggers set aside in this transaction alone, as
+ * `removeMerchants` does, once the proposals naming them are gone with their merchants.
+ */
+export async function removeCatalog(tx: TransactionSql, categoryIds: readonly string[]): Promise<void> {
+  const categories = categoryIds as string[];
+  await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.variant DISABLE TRIGGER variant_kept`;
+  await tx`
+    DELETE FROM app.variant WHERE product_id IN (SELECT id FROM app.product WHERE category_id = ANY(${categories}))`;
+  await tx`ALTER TABLE app.variant ENABLE TRIGGER variant_kept`;
+  await tx`ALTER TABLE app.product DISABLE TRIGGER product_kept`;
+  await tx`DELETE FROM app.product WHERE category_id = ANY(${categories})`;
+  await tx`ALTER TABLE app.product ENABLE TRIGGER product_kept`;
 }
 
 /**

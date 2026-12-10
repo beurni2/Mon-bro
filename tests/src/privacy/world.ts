@@ -18,20 +18,30 @@
 // for information, a second merchant of the owner's ready to submit, and three merchants of people
 // who aren't roles, each with a submitted dossier (its branch, photo, documents and note) for Studio
 // to read and decide; branch photos and documents are ready uploads with their checked copies in the
-// fake Storage, so answers carry signed read URLs (docs/plans/stage-1-verification.md).
+// fake Storage, so answers carry signed read URLs (docs/plans/stage-1-verification.md). The catalog
+// (S02, M07): a variant in the world's category and one merged into it, public; proposals at the
+// merchant's first branch for Studio to read, accept, match and decide twice, one at its second
+// branch Studio rejected, and one at the competitor's, each brand, reason, note and id planted for
+// the branch's staff and Studio's admin alone (the note for the admin alone); a proposal Studio may
+// accept carries nothing private, since its product becomes the catalog's (docs/plans/stage-1-catalog.md).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
+  equivalenceKey,
+  fold,
   newSecret,
   plantSession,
   seal,
+  searchText,
   totpAt,
+  variantLabel,
   type AuthConfig,
   type FakeStorage,
   type RecordingSms,
+  type VariantFacts,
 } from "@monbro/api/testing";
 import type { Sql, TransactionSql } from "postgres";
-import { removeAccounts } from "../accounts.ts";
+import { removeAccounts, removeCatalog } from "../accounts.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -82,6 +92,11 @@ export const BRANCH_REF_READERS: readonly Role[] = ["studio.admin"];
  * Never finance.
  */
 export const DOSSIER_READERS: readonly Role[] = ["studio.admin", "studio.support"];
+/**
+ * Who reads any shop's catalog proposals in Studio (S02; spec §19): its admin alone, with the shop's
+ * note, its photos and the decision. Never support or finance.
+ */
+export const PROPOSAL_READERS: readonly Role[] = ["studio.admin"];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -210,7 +225,34 @@ export interface PlantedWorld extends World {
   freshPhoto(role: Role): Promise<string>;
   /** A verification's version now. */
   verificationVersion(verificationId: string): Promise<number>;
+  /**
+   * The catalog (S02, M07): an active variant in the world's category, one merged into it, a word of
+   * their label to search for, the proposals (`Proposals`), and the photo of the one to read.
+   */
+  readonly catalog: {
+    readonly variant: string;
+    readonly merged: string;
+    readonly word: string;
+    readonly proposals: Proposals;
+    readonly photo: string;
+  };
+  /**
+   * A new ready catalog photo of the merchant's, never attached: the manager's for the manager, the
+   * owner's for anyone else (whose attaching it is refused before it's looked at, or as not theirs);
+   * or a colleague's: the owner's for the manager, the manager's for anyone else.
+   */
+  freshCatalogPhoto(role: Role, whose?: "own" | "colleague"): Promise<string>;
 }
+
+/**
+ * Proposals of a missing product (M07): at the merchant's first branch, waiting for Studio, one to
+ * read (and refuse decisions on, with a photo and a note), one to accept, one to match, one to decide
+ * twice under one key, and one of a product the catalog already holds (its equivalence key the active
+ * variant's); one at its second branch Studio rejected; one at the competitor's branch.
+ */
+export type Proposals = Readonly<
+  Record<"review" | "accept" | "match" | "replay" | "held" | "rejected" | "competitor", string>
+>;
 
 const AT = "2026-12-02T08:40:00Z";
 const DAY_BEFORE = "2026-12-01T08:40:00Z";
@@ -607,17 +649,18 @@ export async function plantWorld(
   };
 
   /**
-   * A ready upload of `merchant`'s, with its checked copy in the fake Storage: a photo of 1200 by 900
-   * pixels, or a PDF. Its checked size is no answer's but a document's (VerificationDocument).
+   * A ready upload of `merchant`'s, with its checked copy in the fake Storage: a photo (of a branch or
+   * a product) of 1200 by 900 pixels, or a PDF. Its checked size is no answer's but a document's
+   * (VerificationDocument).
    */
   async function readyUpload(
     tx: TransactionSql,
     id: string,
     of: string,
     uploader: string,
-    purpose: "branch_photo" | "verification_document",
+    purpose: "branch_photo" | "catalog_photo" | "verification_document",
   ): Promise<void> {
-    const photo = purpose === "branch_photo";
+    const photo = purpose !== "verification_document";
     const contentType = photo ? "image/jpeg" : "application/pdf";
     await tx`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
@@ -770,6 +813,145 @@ export async function plantWorld(
     ).userId;
   }
 
+  const catalog = await plantCatalog();
+
+  /**
+   * The catalog in the world's category: a product with an active variant and one merged into it,
+   * whose names are public (searchVariants, getVariant), and the proposals (`Proposals`).
+   */
+  async function plantCatalog(): Promise<PlantedWorld["catalog"]> {
+    const word = letters(8);
+    const productName = `Témoin ${word}`;
+    const product = random("prd");
+    const variant = random("var");
+    const merged = random("var");
+    const sack = (kg: number): VariantFacts["pack"] => ({
+      count: 1,
+      container: "sac",
+      size: { value: kg, unit: "kg" },
+    });
+    const facts: VariantFacts = { productName, pack: sack(25), specs: [] };
+    const mergedFacts: VariantFacts = { productName, pack: sack(50), specs: [] };
+    const proposals = {
+      review: random("cpr"),
+      accept: random("cpr"),
+      match: random("cpr"),
+      replay: random("cpr"),
+      held: random("cpr"),
+      rejected: random("cpr"),
+      competitor: random("cpr"),
+    };
+    const first: Role[] = [...FIRST_BRANCH_STAFF, ...PROPOSAL_READERS];
+    const second: Role[] = [...SECOND_BRANCH_STAFF, ...PROPOSAL_READERS];
+    const theirs: Role[] = [...C_STAFF, ...PROPOSAL_READERS];
+    const photo = random("upl");
+    sentinels.push(
+      shopSentinel("the proposal to read's id", [proposals.review], first),
+      shopSentinel("the proposal to accept's id", [proposals.accept], first),
+      shopSentinel("the proposal to match's id", [proposals.match], first),
+      shopSentinel("the proposal decided twice's id", [proposals.replay], first),
+      shopSentinel("the proposal of a product the catalog holds's id", [proposals.held], first),
+      shopSentinel("the rejected proposal's id", [proposals.rejected], second),
+      shopSentinel("the competitor's proposal's id", [proposals.competitor], theirs),
+      shopSentinel("the proposal to read's photo's id", [photo], first),
+    );
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+               VALUES (${product}, ${category}, ${productName}, ${fold(productName)}, ${AT})`;
+      for (const [id, of, status, into] of [
+        [variant, facts, "active", null],
+        [merged, mergedFacts, "merged", variant],
+      ] as const) {
+        const label = variantLabel(of);
+        await tx`
+          INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value, size_unit,
+                                   specs, equivalence_key, search_text, status, merged_into, version, created_at,
+                                   updated_at)
+          VALUES (${id}, ${product}, ${label}, NULL, NULL, 1, 'sac', ${of.pack.size?.value ?? null}, 'kg', '[]'::jsonb,
+                  ${equivalenceKey(of)}, ${searchText(of, label)}, ${status}, ${into}, 1, ${AT}, ${AT})`;
+      }
+      /** A proposal: its brand (if private) for `readers`, its note for Studio's admin alone. */
+      const propose = async (options: {
+        id: string;
+        label: string;
+        merchant: string;
+        branch: string;
+        proposer: string;
+        readers: readonly Role[];
+        /** The product's name; a proposal Studio accepts names nothing private. */
+        productName: string;
+        privateBrand: boolean;
+        rejected?: boolean;
+      }) => {
+        const brand = options.privateBrand ? nameSentinel(`${options.label}'s brand`, options.readers) : undefined;
+        const note = nameSentinel(`${options.label}'s note to Studio`, PROPOSAL_READERS);
+        const reason = options.rejected ? nameSentinel(`${options.label}'s reason`, options.readers) : undefined;
+        sentinels.push(note, ...(brand ? [brand] : []), ...(reason ? [reason] : []));
+        const of: VariantFacts = { productName: options.productName, brand: brand?.name, pack: sack(25), specs: [] };
+        await tx`
+          INSERT INTO app.catalog_proposal (id, merchant_id, branch_id, proposer_id, category_id, product_name, brand,
+                                            grade, pack_count, pack_container, size_value, size_unit, specs,
+                                            equivalence_key, note, request_id, created_at, status, variant_id, reason,
+                                            decided_by, decided_at)
+          VALUES (${options.id}, ${options.merchant}, ${options.branch}, ${options.proposer}, ${category},
+                  ${options.productName}, ${brand?.name ?? null}, NULL, 1, 'sac', 25, 'kg', '[]'::jsonb,
+                  ${equivalenceKey(of)}, ${note.name}, ${`req_${letters(11)}`}, ${DAY_BEFORE},
+                  ${options.rejected ? "rejected" : "submitted"}, NULL, ${reason?.name ?? null},
+                  ${options.rejected ? studioUsers["studio.admin"] : null}, ${options.rejected ? AT : null})`;
+      };
+      const atFirst = {
+        merchant,
+        branch,
+        proposer: staffUsers["seller.eligible_branch"],
+        readers: first,
+        productName,
+        privateBrand: true,
+      };
+      await propose({ ...atFirst, id: proposals.review, label: "the proposal to read" });
+      await propose({
+        ...atFirst,
+        id: proposals.accept,
+        label: "the proposal to accept",
+        productName: `Nouveau ${letters(8)}`,
+        privateBrand: false,
+      });
+      await propose({ ...atFirst, id: proposals.match, label: "the proposal to match" });
+      await propose({ ...atFirst, id: proposals.replay, label: "the proposal decided twice" });
+      // The active variant's own facts, so its equivalence key is held: Studio may only match it.
+      await propose({
+        ...atFirst,
+        id: proposals.held,
+        label: "the proposal of a product the catalog holds",
+        privateBrand: false,
+      });
+      await propose({
+        id: proposals.rejected,
+        label: "the rejected proposal",
+        merchant,
+        branch: otherBranch,
+        proposer: staffUsers["staff.owner"],
+        readers: second,
+        productName,
+        privateBrand: true,
+        rejected: true,
+      });
+      await propose({
+        id: proposals.competitor,
+        label: "the competitor's proposal",
+        merchant: competitor,
+        branch: competitorBranch,
+        proposer: staffUsers["seller.competing_branch"],
+        readers: theirs,
+        productName,
+        privateBrand: true,
+      });
+      await readyUpload(tx, photo, merchant, staffUsers["staff.owner"], "catalog_photo");
+      await tx`INSERT INTO app.catalog_proposal_photo (upload_id, merchant_id, proposal_id, position)
+               VALUES (${photo}, ${merchant}, ${proposals.review}, 0)`;
+    });
+    return { variant, merged, word, proposals, photo };
+  }
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
@@ -860,6 +1042,14 @@ export async function plantWorld(
       await sql.begin((tx) => readyUpload(tx, id, merchant, uploader, "branch_photo"));
       return id;
     },
+    catalog,
+    async freshCatalogPhoto(role, whose = "own") {
+      const id = random("upl");
+      const manager = (role === "staff.manager") === (whose === "own");
+      const uploader = manager ? staffUsers["staff.manager"] : staffUsers["staff.owner"];
+      await sql.begin((tx) => readyUpload(tx, id, merchant, uploader, "catalog_photo"));
+      return id;
+    },
     async verificationVersion(verificationId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.verification WHERE id = ${verificationId}`;
       return row?.version ?? 0;
@@ -886,6 +1076,8 @@ export async function plantWorld(
       const localities = [locality, listed, closed, changes];
       await sql.begin(async (tx) => {
         await tx`DELETE FROM app.buyer_interest WHERE category_id = ${category}`;
+        // The world's variants, and those Studio's accepts made from its proposals (removed above).
+        await removeCatalog(tx, [category]);
         await tx`DELETE FROM app.category WHERE id = ${category}`;
         await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
         await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;

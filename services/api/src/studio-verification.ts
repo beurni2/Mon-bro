@@ -39,7 +39,7 @@ import { inItemOrder } from "./verification.ts";
 const rolesOf = (id: string) => OPERATIONS.find((op) => op.id === id)?.studioRoles ?? [];
 
 /** The Studio actor, after the authorization module's decision for the operation, at `now`. */
-function studioActor(
+export function studioActor(
   request: FastifyRequest,
   operationId: string,
   now: ServerNow,

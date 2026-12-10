@@ -71,6 +71,12 @@ export type Request =
    */
   | { readonly action: "branch.capability"; readonly branch: BranchFacts; readonly capability: Capability }
   /**
+   * A proposal of a missing product from a branch (proposeVariant; M07; spec §6): someone whose tasks
+   * there name a variant (`CATALOG_TASKS`: the owner, a manager, a sales clerk). The branch's other
+   * staff are refused; to anyone else the branch doesn't exist (T7, T20).
+   */
+  | { readonly action: "catalog.propose"; readonly branch: BranchFacts }
+  /**
    * An upload for a merchant (createUpload; ADR-010): a verification document, its owner alone, who
    * alone submits the verification it goes in; a branch or catalog photo, the owner or whoever holds
    * `manage_branches` at one of its branches (FQ35). Its other staff can see the merchant, so they're
@@ -91,6 +97,18 @@ export type Request =
 
 /** What an upload is for (the contract's UploadPurpose). */
 export type UploadPurpose = "verification_document" | "branch_photo" | "catalog_photo";
+
+/**
+ * The tasks that name a catalog variant (spec §6, §9, §18): answering a request with an exact
+ * product, confirming a price, publishing a Plan d'offre, counting stock. Whoever holds one at a
+ * branch may propose a product the catalog lacks from there; a pickup or a settlement names none.
+ */
+export const CATALOG_TASKS: readonly Capability[] = [
+  "answer_requests",
+  "confirm_prices",
+  "publish_offers",
+  "adjust_stock",
+];
 
 const ALLOW: Decision = Object.freeze({ allowed: true });
 const refuse = (refusal: Refusal): Decision => Object.freeze({ allowed: false, refusal });
@@ -219,6 +237,11 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return capableAt(actor.grants, request.branch, "manage_branches", now);
     case "branch.capability":
       return capableAt(actor.grants, request.branch, request.capability, now);
+    case "catalog.propose": {
+      const roles = rolesAt(actor.grants, request.branch, now);
+      if (capabilitiesOf(roles).some((capability) => CATALOG_TASKS.includes(capability))) return ALLOW;
+      return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
+    }
     case "upload.create":
       return mayUpload(actor.grants, request.merchantId, request.purpose, now);
     case "upload.read":

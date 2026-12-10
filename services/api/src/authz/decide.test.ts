@@ -261,6 +261,37 @@ describe("the authorization module", () => {
     });
   });
 
+  describe("a proposal of a missing product (proposeVariant; M07; T7, T20)", () => {
+    const gounghin = { id: GOUNGHIN, merchantId: BOUTIQUE };
+    const ask = (actor: Person, branch = gounghin) => decide(actor, { action: "catalog.propose", branch }, NOW);
+
+    it("comes from whoever's tasks at the branch name a variant: the owner, a manager, a sales clerk", () => {
+      expect(ask(owner)).toEqual(ALLOW);
+      expect(ask(owner, { id: PISSY, merchantId: BOUTIQUE })).toEqual(ALLOW);
+      expect(ask(at("manager"))).toEqual(ALLOW);
+      expect(ask(at("sales_clerk"))).toEqual(ALLOW);
+    });
+
+    it("is refused to the branch's cashier and finance, who see it; hidden from anyone else", () => {
+      expect(ask(at("cashier"))).toEqual(FORBIDDEN);
+      expect(ask(at("finance"))).toEqual(FORBIDDEN);
+      expect(ask(at("sales_clerk", PISSY))).toEqual(NOT_FOUND);
+      expect(ask(competitorStaff)).toEqual(NOT_FOUND);
+      expect(ask(competitor)).toEqual(NOT_FOUND);
+      expect(ask(ben)).toEqual(NOT_FOUND);
+      expect(ask(at("sales_clerk", GOUNGHIN, { revokedAt: NOW_US }))).toEqual(NOT_FOUND);
+      expect(decide(GUEST, { action: "catalog.propose", branch: gounghin }, NOW)).toEqual(UNAUTHENTICATED);
+      expect(decide(studio(["admin"]), { action: "catalog.propose", branch: gounghin }, NOW)).toEqual(UNAUTHENTICATED);
+    });
+
+    it("comes with a cashier's grant once another role there names a variant", () => {
+      const both = person("usr_both", [
+        grant({ merchantId: BOUTIQUE, branchId: GOUNGHIN, roles: ["cashier", "sales_clerk"] }),
+      ]);
+      expect(ask(both)).toEqual(ALLOW);
+    });
+  });
+
   describe("uploads (createUpload, getUpload; ADR-010, T6, T7)", () => {
     const create = (purpose: "verification_document" | "branch_photo" | "catalog_photo"): Request => ({
       action: "upload.create",

@@ -15,10 +15,12 @@ import {
   nameSentinel,
   PERSON_ROLES,
   phoneSentinel,
+  PROPOSAL_READERS,
   random,
   SECOND_BRANCH_STAFF,
   type Credentials,
   type PersonRole,
+  type Proposals,
   type Sentinel,
   type World,
 } from "./world.ts";
@@ -735,6 +737,140 @@ function readRequest() {
   };
 }
 
+/** Where a proposal is made, and who reads what it names: the branch's staff and Studio's admin. */
+interface ProposalAt {
+  readonly branch: (w: ReturnType<typeof planted>) => string;
+  readonly readers: readonly Role[];
+}
+const AT_FIRST: ProposalAt = { branch: (w) => w.shops.branch, readers: [...FIRST_BRANCH_STAFF, ...PROPOSAL_READERS] };
+const AT_SECOND: ProposalAt = {
+  branch: (w) => w.shops.otherBranch,
+  readers: [...SECOND_BRANCH_STAFF, ...PROPOSAL_READERS],
+};
+const AT_COMPETITOR: ProposalAt = {
+  branch: (w) => w.shops.competitorBranch,
+  readers: ["seller.competing_branch", ...PROPOSAL_READERS],
+};
+const AT_UNKNOWN: ProposalAt = { branch: () => random("brn"), readers: [] };
+
+/** Who holds a catalog task at the first branch (decide.ts CATALOG_TASKS): the owner, the manager, the sales clerk. */
+const FIRST_PROPOSERS: readonly ActiveRole[] = ["staff.owner", "staff.manager", "seller.eligible_branch"];
+
+/**
+ * The cells of a proposal at the merchant's first branch (proposeVariant; T20): `allowed` for whoever
+ * holds a catalog task there (`seller` for the sales clerk, if it differs); its cashier and finance,
+ * who hold none, FORBIDDEN; anyone else NOT_FOUND, as for a missing branch (T7).
+ */
+function proposerCells(allowed: Cell, seller: Cell = allowed): Record<ActiveRole, Cell> {
+  return shopCells({
+    "staff.owner": allowed,
+    "staff.manager": allowed,
+    "seller.eligible_branch": seller,
+    "staff.finance": FORBIDDEN_PRO,
+    "cashier.branch": FORBIDDEN_PRO,
+  });
+}
+
+/**
+ * A proposal of a missing product (proposeVariant; M07) at `at`, as `kind` names it: fresh, the same
+ * key and body sent just before (a replay: the step proposes, the cell's request replays), with a
+ * fresh catalog photo of the caller's own (the owner's, for a caller who may not upload one), a
+ * colleague's, one attached to another proposal, a phone number in the product's name, in an unknown
+ * category, or without a key. The product's name is for
+ * the branch's staff and Studio's admin; the note for Studio's admin alone.
+ */
+function proposalRequest(
+  kind: "fresh" | "replay" | "photo" | "colleague" | "attached" | "number" | "category" | "keyless",
+  at = AT_FIRST,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const name = nameSentinel(`a product ${role} proposes (${kind})`, at.readers);
+    const note = nameSentinel(`a note to Studio with a proposal (${kind})`, PROPOSAL_READERS);
+    const inName = phoneSentinel("a number in a proposed product's name");
+    const sentinels: Sentinel[] = [name, note, inName];
+    const photos: string[] = [];
+    if (kind === "photo" || kind === "colleague") {
+      const photo = await w.freshCatalogPhoto(role, kind === "photo" ? "own" : "colleague");
+      photos.push(photo);
+      // A colleague's photo is refused, so it's in no answer; the caller's own, in the branch's.
+      sentinels.push({
+        label: `a fresh catalog photo's id (${kind})`,
+        forms: [photo],
+        visibleTo: kind === "photo" ? at.readers : [],
+      });
+    }
+    // The proposal to read's photo, already attached: refused as missing, whoever names it.
+    if (kind === "attached") photos.push(w.catalog.photo);
+    const body = {
+      branch_id: at.branch(w),
+      proposed: {
+        category_id: kind === "category" ? random("cat") : world.ids.category,
+        product_name: kind === "number" ? `Riz ${inName.e164}` : name.name,
+        pack: { count: 1 },
+        specs: [],
+      },
+      ...(photos.length === 0 ? {} : { photo_upload_ids: photos }),
+      note: note.name,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && FIRST_PROPOSERS.includes(role)) {
+      await inject({
+        method: "POST",
+        url: "/v1/catalog/proposals",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "branch" },
+      });
+    }
+    return { body, headers, sentinels };
+  };
+}
+
+/** A proposal of the world's, for the path. */
+function proposalAt(which: keyof Proposals) {
+  return (world: World) => ({ proposal_id: planted(world).catalog.proposals[which] });
+}
+
+/**
+ * A decision on a proposal (decideCatalogProposal; S02), as `kind` names it: an accept, a match to
+ * the world's active variant, a rejection, a rejection sent under a key the admin sent it under just
+ * before (a replay: the step decides, the cell's request replays), or a rejection without a key. A
+ * rejection's reason is for the branch's staff and Studio's admin; an accept's or a match's, for
+ * Studio's admin alone (the branch's answers leave it out).
+ */
+function catalogDecision(which: keyof Proposals, kind: "accept" | "match" | "reject" | "replay" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.catalog.proposals[which];
+    const rejection = kind === "reject" || kind === "replay" || kind === "keyless";
+    const reason = nameSentinel(
+      `a proposal's decision's reason (${kind})`,
+      rejection ? AT_FIRST.readers : PROPOSAL_READERS,
+    );
+    const body =
+      kind === "accept"
+        ? { outcome: "accept", reason: reason.name }
+        : kind === "match"
+          ? { outcome: "match", variant_id: w.catalog.variant, reason: reason.name }
+          : { outcome: "reject", reason: reason.name };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-proposals/${id}/decisions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: AS_ADMIN,
+      });
+    }
+    return { body, headers, sentinels: [reason] };
+  };
+}
+
+/** A query's parameters, for a list. */
+const queried = (query: Record<string, string>) => (): Promise<Prepared> => Promise.resolve({ query });
+
 /** Admin's alone; support and finance FORBIDDEN, as Studio's sessions are before anything is looked up. */
 const ADMIN_ONLY = (admin: Cell) => studioCells({ admin, support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO });
 /** Admin's and support's (S03); finance FORBIDDEN. */
@@ -1407,6 +1543,80 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // A shop's proposal of a missing product (M07; spec §6, §18; T20, T54): its receipt, the branch's
+    // policy, the photos, the category; the answer the branch's (its note left out).
+    operationId: "proposeVariant",
+    states: [
+      {
+        name: "a missing product at the first branch",
+        database: "answers",
+        request: proposalRequest("fresh"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: proposalRequest("replay"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "with a fresh catalog photo of the caller's own",
+        database: "answers",
+        request: proposalRequest("photo"),
+        // The sales clerk may propose but not upload a photo (FQ35): no photo of theirs exists.
+        cells: proposerCells(ofBranch(201), NOT_FOUND_PRO),
+      },
+      {
+        name: "with a colleague's catalog photo",
+        database: "answers",
+        request: proposalRequest("colleague"),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "with a photo attached to another proposal",
+        database: "answers",
+        request: proposalRequest("attached"),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "a phone number in the product's name",
+        database: "answers",
+        request: proposalRequest("number"),
+        cells: proposerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown category",
+        database: "answers",
+        request: proposalRequest("category"),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: proposalRequest("keyless"),
+        cells: proposerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "at the second branch, where only the owner may propose",
+        database: "answers",
+        request: proposalRequest("fresh", AT_SECOND),
+        cells: shopCells({ "staff.owner": ofBranch(201), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at the competitor's branch",
+        database: "answers",
+        request: proposalRequest("fresh", AT_COMPETITOR),
+        cells: shopCells({ "seller.competing_branch": ofBranch(201) }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        request: proposalRequest("fresh", AT_UNKNOWN),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
     // Public, about no one (T19): every role gets the same list.
     operationId: "listLocalities",
     states: [{ name: "the localities", database: "answers", cells: everyRole(everyone(200)) }],
@@ -1695,6 +1905,250 @@ export const MATRIX: readonly Row[] = [
         params: () => ({ document_id: unknownId("upl") }),
         request: readRequest(),
         cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Admin's decision on a proposal (S02; T54): its receipt, the proposal locked, its state, then the
+    // variant. Before the reads, so they read what it decides. A match to a variant that isn't active
+    // answers NOT_FOUND naming variant_id, which a guessed proposal's answer doesn't: the database
+    // suite proves it (tests/src/catalog/studio.test.ts).
+    operationId: "decideCatalogProposal",
+    states: [
+      {
+        name: "an accept",
+        database: "answers",
+        params: proposalAt("accept"),
+        request: catalogDecision("accept", "accept"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a proposal already decided",
+        database: "answers",
+        params: proposalAt("accept"),
+        request: catalogDecision("accept", "reject"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a match to the active variant",
+        database: "answers",
+        params: proposalAt("match"),
+        request: catalogDecision("match", "match"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a rejection, the same key and body again",
+        database: "answers",
+        params: proposalAt("replay"),
+        request: catalogDecision("replay", "replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "an accept of a product the catalog holds",
+        database: "answers",
+        params: proposalAt("held"),
+        request: catalogDecision("held", "accept"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: proposalAt("review"),
+        request: catalogDecision("review", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown proposal",
+        database: "answers",
+        params: () => ({ proposal_id: unknownId("cpr") }),
+        request: catalogDecision("review", "reject"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // S02's queue: every shop's proposals, with its name, note and photos, to admin alone.
+    operationId: "listStudioCatalogProposals",
+    states: [
+      { name: "the queue", database: "answers", cells: ADMIN_ONLY(studio(200)) },
+      {
+        name: "the proposals waiting for Studio",
+        database: "answers",
+        request: queried({ status: "submitted" }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "the rejected proposals",
+        database: "answers",
+        request: queried({ status: "rejected" }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the queue's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("cpr") } }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A proposal (S02): the shop's, its note, photos (signed read URLs), possible duplicates, the
+    // decision and its operator, to admin alone.
+    operationId: "getStudioCatalogProposal",
+    states: [
+      {
+        name: "a proposal waiting, with a photo and a note",
+        database: "answers",
+        params: proposalAt("review"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a proposal of a product the catalog holds",
+        database: "answers",
+        params: proposalAt("held"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "an accepted proposal",
+        database: "answers",
+        params: proposalAt("accept"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a matched proposal",
+        database: "answers",
+        params: proposalAt("match"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a rejected proposal",
+        database: "answers",
+        params: proposalAt("rejected"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "the competitor's proposal",
+        database: "answers",
+        params: proposalAt("competitor"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "an unknown proposal",
+        database: "answers",
+        params: () => ({ proposal_id: unknownId("cpr") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A merchant's proposals (M07), each branch's to those who read that branch (T20): the second
+    // branch's cashier reads its own alone, the first branch's staff theirs; the competitor's, its
+    // own. After S02's decisions, so its answers carry the accepted and matched variants.
+    operationId: "listCatalogProposals",
+    states: [
+      {
+        name: "the merchant's proposals",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        cells: shopCells(Object.fromEntries(MERCHANT_STAFF.map((role) => [role, ofBranch(200)]))),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: queried({ limit: "1" }),
+        cells: shopCells(Object.fromEntries(MERCHANT_STAFF.map((role) => [role, ofBranch(200)]))),
+      },
+      {
+        name: "a cursor at the first branch, which the second branch's cashier doesn't read",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).catalog.proposals.review } }),
+        cells: shopCells({
+          ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, ofBranch(200)])),
+          "cashier.other_branch": ofBranch(422, "INVALID_REQUEST"),
+        }),
+      },
+      {
+        name: "a cursor at the second branch, which the first branch's staff don't read",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).catalog.proposals.rejected } }),
+        cells: shopCells({
+          ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, ofBranch(422, "INVALID_REQUEST")])),
+          "staff.owner": ofBranch(200),
+          "cashier.other_branch": ofBranch(200),
+        }),
+      },
+      {
+        name: "a cursor that isn't one of the merchant's proposals",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: () => Promise.resolve({ query: { cursor: random("cpr") } }),
+        cells: shopCells(Object.fromEntries(MERCHANT_STAFF.map((role) => [role, ofBranch(422, "INVALID_REQUEST")]))),
+      },
+      {
+        name: "the competitor's proposals",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.competitor }),
+        cells: shopCells({ "seller.competing_branch": ofBranch(200) }),
+      },
+      {
+        name: "an unknown merchant",
+        database: "answers",
+        params: () => ({ merchant_id: unknownId("mer") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // The shared catalog (spec §6, §26; T19): public, about no one, after S02's accept made a variant
+    // of a proposal (whose fields name nothing private, world.ts).
+    operationId: "searchVariants",
+    states: [
+      { name: "the catalog", database: "answers", cells: everyRole(everyone(200)) },
+      {
+        name: "a search in the world's category",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { q: planted(world).catalog.word, category_id: world.ids.category } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        request: queried({ limit: "1" }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a cursor that isn't one of the catalog's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("var") } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Any variant, merged or archived too (spec §6): public.
+    operationId: "getVariant",
+    states: [
+      {
+        name: "an active variant",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).catalog.variant }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a variant merged into another",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).catalog.merged }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "an unknown variant",
+        database: "answers",
+        params: () => ({ variant_id: unknownId("var") }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
       },
     ],
   },
