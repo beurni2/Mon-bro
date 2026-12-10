@@ -273,8 +273,15 @@ describe("a proposal (getStudioCatalogProposal)", () => {
       samePack.id,
       sameName.id,
     ]);
-    // The key's holder merged into another: the duplicate shown is the one it became.
-    await kit.sql`UPDATE app.variant SET status = 'merged', merged_into = ${sameName.id}, version = 2 WHERE id = ${sameKey.id}`;
+    // The key's holder merged into another (S02's merge): the duplicate shown is the one it became.
+    const merging = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
+      payload: { source_variant_id: sameKey.id, target_variant_id: sameName.id },
+    });
+    const merged = await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
+      payload: { preview_id: merging.json<Json>()["preview_id"], reason: "Doublon" },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect(merged.statusCode).toBe(201);
     const followed = (await read(admin.access, exact)).json<Json>();
     expect((followed["possible_duplicates"] as Json[])[0]?.["id"]).toBe(sameName.id);
   });

@@ -1,0 +1,407 @@
+// A branch's stock (the contract's listBranchStock, recordStockMovement and listStockMovements; spec
+// §9, §18; M11; T6, T7, T20, T22, T23, T24, T54; docs/plans/stage-1-stock.md).
+//
+// The branch's staff read its lines and their history (`decide`'s `branch.read`: the owner, and
+// anyone whose grant is at that branch); whoever holds `adjust_stock` there (the owner, a manager)
+// records a movement, through the ledger (./stock-ledger.ts), as one command (T54): the receipt; the
+// branch; the variant shared, then the line locked; the clock; the policy; then the movement.
+
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type postgres from "postgres";
+import { problem } from "./answers.ts";
+import type { Person, StaffRole } from "./authz/actor.ts";
+import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
+import { idempotencyKey, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
+import type { Deps } from "./deps.ts";
+import { allowed, branchFacts, type Refused } from "./pro.ts";
+import { send } from "./respond.ts";
+import {
+  countedSince,
+  lockLine,
+  lockVariants,
+  move,
+  ON_HAND_MAX,
+  type Counts,
+  type Line,
+  type Movement,
+  type Reason,
+} from "./stock-ledger.ts";
+import type { ServerNow } from "./time/clock.ts";
+import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+
+const counts = (row: Counts): Counts => ({
+  on_hand: row.on_hand,
+  free: row.free,
+  reserved: row.reserved,
+  pooled: row.pooled,
+});
+
+// ---- Reading.
+
+interface LineRow extends Counts {
+  variant_id: string;
+  label: string;
+  version: number;
+  updated_us: string;
+}
+
+/** A line as the branch's staff read it (the contract's StockLine). */
+function lineOf(row: LineRow): Record<string, unknown> {
+  return {
+    variant: { id: row.variant_id, label: row.label },
+    counts: counts(row),
+    version: row.version,
+    updated_at: contractInstant(fromMicros(row.updated_us) ?? 0n),
+  };
+}
+
+/** The branch's facts, and the caller as the policy judges them for reading it. */
+async function mayRead(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  branchId: string,
+): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
+  const facts = await branchFacts(tx, branchId);
+  if (facts === null) return { refusal: "NOT_FOUND" };
+  return allowed(deps, tx, request, { action: "branch.read", branch: facts });
+}
+
+/**
+ * A branch's lines (listBranchStock; M11), by variant label in French order, then by variant id. A
+ * line shows while its variant is active, or while it holds units: a merged duplicate's emptied line
+ * goes, its history stays. The cursor is the last line's variant id.
+ */
+export async function listBranchStock(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  const { branch_id: branchId } = request.params as { branch_id: string };
+  const query = request.query as { variant_id?: string; cursor?: string; limit?: number };
+  const limit = query.limit ?? 20;
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await mayRead(deps, tx, request, branchId);
+    if ("refusal" in who) return who;
+    const shown = tx`s.branch_id = ${branchId} AND s.version >= 1 AND (v.status = 'active' OR s.on_hand > 0)`;
+    let after: { label: string; id: string } | null = null;
+    if (query.cursor !== undefined) {
+      if (!ID.test(query.cursor)) return { invalid: "cursor" };
+      const [from] = await tx<{ label: string }[]>`
+        SELECT v.label FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
+        WHERE ${shown} AND s.variant_id = ${query.cursor}
+      `;
+      if (!from) return { invalid: "cursor" };
+      after = { label: from.label, id: query.cursor };
+    }
+    const rows = await tx<LineRow[]>`
+      SELECT s.variant_id, v.label, s.on_hand, s.free, s.reserved, s.pooled, s.version,
+             (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
+      FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
+      WHERE ${shown}
+        AND (${query.variant_id === undefined} OR s.variant_id = ${query.variant_id ?? ""})
+        AND (${after === null}
+             OR (v.label COLLATE app.fr, v.id) > (${after?.label ?? ""} COLLATE app.fr, ${after?.id ?? ""}::text))
+      ORDER BY v.label COLLATE app.fr, v.id
+      LIMIT ${limit + 1}
+    `;
+    return { rows };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
+  const items = answer.rows.slice(0, limit);
+  const last = answer.rows.length > limit ? items[items.length - 1] : undefined;
+  return send(reply, 200, "branch", "StockPage", {
+    items: items.map(lineOf),
+    ...(last === undefined ? {} : { next_cursor: last.variant_id }),
+  });
+}
+
+interface MovementRow extends Movement {
+  readonly branchId: string;
+  readonly variantId: string;
+  readonly label: string;
+  readonly note: string | null;
+  readonly source: "branch" | "studio";
+  readonly grantId: string | null;
+  readonly displayName: string | null;
+}
+
+/** A movement as the branch's staff read it (the contract's StockMovement): never Studio's operator. */
+function movementOf(row: MovementRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    branch_id: row.branchId,
+    variant: { id: row.variantId, label: row.label },
+    reason: row.reason,
+    on_hand_delta: row.delta.on_hand,
+    free_delta: row.delta.free,
+    reserved_delta: row.delta.reserved,
+    pooled_delta: row.delta.pooled,
+    counts_after: counts(row.after),
+    version_after: row.versionAfter,
+    ...(row.note === null ? {} : { note: row.note }),
+    recorded_by:
+      row.source === "branch"
+        ? {
+            source: "branch",
+            ...(row.grantId === null ? {} : { grant_id: row.grantId }),
+            ...(row.displayName === null ? {} : { display_name: row.displayName }),
+          }
+        : { source: "studio" },
+    recorded_at: contractInstant(row.recordedUs),
+  };
+}
+
+interface MovementDbRow {
+  id: string;
+  seq: string;
+  branch_id: string;
+  variant_id: string;
+  label: string;
+  reason: Reason;
+  on_hand_delta: number;
+  free_delta: number;
+  reserved_delta: number;
+  pooled_delta: number;
+  on_hand_after: number;
+  free_after: number;
+  reserved_after: number;
+  pooled_after: number;
+  version_after: number;
+  note: string | null;
+  source: "branch" | "studio";
+  grant_id: string | null;
+  display_name: string | null;
+  recorded_us: string;
+}
+
+/** The movements `where` names, with their variant's label and the recorder's name now (a person's only). */
+async function movementRows(
+  tx: postgres.TransactionSql,
+  where: postgres.PendingQuery<postgres.Row[]>,
+): Promise<(MovementRow & { seq: string })[]> {
+  const rows = await tx<MovementDbRow[]>`
+    SELECT m.id, m.seq::text AS seq, m.branch_id, m.variant_id, v.label, m.reason, m.on_hand_delta, m.free_delta,
+           m.reserved_delta, m.pooled_delta, m.on_hand_after, m.free_after, m.reserved_after, m.pooled_after,
+           m.version_after, m.note, m.source, m.grant_id,
+           CASE WHEN m.source = 'branch' THEN u.display_name END AS display_name,
+           (EXTRACT(EPOCH FROM m.recorded_at) * 1000000)::int8::text AS recorded_us
+    FROM app.stock_move m
+    JOIN app.variant v ON v.id = m.variant_id
+    LEFT JOIN app.app_user u ON u.id = m.recorder_id AND m.source = 'branch'
+    WHERE ${where}
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    seq: row.seq,
+    branchId: row.branch_id,
+    variantId: row.variant_id,
+    label: row.label,
+    reason: row.reason,
+    delta: { on_hand: row.on_hand_delta, free: row.free_delta, reserved: row.reserved_delta, pooled: row.pooled_delta },
+    after: { on_hand: row.on_hand_after, free: row.free_after, reserved: row.reserved_after, pooled: row.pooled_after },
+    versionAfter: row.version_after,
+    note: row.note,
+    source: row.source,
+    grantId: row.grant_id,
+    displayName: row.display_name,
+    recordedUs: fromMicros(row.recorded_us) ?? 0n,
+  }));
+}
+
+/**
+ * A branch's movements (listStockMovements; M11: its history), newest first: by the time each was
+ * recorded, then by the order they were written. The cursor is the last movement's id.
+ */
+export async function listStockMovements(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { branch_id: branchId } = request.params as { branch_id: string };
+  const query = request.query as { variant_id?: string; cursor?: string; limit?: number };
+  const limit = query.limit ?? 20;
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await mayRead(deps, tx, request, branchId);
+    if ("refusal" in who) return who;
+    let after: { recordedUs: string; seq: string } | null = null;
+    if (query.cursor !== undefined) {
+      if (!ID.test(query.cursor)) return { invalid: "cursor" };
+      const [from] = await tx<{ recorded_us: string; seq: string }[]>`
+        SELECT (EXTRACT(EPOCH FROM recorded_at) * 1000000)::int8::text AS recorded_us, seq::text AS seq
+        FROM app.stock_move WHERE id = ${query.cursor} AND branch_id = ${branchId}
+      `;
+      if (!from) return { invalid: "cursor" };
+      after = { recordedUs: from.recorded_us, seq: from.seq };
+    }
+    const rows = await movementRows(
+      tx,
+      tx`m.branch_id = ${branchId}
+         AND (${query.variant_id === undefined} OR m.variant_id = ${query.variant_id ?? ""})
+         AND (${after === null}
+              OR ((EXTRACT(EPOCH FROM m.recorded_at) * 1000000)::int8, m.seq)
+                 < (${after?.recordedUs ?? "0"}::int8, ${after?.seq ?? "0"}::int8))
+         ORDER BY m.recorded_at DESC, m.seq DESC
+         LIMIT ${limit + 1}`,
+    );
+    return { rows };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
+  const items = answer.rows.slice(0, limit);
+  const last = answer.rows.length > limit ? items[items.length - 1] : undefined;
+  return send(reply, 200, "branch", "StockMovementPage", {
+    items: items.map(movementOf),
+    ...(last === undefined ? {} : { next_cursor: last.id }),
+  });
+}
+
+// ---- Recording.
+
+type MovementBody =
+  | {
+      reason: "received" | "shelf_sale" | "discrepancy";
+      variant_id: string;
+      quantity: number;
+      expected_version?: number;
+      note?: string;
+    }
+  | { reason: "count"; variant_id: string; counted_on_hand: number; expected_version: number; note?: string };
+
+/** The roles whose capabilities hold `adjust_stock` (the owner, a manager: FQ35's default). */
+const ADJUSTERS: readonly StaffRole[] = (Object.keys(CAPABILITIES_BY_ROLE) as StaffRole[]).filter((role) =>
+  CAPABILITIES_BY_ROLE[role].includes("adjust_stock"),
+);
+
+/** The caller's grant the movement is recorded under: the owner's first, else their grant at the branch that gives it. */
+async function grantFor(
+  tx: postgres.TransactionSql,
+  person: Person,
+  branch: { id: string; merchantId: string },
+  now: ServerNow,
+): Promise<string | null> {
+  const at = pgInstant(now.epochMicroseconds);
+  const [row] = await tx<{ id: string }[]>`
+    SELECT id FROM app.staff_grant
+    WHERE user_id = ${person.userId} AND merchant_id = ${branch.merchantId} AND starts_at <= ${at}
+      AND (ends_at IS NULL OR ends_at > ${at}) AND (revoked_at IS NULL OR revoked_at > ${at})
+      AND ((role = 'owner' AND branch_id IS NULL) OR (branch_id = ${branch.id} AND role = ANY(${[...ADJUSTERS]})))
+    ORDER BY (role = 'owner') DESC, id
+    LIMIT 1
+  `;
+  return row?.id ?? null;
+}
+
+/** The policy on moving the branch's stock, at the clock sampled now (after the locks). */
+async function mayAdjust(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  branch: { id: string; merchantId: string } | null,
+): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
+  if (branch === null) return { refusal: "NOT_FOUND" };
+  return allowed(deps, tx, request, { action: "branch.capability", branch, capability: "adjust_stock" });
+}
+
+/** The movement's deltas from the line, or the refusal it meets (after the policy, so nothing is said to others). */
+function deltaOf(body: MovementBody, line: Line, versionMoved: boolean): Counts | Refused {
+  const none = { reserved: 0, pooled: 0 };
+  if (body.reason === "count") {
+    if (body.expected_version !== line.version) {
+      return { refusal: "VERSION_CONFLICT", facts: line.version >= 1 ? { current_version: line.version } : {} };
+    }
+    const change = body.counted_on_hand - line.on_hand;
+    if (line.free + change < 0) return { refusal: "STOCK_CONFLICT", facts: { available: line.free } };
+    return { on_hand: change, free: change, ...none };
+  }
+  if (versionMoved) {
+    return { refusal: "VERSION_CONFLICT", facts: line.version >= 1 ? { current_version: line.version } : {} };
+  }
+  if (body.reason === "received") {
+    if (line.on_hand + body.quantity > ON_HAND_MAX) return { refusal: "INVALID_REQUEST", facts: { param: "quantity" } };
+    return { on_hand: body.quantity, free: body.quantity, ...none };
+  }
+  if (body.quantity > line.free) return { refusal: "STOCK_CONFLICT", facts: { available: line.free } };
+  return { on_hand: -body.quantity, free: -body.quantity, ...none };
+}
+
+/**
+ * Records a movement of a branch's stock (recordStockMovement; M11), as one command (T54). A count
+ * must start from the line's version now; a receipt, a shelf sale or a discrepancy queued against an
+ * older version applies unless a count landed since (the contract's rule), or the version is newer
+ * than the line's. Free stock never goes below zero (T22, T23).
+ */
+export async function recordStockMovement(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { branch_id: branchId } = request.params as { branch_id: string };
+  const body = request.body as MovementBody;
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  if (key === undefined) {
+    // The policy first, so a caller who can't see the branch learns nothing from the header (T7).
+    const who = await deps.sql.begin(async (tx) => mayAdjust(deps, tx, request, await branchFacts(tx, branchId)));
+    if ("refusal" in who) return problem(reply, who.refusal, who.facts);
+    return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+  }
+  const actor = request.authenticated?.actor;
+  const receipt = {
+    callerId: actor?.kind === "person" ? actor.userId : "",
+    operationId: "recordStockMovement",
+    key,
+    hash: requestHash(request.method, request.url, body),
+    mayReplay: async (tx: postgres.TransactionSql): Promise<Refusing> => {
+      const who = await mayAdjust(deps, tx, request, await branchFacts(tx, branchId));
+      return "refusal" in who ? who : undefined;
+    },
+  };
+  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    const branch = await branchFacts(tx, branchId);
+    // The locks (./stock-ledger.ts): the variant shared, then the line, made empty if it isn't there.
+    const variant =
+      branch === null ? undefined : (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
+    const line = branch !== null && variant?.status === "active" ? await lockLine(tx, branchId, body.variant_id) : null;
+    const who = await mayAdjust(deps, tx, request, branch);
+    if ("refusal" in who || branch === null) return "refusal" in who ? who : { refusal: "NOT_FOUND" };
+    if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
+    if (line === null) return { refusal: "STATE_CONFLICT" };
+    const expected = body.expected_version;
+    const versionMoved =
+      body.reason !== "count" &&
+      expected !== undefined &&
+      (expected > line.version || (await countedSince(tx, line, expected)));
+    const delta = deltaOf(body, line, versionMoved);
+    if ("refusal" in delta) return delta;
+    const grantId = await grantFor(tx, who.person, branch, who.now);
+    if (grantId === null) throw new Error("stock: the policy allowed a movement no grant gives");
+    const done = await move(tx, line, {
+      reason: body.reason,
+      delta,
+      note: body.note,
+      recorder: { source: "branch", personId: who.person.userId, grantId },
+      requestId: request.id,
+      now: who.now,
+    });
+    const [name] = await tx<{ display_name: string | null }[]>`
+      SELECT display_name FROM app.app_user WHERE id = ${who.person.userId}
+    `;
+    return {
+      ok: {
+        status: 201,
+        audience: "branch",
+        schema: "StockMovement",
+        value: movementOf({
+          ...done.movement,
+          branchId,
+          variantId: variant.id,
+          label: variant.label,
+          note: body.note ?? null,
+          source: "branch",
+          grantId,
+          displayName: name?.display_name ?? null,
+        }),
+        now: who.now,
+      },
+    };
+  });
+}

@@ -166,6 +166,28 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
+    // The branch's stock and its history (M11): counts and movements, each with its note and who
+    // recorded it, by their grant and name; never Studio's operator, whose merge says `studio` alone.
+    StockPage: ["items", "next_cursor"],
+    StockLine: ["variant", "counts", "version", "updated_at"],
+    StockCounts: ["on_hand", "free", "reserved", "pooled"],
+    StockMovementPage: ["items", "next_cursor"],
+    StockMovement: [
+      "id",
+      "branch_id",
+      "variant",
+      "reason",
+      "on_hand_delta",
+      "free_delta",
+      "reserved_delta",
+      "pooled_delta",
+      "counts_after",
+      "version_after",
+      "note",
+      "recorded_by",
+      "recorded_at",
+    ],
+    "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
     Error: ERROR_FIELDS,
   },
   // The public storefront as a guest will see it (W03, T16), previewed by the owner or a manager.
@@ -266,6 +288,11 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
+    // S02's merges (spec §19; ux §27): what a merge would touch, by counts, never which branches;
+    // the merge made, with its reason and operator.
+    VariantMergePreview: ["preview_id", "source", "target", "affected", "expires_at", "server_time"],
+    "VariantMergePreview.affected": ["branches", "stock_lines", "units"],
+    VariantMerge: ["id", "source", "target", "reason", "by", "movements", "merged_at"],
     Error: ERROR_FIELDS,
   },
 };

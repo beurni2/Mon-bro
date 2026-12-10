@@ -281,7 +281,7 @@ export async function lockGeography(tx: postgres.TransactionSql, mode: "shared" 
 export interface AuditEvent {
   readonly actorId: string;
   readonly action: string;
-  readonly targetType: "locality" | "zone" | "verification" | "document" | "catalog_proposal";
+  readonly targetType: "locality" | "zone" | "verification" | "document" | "catalog_proposal" | "variant";
   readonly targetId: string;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes
@@ -302,8 +302,8 @@ export async function audit(tx: postgres.TransactionSql, event: AuditEvent): Pro
 
 /** An event for the outbox (T55), committed with the change; its payload holds ids and versions only. */
 export interface OutboxEvent {
-  readonly type: "geography.changed" | "verification.decided" | "catalog_proposal.decided";
-  readonly aggregateType: "locality" | "zone" | "verification" | "catalog_proposal";
+  readonly type: "geography.changed" | "verification.decided" | "catalog_proposal.decided" | "variant.merged";
+  readonly aggregateType: "locality" | "zone" | "verification" | "catalog_proposal" | "variant";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

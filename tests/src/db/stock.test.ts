@@ -1,0 +1,302 @@
+// The stock ledger and merges hold the shapes db/migrations/0011_stock.sql gives them, whatever the API
+// sends (spec §9, §19, §26; T22, T59): a line is never negative and adds up; it starts empty and moves
+// only through the movement written for its next version, by that movement's deltas; a movement is
+// applied by the commit, and a line made in a transaction has moved by then; each reason has its
+// shape; the ledger and the merges are kept; a variant is merged only with its merge's record, into an
+// active variant. Each test writes its own rows, with random ids, in a transaction that is rolled back.
+import type { TransactionSql } from "postgres";
+import { afterAll, describe, expect, it } from "vitest";
+import { appSql, rolledBack, sqlState } from "../database.ts";
+import { randomId } from "../random.ts";
+
+const sql = appSql(2);
+afterAll(() => sql.end({ timeout: 5 }));
+
+const AT = "2026-12-02T08:40:00Z";
+const LATER = "2026-12-02T09:40:00Z";
+const CHECK = "23514";
+const UNIQUE = "23505";
+const REFUSED = "23000";
+const FOREIGN = "23503";
+const REQUEST = `req_${"a".repeat(22)}`;
+
+const id = (prefix: string) => randomId(prefix);
+
+async function variant(tx: TransactionSql, status = "active"): Promise<string> {
+  const [cat, prd, vrt] = [id("cat"), id("prd"), id("var")];
+  await tx`INSERT INTO app.category (id, name, active, created_at, updated_at)
+           VALUES (${cat}, ${`Rayon ${cat}`}, true, ${AT}, ${AT})`;
+  await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+           VALUES (${prd}, ${cat}, 'Riz parfumé', 'riz parfume', ${AT})`;
+  await tx`
+    INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status, version,
+                             created_at, updated_at)
+    VALUES (${vrt}, ${prd}, ${`Riz parfumé · ${vrt}`}, 1, '[]'::jsonb, ${id("key")}, 'riz parfume', ${status}, 1,
+            ${AT}, ${AT})`;
+  return vrt;
+}
+
+async function branch(tx: TransactionSql): Promise<string> {
+  const [loc, zon, mer, brn] = [id("loc"), id("zon"), id("mer"), id("brn")];
+  await tx`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
+           VALUES (${loc}, ${`Ville ${loc}`}, 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
+  await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+           VALUES (${zon}, ${loc}, 'Gounghin', true, ${AT}, ${AT})`;
+  await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+           VALUES (${mer}, 'Maison Awa', '+22670123456', 1, ${AT}, ${AT})`;
+  await tx`
+    INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, hours, version,
+                            created_at, updated_at)
+    VALUES (${brn}, ${mer}, ${id("bq")}, 'Maison Awa', ${zon}, ${loc}, 'Rue 12', '[]'::jsonb, 1, ${AT}, ${AT})`;
+  return brn;
+}
+
+interface Move {
+  reason?: string;
+  delta?: [number, number, number, number];
+  after?: [number, number, number, number];
+  version?: number;
+  note?: string | null;
+  source?: "branch" | "studio";
+  merge?: string | null;
+  at?: string;
+}
+
+/** A movement of the line (`brn`, `vrt`), a receipt of 5 to version 1 unless `move` says otherwise. */
+async function moveRow(tx: TransactionSql, brn: string, vrt: string, move: Move = {}): Promise<string> {
+  const smv = id("smv");
+  const [dh, df, dr, dp] = move.delta ?? [5, 5, 0, 0];
+  const [ah, af, ar, ap] = move.after ?? [5, 5, 0, 0];
+  const source = move.source ?? "branch";
+  await tx`
+    INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
+                                pooled_delta, on_hand_after, free_after, reserved_after, pooled_after, version_after,
+                                note, source, recorder_id, grant_id, merge_id, request_id, recorded_at)
+    VALUES (${smv}, ${brn}, ${vrt}, ${move.reason ?? "received"}, ${dh}, ${df}, ${dr}, ${dp}, ${ah}, ${af}, ${ar},
+            ${ap}, ${move.version ?? 1}, ${move.note ?? null}, ${source}, 'usr_x',
+            ${source === "branch" ? "grt_x" : null}, ${move.merge ?? null}, ${REQUEST}, ${move.at ?? AT})`;
+  return smv;
+}
+
+/** Applies a movement's change to the line, as the ledger does after writing it. */
+function apply(
+  tx: TransactionSql,
+  brn: string,
+  vrt: string,
+  counts: [number, number, number, number],
+  version: number,
+  at = AT,
+) {
+  const [h, f, r, p] = counts;
+  return tx`UPDATE app.branch_stock SET on_hand = ${h}, free = ${f}, reserved = ${r}, pooled = ${p},
+                                        version = ${version}, updated_at = ${at}
+            WHERE branch_id = ${brn} AND variant_id = ${vrt}`;
+}
+
+const newLine = (tx: TransactionSql, brn: string, vrt: string) =>
+  tx`INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
+     VALUES (${brn}, ${vrt}, 0, 0, 0, 0, 0)`;
+
+describe("a branch's stock line", () => {
+  it("starts empty at version 0, and moves only through the movement written for its next version", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, vrt] = [await branch(tx), await variant(tx)];
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
+                     VALUES (${brn}, ${vrt}, 5, 5, 0, 0, 0)`,
+        ),
+      ).toBe(REFUSED);
+      await newLine(tx, brn, vrt);
+      // No movement for version 1: refused; with one, the change it says, and no other.
+      expect(await sqlState(tx, (sp) => apply(sp, brn, vrt, [5, 5, 0, 0], 1))).toBe(REFUSED);
+      await moveRow(tx, brn, vrt);
+      expect(await sqlState(tx, (sp) => apply(sp, brn, vrt, [6, 6, 0, 0], 1))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => apply(sp, brn, vrt, [5, 5, 0, 0], 2))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => apply(sp, brn, vrt, [5, 5, 0, 0], 1, LATER))).toBe(REFUSED);
+      await apply(tx, brn, vrt, [5, 5, 0, 0], 1);
+      // The same version can't be moved twice, nor a version skipped.
+      expect(await sqlState(tx, (sp) => moveRow(sp, brn, vrt))).toBe(UNIQUE);
+      await moveRow(tx, brn, vrt, { reason: "shelf_sale", delta: [-2, -2, 0, 0], after: [3, 3, 0, 0], version: 3 });
+      expect(await sqlState(tx, (sp) => apply(sp, brn, vrt, [3, 3, 0, 0], 3))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.branch_stock WHERE branch_id = ${brn}`)).toBe(REFUSED);
+    });
+  });
+
+  it("is never negative, and its on hand is always free + reserved + pooled", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, vrt] = [await branch(tx), await variant(tx)];
+      await newLine(tx, brn, vrt);
+      await moveRow(tx, brn, vrt);
+      await apply(tx, brn, vrt, [5, 5, 0, 0], 1);
+      expect(
+        await sqlState(tx, (sp) =>
+          moveRow(sp, brn, vrt, { reason: "shelf_sale", delta: [-6, -6, 0, 0], after: [-1, -1, 0, 0], version: 2 }),
+        ),
+      ).toBe(CHECK);
+      // The line's own checks, under the ledger's trigger, which refuses first.
+      await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+      await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_moves`;
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.branch_stock SET free = -1, on_hand = -1 WHERE branch_id = ${brn}`),
+      ).toBe(CHECK);
+      expect(await sqlState(tx, (sp) => sp`UPDATE app.branch_stock SET free = 4 WHERE branch_id = ${brn}`)).toBe(CHECK);
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.branch_stock SET updated_at = NULL WHERE branch_id = ${brn}`),
+      ).toBe(CHECK);
+    });
+  });
+
+  it("must have moved by the commit, and every movement must have been applied to it", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, vrt] = [await branch(tx), await variant(tx)];
+      // The deferred checks, run where the commit would run them.
+      const committed = (body: (sp: TransactionSql) => Promise<unknown>) =>
+        sqlState(tx, async (sp) => {
+          await body(sp);
+          await sp`SET CONSTRAINTS ALL IMMEDIATE`;
+        });
+      expect(await committed((sp) => newLine(sp, brn, vrt))).toBe(REFUSED);
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      expect(
+        await committed(async (sp) => {
+          await newLine(sp, brn, vrt);
+          await moveRow(sp, brn, vrt);
+        }),
+      ).toBe(REFUSED);
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      expect(
+        await committed(async (sp) => {
+          await newLine(sp, brn, vrt);
+          await moveRow(sp, brn, vrt);
+          await apply(sp, brn, vrt, [5, 5, 0, 0], 1);
+        }),
+      ).toBe("none");
+    });
+  });
+});
+
+describe("a movement", () => {
+  it("adds up, and has its reason's shape", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, vrt] = [await branch(tx), await variant(tx)];
+      await newLine(tx, brn, vrt);
+      const refused = async (move: Move) => sqlState(tx, (sp) => moveRow(sp, brn, vrt, move));
+      expect(await refused({ delta: [5, 4, 0, 0] })).toBe(CHECK);
+      expect(await refused({ after: [5, 4, 0, 0] })).toBe(CHECK);
+      expect(await refused({ delta: [5, 4, 1, 0], after: [5, 4, 1, 0] })).toBe(CHECK);
+      expect(await refused({ delta: [-1, -1, 0, 0] })).toBe(CHECK);
+      expect(await refused({ reason: "shelf_sale" })).toBe(CHECK);
+      expect(await refused({ reason: "discrepancy", delta: [-1, -1, 0, 0], after: [0, 0, 0, 0] })).toBe(CHECK);
+      expect(
+        await refused({ reason: "discrepancy", delta: [-1, -1, 0, 0], after: [0, 0, 0, 0], note: "Cassé", version: 9 }),
+      ).toBe("none");
+      expect(await refused({ reason: "count", delta: [0, 0, 0, 0], after: [0, 0, 0, 0], note: " " })).toBe(CHECK);
+      expect(await refused({ reason: "count", delta: [0, 0, 0, 0], after: [0, 0, 0, 0], note: "x".repeat(301) })).toBe(
+        CHECK,
+      );
+      // A merge's reasons are Studio's, with a merge; a branch's are a branch's, with a grant.
+      expect(await refused({ reason: "merge_in" })).toBe(CHECK);
+      expect(await refused({ source: "studio" })).toBe(CHECK);
+      expect(await refused({ reason: "merge_in", source: "studio", merge: "vmg_nothing" })).toBe(FOREIGN);
+      // A line that doesn't exist has no movement.
+      expect(await sqlState(tx, async (sp) => moveRow(sp, await branch(sp), vrt))).toBe(FOREIGN);
+    });
+  });
+
+  it("is kept: the ledger is append-only", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, vrt] = [await branch(tx), await variant(tx)];
+      await newLine(tx, brn, vrt);
+      const smv = await moveRow(tx, brn, vrt);
+      await apply(tx, brn, vrt, [5, 5, 0, 0], 1);
+      expect(await sqlState(tx, (sp) => sp`UPDATE app.stock_move SET note = 'x' WHERE id = ${smv}`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.stock_move WHERE id = ${smv}`)).toBe(REFUSED);
+    });
+    // Truncating, in a transaction of its own (one with movements waiting for the commit's checks can't).
+    await rolledBack(sql, async (tx) => {
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.stock_move`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.branch_stock CASCADE`)).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`TRUNCATE app.variant_merge CASCADE`)).toBe(REFUSED);
+    });
+  });
+});
+
+describe("a merge", () => {
+  async function preview(tx: TransactionSql, source: string, target: string): Promise<string> {
+    const vmp = id("vmp");
+    await tx`
+      INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                             target_version, branches, stock_lines, units, lines, created_at,
+                                             expires_at)
+      VALUES (${vmp}, 'usr_x', ${source}, ${target}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+    return vmp;
+  }
+
+  async function merge(tx: TransactionSql, source: string, target: string): Promise<string> {
+    const vmg = id("vmg");
+    await tx`
+      INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                     movements, merged_at)
+      VALUES (${vmg}, ${await preview(tx, source, target)}, ${source}, ${target}, 'Doublon', 'usr_x', 0, ${AT})`;
+    return vmg;
+  }
+
+  const merged = (tx: TransactionSql, source: string, target: string) =>
+    tx`UPDATE app.variant SET status = 'merged', merged_into = ${target}, version = 2 WHERE id = ${source}`;
+
+  it("marks a variant merged only with its record, into an active variant", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [source, target] = [await variant(tx), await variant(tx)];
+      expect(await sqlState(tx, (sp) => merged(sp, source, target))).toBe(REFUSED);
+      const archived = await variant(tx, "archived");
+      await merge(tx, source, archived);
+      expect(await sqlState(tx, (sp) => merged(sp, source, archived))).toBe(REFUSED);
+      const other = await variant(tx);
+      await merge(tx, other, target);
+      expect(await sqlState(tx, (sp) => merged(sp, other, target))).toBe("none");
+      // Once merged, a variant can't be merged again, nor its merge changed.
+      expect(await sqlState(tx, (sp) => merge(sp, other, source))).toBe(UNIQUE);
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.variant_merge SET reason = 'x' WHERE source_variant_id = ${other}`),
+      ).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => sp`DELETE FROM app.variant_merge WHERE source_variant_id = ${other}`)).toBe(
+        REFUSED,
+      );
+    });
+  });
+
+  it("empties the duplicate's line with merge_out and adds to the target's with merge_in", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [brn, source, target] = [await branch(tx), await variant(tx), await variant(tx)];
+      await newLine(tx, brn, source);
+      await moveRow(tx, brn, source);
+      await apply(tx, brn, source, [5, 5, 0, 0], 1);
+      const vmg = await merge(tx, source, target);
+      const studio = { source: "studio" as const, merge: vmg, version: 2 };
+      expect(
+        await sqlState(tx, (sp) =>
+          moveRow(sp, brn, source, { ...studio, reason: "merge_out", delta: [-4, -4, 0, 0], after: [1, 1, 0, 0] }),
+        ),
+      ).toBe(CHECK);
+      await moveRow(tx, brn, source, { ...studio, reason: "merge_out", delta: [-5, -5, 0, 0], after: [0, 0, 0, 0] });
+      await apply(tx, brn, source, [0, 0, 0, 0], 2);
+      await newLine(tx, brn, target);
+      expect(
+        await sqlState(tx, (sp) =>
+          moveRow(sp, brn, target, {
+            ...studio,
+            version: 1,
+            reason: "merge_in",
+            delta: [-5, -5, 0, 0],
+            after: [0, 0, 0, 0],
+          }),
+        ),
+      ).toBe(CHECK);
+      await moveRow(tx, brn, target, { ...studio, version: 1, reason: "merge_in" });
+      await apply(tx, brn, target, [5, 5, 0, 0], 1);
+      await merged(tx, source, target);
+    });
+  });
+});
