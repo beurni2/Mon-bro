@@ -17,7 +17,7 @@ export function Card({
 }: {
   children: ReactNode;
   tone?: "plain" | "neutral" | "hero";
-  style?: ViewStyle;
+  style?: ViewStyle | undefined;
   testID?: string | undefined;
 }) {
   return (
@@ -30,20 +30,28 @@ export function Card({
   );
 }
 
-/** A neutral panel headed by an icon in a circle and a title (handoff 1's F02, F03, F09, F19). */
+/** A neutral panel headed by an icon in a circle and a title (handoff 1's F02, F03, F09, F19).
+ * `edge` is handoff 1's `.confirmed` (a forest edge: F26's approval) or `.warn` (a critical edge:
+ * F27, F28); the title always says the state too, never the colour alone (T49). */
 export function StatusCard({
   icon,
   title,
   children,
+  edge,
   testID,
 }: {
   icon: IconName;
   title: string;
   children?: ReactNode;
+  edge?: "confirmed" | "warn" | undefined;
   testID?: string | undefined;
 }) {
   return (
-    <Card tone="neutral" testID={testID}>
+    <Card
+      tone="neutral"
+      testID={testID}
+      style={edge === "confirmed" ? styles.confirmed : edge === "warn" ? styles.failure : undefined}
+    >
       <View style={styles.head}>
         <View style={styles.circle}>
           <Icon name={icon} color={color.forest} />
@@ -149,7 +157,98 @@ export function ActionCard({
   );
 }
 
+/** Label and value in rows, a hairline between them, the value in bold at the row's end (handoff 1's
+ * F23 "Entreprise · Maison Awa", F29 "Identité de règlement · En vérification"). Each row is read
+ * as one: "Entreprise, Maison Awa". */
+export function Rows({
+  title,
+  rows,
+  testID,
+}: {
+  title?: string | undefined;
+  rows: readonly { label: string; value: string; testID?: string }[];
+  testID?: string | undefined;
+}) {
+  return (
+    <Card testID={testID} style={styles.rowsCard}>
+      {title ? (
+        <Txt variant="section" style={styles.rowsTitle}>
+          {title}
+        </Txt>
+      ) : null}
+      {rows.map((row, index) => (
+        <View
+          key={row.label}
+          accessible
+          accessibilityLabel={`${row.label}, ${row.value}`}
+          testID={row.testID}
+          style={[styles.row, index > 0 && styles.rowRule]}
+        >
+          <Txt variant="sub" style={styles.rowLabel}>
+            {row.label}
+          </Txt>
+          <Txt variant="strong" style={styles.rowValue}>
+            {row.value}
+          </Txt>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** A heading and what's granted, each with the check before it (handoff 1's F26, F29 and F32: "Vos
+ * activités autorisées"). */
+export function Checks({ title, items, testID }: { title: string; items: readonly string[]; testID?: string }) {
+  return (
+    <Card testID={testID}>
+      <Txt variant="section">{title}</Txt>
+      {items.map((item) => (
+        <View key={item} style={styles.check}>
+          <Icon name="check" color={color.forest} />
+          <Txt style={styles.headText}>{item}</Txt>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
+export function Badge({ label, testID }: { label: string; testID?: string }) {
+  return (
+    <View style={styles.badge} testID={testID}>
+      <Txt variant="fine" tone="ink">
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  rowsCard: { gap: 0 },
+  rowsTitle: { marginBottom: 4 },
+  // The label and the value share the row in two boxes of their own: a value set in a box only as
+  // wide as its words broke before its last word on the emulator ("À / renseigner"), and each grows
+  // onto more lines at 200 % rather than leaving the row.
+  row: {
+    minHeight: touch,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+  },
+  rowRule: { borderTopWidth: 1, borderTopColor: hairline.row },
+  rowLabel: { flex: 1 },
+  rowValue: { flex: 1, textAlign: "right" },
+  check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
+  badge: {
+    alignSelf: "flex-start",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    backgroundColor: color.cream,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
   card: {
     backgroundColor: color.surface,
     borderWidth: 1,
@@ -160,6 +259,7 @@ const styles = StyleSheet.create({
   },
   neutral: { borderLeftWidth: 3, borderLeftColor: color.control },
   failure: { borderLeftColor: color.critical },
+  confirmed: { borderLeftColor: color.forest },
   hero: { backgroundColor: color.forest, borderColor: color.forest, padding: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   headText: { flex: 1 },

@@ -12,6 +12,8 @@ export const fixtures = {
   link: { product: "Ventilateur sur pied", branch: "Boutique A · Gounghin" },
   /** Espace Pro's header on the components sheet: one of the specs' shops and its branch. */
   pro: { business: "Maison Awa", branch: "Gounghin" },
+  /** M01 / Première boutique's address, as handoff 1's F22 writes it. */
+  address: "Adresse de démonstration · Gounghin",
   phone: "00000027",
   phoneSuffix: "27",
   code: "482916",
@@ -87,3 +89,45 @@ export const labAnswers = {
     invitations: [],
   },
 };
+
+/** Maison Awa as its owner reads it (M02), in each of handoff 1's F24 to F29 states: the times are
+ * F24's "2 décembre à 09:05", the reasons Studio's words in F25, F27 and F28. */
+type Status = "submitted" | "needs_information" | "approved" | "restricted" | "rejected" | "draft";
+const at = "2026-12-02T09:05:00.000Z";
+export function labMerchant(
+  status: Status,
+  more: {
+    reason?: string;
+    requested_items?: ("branch_photo" | "branch_address")[];
+    permitted_activities?: ("answer_requests" | "confirm_daily_prices" | "offer_plans")[];
+    eligibility?: "not_started" | "pending" | "eligible" | "suspended";
+  } = {},
+) {
+  const decided = status !== "submitted" && status !== "draft";
+  return {
+    id: maisonAwa.id,
+    business_name: maisonAwa.business_name,
+    business_phone_suffix: "27",
+    category_ids: ["cat_electronique"],
+    branches: [{ id: "br_maison_awa_gounghin", merchant_id: maisonAwa.id, name: "Maison Awa", zone: gounghin }],
+    verification: {
+      id: "ver_maison_awa",
+      status,
+      permitted_activities: more.permitted_activities ?? [],
+      requested_items: more.requested_items ?? [],
+      ...(more.reason ? { reason: more.reason } : {}),
+      ...(status !== "draft" ? { submitted_at: at } : {}),
+      ...(decided ? { decided_at: at } : {}),
+      version: 2,
+    },
+    campaign_eligibility: {
+      status: more.eligibility ?? "not_started",
+      missing:
+        more.eligibility === "eligible"
+          ? []
+          : (["settlement_identity", "operational_readiness", "paid_feature"] as const),
+    },
+    version: 2,
+    created_at: at,
+  };
+}

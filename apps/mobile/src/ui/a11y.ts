@@ -14,13 +14,18 @@ export function useAnnounce(key: string | null, text: string | undefined) {
   }, [key, text]);
 }
 
-/** Focuses the input when an error appears (not on the first render, nor while it stays). */
-export function useFocusOnError(error: string | undefined, input: { current: { focus: () => void } | null }) {
+/** Focuses the input when an error appears (not on the first render, nor while it stays), unless
+ * an earlier field of the form took it (`first` false): the first invalid field has the focus. */
+export function useFocusOnError(
+  error: string | undefined,
+  input: { current: { focus: () => void } | null },
+  first = true,
+) {
   const had = useRef(Boolean(error));
   useEffect(() => {
-    if (error && !had.current) input.current?.focus();
+    if (error && !had.current && first) input.current?.focus();
     had.current = Boolean(error);
-  }, [error, input]);
+  }, [error, input, first]);
 }
 
 /** Gives focus back to `target` when `open` turns false: a list or a question closing returns the

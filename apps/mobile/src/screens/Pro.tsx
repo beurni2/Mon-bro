@@ -1,28 +1,34 @@
-// Espace Pro before Stage 2 (spec §18; ux §01, §16): its header names the mode and the active
-// branch, as handoff 0's sheet 11 draws it ("Espace Pro" over the business, the branch with its pin),
-// and each tab says honestly that nothing is there yet, as handoff 2 draws it: M04 / Rien à traiter
-// (F12, with D6's line), M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente
-// (F17), each naming the branch under its panel. A shop's business and branches arrive with
-// Stage 1's registration (M01) and branch switch (M03); until then the header says no branch is
-// active, and the Lab shows Maison Awa · Gounghin. M04's "Répondre aux recherches" and M06's "Voir
-// les demandes" open Demandes; F12's "Créer un Plan d'offre" and "Confirmer mes Prix du Jour" come
-// with the stages that build them, and "Dernière actualisation" once the dashboard reads its queue
-// (Stage 2). "Revenir à mes achats" returns to the buyer's Moi, where the mode was entered: the
-// frames draw no way back but Android's Back, and iOS has none. M20 / Aucune boutique keeps its
-// Stage 0 build until slice 5 words it by state (handoff 2's D3).
+// Espace Pro before Stage 2 (spec §18; ux §01, §16): its header names the mode, the business and the
+// active branch by its zone with its pin, as handoffs 0 to 2 draw it (pressable to M03 / Changer de
+// boutique when the person works at more than one branch); during M01's first step it says
+// "Première boutique" (F21), with a business and no branch "Aucune boutique" (F18), with neither
+// "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
+// M04 / Rien à traiter (F12, with D6's line), M05 / Aucune demande (F13), M06 / Aucune offre (F14) and
+// M16 / Aucune vente (F17), each naming the branch under its panel. M04's "Répondre aux recherches"
+// and M06's "Voir les demandes" open Demandes; F12's "Créer un Plan d'offre" and "Confirmer mes Prix
+// du Jour" come with the stages that build them, and "Dernière actualisation" once the dashboard
+// reads its queue (Stage 2). "Revenir à mes achats" returns to the buyer's Moi, where the mode was
+// entered: the frames draw no way back but Android's Back, and iOS has none.
+//
+// M20 / Aucune boutique is worded by state (handoff 2's D3, F18): no business yet, "Aucune entreprise
+// créée" and "Commencer l'inscription"; M01's first step kept on this phone, F18's own card with
+// the business it names and "Reprendre l'inscription"; a business with no branch, "Ajouter ma
+// première boutique" for its owner. While Espace Pro's context is read, or if it can't be, the tab
+// says so (`ProWaiting`).
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, StatusCard } from "../ui/Card.tsx";
+import { ActionCard, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
-export type ProTab = "home" | "requests" | "offers" | "sales" | "shop";
+export type ProTab = "home" | "requests" | "offers" | "sales";
 
 /** The active branch: its business and its name, as the header and the panels name it. */
 export type ProScope = { business: string; branch: string };
@@ -34,25 +40,167 @@ const EMPTY: Record<ProTab, { icon: IconName; title: Key; body: Key; heading?: K
   requests: { icon: "search", title: "empty.requestsTitle", body: "empty.requestsBody", heading: "tabs.requests" },
   offers: { icon: "tag", title: "empty.offersTitle", body: "empty.offersBody", heading: "tabs.offers" },
   sales: { icon: "receipt", title: "empty.salesTitle", body: "empty.salesBody", heading: "tabs.sales" },
-  shop: { icon: "shop", title: "empty.shopTitle", body: "empty.shopBody" },
 };
 
-export function ProHeader({ business, branch }: { business?: string | undefined; branch?: string | undefined }) {
+export type ProHeaderProps = {
+  /** The business's name; none yet, "Aucune entreprise" (or "Aucune boutique active" while read). */
+  business?: string | undefined;
+  /** The active branch's zone, or what stands in its place ("Première boutique", "Aucune boutique"). */
+  branch?: string | undefined;
+  /** Opens M03 / Changer de boutique: only for someone who works at more than one branch. */
+  onSwitch?: (() => void) | undefined;
+};
+
+/** A hair space after the branch's name. The scope is a box only as wide as its words, and on
+ * Android a box laid out a pixel short of them broke before the last word ("Aucune / boutique" on
+ * the emulator, with room to spare). The space is measured with the words but hangs past the line's
+ * end when it breaks, so the words always fit their box; nothing reads it out. */
+const HANG = "\u200A";
+
+export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
+  const scope = branch ? (
+    <>
+      <Icon name="pin" color={color.forest} />
+      <Txt variant="strong" tone="forest" style={styles.shrink}>
+        {branch + HANG}
+      </Txt>
+    </>
+  ) : null;
   return (
     <View style={styles.top}>
       <View style={styles.names}>
         <Txt variant="fine">{tp("header.mode")}</Txt>
-        <Txt variant="strong">{business ?? tp("header.noBranch")}</Txt>
+        <Txt variant="strong" tone="forest">
+          {business ?? tp("header.noBranch")}
+        </Txt>
       </View>
-      {branch ? (
-        <View style={styles.scope}>
-          <Icon name="pin" color={color.forest} />
-          <Txt variant="strong" tone="forest">
-            {branch}
-          </Txt>
-        </View>
+      {scope && onSwitch && business && branch ? (
+        <Pressable
+          onPress={onSwitch}
+          accessibilityRole="button"
+          accessibilityLabel={tp("header.switch", { business, zone: branch })}
+          testID="pro-switch"
+          style={({ pressed }) => [styles.scope, pressed && styles.pressed]}
+        >
+          {scope}
+        </Pressable>
+      ) : scope ? (
+        <View style={styles.scope}>{scope}</View>
       ) : null}
     </View>
+  );
+}
+
+/** M20 / Aucune boutique's states (D3). */
+export type NoShop =
+  { kind: "none" } | { kind: "kept"; business: string } | { kind: "branch"; business: string; owner: boolean };
+
+export function ProNoShop({
+  state,
+  header,
+  onStart,
+  onBack,
+}: {
+  state: NoShop;
+  header: ReactNode;
+  /** Opens M01 at the step the state needs. */
+  onStart: () => void;
+  onBack?: () => void;
+}) {
+  const title =
+    state.kind === "none" ? "noShop.noneTitle" : state.kind === "kept" ? "noShop.keptTitle" : "noShop.branchTitle";
+  const body =
+    state.kind === "none"
+      ? "noShop.noneBody"
+      : state.kind === "kept"
+        ? "noShop.keptBody"
+        : state.owner
+          ? "noShop.branchBody"
+          : "noShop.staffBody";
+  const action =
+    state.kind === "none"
+      ? tp("noShop.start")
+      : state.kind === "kept"
+        ? tp("noShop.resume")
+        : state.owner
+          ? tp("noShop.add")
+          : null;
+  return (
+    <Screen
+      testID={`pro-no-shop-${state.kind}`}
+      tabbed
+      header={header}
+      dock={action ? <Button label={action} onPress={onStart} testID="pro-no-shop-start" /> : undefined}
+    >
+      <Txt variant="title">{tp("noShop.title")}</Txt>
+      <StatusCard icon="shop" title={tp(title)}>
+        <Txt>{tp(body)}</Txt>
+        {state.kind !== "none" ? <Txt variant="sub">{tp("noShop.business", { business: state.business })}</Txt> : null}
+      </StatusCard>
+      {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
+    </Screen>
+  );
+}
+
+/** Offline, with what was read before (handoff 1's F20 in Espace Pro's words): the server's time of
+ * the last answer in branch time (T1, T52; a screen reader hears the full date, T4) and "Réessayer". */
+export type ProStale = { refreshedAt: string | null; onRetry: () => void };
+
+export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
+  const at = stale.refreshedAt ? new Date(stale.refreshedAt) : null;
+  return (
+    <FailurePanel
+      tone="wait"
+      icon="offline"
+      title={tp("stopped.staleTitle")}
+      when={
+        at
+          ? {
+              text: tp("stopped.lastRefresh", { when: formatDateTime(at, { now: at }) }),
+              spoken: tp("stopped.lastRefresh", { when: formatFullDateTime(at) }),
+            }
+          : undefined
+      }
+      retry={{ label: tp("stopped.retry"), onPress: stale.onRetry, testID: `${id}-retry` }}
+      testID={`${id}-stale`}
+    >
+      {tp("stopped.staleBody")}
+    </FailurePanel>
+  );
+}
+
+/** A tab while Espace Pro's context is read, or when it couldn't be and none was kept. */
+export function ProWaiting({
+  header,
+  stopped,
+  onBack,
+  testID,
+  tabbed = true,
+}: {
+  header: ReactNode;
+  stopped?: { kind: "offline" | "unavailable"; retry: () => void } | null | undefined;
+  onBack?: () => void;
+  testID: string;
+  /** Under the tab bar; M01's steps have none. */
+  tabbed?: boolean;
+}) {
+  return (
+    <Screen testID={testID} tabbed={tabbed} header={header}>
+      {stopped ? (
+        <FailurePanel
+          tone="stopped"
+          icon={stopped.kind === "offline" ? "offline" : "warning"}
+          title={tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")}
+          retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "pro-retry" }}
+          testID="pro-stopped"
+        >
+          {tp(stopped.kind === "offline" ? "stopped.offlineBody" : "stopped.unavailableBody")}
+        </FailurePanel>
+      ) : (
+        <Txt variant="sub">{tp("loading")}</Txt>
+      )}
+      {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
+    </Screen>
   );
 }
 
@@ -74,7 +222,7 @@ export function ProEmpty({
   const panel = (
     <StatusCard icon={empty.icon} title={tp(empty.title)}>
       <Txt>{tp(empty.body)}</Txt>
-      {scope && tab !== "home" && tab !== "shop" ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
+      {scope && tab !== "home" ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
     </StatusCard>
   );
   return (
@@ -126,8 +274,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    flexWrap: "wrap",
   },
-  names: { gap: 4, flexShrink: 1 },
-  scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
+  // The names take what the scope leaves; neither wraps onto a line of its own. At 200 % each part
+  // grows onto more lines in its own share.
+  names: { gap: 4, flex: 1 },
+  scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
+  shrink: { flexShrink: 1 },
+  pressed: { opacity: 0.7 },
 });

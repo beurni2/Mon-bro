@@ -4,6 +4,8 @@
 // desservie" under its name; focus goes back to the field once the list closes (T51). The zones:
 // the search, then the city's open zones as boxes (sheet 05), or "Aucune zone trouvée" with the way
 // to clear the search. Built from the components; each screen's own frame says where they sit.
+// Espace Pro's M01 / Première boutique uses the same picker for its city and its one zone, in its
+// own words (`words`).
 import { type ComponentRef, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -20,6 +22,24 @@ import { Txt } from "../ui/Txt.tsx";
 export type Place = { id: string; name: string };
 export type City = Place & { active: boolean };
 
+/** The picker's words: the buyer's by default. */
+export type PickerWords = {
+  label: string;
+  /** What a screen reader says for the field, with the choice's name. */
+  field: (name: string) => string;
+  none: string;
+  loading: string;
+  inactive: string;
+};
+
+const buyerWords = (): PickerWords => ({
+  label: tb("prefs.cityLabel"),
+  field: (city) => tb("prefs.cityField", { city }),
+  none: tb("prefs.cityNone"),
+  loading: tb("prefs.loading"),
+  inactive: tb("prefs.cityInactive"),
+});
+
 export type CityPickerProps = {
   /** The cities to choose from; null while they're being read. */
   cities: readonly City[] | null;
@@ -35,40 +55,62 @@ export type CityPickerProps = {
   busy: boolean;
   /** The testIDs' prefix: `<id>-city`, `<id>-cities`, `<id>-city-<city>`. */
   id: string;
+  words?: PickerWords | undefined;
+  /** The testIDs' kind: "city" by default (`<id>-<kind>`, `<id>-<kind>-<place>`, and the list's
+   * `<id>-cities` or `<id>-<kind>s`). */
+  kind?: string | undefined;
 };
 
-export function CityPicker({ cities, city, open, onOpen, onCity, error, hint, busy, id }: CityPickerProps) {
+export function CityPicker({
+  cities,
+  city,
+  open,
+  onOpen,
+  onCity,
+  error,
+  hint,
+  busy,
+  id,
+  words,
+  kind,
+}: CityPickerProps) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
   useFocusOnClose(open, field);
+  const say = words ?? buyerWords();
+  const name = kind ?? "city";
   return (
     <View style={styles.stack}>
-      <Txt variant="strong">{tb("prefs.cityLabel")}</Txt>
+      <Txt variant="strong">{say.label}</Txt>
       <Pressable
         ref={field}
         onPress={cities && !busy ? onOpen : undefined}
         accessibilityRole="button"
-        accessibilityLabel={tb("prefs.cityField", { city: city?.name ?? tb("prefs.cityNone") })}
+        accessibilityLabel={say.field(city?.name ?? say.none)}
         accessibilityState={{ expanded: open, disabled: !cities || busy }}
-        testID={`${id}-city`}
+        testID={`${id}-${name}`}
         style={[styles.field, error ? styles.invalid : null]}
       >
         <Icon name="pin" color={color.ink} />
         <Txt tone={city ? "ink" : "secondary"} style={styles.grow}>
-          {cities ? (city?.name ?? tb("prefs.cityNone")) : tb("prefs.loading")}
+          {cities ? (city?.name ?? say.none) : say.loading}
         </Txt>
       </Pressable>
       {open && cities ? (
-        <View accessibilityRole="radiogroup" accessibilityLabel={tb("prefs.cityLabel")} testID={`${id}-cities`}>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={say.label}
+          testID={name === "city" ? `${id}-cities` : `${id}-${name}s`}
+        >
           {cities.map((one) => (
             <RadioRow
               key={one.id}
               label={one.name}
-              line={one.active ? undefined : tb("prefs.cityInactive")}
+              line={one.active ? undefined : say.inactive}
               checked={city?.id === one.id}
               onPress={() => {
                 onCity(one);
               }}
-              testID={`${id}-city-${one.id}`}
+              testID={`${id}-${name}-${one.id}`}
             />
           ))}
         </View>

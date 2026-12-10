@@ -3,10 +3,22 @@
 // its guard is refused like any other, never trusted. tests/api-shapes.test.ts checks every guard
 // against the contract's own examples. Each slice adds the guards of the operations its screens read.
 import type { Static } from "typebox";
-import type { CategoryList, LocalityList, Me, ProContext, ZoneList } from "@monbro/contracts";
+import type {
+  Branch,
+  CategoryList,
+  LocalityList,
+  Me,
+  Merchant,
+  ProContext,
+  Verification,
+  ZoneList,
+} from "@monbro/contracts";
 
 export type MeBody = Static<typeof Me>;
 export type ProBody = Static<typeof ProContext>;
+export type MerchantBody = Static<typeof Merchant>;
+export type VerificationBody = Static<typeof Verification>;
+export type BranchBody = Static<typeof Branch>;
 export type LocalityListBody = Static<typeof LocalityList>;
 export type ZoneListBody = Static<typeof ZoneList>;
 export type CategoryListBody = Static<typeof CategoryList>;
@@ -84,4 +96,87 @@ const isCategory = (value: unknown) =>
 /** `GET /v1/categories`: the catalog's open categories, parents before their children. */
 export function isCategoryList(value: unknown): value is CategoryListBody {
   return isObject(value) && isListOf(value.items, isCategory);
+}
+
+const oneOf =
+  (...allowed: readonly string[]) =>
+  (value: unknown) =>
+    typeof value === "string" && allowed.includes(value);
+const isInstant = (value: unknown) => isText(value) && !Number.isNaN(Date.parse(value));
+const isOptional = (value: unknown, guard: (one: unknown) => boolean) => value === undefined || guard(value);
+
+const VERIFICATION_ITEMS = [
+  "business_name",
+  "business_phone",
+  "categories",
+  "branch_address",
+  "branch_zone",
+  "branch_hours",
+  "branch_photo",
+  "identity_document",
+  "branch_document",
+] as const;
+
+/** A merchant's verification as its owner reads it (M02): the status and what M02 says of it. An
+ * activity or item the app doesn't know yet is refused with the answer, never shown as another. */
+export function isVerification(value: unknown): value is VerificationBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    oneOf("draft", "submitted", "needs_information", "approved", "restricted", "rejected")(value.status) &&
+    isListOf(value.permitted_activities, oneOf("answer_requests", "confirm_daily_prices", "offer_plans")) &&
+    isListOf(value.requested_items, oneOf(...VERIFICATION_ITEMS)) &&
+    isOptional(value.reason, (reason) => typeof reason === "string") &&
+    isOptional(value.submitted_at, isInstant) &&
+    isOptional(value.decided_at, isInstant) &&
+    isWhole(value.version, 1)
+  );
+}
+
+const isEligibility = (value: unknown) =>
+  isObject(value) &&
+  oneOf("not_started", "pending", "eligible", "suspended")(value.status) &&
+  isListOf(value.missing, oneOf("settlement_identity", "operational_readiness", "paid_feature"));
+
+/** `GET /v1/merchants/{id}`, for its owner (M02, M01 / Dossier incomplet). */
+export function isMerchant(value: unknown): value is MerchantBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isText(value.business_name) &&
+    typeof value.business_phone_suffix === "string" &&
+    /^[0-9]{2}$/.test(value.business_phone_suffix) &&
+    isListOf(value.category_ids, isText) &&
+    isListOf(value.branches, isBranchRef) &&
+    isVerification(value.verification) &&
+    isEligibility(value.campaign_eligibility) &&
+    isWhole(value.version, 1) &&
+    isInstant(value.created_at)
+  );
+}
+
+const TIME = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+const isPeriod = (value: unknown) =>
+  isObject(value) &&
+  oneOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")(value.day) &&
+  typeof value.opens === "string" &&
+  TIME.test(value.opens) &&
+  typeof value.closes === "string" &&
+  TIME.test(value.closes);
+
+/** `GET /v1/branches/{id}`: the branch's address, hours and photos, for M01 / Dossier incomplet. */
+export function isBranch(value: unknown): value is BranchBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isText(value.merchant_id) &&
+    isText(value.name) &&
+    isRef(value.locality) &&
+    isRef(value.zone) &&
+    typeof value.address === "string" &&
+    isOptional(value.landmark, (landmark) => typeof landmark === "string") &&
+    isListOf(value.hours, isPeriod) &&
+    Array.isArray(value.photos) &&
+    isWhole(value.version, 1)
+  );
 }
