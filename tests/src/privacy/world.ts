@@ -24,6 +24,9 @@
 // branch Studio rejected, and one at the competitor's, each brand, reason, note and id planted for
 // the branch's staff and Studio's admin alone (the note for the admin alone); a proposal Studio may
 // accept carries nothing private, since its product becomes the catalog's (docs/plans/stage-1-catalog.md).
+// The stock (M11): the active variant's line at the merchant's two branches and the competitor's,
+// each received and partly sold by a keeper there, with notes, for that branch's staff alone; and
+// pairs of new variants for Studio to merge (docs/plans/stage-1-stock.md).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -242,6 +245,27 @@ export interface PlantedWorld extends World {
    * or a colleague's: the owner's for the manager, the manager's for anyone else.
    */
   freshCatalogPhoto(role: Role, whose?: "own" | "colleague"): Promise<string>;
+  /** The stock (M11): the id of the receipt that made the active variant's line at each branch. */
+  readonly stock: { readonly receipts: Readonly<Record<StockPlace, string>> };
+  /** The version of a branch's line of a variant now: 0 for none (M11). */
+  lineVersion(branchId: string, variantId: string): Promise<number>;
+  /**
+   * Two new active variants in the world's category, for a merge (S02): the duplicate, with units on
+   * hand at the first branch, and the target.
+   */
+  mergeable(): Promise<{ source: string; target: string }>;
+  /** A live merge preview of a new pair, made by an operator who isn't one of the world's. */
+  foreignMergePreview(): Promise<string>;
+}
+
+/** The branches with stock: the merchant's first and second, and the competitor's. */
+type StockPlace = "first" | "second" | "competitor";
+
+/** A person who isn't a role, with a manager's grant at one branch, who keeps its stock (M11). */
+interface Keeper {
+  readonly user: string;
+  readonly grant: string;
+  readonly branch: string;
 }
 
 /**
@@ -812,8 +836,146 @@ export async function plantWorld(
       )
     ).userId;
   }
+  // The admin's id: on the changes it makes (Operator.user_id), which its history's readers see; never
+  // in a shop's answer (a merge's movements name Studio alone).
+  sentinels.push({
+    label: "studio.admin's id",
+    forms: [studioUsers["studio.admin"]],
+    visibleTo: ["studio.admin", "studio.support"],
+  });
 
   const catalog = await plantCatalog();
+  const { keepers, receipts } = await plantStock();
+
+  /**
+   * The stock (M11): the active variant's line at the merchant's first and second branches and at the
+   * competitor's branch, each made by a receipt and then a shelf sale its keeper recorded, each with a
+   * note, at the branch's own instant. A keeper isn't a role: a person with a manager's grant at that one branch. The history names
+   * who recorded a movement (StockMovement.recorded_by: their grant and name), so a keeper's name and
+   * grant, and the movements' ids and notes, are for that branch's staff alone; the keeper's id and
+   * number, no one's. The first branch's keeper also stocks the duplicates of `mergeable`.
+   */
+  async function plantStock(): Promise<{
+    keepers: Readonly<Record<StockPlace, Keeper>>;
+    receipts: Readonly<Record<StockPlace, string>>;
+  }> {
+    const places = [
+      ["first", "the first branch's keeper", merchant, branch, FIRST_BRANCH_STAFF],
+      ["second", "the second branch's keeper", merchant, otherBranch, SECOND_BRANCH_STAFF],
+      ["competitor", "the competitor's keeper", competitor, competitorBranch, C_STAFF],
+    ] as const;
+    const made = {} as Record<StockPlace, Keeper>;
+    const received = {} as Record<StockPlace, string>;
+    await sql.begin(async (tx) => {
+      for (const [which, label, of, at, readers] of places) {
+        const keeper: Keeper = { user: random("usr"), grant: random("grt"), branch: at };
+        const name = nameSentinel(`${label}'s name`, readers);
+        const phone = phoneSentinel(`${label}'s number`);
+        phones.push(phone.e164);
+        sentinels.push(
+          name,
+          phone,
+          shopSentinel(`${label}'s id`, [keeper.user], []),
+          shopSentinel(`${label}'s grant's id`, [keeper.grant], readers),
+        );
+        await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+                 VALUES (${keeper.user}, ${name.name}, 1, ${AT}, ${AT})`;
+        await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
+                 VALUES (${keeper.user}, ${phone.e164}, ${AT})`;
+        await tx`
+          INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+          VALUES (${keeper.grant}, ${of}, ${at}, ${keeper.user}, 'manager', ${AT}, ${AT}, ${AT})`;
+        // Each branch's movements at an instant of its own, in its line's `updated_at` and its history's
+        // `recorded_at`: a line or a movement shown at another branch is caught by its time.
+        const when = new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
+        sentinels.push(shopSentinel(`${label}'s movements' time`, [when], readers));
+        for (const [reason, quantity] of [
+          ["received", 12],
+          ["shelf_sale", 2],
+        ] as const) {
+          const note = nameSentinel(`a note on ${label}'s ${reason}`, readers);
+          const id = await record(tx, keeper, catalog.variant, reason, quantity, note.name, when);
+          sentinels.push(note, shopSentinel(`${label}'s ${reason}'s id`, [id], readers));
+          if (reason === "received") received[which] = id;
+        }
+        made[which] = keeper;
+      }
+    });
+    return { keepers: made, receipts: received };
+  }
+
+  /**
+   * A movement a keeper records by hand, as the ledger does (services/api/src/stock-ledger.ts): the line
+   * made empty if it isn't there, then locked; the movement; then the line, at `at`. Answers its id.
+   */
+  async function record(
+    tx: TransactionSql,
+    keeper: Keeper,
+    variantId: string,
+    reason: "received" | "shelf_sale",
+    quantity: number,
+    note: string | null,
+    at: string,
+  ): Promise<string> {
+    await tx`
+      INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
+      VALUES (${keeper.branch}, ${variantId}, 0, 0, 0, 0, 0)
+      ON CONFLICT (branch_id, variant_id) DO NOTHING`;
+    const [line] = await tx<{ on_hand: number; free: number; version: number }[]>`
+      SELECT on_hand, free, version FROM app.branch_stock
+      WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId}
+      FOR UPDATE`;
+    if (!line) throw new Error("privacy: the keeper's line wasn't made");
+    const delta = reason === "received" ? quantity : -quantity;
+    const after = { onHand: line.on_hand + delta, free: line.free + delta, version: line.version + 1 };
+    const id = random("smv");
+    await tx`
+      INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
+                                  pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
+                                  version_after, note, source, recorder_id, grant_id, idempotency_key, request_id,
+                                  recorded_at)
+      VALUES (${id}, ${keeper.branch}, ${variantId}, ${reason}, ${delta}, ${delta}, 0, 0, ${after.onHand},
+              ${after.free}, 0, 0, ${after.version}, ${note}, 'branch', ${keeper.user}, ${keeper.grant}, ${randomUUID()},
+              ${`req_${letters(11)}`}, ${at})`;
+    await tx`
+      UPDATE app.branch_stock
+      SET on_hand = ${after.onHand}, free = ${after.free}, version = ${after.version}, updated_at = ${at}
+      WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId}`;
+    return id;
+  }
+
+  /**
+   * Two new active variants of a new product in the world's category, for a merge: the duplicate,
+   * with units its keeper received at the first branch, and the target. Their names are public.
+   */
+  async function plantPair(): Promise<{ source: string; target: string }> {
+    const productName = `Doublon ${letters(8)}`;
+    const product = random("prd");
+    const pair = { source: random("var"), target: random("var") };
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+               VALUES (${product}, ${category}, ${productName}, ${fold(productName)}, ${AT})`;
+      for (const [id, kg] of [
+        [pair.source, 25],
+        [pair.target, 50],
+      ] as const) {
+        const facts: VariantFacts = {
+          productName,
+          pack: { count: 1, container: "sac", size: { value: kg, unit: "kg" } },
+          specs: [],
+        };
+        const label = variantLabel(facts);
+        await tx`
+          INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value, size_unit,
+                                   specs, equivalence_key, search_text, status, merged_into, version, created_at,
+                                   updated_at)
+          VALUES (${id}, ${product}, ${label}, NULL, NULL, 1, 'sac', ${kg}, 'kg', '[]'::jsonb, ${equivalenceKey(facts)},
+                  ${searchText(facts, label)}, 'active', NULL, 1, ${AT}, ${AT})`;
+      }
+      await record(tx, keepers.first, pair.source, "received", 7, null, AT);
+    });
+    return pair;
+  }
 
   /**
    * The catalog in the world's category: a product with an active variant and one merged into it,
@@ -1048,6 +1210,24 @@ export async function plantWorld(
       const manager = (role === "staff.manager") === (whose === "own");
       const uploader = manager ? staffUsers["staff.manager"] : staffUsers["staff.owner"];
       await sql.begin((tx) => readyUpload(tx, id, merchant, uploader, "catalog_photo"));
+      return id;
+    },
+    stock: { receipts },
+    async lineVersion(branchId, variantId) {
+      const [row] = await sql<{ version: number }[]>`
+        SELECT version FROM app.branch_stock WHERE branch_id = ${branchId} AND variant_id = ${variantId}`;
+      return row?.version ?? 0;
+    },
+    mergeable: plantPair,
+    async foreignMergePreview() {
+      const pair = await plantPair();
+      const id = random("vmp");
+      await sql`
+        INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                               target_version, branches, stock_lines, units, lines, created_at,
+                                               expires_at)
+        VALUES (${id}, ${random("usr")}, ${pair.source}, ${pair.target}, 1, 1, 1, 1, 7, ${sql.json([[branch, 1]])},
+                pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },
     async verificationVersion(verificationId) {

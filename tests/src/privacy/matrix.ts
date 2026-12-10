@@ -868,6 +868,181 @@ function catalogDecision(which: keyof Proposals, kind: "accept" | "match" | "rej
   };
 }
 
+/** Where a stock movement is recorded, who reads its note, and who may record one there (FQ35). */
+interface StockAt {
+  readonly branch: (w: ReturnType<typeof planted>) => string;
+  readonly readers: readonly Role[];
+  readonly adjusters: readonly ActiveRole[];
+}
+const STOCK_AT_FIRST: StockAt = {
+  branch: (w) => w.shops.branch,
+  readers: FIRST_BRANCH_STAFF,
+  adjusters: ["staff.owner", "staff.manager"],
+};
+const STOCK_AT_SECOND: StockAt = {
+  branch: (w) => w.shops.otherBranch,
+  readers: SECOND_BRANCH_STAFF,
+  adjusters: ["staff.owner"],
+};
+const STOCK_AT_COMPETITOR: StockAt = {
+  branch: (w) => w.shops.competitorBranch,
+  readers: ["seller.competing_branch"],
+  adjusters: [],
+};
+
+/**
+ * A movement of the world's active variant (recordStockMovement; M11) at `at`, as `kind` names it: a
+ * receipt; the same key and body sent just before (a replay: the step records, the cell's request
+ * replays); the same key with another quantity; a count at the line's version now, or at the next
+ * one; a shelf sale of more than the free stock; a discrepancy; a receipt of the merged variant; or a
+ * receipt without a key. Each with a note, for the branch's staff (the history shows it).
+ */
+function movementRequest(
+  kind: "receipt" | "replay" | "mismatch" | "count" | "ahead" | "oversold" | "discrepancy" | "merged" | "keyless",
+  at: StockAt = STOCK_AT_FIRST,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const branchId = at.branch(w);
+    const note = nameSentinel(`a note on a movement ${role} records (${kind})`, at.readers);
+    const variant = kind === "merged" ? w.catalog.merged : w.catalog.variant;
+    const version = await w.lineVersion(branchId, variant);
+    const body =
+      kind === "count" || kind === "ahead"
+        ? {
+            reason: "count",
+            variant_id: variant,
+            counted_on_hand: 30,
+            expected_version: kind === "count" ? version : version + 1,
+            note: note.name,
+          }
+        : kind === "oversold"
+          ? { reason: "shelf_sale", variant_id: variant, quantity: 1_000_000, note: note.name }
+          : kind === "discrepancy"
+            ? { reason: "discrepancy", variant_id: variant, quantity: 1, note: note.name }
+            : { reason: "received", variant_id: variant, quantity: 5, note: note.name };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && at.adjusters.includes(role)) {
+      await inject({
+        method: "POST",
+        url: `/v1/branches/${branchId}/stock-movements`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, quantity: 6 },
+        as: { role, audience: "branch" },
+      });
+    }
+    return { body, headers, sentinels: [note] };
+  };
+}
+
+/**
+ * The first branch's history just after a merge (a step: the world's admin previews and merges a new
+ * pair whose duplicate held units there): its `merge_out` and `merge_in` name Studio alone, never the
+ * operator, nor the merge's reason, which only the admin reads.
+ */
+function historyAfterMerge() {
+  return async (context: CellContext): Promise<Prepared> => {
+    const admin = await adminToken(context);
+    const reason = nameSentinel("a merge's reason, before a branch reads its history", ["studio.admin"]);
+    const pair = await planted(context.world).mergeable();
+    const previewId = await adminMergePreview(context, admin.token, pair);
+    await adminMerge(context, admin.token, previewId, reason.name, randomUUID());
+    return { sentinels: [...admin.sentinels, reason] };
+  };
+}
+
+/** The cells of a read of a branch's stock: `cell` for those who read the branch (`readers`), anyone else NOT_FOUND. */
+const stockReaders = (readers: readonly Role[], cell: Cell) =>
+  shopCells(Object.fromEntries(readers.map((role) => [role, cell])));
+
+/** A step: the world's admin previews merging `pair`; answers the preview's id. */
+async function adminMergePreview(
+  context: CellContext,
+  token: string,
+  pair: { source: string; target: string },
+): Promise<string> {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/variant-merge-previews",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { source_variant_id: pair.source, target_variant_id: pair.target },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 200) throw new Error(`privacy: the admin's merge preview answered ${answer.body}`);
+  return answer.json<Record<string, unknown>>()["preview_id"] as string;
+}
+
+/** A step: the world's admin applies a merge preview with a reason, under a key. */
+async function adminMerge(context: CellContext, token: string, previewId: string, reason: string, key: string) {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/variant-merges",
+    headers: { authorization: `Bearer ${token}`, "idempotency-key": key },
+    payload: { preview_id: previewId, reason },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 201) throw new Error(`privacy: the admin's merge answered ${answer.body}`);
+}
+
+/**
+ * A merge preview (previewVariantMerge; S02): of a new pair whose duplicate has units at the first
+ * branch, of the active variant into itself, of an unknown duplicate, or of the merged variant.
+ */
+function mergePreviewRequest(kind: "fresh" | "same" | "unknown" | "merged") {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const target = w.catalog.variant;
+    if (kind === "same") return { body: { source_variant_id: target, target_variant_id: target } };
+    if (kind === "unknown") return { body: { source_variant_id: random("var"), target_variant_id: target } };
+    if (kind === "merged") return { body: { source_variant_id: w.catalog.merged, target_variant_id: target } };
+    const pair = await w.mergeable();
+    return { body: { source_variant_id: pair.source, target_variant_id: pair.target } };
+  };
+}
+
+/**
+ * A merge (mergeVariants; S02) of a preview of the world's admin's, with a planted reason, after the
+ * steps `kind` names: the same key and body merged before (a replay), the same key with another
+ * reason, the duplicate merged into another variant since (the preview stale), another operator's
+ * preview, or no key. A reason is in the merge's answer, which Studio's admin alone reads.
+ */
+function mergeRequest(kind: "fresh" | "replay" | "mismatch" | "stale" | "foreign" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const admin = await adminToken(context);
+    const reasonOf = (label: string) => nameSentinel(label, ["studio.admin"]);
+    const reason = reasonOf(`a merge's reason (${kind})`);
+    const sentinels: Sentinel[] = [...admin.sentinels, reason];
+    const key = randomUUID();
+    let previewId: string;
+    if (kind === "foreign") previewId = await w.foreignMergePreview();
+    else {
+      const pair = await w.mergeable();
+      previewId = await adminMergePreview(context, admin.token, pair);
+      if (kind === "replay") await adminMerge(context, admin.token, previewId, reason.name, key);
+      if (kind === "mismatch") {
+        const first = reasonOf("the first merge's reason under the key");
+        sentinels.push(first);
+        await adminMerge(context, admin.token, previewId, first.name, key);
+      }
+      if (kind === "stale") {
+        const since = reasonOf("the reason of the merge since");
+        sentinels.push(since);
+        const other = await adminMergePreview(context, admin.token, {
+          source: pair.source,
+          target: (await w.mergeable()).target,
+        });
+        await adminMerge(context, admin.token, other, since.name, randomUUID());
+      }
+    }
+    return {
+      body: { preview_id: previewId, reason: reason.name },
+      ...(kind === "keyless" ? {} : { headers: { "idempotency-key": key } }),
+      sentinels,
+    };
+  };
+}
+
 /** A query's parameters, for a list. */
 const queried = (query: Record<string, string>) => (): Promise<Prepared> => Promise.resolve({ query });
 
@@ -2149,6 +2324,295 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ variant_id: unknownId("var") }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A branch's stock (M11; spec §9, §18; T20): the branch's own staff, its lines with their
+    // versions. Before any movement a role records (recordStockMovement, below), so a line's history
+    // names its keeper alone (world.ts plantStock).
+    operationId: "listBranchStock",
+    states: [
+      {
+        name: "the first branch's stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "one variant's line",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: ({ world }) => Promise.resolve({ query: { variant_id: planted(world).catalog.variant } }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: queried({ limit: "1" }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a cursor that isn't one of the branch's lines",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: () => Promise.resolve({ query: { cursor: random("var") } }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the second branch's stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        cells: stockReaders(SECOND_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a branch in a zone Studio archived, with no stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.archivedBranch }),
+        cells: stockReaders(["staff.owner"], ofBranch(200)),
+      },
+      {
+        name: "the competitor's stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A branch's history (M11): each movement with its note and who recorded it, by grant and name,
+    // for the branch's own staff; a merge's by Studio, never its operator or reason; the cursor a
+    // movement of that branch's.
+    operationId: "listStockMovements",
+    states: [
+      {
+        name: "the first branch's history",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "one variant's history",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: ({ world }) => Promise.resolve({ query: { variant_id: planted(world).catalog.variant } }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: queried({ limit: "1" }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a cursor at the second branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).stock.receipts.second } }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a cursor that isn't one of the branch's movements",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: () => Promise.resolve({ query: { cursor: random("smv") } }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch's history just after a merge",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: historyAfterMerge(),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "the second branch's history",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        cells: stockReaders(SECOND_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "the competitor's history",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A movement (M11; spec §9, §18; T20, T22, T23, T54): its receipt, the variant and the line
+    // locked, the policy (adjust_stock: the owner and a manager), then the ledger. A variant that
+    // isn't in the catalog answers NOT_FOUND naming variant_id, which a guessed branch's answer
+    // doesn't: the database suite proves it (tests/src/stock/movements.test.ts).
+    operationId: "recordStockMovement",
+    states: [
+      {
+        name: "a receipt at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("receipt"),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("replay"),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        name: "the same key with another quantity",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("mismatch"),
+        cells: managerCells(ofBranch(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a count at the line's version now",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("count"),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        name: "a count at a version the line hasn't reached",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("ahead"),
+        cells: managerCells(ofBranch(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a shelf sale of more than the free stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("oversold"),
+        cells: managerCells(ofBranch(409, "STOCK_CONFLICT")),
+      },
+      {
+        name: "a discrepancy",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("discrepancy"),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        name: "a receipt of a merged variant",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("merged"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: movementRequest("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "at the second branch, where only the owner may record one",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        request: movementRequest("receipt", STOCK_AT_SECOND),
+        cells: shopCells({ "staff.owner": ofBranch(201), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at the competitor's branch, whose sales clerk may not",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: movementRequest("receipt", STOCK_AT_COMPETITOR),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: movementRequest("receipt"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // S02 (spec §19; ux §27): what a merge would touch, by counts, for Studio's admin alone.
+    operationId: "previewVariantMerge",
+    states: [
+      {
+        name: "a duplicate with units at the first branch",
+        database: "answers",
+        request: mergePreviewRequest("fresh"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a variant into itself",
+        database: "answers",
+        request: mergePreviewRequest("same"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown duplicate",
+        database: "answers",
+        request: mergePreviewRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "a duplicate merged before",
+        database: "answers",
+        request: mergePreviewRequest("merged"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // S02's merge (spec §19, §26; T22, T24, T54): its receipt, both variants and the lines locked,
+    // the preview, then a merge_out and a merge_in at each branch. Last, after every read of a
+    // branch's stock. A duplicate with units reserved or pooled (UNITS_COMMITTED) needs a Stage 2
+    // reservation; the database suite plants one by hand (tests/src/stock/merges.test.ts).
+    operationId: "mergeVariants",
+    states: [
+      { name: "a fresh preview", database: "answers", request: mergeRequest("fresh"), cells: ADMIN_ONLY(studio(201)) },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: mergeRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        request: mergeRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a duplicate merged into another variant since",
+        database: "answers",
+        request: mergeRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "another operator's preview",
+        database: "answers",
+        request: mergeRequest("foreign"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: mergeRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
     ],
   },
