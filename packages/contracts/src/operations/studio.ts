@@ -160,7 +160,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/verifications/{verification_id}/decisions",
     summary: "Decide on a verification",
     description:
-      "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT.",
+      "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT; a restriction that permits all three activities, INVALID_REQUEST naming `permitted_activities`.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

@@ -272,6 +272,43 @@ describe("the Supabase storage adapter", () => {
     expect(seen[0]?.init.body).toBe(JSON.stringify({ prefixes: ["pending/upl_x"] }));
   });
 
+  it("reads a removal's answer listing every object it removed, a few hundred bytes each, past 64 KB", async () => {
+    // As Storage answers: each removed object's row.
+    const row = (index: number) => ({
+      name: `checked/upl_${String(index).padStart(22, "x")}`,
+      bucket_id: "monbro-private",
+      owner: null,
+      owner_id: null,
+      id: "4a5b6c7d-0000-4000-8000-000000000000",
+      version: "9a8b7c6d-0000-4000-8000-000000000000",
+      updated_at: "2026-12-10T12:00:00.000Z",
+      created_at: "2026-12-09T12:00:00.000Z",
+      last_accessed_at: "2026-12-09T12:00:00.000Z",
+      metadata: {
+        eTag: '"0123456789abcdef0123456789abcdef"',
+        size: 98000,
+        mimetype: "image/jpeg",
+        cacheControl: "no-store",
+        lastModified: "2026-12-09T12:00:00.000Z",
+        contentLength: 98000,
+        httpStatusCode: 200,
+      },
+      user_metadata: {},
+    });
+    const paths = Array.from({ length: 400 }, (_, index) => `checked/upl_${String(index).padStart(22, "x")}`);
+    const answer = paths.map((_, index) => row(index));
+    expect(JSON.stringify(answer).length).toBeGreaterThan(64 * 1024);
+    const { fetcher } = recording(() => json(200, answer));
+    await expect(
+      supabaseStorage({ base: BASE, secretKey: KEY }, fetcher).remove("monbro-private", paths),
+    ).resolves.toBe(undefined);
+    // Past what that many objects could take (and 64 KB at least), it isn't Storage's answer.
+    const larger = recording(() => new Response("x".repeat(64 * 1024 + 1), { status: 200 }));
+    await expect(
+      supabaseStorage({ base: BASE, secretKey: KEY }, larger.fetcher).remove("monbro-private", paths.slice(0, 2)),
+    ).rejects.toThrow(new StorageFault("remove", "unavailable"));
+  });
+
   it('tells Storage\'s refusal and its "exists" from a passing failure, by the status Storage meant', async () => {
     const cases: [Response | Error, string][] = [
       [storageError("403", "Unauthorized"), "refused"],

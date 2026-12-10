@@ -195,7 +195,11 @@ export const BranchCreate = named(
   input({
     ...branchFields,
     zone_id: id(),
-    photo_upload_ids: opt(photoUploads("Ready uploads with purpose `branch_photo`, issued for this merchant.")),
+    photo_upload_ids: opt(
+      photoUploads(
+        "Ready uploads with purpose `branch_photo`, issued for this merchant. One removed after a day or more unattached (FQ40) answers NOT_FOUND.",
+      ),
+    ),
   }),
 );
 
@@ -210,7 +214,7 @@ export const BranchChange = named(
       hours: opt(branchFields.hours),
       photo_upload_ids: opt(
         photoUploads(
-          "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND.",
+          "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40).",
         ),
       ),
     },

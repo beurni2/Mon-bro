@@ -7,7 +7,7 @@
 // - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, then
 //   the upload is `ready`; or it's `rejected` with the kind. A check that killed the worker MAX_CRASHES
 //   times is not tried again: the upload is `rejected`, `unreadable`. Then, as for ready:
-// - ready or rejected: the pending object is removed, so a refused file is never readable and the
+// - ready or rejected (or discarded since, ./upload-retention.ts): the pending object is removed, so a refused file is never readable and the
 //   original, with its metadata, never outlives the check. The signed URL may still work for a while,
 //   and the phone could put the file there again; so the job waits until the URL has ended, plus the
 //   clocks' grace, removes it again, and only then is done.
@@ -38,7 +38,7 @@ export function nextLookMs(urlAgeMs: number): number {
 export type CheckOutcome =
   "waiting" | "never_arrived" | "ready" | "rejected" | "abandoned" | "removed" | "sweeping" | "gone" | "superseded";
 
-type Status = "pending" | "processing" | "ready" | "rejected";
+type Status = "pending" | "processing" | "ready" | "rejected" | "discarded";
 
 interface UploadFacts {
   status: Status;
@@ -104,7 +104,10 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
       (await finishJob(tx, job, await deps.clock.sample(tx))) ? "gone" : "superseded",
     );
   }
-  if (upload.status === "ready" || upload.status === "rejected") return sweep(deps, job);
+  // Decided: ready, rejected, or discarded since (./upload-retention.ts).
+  if (upload.status === "ready" || upload.status === "rejected" || upload.status === "discarded") {
+    return sweep(deps, job);
+  }
   // The file arrived and its check stopped the worker each time: never tried again.
   if (upload.status === "processing" && job.crashes >= MAX_CRASHES) return abandon(deps, job);
 
