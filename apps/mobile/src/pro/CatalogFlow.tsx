@@ -3,6 +3,8 @@
 //   settles), each result choosable by someone who may count the active branch's stock: "Choisir
 //   cette référence" opens M11 / Comptage for it (spec §9: stock is counted into a branch, never
 //   assigned), or its history if the branch already counts it. Under it, Mes propositions.
+// - "Je ne trouve pas mon produit" and F34 only for a role the server lets propose (`mayPropose`): a
+//   cashier or finance staff searches but proposes nothing, and F34 typed by hand goes back.
 // - `ProposeFlow`: F34, a missing product proposed from the active branch (T20), with its key held
 //   for every retry of the same proposal (T54): while nobody knows the end of a try, the form holds
 //   what it sent, and "Réessayer" sends exactly that. Its photo goes first to the signed URL for the
@@ -129,14 +131,15 @@ export function summaryOf(context: ProContextState, proposal: OwnProposal): Prop
   };
 }
 
-/** The proposals of the active branch's merchant, as read (and kept for offline). */
 /** The tasks that name a catalog variant (spec §6, §9, §18): whoever holds one at the active branch
  * may propose a missing product from there, as the server's `catalog.propose` decides (the api lane's
- * `CATALOG_TASKS`). A cashier or finance staff holds none: no "Je ne trouve pas mon produit" for them. */
-const CATALOG_TASKS = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"] as const;
+ * `CATALOG_TASKS`, services/api/src/authz/decide.ts; tests/catalog.test.tsx checks the two lists
+ * agree). A cashier or finance staff holds none: no "Je ne trouve pas mon produit" for them. */
+export const CATALOG_TASKS = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"] as const;
 const mayPropose = (access: { capabilities: readonly string[] } | null) =>
   access !== null && CATALOG_TASKS.some((task) => hasCapability(access.capabilities, task));
 
+/** The proposals of the active branch's merchant, as read (and kept for offline). */
 function useProposals(context: ProContextState) {
   const send = useApi();
   const merchantId = context.active?.branch.merchant_id ?? "";
@@ -325,6 +328,17 @@ function fieldOf(param: string | null): keyof ProposalFields | null {
   return null;
 }
 
+/** Leaves a screen opened by a link it can't serve: back to where the person was, or to `href` when
+ * nothing is under it, so Back doesn't return to the same search twice. */
+function BackTo({ href }: { href: "/pro/offres/catalogue" }) {
+  const router = useRouter();
+  useEffect(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace(href);
+  }, [router, href]);
+  return null;
+}
+
 /** F34 for the active branch; another branch chosen is another form (keyed by the route). */
 export function ProposeFlow() {
   const context = useProContext();
@@ -334,7 +348,7 @@ export function ProposeFlow() {
   // The drafts kept on the phone are read with Espace Pro's notes: the form opens with its branch's.
   if (!active || context.reading) return <ProWaiting header={header} testID="propose-waiting" />;
   // A role that can't propose (a link typed by hand) goes back to the search; the server refuses it too.
-  if (!mayPropose(active)) return <Redirect href="/pro/offres/catalogue" />;
+  if (!mayPropose(active)) return <BackTo href="/pro/offres/catalogue" />;
   return <ProposeForm key={active.branch.id} branchId={active.branch.id} merchantId={active.branch.merchant_id} />;
 }
 

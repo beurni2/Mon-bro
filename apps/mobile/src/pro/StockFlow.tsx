@@ -67,7 +67,9 @@ function useLost(error: unknown) {
   const kind = error ? failureOf(error).kind : null;
   const lost = kind === "forbidden" || kind === "missing";
   useEffect(() => {
-    if (lost) void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+    // One re-read for the screen's reads refused together (`cancelRefetch: false` joins one already
+    // under way instead of starting another).
+    if (lost) void client.invalidateQueries({ queryKey: keys.pro(), exact: true }, { cancelRefetch: false });
   }, [lost, client]);
 }
 
