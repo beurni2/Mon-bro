@@ -108,8 +108,14 @@ export function StorefrontFiche(props: FicheProps) {
         editable={!props.busy}
         testID="fiche-address"
       />
-      <Link label={tp("storefront.toHours")} onPress={props.onHours} chevron testID="fiche-hours" />
-      <Link label={tp("storefront.toPreview")} onPress={props.onPreview} chevron testID="fiche-preview" />
+      <Link label={tp("storefront.toHours")} onPress={props.onHours} chevron style={styles.wide} testID="fiche-hours" />
+      <Link
+        label={tp("storefront.toPreview")}
+        onPress={props.onPreview}
+        chevron
+        style={styles.wide}
+        testID="fiche-preview"
+      />
       <Problems stopped={props.stopped} refusal={props.refusal} id="fiche" />
       <Offline offline={props.offline} />
     </Screen>
@@ -198,6 +204,7 @@ function DaysCard({ group, at, props, first }: { group: Group; at: number; props
           accessibilityLabel={tp("storefront.addSlotOn", { days })}
           role="button"
           disabled={held}
+          style={styles.wide}
           onPress={() => {
             props.onAddSlot(at);
           }}
@@ -210,6 +217,7 @@ function DaysCard({ group, at, props, first }: { group: Group; at: number; props
           accessibilityLabel={tp("storefront.removeSlotOn", { days })}
           role="button"
           disabled={held}
+          style={styles.wide}
           onPress={() => {
             props.onRemoveSlot(at);
           }}
@@ -222,6 +230,7 @@ function DaysCard({ group, at, props, first }: { group: Group; at: number; props
           accessibilityLabel={tp("storefront.splitOn", { days })}
           role="button"
           disabled={held}
+          style={styles.wide}
           onPress={() => {
             props.onSplit(at);
           }}
@@ -340,13 +349,22 @@ export function StorefrontPreview(props: PreviewProps) {
       <StatusCard icon="shop" title={tp("storefront.noPlans")}>
         <Txt>{tp("storefront.noPlansBody")}</Txt>
       </StatusCard>
-      <Link label={tp("storefront.backToFiche")} onPress={props.onBack} chevron testID="preview-back" />
+      <Link
+        label={tp("storefront.backToFiche")}
+        onPress={props.onBack}
+        chevron
+        style={styles.wide}
+        testID="preview-back"
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  // A link at the screen's width: the emulator breaks a fit-content link's words early (F40's
+  // "Aperçu public" read "Aperçu" in the shots of 48228c6).
+  wide: { alignSelf: "stretch" },
   grow: { flex: 1, minWidth: 0 },
   place: { flexDirection: "row", alignItems: "center", gap: 8 },
   // F40's "Ville et zone": a field's box, the pin before the words, read only.

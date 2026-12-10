@@ -817,7 +817,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M20-apercu-public": () => shop(preview("verified", false)),
   "M20-apercu-restreint": () => shop(preview("restricted", true)),
   "M20-ajouter-une-boutique": () =>
-    shop(branchStepWith({ further: true, photo: photoCard("none"), address: "", hours: [] })),
+    shop(branchStepWith({ further: true, name: "Maison Awa", photo: photoCard("none"), address: "", hours: [] })),
   "components-boutons": () => <ComponentsSheet part="buttons" />,
   "components-champs": () => <ComponentsSheet part="fields" />,
   "components-navigation": () => <ComponentsSheet part="navigation" />,
