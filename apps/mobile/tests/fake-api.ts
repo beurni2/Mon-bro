@@ -568,6 +568,9 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
     const sent = body as { branch_id: string; proposed: unknown; photo_upload_ids?: string[] };
     const access = accessAt(sent.branch_id);
     if (!access) return refusal(404, "NOT_FOUND", { param: "branch_id" });
+    // The api lane's `catalog.propose`: one of the tasks that name a variant at the branch.
+    const tasks = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"];
+    if (!access.capabilities.some((capability) => tasks.includes(capability))) return refusal(403, "FORBIDDEN");
     const refused = uploadRefused(
       sent.photo_upload_ids ?? [],
       access.branch.merchant_id,

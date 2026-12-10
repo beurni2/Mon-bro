@@ -1,7 +1,7 @@
 // M07 and M11 as a person uses them (docs/plans/stage-1-app-pro-catalog-stock.md), over Expo
 // Router's testing library and the fake API in tests/fake-api.ts:
 // - the search sends 2 characters or more once the typing settles; each result names its pack; no
-//   result offers the proposal;
+//   result offers the proposal; "Je ne trouve pas mon produit" only for a role that may propose;
 // - a proposal is checked on the phone, then sent once with its key, the same key after a lost
 //   answer (T54), its photo first to the signed URL for the branch's merchant (T14), kept by id
 //   alone; "Garder le brouillon" keeps it for its branch, and M03 asks about it;
@@ -14,11 +14,14 @@ import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { formatDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
+import { CATALOG_TASKS } from "../src/pro/CatalogFlow.tsx";
 import { draftFor, forgetDrafts } from "../src/pro/drafts.ts";
 import {
   addMerchant,
@@ -80,13 +83,13 @@ async function openAs(url: string, status = "approved") {
 }
 
 /** Ben works at Maison Awa's branch with a role that may not move stock. */
-function staff(capabilities = ["answer_requests"]) {
+function staff(capabilities = ["answer_requests"], roles = ["sales_clerk"]) {
   world.pro = {
     merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
     branches: [
       {
         branch: { id: "brn_awa", merchant_id: "mer_awa", name: "Maison Awa", zone: gounghin },
-        roles: ["sales_clerk"],
+        roles,
         capabilities,
       },
     ],
@@ -641,6 +644,114 @@ test("a role without the right to manage stock sees F11 at the stock, no read of
   expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
   expect(screen.queryByTestId(`catalog-choose-${RIZ.id}`)).toBeNull();
   expect(screen.queryByText(tp("catalog.check"))).toBeNull();
+});
+
+test("a cashier searches the catalog but is offered no proposal, and a typed link goes back to the search (the api lane's catalog.propose)", async () => {
+  staff(["confirm_pickups"], ["cashier"]);
+  const router = await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
+  await search("riz");
+  expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+  await search("introuvable");
+  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
+  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+  await act(() => {
+    navigation.push("/pro/offres/proposer");
+  });
+  expect(router.getPathname()).toBe("/pro/offres/catalogue");
+  expect(sent("POST", "/v1/catalog/proposals")).toEqual([]);
+});
+
+test("finance staff search the catalog and are offered no proposal either", async () => {
+  staff(["view_settlements"], ["finance"]);
+  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
+  await search("introuvable");
+  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
+  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+});
+
+test("the active branch decides: a cashier there is offered no proposal, though a sales clerk at another branch", async () => {
+  staff(["confirm_pickups"], ["cashier"]);
+  world.pro.branches.push({
+    branch: { id: "brn_awa_2", merchant_id: "mer_awa", name: "Maison Awa", zone: pissy },
+    roles: ["sales_clerk"],
+    capabilities: ["answer_requests", "confirm_prices"],
+  });
+  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
+  await search("introuvable");
+  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
+  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+});
+
+test("the app's tasks that may propose are the server's (services/api/src/authz/decide.ts CATALOG_TASKS)", () => {
+  const server = readFileSync(join(__dirname, "../../../services/api/src/authz/decide.ts"), "utf8");
+  const list = /export const CATALOG_TASKS[^=]*=\s*\[([^\]]*)\]/.exec(server)?.[1] ?? "";
+  const tasks = [...list.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+  expect(tasks.length).toBeGreaterThan(0);
+  expect([...CATALOG_TASKS].sort()).toEqual(tasks.sort());
+});
+
+test("a stock read refused NOT_FOUND (the grant gone, as the server answers) reads Espace Pro again; with no branch left, back to Boutique", async () => {
+  staff(["adjust_stock"]);
+  reply("GET /v1/branches/brn_awa/stock", () => {
+    world.pro.branches = [];
+    return Promise.resolve(refusal(404, "NOT_FOUND"));
+  });
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await screen.findByTestId("pro-no-shop").catch(() => null);
+  expect(router.getPathname()).toBe("/pro/boutique");
+  expect(sent("GET", "/v1/me/pro").length).toBe(2);
+});
+
+test("a stock read refused NOT_FOUND with another branch still listed: that branch's stock", async () => {
+  staff(["adjust_stock"]);
+  world.pro.branches.push({
+    branch: { id: "brn_awa_2", merchant_id: "mer_awa", name: "Maison Awa", zone: pissy },
+    roles: ["manager"],
+    capabilities: ["adjust_stock"],
+  });
+  reply("GET /v1/branches/brn_awa/stock", () => {
+    world.pro.branches = world.pro.branches.filter((one) => one.branch.id !== "brn_awa");
+    return Promise.resolve(refusal(404, "NOT_FOUND"));
+  });
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-empty")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/stock");
+  expect(sent("GET", "/v1/branches/brn_awa_2/stock").length).toBeGreaterThan(0);
+});
+
+test("an article's history refused NOT_FOUND reads Espace Pro once, though its reads were refused together", async () => {
+  staff(["adjust_stock"]);
+  stockAt("brn_awa", TV, { on_hand: 10 });
+  reply(`GET /v1/branches/brn_awa/stock-movements`, () => {
+    world.pro.branches = [];
+    return Promise.resolve(refusal(404, "NOT_FOUND"));
+  });
+  const router = await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(100);
+  });
+  expect(router.getPathname()).toBe("/pro/boutique");
+  expect(sent("GET", "/v1/me/pro").length).toBe(2);
+});
+
+test("a stock read refused because the right is gone reads Espace Pro again, then shows F11 (403: defensive, the server answers NOT_FOUND)", async () => {
+  staff(["adjust_stock"]);
+  reply("GET /v1/branches/brn_awa/stock", () => {
+    const access = world.pro.branches[0];
+    if (access) access.capabilities = ["answer_requests"];
+    return Promise.resolve(refusal(403, "FORBIDDEN"));
+  });
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("denied-stock")).toBeTruthy();
+  expect(sent("GET", "/v1/me/pro").length).toBeGreaterThan(1);
+});
+
+test("a sales clerk is offered the proposal", async () => {
+  staff(["answer_requests", "confirm_prices"]);
+  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
+  await search("introuvable");
+  expect(await screen.findByTestId("catalog-not-found")).toBeTruthy();
 });
 
 test("offline, the stock shows what was read with the time of its last answer, and its moves wait", async () => {
