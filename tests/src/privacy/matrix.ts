@@ -935,6 +935,22 @@ function movementRequest(
   };
 }
 
+/**
+ * The first branch's history just after a merge (a step: the world's admin previews and merges a new
+ * pair whose duplicate held units there): its `merge_out` and `merge_in` name Studio alone, never the
+ * operator, nor the merge's reason, which only the admin reads.
+ */
+function historyAfterMerge() {
+  return async (context: CellContext): Promise<Prepared> => {
+    const admin = await adminToken(context);
+    const reason = nameSentinel("a merge's reason, before a branch reads its history", ["studio.admin"]);
+    const pair = await planted(context.world).mergeable();
+    const previewId = await adminMergePreview(context, admin.token, pair);
+    await adminMerge(context, admin.token, previewId, reason.name, randomUUID());
+    return { sentinels: [...admin.sentinels, reason] };
+  };
+}
+
 /** The cells of a read of a branch's stock: `cell` for those who read the branch (`readers`), anyone else NOT_FOUND. */
 const stockReaders = (readers: readonly Role[], cell: Cell) =>
   shopCells(Object.fromEntries(readers.map((role) => [role, cell])));
@@ -2372,7 +2388,8 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // A branch's history (M11): each movement with its note and who recorded it, by grant and name,
-    // for the branch's own staff; the cursor a movement of that branch's.
+    // for the branch's own staff; a merge's by Studio, never its operator or reason; the cursor a
+    // movement of that branch's.
     operationId: "listStockMovements",
     states: [
       {
@@ -2408,6 +2425,13 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: () => Promise.resolve({ query: { cursor: random("smv") } }),
         cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch's history just after a merge",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: historyAfterMerge(),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
       },
       {
         name: "the second branch's history",

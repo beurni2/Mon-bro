@@ -357,12 +357,15 @@ export async function recordStockMovement(
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
     const branch = await branchFacts(tx, branchId);
+    // The policy before any lock, so a caller it refuses holds nothing and makes no line at another's
+    // branch; it decides again below, at the clock after the locks (T54).
+    const first = await mayAdjust(deps, tx, request, branch);
+    if ("refusal" in first || branch === null) return "refusal" in first ? first : { refusal: "NOT_FOUND" };
     // The locks (./stock-ledger.ts): the variant shared, then the line, made empty if it isn't there.
-    const variant =
-      branch === null ? undefined : (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
-    const line = branch !== null && variant?.status === "active" ? await lockLine(tx, branchId, body.variant_id) : null;
+    const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
+    const line = variant?.status === "active" ? await lockLine(tx, branchId, body.variant_id) : null;
     const who = await mayAdjust(deps, tx, request, branch);
-    if ("refusal" in who || branch === null) return "refusal" in who ? who : { refusal: "NOT_FOUND" };
+    if ("refusal" in who) return who;
     if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
     if (line === null) return { refusal: "STATE_CONFLICT" };
     const expected = body.expected_version;
@@ -379,6 +382,7 @@ export async function recordStockMovement(
       delta,
       note: body.note,
       recorder: { source: "branch", personId: who.person.userId, grantId },
+      key,
       requestId: request.id,
       now: who.now,
     });

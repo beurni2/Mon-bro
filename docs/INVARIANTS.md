@@ -171,7 +171,7 @@ Where the sources disagree, ADR-017 gives the order: a later explicit founder de
 
     (spec §9, §14; A05, A08, A09)
 - **T24. The database decides races, in one lock order.**
-    - Competing writes take their locks in this order: campaign, branch stock and pool, participation, finance rows.
+    - Competing writes take their locks in this order: campaign, catalog variant, branch stock and pool, participation, finance rows (the variant: ADR-040).
     - Counters are guarded by their expected state and non-negative constraints.
     - The last unit and the last seat go to exactly one buyer; the other sees an explicit conflict and what is still available.
     - No external call holds a database lock.

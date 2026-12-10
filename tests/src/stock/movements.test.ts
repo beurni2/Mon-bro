@@ -301,9 +301,10 @@ describe("recording a movement (recordStockMovement)", () => {
       await tx`
         INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
                                     pooled_delta, on_hand_after, free_after, reserved_after, pooled_after, version_after,
-                                    source, recorder_id, grant_id, request_id, recorded_at)
+                                    source, recorder_id, grant_id, idempotency_key, request_id, recorded_at)
         VALUES (${`smv_${label()}`}, ${boutique.branchId}, ${rice.id}, 'count', 998999999, 998999999, 0, 0, 999999999,
-                999999999, 0, 0, 2, 'branch', ${manager.id}, 'grt_x', ${`req_${"a".repeat(22)}`}, ${now})`;
+                999999999, 0, 0, 2, 'branch', ${manager.id}, 'grt_x', ${randomUUID()}, ${`req_${"a".repeat(22)}`},
+                ${now})`;
       await tx`
         UPDATE app.branch_stock SET on_hand = 999999999, free = 999999999, version = 2, updated_at = ${now}
         WHERE branch_id = ${boutique.branchId} AND variant_id = ${rice.id}`;
@@ -351,6 +352,31 @@ describe("recording a movement (recordStockMovement)", () => {
     expect(changed.statusCode).toBe(409);
     expect(codeOf(changed)).toBe("IDEMPOTENCY_MISMATCH");
     expect(await lineOf(boutique.branchId, rice.id)).toEqual({ on_hand: 4, free: 4, version: 1 });
+  });
+
+  it("answers a key reused where the caller can't move stock as a fresh key there, and a replay after the grant ends with the refusal (T7)", async () => {
+    const rice = await article();
+    const leaving = await staff(kit, boutique.merchantId, boutique.branchId, "manager");
+    const key = randomUUID();
+    const first = await record(leaving.access, boutique.branchId, received(rice.id, 2), key);
+    expect(first.statusCode).toBe(201);
+    // At a branch that isn't there, another merchant's, and the merchant's branch where the grant isn't.
+    const missing = await record(leaving.access, "brn_nothing_here", received(rice.id, 2));
+    expect(missing.statusCode).toBe(404);
+    for (const branchId of ["brn_nothing_here", rival.branchId, annexe]) {
+      expect(comparable(await record(leaving.access, branchId, received(rice.id, 2), key))).toEqual(
+        comparable(missing),
+      );
+    }
+    // The grant revoked, the same key and body: the refusal, never the stored answer.
+    const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+    await kit.sql`UPDATE app.staff_grant SET revoked_at = ${now}, updated_at = ${now} WHERE user_id = ${leaving.id}`;
+    kit.clock.advance(1_000);
+    const replay = await record(leaving.access, boutique.branchId, received(rice.id, 2), key);
+    expect(comparable(replay)).toEqual(
+      comparable(await record(leaving.access, "brn_nothing_here", received(rice.id, 2))),
+    );
+    expect(await lineOf(boutique.branchId, rice.id)).toEqual({ on_hand: 2, free: 2, version: 1 });
   });
 });
 

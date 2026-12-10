@@ -26,6 +26,9 @@ CREATE TABLE app.variant_merge_preview (
   CHECK (expires_at > created_at)
 );
 ALTER TABLE app.variant_merge_preview ENABLE ROW LEVEL SECURITY;
+-- A preview never changes: a merge reads it before its locks, to know what to lock.
+CREATE TRIGGER variant_merge_preview_kept BEFORE UPDATE ON app.variant_merge_preview
+  FOR EACH ROW EXECUTE FUNCTION app.refuse_change('a preview never changes');
 
 CREATE TABLE app.variant_merge (
   id app.id PRIMARY KEY,
@@ -45,8 +48,12 @@ CREATE TRIGGER variant_merge_no_truncate BEFORE TRUNCATE ON app.variant_merge
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('merges are kept as made');
 
 -- A variant becomes merged only with its merge's row, and only into a variant that is active then, so
--- a merged variant always names an active one when it's made, and no chain or cycle forms (0010's
--- rules kept: what makes it comparable never changes, merged is final, the version rises).
+-- a merged variant names an active one when it's made, and no cycle forms. A chain can form later (a
+-- duplicate merged into a variant, which is itself merged into another later), so a reader that wants
+-- the variant it became follows `merged_into` to its end. 0010's rules kept: what makes it comparable
+-- never changes, merged is final, the version rises. Guarded on a change only: a variant inserted as
+-- merged has never held stock (a line is made by a branch's movement on an active variant, or by a
+-- merge's `merge_in` on its active target, both checked below), so no unit depends on its record.
 CREATE OR REPLACE FUNCTION app.keep_variant() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -82,13 +89,14 @@ $$;
 
 -- A branch's stock of one variant (spec §9; the contract's StockLine; T22): on hand, free, reserved
 -- for ordinary reservations and pooled in Plans d'offre, never negative, on hand always the sum of
--- the other three. Stage 1 has no reservation or pool. A line is made by its first movement: inserted
+-- the other three, and at most 1 000 000 000 units on hand, so no sum of two lines passes an integer
+-- (the API refuses a receipt or a merge past it first). Stage 1 has no reservation or pool. A line is made by its first movement: inserted
 -- empty at version 0, with no time yet, so the movement can lock it before the clock is read (T1),
 -- it must have moved by the commit; its first movement's time is when it was made. Never deleted.
 CREATE TABLE app.branch_stock (
   branch_id app.id NOT NULL REFERENCES app.branch (id),
   variant_id app.id NOT NULL REFERENCES app.variant (id),
-  on_hand integer NOT NULL CHECK (on_hand >= 0),
+  on_hand integer NOT NULL CHECK (on_hand >= 0 AND on_hand <= 1000000000),
   free integer NOT NULL CHECK (free >= 0),
   reserved integer NOT NULL CHECK (reserved >= 0),
   pooled integer NOT NULL CHECK (pooled >= 0),
@@ -131,6 +139,8 @@ CREATE TABLE app.stock_move (
   recorder_id app.id NOT NULL,
   grant_id app.id,
   merge_id app.id REFERENCES app.variant_merge (id),
+  -- The command's Idempotency-Key (T22): a branch's movement's own, a merge's for each of its movements.
+  idempotency_key uuid NOT NULL,
   request_id text NOT NULL CHECK (app.is_request_id(request_id)),
   recorded_at timestamptz NOT NULL,
   FOREIGN KEY (branch_id, variant_id) REFERENCES app.branch_stock (branch_id, variant_id),
@@ -232,6 +242,68 @@ END
 $$;
 CREATE CONSTRAINT TRIGGER stock_move_applied AFTER INSERT ON app.stock_move
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.stock_move_applied();
+
+-- A branch moves the stock of an active variant only: a merged or archived variant takes no new
+-- activity (spec §26). A movement holds its variant shared, so the status it reads stays until it
+-- commits.
+CREATE FUNCTION app.stock_move_of_active() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM app.variant v WHERE v.id = NEW.variant_id AND v.status = 'active') THEN
+    RAISE EXCEPTION 'app.stock_move: insert refused: a branch moves the stock of an active variant only'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER stock_move_of_active BEFORE INSERT ON app.stock_move
+  FOR EACH ROW WHEN (NEW.source = 'branch') EXECUTE FUNCTION app.stock_move_of_active();
+
+-- At the commit, a merge has moved each branch's units from its duplicate to its target, once (T22):
+-- its movements are as many as it says; each `merge_out` is on its duplicate's line and each
+-- `merge_in` on its target's; and at each branch, one of each, whose units cancel out. Checked when
+-- the merge is written and when a movement names it, so none can be added later.
+CREATE FUNCTION app.check_merge_moves(merge_ref app.id) RETURNS void
+  LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  duplicate app.id;
+  into_variant app.id;
+  expected integer;
+BEGIN
+  SELECT m.source_variant_id, m.target_variant_id, m.movements INTO duplicate, into_variant, expected
+  FROM app.variant_merge m WHERE m.id = merge_ref;
+  IF NOT FOUND
+     OR (SELECT pg_catalog.count(*) FROM app.stock_move s WHERE s.merge_id = merge_ref) <> expected
+     OR EXISTS (SELECT 1 FROM app.stock_move s
+                WHERE s.merge_id = merge_ref
+                  AND s.variant_id <> CASE s.reason WHEN 'merge_out' THEN duplicate ELSE into_variant END)
+     OR EXISTS (SELECT 1 FROM app.stock_move s
+                WHERE s.merge_id = merge_ref
+                GROUP BY s.branch_id
+                HAVING pg_catalog.count(*) FILTER (WHERE s.reason = 'merge_out') <> 1
+                    OR pg_catalog.count(*) FILTER (WHERE s.reason = 'merge_in') <> 1
+                    OR pg_catalog.sum(s.on_hand_delta) <> 0
+                    OR pg_catalog.sum(s.free_delta) <> 0) THEN
+    RAISE EXCEPTION 'app.variant_merge: commit refused: a merge moves each branch''s units from its duplicate to its target, once'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+END
+$$;
+CREATE FUNCTION app.merge_balanced() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'variant_merge' THEN
+    PERFORM app.check_merge_moves(NEW.id);
+  ELSE
+    PERFORM app.check_merge_moves(NEW.merge_id);
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE CONSTRAINT TRIGGER variant_merge_balanced AFTER INSERT ON app.variant_merge
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.merge_balanced();
+CREATE CONSTRAINT TRIGGER stock_move_merge_balanced AFTER INSERT ON app.stock_move
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.source = 'studio') EXECUTE FUNCTION app.merge_balanced();
 
 -- Studio's audit trail takes a merge, on the duplicate variant, always with its reason.
 ALTER TABLE app.audit_event DROP CONSTRAINT audit_event_action_check;

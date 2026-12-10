@@ -313,9 +313,10 @@ describe("races between a merge and a branch's movements (T24)", () => {
         await tx`
           INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
                                       pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                      version_after, source, recorder_id, grant_id, request_id, recorded_at)
+                                      version_after, source, recorder_id, grant_id, idempotency_key, request_id,
+                                      recorded_at)
           VALUES (${`smv_${label()}`}, ${boutique.branchId}, ${duplicate.id}, 'received', 2, 2, 0, 0, 6, 6, 0, 0, 2,
-                  'branch', ${manager.id}, 'grt_x', ${`req_${"a".repeat(22)}`}, ${at()})`;
+                  'branch', ${manager.id}, 'grt_x', ${randomUUID()}, ${`req_${"a".repeat(22)}`}, ${at()})`;
         await tx`
           UPDATE app.branch_stock SET on_hand = 6, free = 6, version = 2, updated_at = ${at()}
           WHERE branch_id = ${boutique.branchId} AND variant_id = ${duplicate.id}`;

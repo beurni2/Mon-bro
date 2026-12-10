@@ -34,12 +34,32 @@ Written on 10 December 2026 by the api thread, after the catalog PR (#70, `e991c
 ## 3. Decisions and risks
 
 - **Who reads stock:** the contract says "for the branch's staff", so a cashier and finance read it too; only `adjust_stock` moves it (the app opens M11 for `adjust_stock` alone, which the API doesn't need to match).
-- **The variant's lock before T24's list:** a decision this plan writes into the ledger module, for Stage 2's reservations and Stage 4's pools to keep.
+- **The variant's lock in T24's list:** between campaign and branch stock (ADR-040, proposed in this PR), for Stage 2's reservations and Stage 4's pools to keep. Lines and variant ids are locked in code-point order (`COLLATE "C"` in SQL).
 - **A discrepancy queued against an older version** applies after a sale landed in between (the contract's rule); M11 computes it from a line read just before, so the window is a moment. The app lane is told.
 - **Stage 1 can't reserve or pool**, so UNITS_COMMITTED and a count's STOCK_CONFLICT are reached only by a test that gives a line a reservation by hand; Stage 2's reservations bring the real paths.
 - **An archived variant** keeps its key (the catalog PR's note): nothing archives one yet, so this PR adds nothing for it.
-- **Merge cycles can't form:** both variants must be active, and a merged one stays merged.
+- **Merge cycles can't form:** both variants must be active, and a merged one stays merged. A chain can form later (A into B, then B into C), so readers follow `merged_into`.
 - **No new contract change.**
+
+### What the reviews added
+
+Two fresh reviews (privacy and security; money and concurrency) found no high finding. Fixed:
+- **History after a merge:** the matrix gains the state "the first branch's history just after a merge", and the admin's user id is planted, seen only by Studio. A probe that copied the merge's reason into the branch's note was caught.
+- **Identical answers across branches:** each branch's movements now carry their own instant, planted for that branch's readers, so an unscoped list is caught (probed).
+- **Policy before locks:** `recordStockMovement` and both merge handlers check the caller before taking any lock, then check again after them.
+- **Merge balance at commit:** deferred constraint triggers (`app.check_merge_moves`) refuse a merge whose movements don't move each branch's units from the duplicate to the target, once, summing to zero.
+- **The cap:** `branch_stock.on_hand` is at most 1 000 000 000 (a CHECK); a merge preview past it answers INVALID_REQUEST `source_variant_id`, and a merge that crosses it after its preview answers PREVIEW_STALE.
+- **Backstops:** a branch movement on a variant that isn't active is refused by the database; a merge preview never changes; every movement keeps its idempotency key.
+- **Key reuse:** a key reused at a missing branch, the rival's branch or the annexe answers like a fresh key's NOT_FOUND.
+
+Answered, no change:
+- `grantFor` picks the grant to record after `decide` has allowed; a mismatch throws, so the decision stays T6's.
+- The owner role could disable triggers: the backstops guard against bugs; a separate owner role is in the journal's Next.
+- The recorder's name is their current name, the contract's reading.
+- A queued sale on a merged duplicate answers STATE_CONFLICT (the contract); the app re-targets through `merged_into`.
+- An empty line still gets its pair of movements (the contract's "each added into the target's line").
+- Paging: the cursor is (recorded time, write order), so a movement that commits after a page was read, with an instant among rows already shown, appears only on a fresh read from the top. Acceptable for a history that M11 refreshes from the top.
+- `pro.ts` `caller()` samples the clock before the grants' FOR SHARE: a follow-up, not reached by stock.
 
 ## 4. Not in this slice
 

@@ -2,21 +2,28 @@
 // a branch's stock. A line (`app.branch_stock`) moves only through a movement (`app.stock_move`),
 // written first, then applied, as the database's backstop requires (db/migrations/0011).
 //
-// The lock order, for everything that moves stock, now and in later stages:
-//   1. the variants: shared by a branch's movement (so no merge runs under it), taken whole by a
+// The lock order, for everything that moves stock, now and in later stages: T24's list with the
+// catalog's variant before the stock (ADR-040, proposed):
+//   1. campaign;
+//   2. the variants: shared by a branch's movement (so no merge runs under it), taken whole by a
 //      merge (so no movement lands on a duplicate while its units move), several always in id order;
-//   2. then T24's list: campaign, branch stock and pool (each line in branch, then variant, order),
-//      participation, finance rows.
-// A variant comes first because a merge moves stock at every branch at once: with the variant held,
-// a movement can't make a new line of the duplicate behind the merge's back, nor land on one the
-// merge has emptied. No external call happens while these locks are held (T24).
+//   3. branch stock and pool, each line in branch, then variant, order;
+//   4. participation, finance rows.
+// The variant comes before its lines because a merge moves stock at every branch at once: with the
+// variant held, a movement can't make a new line of the duplicate behind the merge's back, nor land
+// on one the merge has emptied. "Id order" is code-point order, as JavaScript compares strings and as
+// SQL's `COLLATE "C"` sorts, never the database's default collation. No external call happens while
+// these locks are held (T24).
 
 import type postgres from "postgres";
 import { newId } from "./ids.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
-/** The most units a line holds after a receipt: far below the column's room, so no sum can overflow it. */
+/**
+ * The most units a line holds (the database's check too): a receipt or a merge that would pass it is
+ * refused, so two lines' sum never passes the integer columns' room.
+ */
 export const ON_HAND_MAX = 1_000_000_000;
 
 export interface Counts {
@@ -124,6 +131,8 @@ export async function move(
     readonly delta: Counts;
     readonly note?: string | undefined;
     readonly recorder: Recorder;
+    /** The command's Idempotency-Key (T22). */
+    readonly key: string;
     readonly requestId: string;
     readonly now: ServerNow;
   },
@@ -141,14 +150,14 @@ export async function move(
   await tx`
     INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
                                 pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                version_after, note, source, recorder_id, grant_id, merge_id, request_id,
-                                recorded_at)
+                                version_after, note, source, recorder_id, grant_id, merge_id, idempotency_key,
+                                request_id, recorded_at)
     VALUES (${id}, ${line.branchId}, ${line.variantId}, ${movement.reason}, ${delta.on_hand}, ${delta.free},
             ${delta.reserved}, ${delta.pooled}, ${after.on_hand}, ${after.free}, ${after.reserved},
             ${after.pooled}, ${versionAfter}, ${movement.note ?? null}, ${recorder.source},
             ${recorder.source === "branch" ? recorder.personId : recorder.operatorId},
             ${recorder.source === "branch" ? recorder.grantId : null},
-            ${recorder.source === "studio" ? recorder.mergeId : null}, ${movement.requestId}, ${at})
+            ${recorder.source === "studio" ? recorder.mergeId : null}, ${movement.key}, ${movement.requestId}, ${at})
   `;
   await tx`
     UPDATE app.branch_stock

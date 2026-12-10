@@ -16,7 +16,7 @@ import { problem } from "./answers.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { lineOrder, lockLine, lockVariants, move, type Line, type VariantLock } from "./stock-ledger.ts";
+import { lineOrder, lockLine, lockVariants, move, ON_HAND_MAX, type Line, type VariantLock } from "./stock-ledger.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
@@ -29,13 +29,27 @@ interface SourceLine {
   pooled: number;
 }
 
-/** The duplicate's lines (those a movement made), by branch. */
+/** The duplicate's lines (those a movement made), by branch in code-point order (./stock-ledger.ts). */
 async function sourceLines(tx: postgres.TransactionSql, variantId: string): Promise<SourceLine[]> {
   return tx<SourceLine[]>`
     SELECT branch_id, version, on_hand, reserved, pooled FROM app.branch_stock
     WHERE variant_id = ${variantId} AND version >= 1
-    ORDER BY branch_id
+    ORDER BY branch_id COLLATE "C"
   `;
+}
+
+/** Whether, at a branch, the duplicate's units would take the target's line past the ledger's cap. */
+async function pastTheCap(
+  tx: postgres.TransactionSql,
+  targetId: string,
+  lines: readonly SourceLine[],
+): Promise<boolean> {
+  const held = await tx<{ branch_id: string; on_hand: number }[]>`
+    SELECT branch_id, on_hand FROM app.branch_stock
+    WHERE variant_id = ${targetId} AND branch_id = ANY(${lines.map((line) => line.branch_id)})
+  `;
+  const at = new Map(held.map((row) => [row.branch_id, row.on_hand]));
+  return lines.some((line) => (at.get(line.branch_id) ?? 0) + line.on_hand > ON_HAND_MAX);
 }
 
 /** The lines as a preview keeps them, to tell whether any was made, moved or gone since. */
@@ -49,6 +63,8 @@ const ref = (variant: VariantLock) => ({ id: variant.id, label: variant.label })
  * active and different: the same one twice is INVALID_REQUEST naming `target_variant_id`; one missing,
  * merged or archived NOT_FOUND naming it (as a match to one answers, and Studio's merge page reads).
  * Units reserved or pooled on the duplicate are UNITS_COMMITTED: those promises point at it (T22).
+ * A target's line that would pass the ledger's cap with the duplicate's units is INVALID_REQUEST naming
+ * `source_variant_id`.
  */
 export async function previewVariantMerge(
   deps: Deps,
@@ -57,6 +73,9 @@ export async function previewVariantMerge(
 ): Promise<FastifyReply> {
   const body = request.body as { source_variant_id: string; target_variant_id: string };
   return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
+    // The policy before any lock, so a role it refuses holds nothing; again after the locks (T54).
+    const first = studioActor(request, "previewVariantMerge", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
     // Shared: no merge commits while the counts are read; a branch's movements go on.
     const variants = await lockVariants(tx, [body.source_variant_id, body.target_variant_id], "share");
     const now = await deps.clock.sample(tx);
@@ -71,6 +90,9 @@ export async function previewVariantMerge(
     if (target?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "target_variant_id" } };
     const lines = await sourceLines(tx, source.id);
     if (lines.some((line) => line.reserved + line.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
+    // A target's line can't pass the ledger's cap: its units and the duplicate's together.
+    if (await pastTheCap(tx, target.id, lines))
+      return { refusal: "INVALID_REQUEST", facts: { param: "source_variant_id" } };
     const branches = lines.filter((line) => line.on_hand > 0).length;
     const units = lines.reduce((sum, line) => sum + line.on_hand, 0);
     const id = newId("vmp");
@@ -116,7 +138,8 @@ interface PreviewRow {
  * Merges a duplicate into another variant (mergeVariants; S02), from the operator's own preview: one
  * that's missing or another operator's is NOT_FOUND naming `preview_id`; expired, or a variant that
  * changed since, PREVIEW_STALE; units reserved or pooled on the duplicate now, UNITS_COMMITTED; a line
- * of the duplicate made, moved or gone since, PREVIEW_STALE.
+ * of the duplicate made, moved or gone since, or a target's line grown past what the cap leaves for the
+ * duplicate's units, PREVIEW_STALE.
  */
 export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as { preview_id: string; reason: string };
@@ -137,7 +160,10 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     },
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    // A preview never changes, so it's read before the locks, to know what to lock.
+    // The policy before any lock, so a role it refuses holds nothing; again after the locks (T54).
+    const first = studioActor(request, "mergeVariants", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    // A preview never changes (db/migrations/0011), so it's read before the locks, to know what to lock.
     const [preview] = await tx<PreviewRow[]>`
       SELECT operator_id, source_variant_id, target_variant_id, source_version, target_version, lines,
              (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
@@ -183,6 +209,9 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     if (pairs.some(({ out }) => out.reserved + out.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
     const seen = pairs.map(({ out }): [string, number] => [out.branchId, out.version]);
     if (JSON.stringify(seen) !== JSON.stringify(preview.lines)) return { refusal: "PREVIEW_STALE" };
+    // The preview found the target's lines within the cap with the duplicate's units; past it now, a
+    // target's line has moved since.
+    if (pairs.some(({ into, units }) => into.on_hand + units > ON_HAND_MAX)) return { refusal: "PREVIEW_STALE" };
 
     const mergeId = newId("vmg");
     const at = pgInstant(now.epochMicroseconds);
@@ -198,6 +227,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         reason: "merge_out",
         delta: { on_hand: -units, free: -units, reserved: 0, pooled: 0 },
         recorder,
+        key,
         requestId: request.id,
         now,
       });
@@ -205,6 +235,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         reason: "merge_in",
         delta: { on_hand: units, free: units, reserved: 0, pooled: 0 },
         recorder,
+        key,
         requestId: request.id,
         now,
       });

@@ -836,6 +836,13 @@ export async function plantWorld(
       )
     ).userId;
   }
+  // The admin's id: on the changes it makes (Operator.user_id), which its history's readers see; never
+  // in a shop's answer (a merge's movements name Studio alone).
+  sentinels.push({
+    label: "studio.admin's id",
+    forms: [studioUsers["studio.admin"]],
+    visibleTo: ["studio.admin", "studio.support"],
+  });
 
   const catalog = await plantCatalog();
   const { keepers, receipts } = await plantStock();
@@ -843,7 +850,7 @@ export async function plantWorld(
   /**
    * The stock (M11): the active variant's line at the merchant's first and second branches and at the
    * competitor's branch, each made by a receipt and then a shelf sale its keeper recorded, each with a
-   * note. A keeper isn't a role: a person with a manager's grant at that one branch. The history names
+   * note, at the branch's own instant. A keeper isn't a role: a person with a manager's grant at that one branch. The history names
    * who recorded a movement (StockMovement.recorded_by: their grant and name), so a keeper's name and
    * grant, and the movements' ids and notes, are for that branch's staff alone; the keeper's id and
    * number, no one's. The first branch's keeper also stocks the duplicates of `mergeable`.
@@ -878,12 +885,16 @@ export async function plantWorld(
         await tx`
           INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
           VALUES (${keeper.grant}, ${of}, ${at}, ${keeper.user}, 'manager', ${AT}, ${AT}, ${AT})`;
+        // Each branch's movements at an instant of its own, in its line's `updated_at` and its history's
+        // `recorded_at`: a line or a movement shown at another branch is caught by its time.
+        const when = new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
+        sentinels.push(shopSentinel(`${label}'s movements' time`, [when], readers));
         for (const [reason, quantity] of [
           ["received", 12],
           ["shelf_sale", 2],
         ] as const) {
           const note = nameSentinel(`a note on ${label}'s ${reason}`, readers);
-          const id = await record(tx, keeper, catalog.variant, reason, quantity, note.name);
+          const id = await record(tx, keeper, catalog.variant, reason, quantity, note.name, when);
           sentinels.push(note, shopSentinel(`${label}'s ${reason}'s id`, [id], readers));
           if (reason === "received") received[which] = id;
         }
@@ -895,7 +906,7 @@ export async function plantWorld(
 
   /**
    * A movement a keeper records by hand, as the ledger does (services/api/src/stock-ledger.ts): the line
-   * made empty if it isn't there, then locked; the movement; then the line, at AT. Answers its id.
+   * made empty if it isn't there, then locked; the movement; then the line, at `at`. Answers its id.
    */
   async function record(
     tx: TransactionSql,
@@ -904,6 +915,7 @@ export async function plantWorld(
     reason: "received" | "shelf_sale",
     quantity: number,
     note: string | null,
+    at: string,
   ): Promise<string> {
     await tx`
       INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
@@ -920,13 +932,14 @@ export async function plantWorld(
     await tx`
       INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
                                   pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                  version_after, note, source, recorder_id, grant_id, request_id, recorded_at)
+                                  version_after, note, source, recorder_id, grant_id, idempotency_key, request_id,
+                                  recorded_at)
       VALUES (${id}, ${keeper.branch}, ${variantId}, ${reason}, ${delta}, ${delta}, 0, 0, ${after.onHand},
-              ${after.free}, 0, 0, ${after.version}, ${note}, 'branch', ${keeper.user}, ${keeper.grant},
-              ${`req_${letters(11)}`}, ${AT})`;
+              ${after.free}, 0, 0, ${after.version}, ${note}, 'branch', ${keeper.user}, ${keeper.grant}, ${randomUUID()},
+              ${`req_${letters(11)}`}, ${at})`;
     await tx`
       UPDATE app.branch_stock
-      SET on_hand = ${after.onHand}, free = ${after.free}, version = ${after.version}, updated_at = ${AT}
+      SET on_hand = ${after.onHand}, free = ${after.free}, version = ${after.version}, updated_at = ${at}
       WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId}`;
     return id;
   }
@@ -959,7 +972,7 @@ export async function plantWorld(
           VALUES (${id}, ${product}, ${label}, NULL, NULL, 1, 'sac', ${kg}, 'kg', '[]'::jsonb, ${equivalenceKey(facts)},
                   ${searchText(facts, label)}, 'active', NULL, 1, ${AT}, ${AT})`;
       }
-      await record(tx, keepers.first, pair.source, "received", 7, null);
+      await record(tx, keepers.first, pair.source, "received", 7, null, AT);
     });
     return pair;
   }
