@@ -472,3 +472,16 @@ Consequences:
 - To undo: revert the PR. Without the variant's lock, merges are unsafe and must not ship.
 Links: spec §9, §19, §26; `docs/INVARIANTS.md` T22, T24; `docs/plans/stage-1-stock.md` sections 1 and 3; `tests/src/stock/merges.test.ts` ("races between a merge and a branch's movements (T24)").
 Update 2026-12-10 (api lane, `api/st1-staff`): approved by the founder with PR #74 (decision card at `50e0f45`, 16:31 UTC), merged as `8b8710b`; `deploy-dev` applied migration 0011 (run 48593807160).
+
+## ADR-042 · T24's lock order gains Stage 2's request, offer, reservation, purchase and pickup credential · 2026-12-10 · proposed
+Context: T24 says competing writes take their locks in one order: campaign, catalog variant (ADR-040), branch stock and pool, participation, finance rows. Stage 2 (`docs/plans/stage-2-api.md`) brings commands that lock objects T24 doesn't name: a request (its revisions, zone expansions, renewal and reserved state), an offer (its versions), a reservation, its purchase and its pickup credential. Without one order, a revision racing a reservation of the old revision, an offer's new version racing a reservation of the old version, a cancellation racing the deadline's sweep, or a code's reissue racing its redemption can deadlock or decide on a row read before another command changed it. Every command also takes, before any row lock, its receipt, the geography's and the switches' advisory locks (shared, for a command that only reads them) and the caller's grants `FOR SHARE` (`services/api/src/command.ts`, `grants.ts`).
+Decision:
+- **After the receipt, the shared advisory locks and the grants, T24's order becomes:** campaign, request, offer, catalog variant, branch stock and pool, reservation, purchase, pickup credential, finance rows. The reservation, the purchase and the credential take participation's place; Stage 4's participations share it. Nothing before the variant moves but the two objects inserted after campaign.
+- Several rows of one kind are locked in code-point order of their ids (`COLLATE "C"`), as ADR-040 does for variants and lines.
+- A command that finds its object through another (a redemption finds its reservation and line through the purchase) reads them first without a lock, takes the locks in this order, then reads their state again and refuses or retries on a change.
+- The order is written once in the API's code (beside `services/api/src/stock-ledger.ts`'s), and each race the plan names has a test on real connections. `docs/INVARIANTS.md` T24's first bullet names the new objects, pointing here, in the first slice that takes them.
+Alternatives:
+- **The reservation before the stock line.** It would invert the order every stock movement already uses (the line, then nothing below it), so a release and a shelf sale could deadlock.
+- **One advisory lock per request** instead of row locks on the request and its offers. Coarser, with the same place in the order; worth it only if offers on one request ever contend.
+Consequences: Every Stage 2 command lists its locks in this order in its slice's plan; a slice that needs another object asks for an ADR first.
+Links: spec §9, §14, §31; `docs/INVARIANTS.md` T23, T24, T25; ADR-040; `docs/plans/stage-2-api.md` sections 5 to 7.
