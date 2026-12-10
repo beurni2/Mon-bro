@@ -15,6 +15,7 @@ export {
   type Request,
 } from "./authz/decide.ts";
 export { project, WHITELISTS, type Audience } from "./authz/projections.ts";
+export { BUCKETS, PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL, PUBLIC_BUCKET, type BucketSpec } from "./storage/buckets.ts";
 export {
   API_POOL,
   connect,

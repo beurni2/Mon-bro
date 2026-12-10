@@ -18,16 +18,19 @@
 //   exposes a schema (`noSchemaCache`). First, a control: Auth's public settings must answer the key, so a refusal below isn't merely a
 //   key the gateway doesn't know.
 //
-// Stage 0's probe runs on the runner, since nothing on `dev` holds the service key yet; the checks
-// that need it (a probe user, a test object, the controls that show a refusal would have seen
-// something) arrive with Storage, and so does the key on Fly. So does the check that no bucket is
-// public (a public bucket's objects are served past row-level security): the publishable key sees
-// no bucket under row-level security either way, and `dev` has none until uploads. No check's name
-// or note holds a key, a token or a word of an answer's body: statuses, codes and counts only (T57).
+// The probe runs on the runner. Storage's own checks (`storageChecks`: the buckets, a test object
+// with the controls that show a refusal would have seen something, ADR-010's expiry of a signed read
+// URL) need Supabase's secret key, which ADR-038 gives the probe's jobs in GitHub's environment `dev`,
+// and the buckets that `ops storage` makes; so does `signUpCheck` (Supabase Auth takes no sign-up),
+// which stands in for the probe user `docs/plans/stage-0-ops.md` once named. Both are wired into
+// `probeChecks` with slice 5, once slice 5b gives the probe's jobs the key and `ops storage` has
+// run (docs/plans/stage-1-storage.md). No check's name or note holds a key, a token, a signed URL, an
+// object's path or a word of an answer's body: statuses, codes and counts only (T57).
 
-import { closedProblems } from "@monbro/api";
+import { closedProblems, PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL, PUBLIC_BUCKET } from "@monbro/api";
 import type postgres from "postgres";
 import { projectRef } from "./environment.ts";
+import { askStorage, bucketProblems, bucketsOf, keyHeaders, storageBase, type StorageReply } from "./storage.ts";
 
 export interface Check {
   readonly name: string;
@@ -330,6 +333,326 @@ export async function doorChecks(
     },
     false,
   );
+  return checks;
+}
+
+// ---- Supabase Auth's sign-ups, with the publishable key's answer.
+
+const SIGN_UPS = "doors: Supabase Auth takes no sign-up, so nobody outside becomes `authenticated`";
+
+/**
+ * Mon Bro signs nobody in through Supabase Auth, so its public settings (`/auth/v1/settings`, the
+ * doors' control) must say sign-ups are off, and anonymous sign-ins with them: otherwise anyone with
+ * the publishable key could make an `authenticated` user. The database layer shows that role holds
+ * no grant and Storage no policy; this keeps outsiders from holding it at all, and `authUsersCheck`
+ * shows nobody holds it now.
+ */
+export function signUpCheck(settings: unknown): Check {
+  const off = field(settings, "disable_signup");
+  const anonymous = field(field(settings, "external"), "anonymous_users");
+  if (anonymous === true) {
+    return fail(
+      SIGN_UPS,
+      'its settings say anonymous sign-ins are on: turn off "Allow anonymous sign-ins" in Supabase Auth\'s settings',
+    );
+  }
+  if (off === true) return pass(SIGN_UPS);
+  if (off === false) {
+    return fail(
+      SIGN_UPS,
+      'its settings say sign-ups are on: turn off "Allow new users to sign up" in Supabase Auth\'s settings',
+    );
+  }
+  return fail(SIGN_UPS, "its settings don't say whether sign-ups are on");
+}
+
+const NO_USERS = "doors: Supabase Auth holds no user, so nobody is `authenticated`";
+
+/**
+ * Auth's admin list of users, asked with the secret key (ADR-038), holds nobody: with sign-ups off
+ * (`signUpCheck`), no one outside is or becomes `authenticated`. One user is enough to fail, and the
+ * line names none.
+ */
+export async function authUsersCheck(fetcher: typeof fetch, ref: string, secretKey: string): Promise<Check> {
+  const reply = await askStorage(
+    fetcher,
+    `https://${projectRef(ref)}.supabase.co/auth/v1/admin/users?page=1&per_page=1`,
+    {
+      headers: keyHeaders(secretKey),
+    },
+  );
+  if (reply === undefined) return fail(NO_USERS, NO_ANSWER);
+  if (reply.status !== 200) return fail(NO_USERS, serverError(reply) ?? answered(reply));
+  const users = field(reply.json, "users");
+  if (!Array.isArray(users)) return fail(NO_USERS, "its answer isn't a list of users");
+  return users.length === 0
+    ? pass(NO_USERS)
+    : fail(NO_USERS, "it holds at least one user, though Mon Bro signs nobody in through Supabase Auth");
+}
+
+// ---- Storage, with the secret key (ADR-038).
+
+/** A 1-by-1 transparent PNG: the test object, of a type the private bucket takes. */
+const TEST_OBJECT = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
+/** How long the signed read URL lives, and how long after that it is asked again. */
+export const SIGNED_SECONDS = 10;
+export const PAST_EXPIRY_MS = (SIGNED_SECONDS + 10) * 1000;
+
+const sameBytes = (reply: StorageReply | undefined) =>
+  reply !== undefined &&
+  reply.status === 200 &&
+  reply.bytes.length === TEST_OBJECT.length &&
+  reply.bytes.every((byte, index) => byte === TEST_OBJECT[index]);
+
+/** Storage's own words for an answer: its status and error code from the body, never its message (T57); a 5xx proves nothing. */
+function storageAnswered(reply: StorageReply): string {
+  const status = field(reply.json, "statusCode");
+  const code = field(reply.json, "code") ?? field(reply.json, "error");
+  const parts = [
+    typeof status === "string" && /^[0-9]{3}$/u.test(status)
+      ? status
+      : typeof status === "number"
+        ? String(status)
+        : "",
+    typeof code === "string" && /^[A-Za-z_]{1,40}$/u.test(code) ? code : "",
+  ].filter((part) => part !== "");
+  const said = `${answered(reply)}${parts.length === 0 ? "" : ` (Storage: ${parts.join(" ")})`}`;
+  return reply.status >= 500 ? `${said}, a server error, which proves nothing: run the probe again` : said;
+}
+
+/** Storage's refusal of an expired signed URL: its JWT check, by the body's code. */
+function expiredByStorage(reply: StorageReply): boolean {
+  const code = field(reply.json, "code") ?? field(reply.json, "error");
+  return typeof code === "string" && /^invalid_?jwt$/iu.test(code);
+}
+
+/**
+ * Undefined when the reply is Storage's own refusal (`accepts`: by default its 403 or 404 in the
+ * body), else why not. A 401 is the key refused at the gateway and a 429 a limit: neither says
+ * anything about the door. A 5xx proves nothing, and anything else is an answer.
+ */
+function storageWhy(
+  reply: StorageReply | undefined,
+  accepts: (reply: StorageReply) => boolean = refusedByStorage,
+): string | undefined {
+  if (reply === undefined) return NO_ANSWER;
+  if (reply.status === 401) return `${storageAnswered(reply)}: the key itself was refused, which proves nothing`;
+  if (reply.status === 429) return `${storageAnswered(reply)}: Storage limited the probe: run it again`;
+  if (reply.status >= 400 && reply.status < 500 && accepts(reply)) return undefined;
+  return storageAnswered(reply);
+}
+
+/** A check that wasn't asked because its control failed: a refusal then would prove nothing. */
+const notAsked = (name: string) => fail(name, "not asked: its control failed, so a refusal would prove nothing");
+
+export interface StorageTools {
+  /** `bytes` random bytes: the test object's name. */
+  readonly random: (bytes: number) => Buffer;
+  /** Waits `ms` milliseconds: past the signed URL's expiry. */
+  readonly sleep: (ms: number) => Promise<void>;
+  /** Tells the redactor of a value made here (the signed URL), so no line can print it. */
+  readonly hold: (value: string) => void;
+}
+
+/**
+ * Storage's checks, in order: the secret key lists the buckets (the control); none is public but
+ * the derivatives'; both are as `ops storage` makes them; then a test object in the private bucket,
+ * read back and listed with the key (the controls), refused to the publishable key and at the public
+ * address, not listed to the publishable key, read through a signed URL before its expiry and refused
+ * after it (ADR-010); and last, whatever failed before, the object removed and gone. A refusal counts
+ * only as Storage's own, by its body's code; a check whose control failed is failed, not asked.
+ */
+export async function storageChecks(
+  fetcher: typeof fetch,
+  ref: string,
+  keys: { readonly secretKey: string; readonly publishableKey: string },
+  tools: StorageTools,
+): Promise<Check[]> {
+  const base = storageBase(ref);
+  const secret = keyHeaders(keys.secretKey);
+  const publishable = keyHeaders(keys.publishableKey);
+  const checks: Check[] = [];
+
+  const control = "storage: the secret key lists the buckets, so the refusals below are Storage's";
+  const listed = await askStorage(fetcher, `${base}/bucket`, { headers: secret });
+  const buckets = listed?.status === 200 ? bucketsOf(listed.json) : undefined;
+  if (buckets === undefined) {
+    checks.push(
+      fail(
+        control,
+        listed === undefined
+          ? NO_ANSWER
+          : listed.status === 200
+            ? "its answer isn't a list of buckets"
+            : storageAnswered(listed),
+      ),
+    );
+    return checks;
+  }
+  checks.push(pass(control));
+
+  const open = buckets.filter((bucket) => bucket.public && bucket.id !== PUBLIC_BUCKET.id).length;
+  const onePublic = `storage: no bucket is public but ${PUBLIC_BUCKET.id}`;
+  checks.push(
+    open === 0
+      ? pass(onePublic)
+      : fail(onePublic, `${String(open)} other ${open === 1 ? "bucket is" : "buckets are"} public`),
+  );
+  const problems = bucketProblems(buckets);
+  const asMade = `storage: ${PRIVATE_BUCKET.id} and ${PUBLIC_BUCKET.id} are as ops storage makes them, and no other bucket is there`;
+  checks.push(problems.length === 0 ? pass(asMade) : fail(asMade, problems.join("; ")));
+  if (!buckets.some((bucket) => bucket.id === PRIVATE_BUCKET.id)) {
+    checks.push(fail("storage: the test object", `${PRIVATE_BUCKET.id} isn't there to hold it: run ops storage`));
+    return checks;
+  }
+
+  const file = `${tools.random(12).toString("hex")}.png`;
+  const path = `probe/${file}`;
+  const object = `${PRIVATE_BUCKET.id}/${path}`;
+  const putName = `storage: the secret key puts a test object in ${PRIVATE_BUCKET.id} (the control)`;
+  const put = await askStorage(fetcher, `${base}/object/${object}`, {
+    method: "POST",
+    headers: { ...secret, "content-type": "image/png", "cache-control": PRIVATE_CACHE_CONTROL, "x-upsert": "false" },
+    body: TEST_OBJECT,
+  });
+  const putDone = put?.status === 200;
+  checks.push(putDone ? pass(putName) : fail(putName, put === undefined ? NO_ANSWER : storageAnswered(put)));
+  // Nothing was stored only when Storage answered a refusal; after no answer or a server error the
+  // object may be there, so it is removed all the same.
+  if (!putDone && put !== undefined && put.status < 500) return checks;
+
+  try {
+    if (!putDone) return checks;
+    const back = await askStorage(fetcher, `${base}/object/authenticated/${object}`, { headers: secret });
+    const backName = "storage: the secret key reads the test object back (the control)";
+    const backDone = sameBytes(back);
+    checks.push(
+      backDone
+        ? pass(backName)
+        : fail(
+            backName,
+            back === undefined ? NO_ANSWER : back.status === 200 ? "other bytes came back" : storageAnswered(back),
+          ),
+    );
+
+    const peekName = "storage: the publishable key can't read the test object";
+    const bareName = "storage: nobody reads the test object at the public address";
+    if (backDone) {
+      const peek = storageWhy(
+        await askStorage(fetcher, `${base}/object/authenticated/${object}`, { headers: publishable }),
+      );
+      checks.push(peek === undefined ? pass(peekName) : fail(peekName, peek));
+      const bare = storageWhy(await askStorage(fetcher, `${base}/object/public/${object}`, {}));
+      checks.push(bare === undefined ? pass(bareName) : fail(bareName, bare));
+    } else {
+      checks.push(notAsked(peekName), notAsked(bareName));
+    }
+
+    const listing = (headers: Record<string, string>) =>
+      askStorage(fetcher, `${base}/object/list/${PRIVATE_BUCKET.id}`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ prefix: "probe/", limit: 100, offset: 0 }),
+      });
+    const listControlName = "storage: the secret key lists the test object (the control)";
+    const own = await listing(secret);
+    const ownDone =
+      own?.status === 200 && Array.isArray(own.json) && own.json.some((item: unknown) => field(item, "name") === file);
+    checks.push(
+      ownDone
+        ? pass(listControlName)
+        : fail(
+            listControlName,
+            own === undefined
+              ? NO_ANSWER
+              : own.status === 200
+                ? "its list hasn't the test object"
+                : storageAnswered(own),
+          ),
+    );
+    const listName = `storage: the publishable key lists nothing in ${PRIVATE_BUCKET.id}`;
+    if (!ownDone) {
+      checks.push(notAsked(listName));
+    } else {
+      const list = await listing(publishable);
+      if (list !== undefined && list.status === 200 && Array.isArray(list.json)) {
+        const count = list.json.length;
+        checks.push(
+          count === 0
+            ? pass(listName, "an empty list")
+            : fail(listName, `it listed ${String(count)} ${count === 1 ? "object" : "objects"}`),
+        );
+      } else {
+        const listWhy = storageWhy(list);
+        checks.push(listWhy === undefined ? pass(listName) : fail(listName, listWhy));
+      }
+    }
+
+    const signName = "storage: the secret key signs a read URL that reads the test object";
+    const afterName = "storage: the signed URL stops reading it after its expiry, despite Supabase's CDN (ADR-010)";
+    const signed = await askStorage(fetcher, `${base}/object/sign/${object}`, {
+      method: "POST",
+      headers: { ...secret, "content-type": "application/json" },
+      body: JSON.stringify({ expiresIn: SIGNED_SECONDS }),
+    });
+    const signedPath = signed?.status === 200 ? field(signed.json, "signedURL") : undefined;
+    if (typeof signedPath !== "string" || !signedPath.startsWith(`/object/sign/${object}?`)) {
+      checks.push(
+        fail(
+          signName,
+          signed === undefined
+            ? NO_ANSWER
+            : signed.status === 200
+              ? "its answer has no signed URL"
+              : storageAnswered(signed),
+        ),
+        notAsked(afterName),
+      );
+    } else {
+      const url = `${base}${signedPath}`;
+      tools.hold(url);
+      const token = new URL(url).searchParams.get("token");
+      if (token !== null && token !== "") tools.hold(token);
+      const before = await askStorage(fetcher, url, {});
+      const beforeDone = sameBytes(before);
+      checks.push(
+        beforeDone ? pass(signName) : fail(signName, before === undefined ? NO_ANSWER : storageAnswered(before)),
+      );
+      if (!beforeDone) {
+        checks.push(notAsked(afterName));
+      } else {
+        await tools.sleep(PAST_EXPIRY_MS);
+        const after = storageWhy(await askStorage(fetcher, url, {}), expiredByStorage);
+        const waited = String(PAST_EXPIRY_MS / 1000 - SIGNED_SECONDS);
+        checks.push(
+          after === undefined
+            ? pass(afterName, `asked ${waited} seconds after`)
+            : fail(
+                afterName,
+                `${after}, ${waited} seconds after its expiry: ADR-010 then serves private files through the API`,
+              ),
+        );
+      }
+    }
+  } finally {
+    const removed = await askStorage(fetcher, `${base}/object/${PRIVATE_BUCKET.id}`, {
+      method: "DELETE",
+      headers: { ...secret, "content-type": "application/json" },
+      body: JSON.stringify({ prefixes: [path] }),
+    });
+    const gone = storageWhy(await askStorage(fetcher, `${base}/object/authenticated/${object}`, { headers: secret }));
+    const goneName = "storage: the test object is removed, and gone";
+    if (removed?.status !== 200) {
+      checks.push(fail(goneName, removed === undefined ? NO_ANSWER : storageAnswered(removed)));
+    } else {
+      checks.push(gone === undefined ? pass(goneName) : fail(goneName, `the secret key still reads it: ${gone}`));
+    }
+  }
   return checks;
 }
 

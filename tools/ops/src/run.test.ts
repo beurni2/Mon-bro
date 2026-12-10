@@ -20,6 +20,7 @@ const ENV = {
   SUPABASE_PROJECT_REF: REF,
   SUPABASE_ACCESS_TOKEN: "a-made-up-access-token",
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_AbCdEf0123456789",
+  SUPABASE_SECRET_KEY: "sb_secret_AbCdEf0123456789_xyz",
   DEV_TEST_CODES: "+22670000001:123456,+22670000002:654321",
   FLY_API_TOKEN_ORG: "org-token-value",
   FLY_API_TOKEN_API: "api-token-value",
@@ -348,6 +349,70 @@ describe("test-codes", () => {
       "test-codes: auth: DEV_TEST_CODES's pair 2 isn't +226 and 8 digits, a colon and 6 digits",
     );
     expect(result.calls).toHaveLength(0);
+  });
+});
+
+describe("storage", () => {
+  const BASE = `https://${REF}.supabase.co/storage/v1`;
+  /** A Storage with no bucket, which keeps what it is told to make. */
+  function emptyStorage(refuseList?: number) {
+    const buckets: object[] = [];
+    return recordingFetch((call) => {
+      if (call.method === "GET" && call.url === `${BASE}/bucket`)
+        return refuseList === undefined ? { status: 200, json: buckets } : { status: refuseList, json: {} };
+      if (call.method === "POST" && call.url === `${BASE}/bucket`) {
+        const body = JSON.parse(call.body ?? "{}") as Record<string, unknown>;
+        buckets.push({ ...body, owner: "" });
+        return { status: 200, json: { name: body["id"] } };
+      }
+      return { status: 404, json: {} };
+    });
+  }
+
+  it("makes the buckets, then stages the key on the API for its next deploy, printing no key", async () => {
+    const supabase = emptyStorage();
+    const result = await run("storage", [], { fetch: supabase.fetch });
+    expect(result.error).toBeUndefined();
+    expect(result.held).toEqual([ENV.SUPABASE_SECRET_KEY]);
+    expect(supabase.calls.map((call) => call.method)).toEqual(["GET", "POST", "POST", "GET"]);
+    expect(result.calls).toHaveLength(1);
+    expect(result.calls[0]?.args).toEqual(["secrets", "import", "--stage", "-a", "monbro-api-dev"]);
+    expect(result.calls[0]?.options.input).toBe(`SUPABASE_SECRET_KEY=${ENV.SUPABASE_SECRET_KEY}\n`);
+    expect(result.calls[0]?.options.env?.["FLY_API_TOKEN"]).toBe(ENV.FLY_API_TOKEN_API);
+    expect(result.said).toEqual([
+      "storage: made monbro-private (private, at most 10000000 bytes, image/jpeg, image/png, application/pdf)",
+      "storage: made monbro-public (public, at most 2000000 bytes, image/jpeg)",
+      "storage: staged SUPABASE_SECRET_KEY on monbro-api-dev, for its next deploy (ops deploy --app api, or the next deploy-dev)",
+    ]);
+    expectNoSecret(result, [ENV.SUPABASE_SECRET_KEY]);
+  });
+
+  it("stages nothing when Storage refuses the key", async () => {
+    const result = await run("storage", [], { fetch: emptyStorage(401).fetch });
+    expect(result.error?.message).toMatch(/HTTP 401 to the secret key's list of buckets, so nothing was made/u);
+    expect(result.calls).toHaveLength(0);
+    expectNoSecret(result, [ENV.SUPABASE_SECRET_KEY]);
+  });
+
+  it("touches nothing until every variable it needs is there and the key is a secret key", async () => {
+    for (const [env, message] of [
+      [{ ...ENV, SUPABASE_SECRET_KEY: undefined }, "set SUPABASE_SECRET_KEY"],
+      [{ ...ENV, FLY_API_TOKEN_API: "" }, "set FLY_API_TOKEN_API"],
+      [{ ...ENV, SUPABASE_PROJECT_REF: undefined }, "set SUPABASE_PROJECT_REF"],
+      [
+        { ...ENV, SUPABASE_SECRET_KEY: ENV.SUPABASE_PUBLISHABLE_KEY },
+        "SUPABASE_SECRET_KEY isn't a Supabase secret key",
+      ],
+    ] as const) {
+      const supabase = emptyStorage();
+      const result = await run("storage", [], { env, fetch: supabase.fetch });
+      expect(result.error?.message, message).toContain(message);
+      expect(supabase.calls).toHaveLength(0);
+      expect(result.calls).toHaveLength(0);
+      expectNoSecret(result, [ENV.SUPABASE_SECRET_KEY, ENV.SUPABASE_PUBLISHABLE_KEY]);
+    }
+    const extra = await run("storage", ["--app", "api"], { fetch: emptyStorage().fetch });
+    expect(extra.error?.message).toMatch(/^storage: /u);
   });
 });
 

@@ -1,8 +1,19 @@
-// The probe's settings and public-door layers, against a recording fake of Supabase
-// (supabase-probe.ts; T15). Its database layer runs against Postgres in tests/src/db/ops.test.ts.
+// The probe's settings, public-door and Storage layers, against a recording fake of Supabase
+// (supabase-probe.ts; T15, ADR-038). Its database layer runs against Postgres in tests/src/db/ops.test.ts.
 import { describe, expect, it } from "vitest";
 import { recordingFetch, type FetchCall } from "./fakes.ts";
-import { dataApiChecks, doorChecks, probeChecks, reportLine, type DatabaseReport } from "./supabase-probe.ts";
+import {
+  authUsersCheck,
+  dataApiChecks,
+  doorChecks,
+  PAST_EXPIRY_MS,
+  probeChecks,
+  reportLine,
+  SIGNED_SECONDS,
+  signUpCheck,
+  storageChecks,
+  type DatabaseReport,
+} from "./supabase-probe.ts";
 
 const REF = "abcdefghijklmnopqrst";
 const TOKEN = "a-made-up-access-token";
@@ -338,5 +349,321 @@ describe("the whole probe", () => {
       "doors: REST's root refuses the publishable key",
       "doors: GraphQL answers with no data",
     ]);
+  });
+});
+
+describe("Supabase Auth's sign-ups", () => {
+  it("pass only when its settings say they are off", () => {
+    expect(signUpCheck({ disable_signup: true, external: { email: true } })).toEqual({
+      name: "doors: Supabase Auth takes no sign-up, so nobody outside becomes `authenticated`",
+      ok: true,
+    });
+    const on = signUpCheck({ disable_signup: false });
+    expect(on.ok).toBe(false);
+    expect(on.note).toMatch(/sign-ups are on/u);
+    for (const silent of [{}, undefined, null, [], { disable_signup: "true" }]) {
+      expect(signUpCheck(silent)).toMatchObject({ ok: false, note: "its settings don't say whether sign-ups are on" });
+    }
+  });
+  it("fail when anonymous sign-ins are on, even with sign-ups off", () => {
+    const anonymous = signUpCheck({ disable_signup: true, external: { anonymous_users: true } });
+    expect(anonymous.ok).toBe(false);
+    expect(anonymous.note).toMatch(/anonymous sign-ins are on/u);
+    expect(signUpCheck({ disable_signup: true, external: { anonymous_users: false } }).ok).toBe(true);
+  });
+});
+
+describe("Storage, with the secret key", () => {
+  const SECRET = "sb_secret_AbCdEf0123456789_xyz";
+  const BASE = `https://${REF}.supabase.co/storage/v1`;
+  const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const FILE = `${"ab".repeat(12)}.png`;
+  const TOKEN = "eyJhbGciOiJIUzI1NiJ9.signed.token";
+  const asWanted = () => [
+    {
+      id: "monbro-private",
+      public: false,
+      file_size_limit: 10_000_000,
+      allowed_mime_types: ["image/jpeg", "image/png", "application/pdf"],
+    },
+    { id: "monbro-public", public: true, file_size_limit: 2_000_000, allowed_mime_types: ["image/jpeg"] },
+  ];
+  /** Storage's refusals as it sends them: HTTP 400, its own status and code in the body. */
+  const notFound = { status: 400, json: { statusCode: "404", error: "not_found", message: "Object not found" } };
+  const forbidden = { status: 400, json: { statusCode: "403", error: "Unauthorized", message: "new row violates" } };
+  const expired = { status: 400, json: { statusCode: "400", error: "InvalidJWT", message: '"exp" claim timestamp' } };
+
+  type Fault =
+    | "second public bucket"
+    | "wrong size"
+    | "no private bucket"
+    | "put refused"
+    | "put unanswered"
+    | "put server error"
+    | "read back fails"
+    | "publishable reads"
+    | "publishable key refused"
+    | "publishable limited"
+    | "public address proxy refusal"
+    | "public address serves"
+    | "own list misses"
+    | "publishable lists"
+    | "signed URL outlives its expiry"
+    | "expired refusal not Storage's"
+    | "signed URL doesn't read"
+    | "removal refused"
+    | "list refused";
+
+  /** A Storage as it should be, but for `fault`; `slept` says whether the probe waited past the expiry. */
+  function supabase(fault?: Fault) {
+    let stored: Uint8Array | undefined;
+    let slept = false;
+    const SIGNED = "/object/sign/monbro-private/";
+    const recording = recordingFetch((call) => {
+      const asSecret = call.headers["apikey"] === SECRET;
+      const asPublishable = call.headers["apikey"] === KEY;
+      expect(call.redirect).toBe("error");
+      const url = call.url;
+      if (url === `${BASE}/bucket` && call.method === "GET") {
+        if (fault === "list refused") return { status: 401, json: { message: "Invalid API key" } };
+        let buckets: object[] = asWanted();
+        if (fault === "second public bucket")
+          buckets = [...buckets, { id: "photos", public: true, file_size_limit: null, allowed_mime_types: null }];
+        if (fault === "wrong size")
+          buckets = buckets.map((b, i) => (i === 0 ? { ...b, file_size_limit: 50_000_000 } : b));
+        if (fault === "no private bucket") buckets = buckets.slice(1);
+        return asSecret ? { status: 200, json: buckets } : forbidden;
+      }
+      if (url === `${BASE}/object/monbro-private/probe/${FILE}` && call.method === "POST") {
+        if (fault === "put refused" || !asSecret) return forbidden;
+        expect(call.headers["content-type"]).toBe("image/png");
+        expect(call.headers["cache-control"]).toBe("no-store");
+        stored = call.bytes;
+        if (fault === "put unanswered") return undefined;
+        if (fault === "put server error") return { status: 503, json: {} };
+        return { status: 200, json: { Key: "x" } };
+      }
+      if (url === `${BASE}/object/authenticated/monbro-private/probe/${FILE}`) {
+        if (stored === undefined) return notFound;
+        if (asSecret) return fault === "read back fails" ? { status: 500, json: {} } : { status: 200, bytes: stored };
+        if (asPublishable && fault === "publishable reads") return { status: 200, bytes: stored };
+        if (asPublishable && fault === "publishable key refused") return { status: 401, json: { message: "no" } };
+        if (asPublishable && fault === "publishable limited") return { status: 429, json: {} };
+        return notFound;
+      }
+      if (url === `${BASE}/object/public/monbro-private/probe/${FILE}`) {
+        if (fault === "public address proxy refusal") return { status: 403, json: undefined };
+        return fault === "public address serves" && stored !== undefined ? { status: 200, bytes: stored } : notFound;
+      }
+      if (url === `${BASE}/object/list/monbro-private` && call.method === "POST") {
+        expect(JSON.parse(call.body ?? "{}")).toEqual({ prefix: "probe/", limit: 100, offset: 0 });
+        if (asSecret) {
+          return { status: 200, json: stored !== undefined && fault !== "own list misses" ? [{ name: FILE }] : [] };
+        }
+        expect(asPublishable).toBe(true);
+        return { status: 200, json: fault === "publishable lists" && stored !== undefined ? [{ name: FILE }] : [] };
+      }
+      if (url === `${BASE}/object/sign/monbro-private/probe/${FILE}` && call.method === "POST") {
+        expect(JSON.parse(call.body ?? "{}")).toEqual({ expiresIn: SIGNED_SECONDS });
+        const path = url.slice(BASE.length);
+        return asSecret ? { status: 200, json: { signedURL: `${path}?token=${TOKEN}` } } : forbidden;
+      }
+      if (url.startsWith(`${BASE}${SIGNED}`) && call.method === "GET") {
+        expect(new URL(url).searchParams.get("token")).toBe(TOKEN);
+        if (stored === undefined) return notFound;
+        if (fault === "signed URL doesn't read") return forbidden;
+        if (!slept || fault === "signed URL outlives its expiry") return { status: 200, bytes: stored };
+        return fault === "expired refusal not Storage's" ? { status: 404, json: undefined } : expired;
+      }
+      if (url === `${BASE}/object/monbro-private` && call.method === "DELETE") {
+        expect(JSON.parse(call.body ?? "{}")).toEqual({ prefixes: [`probe/${FILE}`] });
+        if (fault === "removal refused") return { status: 500, json: {} };
+        stored = undefined;
+        return { status: 200, json: [{ name: "x" }] };
+      }
+      return { status: 404, json: { statusCode: "404" } };
+    });
+    const held: string[] = [];
+    const tools = {
+      random: (bytes: number) => Buffer.alloc(bytes, 0xab),
+      sleep: (ms: number) => {
+        expect(ms).toBe(PAST_EXPIRY_MS);
+        slept = true;
+        return Promise.resolve();
+      },
+      hold: (value: string) => held.push(value),
+    };
+    return { ...recording, tools, held, stored: () => stored, slept: () => slept };
+  }
+
+  const run = (fake: ReturnType<typeof supabase>) =>
+    storageChecks(fake.fetch, REF, { secretKey: SECRET, publishableKey: KEY }, fake.tools);
+
+  const NAMES = {
+    control: "storage: the secret key lists the buckets, so the refusals below are Storage's",
+    onePublic: "storage: no bucket is public but monbro-public",
+    asMade: "storage: monbro-private and monbro-public are as ops storage makes them, and no other bucket is there",
+    put: "storage: the secret key puts a test object in monbro-private (the control)",
+    back: "storage: the secret key reads the test object back (the control)",
+    peek: "storage: the publishable key can't read the test object",
+    bare: "storage: nobody reads the test object at the public address",
+    listControl: "storage: the secret key lists the test object (the control)",
+    list: "storage: the publishable key lists nothing in monbro-private",
+    sign: "storage: the secret key signs a read URL that reads the test object",
+    after: "storage: the signed URL stops reading it after its expiry, despite Supabase's CDN (ADR-010)",
+    gone: "storage: the test object is removed, and gone",
+  } as const;
+  const NOT_ASKED = "not asked: its control failed, so a refusal would prove nothing";
+
+  it("pass on a project as it should be, in order, and leave nothing behind", async () => {
+    const fake = supabase();
+    const checks = await run(fake);
+    expect(checks.map((check) => [check.ok, check.name])).toEqual(Object.values(NAMES).map((name) => [true, name]));
+    expect(fake.stored()).toBeUndefined();
+    const put = fake.calls.find((call) => call.method === "POST" && call.url.includes("/object/monbro-private/"));
+    expect([...(put?.bytes ?? []).slice(0, 8)]).toEqual(PNG_SIGNATURE);
+    expect(fake.held).toHaveLength(2);
+    expect(fake.held[0]).toContain(`token=${TOKEN}`);
+    expect(fake.held[1]).toBe(TOKEN);
+    const lines = checks.map(reportLine).join("\n");
+    for (const secret of [SECRET, KEY, "token=", TOKEN, "probe/", "abababab"]) expect(lines).not.toContain(secret);
+  });
+
+  it("fail on a second public bucket, in the two checks of the buckets, and go on", async () => {
+    const fake = supabase("second public bucket");
+    const checks = await run(fake);
+    expect(checks.filter((check) => !check.ok)).toEqual([
+      { name: NAMES.onePublic, ok: false, note: "1 other bucket is public" },
+      { name: NAMES.asMade, ok: false, note: "1 other bucket is there, which ops storage doesn't make (1 public)" },
+    ]);
+    expect(checks).toHaveLength(12);
+    expect(reportLine(checks[2] ?? { name: "", ok: true })).not.toContain("photos");
+  });
+
+  it.each([
+    ["wrong size", NAMES.asMade, "monbro-private differs: its size limit"],
+    ["publishable reads", NAMES.peek, "it answered HTTP 200"],
+    ["publishable key refused", NAMES.peek, "it answered HTTP 401: the key itself was refused, which proves nothing"],
+    ["publishable limited", NAMES.peek, "it answered HTTP 429: Storage limited the probe: run it again"],
+    ["public address serves", NAMES.bare, "it answered HTTP 200"],
+    ["public address proxy refusal", NAMES.bare, "it answered HTTP 403"],
+    ["publishable lists", NAMES.list, "it listed 1 object"],
+    [
+      "signed URL outlives its expiry",
+      NAMES.after,
+      "it answered HTTP 200, 10 seconds after its expiry: ADR-010 then serves private files through the API",
+    ],
+    [
+      "expired refusal not Storage's",
+      NAMES.after,
+      "it answered HTTP 404, 10 seconds after its expiry: ADR-010 then serves private files through the API",
+    ],
+    ["removal refused", NAMES.gone, "it answered HTTP 500, a server error, which proves nothing: run the probe again"],
+  ] as const)("fail on %s, in that check alone, and still remove the object", async (fault, name, note) => {
+    const fake = supabase(fault);
+    const checks = await run(fake);
+    expect(checks.filter((check) => !check.ok)).toEqual([{ name, ok: false, note }]);
+    expect(checks).toHaveLength(12);
+    expect(fake.calls.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it.each([
+    [
+      "read back fails",
+      NAMES.back,
+      "it answered HTTP 500, a server error, which proves nothing: run the probe again",
+      [NAMES.peek, NAMES.bare],
+    ],
+    ["own list misses", NAMES.listControl, "its list hasn't the test object", [NAMES.list]],
+    ["signed URL doesn't read", NAMES.sign, "it answered HTTP 400 (Storage: 403 Unauthorized)", [NAMES.after]],
+  ] as const)(
+    "fail on %s, in its control, and leave what depends on it not asked",
+    async (fault, control, note, dependents) => {
+      const fake = supabase(fault);
+      const checks = await run(fake);
+      expect(checks.filter((check) => !check.ok)).toEqual([
+        { name: control, ok: false, note },
+        ...dependents.map((name) => ({ name, ok: false, note: NOT_ASKED })),
+      ]);
+      expect(checks).toHaveLength(12);
+      expect(fake.calls.some((call) => call.method === "DELETE")).toBe(true);
+      if (fault === "signed URL doesn't read") expect(fake.slept()).toBe(false);
+    },
+  );
+
+  it("stop at the control when the key lists nothing, asking nothing more", async () => {
+    const fake = supabase("list refused");
+    const checks = await run(fake);
+    expect(checks).toEqual([{ name: NAMES.control, ok: false, note: "it answered HTTP 401" }]);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("put no object without the private bucket, nor when Storage refuses it, and remove nothing then", async () => {
+    const missing = supabase("no private bucket");
+    const noBucket = await run(missing);
+    expect(noBucket.at(-1)).toEqual({
+      name: "storage: the test object",
+      ok: false,
+      note: "monbro-private isn't there to hold it: run ops storage",
+    });
+    expect(missing.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+
+    const refused = supabase("put refused");
+    const checks = await run(refused);
+    expect(checks.at(-1)).toEqual({
+      name: NAMES.put,
+      ok: false,
+      note: "it answered HTTP 400 (Storage: 403 Unauthorized)",
+    });
+    expect(refused.calls.some((call) => call.method === "DELETE")).toBe(false);
+  });
+
+  it.each([
+    ["put unanswered", "no answer"],
+    ["put server error", "it answered HTTP 503, a server error, which proves nothing: run the probe again"],
+  ] as const)("on %s, ask nothing more of the object but still remove it, which may be there", async (fault, note) => {
+    const fake = supabase(fault);
+    const checks = await run(fake);
+    expect(checks.slice(3)).toEqual([
+      { name: NAMES.put, ok: false, note },
+      { name: NAMES.gone, ok: true },
+    ]);
+    expect(fake.stored()).toBeUndefined();
+  });
+});
+
+describe("Supabase Auth's users, with the secret key", () => {
+  const SECRET = "sb_secret_AbCdEf0123456789_xyz";
+  const URL_USERS = `https://${REF}.supabase.co/auth/v1/admin/users?page=1&per_page=1`;
+  const NAME = "doors: Supabase Auth holds no user, so nobody is `authenticated`";
+  const ask = (reply: { status: number; json?: unknown } | undefined) => {
+    const fake = recordingFetch((call) => {
+      expect(call.url).toBe(URL_USERS);
+      expect(call.headers["apikey"]).toBe(SECRET);
+      expect(call.redirect).toBe("error");
+      return reply;
+    });
+    return authUsersCheck(fake.fetch, REF, SECRET);
+  };
+
+  it("pass on an empty list, and fail on a user, naming none", async () => {
+    expect(await ask({ status: 200, json: { users: [], aud: "authenticated" } })).toEqual({ name: NAME, ok: true });
+    const one = await ask({ status: 200, json: { users: [{ id: "u1", phone: "22670000001", email: "a@b.c" }] } });
+    expect(one).toEqual({
+      name: NAME,
+      ok: false,
+      note: "it holds at least one user, though Mon Bro signs nobody in through Supabase Auth",
+    });
+    for (const leak of ["u1", "22670000001", "a@b.c"]) expect(reportLine(one)).not.toContain(leak);
+  });
+
+  it("fail on a refusal, a server error, no answer, or an answer that isn't a list", async () => {
+    expect(await ask({ status: 401, json: {} })).toMatchObject({ ok: false, note: "it answered HTTP 401" });
+    expect((await ask({ status: 500, json: {} })).note).toMatch(/a server error/u);
+    expect(await ask(undefined)).toMatchObject({ ok: false, note: "no answer" });
+    expect(await ask({ status: 200, json: { users: "none" } })).toMatchObject({
+      ok: false,
+      note: "its answer isn't a list of users",
+    });
   });
 });
