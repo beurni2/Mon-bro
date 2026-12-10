@@ -39,13 +39,13 @@ Buyer app (UI/UX spec §04 to §08, §15, §22 to §25; build spec §4, §5, §1
 23. "B09 / Offre expirée": an offer whose validity ended during the comparison (this frame is 4 décembre after 18 h): labelled at once, its reservation disabled, the way back to the other offers.
 24. "B09 / Conversation": the private thread with Maison Awa · Gounghin about the TCL offer: it names the branch and the request; each message with its time.
 25. "B09 / Conversation sans réponse": Ben's question not answered yet: when it was sent, and the other offers still in reach.
-26. "B22 / À retirer": the review before reserving: product, quantity, branch with its address and hours, the deadline ("3 décembre à 14 h"), and the total "À payer au retrait · 125 000 F CFA", nothing to pay now; "Réserver". Were the deadline to fall outside the branch's hours, the eligible pickup window offered instead (build spec §14).
+26. "B22 / À retirer": the review before reserving: product, quantity, branch with its address and hours, the deadline ("3 décembre à 14 h"), and the total "À payer au retrait · 125 000 F CFA", nothing to pay now; "Réserver". The deadline is 24 hours after reserving; were that to fall while the branch is closed, it moves to the end of the branch's next opening, so a hold is never shorter (build spec §14).
 27. "B22 / Mes réservations": from Moi: À retirer apart from the history (UI/UX spec §15).
 28. "B22 / Réservation expirée": the hold passed its deadline: released, and the request resumable while it's valid.
 29. "B22 / Prix modifié": the offer changed after Ben opened it: the new total reviewed before reserving.
 30. "B22 / Annulée": a reservation cancelled: released, its thread and history still linked.
 31. "B22 / Rupture de stock": the last unit taken by someone else, with the spec's own example: "La taille M vient d’être réservée." and "Voir les tailles disponibles", the old choice still visible (Polo en coton at Maison Awa · Gounghin, 2 500 F CFA).
-32. "B22 / Boutique suspendue": a reservation whose branch was suspended after it was made (build spec A14): the reservation as the server gives it, its history and support kept, and a way on (support, the request's other offers).
+32. "B22 / Boutique suspendue": a reservation whose branch was suspended after it was made (build spec A14): still collectable until its deadline, the branch's standing shown, nothing new offered there, and a way to open a support case.
 33. "B23 / Prêt à retirer": from the render B23-pret-a-retirer.png, with this story's reservation: the Hisense 43″ at Wend Électronique · Pissy, "À payer au retrait · 125 000 F CFA", by 3 décembre à 14 h (the render's branch, deadline and amount without "CFA" don't carry over): the branch with its address and hours, the instructions, the code and its expiry. The buyer checks the product and the price before showing the code (build spec §14). See question 1.
 34. "B23 / Expiré": the code expired with the hold.
 35. "B23 / Déjà remis": already handed over: the receipt in reach, no code.
@@ -61,7 +61,7 @@ Buyer app (UI/UX spec §04 to §08, §15, §22 to §25; build spec §4, §5, §1
 45. "B30 / Pris en charge": the case taken by support: its timeline.
 46. "B30 / Résolu": the case resolved, with the outcome.
 47. "B30 / Recours": an appeal of the outcome.
-48. "B31 / Fiche": a branch's storefront, Maison Awa · Gounghin, from your F42 (M20 / Aperçu public, the same public details) and your sheet 14 (page publique): address and landmark, hours ("8 h", "18 h"), verified details, categories, live opportunities, and reviews from completed purchases.
+48. "B31 / Fiche": a branch's storefront, Maison Awa · Gounghin, from your F42 (M20 / Aperçu public, the same public details) and your sheet 14 (page publique): address and landmark, hours ("8 h", "18 h"), verified details, categories, live opportunities, and reviews from completed purchases, each with its five ratings, "Achat vérifié" and the month of the purchase, and the branch's one response; never the buyer's name.
 49. "B31 / Autre succursale": the same business's other branch chosen, Maison Awa · Pissy: prices, stock and pickup rules refreshed for it.
 50. "B31 / Fermée aujourd'hui": closed today by its hours: when it opens next.
 51. "B31 / Inactive ou restreinte": a restricted branch keeps "Boutique vérifiée" with "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."; an inactive one reads "Boutique indisponible" and "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment.", nothing to reserve, the link still opening. Draw the inactive one, and the restricted card beside it if it fits.
@@ -116,7 +116,7 @@ Espace Pro (UI/UX spec §16, §17, §18, §22; build spec §5, §9, §14, §18),
 11. "M06 / À reconfirmer": the request changed: reconfirm or revise, your draft kept.
 12. "M06 / Conversation": the private thread with the buyer about this offer, from this branch.
 13. "M12 / Liste": the branch's reservations, held, reserved and expired, each with its deadline and amount.
-14. "M12 / Libérée": a reservation released: its units back in stock, once.
+14. "M12 / Libérée": a reservation released once its deadline passed: its units back in stock, once. A shop doesn't cancel a buyer's reservation before its deadline.
 15. "M16 / À remettre": Ventes: the orders ready to hand over.
 16. "M16 / Remis": the orders handed over, with their receipts.
 17. "M16 / Contestés": disputed orders, the sale and any refund kept as separate states.
