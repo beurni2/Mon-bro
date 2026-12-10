@@ -43,14 +43,50 @@ export const rolesLine = (roles: readonly string[]): string =>
     .map((role) => tp(`roles.${role}`))
     .join(", ");
 
+/** A capability in words: one line, or for `confirm_pickups` F20's three (handoff 2's D5: the
+ * cashier's counter work, "Vérifier les codes de retrait", "Confirmer la remise des produits",
+ * "Enregistrer les paiements au comptoir"; a line under FQ34). */
+const wordsOf = (capability: Capability): string[] =>
+  capability === "confirm_pickups"
+    ? [tp("capabilities.pickupCodes"), tp("capabilities.pickupHandover"), tp("capabilities.pickupPayments")]
+    : [tp(`capabilities.${capability}`)];
+
 /** The capabilities a branch grants, in F32's order, each in words. */
 export const capabilityWords = (capabilities: readonly string[]): string[] =>
-  CAPABILITIES.filter((one) => capabilities.includes(one)).map((one) => tp(`capabilities.${one}`));
+  CAPABILITIES.filter((one) => capabilities.includes(one)).flatMap(wordsOf);
+
+/** The contract's capabilities a grant doesn't give, in words (F44's "Droits non accordés"). */
+export const notGrantedWords = (capabilities: readonly string[]): string[] =>
+  CAPABILITIES.filter((one) => !capabilities.includes(one)).flatMap(wordsOf);
+
+/** The roles an owner can invite someone to (the contract's `InvitableRole`), in F43's order. */
+export const INVITABLE = ["manager", "sales_clerk", "cashier", "finance"] as const;
+export type Invitable = (typeof INVITABLE)[number];
+
+/** What a role lets its holder do, in one sentence under its choice (F43), from spec §18 and FQ35's
+ * default; the grant's own capabilities, as the server resolves them, show once it exists (F44). */
+export const roleLine = (role: Invitable) => tp(`staff.roleLine.${role}`);
+
+/** A member as M21 names them: their name once they've accepted and have one, else their number's
+ * last two digits ("+226 •• •• •• 27"), and what a screen reader says for it. */
+export function memberName(member: { display_name?: string | undefined; phone_suffix: string }) {
+  const name = member.display_name?.trim();
+  if (name) return { text: name, spoken: name };
+  return {
+    text: tp("staff.number", { suffix: member.phone_suffix }),
+    spoken: tp("staff.numberSpoken", { suffix: member.phone_suffix }),
+  };
+}
 
 /** Whether a branch's access lets its holder change the branch's fiche and see its public preview
  * (M20): `manage_branches` there, as the api lane's `branch.manage` asks (FQ35). */
 export const mayManage = (access: { capabilities: readonly string[] } | null) =>
   access !== null && hasCapability(access.capabilities, "manage_branches");
+
+/** Whether a branch's access lets its holder see and manage the business's team (M21):
+ * `manage_staff`, which only the owner holds (services/api/src/authz/capabilities.ts). */
+export const mayManageStaff = (access: { capabilities: readonly string[] } | null) =>
+  access !== null && hasCapability(access.capabilities, "manage_staff");
 
 export const hasCapability = (capabilities: readonly string[], capability: string) =>
   isCapability(capability) && capabilities.includes(capability);

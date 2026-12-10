@@ -139,6 +139,49 @@ export type Merchant = {
   version: number;
   created_at: string;
 };
+/** A staff grant (the contract's `StaffGrant`). */
+export type Grant = {
+  id: string;
+  merchant_id: string;
+  branch?: Branch["ref"];
+  role: string;
+  capabilities: string[];
+  status: "invited" | "active" | "revoked" | "expired";
+  member: { display_name?: string; phone_suffix: string };
+  invited_at: string;
+  accepted_at?: string;
+  expires_at?: string;
+  revoked_at?: string;
+};
+
+/** What each invitable role gives at its branch, as services/api/src/authz/capabilities.ts resolves it. */
+export const ROLE_CAPABILITIES: Record<string, string[]> = {
+  manager: ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"],
+  sales_clerk: ["answer_requests", "confirm_prices"],
+  cashier: ["confirm_pickups"],
+  finance: ["view_settlements"],
+};
+
+/** A grant at a merchant's branch, as `inviteStaff` (and an acceptance) would leave it. */
+export function addGrant(merchant: Merchant, role: string, more: Partial<Grant> & { branchAt?: number } = {}): Grant {
+  const { branchAt = 0, ...rest } = more;
+  const grant: Grant = {
+    id: `grt_${String(world.grants.length + 1)}`,
+    merchant_id: merchant.id,
+    ...(merchant.branches[branchAt] ? { branch: merchant.branches[branchAt] } : {}),
+    role,
+    capabilities: [...(ROLE_CAPABILITIES[role] ?? [])],
+    status: "active",
+    member: { phone_suffix: "42" },
+    invited_at: "2026-12-08T10:00:00.000Z",
+    // An active grant was accepted; an invitation, or one revoked or expired, says so itself.
+    ...(rest.status === undefined || rest.status === "active" ? { accepted_at: "2026-12-08T10:05:00.000Z" } : {}),
+    ...rest,
+  };
+  world.grants.push(grant);
+  return grant;
+}
+
 export const OWNER_CAPABILITIES = [
   "answer_requests",
   "confirm_prices",
@@ -174,6 +217,8 @@ export const world: {
   movements: Movement[];
   /** Slice 7a: fields a test plants in the storefront preview's answer. */
   preview: Record<string, unknown>;
+  /** Slice 7b: every merchant's staff grants, as the server keeps them (the owners' own included). */
+  grants: Grant[];
 } = {
   profile: newAccount(),
   open: {},
@@ -192,6 +237,7 @@ export const world: {
   stock: new Map(),
   movements: [],
   preview: {},
+  grants: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -250,7 +296,103 @@ export function addMerchant(
   world.pro.merchants.push({ id, business_name: name });
   for (const ref of refs)
     world.pro.branches.push({ branch: ref, roles: ["owner"], capabilities: [...OWNER_CAPABILITIES] });
+  world.grants.push({
+    id: `grt_owner_${id}`,
+    merchant_id: id,
+    role: "owner",
+    capabilities: [...OWNER_CAPABILITIES],
+    status: "active",
+    member: { ...(world.profile.display_name ? { display_name: world.profile.display_name } : {}), phone_suffix: "27" },
+    invited_at: "2026-12-08T09:05:00.000Z",
+    accepted_at: "2026-12-08T09:05:00.000Z",
+  });
   return merchant;
+}
+
+/** The api lane's `listStaffGrants` order: active and invited first, then the rest, each newest first. */
+const current = (grant: Grant) => (grant.status === "active" || grant.status === "invited" ? 0 : 1);
+const byServer = (a: Grant, b: Grant) =>
+  current(a) - current(b) || b.invited_at.localeCompare(a.invited_at) || a.id.localeCompare(b.id);
+
+/** A grant as the api lane's `grantOf` answers it: the member's name only while it's active. */
+const asServer = (grant: Grant): Grant =>
+  grant.status === "active" ? grant : { ...grant, member: { phone_suffix: grant.member.phone_suffix } };
+
+/** The staff grants' routes (the contract's `listStaffGrants`, `inviteStaff`, `acceptStaffGrant`,
+ * `revokeStaffGrant`): the merchant's owner alone lists, invites and revokes; only the invited person
+ * accepts; the owner's own grant is never revoked. */
+function staffAnswer(method: string, path: string, body: unknown): Response | null {
+  const list = /^\/v1\/merchants\/([^/]+)\/staff-grants$/.exec(path);
+  if (list) {
+    const id = list[1] ?? "";
+    const grants = world.pro.branches.filter((one) => one.branch.merchant_id === id);
+    if (!world.merchants.has(id) || grants.length === 0) return refusal(404, "NOT_FOUND");
+    if (!grants.some((one) => one.roles.includes("owner"))) return refusal(403, "FORBIDDEN");
+    if (method === "GET")
+      return json(200, {
+        items: world.grants
+          .filter((grant) => grant.merchant_id === id)
+          .sort(byServer)
+          .map(asServer),
+      });
+    if (method !== "POST") return null;
+    const sent = body as { phone: string; role: string; branch_id: string };
+    const merchant = world.merchants.get(id);
+    const branchAt = merchant?.branches.findIndex((ref) => ref.id === sent.branch_id) ?? -1;
+    if (!merchant || branchAt < 0) return refusal(404, "NOT_FOUND", { param: "branch_id" });
+    if (!/^\+226\d{8}$/.test(sent.phone)) return refusal(422, "INVALID_REQUEST", { param: "phone" });
+    const grant = addGrant(merchant, sent.role, {
+      branchAt,
+      status: "invited",
+      member: { phone_suffix: sent.phone.slice(-2) },
+      invited_at: SERVER_TIME,
+    });
+    return json(201, grant);
+  }
+  const one = /^\/v1\/staff-grants\/([^/]+)\/(revocation|acceptance)$/.exec(path);
+  if (!one || method !== "POST") return null;
+  const [, grantId = "", act] = one;
+  const grant = world.grants.find((it) => it.id === grantId);
+  if (act === "revocation") {
+    const owns = (merchantId: string) =>
+      world.pro.branches.some((it) => it.branch.merchant_id === merchantId && it.roles.includes("owner"));
+    if (!grant || !owns(grant.merchant_id)) return refusal(404, "NOT_FOUND");
+    if (grant.role === "owner") return refusal(409, "STATE_CONFLICT");
+    // One already revoked or expired answers as it is, nothing written (the api lane's `revokeStaffGrant`).
+    if (grant.status === "revoked" || grant.status === "expired") return json(200, asServer(grant));
+    Object.assign(grant, { status: "revoked", revoked_at: SERVER_TIME });
+    return json(200, asServer(grant));
+  }
+  const invitation = (
+    world.pro.invitations as {
+      grant_id: string;
+      merchant: { id: string; business_name: string };
+      branch: Branch["ref"];
+      role: string;
+    }[]
+  ).find((it) => it.grant_id === grantId);
+  if (!invitation) {
+    // Accepting twice answers the active grant.
+    const mine = grant?.status === "active" && world.pro.branches.some((it) => it.branch.id === grant.branch?.id);
+    return mine ? json(200, grant) : refusal(404, "NOT_FOUND");
+  }
+  if (grant && (grant.status === "revoked" || grant.status === "expired")) return refusal(409, "STATE_CONFLICT");
+  const accepted: Grant = grant ?? {
+    id: grantId,
+    merchant_id: invitation.merchant.id,
+    branch: invitation.branch,
+    role: invitation.role,
+    capabilities: [...(ROLE_CAPABILITIES[invitation.role] ?? [])],
+    status: "invited",
+    member: { phone_suffix: world.profile.phone_suffix },
+    invited_at: "2026-12-08T10:00:00.000Z",
+  };
+  Object.assign(accepted, { status: "active", accepted_at: SERVER_TIME });
+  world.pro.invitations = world.pro.invitations.filter((it) => (it as { grant_id: string }).grant_id !== grantId);
+  if (!world.pro.merchants.some((it) => it.id === invitation.merchant.id))
+    world.pro.merchants.push(invitation.merchant);
+  world.pro.branches.push({ branch: invitation.branch, roles: [invitation.role], capabilities: accepted.capabilities });
+  return json(200, accepted);
 }
 
 const proRoute = /^\/v1\/(merchants|branches)\/([^/]+)(?:\/(branches|verification-submissions))?$/;
@@ -688,6 +830,7 @@ export function answer(
   body: unknown,
 ): Response {
   const pro =
+    staffAnswer(method, path, body) ??
     catalogAnswer(method, path, query, body) ??
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body);
@@ -768,6 +911,7 @@ export async function installFakeApi(): Promise<void> {
   world.stock = new Map();
   world.movements = [];
   world.preview = {};
+  world.grants = [];
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

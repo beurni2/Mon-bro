@@ -48,12 +48,12 @@ import {
 } from "./hours.ts";
 import { mayManage, oneLine, rolesLine } from "./words.ts";
 
-const failureOf = (error: unknown): Failure =>
+export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
-const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
+export const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
 
 /** A read that failed, or that the phone paused for being offline: the panel with "Réessayer". */
-function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
+export function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
   if (query.error) return { kind: stopKind(query.error), retry };
   if (query.fetchStatus === "paused") return { kind: "offline", retry };
   return null;
@@ -61,7 +61,7 @@ function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => voi
 
 /** A read refused because the right or the branch is gone: Espace Pro's context is read again, and
  * the gate shows F11's refusal or another branch once it has. */
-function useLost(error: unknown) {
+export function useLost(error: unknown) {
   const client = useQueryClient();
   const kind = error ? failureOf(error).kind : null;
   const lost = kind === "forbidden" || kind === "missing";

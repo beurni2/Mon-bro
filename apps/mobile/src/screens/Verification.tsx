@@ -35,7 +35,7 @@ import {
   type DocumentKind,
   type PhotoCardProps,
 } from "./Attachments.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** The items F25 can send again; anything else Studio asks for is said to come later. */
@@ -98,6 +98,11 @@ export type VerificationProps = {
   onFiche?: (() => void) | undefined;
   /** M20's further branch, for the business's owner (slice 7a). */
   onAddBranch?: (() => void) | undefined;
+  /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
+  onTeam?: (() => void) | undefined;
+  /** Invitations waiting for this person at another business (M21, F20). */
+  invitations?: readonly InvitationCard[] | undefined;
+  onInvitation?: ((id: string) => void) | undefined;
   /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   /** F25's fields and dock, for the owner while Studio asks for information. */
@@ -148,6 +153,9 @@ export function Verification({
   onStock,
   onFiche,
   onAddBranch,
+  onTeam,
+  invitations,
+  onInvitation,
   stale,
   resend,
 }: VerificationProps) {
@@ -325,6 +333,9 @@ export function Verification({
       {onFiche ? (
         <Link label={tp("storefront.link")} onPress={onFiche} chevron style={styles.wide} testID="verification-fiche" />
       ) : null}
+      {onTeam ? (
+        <Link label={tp("staff.entry")} onPress={onTeam} chevron style={styles.wide} testID="verification-team" />
+      ) : null}
       {onAddBranch ? (
         <Link
           label={tp("storefront.addBranch")}
@@ -337,6 +348,7 @@ export function Verification({
       {onStock ? (
         <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />
       ) : null}
+      <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>
   );
 }

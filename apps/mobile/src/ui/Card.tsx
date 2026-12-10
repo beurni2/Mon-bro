@@ -36,12 +36,15 @@ export function Card({
 export function StatusCard({
   icon,
   title,
+  spoken,
   children,
   edge,
   testID,
 }: {
   icon: IconName;
   title: string;
+  /** What a screen reader hears in place of the title ("Numéro finissant par 05" for its bullets). */
+  spoken?: string | undefined;
   children?: ReactNode;
   edge?: "confirmed" | "warn" | undefined;
   testID?: string | undefined;
@@ -56,7 +59,12 @@ export function StatusCard({
         <View style={styles.circle}>
           <Icon name={icon} color={color.forest} />
         </View>
-        <Txt variant="strong" accessibilityRole="header" style={styles.headText}>
+        <Txt
+          variant="strong"
+          accessibilityRole="header"
+          {...(spoken ? { accessibilityLabel: spoken } : {})}
+          style={styles.headText}
+        >
           {title}
         </Txt>
       </View>
@@ -133,18 +141,22 @@ export function ActionCard({
   title,
   line,
   onPress,
+  spoken,
   testID,
 }: {
   title: string;
   line: string;
   onPress: () => void;
+  /** What a screen reader says for the title, when the title's characters don't read well (M21's
+   * "+226 •• •• •• 27" is "Numéro finissant par 27"). */
+  spoken?: string | undefined;
   testID?: string | undefined;
 }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={`${title}. ${line}`}
+      accessibilityLabel={`${spoken ?? title}. ${line}`}
       testID={testID}
       style={({ pressed }) => [styles.card, styles.action, pressed && styles.pressed]}
     >

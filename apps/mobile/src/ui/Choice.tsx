@@ -19,7 +19,7 @@ type Props = {
   /** What a screen reader also hears that a badge beside the row shows ("Boutique active"); for a
    * chip, what it hears in place of a short label ("kilogrammes" for "kg"). */
   spoken?: string | undefined;
-  /** A chip held while its form can't change. */
+  /** A chip or a row held while its form can't change. */
   disabled?: boolean | undefined;
   testID?: string | undefined;
 };
@@ -43,12 +43,13 @@ export function CheckRow({ label, checked, onPress, spoken, disabled, testID }: 
   );
 }
 
-export function RadioRow({ label, checked, onPress, line, spoken, testID }: Props) {
+export function RadioRow({ label, checked, onPress, line, spoken, disabled, testID }: Props) {
   return (
     <Pressable
       onPress={onPress}
+      {...(disabled ? { disabled: true } : {})}
       accessibilityRole="radio"
-      accessibilityState={{ checked }}
+      accessibilityState={disabled ? { checked, disabled: true } : { checked }}
       accessibilityLabel={[label, line, spoken].filter(Boolean).join(", ")}
       testID={testID}
       style={styles.row}

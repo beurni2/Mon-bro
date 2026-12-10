@@ -12,6 +12,8 @@ import type {
   Me,
   Merchant,
   ProContext,
+  StaffGrant,
+  StaffGrantList,
   StockLine,
   StockMovement,
   StockMovementPage,
@@ -44,6 +46,11 @@ export type StockPageBody = Static<typeof StockPage>;
 export type MovementBody = Static<typeof StockMovement>;
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
+export type StaffGrantBody = Static<typeof StaffGrant>;
+export type StaffGrantListBody = Static<typeof StaffGrantList>;
+/** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
+ * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
+export type InvitationBody = ProBody["invitations"][number];
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -85,7 +92,10 @@ const isInvitation = (value: unknown) =>
   isText(value.grant_id) &&
   isMerchantRef(value.merchant) &&
   isBranchRef(value.branch) &&
-  isText(value.role);
+  isText(value.role) &&
+  isText(value.invited_at) &&
+  (value.expires_at === undefined || isText(value.expires_at)) &&
+  isListOf(value.capabilities, isText);
 
 export function isProContext(value: unknown): value is ProBody {
   return (
@@ -381,4 +391,34 @@ export function isStorefrontPreview(value: unknown): value is PreviewBody {
     typeof front.standing === "string" &&
     STANDINGS.includes(front.standing)
   );
+}
+
+const GRANT_STATUSES = ["invited", "active", "revoked", "expired"];
+const isMember = (value: unknown) =>
+  isObject(value) &&
+  (value.display_name === undefined || typeof value.display_name === "string") &&
+  typeof value.phone_suffix === "string" &&
+  /^[0-9]{2}$/.test(value.phone_suffix);
+
+/** A staff grant as the owner reads it (M21): one branch, or none for the owner's own grant. */
+export function isStaffGrant(value: unknown): value is StaffGrantBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isText(value.merchant_id) &&
+    isOptional(value.branch, isBranchRef) &&
+    isText(value.role) &&
+    isListOf(value.capabilities, isText) &&
+    oneOf(...GRANT_STATUSES)(value.status) &&
+    isMember(value.member) &&
+    isInstant(value.invited_at) &&
+    isOptional(value.accepted_at, isInstant) &&
+    isOptional(value.expires_at, isInstant) &&
+    isOptional(value.revoked_at, isInstant)
+  );
+}
+
+/** `GET /v1/merchants/{id}/staff-grants`: the merchant's grants, active and invited first. */
+export function isStaffGrantList(value: unknown): value is StaffGrantListBody {
+  return isObject(value) && isListOf(value.items, isStaffGrant);
 }

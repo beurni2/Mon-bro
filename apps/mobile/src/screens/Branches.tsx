@@ -24,7 +24,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 
 export type BranchChoice = { id: string; zone: string; roles: string; active: boolean };
 export type BusinessBranches = { business: string; branches: readonly BranchChoice[] };
@@ -148,6 +148,11 @@ export type RoleProps = {
   onFiche?: (() => void) | undefined;
   /** M20's further branch, for the business's owner (slice 7a). */
   onAddBranch?: (() => void) | undefined;
+  /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
+  onTeam?: (() => void) | undefined;
+  /** Invitations waiting for this person at another business (M21, F20). */
+  invitations?: readonly InvitationCard[] | undefined;
+  onInvitation?: ((id: string) => void) | undefined;
   /** Offline, the role as last read, with the time of that answer (T52). */
   stale?: ProStale | null | undefined;
 };
@@ -165,6 +170,9 @@ export function ActiveRole({
   onStock,
   onFiche,
   onAddBranch,
+  onTeam,
+  invitations,
+  onInvitation,
   stale,
 }: RoleProps) {
   return (
@@ -195,18 +203,20 @@ export function ActiveRole({
         </StatusCard>
       )}
       {onFiche ? <Link label={tp("storefront.link")} onPress={onFiche} chevron testID="role-fiche" /> : null}
+      {onTeam ? <Link label={tp("staff.entry")} onPress={onTeam} chevron testID="role-team" /> : null}
       {onAddBranch ? (
         <Link label={tp("storefront.addBranch")} onPress={onAddBranch} chevron testID="role-add-branch" />
       ) : null}
       {onStock ? <Link label={tp("stock.entry")} onPress={onStock} chevron testID="role-stock" /> : null}
+      <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>
   );
 }
 
 export type DeniedProps = {
   header: ReactNode;
-  /** What's refused: the stock (F11), the requests, or the branch's fiche (M20). */
-  what: "stock" | "requests" | "storefront";
+  /** What's refused: the stock (F11), the requests, the branch's fiche (M20) or its team (M21). */
+  what: "stock" | "requests" | "storefront" | "staff";
   role: string;
   onBack: () => void;
 };
@@ -225,10 +235,13 @@ export function AccessDenied({ header, what, role, onBack }: DeniedProps) {
         <Txt>{tp(`branches.denied.${what}Body`)}</Txt>
         <Txt variant="sub">{tp("branches.denied.activeRole", { role })}</Txt>
       </StatusCard>
-      <Card>
-        <Txt variant="section">{tp("branches.denied.howTitle")}</Txt>
-        <Txt>{tp("branches.denied.howBody")}</Txt>
-      </Card>
+      {/* No role but the owner's manages the team (FQ35), so no role change would give it. */}
+      {what === "staff" ? null : (
+        <Card>
+          <Txt variant="section">{tp("branches.denied.howTitle")}</Txt>
+          <Txt>{tp("branches.denied.howBody")}</Txt>
+        </Card>
+      )}
     </Screen>
   );
 }

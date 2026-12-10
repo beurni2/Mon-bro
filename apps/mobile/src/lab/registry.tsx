@@ -32,7 +32,7 @@ import { ProEmpty, ProHeader, ProNoShop, type NoShop, type ProTab } from "../scr
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
-import { capabilityWords, hoursLine, periodsFor, rolesLine } from "../pro/words.ts";
+import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches } from "../screens/Searches.tsx";
 import {
   CatalogSearch,
@@ -44,6 +44,15 @@ import {
 } from "../screens/Catalog.tsx";
 import { AllocationRefused, StockCount, StockGap, StockHistory, StockList } from "../screens/Stock.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
+import {
+  StaffInvitation,
+  StaffInvite,
+  StaffInviteSent,
+  StaffMember,
+  StaffRevokeAsk,
+  StaffRevoked,
+  StaffTeam,
+} from "../screens/Staff.tsx";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
 import {
   capitalized,
@@ -293,6 +302,22 @@ const history = (offline: boolean) =>
 /** M20 by state (handoff 2's D3, F18). */
 const noShop = (state: NoShop, header: ReactNode) =>
   shop(<ProNoShop state={state} header={header} onStart={noop} onBack={noop} />);
+
+/** M21 for Maison Awa · Gounghin (slice 7b), as handoff 1's F43 to F45 and handoff 2's F19 and F20
+ * draw it: Ben the owner, a member who accepted and one invited. */
+const awaScope = tp("branches.scope", { business: fixtures.pro.business, zone: fixtures.pro.branch });
+const salif = memberName({ display_name: "Salif", phone_suffix: "42" });
+const team = (members: Parameters<typeof StaffTeam>[0]["members"]) =>
+  shop(
+    <StaffTeam
+      header={awaHeader}
+      owner={{ name: memberName({ display_name: "Ben", phone_suffix: fixtures.phoneSuffix }), scope: awaScope }}
+      members={members}
+      onMember={noop}
+      onInvite={noop}
+    />,
+  );
+const noBusinessHeader = <ProHeader business={tp("header.noBusiness")} branch={tp("header.none")} />;
 
 /** M01 for Maison Awa, as handoff 1's F21 and F22 draw it. */
 const [electronique, electromenager] = [fixtures.categories[2], fixtures.categories[1]];
@@ -842,6 +867,130 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M20-apercu-restreint": () => shop(preview("restricted", true)),
   "M20-ajouter-une-boutique": () =>
     shop(branchStepWith({ further: true, name: "Maison Awa", photo: photoCard("none"), address: "", hours: [] })),
+  "M20-invitation-en-attente": () =>
+    shop(
+      <ProNoShop
+        state={{ kind: "none" }}
+        header={noBusinessHeader}
+        onStart={noop}
+        onBack={noop}
+        invitations={[{ id: "grt_lab", business: fixtures.pro.business, zone: fixtures.pro.branch }]}
+        onInvitation={noop}
+      />,
+    ),
+  "M03-acces-refuse-equipe": () =>
+    shop(<AccessDenied header={awaHeader} what="staff" role={rolesLine(["manager"])} onBack={noop} />),
+  "M21-seul-membre": () => team([]),
+  "M21-equipe": () =>
+    team([
+      { id: "grt_salif", name: salif, role: rolesLine(["cashier"]), invited: false },
+      {
+        id: "grt_05",
+        name: memberName({ phone_suffix: "05" }),
+        role: rolesLine(["sales_clerk"]),
+        invited: true,
+      },
+    ]),
+  "M21-inviter": () =>
+    shop(
+      <StaffInvite
+        header={awaHeader}
+        phone={fixtures.phone}
+        onPhone={noop}
+        branches={[{ id: "brn_lab", label: awaScope }]}
+        branchId="brn_lab"
+        onBranch={noop}
+        role="cashier"
+        onRole={noop}
+        onSend={noop}
+      />,
+    ),
+  "M21-invitation-enregistree": () =>
+    shop(
+      <StaffInviteSent
+        header={awaHeader}
+        number={memberName({ phone_suffix: fixtures.phoneSuffix })}
+        role={rolesLine(["cashier"])}
+        scope={awaScope}
+        onBack={noop}
+      />,
+    ),
+  "M21-droits-par-boutique": () =>
+    shop(
+      <StaffMember
+        header={awaHeader}
+        name={salif}
+        scope={awaScope}
+        role={rolesLine(["cashier"])}
+        invited={false}
+        granted={capabilityWords(["confirm_pickups"])}
+        notGranted={notGrantedWords(["confirm_pickups"])}
+        onRevoke={noop}
+      />,
+    ),
+  "M21-droits-acces-retire": () =>
+    shop(
+      <StaffMember
+        header={awaHeader}
+        name={salif}
+        scope={awaScope}
+        role={rolesLine(["cashier"])}
+        invited={false}
+        ended={{ kind: "revoked", at: "2026-12-02T09:05:00.000Z", now: labServerTime, invitation: false }}
+        granted={[]}
+        notGranted={[]}
+      />,
+    ),
+  "M21-retirer-l-acces": () =>
+    shop(
+      <StaffRevokeAsk
+        header={awaHeader}
+        name={salif}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        onConfirm={noop}
+        onCancel={noop}
+      />,
+    ),
+  "M21-acces-retire": () =>
+    shop(
+      <StaffRevoked
+        header={awaHeader}
+        name={salif}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        at="2026-12-02T09:05:00.000Z"
+        now={labServerTime}
+        onBack={noop}
+      />,
+    ),
+  "M21-invitation-retiree": () =>
+    shop(
+      <StaffRevoked
+        header={awaHeader}
+        name={memberName({ phone_suffix: "05" })}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        at="2026-12-02T09:05:00.000Z"
+        now={labServerTime}
+        invitation
+        onBack={noop}
+      />,
+    ),
+  "M21-invitation-recue": () =>
+    shop(
+      <StaffInvitation
+        header={noBusinessHeader}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        role={rolesLine(["cashier"])}
+        end={tp("staff.noEnd")}
+        capabilities={capabilityWords(["confirm_pickups"])}
+        number={memberName({ phone_suffix: fixtures.phoneSuffix })}
+        onAccept={noop}
+        onBack={noop}
+      />,
+    ),
   "components-boutons": () => <ComponentsSheet part="buttons" />,
   "components-champs": () => <ComponentsSheet part="fields" />,
   "components-navigation": () => <ComponentsSheet part="navigation" />,

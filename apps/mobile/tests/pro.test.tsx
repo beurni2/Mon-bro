@@ -557,7 +557,13 @@ test("staff never read the merchant: Boutique shows their role at the branch, wi
   await openBoutique();
   expect(await screen.findByTestId("role")).toBeTruthy();
   expect(screen.getByText(tp("roles.cashier"))).toBeTruthy();
-  expect(screen.getByText(tp("capabilities.confirm_pickups"))).toBeTruthy();
+  // Handoff 2's D5: the cashier's one capability reads as F20's three lines of counter work.
+  for (const line of [
+    "capabilities.pickupCodes",
+    "capabilities.pickupHandover",
+    "capabilities.pickupPayments",
+  ] as const)
+    expect(screen.getByText(tp(line))).toBeTruthy();
   expect(screen.getByText(tp("branches.branchOnly"))).toBeTruthy();
   expect(screen.getByText(tp("branches.settlementsDenied"))).toBeTruthy();
   expect(world.calls.filter((call) => call.path.startsWith("/v1/merchants"))).toEqual([]);
