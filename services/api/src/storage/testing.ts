@@ -51,7 +51,8 @@ export function fakeStorage(): FakeStorage {
     const index = failures.findIndex((failure) => failure.operation === operation);
     if (index >= 0) {
       const [failure] = failures.splice(index, 1);
-      if (failure) throw new StorageFault(operation, failure.kind, failure.kind === "refused" ? 400 : 503);
+      if (failure)
+        throw new StorageFault(operation, failure.kind, { refused: 400, exists: 409, unavailable: 503 }[failure.kind]);
     }
   };
 
@@ -62,6 +63,8 @@ export function fakeStorage(): FakeStorage {
 
     async signUpload(bucket, path) {
       await enter(fake, "sign_upload", bucket, [path]);
+      // As Storage: a signed upload never replaces an object, so it isn't signed for one already there.
+      if (objects.has(`${bucket}/${path}`)) throw new StorageFault("sign_upload", "exists", 409);
       const token = randomBytes(24).toString("base64url");
       tokens.set(token, `${bucket}/${path}`);
       return `${FAKE_STORAGE_BASE}/object/upload/sign/${bucket}/${path}?token=${token}`;
@@ -78,7 +81,7 @@ export function fakeStorage(): FakeStorage {
     async put(bucket, path, bytes, options) {
       await enter(fake, "put", bucket, [path]);
       const name = `${bucket}/${path}`;
-      if (objects.has(name) && !options.upsert) throw new StorageFault("put", "refused", 400);
+      if (objects.has(name) && !options.upsert) throw new StorageFault("put", "exists", 409);
       objects.set(name, { bytes, contentType: options.contentType, cacheControl: options.cacheControl });
     },
 

@@ -5,72 +5,108 @@
 //   ended (and a while after, for the clocks), then done with the upload still pending (a replay of
 //   createUpload makes it due again). There: the upload is `processing`, and the job goes on;
 // - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, then
-//   the upload is `ready`; or it's `rejected` with the kind. Then, as for ready:
+//   the upload is `ready`; or it's `rejected` with the kind. A check that killed the worker MAX_CRASHES
+//   times is not tried again: the upload is `rejected`, `unreadable`. Then, as for ready:
 // - ready or rejected: the pending object is removed, so a refused file is never readable and the
-//   original, with its metadata, never outlives the check; then the job is done.
+//   original, with its metadata, never outlives the check. The signed URL may still work for a while,
+//   and the phone could put the file there again; so the job waits until the URL has ended, plus the
+//   clocks' grace, removes it again, and only then is done.
 // Every write to the database is a short transaction under the upload's row lock, guarded by its
 // status, with the clock read after the lock (T1); every call to Storage is made with none open (T24).
 
 import type postgres from "postgres";
-import type { Deps } from "./deps.ts";
-import { finishJob, waitJob, type ClaimedJob } from "./jobs.ts";
+import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { checkFile, type DeclaredType } from "./media/check.ts";
 import { PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL } from "./storage/buckets.ts";
 import { pgInstant } from "./time/instants.ts";
-import { checkedPath, pendingPath } from "./uploads.ts";
+import { checkedPath, pendingPath, URL_LIFE_US } from "./uploads.ts";
 
 /** How long after its URL's end the worker still looks for a file: more than the clocks between. */
 export const ARRIVAL_GRACE_MS = 600_000;
-/** The waits between looks: 2 seconds at first, a thirtieth of the upload's age later, a minute at most. */
+/** The waits between looks: 2 seconds at first, a thirtieth of the URL's age later, a minute at most. */
 export const FIRST_LOOK_MS = 2_000;
 export const LAST_LOOK_MS = 60_000;
+/** How many times a check may kill the worker before the file is refused as unreadable. */
+export const MAX_CRASHES = 3;
 
-export function nextLookMs(ageMs: number): number {
-  return Math.min(LAST_LOOK_MS, Math.max(FIRST_LOOK_MS, Math.round(ageMs / 30)));
+/** The wait before the next look for a file, by how long ago its URL was signed. */
+export function nextLookMs(urlAgeMs: number): number {
+  return Math.min(LAST_LOOK_MS, Math.max(FIRST_LOOK_MS, Math.round(urlAgeMs / 30)));
 }
 
 /** What the job did, for its log line: a word, never an upload's facts. */
-export type CheckOutcome = "waiting" | "never_arrived" | "ready" | "rejected" | "removed" | "gone" | "superseded";
+export type CheckOutcome =
+  "waiting" | "never_arrived" | "ready" | "rejected" | "abandoned" | "removed" | "sweeping" | "gone" | "superseded";
 
-interface UploadRow {
-  status: "pending" | "processing" | "ready" | "rejected";
+type Status = "pending" | "processing" | "ready" | "rejected";
+
+interface UploadFacts {
+  status: Status;
   content_type: DeclaredType;
   byte_size: number;
-  created_us: string;
+}
+
+interface LockedUpload {
+  status: Status;
+  /** The last signed URL's end, in microseconds since the epoch. */
   expires_us: string;
 }
 
-type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;
+const US_PER_MS = 1000n;
+const GRACE_US = BigInt(ARRIVAL_GRACE_MS) * US_PER_MS;
 
-async function lockedUpload(tx: postgres.TransactionSql, uploadId: string): Promise<UploadRow | undefined> {
-  const [row] = await tx<UploadRow[]>`
-    SELECT status, content_type, byte_size,
-           (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
-           (EXTRACT(EPOCH FROM url_expires_at) * 1000000)::int8::text AS expires_us
+async function lockedUpload(tx: postgres.TransactionSql, uploadId: string): Promise<LockedUpload | undefined> {
+  const [row] = await tx<LockedUpload[]>`
+    SELECT status, (EXTRACT(EPOCH FROM url_expires_at) * 1000000)::int8::text AS expires_us
     FROM app.upload WHERE id = ${uploadId} FOR UPDATE
   `;
   return row;
 }
 
-/** Removes the pending object, then finishes the job. */
-async function removePending(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
+/**
+ * Removes the pending object; then the job is done once the upload's last URL has ended and its
+ * grace passed, or waits until then to remove it again (a put after the first removal).
+ */
+async function sweep(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
   await deps.storage.remove(PRIVATE_BUCKET.id, [pendingPath(job.subjectId)]);
-  return deps.sql.begin(async (tx) =>
-    (await finishJob(tx, job, await deps.clock.sample(tx))) ? "removed" : "superseded",
-  );
+  return deps.sql.begin(async (tx): Promise<CheckOutcome> => {
+    const row = await lockedUpload(tx, job.subjectId);
+    const now = await deps.clock.sample(tx);
+    const endUs = row === undefined ? 0n : BigInt(row.expires_us) + GRACE_US;
+    if (now.epochMicroseconds >= endUs) return (await finishJob(tx, job, now)) ? "removed" : "superseded";
+    const waitMs = Number((endUs - now.epochMicroseconds + US_PER_MS - 1n) / US_PER_MS);
+    return (await waitJob(tx, job, now, waitMs)) ? "sweeping" : "superseded";
+  });
+}
+
+/** Refuses, as unreadable, a processing upload whose check killed the worker MAX_CRASHES times. */
+async function abandon(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
+  const refused = await deps.sql.begin(async (tx) => {
+    const row = await lockedUpload(tx, job.subjectId);
+    if (row?.status !== "processing") return false;
+    const at = pgInstant((await deps.clock.sample(tx)).epochMicroseconds);
+    await tx`
+      UPDATE app.upload SET status = 'rejected', rejection = 'unreadable', updated_at = ${at}
+      WHERE id = ${job.subjectId}
+    `;
+    return true;
+  });
+  const swept = await sweep(deps, job);
+  return refused ? "abandoned" : swept;
 }
 
 export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
-  const [upload] = await deps.sql<UploadRow[]>`
-    SELECT status, content_type, byte_size, '0' AS created_us, '0' AS expires_us
-    FROM app.upload WHERE id = ${job.subjectId}
+  const [upload] = await deps.sql<UploadFacts[]>`
+    SELECT status, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
   `;
   if (!upload) {
     return deps.sql.begin(async (tx) =>
       (await finishJob(tx, job, await deps.clock.sample(tx))) ? "gone" : "superseded",
     );
   }
-  if (upload.status === "ready" || upload.status === "rejected") return removePending(deps, job);
+  if (upload.status === "ready" || upload.status === "rejected") return sweep(deps, job);
+  // The file arrived and its check stopped the worker each time: never tried again.
+  if (upload.status === "processing" && job.crashes >= MAX_CRASHES) return abandon(deps, job);
 
   // Pending or processing: the file, read up to its declared size and one byte more.
   const read = await deps.storage.read(PRIVATE_BUCKET.id, pendingPath(job.subjectId), upload.byte_size + 1);
@@ -83,10 +119,13 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
       const row = await lockedUpload(tx, job.subjectId);
       const now = await deps.clock.sample(tx);
       if (row?.status !== "pending") return (await waitJob(tx, job, now, 0)) ? "waiting" : "superseded";
-      const ended = now.epochMicroseconds > BigInt(row.expires_us) + BigInt(ARRIVAL_GRACE_MS) * 1000n;
-      if (ended) return (await finishJob(tx, job, now)) ? "never_arrived" : "superseded";
-      const ageMs = Number((now.epochMicroseconds - BigInt(row.created_us)) / 1000n);
-      return (await waitJob(tx, job, now, nextLookMs(ageMs))) ? "waiting" : "superseded";
+      const expiresUs = BigInt(row.expires_us);
+      if (now.epochMicroseconds > expiresUs + GRACE_US) {
+        return (await finishJob(tx, job, now)) ? "never_arrived" : "superseded";
+      }
+      // Counted from the last signing: a replay's fresh URL is looked at often again.
+      const urlAgeMs = Number((now.epochMicroseconds - (expiresUs - URL_LIFE_US)) / US_PER_MS);
+      return (await waitJob(tx, job, now, nextLookMs(urlAgeMs))) ? "waiting" : "superseded";
     });
   }
 
@@ -102,7 +141,7 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
     return true;
   });
   // Decided meanwhile, by another worker that took the job after this one's lease ran out.
-  if (!moved) return removePending(deps, job);
+  if (!moved) return sweep(deps, job);
 
   const checked =
     read.kind === "too_large"
@@ -134,8 +173,8 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
     `;
     return "rejected";
   });
-  const removed = await removePending(deps, job);
-  return decided ?? removed;
+  const swept = await sweep(deps, job);
+  return decided ?? swept;
 }
 
 /** A failure of the job's own, named by a kind for its log line and `last_error`. */

@@ -11,12 +11,13 @@
 export type StorageOperation = "sign_upload" | "read" | "put" | "remove";
 
 /**
- * - `refused`: Storage answered a refusal (a 4xx that isn't "not found"): the request or the key is
- *   wrong, and asking again won't change it;
+ * - `refused`: Storage answered a refusal (a 4xx that isn't "not found" or "exists"): the request or
+ *   the key is wrong, and asking again won't change it;
+ * - `exists`: the object is already there, and the call may not replace it (Storage's 409);
  * - `unavailable`: no answer in time, a server error, a limit (429), a redirect, or an answer that
  *   isn't Storage's: asking again later may work.
  */
-export type StorageFaultKind = "refused" | "unavailable";
+export type StorageFaultKind = "refused" | "exists" | "unavailable";
 
 export class StorageFault extends Error {
   readonly operation: StorageOperation;
@@ -106,19 +107,33 @@ function field(value: unknown, name: string): unknown {
 }
 
 /**
- * Storage's "not found": HTTP 404, or the HTTP 400 Storage answers with its own `statusCode` "404" in
- * the body (supabase/storage's error renderer).
+ * The status Storage meant. It renders its own errors as JSON with a `statusCode`, and some versions
+ * answer HTTP 400 with the real status there instead (supabase/storage's error renderer: "400" with
+ * `statusCode` "404" for a missing object, "409" for one already there, "429" or "544" for a limit or a
+ * time out). Undefined for an answer that isn't Storage's: no `statusCode` at all.
  */
-export function isNotFound(status: number, json: unknown): boolean {
-  return status === 404 || (status === 400 && String(field(json, "statusCode")) === "404");
+function storagesStatus(status: number, json: unknown): number | undefined {
+  const code = field(json, "statusCode");
+  if (code === undefined) return undefined;
+  const meant = Number(code);
+  return status === 400 && Number.isInteger(meant) && meant >= 400 && meant <= 599 ? meant : status;
 }
 
-/** Storage's refusal or a passing fault, for an answer that isn't the one wanted. */
+/**
+ * Storage's own "not found", with its `statusCode` of 404 (as HTTP 404 or 400). A bare 404 came from
+ * something in between, a wrong address perhaps, and says nothing of the object.
+ */
+export function isNotFound(status: number, json: unknown): boolean {
+  return storagesStatus(status, json) === 404;
+}
+
+/** Storage's refusal, its "exists", or a passing fault, for an answer that isn't the one wanted. */
 function faultOf(operation: StorageOperation, status: number, json: unknown): StorageFault {
-  // Storage renders its own errors as JSON with a `statusCode`; a 4xx without one came from something
-  // in between, and a server error or a limit is worth asking again.
-  const storages = field(json, "statusCode") !== undefined;
-  if (status >= 500 || status === 429 || !storages) return new StorageFault(operation, "unavailable", status);
+  const meant = storagesStatus(status, json);
+  // A 4xx without Storage's own `statusCode` came from something in between; a server error, a limit
+  // or Storage's own time out (544) is worth asking again.
+  if (meant === undefined || meant >= 500 || meant === 429) return new StorageFault(operation, "unavailable", status);
+  if (meant === 409) return new StorageFault(operation, "exists", status);
   return new StorageFault(operation, "refused", status);
 }
 
@@ -134,12 +149,16 @@ export function supabaseStorage(
 ): StorageAdapter {
   const key = { apikey: config.secretKey, authorization: `Bearer ${config.secretKey}` };
 
+  /**
+   * Asks Storage, reading the answer's body up to `limit`, chosen by its status: "object_too_large" for
+   * a 200 past it (an object larger than the caller reads), "too_large" for any other answer past it.
+   */
   async function ask(
     operation: StorageOperation,
     url: string,
     init: RequestInit,
-    limit = MAX_ANSWER_BYTES,
-  ): Promise<Answer | "too_large"> {
+    limit: (status: number) => number = () => MAX_ANSWER_BYTES,
+  ): Promise<Answer | "too_large" | "object_too_large"> {
     let response: Response;
     try {
       response = await fetcher(url, { ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -149,17 +168,17 @@ export function supabaseStorage(
     }
     let bytes: Uint8Array | undefined;
     try {
-      bytes = await bodyOf(response, limit);
+      bytes = await bodyOf(response, limit(response.status));
     } catch {
       throw new StorageFault(operation, "unavailable", response.status);
     }
-    if (bytes === undefined) return "too_large";
+    if (bytes === undefined) return response.status === 200 ? "object_too_large" : "too_large";
     return { status: response.status, bytes, json: jsonOf(bytes) };
   }
 
-  const answered = (operation: StorageOperation, reply: Answer | "too_large"): Answer => {
+  const answered = (operation: StorageOperation, reply: Answer | "too_large" | "object_too_large"): Answer => {
     // Only an object's read may be large; any other answer past the limit isn't Storage's.
-    if (reply === "too_large") throw new StorageFault(operation, "unavailable");
+    if (typeof reply === "string") throw new StorageFault(operation, "unavailable");
     return reply;
   };
 
@@ -182,16 +201,19 @@ export function supabaseStorage(
     },
 
     async read(bucket, path, maxBytes) {
+      // Only an object's own bytes may be large: any other answer is read to the small limit, so a
+      // long error page is a fault, never a file "too large".
       const reply = await ask(
         "read",
         `${config.base}/object/authenticated/${objectPath(bucket, path)}`,
-        { headers: key },
-        Math.max(maxBytes, MAX_ANSWER_BYTES),
+        {
+          headers: key,
+        },
+        (status) => (status === 200 ? maxBytes : MAX_ANSWER_BYTES),
       );
-      if (reply === "too_large") return { kind: "too_large" };
-      if (reply.status === 200) {
-        return reply.bytes.length > maxBytes ? { kind: "too_large" } : { kind: "found", bytes: reply.bytes };
-      }
+      if (reply === "too_large") throw new StorageFault("read", "unavailable");
+      if (reply === "object_too_large") return { kind: "too_large" };
+      if (reply.status === 200) return { kind: "found", bytes: reply.bytes };
       if (isNotFound(reply.status, reply.json)) return { kind: "absent" };
       throw faultOf("read", reply.status, reply.json);
     },

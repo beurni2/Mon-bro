@@ -2,8 +2,11 @@
 // db/migrations/0007). A job is claimed under a lease in a short transaction, with
 // `FOR UPDATE SKIP LOCKED` so two workers never take the same one, and the clock read after the lock
 // (T1). It's handled with no transaction open, since its calls go outside the database (T24), and
-// finished in another short transaction. A claim counts an attempt, and the count fences the job: a
-// worker whose lease ran out, and whose job another worker then took, finds its finish refused.
+// finished in another short transaction.
+//
+// Every claim takes the job's next claim number (`claims`, never reset), and that number fences its
+// finish: a worker whose lease ran out and whose job another worker then took, or whose job a replay
+// made due again, finds its finish refused, whatever the job's other counts did meanwhile.
 
 import type postgres from "postgres";
 import type { Deps } from "./deps.ts";
@@ -12,17 +15,31 @@ import { pgInstant } from "./time/instants.ts";
 
 export type JobKind = "upload.check";
 
+/** What the worker's handlers use: the database, the clock and Storage. */
+export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;
+
 export interface ClaimedJob {
   readonly id: string;
   readonly kind: JobKind;
   readonly subjectId: string;
-  /** This claim's attempt, counted from 1: the fence of its finish. */
+  /** This claim's number: the fence of its finish. */
+  readonly claim: number;
+  /** Claims since the job last waited with nothing failed, this one included: the backoff's count. */
   readonly attempt: number;
+  /**
+   * Claims in a row that took the job from a lease run out, this one included: a worker that
+   * stopped mid-job, perhaps killed by what it was handling. 0 when this claim took it queued.
+   */
+  readonly crashes: number;
 }
 
-/** How long a claim holds a job before another worker may take it. */
-export const LEASE_MS = 120_000;
-/** Attempts that end in a failure before a job is dead. */
+/**
+ * How long a claim holds a job before another worker may take it: well past the longest a job takes
+ * (a file's read, its check under sharp's 30-second limit, its copy's put, each call under a
+ * 30-second limit), so a slow job is never taken twice.
+ */
+export const LEASE_MS = 300_000;
+/** Attempts that end in a failure before a job is dead, unless its failure may pass (`transient`). */
 export const MAX_ATTEMPTS = 10;
 /** The first wait after a failure, doubled each time, to at most MAX_BACKOFF_MS, with jitter. */
 export const FIRST_BACKOFF_MS = 5_000;
@@ -52,30 +69,41 @@ export async function claimJob(deps: Pick<Deps, "sql" | "clock">): Promise<Claim
     `;
     if (!row) return undefined;
     const now = await deps.clock.sample(tx);
-    const [claimed] = await tx<{ attempts: number }[]>`
+    // A job still running here is one whose worker stopped before finishing it: a crash in a row.
+    const [claimed] = await tx<{ claims: number; attempts: number; crashes: number }[]>`
       UPDATE app.job
-      SET state = 'running', attempts = attempts + 1, lease_until = ${at(now, LEASE_MS)}, updated_at = ${at(now)}
+      SET claims = claims + 1, attempts = attempts + 1,
+          crashes = CASE WHEN state = 'running' THEN crashes + 1 ELSE 0 END,
+          state = 'running', lease_until = ${at(now, LEASE_MS)}, updated_at = ${at(now)}
       WHERE id = ${row.id}
-      RETURNING attempts
+      RETURNING claims, attempts, crashes
     `;
     if (!claimed) throw new Error("jobs: a locked job vanished");
-    return { id: row.id, kind: row.kind, subjectId: row.subject_id, attempt: claimed.attempts };
+    return {
+      id: row.id,
+      kind: row.kind,
+      subjectId: row.subject_id,
+      claim: claimed.claims,
+      attempt: claimed.attempts,
+      crashes: claimed.crashes,
+    };
   });
 }
 
 /** Finishes the job: nothing left to do. False when the claim no longer holds it. */
 export async function finishJob(tx: postgres.TransactionSql, job: ClaimedJob, now: ServerNow): Promise<boolean> {
   const rows = await tx`
-    UPDATE app.job SET state = 'done', lease_until = NULL, last_error = NULL, updated_at = ${at(now)}
-    WHERE id = ${job.id} AND state = 'running' AND attempts = ${job.attempt}
+    UPDATE app.job
+    SET state = 'done', lease_until = NULL, last_error = NULL, crashes = 0, updated_at = ${at(now)}
+    WHERE id = ${job.id} AND state = 'running' AND claims = ${job.claim}
     RETURNING 1
   `;
   return rows.length > 0;
 }
 
 /**
- * Due again in `afterMs`, with nothing having failed (a file not arrived yet): its attempts start
- * over, since they count failures in a row. False when the claim no longer holds it.
+ * Due again in `afterMs`, with nothing having failed (a file not arrived yet, or a sweep to come):
+ * its attempts start over, since they count failures in a row. False when the claim no longer holds it.
  */
 export async function waitJob(
   tx: postgres.TransactionSql,
@@ -85,36 +113,68 @@ export async function waitJob(
 ): Promise<boolean> {
   const rows = await tx`
     UPDATE app.job
-    SET state = 'queued', attempts = 0, lease_until = NULL, last_error = NULL, run_at = ${at(now, afterMs)},
-        updated_at = ${at(now)}
-    WHERE id = ${job.id} AND state = 'running' AND attempts = ${job.attempt}
+    SET state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, last_error = NULL,
+        run_at = ${at(now, afterMs)}, updated_at = ${at(now)}
+    WHERE id = ${job.id} AND state = 'running' AND claims = ${job.claim}
     RETURNING 1
   `;
   return rows.length > 0;
 }
 
 /**
- * After a failure (`error`, a kind such as `storage_unavailable`): due again after its backoff, or dead
- * once it has failed MAX_ATTEMPTS times. Answers the state it's left in, or undefined when the claim
- * no longer holds it.
+ * Makes the open job of `kind` for `subjectId` due at `now`, or adds one (a replay of createUpload).
+ * A running one is taken from its claim, whose finish is then refused, and queued afresh: the replay
+ * says something changed (a new URL, perhaps a file put), so the worker looks again at once instead
+ * of waiting for what the old claim decided.
+ */
+export async function jobDue(
+  tx: postgres.TransactionSql,
+  kind: JobKind,
+  subjectId: string,
+  newJobId: string,
+  now: ServerNow,
+): Promise<void> {
+  const moved = await tx`
+    UPDATE app.job
+    SET claims = claims + CASE WHEN state = 'running' THEN 1 ELSE 0 END,
+        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = ${at(now)}, updated_at = ${at(now)}
+    WHERE kind = ${kind} AND subject_id = ${subjectId} AND state IN ('queued', 'running')
+    RETURNING 1
+  `;
+  if (moved.length > 0) return;
+  await tx`
+    INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+    VALUES (${newJobId}, ${kind}, ${subjectId}, 'queued', 0, 0, 0, ${at(now)}, ${at(now)}, ${at(now)})
+  `;
+}
+
+/**
+ * After a failure (`error`, a kind such as `storage_read_unavailable`): due again after its backoff,
+ * or dead once it has failed MAX_ATTEMPTS times in a row. A `transient` failure (Storage or the
+ * database out of reach) is never the job's own, so it never makes it dead: it waits the longest
+ * backoff until they answer again. Answers the state it's left in, or undefined when the claim no
+ * longer holds it.
  */
 export async function failJob(
   deps: Pick<Deps, "sql" | "clock">,
   job: ClaimedJob,
-  error: string,
+  failure: { readonly error: string; readonly transient: boolean },
   random: () => number = Math.random,
 ): Promise<"queued" | "dead" | undefined> {
   return deps.sql.begin(async (tx) => {
-    const now = await deps.clock.sample(tx);
-    const dead = job.attempt >= MAX_ATTEMPTS;
-    const rows = await tx`
-      UPDATE app.job
-      SET state = ${dead ? "dead" : "queued"}, lease_until = NULL, last_error = ${error},
-          run_at = ${at(now, dead ? 0 : backoffMs(job.attempt, random))}, updated_at = ${at(now)}
-      WHERE id = ${job.id} AND state = 'running' AND attempts = ${job.attempt}
-      RETURNING 1
+    // The job's row locked first, so the clock is read after the lock (T1).
+    const [held] = await tx`
+      SELECT 1 FROM app.job WHERE id = ${job.id} AND state = 'running' AND claims = ${job.claim} FOR UPDATE
     `;
-    if (rows.length === 0) return undefined;
+    if (!held) return undefined;
+    const now = await deps.clock.sample(tx);
+    const dead = !failure.transient && job.attempt >= MAX_ATTEMPTS;
+    await tx`
+      UPDATE app.job
+      SET state = ${dead ? "dead" : "queued"}, lease_until = NULL, last_error = ${failure.error}, crashes = 0,
+          run_at = ${at(now, dead ? 0 : backoffMs(job.attempt, random))}, updated_at = ${at(now)}
+      WHERE id = ${job.id}
+    `;
     return dead ? "dead" : "queued";
   });
 }

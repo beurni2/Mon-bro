@@ -140,6 +140,24 @@ describe("createUpload (ADR-010; T14, T15)", () => {
     expect(kit.storage.calls.length).toBe(calls);
   });
 
+  it("answers a replay STATE_CONFLICT when its file is there before the worker looked, and makes its job due now", async () => {
+    const key = randomUUID();
+    const first = (await ask(boutique.owner.access, photo(boutique.merchantId), key)).json<TicketAnswer>();
+    // The worker would look in a minute; the phone has put the file meanwhile.
+    await kit.sql`UPDATE app.job SET run_at = run_at + interval '1 minute' WHERE subject_id = ${first.upload_id}`;
+    expect(kit.storage.arrive(first.upload_url, new Uint8Array([0xff, 0xd8, 0xff]), "image/jpeg")).toBe(true);
+    kit.clock.advance(1000);
+    const again = await ask(boutique.owner.access, photo(boutique.merchantId), key);
+    expect(again.statusCode).toBe(409);
+    expect(again.json<Json>()["code"]).toBe("STATE_CONFLICT");
+    expect(JSON.stringify(again.json())).not.toContain("storage.invalid");
+    const [job] = await kit.sql<{ state: string; run_us: string }[]>`
+      SELECT state, (EXTRACT(EPOCH FROM run_at) * 1000000)::int8::text AS run_us
+      FROM app.job WHERE subject_id = ${first.upload_id}`;
+    expect(job?.state).toBe("queued");
+    expect(BigInt(job?.run_us ?? "0") <= kit.clock.peek().epochMicroseconds).toBe(true);
+  });
+
   it("answers the same key with another body IDEMPOTENCY_MISMATCH, and writes nothing", async () => {
     const key = randomUUID();
     await ask(boutique.owner.access, photo(boutique.merchantId), key);
@@ -233,8 +251,31 @@ describe("getUpload (T7, T14)", () => {
 
   it("names a rejection's kind, and a ready upload's time", async () => {
     const ticket = (await ask(boutique.owner.access, photo(boutique.merchantId))).json<TicketAnswer>();
+    // As the worker decides: from processing alone (db/migrations/0007 `app.keep_upload`).
+    await kit.sql`UPDATE app.upload SET status = 'processing' WHERE id = ${ticket.upload_id}`;
     await kit.sql`UPDATE app.upload SET status = 'rejected', rejection = 'type' WHERE id = ${ticket.upload_id}`;
     const rejected = (await call(kit, "GET", `/v1/uploads/${ticket.upload_id}`, boutique.owner.access)).json<Json>();
     expect(rejected).toMatchObject({ status: "rejected", rejection: "type" });
+    expect(rejected["ready_at"]).toBeUndefined();
+    const other = (await ask(boutique.owner.access, photo(boutique.merchantId))).json<TicketAnswer>();
+    await kit.sql`UPDATE app.upload SET status = 'processing' WHERE id = ${other.upload_id}`;
+    await kit.sql`
+      UPDATE app.upload SET status = 'ready', ready_at = updated_at + interval '3 seconds', ready_byte_size = 9000,
+                            updated_at = updated_at + interval '3 seconds'
+      WHERE id = ${other.upload_id}`;
+    const ready = (await call(kit, "GET", `/v1/uploads/${other.upload_id}`, boutique.owner.access)).json<Json>();
+    expect(ready).toMatchObject({ status: "ready" });
+    expect(ready["rejection"]).toBeUndefined();
+    expect(Date.parse(String(ready["ready_at"])) - Date.parse(String(ready["created_at"]))).toBe(3000);
+  });
+
+  it("refuses to decide an upload whose file never arrived (db/migrations/0007 app.keep_upload)", async () => {
+    const ticket = (await ask(boutique.owner.access, photo(boutique.merchantId))).json<TicketAnswer>();
+    await expect(
+      kit.sql`UPDATE app.upload SET status = 'rejected', rejection = 'type' WHERE id = ${ticket.upload_id}`,
+    ).rejects.toThrow(/decided only once its file is processing/u);
+    await expect(
+      kit.sql`UPDATE app.upload SET status = 'ready', ready_at = updated_at, ready_byte_size = 1 WHERE id = ${ticket.upload_id}`,
+    ).rejects.toThrow(/decided only once its file is processing/u);
   });
 });

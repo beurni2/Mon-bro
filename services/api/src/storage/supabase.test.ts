@@ -122,6 +122,23 @@ describe("the Supabase storage adapter", () => {
     });
   });
 
+  it("reads a long answer that isn't the object as a failure, never as a file too large", async () => {
+    // A proxy's or a server's error page, longer than any of Storage's own answers.
+    const page = new Uint8Array(200_000).fill(0x20);
+    for (const status of [200, 404, 502]) {
+      const { fetcher } = recording(() => new Response(page, { status }));
+      const read = supabaseStorage({ base: BASE, secretKey: KEY }, fetcher).read("b", "p", 10_000_001);
+      if (status === 200) await expect(read).resolves.toMatchObject({ kind: "found" });
+      else await expect(read).rejects.toMatchObject({ operation: "read", kind: "unavailable" });
+    }
+    const small = recording(() => new Response(page, { status: 503 }));
+    await expect(
+      supabaseStorage({ base: BASE, secretKey: KEY }, small.fetcher).read("b", "p", 10),
+    ).rejects.toMatchObject({
+      kind: "unavailable",
+    });
+  });
+
   it("puts an object with its type, its Cache-Control and whether it may replace one", async () => {
     const { seen, fetcher } = recording(() => json(200, { Key: "monbro-private/checked/upl_x" }));
     await supabaseStorage({ base: BASE, secretKey: KEY }, fetcher).put(
@@ -157,10 +174,15 @@ describe("the Supabase storage adapter", () => {
     expect(seen[0]?.init.body).toBe(JSON.stringify({ prefixes: ["pending/upl_x"] }));
   });
 
-  it("tells Storage's refusal from a passing failure", async () => {
+  it('tells Storage\'s refusal and its "exists" from a passing failure, by the status Storage meant', async () => {
     const cases: [Response | Error, string][] = [
       [storageError("403", "Unauthorized"), "refused"],
-      [storageError("409", "Duplicate"), "refused"],
+      [storageError("400", "InvalidRequest"), "refused"],
+      [storageError("409", "Duplicate"), "exists"],
+      [json(409, { statusCode: "409", error: "Duplicate" }), "exists"],
+      [storageError("429", "too_many_requests"), "unavailable"],
+      [storageError("544", "DatabaseTimeout"), "unavailable"],
+      [storageError("500", "internal"), "unavailable"],
       [json(401, { message: "Invalid API key" }), "unavailable"],
       [json(403, { message: "a proxy" }), "unavailable"],
       [json(429, { statusCode: "429" }), "unavailable"],
@@ -195,8 +217,10 @@ describe("the Supabase storage adapter", () => {
     for (const secret of [KEY, TOKEN, "upl_secret", BASE, "supabase.co"]) expect(text).not.toContain(secret);
   });
 
-  it("reads Storage's not-found in either form", () => {
-    expect(isNotFound(404, undefined)).toBe(true);
+  it("reads Storage's not-found in either form, and a bare 404 as nothing of Storage's", () => {
+    expect(isNotFound(404, { statusCode: "404", error: "not_found" })).toBe(true);
+    expect(isNotFound(404, undefined)).toBe(false);
+    expect(isNotFound(404, { message: "Not Found" })).toBe(false);
     expect(isNotFound(400, { statusCode: "404" })).toBe(true);
     expect(isNotFound(400, { statusCode: 404 })).toBe(true);
     expect(isNotFound(400, { statusCode: "403" })).toBe(false);

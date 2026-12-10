@@ -1211,6 +1211,12 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "staff.owner": self(200) }),
       },
       {
+        name: "the owner's ready photo",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).shops.uploads.ownerReady }),
+        cells: shopCells({ "staff.owner": self(200) }),
+      },
+      {
         name: "the manager's rejected photo",
         database: "answers",
         params: (world) => ({ upload_id: planted(world).shops.uploads.manager }),

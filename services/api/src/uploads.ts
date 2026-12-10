@@ -15,9 +15,11 @@ import type { UploadPurpose } from "./authz/decide.ts";
 import { idempotencyKey, requestHash, runPrepared, type Prepared } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { jobDue } from "./jobs.ts";
 import { allowed } from "./pro.ts";
 import { send } from "./respond.ts";
 import { PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL } from "./storage/buckets.ts";
+import { StorageFault } from "./storage/supabase.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
@@ -28,7 +30,8 @@ import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 export const UPLOAD_URL_SECONDS = 7200;
 /** Taken off the answer's `expires_at`, for the clocks between the database and Storage. */
 export const UPLOAD_URL_MARGIN_SECONDS = 120;
-const URL_LIFE_US = BigInt(UPLOAD_URL_SECONDS - UPLOAD_URL_MARGIN_SECONDS) * 1_000_000n;
+/** How long after its signing the answer says a URL works: the clocks' margin taken off. */
+export const URL_LIFE_US = BigInt(UPLOAD_URL_SECONDS - UPLOAD_URL_MARGIN_SECONDS) * 1_000_000n;
 
 /** Where the uploader puts the file. */
 export const pendingPath = (uploadId: string) => `pending/${uploadId}`;
@@ -47,20 +50,6 @@ interface Ticket {
   readonly contentType: string;
   readonly expiresUs: bigint;
   readonly now: ServerNow;
-}
-
-/** Makes the upload's job due now: the open one if there is one, else a new one. */
-async function jobDue(tx: postgres.TransactionSql, uploadId: string, at: string): Promise<void> {
-  const moved = await tx`
-    UPDATE app.job SET run_at = ${at}, updated_at = ${at}
-    WHERE kind = 'upload.check' AND subject_id = ${uploadId} AND state IN ('queued', 'running')
-    RETURNING 1
-  `;
-  if (moved.length > 0) return;
-  await tx`
-    INSERT INTO app.job (id, kind, subject_id, state, attempts, run_at, created_at, updated_at)
-    VALUES (${newId("job")}, 'upload.check', ${uploadId}, 'queued', 0, ${at}, ${at}, ${at})
-  `;
 }
 
 /**
@@ -109,7 +98,7 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
         VALUES (${uploadId}, ${body.merchant_id}, ${who.person.userId}, ${body.purpose}, ${body.content_type},
                 ${body.byte_size}, 'pending', ${pgInstant(expiresUs)}, ${at}, ${at})
       `;
-      await jobDue(tx, uploadId, at);
+      await jobDue(tx, "upload.check", uploadId, newId("job"), who.now);
       return {
         prepared: {
           kept: { upload_id: uploadId },
@@ -131,7 +120,7 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
       const at = pgInstant(now.epochMicroseconds);
       const expiresUs = now.epochMicroseconds + URL_LIFE_US;
       await tx`UPDATE app.upload SET url_expires_at = ${pgInstant(expiresUs)}, updated_at = ${at} WHERE id = ${uploadId}`;
-      await jobDue(tx, uploadId, at);
+      await jobDue(tx, "upload.check", uploadId, newId("job"), now);
       return {
         prepared: {
           kept: { upload_id: uploadId },
@@ -144,7 +133,15 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
   if ("refusal" in result) return problem(reply, result.refusal, result.facts);
   const ticket = result.value;
   // After the commit, with no lock held (T24).
-  const url = await deps.storage.signUpload(PRIVATE_BUCKET.id, pendingPath(ticket.uploadId));
+  let url: string;
+  try {
+    url = await deps.storage.signUpload(PRIVATE_BUCKET.id, pendingPath(ticket.uploadId));
+  } catch (error) {
+    // The file is already there, put before the worker looked: its arrival, as the contract says. The
+    // job committed above is due now, so the worker takes it at once.
+    if (error instanceof StorageFault && error.kind === "exists") return problem(reply, "STATE_CONFLICT");
+    throw error;
+  }
   return send(reply, 201, "self", "UploadTicket", {
     upload_id: ticket.uploadId,
     upload_url: url,

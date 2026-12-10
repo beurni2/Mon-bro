@@ -1,6 +1,8 @@
 // The worker's loop (ADR-024; docs/TECH-DESIGN.md section 6; docs/plans/stage-1-uploads.md section 1):
 // one job at a time, claimed under a lease (./jobs.ts), handled by its kind's handler with no
-// transaction open (T24), and on a failure due again after a backoff, or dead after MAX_ATTEMPTS.
+// transaction open (T24), and on a failure due again after a backoff, or dead after MAX_ATTEMPTS
+// failures of its own in a row. Storage or the database out of reach is never the job's own failure:
+// it waits and tries again, however long they take to answer.
 // ./worker.ts runs it; the tests run `workOnce` and `runWorker` with a fake clock and a fake Storage.
 //
 // Its log lines are JSON, as the API's are (ADR-022): the job's kind and id, its attempt, the outcome
@@ -8,13 +10,12 @@
 // or an error's message, which can quote any of them (T13, T57): a failure is named by its class and
 // code alone (./health.ts `errorKind`).
 
-import type { Deps } from "./deps.ts";
 import { errorKind } from "./health.ts";
-import { claimJob, failJob, type ClaimedJob, type JobKind } from "./jobs.ts";
+import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
 
-export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;
+export type { WorkerDeps } from "./jobs.ts";
 
 /** Each kind's handler: what it did, as a word for the log line. */
 const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<string>> = {
@@ -46,7 +47,8 @@ function logLine(sink: LogSink, level: Level, msg: string, fields: Record<string
   sink.write(`${JSON.stringify({ level: LEVELS[level], time: Date.now(), msg, ...fields })}\n`);
 }
 
-const DATABASE_CODES = new Set([
+/** The driver's and the network's codes for a database out of reach. */
+const CONNECTION_CODES = new Set([
   "CONNECTION_CLOSED",
   "CONNECTION_ENDED",
   "CONNECTION_DESTROYED",
@@ -57,15 +59,34 @@ const DATABASE_CODES = new Set([
   "EPIPE",
 ]);
 
-/** A failure's kind, for `app.job.last_error` (`[a-z_]{1,40}`) and the log line. */
+/**
+ * Postgres's SQLSTATEs that pass on their own: a connection lost (class 08), a serialization failure
+ * or a deadlock (40001, 40P01), resources short (class 53), the server shutting down or starting
+ * (57P01 to 57P03).
+ */
+const PASSING_SQLSTATE = /^(08...|40001|40P01|53...|57P0[123])$/u;
+
+/**
+ * A failure's kind, for `app.job.last_error` (`[a-z_]{1,40}`) and the log line: Storage's operation
+ * and fault, the job's own fault, `database_unavailable` for a database out of reach, `database` for
+ * any other of its refusals, or `unexpected`.
+ */
 export function failureKind(error: unknown): string {
   if (error instanceof StorageFault) return `storage_${error.operation}_${error.kind}`;
   if (error instanceof UploadCheckFault) return error.kind;
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
-    if (error.name === "PostgresError" || (typeof code === "string" && DATABASE_CODES.has(code))) return "database";
+    if (typeof code === "string" && CONNECTION_CODES.has(code)) return "database_unavailable";
+    if (error.name === "PostgresError") {
+      return typeof code === "string" && PASSING_SQLSTATE.test(code) ? "database_unavailable" : "database";
+    }
   }
   return "unexpected";
+}
+
+/** Whether a failure of that kind passes on its own (Storage or the database out of reach), never the job's. */
+export function isTransient(kind: string): boolean {
+  return kind === "database_unavailable" || /^storage_[a-z_]+_unavailable$/u.test(kind);
 }
 
 /**
@@ -77,7 +98,7 @@ export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): P
   const job = await claimJob(deps);
   if (!job) return "idle";
   const started = performance.now();
-  const fields = { kind: job.kind, job: job.id, attempt: job.attempt };
+  const fields = { kind: job.kind, job: job.id, attempt: job.attempt, crashes: job.crashes };
   try {
     const outcome = await HANDLERS[job.kind](deps, job);
     logLine(sink, "info", "done", { ...fields, outcome, ms: Math.round(performance.now() - started) });
@@ -85,7 +106,8 @@ export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): P
     const failure = failureKind(error);
     let state: string;
     try {
-      state = (await failJob(deps, job, failure, options.random)) ?? "superseded";
+      state =
+        (await failJob(deps, job, { error: failure, transient: isTransient(failure) }, options.random)) ?? "superseded";
     } catch (recording) {
       // The database is gone too: the lease runs out and another claim takes the job again.
       state = "unrecorded";
@@ -120,9 +142,10 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Works until `signal` aborts: the job in hand is finished first (SIGTERM, ./worker.ts), so a stop
- * never cuts a job short; a job cut short anyway (the Machine killed) is taken again when its lease
- * runs out, and its handler's steps are safe to run again.
+ * Works until `signal` aborts: the job in hand is finished first (SIGTERM, ./worker.ts), within
+ * Fly's `kill_timeout` (infra/api/fly.toml); a job cut short anyway (the Machine killed, or out of
+ * memory) is taken again when its lease runs out, counted as a crash (./jobs.ts), and its handler's
+ * steps are safe to run again.
  */
 export async function runWorker(
   deps: WorkerDeps,

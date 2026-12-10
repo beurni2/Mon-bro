@@ -1,9 +1,11 @@
 // The worker's `upload.check` job (ADR-010, ADR-024; T1, T14, T24, T55; docs/plans/stage-1-uploads.md
 // sections 1 and 2), against Postgres as `monbro_app`, with the fake clock and the fake Storage: a file
 // that arrives comes out ready without its metadata, or rejected with its kind, and its original is
-// removed either way; one that never arrives leaves its upload pending; a crash after any step ends,
-// on the retry, where an unbroken run would; two workers never share a job; a failing Storage backs
-// off, then the job is dead; and no log line names a URL, a token, a path or an upload.
+// removed either way, and again once its URL has ended; one that never arrives leaves its upload
+// pending; a crash after any step ends, on the retry, where an unbroken run would; a check that kills
+// the worker is not tried a fourth time; two workers never share a job, and a claim's number fences
+// its finish; a failing Storage backs off and never kills a job, a refusing one does; and no log line
+// names a URL, a token, a path or an upload.
 import { randomUUID } from "node:crypto";
 import {
   ARRIVAL_GRACE_MS,
@@ -13,11 +15,14 @@ import {
   imageFacts,
   LEASE_MS,
   MAX_ATTEMPTS,
+  MAX_CRASHES,
   PLANTED_PDF,
   PLANTED_TEXTS,
   plantedJpeg,
   plantedPng,
   runWorker,
+  URL_LIFE_US,
+  waitJob,
   workOnce,
   type ClaimedJob,
   type WorkerDeps,
@@ -118,7 +123,9 @@ async function upload(id: string): Promise<UploadState | undefined> {
 interface JobState {
   id: string;
   state: string;
+  claims: number;
   attempts: number;
+  crashes: number;
   last_error: string | null;
   run_after_ms: number;
 }
@@ -127,10 +134,39 @@ interface JobState {
 async function jobs(uploadId: string): Promise<JobState[]> {
   const now = kit.clock.peek().epochMicroseconds;
   const rows = await kit.sql<(Omit<JobState, "run_after_ms"> & { run_us: string })[]>`
-    SELECT id, state, attempts, last_error, (EXTRACT(EPOCH FROM run_at) * 1000000)::int8::text AS run_us
+    SELECT id, state, claims, attempts, crashes, last_error,
+           (EXTRACT(EPOCH FROM run_at) * 1000000)::int8::text AS run_us
     FROM app.job WHERE kind = 'upload.check' AND subject_id = ${uploadId}
     ORDER BY created_at, id`;
   return rows.map(({ run_us, ...row }) => ({ ...row, run_after_ms: Number((BigInt(run_us) - now) / 1000n) }));
+}
+
+/** How long after its last signing a decided upload's job sweeps its pending object a last time. */
+const SWEEP_MS = Number(URL_LIFE_US / 1000n) + ARRIVAL_GRACE_MS;
+
+/**
+ * The decided upload's job waits to sweep once its last URL has ended: queued, nothing failed, due
+ * when the URL's end and the grace have passed (to the millisecond above).
+ */
+async function expectSweeping(uploadId: string): Promise<void> {
+  const job = (await jobs(uploadId)).at(-1);
+  expect(job).toMatchObject({ state: "queued", attempts: 0, crashes: 0, last_error: null });
+  const [row] = await kit.sql<{ end_us: string; run_us: string }[]>`
+    SELECT (EXTRACT(EPOCH FROM u.url_expires_at) * 1000000)::int8::text AS end_us,
+           (EXTRACT(EPOCH FROM j.run_at) * 1000000)::int8::text AS run_us
+    FROM app.upload u JOIN app.job j ON j.subject_id = u.id AND j.id = ${job?.id ?? ""}
+    WHERE u.id = ${uploadId}`;
+  const late = BigInt(row?.run_us ?? "0") - (BigInt(row?.end_us ?? "0") + BigInt(ARRIVAL_GRACE_MS) * 1000n);
+  expect(late >= 0n && late < 1000n, `due ${String(late)} µs after the URL's end and grace`).toBe(true);
+  expect(job?.run_after_ms).toBeGreaterThan(0);
+}
+
+/** Moves the clock past every sweep due, works them, and checks this upload's job is done and its object gone. */
+async function sweepDone(uploadId: string): Promise<void> {
+  kit.clock.advance(SWEEP_MS);
+  await drain();
+  expect((await jobs(uploadId)).at(-1)).toMatchObject({ state: "done", last_error: null });
+  expect(object(`pending/${uploadId}`)).toBeUndefined();
 }
 
 /** Finishes a job claimed by hand. */
@@ -138,12 +174,12 @@ async function finishByHand(job: ClaimedJob): Promise<boolean> {
   return kit.sql.begin(async (tx) => finishJob(tx, job, await kit.clock.sample(tx)));
 }
 
-/** Leaves the open jobs of this file's earlier uploads done, so a test's claims and failures meet only its own. */
+/**
+ * Leaves every open job done, so a test's claims and failures meet only its own: other files' tests
+ * share the database, and their jobs would be claimed here too.
+ */
 async function settleOthers(): Promise<void> {
-  await kit.sql`
-    UPDATE app.job SET state = 'done', lease_until = NULL
-    WHERE state IN ('queued', 'running')
-      AND subject_id IN (SELECT id FROM app.upload WHERE merchant_id = ${boutique.merchantId})`;
+  await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
 }
 
 const object = (path: string) => kit.storage.objects.get(`${PRIVATE}/${path}`);
@@ -178,7 +214,7 @@ describe("the upload.check job (T14)", () => {
     expect(copy.contentType).toBe("image/jpeg");
     expect(copy.cacheControl).toBe("no-store");
     expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
-    expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "done", last_error: null }]);
+    await expectSweeping(ticket.upload_id);
     const shown = (await call(kit, "GET", `/v1/uploads/${ticket.upload_id}`, await owner())).json<Json>();
     expect(shown["status"]).toBe("ready");
     expect(typeof shown["ready_at"]).toBe("string");
@@ -229,8 +265,29 @@ describe("the upload.check job (T14)", () => {
       expect(await upload(ticket.id)).toMatchObject({ status: "rejected", rejection: ticket.rejection });
       expect(object(`pending/${ticket.id}`)).toBeUndefined();
       expect(object(`checked/${ticket.id}`)).toBeUndefined();
-      expect(await jobs(ticket.id)).toMatchObject([{ state: "done" }]);
+      await expectSweeping(ticket.id);
     }
+  });
+
+  it("removes a file put again at its URL after the check, once the URL has ended, and only then is done", async () => {
+    const planted = await plantedPng();
+    const ticket = await arrived(planted, "image/png");
+    await drain();
+    const copy = object(`checked/${ticket.upload_id}`);
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
+    // The URL still works: the phone puts the file again, with its metadata, where nothing checks it.
+    expect(kit.storage.arrive(ticket.upload_url, planted, "image/png")).toBe(true);
+    kit.clock.advance(SWEEP_MS - 120_000);
+    await drain();
+    expect(object(`pending/${ticket.upload_id}`)).toBeDefined();
+    await expectSweeping(ticket.upload_id);
+    kit.clock.advance(120_000);
+    await drain();
+    expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
+    expect((await jobs(ticket.upload_id)).at(-1)).toMatchObject({ state: "done", last_error: null });
+    // The checked copy and the decision stay as they were.
+    expect(object(`checked/${ticket.upload_id}`)).toBe(copy);
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
   });
 
   it("looks again for a file not yet there, more slowly as it waits, and leaves it pending once its URL has ended", async () => {
@@ -263,7 +320,28 @@ describe("the upload.check job (T14)", () => {
     expect(kit.storage.arrive(again.json<Ticket>().upload_url, jpeg, "image/jpeg")).toBe(true);
     await drain();
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "rejected", rejection: "size" });
-    expect((await jobs(ticket.upload_id)).map((job) => job.state)).toEqual(["done", "done"]);
+    expect((await jobs(ticket.upload_id)).map((job) => job.state)).toEqual(["done", "queued"]);
+    await sweepDone(ticket.upload_id);
+  });
+
+  it("counts the waits between looks from the last signing, so a replay's fresh URL is looked at soon", async () => {
+    const key = randomUUID();
+    const ticket = await ticketFor({}, key);
+    kit.clock.advance(30 * 60_000);
+    await drain();
+    expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "queued", run_after_ms: 60_000 }]);
+    const again = await call(kit, "POST", "/v1/uploads", await owner(), {
+      payload: {
+        purpose: "branch_photo",
+        content_type: "image/jpeg",
+        byte_size: 1000,
+        merchant_id: boutique.merchantId,
+      },
+      headers: { "idempotency-key": key },
+    });
+    expect(again.statusCode).toBe(201);
+    await drain();
+    expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "queued", run_after_ms: 2000 }]);
   });
 
   it("finishes a job whose upload is gone", async () => {
@@ -292,7 +370,7 @@ describe("a retry after a crash ends where an unbroken run would (T55)", () => {
     await drain();
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
     expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
-    expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "done", last_error: null }]);
+    await expectSweeping(ticket.upload_id);
   });
 
   it("after the copy was put but before the upload was marked ready: put again, then ready", async () => {
@@ -323,7 +401,7 @@ describe("a retry after a crash ends where an unbroken run would (T55)", () => {
     kit.clock.advance(backoffMs(1, () => 0));
     await drain();
     expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
-    expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "done" }]);
+    await expectSweeping(ticket.upload_id);
   });
 
   it("names Storage's fault when a processing upload's original has gone", async () => {
@@ -333,6 +411,36 @@ describe("a retry after a crash ends where an unbroken run would (T55)", () => {
     expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "queued", last_error: "pending_missing" }]);
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "processing" });
   });
+
+  it("checks a file whose check stopped the worker twice, and refuses as unreadable one that stopped it three times", async () => {
+    const planted = await plantedPng();
+    for (const [stops, status] of [
+      [MAX_CRASHES - 1, "ready"],
+      [MAX_CRASHES, "rejected"],
+    ] as const) {
+      await settleOthers();
+      const ticket = await arrived(planted, "image/png");
+      // The file arrived and is processing; then each claim stops the worker before it ends.
+      await kit.sql`UPDATE app.upload SET status = 'processing' WHERE id = ${ticket.upload_id}`;
+      for (let stop = 0; stop < stops; stop += 1) {
+        expect(await claimJob(deps)).toMatchObject({ subjectId: ticket.upload_id, crashes: stop });
+        kit.clock.advance(LEASE_MS);
+      }
+      await drain();
+      const line = logs.map((each) => JSON.parse(each) as Json).at(-1);
+      expect(line).toMatchObject({ msg: "done", crashes: stops });
+      if (status === "ready") {
+        expect(line?.["outcome"]).toBe("ready");
+        expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
+      } else {
+        expect(line?.["outcome"]).toBe("abandoned");
+        expect(await upload(ticket.upload_id)).toMatchObject({ status: "rejected", rejection: "unreadable" });
+        expect(object(`checked/${ticket.upload_id}`)).toBeUndefined();
+      }
+      expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
+      await expectSweeping(ticket.upload_id);
+    }
+  });
 });
 
 describe("claims, leases and backoff (T1, T55)", () => {
@@ -341,11 +449,10 @@ describe("claims, leases and backoff (T1, T55)", () => {
     const tickets = [await arrived(await plantedPng(), "image/png"), await arrived(await plantedPng(), "image/png")];
     const claims = await Promise.all([claimJob(deps), claimJob(deps), claimJob(deps)]);
     const taken = claims.filter((claim): claim is ClaimedJob => claim !== undefined);
-    expect(new Set(taken.map((claim) => claim.id)).size).toBe(taken.length);
-    for (const ticket of tickets) {
-      expect(taken.filter((claim) => claim.subjectId === ticket.upload_id).length).toBeLessThanOrEqual(1);
-    }
-    // Leave the claimed jobs to run out their leases, then work them.
+    // Two jobs were due, so three claims at once take each of them once, and the third finds none.
+    expect(taken).toHaveLength(2);
+    expect(taken.map((claim) => claim.subjectId).sort()).toEqual(tickets.map((ticket) => ticket.upload_id).sort());
+    // Leave the claimed jobs to run out their leases, then work them: each a crash, then checked.
     kit.clock.advance(LEASE_MS);
     await drain();
     for (const ticket of tickets) expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
@@ -361,22 +468,88 @@ describe("claims, leases and backoff (T1, T55)", () => {
     expect((await claimJob(deps))?.id).not.toBe(first.id);
     kit.clock.advance(1000);
     const second = await claimJob(deps);
-    expect(second).toMatchObject({ id: first.id, attempt: 2 });
+    expect(second).toMatchObject({ id: first.id, claim: first.claim + 1, attempt: 2, crashes: 1 });
     expect(await finishByHand(first)).toBe(false);
     expect((await jobs(ticket.upload_id))[0]).toMatchObject({ state: "running", attempts: 2 });
     if (!second) throw new Error("not claimed again");
     expect(await finishByHand(second)).toBe(true);
   });
 
-  it("backs off while Storage is unavailable, doubling to at most ten minutes, then the job is dead", async () => {
+  it("fences a finish by the claim's own number, whatever the job's attempts did meanwhile", async () => {
+    await settleOthers();
+    const ticket = await ticketFor();
+    const first = await claimJob(deps);
+    if (first?.subjectId !== ticket.upload_id) throw new Error("another job was due");
+    // Its lease runs out; the next claim waits for the file, which starts the attempts over; a third
+    // claim has the first's attempt number again, but not its claim.
+    kit.clock.advance(LEASE_MS);
+    const second = await claimJob(deps);
+    if (!second) throw new Error("not claimed again");
+    expect(await kit.sql.begin(async (tx) => waitJob(tx, second, await kit.clock.sample(tx), 0))).toBe(true);
+    const third = await claimJob(deps);
+    expect(third).toMatchObject({ id: first.id, attempt: first.attempt, claim: first.claim + 2, crashes: 0 });
+    expect(await finishByHand(first)).toBe(false);
+    expect(await finishByHand(second)).toBe(false);
+    expect((await jobs(ticket.upload_id))[0]).toMatchObject({ state: "running" });
+    if (!third) throw new Error("no third claim");
+    expect(await finishByHand(third)).toBe(true);
+  });
+
+  it("takes a running job from its claim when a replay makes it due, so the worker looks again at once", async () => {
+    await settleOthers();
+    const key = randomUUID();
+    const ticket = await ticketFor({}, key);
+    const first = await claimJob(deps);
+    if (first?.subjectId !== ticket.upload_id) throw new Error("another job was due");
+    const again = await call(kit, "POST", "/v1/uploads", await owner(), {
+      payload: {
+        purpose: "branch_photo",
+        content_type: "image/jpeg",
+        byte_size: 1000,
+        merchant_id: boutique.merchantId,
+      },
+      headers: { "idempotency-key": key },
+    });
+    expect(again.statusCode).toBe(201);
+    expect(await jobs(ticket.upload_id)).toMatchObject([
+      { state: "queued", claims: first.claim + 1, attempts: 0, crashes: 0, run_after_ms: 0 },
+    ]);
+    // The first claim's wait is refused; the next claim is a fresh one, not a crash.
+    expect(await kit.sql.begin(async (tx) => waitJob(tx, first, await kit.clock.sample(tx), 60_000))).toBe(false);
+    expect(await claimJob(deps)).toMatchObject({ id: first.id, claim: first.claim + 2, attempt: 1, crashes: 0 });
+  });
+
+  it("backs off while Storage is out of reach, doubling to at most ten minutes, and never kills the job", async () => {
     await settleOthers();
     const ticket = await arrived(await plantedPng(), "image/png");
-    kit.storage.failNext("read", "unavailable", MAX_ATTEMPTS);
+    const failures = MAX_ATTEMPTS + 2;
+    kit.storage.failNext("read", "unavailable", failures);
+    const waits: number[] = [];
+    for (let attempt = 1; attempt <= failures; attempt += 1) {
+      await drain();
+      const [job] = await jobs(ticket.upload_id);
+      expect(job).toMatchObject({ state: "queued", attempts: attempt, last_error: "storage_read_unavailable" });
+      waits.push(job?.run_after_ms ?? 0);
+      kit.clock.advance(job?.run_after_ms ?? 0);
+    }
+    expect(waits).toEqual([
+      5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 320_000, 600_000, 600_000, 600_000, 600_000, 600_000,
+    ]);
+    // Storage answers again: the file is checked.
+    await drain();
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
+    await expectSweeping(ticket.upload_id);
+  });
+
+  it("backs off while Storage refuses, then the job is dead after its tries", async () => {
+    await settleOthers();
+    const ticket = await arrived(await plantedPng(), "image/png");
+    kit.storage.failNext("read", "refused", MAX_ATTEMPTS);
     const waits: number[] = [];
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       await drain();
       const [job] = await jobs(ticket.upload_id);
-      expect(job).toMatchObject({ attempts: attempt, last_error: "storage_read_unavailable" });
+      expect(job).toMatchObject({ attempts: attempt, last_error: "storage_read_refused" });
       if (attempt < MAX_ATTEMPTS) {
         expect(job?.state).toBe("queued");
         waits.push(job?.run_after_ms ?? 0);
@@ -388,7 +561,7 @@ describe("claims, leases and backoff (T1, T55)", () => {
     expect(waits).toEqual([5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 320_000, 600_000, 600_000]);
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "pending" });
     const dead = logs.map((line) => JSON.parse(line) as Json).find((line) => line["state"] === "dead");
-    expect(dead).toMatchObject({ level: 50, msg: "failed", kind: "upload.check", failure: "storage_read_unavailable" });
+    expect(dead).toMatchObject({ level: 50, msg: "failed", kind: "upload.check", failure: "storage_read_refused" });
   });
 
   it("finishes the job in hand when told to stop, then stops", async () => {
@@ -402,7 +575,7 @@ describe("claims, leases and backoff (T1, T55)", () => {
     await runWorker(deps, stop.signal, { log, idleMs: 10 });
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
     expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
-    expect(await jobs(ticket.upload_id)).toMatchObject([{ state: "done" }]);
+    await expectSweeping(ticket.upload_id);
     expect(logs.slice(-2).map((line) => (JSON.parse(line) as Json)["msg"])).toEqual(["done", "stopped"]);
   });
 });
@@ -417,9 +590,20 @@ describe("the worker's log lines (ADR-022; T13, T57)", () => {
       const parsed = JSON.parse(line) as Json;
       expect(
         Object.keys(parsed).every((key) =>
-          ["level", "time", "msg", "kind", "job", "attempt", "outcome", "failure", "error", "state", "ms"].includes(
-            key,
-          ),
+          [
+            "level",
+            "time",
+            "msg",
+            "kind",
+            "job",
+            "attempt",
+            "crashes",
+            "outcome",
+            "failure",
+            "error",
+            "state",
+            "ms",
+          ].includes(key),
         ),
         line,
       ).toBe(true);

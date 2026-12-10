@@ -51,13 +51,18 @@ BEGIN
     RAISE EXCEPTION 'app.upload: update refused: an upload keeps its owner, purpose and file'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  -- Its status only moves forward: pending, processing, then ready or rejected, once.
+  -- Its status only moves forward: pending, processing, then ready or rejected, once. Only the worker
+  -- decides, and only on a file it found: ready or rejected come from processing alone.
   IF OLD.status IN ('ready', 'rejected') AND NEW.status IS DISTINCT FROM OLD.status THEN
     RAISE EXCEPTION 'app.upload: update refused: a decided upload keeps its status'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF OLD.status = 'processing' AND NEW.status = 'pending' THEN
     RAISE EXCEPTION 'app.upload: update refused: an upload whose file arrived stays past pending'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF OLD.status = 'pending' AND NEW.status IN ('ready', 'rejected') THEN
+    RAISE EXCEPTION 'app.upload: update refused: an upload is decided only once its file is processing'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NEW;
@@ -68,18 +73,26 @@ CREATE TRIGGER keep_upload BEFORE UPDATE ON app.upload FOR EACH ROW EXECUTE FUNC
 -- The worker's jobs (docs/TECH-DESIGN.md section 6; spec §31; T55): claimed under a lease with
 -- FOR UPDATE SKIP LOCKED, handled with no transaction open (T24), retried with backoff, dead after
 -- their tries. `last_error` is a kind, never a message, which could quote a value (T13).
+-- - `claims` counts every claim and is never reset: a claim's number fences its finish, so a worker
+--   whose lease ran out, or whose job a replay made due again, finds its finish refused;
+-- - `attempts` counts claims since the job last waited for nothing having failed: the backoff's;
+-- - `crashes` counts claims in a row that took the job from a lease run out (a worker that stopped
+--   mid-job, perhaps killed by the file it was checking).
 CREATE TABLE app.job (
   id app.id PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('upload.check')),
   subject_id app.id NOT NULL,
   state text NOT NULL CHECK (state IN ('queued', 'running', 'done', 'dead')),
+  claims integer NOT NULL CHECK (claims >= 0),
   attempts integer NOT NULL CHECK (attempts >= 0),
+  crashes integer NOT NULL CHECK (crashes >= 0),
   run_at timestamptz NOT NULL,
   lease_until timestamptz,
   last_error text CHECK (last_error OPERATOR(pg_catalog.~) '^[a-z_]{1,40}$'),
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
   CHECK ((state = 'running') = (lease_until IS NOT NULL)),
+  CHECK (attempts <= claims AND crashes <= claims),
   CHECK (updated_at >= created_at)
 );
 ALTER TABLE app.job ENABLE ROW LEVEL SECURITY;

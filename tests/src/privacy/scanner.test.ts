@@ -190,24 +190,53 @@ describe("the leak scanner", () => {
     const inBody = await findings((app) =>
       app.get("/v1/health", (_request, reply) => json(reply, { ...OK, status: signed })),
     );
-    expect(details(inBody, "storage")).toEqual([
-      "the fake Storage's address is in the body, outside a signed upload URL's own field",
-    ]);
+    const outside = (where: string) =>
+      [
+        "the fake Storage's address",
+        "a signed URL's token",
+        "a private object's path",
+        "the private bucket's name",
+      ].map((mark) => `${mark} is in the ${where}`);
+    expect(details(inBody, "storage")).toEqual(outside("body, outside a signed upload URL's own field"));
     const inHeader = await findings((app) =>
       app.get("/v1/health", (_request, reply) => json(reply.header("x-request-id", signed), OK)),
     );
-    expect(details(inHeader, "storage")).toEqual(["the fake Storage's address is in the x-request-id header"]);
+    expect(details(inHeader, "storage")).toEqual(outside("x-request-id header"));
+    // Each mark alone, as a body would carry it: a path, a token, the bucket, however written.
+    for (const [value, mark] of [
+      ["checked/upl_AbCdEfGhIjKlMnOpQrStUv", "a private object's path"],
+      ["Pending%2Fupl_AbCdEfGhIjKlMnOpQrStUv", "a private object's path"],
+      ["https://example.test/x?token=abc", "a signed URL's token"],
+      ["monbro_private", "the private bucket's name"],
+    ] as const) {
+      const alone = await findings((app) =>
+        app.get("/v1/health", (_request, reply) => json(reply, { ...OK, status: value })),
+      );
+      expect(details(alone, "storage"), value).toEqual([
+        `${mark} is in the body, outside a signed upload URL's own field`,
+      ]);
+    }
     const logged = await findings((app) =>
       app.get("/v1/health", (request, reply) => {
         request.log.info({ route: signed }, "answered");
         request.log.info({ route: "/v1/x?token=abc" }, "answered");
+        request.log.info({ route: "/v1/pending/upl_AbCdEfGhIjKlMnOpQrStUv" }, "answered");
         return json(reply, OK);
       }),
     );
-    // Both lines, in every role's cell.
-    expect(logged.filter((finding) => finding.detail === "carries a signed Storage URL")).toHaveLength(
-      2 * ACTIVE_ROLES.length,
-    );
+    // The three lines, in every role's cell.
+    expect(
+      logged.filter((finding) => finding.detail === "carries a signed Storage URL or an object's place"),
+    ).toHaveLength(3 * ACTIVE_ROLES.length);
+  });
+
+  it("finds no storage mark in an upload's status words", async () => {
+    for (const status of ["pending", "processing", "ready", "rejected", "checked"]) {
+      const answer = await findings((app) =>
+        app.get("/v1/health", (_request, reply) => json(reply, { ...OK, status })),
+      );
+      expect(details(answer, "storage"), status).toEqual([]);
+    }
   });
 
   it("lets a signed upload URL through only at createUpload's upload_url, for its caller", () => {
@@ -230,9 +259,10 @@ describe("the leak scanner", () => {
     });
     const storage = (found: Finding[]) => found.filter((finding) => finding.check === "storage");
     expect(scanAnswer(answer(ticket), op, "self", [])).toEqual([]);
-    expect(storage(scanAnswer(answer(ticket), op, "owner", []))).toHaveLength(1);
+    // To another audience, or anywhere but its field: each of the URL's four marks is found.
+    expect(storage(scanAnswer(answer(ticket), op, "owner", []))).toHaveLength(4);
     const moved = { ...ticket, headers: [{ name: "Content-Type", value: url }] };
-    expect(storage(scanAnswer(answer(moved), op, "self", []))).toHaveLength(1);
+    expect(storage(scanAnswer(answer(moved), op, "self", []))).toHaveLength(4);
   });
 
   it("finds a number however it's written, each form on its own", () => {

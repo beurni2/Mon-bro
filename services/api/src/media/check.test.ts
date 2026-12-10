@@ -1,7 +1,7 @@
 // The worker's check of a file (T14): metadata gone, upright, the declared type and size, a PDF kept.
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { checkFile, MAX_SIDE, sniff } from "./check.ts";
+import { checkFile, decodedBytes, MAX_DECODED_BYTES, MAX_DECODED_BYTES_PROGRESSIVE, MAX_SIDE, sniff } from "./check.ts";
 import { plainPng, PLANTED_PDF as PDF, plantedJpeg, plantedPng } from "./testing.ts";
 
 const contains = (bytes: Uint8Array, text: string) => Buffer.from(bytes).includes(text);
@@ -85,6 +85,39 @@ describe("the worker's check of a file (T14)", () => {
     // A 8 000-by-8 000 PNG of one colour is small to send and 64 megapixels to decode.
     const huge = await plainPng(8000, 8000);
     expect(await checkFile(huge, { contentType: "image/png", byteSize: huge.length })).toEqual({
+      ok: false,
+      rejection: "unreadable",
+    });
+  });
+
+  it("counts what an image's pixels take decoded, by its header: size, bands and depth", () => {
+    expect(decodedBytes({ width: 7000, height: 7000, channels: 4, depth: "uchar" })).toBe(196_000_000);
+    expect(decodedBytes({ width: 5000, height: 5000, channels: 4, depth: "ushort" })).toBe(MAX_DECODED_BYTES);
+    expect(decodedBytes({ width: 10, height: 10, channels: 3, depth: "float" })).toBe(1200);
+    // A format it doesn't know counts as the widest.
+    expect(decodedBytes({ width: 10, height: 10, channels: 1, depth: "unknown" })).toBe(1600);
+  });
+
+  it("refuses, before decoding, a progressive image past its smaller budget, which a plain one passes", async () => {
+    // 5 200 by 5 200 in RGB: 81 120 000 bytes decoded, past the progressive budget, inside the plain one.
+    const side = 5200;
+    expect(side * side * 3).toBeGreaterThan(MAX_DECODED_BYTES_PROGRESSIVE);
+    const picture = () => sharp({ create: { width: side, height: side, channels: 3, background: "#204020" } });
+    const progressive = new Uint8Array(await picture().jpeg({ progressive: true }).toBuffer());
+    const plain = new Uint8Array(await picture().jpeg().toBuffer());
+    expect(await checkFile(progressive, { contentType: "image/jpeg", byteSize: progressive.length })).toEqual({
+      ok: false,
+      rejection: "unreadable",
+    });
+    const kept = await checkFile(plain, { contentType: "image/jpeg", byteSize: plain.length });
+    expect(kept.ok && [kept.width, kept.height]).toEqual([MAX_SIDE, MAX_SIDE]);
+    // An interlaced PNG is decoded whole too: 4 500 by 4 500 in RGBA, 81 000 000 bytes.
+    const interlaced = new Uint8Array(
+      await sharp({ create: { width: 4500, height: 4500, channels: 4, background: "#204020" } })
+        .png({ progressive: true })
+        .toBuffer(),
+    );
+    expect(await checkFile(interlaced, { contentType: "image/png", byteSize: interlaced.length })).toEqual({
       ok: false,
       rejection: "unreadable",
     });

@@ -15,7 +15,9 @@ app = "monbro-api-dev"
 primary_region = "cdg"
 
 # server.ts closes the server and its pool on SIGTERM, worker.ts finishes the job in hand; the time is
-# for a request still in flight or a file being checked.
+# for a request still in flight or a job in hand, usually a second or two. A job cut short anyway is
+# taken again when its lease runs out (services/api/src/jobs.ts), and each of its steps is safe to run
+# again.
 kill_signal = "SIGTERM"
 kill_timeout = 30
 
@@ -48,8 +50,9 @@ kill_timeout = 30
     timeout = "3s"
     path = "/v1/health"
 
-# Each group's Machines: the worker decodes one image at a time, at most 50 000 000 pixels (about
-# 200 MB; services/api/src/media/check.ts).
+# Each group's Machines: the worker checks one image at a time, refusing from its header one whose
+# decoded pixels would pass a budget; the worst file it accepts took 274 MB in all, measured
+# (services/api/src/media/check.ts).
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"
