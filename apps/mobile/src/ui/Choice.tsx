@@ -24,13 +24,14 @@ type Props = {
   testID?: string | undefined;
 };
 
-export function CheckRow({ label, checked, onPress, testID }: Props) {
+export function CheckRow({ label, checked, onPress, spoken, disabled, testID }: Props) {
   return (
     <Pressable
       onPress={onPress}
+      {...(disabled ? { disabled: true } : {})}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-      accessibilityLabel={label}
+      accessibilityState={disabled ? { checked, disabled: true } : { checked }}
+      accessibilityLabel={spoken ?? label}
       testID={testID}
       style={styles.row}
     >

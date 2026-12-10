@@ -41,7 +41,7 @@ import { discardDraft, draftFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
-import { capabilityWords, hasCapability, hoursLine, rolesLine } from "./words.ts";
+import { capabilityWords, hasCapability, hoursLine, mayManage, rolesLine } from "./words.ts";
 
 const kindOf = (error: unknown) =>
   error instanceof FailureError && error.failure.kind === "offline" ? ("offline" as const) : ("unavailable" as const);
@@ -281,6 +281,16 @@ export function ShopHome() {
       onStock={() => {
         router.push("/pro/boutique/stock");
       }}
+      onFiche={
+        mayManage(active)
+          ? () => {
+              router.push("/pro/boutique/fiche");
+            }
+          : undefined
+      }
+      onAddBranch={() => {
+        router.push("/pro/boutique/ajouter");
+      }}
     />
   );
 }
@@ -305,6 +315,20 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
       onStock={() => {
         router.push("/pro/boutique/stock");
       }}
+      onFiche={
+        mayManage(active)
+          ? () => {
+              router.push("/pro/boutique/fiche");
+            }
+          : undefined
+      }
+      onAddBranch={
+        active.roles.includes("owner")
+          ? () => {
+              router.push("/pro/boutique/ajouter");
+            }
+          : undefined
+      }
     />
   );
 }

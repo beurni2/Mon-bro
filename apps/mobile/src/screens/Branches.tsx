@@ -144,6 +144,10 @@ export type RoleProps = {
   onContinue: () => void;
   /** M11 · Stock de la boutique, for the active branch (slice 6). */
   onStock?: (() => void) | undefined;
+  /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
+  onFiche?: (() => void) | undefined;
+  /** M20's further branch, for the business's owner (slice 7a). */
+  onAddBranch?: (() => void) | undefined;
   /** Offline, the role as last read, with the time of that answer (T52). */
   stale?: ProStale | null | undefined;
 };
@@ -159,6 +163,8 @@ export function ActiveRole({
   settlements,
   onContinue,
   onStock,
+  onFiche,
+  onAddBranch,
   stale,
 }: RoleProps) {
   return (
@@ -188,6 +194,10 @@ export function ActiveRole({
           <Txt>{tp("branches.settlementsDeniedBody")}</Txt>
         </StatusCard>
       )}
+      {onFiche ? <Link label={tp("storefront.link")} onPress={onFiche} chevron testID="role-fiche" /> : null}
+      {onAddBranch ? (
+        <Link label={tp("storefront.addBranch")} onPress={onAddBranch} chevron testID="role-add-branch" />
+      ) : null}
       {onStock ? <Link label={tp("stock.entry")} onPress={onStock} chevron testID="role-stock" /> : null}
     </Screen>
   );
@@ -195,8 +205,8 @@ export function ActiveRole({
 
 export type DeniedProps = {
   header: ReactNode;
-  /** What's refused: the stock (F11) or the requests. */
-  what: "stock" | "requests";
+  /** What's refused: the stock (F11), the requests, or the branch's fiche (M20). */
+  what: "stock" | "requests" | "storefront";
   role: string;
   onBack: () => void;
 };
@@ -210,9 +220,9 @@ export function AccessDenied({ header, what, role, onBack }: DeniedProps) {
       header={header}
       dock={<Button label={tp("branches.denied.back")} onPress={onBack} testID="denied-back" />}
     >
-      <Txt variant="title">{tp(what === "stock" ? "branches.denied.stockTitle" : "branches.denied.requestsTitle")}</Txt>
+      <Txt variant="title">{tp(`branches.denied.${what}Title`)}</Txt>
       <StatusCard icon="lock" title={tp("branches.denied.heading")}>
-        <Txt>{tp(what === "stock" ? "branches.denied.stockBody" : "branches.denied.requestsBody")}</Txt>
+        <Txt>{tp(`branches.denied.${what}Body`)}</Txt>
         <Txt variant="sub">{tp("branches.denied.activeRole", { role })}</Txt>
       </StatusCard>
       <Card>

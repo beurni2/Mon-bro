@@ -32,6 +32,9 @@ type Props = {
   placeholder?: string | undefined;
   /** "words" for a name (the default), "sentences" for a note or a variant. */
   autoCapitalize?: TextInputProps["autoCapitalize"];
+  /** What a screen reader says for the field when its label repeats on the screen ("Ouverture, Lundi
+   * à samedi"); the label still shows. */
+  spoken?: string | undefined;
   testID?: string;
 };
 
@@ -51,6 +54,7 @@ export function TextField({
   keyboardType,
   placeholder,
   autoCapitalize = "words",
+  spoken,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -84,8 +88,8 @@ export function TextField({
           placeholder={placeholder}
           placeholderTextColor={color.secondary}
           returnKeyType={returnKeyType}
-          accessibilityLabel={label}
-          accessibilityLabelledBy={labelId}
+          accessibilityLabel={spoken ?? label}
+          {...(spoken ? {} : { accessibilityLabelledBy: labelId })}
           accessibilityHint={error ?? hint}
           style={[styles.field, styles.input, error ? styles.invalid : null]}
         />

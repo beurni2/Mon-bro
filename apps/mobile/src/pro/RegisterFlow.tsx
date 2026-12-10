@@ -62,6 +62,7 @@ import { ProHeader, ProWaiting } from "../screens/Pro.tsx";
 import { toE164 } from "../ui/fields.ts";
 import { useAttachment, type Attachment } from "./attach.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
+import { useProHeader } from "./header.tsx";
 import type { Draft } from "./kept.ts";
 import { pickDocument, pickPhoto } from "./picked.ts";
 import { documentsAsked, useSending, type Saved } from "./sending.ts";
@@ -190,10 +191,36 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
 
 type Mode =
   | { kind: "new"; draft: Draft }
-  | { kind: "add"; merchantId: string; business: string }
+  | { kind: "add"; merchantId: string; business: string; further?: boolean }
   | { kind: "edit"; merchantId: string; business: string; branch: OwnBranch };
 
 type Next = Mode | { kind: "redirect"; href: "/inscription" | "/pro/boutique" } | { kind: "wait"; failed: unknown };
+
+/** M20's further branch (slice 7a): the owner adds a branch to the active branch's business, with
+ * F22's form (`further`); anyone else goes back to Boutique, and the server checks it again
+ * (`createBranch` is the owner's: the api lane's `merchant.manage`). */
+export function AddBranchFlow() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const [decided, setDecided] = useState<Mode | null>(null);
+  const ready = !context.reading && context.active !== null && context.merchant !== null;
+  if (decided === null && ready && context.owner && context.merchant)
+    setDecided({
+      kind: "add",
+      merchantId: context.merchant.id,
+      business: context.merchant.business_name,
+      further: true,
+    });
+  if (decided) return <BranchForm mode={decided} />;
+  if (context.pro && !context.reading && !(ready && context.owner)) return <Redirect href="/pro/boutique" />;
+  return (
+    <ProWaiting
+      header={header}
+      testID="add-branch-waiting"
+      stopped={context.failed ? { kind: "unavailable", retry: context.retry } : null}
+    />
+  );
+}
 
 export function BranchFlow() {
   const context = useProContext();
@@ -674,6 +701,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         onPick: () => void attachments[kind].pick(pickDocument),
         onRemove: attachments[kind].remove,
       }))}
+      further={mode.kind === "add" && mode.further === true}
       busy={busy}
       onSubmit={() => {
         void run("submit");

@@ -47,6 +47,11 @@ export const rolesLine = (roles: readonly string[]): string =>
 export const capabilityWords = (capabilities: readonly string[]): string[] =>
   CAPABILITIES.filter((one) => capabilities.includes(one)).map((one) => tp(`capabilities.${one}`));
 
+/** Whether a branch's access lets its holder change the branch's fiche and see its public preview
+ * (M20): `manage_branches` there, as the api lane's `branch.manage` asks (FQ35). */
+export const mayManage = (access: { capabilities: readonly string[] } | null) =>
+  access !== null && hasCapability(access.capabilities, "manage_branches");
+
 export const hasCapability = (capabilities: readonly string[], capability: string) =>
   isCapability(capability) && capabilities.includes(capability);
 

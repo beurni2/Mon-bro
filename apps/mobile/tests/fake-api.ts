@@ -172,6 +172,8 @@ export const world: {
   proposals: Proposal[];
   stock: Map<string, Line[]>;
   movements: Movement[];
+  /** Slice 7a: fields a test plants in the storefront preview's answer. */
+  preview: Record<string, unknown>;
 } = {
   profile: newAccount(),
   open: {},
@@ -189,6 +191,7 @@ export const world: {
   proposals: [],
   stock: new Map(),
   movements: [],
+  preview: {},
 };
 
 const branchBody = (branch: Branch) => ({
@@ -328,6 +331,35 @@ export const photoOf = (uploadId: string) => ({
   height: 900,
 });
 
+/** `GET /v1/branches/{id}/storefront-preview` (M20 / Aperçu public): the contract's PublicStorefront
+ * for whoever holds `manage_branches` there, published once the merchant is approved. `world.preview`
+ * adds what a test plants in the answer (a field the contract doesn't name, say). */
+function previewAnswer(branchId: string): Response {
+  const branch = world.branches.get(branchId);
+  const access = accessAt(branchId);
+  if (!branch || !access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("manage_branches")) return refusal(403, "FORBIDDEN");
+  const merchant = world.merchants.get(branch.ref.merchant_id);
+  const status = merchant?.verification.status ?? "draft";
+  return json(200, {
+    storefront: {
+      public_id: `pub_${branchId}`,
+      business_name: merchant?.business_name ?? branch.ref.name,
+      name: branch.ref.name,
+      locality: branch.locality,
+      zone: branch.ref.zone,
+      address: branch.address,
+      hours: branch.hours,
+      photos: [],
+      category_ids: merchant?.category_ids ?? [],
+      standing: status === "restricted" ? "restricted" : "verified",
+      ...world.preview,
+    },
+    published: status === "approved" || status === "restricted",
+    server_time: SERVER_TIME,
+  });
+}
+
 function proAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
   if (method === "GET" && path === "/v1/me/pro") return json(200, world.pro);
   if (method === "POST" && path === "/v1/merchants") {
@@ -346,6 +378,8 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     if (branch) Object.assign(branch, { address: sent.first_branch.address, hours: sent.first_branch.hours });
     return json(201, merchant);
   }
+  const preview = /^\/v1\/branches\/([^/]+)\/storefront-preview$/.exec(path);
+  if (method === "GET" && preview) return previewAnswer(preview[1] ?? "");
   const match = proRoute.exec(path);
   if (!match) return null;
   const [, kind, id = "", sub] = match;
@@ -401,9 +435,12 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     return null;
   }
   const branch = world.branches.get(id);
-  if (!branch || !world.pro.branches.some((one) => one.branch.id === id)) return refusal(404, "NOT_FOUND");
+  const access = world.pro.branches.find((one) => one.branch.id === id);
+  if (!branch || !access) return refusal(404, "NOT_FOUND");
   if (method === "GET") return json(200, branchBody(branch));
   if (method === "PATCH") {
+    // The api lane's `branch.manage`: `manage_branches` at the branch (FQ35).
+    if (!access.capabilities.includes("manage_branches")) return refusal(403, "FORBIDDEN");
     if (ifMatch !== `"${String(branch.version)}"`)
       return refusal(409, "VERSION_CONFLICT", { current_version: branch.version });
     const { photo_upload_ids: photos, ...change } = body as { photo_upload_ids?: string[] };
@@ -720,6 +757,7 @@ export async function installFakeApi(): Promise<void> {
   world.proposals = [];
   world.stock = new Map();
   world.movements = [];
+  world.preview = {};
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

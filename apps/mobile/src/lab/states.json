@@ -322,6 +322,28 @@
     "reference": "design/reference/screens/M20-aucune-boutique.png"
   },
   {
+    "id": "M20-fiche",
+    "reference": "design/reference/screens/M20-fiche.png"
+  },
+  {
+    "id": "M20-fiche-hors-connexion"
+  },
+  {
+    "id": "M20-horaires",
+    "reference": "design/reference/screens/M20-horaires.png"
+  },
+  {
+    "id": "M20-apercu-public",
+    "reference": "design/reference/screens/M20-apercu-public.png"
+  },
+  {
+    "id": "M20-apercu-restreint"
+  },
+  {
+    "id": "M20-ajouter-une-boutique",
+    "reference": "design/reference/screens/M01-premiere-boutique.png"
+  },
+  {
     "id": "components-boutons",
     "reference": "design/reference/components/components-02a-bouton-principal.png"
   },
