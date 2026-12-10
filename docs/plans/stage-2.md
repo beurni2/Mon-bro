@@ -21,10 +21,10 @@ The app and web lanes build on the contract's mock first, from the api lane's sl
 | api slice (in order) | On `dev` it serves | App screens that move to `dev` | Web screens that move to `dev` |
 |---|---|---|---|
 | 2. The contract | (the mock) every Stage 2 operation | All, on the mock | All, on the mock |
-| 3. Requests and dispatch | Requests, revisions, zone expansion, renewal; Demandes | B06, B07, B08; M05 | |
+| 3. Requests and dispatch | Requests, revisions, zone expansion, renewal; Demandes; buyer uploads; `dev`'s Stage 2 people and shops | B06, B07, B08; M05 | |
 | 4. Offers, threads, matches | Private offers and their versions; matches; threads | B09; M06 | |
-| 5. Reservations | Reservations, the pickup code, releases | B22, B23 (before the counter); M12 | |
-| 6. The handover | Redemption, receipts, reviews, M04's counts | B23, B24; M04, M16, M17; B04's pickup due | |
+| 5. Reservations | Reservations, the pickup code, releases | B22, B23 (before the counter), B04's pickup due; M12 | |
+| 6. The handover | Redemption, receipts, reviews, M04's counts | B23, B24; M04, M16, M17 | |
 | 7. Search and the storefront | Global search; the public storefront and its reviews | B05, B31 | W03 |
 | 8. Support and moderation | Support cases; Studio's account search, cases and moderation; A14 | B30 | S04, S05 |
 
@@ -32,7 +32,6 @@ The app and web lanes build on the contract's mock first, from the api lane's sl
 
 Each CI-configuration PR (T58) goes up under a freeze the coordinator declares (`docs/MILESTONES.md`, "Lanes"). Stage 2 expects, from the api lane:
 - `api/st1-ci-checks`: Stage 1's owed checks (duplicate ADR, FQ and limitation numbers; `.gitattributes` in the config guard; `ops_steps.py`'s variables), before the contract slice;
-- `api/st2-pickup-key`'s workflow part, only if `ops.yml`'s `keys` job can't carry a new argument;
 - the privacy run's sharding, only if `ci` passes about 12 minutes as the matrix grows (`stage-2-api.md`, R8).
 
 The app and web lanes name theirs in their plans.
@@ -49,14 +48,16 @@ Gate A: a shop answers, and a buyer collects (`docs/MILESTONES.md`). The founder
 | The counter handover with the buyer's code: a wrong branch or code refused, a repeat returning the same receipt | A10; UX09 | 6 | B23, M17 |
 | The receipt | | 6 | B24 |
 
-The report, which the api lane assembles with the other lanes' parts after its slice 8 (a PDF on the `evidence` branch under `gates/`, recorded in `docs/GATES.md` once the founder answers):
+The report: the lanes that finish first write their parts and wait; the lane that finishes last puts them in one PDF on the `evidence` branch under `gates/`, posts it, and records the founder's answer in `docs/GATES.md` (`docs/MILESTONES.md`, "Joint gates"). The api lane's part:
 - the privacy matrix's and the leak scanner's results on every Stage 2 route;
 - the zone expansion reaching only newly eligible branches (A02);
 - a revision suspending an old offer (A04), and the expired request's release and renewal (A05);
 - a suspended branch and a deactivated zone (A14);
-- the app's and Studio's screenshots, from the app and web lanes.
+- A05's seven days shown by tests with fake clocks, not on `dev`, whose clock moves only with the founder's yes.
 
-A01 completes in Stage 3, with the reservable retail quote; Stage 2 covers its API part (an account at reserving, branch and stock rechecked).
+The app and web lanes' parts: their screenshots and Expo Go and Studio checks.
+
+A01 completes in Stage 3, with the reservable retail quote: a departure from `docs/MILESTONES.md`, which lists A01 in Stage 2 (section 5, row 2). Stage 2 covers its API part (an account at reserving, branch and stock rechecked).
 
 ## 5. What's needed from the founder
 
@@ -64,11 +65,11 @@ In the order the work needs them. Each lane's PR gives the exact steps when its 
 
 | # | When | What | Lane |
 |---|---|---|---|
-| 1 | With the plan PRs | **The three plans**, and **FQ44 to FQ46** (`docs/QUESTIONS.md`), whose defaults stand until answered | all |
-| 2 | Before any Stage 2 build | **The word to start Stage 2** | all |
+| 1 | With the plan PRs | **The three plans**, **FQ44 to FQ48** (`docs/QUESTIONS.md`), whose defaults stand until answered, and **ADR-042** (T24's lock order gains the request, the offer, the reservation, the purchase and the pickup credential) | all |
+| 2 | Before any Stage 2 build | **The word to start Stage 2**, knowing that A01 completes in Stage 3 with the reservable retail quote | all |
 | 3 | When the app lane's plan merges | **Handoff 3:** paste `docs/design/handoff-3/brief.md` into Claude Design and attach the export in the app thread, as for handoff 2 | app |
-| 4 | In the search slice, if it asks | **ADR-041:** the API's own text folding for search instead of the `unaccent` extension | api |
-| 5 | Before Gate A | **Four people on `dev`:** Ben, a second buyer, two shops and a cashier, through test numbers or a seed, with the steps in the api lane's slice 8 | api |
+| 4 | In the search slice's PR | **ADR-041:** requests stay out of the search index, and the API's own text folding instead of the `unaccent` extension (ADR-023) | api |
+| 5 | With the api lane's slice 3 | **Five people on `dev`:** Ben, a second buyer, two shop owners and a cashier, through more test numbers or a seed of synthetic shops, with the steps in that PR | api |
 | 6 | As each flow reaches `dev` | **Try it,** with the steps in each PR | all |
 
 Nothing else to add in GitHub, Fly, Expo or Apple for Stage 2 so far.
