@@ -49,6 +49,21 @@ const ERROR_FIELDS = [
   "missing",
 ];
 
+/** A staff grant's fields (the contract's StaffGrant), for its owner and for the person who accepted it. */
+const STAFF_GRANT_FIELDS = [
+  "id",
+  "merchant_id",
+  "branch",
+  "role",
+  "capabilities",
+  "status",
+  "member",
+  "invited_at",
+  "accepted_at",
+  "expires_at",
+  "revoked_at",
+];
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
@@ -105,11 +120,15 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     // Espace Pro's context: the caller's own merchants, the branches they work at, their roles and
-    // capabilities there (T20). Invitations come with slice 7, and their own list with them.
+    // capabilities there (T20), and the invitations sent to their number, with what each would let
+    // them do; an acceptance's grant, to the person who accepted it.
     ProContext: ["merchants", "branches", "invitations"],
     MerchantRef: ["id", "business_name"],
     BranchAccess: ["branch", "roles", "capabilities"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
+    StaffInvitation: ["grant_id", "merchant", "branch", "role", "capabilities", "invited_at", "expires_at"],
+    StaffGrant: STAFF_GRANT_FIELDS,
+    "StaffGrant.member": ["display_name", "phone_suffix"],
     // The caller's own uploads (ADR-010): the signed URL to put one file at, and its state after; no
     // path, no bucket, no size, no merchant.
     UploadTicket: ["upload_id", "upload_url", "headers", "expires_at", "server_time"],
@@ -147,6 +166,10 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "version",
     ],
     CampaignEligibility: ["status", "missing"],
+    // The merchant's staff (M21): a holder's name only once accepted, never a whole number (T13, T21).
+    StaffGrantList: ["items"],
+    StaffGrant: STAFF_GRANT_FIELDS,
+    "StaffGrant.member": ["display_name", "phone_suffix"],
     Error: ERROR_FIELDS,
   },
   // A branch's staff about that branch (M20): its details, never the merchant's record.

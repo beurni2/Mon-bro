@@ -456,7 +456,7 @@ Consequences:
 Links: spec §32; `docs/TECH-DESIGN.md` section 6; `docs/INVARIANTS.md` T1, T5, T21; ADR-008, ADR-011; `docs/spikes/SP3.md`.
 Update 2026-12-09 (api lane, `api/st1-storage`): approved by the founder with PR #59 (decision card at `bddc285`, 23:30 UTC), merged as `eb20ef3`; `deploy-dev` deployed it (run 48431283383), and `ops staff --command unlock --number 1` (run 48433359602, from `main`'s head after its `ci`) cleared the founder's code limits and second-factor lock on `dev`. ADR-011's Update line, written before the answer, says "proposed"; this line supersedes it.
 
-## ADR-040 · T24's lock order gains the catalog's variant, between campaign and branch stock · 2026-12-10 · proposed
+## ADR-040 · T24's lock order gains the catalog's variant, between campaign and branch stock · 2026-12-10 · approved
 Context: T24 says competing writes take their locks in one order: campaign, branch stock and pool, participation, finance rows. Stage 1's slice 6b (`api/st1-stock`, `docs/plans/stage-1-stock.md`) brings Studio's merge of a duplicate variant (spec §19, §26), which moves the duplicate's units into the target's line at every branch at once, through the ledger (T22). Locking the duplicate's lines isn't enough: a branch's movement could make a new line of the duplicate after the merge has read its lines, and its units would stay on a merged variant, counted nowhere a shop can sell them. Something above the lines must serialise a merge against every movement of its variants, and T24's list doesn't name the catalog.
 Decision:
 - **The variant's row lock joins T24's order, after campaign and before branch stock and pool:** campaign, catalog variant, branch stock and pool, participation, finance rows. Nothing before it changes.
@@ -471,3 +471,4 @@ Consequences:
 - Every path that moves stock takes its variant's lock first; a merge waits for movements in flight, and movements of the two variants wait for a merge. At the pilot's scale a shared row lock per movement is cheap; Stage 2 measures it under its load test.
 - To undo: revert the PR. Without the variant's lock, merges are unsafe and must not ship.
 Links: spec §9, §19, §26; `docs/INVARIANTS.md` T22, T24; `docs/plans/stage-1-stock.md` sections 1 and 3; `tests/src/stock/merges.test.ts` ("races between a merge and a branch's movements (T24)").
+Update 2026-12-10 (api lane, `api/st1-staff`): approved by the founder with PR #74 (decision card at `50e0f45`, 16:31 UTC), merged as `8b8710b`; `deploy-dev` applied migration 0011 (run 48593807160).

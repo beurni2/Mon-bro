@@ -118,6 +118,7 @@ Studio's smoke tests (`apps/studio/e2e`, against the mock in `ci`'s `web-smoke`)
 
 ## 8. Slice 7, invitations, revocation and feature switches (`api/st1-staff-switches`)
 
+- **Update 2026-12-10:** slice 7 is two PRs, as slice 6 was: `api/st1-staff` (migration 0012: invitations, acceptance, revocation, `listStaffGrants`, and `capabilities` on `StaffInvitation`, which the app lane asked for; `docs/plans/stage-1-staff.md`), which the app lane's M21 waits for, then `api/st1-switches` (migration 0013: the feature switches, `listStudioMerchants`, `listStudioStaff`; S14), which the web lane's S14 waits for. `staff.suspended_branch` leaves `PENDING` with the second.
 - **Routes:**
     - Espace Pro: `listStaffGrants`, `inviteStaff`, `acceptStaffGrant`, `revokeStaffGrant`;
     - Studio: `listFeatureSwitches`, `previewFeatureSwitch`, `applyFeatureSwitch`, `listFeatureSwitchChanges`, `listStudioStaff`, `listStudioMerchants`.

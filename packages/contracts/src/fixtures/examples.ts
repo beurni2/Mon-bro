@@ -398,6 +398,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
             merchant: merchants.maisonAwa,
             branch: branches.maisonAwaGounghin,
             role: "sales_clerk",
+            capabilities: ["answer_requests", "confirm_prices"],
             invited_at: SERVER_TIME,
           },
         ],

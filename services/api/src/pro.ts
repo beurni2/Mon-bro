@@ -35,10 +35,11 @@ import {
   type Outcome,
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
-import { grantsOf } from "./grants.ts";
+import { grantsOf, holdGrants } from "./grants.ts";
 import { newId } from "./ids.ts";
 import { attachPhotos, finishBranch, photosOf, signPhotos, type PhotoFacts } from "./photos.ts";
 import { send } from "./respond.ts";
+import { invitationsFor } from "./staff.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockUploads } from "./uploads.ts";
@@ -104,16 +105,22 @@ function branchFault(branch: BranchText, prefix: string): string | undefined {
 /**
  * The caller as the authorization module judges them, with their grants read again in `tx`, at the
  * clock sampled now: after the command's locks, so a grant that ended meanwhile gives nothing (T1, T20).
+ * The grants are held FOR SHARE first (./grants.ts `holdGrants`), and the clock sampled after the
+ * hold, so a revocation this waited for is seen. With `hold` false, nothing is held: a check made
+ * before a command's locks can't take the grants ahead of the merchant's row, against the lock order
+ * (./staff.ts).
  */
 async function caller(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
+  hold: boolean,
 ): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
-  const now = await deps.clock.sample(tx);
   const actor = request.authenticated?.actor;
+  if (actor?.kind === "person" && hold) await holdGrants(tx, actor.userId);
+  const now = await deps.clock.sample(tx);
   if (actor?.kind !== "person") return { refusal: "UNAUTHENTICATED" };
-  const grants = await grantsOf(tx, actor.userId, now, true);
+  const grants = await grantsOf(tx, actor.userId, now);
   return { person: { kind: "person", userId: actor.userId, grants }, now };
 }
 
@@ -123,8 +130,9 @@ export async function allowed(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   asked: Request,
+  hold = true,
 ): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
-  const who = await caller(deps, tx, request);
+  const who = await caller(deps, tx, request, hold);
   if ("refusal" in who) return who;
   const decision = decide(who.person, asked, who.now);
   return decision.allowed ? who : { refusal: decision.refusal };
@@ -317,8 +325,8 @@ function answeredId(answer: string): string {
 /**
  * Espace Pro's context (getMyPro): each branch the caller works at, with the roles their active
  * grants give there and what those let them do (T20), and the merchants of those branches. Every
- * merchant has its first branch from registration, so its owner always works at one. Invitations
- * arrive with slice 7.
+ * merchant has its first branch from registration, so its owner always works at one. Then the
+ * invitations waiting for the caller's number (./staff.ts `invitationsFor`).
  */
 export async function getMyPro(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const answer = await deps.sql.begin(async (tx) => {
@@ -357,7 +365,7 @@ export async function getMyPro(deps: Deps, request: FastifyRequest, reply: Fasti
       context: {
         merchants: [...merchants].map(([id, name]) => ({ id, business_name: name })),
         branches,
-        invitations: [],
+        invitations: await invitationsFor(tx, who.person, who.now),
       },
     };
   });

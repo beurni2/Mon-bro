@@ -111,6 +111,40 @@ describe("the authorization module", () => {
       }
     });
 
+    it("show an invitation to the account of the number it was sent to, then only to the account that accepted it (T7, T21)", () => {
+      const INVITED = "+22670000001";
+      const invitation = (callerPhone: string | null, acceptedBy: string | null = null): Request => ({
+        action: "invitation.accept",
+        invitedPhone: INVITED,
+        callerPhone,
+        acceptedBy,
+      });
+      expect(decide(ben, invitation(INVITED), NOW)).toEqual(ALLOW);
+      // Anyone else, the merchant's owner included, or someone with no verified number: as missing.
+      for (const [actor, phone] of [
+        [owner, "+22670000002"],
+        [competitor, "+22670000003"],
+        [ben, "+22670000004"],
+        [ben, null],
+      ] as const) {
+        expect(decide(actor, invitation(phone), NOW), `${actor.userId} ${String(phone)}`).toEqual(NOT_FOUND);
+      }
+      // Once accepted, the account that accepted, whatever number signs in now.
+      expect(decide(ben, invitation(INVITED, "usr_ben"), NOW)).toEqual(ALLOW);
+      expect(decide(ben, invitation("+22670000004", "usr_ben"), NOW)).toEqual(ALLOW);
+      expect(decide(owner, invitation(INVITED, "usr_ben"), NOW)).toEqual(NOT_FOUND);
+      // An invitation whose number was cleared after it closed: no one's, not even that number's.
+      const cleared: Request = {
+        action: "invitation.accept",
+        invitedPhone: null,
+        callerPhone: INVITED,
+        acceptedBy: null,
+      };
+      expect(decide(ben, cleared, NOW)).toEqual(NOT_FOUND);
+      expect(decide(GUEST, invitation(INVITED), NOW)).toEqual(UNAUTHENTICATED);
+      expect(decide(studio(["admin"]), invitation(INVITED), NOW)).toEqual(UNAUTHENTICATED);
+    });
+
     it("hide a merchant from a competitor, its staff and a buyer (T7, T10)", () => {
       for (const actor of [competitor, competitorStaff, ben]) {
         for (const action of ["merchant.read", "merchant.manage", "staff.manage", "grant.revoke"] as const) {

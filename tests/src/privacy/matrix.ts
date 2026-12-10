@@ -56,7 +56,7 @@ export const PENDING = {
   "plan.creator": "Stage 7 (Plans d'achat)",
   "plan.member": "Stage 7 (Plans d'achat)",
   "plan.non_member": "Stage 7 (Plans d'achat)",
-  "staff.suspended_branch": "Stage 1 (staff invitations and revocation, slice 7)",
+  "staff.suspended_branch": "Stage 1 (feature switches, slice 7b api/st1-switches)",
 } as const satisfies Partial<Record<Role, string>>;
 
 export type ActiveRole = Exclude<Role, keyof typeof PENDING>;
@@ -275,7 +275,10 @@ function profileChange(
 }
 
 function newName(role: ActiveRole): { body: Record<string, unknown>; sentinels: Sentinel[] } {
-  const name = nameSentinel(`the name ${role} sets`, [role]);
+  // The world's merchant's owner reads its current staff's names in its list of staff
+  // (listStaffGrants; StaffGrant.member.display_name, while the grant is active).
+  const readers: Role[] = role !== "staff.owner" && MERCHANT_STAFF.includes(role) ? [role, "staff.owner"] : [role];
+  const name = nameSentinel(`the name ${role} sets`, readers);
   return { body: { display_name: name.name }, sentinels: [name] };
 }
 
@@ -1050,6 +1053,32 @@ const queried = (query: Record<string, string>) => (): Promise<Prepared> => Prom
 const ADMIN_ONLY = (admin: Cell) => studioCells({ admin, support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO });
 /** Admin's and support's (S03); finance FORBIDDEN. */
 const DOSSIER_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, finance: FORBIDDEN_STUDIO });
+
+/**
+ * An invitation by the cell's caller of a fresh number to be a cashier at the world's first branch,
+ * after the steps `kind` names: the same key and body sent before (a replay), the same key with
+ * another role, or no key; or a number `dev` doesn't hold (T60). The world's numbers have their codes
+ * fixed, so `dev`'s test numbers hold them; no answer carries one whole (T13), nor anything that says
+ * whether it has an account (T21).
+ */
+function invitationRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "unlisted") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const phone = kind === "unlisted" ? phoneSentinel(`a number dev doesn't hold, invited as ${role}`) : w.number();
+    const body = { phone: phone.e164, role: "cashier", branch_id: w.shops.branch };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && role === "staff.owner") {
+      await inject({
+        method: "POST",
+        url: `/v1/merchants/${w.shops.merchant}/staff-grants`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, role: "finance" },
+        as: { role, audience: "owner" },
+      });
+    }
+    return { body, headers, sentinels: [phone] };
+  };
+}
 
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
 export const MATRIX: readonly Row[] = [
@@ -2613,6 +2642,163 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: mergeRequest("keyless"),
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A merchant's staff (M21; spec §18, §26): its owner's alone, every grant and invitation, a name
+    // only once accepted, never a whole number (T13, T21).
+    operationId: "listStaffGrants",
+    states: [
+      {
+        name: "the world's merchant",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        cells: ownerCells(ofOwner(200)),
+      },
+      {
+        name: "the competitor",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.competitor }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown merchant",
+        database: "answers",
+        params: () => ({ merchant_id: unknownId("mer") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // An owner's invitation (T54, T60): the policy, then the key, then the branch and the number. A
+    // branch of the competitor answers NOT_FOUND naming `branch_id`, as an unknown one does, which the
+    // database suite compares (tests/src/pro/staff.test.ts): a body's id isn't the path's, so this
+    // harness's guessed ids don't reach it.
+    operationId: "inviteStaff",
+    states: [
+      {
+        name: "a fresh number at the first branch",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("fresh"),
+        cells: ownerCells(ofOwner(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("replay"),
+        cells: ownerCells(ofOwner(201)),
+      },
+      {
+        name: "the same key with another role",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("mismatch"),
+        cells: ownerCells(ofOwner(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a number dev doesn't hold",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("unlisted"),
+        cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("keyless"),
+        cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.competitor }),
+        request: invitationRequest("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // An invitation's acceptance (M21's Invitation reçue): the invited number's account alone; to
+    // anyone else it's missing (T7, T21). cashier.other_branch accepts the one waiting for it, and so
+    // is finance at the second branch too until revokeStaffGrant, the next row, revokes it.
+    operationId: "acceptStaffGrant",
+    states: [
+      {
+        name: "an unknown id",
+        database: "answers",
+        params: () => ({ grant_id: unknownId("grt") }),
+        cells: shopCells({}),
+      },
+      {
+        name: "an invitation to a number no account holds",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.invitations.unaccounted }),
+        cells: shopCells({}),
+      },
+      {
+        name: "an invitation to cashier.other_branch's number, revoked",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.invitations.revoked }),
+        cells: shopCells({ "cashier.other_branch": self(409, "STATE_CONFLICT") }),
+      },
+      {
+        name: "the invitation waiting for cashier.other_branch",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.invitations.waiting }),
+        cells: shopCells({ "cashier.other_branch": self(200) }),
+      },
+      {
+        name: "the same invitation, accepted",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.invitations.waiting }),
+        cells: shopCells({ "cashier.other_branch": self(200) }),
+      },
+    ],
+  },
+  {
+    // A revocation (spec §26): the merchant's owner alone; to anyone else a grant is missing (T7).
+    // Last: it ends the grant cashier.other_branch accepted in the row before.
+    operationId: "revokeStaffGrant",
+    states: [
+      {
+        name: "an unknown id",
+        database: "answers",
+        params: () => ({ grant_id: unknownId("grt") }),
+        cells: shopCells({}),
+      },
+      {
+        name: "the owner's own grant",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.ownerGrant }),
+        cells: shopCells({ "staff.owner": ofOwner(409, "STATE_CONFLICT") }),
+      },
+      {
+        name: "the competitor's sales clerk's grant",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.competitorGrant }),
+        cells: shopCells({}),
+      },
+      {
+        name: "the manager the owner let go",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.revokedGrant }),
+        cells: shopCells({ "staff.owner": ofOwner(200) }),
+      },
+      {
+        name: "an invitation to a number no account holds",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.invitations.unaccounted }),
+        cells: shopCells({ "staff.owner": ofOwner(200) }),
+      },
+      {
+        name: "the grant cashier.other_branch accepted",
+        database: "answers",
+        params: (world) => ({ grant_id: planted(world).team.invitations.waiting }),
+        cells: shopCells({ "staff.owner": ofOwner(200) }),
       },
     ],
   },

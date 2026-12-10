@@ -19,8 +19,8 @@ export function installationId(): string {
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
- * documents, the verification's history and catalog proposals with their photos are kept for audit
- * (db/migrations/0006, 0008, 0010), so their
+ * documents, the verification's history, catalog proposals with their photos and staff invitations
+ * are kept for audit (db/migrations/0006, 0008, 0010, 0012), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -34,12 +34,17 @@ export async function removeMerchants(
   const merchants = merchantIds as string[];
   const users = userIds as string[];
   await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
+  await tx`LOCK TABLE app.staff_invitation IN ACCESS EXCLUSIVE MODE`;
   await tx`
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
                app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
+  // What 0012 keeps: the merchants' invitations, and those these accounts accepted.
+  await tx`ALTER TABLE app.staff_invitation DISABLE TRIGGER staff_invitation_kept`;
+  await tx`DELETE FROM app.staff_invitation WHERE merchant_id = ANY(${merchants}) OR accepted_by = ANY(${users})`;
+  await tx`ALTER TABLE app.staff_invitation ENABLE TRIGGER staff_invitation_kept`;
   // What 0008 keeps: the photos and documents of these merchants or made by these accounts, and the
   // merchants' verification history.
   const uploads = tx`SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
