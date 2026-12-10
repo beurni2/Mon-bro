@@ -15,6 +15,7 @@ import {
   isStockMovement,
   isStockMovementPage,
   isStockPage,
+  isStorefrontPreview,
   isTicket,
   isUpload,
   isVariant,
@@ -160,4 +161,17 @@ test("a stock line whose counts don't add up, or a variant without its pack, is 
   expect(isVariant({ ...variant, status: "deleted" })).toBe(false);
   const [movement] = examples("recordStockMovement") as Record<string, unknown>[];
   expect(isStockMovement({ ...movement, reason: "gift" })).toBe(false);
+});
+
+test("slice 7a: the storefront preview's examples pass its guard, and one missing what F42 shows is refused", () => {
+  expect(examples("getStorefrontPreview").length).toBeGreaterThan(0);
+  for (const value of examples("getStorefrontPreview")) expect(isStorefrontPreview(value)).toBe(true);
+  const [preview] = examples("getStorefrontPreview") as { storefront: Record<string, unknown>; published: boolean }[];
+  if (!preview) throw new Error("no example");
+  const front = preview.storefront;
+  expect(isStorefrontPreview({ ...preview, published: "yes" })).toBe(false);
+  expect(isStorefrontPreview({ ...preview, storefront: { ...front, standing: "suspended" } })).toBe(false);
+  expect(isStorefrontPreview({ ...preview, storefront: { ...front, zone: undefined } })).toBe(false);
+  expect(isStorefrontPreview({ ...preview, storefront: { ...front, category_ids: [12] } })).toBe(false);
+  expect(isStorefrontPreview({ ...preview, server_time: undefined })).toBe(false);
 });

@@ -94,6 +94,10 @@ export type VerificationProps = {
   onOpenPro: () => void;
   /** M11 · Stock de la boutique, for the active branch (slice 6). */
   onStock?: (() => void) | undefined;
+  /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
+  onFiche?: (() => void) | undefined;
+  /** M20's further branch, for the business's owner (slice 7a). */
+  onAddBranch?: (() => void) | undefined;
   /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   /** F25's fields and dock, for the owner while Studio asks for information. */
@@ -142,6 +146,8 @@ export function Verification({
   onSupport,
   onOpenPro,
   onStock,
+  onFiche,
+  onAddBranch,
   stale,
   resend,
 }: VerificationProps) {
@@ -315,6 +321,18 @@ export function Verification({
             testID="verification-support"
           />
         </>
+      ) : null}
+      {onFiche ? (
+        <Link label={tp("storefront.link")} onPress={onFiche} chevron style={styles.wide} testID="verification-fiche" />
+      ) : null}
+      {onAddBranch ? (
+        <Link
+          label={tp("storefront.addBranch")}
+          onPress={onAddBranch}
+          chevron
+          style={styles.wide}
+          testID="verification-add-branch"
+        />
       ) : null}
       {onStock ? (
         <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />

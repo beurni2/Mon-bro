@@ -16,6 +16,7 @@ import type {
   StockMovement,
   StockMovementPage,
   StockPage,
+  StorefrontPreview,
   Upload,
   UploadTicket,
   Variant,
@@ -42,6 +43,7 @@ export type StockLineBody = Static<typeof StockLine>;
 export type StockPageBody = Static<typeof StockPage>;
 export type MovementBody = Static<typeof StockMovement>;
 export type MovementPageBody = Static<typeof StockMovementPage>;
+export type PreviewBody = Static<typeof StorefrontPreview>;
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -354,3 +356,28 @@ export function isStockMovement(value: unknown): value is MovementBody {
 
 /** `GET /v1/branches/{id}/stock-movements`. */
 export const isStockMovementPage = (value: unknown): value is MovementPageBody => isPageOf(value, isStockMovement);
+
+const STANDINGS = ["verified", "restricted", "closed"];
+
+/** `GET /v1/branches/{id}/storefront-preview` (M20 / Aperçu public): the server's public projection
+ * of the branch, which the screen shows field by field (src/api/storefront.ts `ownPreview`). Its
+ * photos aren't read: their public derivatives come in Stage 2, and the preview shows none. */
+export function isStorefrontPreview(value: unknown): value is PreviewBody {
+  if (!isObject(value) || typeof value.published !== "boolean" || !isInstant(value.server_time)) return false;
+  const front = value.storefront;
+  return (
+    isObject(front) &&
+    isText(front.public_id) &&
+    isText(front.business_name) &&
+    isText(front.name) &&
+    isRef(front.locality) &&
+    isRef(front.zone) &&
+    typeof front.address === "string" &&
+    isOptional(front.landmark, (landmark) => typeof landmark === "string") &&
+    isListOf(front.hours, isPeriod) &&
+    Array.isArray(front.photos) &&
+    isListOf(front.category_ids, isText) &&
+    typeof front.standing === "string" &&
+    STANDINGS.includes(front.standing)
+  );
+}

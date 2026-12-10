@@ -351,6 +351,14 @@ export type BranchStepProps = Shared & {
   busy: "submit" | "save" | null;
   onSubmit: () => void;
   onSaveLater: () => void;
+  /** A further branch of a business that has one (M20, slice 7a): F22's form under Boutique's tab
+   * bar, titled "Ajouter une boutique", with one action, "Ajouter la boutique", and nothing of the
+   * application (built from F22, new copy). */
+  further?: boolean | undefined;
+  /** A further branch's name ("Nom commercial", as F40), first in its form. */
+  name?: string | undefined;
+  onName?: ((text: string) => void) | undefined;
+  nameError?: string | undefined;
 };
 
 /** F22 · Première boutique. */
@@ -362,30 +370,63 @@ export function BranchStep(props: BranchStepProps) {
     <Screen
       testID="register-branch"
       header={props.header}
+      tabbed={Boolean(props.further)}
       dock={
-        <>
-          <Offline offline={props.offline} />
-          <Button
-            label={tp("register.submit")}
-            onPress={props.onSubmit}
-            busy={props.busy === "submit"}
-            busyLabel={tp("register.busy")}
-            disabled={inactive && props.busy !== "submit"}
-            testID="register-submit"
-          />
-          <Button
-            kind="text"
-            label={tp("register.saveLater")}
-            onPress={props.onSaveLater}
-            busy={props.busy === "save"}
-            busyLabel={tp("register.busy")}
-            disabled={inactive && props.busy !== "save"}
-            testID="register-save-later"
-          />
-        </>
+        props.further ? (
+          <>
+            <Offline offline={props.offline} />
+            <Button
+              label={tp("storefront.addBranchSave")}
+              onPress={props.onSaveLater}
+              busy={props.busy === "save"}
+              busyLabel={tp("register.busy")}
+              disabled={inactive && props.busy !== "save"}
+              testID="register-add-branch"
+            />
+          </>
+        ) : (
+          <>
+            <Offline offline={props.offline} />
+            <Button
+              label={tp("register.submit")}
+              onPress={props.onSubmit}
+              busy={props.busy === "submit"}
+              busyLabel={tp("register.busy")}
+              disabled={inactive && props.busy !== "submit"}
+              testID="register-submit"
+            />
+            <Button
+              kind="text"
+              label={tp("register.saveLater")}
+              onPress={props.onSaveLater}
+              busy={props.busy === "save"}
+              busyLabel={tp("register.busy")}
+              disabled={inactive && props.busy !== "save"}
+              testID="register-save-later"
+            />
+          </>
+        )
       }
     >
-      <Step step={2} title={tp("register.branchTitle")} />
+      {props.further ? (
+        <>
+          <Txt variant="title">{tp("storefront.addBranch")}</Txt>
+          <TextField
+            label={tp("storefront.name")}
+            value={props.name ?? ""}
+            onChange={(text) => {
+              props.onName?.(text);
+            }}
+            error={props.nameError}
+            maxLength={80}
+            autoCapitalize="sentences"
+            editable={!busy}
+            testID="register-branch-name"
+          />
+        </>
+      ) : (
+        <Step step={2} title={tp("register.branchTitle")} />
+      )}
       {props.kept ? (
         <>
           <Rows
@@ -437,7 +478,7 @@ export function BranchStep(props: BranchStepProps) {
         value={props.address}
         onChange={props.onAddress}
         error={props.addressError}
-        focusOnError={!props.cityError && !props.zoneError}
+        focusOnError={!props.nameError && !props.cityError && !props.zoneError}
         maxLength={200}
         autoComplete="street-address"
         textContentType="fullStreetAddress"
@@ -459,7 +500,7 @@ export function BranchStep(props: BranchStepProps) {
           testID={`register-document-${document.kind}`}
         />
       ))}
-      <Notice>{tp("register.pieces")}</Notice>
+      {props.further ? null : <Notice>{tp("register.pieces")}</Notice>}
       <Problems stopped={props.stopped} refusal={props.refusal} />
     </Screen>
   );

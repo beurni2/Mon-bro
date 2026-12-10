@@ -6,6 +6,7 @@ import {
   capabilityWords,
   hasCapability,
   hoursLine,
+  oneLine,
   parseTime,
   periodsFor,
   plansBody,
@@ -106,4 +107,13 @@ test("the editor's periods: one for each day chosen, in the week's order", () =>
     { day: "monday", opens: "08:00", closes: "12:00" },
     { day: "saturday", opens: "08:00", closes: "12:00" },
   ]);
+});
+
+test("a public one-line text: controls and direction marks inside become a space, invisible characters at its ends go (the contract's displayText)", () => {
+  const char = (code: number) => String.fromCharCode(code);
+  expect(oneLine(`${char(0xad)} Maison Awa${char(0x200b)}${char(0x200e)} `)).toBe("Maison Awa");
+  expect(oneLine(`Rue 7${char(9)}Gounghin`)).toBe("Rue 7 Gounghin");
+  expect(oneLine(`Awa${char(0x202e)}Centre${char(0x2028)}`)).toBe("Awa Centre");
+  expect(oneLine(`Café${char(0xa0)}du marché`)).toBe(`Café${char(0xa0)}du marché`);
+  expect(oneLine(`${char(0x200b)}${char(0xfeff)}`)).toBe("");
 });

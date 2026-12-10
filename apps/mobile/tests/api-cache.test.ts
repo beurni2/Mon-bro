@@ -86,6 +86,8 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   for (const key of [
     keys.branch("b-1", "movements"),
     keys.branch("b-1", "stock", "var-1"),
+    // Slice 7a: the storefront's public preview, memory only (src/api/storefront.ts).
+    keys.branch("b-1", "preview"),
     keys.catalog("riz"),
     keys.merchant("m-1", "submission"),
     keys.upload("u-1"),
