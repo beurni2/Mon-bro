@@ -2,7 +2,7 @@
 // padding 16, gap 8. `neutral` is the status panel's surface with a control-coloured left edge
 // (ux §03; handoff 0's answer to its question 1: notices on a neutral surface, never sunshine).
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
@@ -159,18 +159,25 @@ export function ActionCard({
 
 /** Label and value in rows, a hairline between them, the value in bold at the row's end (handoff 1's
  * F23 "Entreprise · Maison Awa", F29 "Identité de règlement · En vérification"). Each row is read
- * as one: "Entreprise, Maison Awa". */
+ * as one: "Entreprise, Maison Awa". When the text is large for the screen (200 % at 390 points, or
+ * 130 % at 320), the value goes under its label instead: half a row was too narrow for one long
+ * word, which the emulator broke mid-word ("Alimentatio / n", "Conditionne / ment"). */
 export function Rows({
   title,
   rows,
+  bare,
   testID,
 }: {
   title?: string | undefined;
   rows: readonly { label: string; value: string; testID?: string }[];
+  /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
+  bare?: boolean | undefined;
   testID?: string | undefined;
 }) {
+  const Frame = bare ? View : Card;
+  const stacked = useStacked();
   return (
-    <Card testID={testID} style={styles.rowsCard}>
+    <Frame testID={testID} style={styles.rowsCard}>
       {title ? (
         <Txt variant="section" style={styles.rowsTitle}>
           {title}
@@ -182,18 +189,28 @@ export function Rows({
           accessible
           accessibilityLabel={`${row.label}, ${row.value}`}
           testID={row.testID}
-          style={[styles.row, index > 0 && styles.rowRule]}
+          style={[stacked ? styles.rowStacked : styles.row, index > 0 && styles.rowRule]}
         >
-          <Txt variant="sub" style={styles.rowLabel}>
+          <Txt variant="sub" style={stacked ? undefined : styles.rowLabel}>
             {row.label}
           </Txt>
-          <Txt variant="strong" style={styles.rowValue}>
+          <Txt variant="strong" style={stacked ? undefined : styles.rowValue}>
             {row.value}
           </Txt>
         </View>
       ))}
-    </Card>
+    </Frame>
   );
+}
+
+/** The screen's width in points at the user's text size, below which a row stacks: 390 points at
+ * 130 % (300) keeps the label and the value side by side, 320 points at 130 % (246) and 390 points
+ * at 150 % (260) stack them. */
+const STACK_BELOW = 300;
+
+function useStacked(): boolean {
+  const { width, fontScale } = useWindowDimensions();
+  return width / fontScale < STACK_BELOW;
 }
 
 /** A heading and what's granted, each with the check before it (handoff 1's F26, F29 and F32: "Vos
@@ -236,6 +253,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 10,
   },
+  rowStacked: { minHeight: touch, justifyContent: "center", gap: 2, paddingVertical: 10 },
   rowRule: { borderTopWidth: 1, borderTopColor: hairline.row },
   rowLabel: { flex: 1 },
   rowValue: { flex: 1, textAlign: "right" },

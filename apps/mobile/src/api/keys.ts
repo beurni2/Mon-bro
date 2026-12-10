@@ -13,6 +13,10 @@ export const keys = {
   guest: () => ["guest"] as const,
   branch: (branchId: string, ...rest: string[]) => ["branch", branchId, ...rest] as const,
   merchant: (merchantId: string, ...rest: string[]) => ["merchant", merchantId, ...rest] as const,
+  /** A catalog search (M07), by its words: kept in memory only. */
+  catalog: (words: string) => ["catalog", words] as const,
+  /** One variant of the shared catalog (M11's count of an article not yet stocked): memory only. */
+  variant: (variantId: string) => ["variant", variantId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -23,7 +27,7 @@ export const keys = {
  * verification's status, Studio's reason to the owner, the branch's address and hours; staff never
  * read either, and cache.ts drops both when the access goes).
  * Nothing else is saved, whatever its kind: an Espace Pro list under a branch or a merchant is added
- * here by its own slice, by its full shape (`["branch", "*", "stock"]`), with its screen and a test,
+ * here by its own slice, by its full shape (slice 6's `["branch", "*", "stock"]`), with its screen and a test,
  * never as a whole kind; never an upload's signed URL, a document, a code, a token or a thread
  * (T13, T14). tests/api-cache.test.ts lists them. */
 export const PERSISTED: readonly (readonly string[])[] = [
@@ -34,6 +38,11 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["categories"],
   ["merchant", "*"],
   ["branch", "*"],
+  // Slice 6 (M07, M11): the branch's stock lines and each line's history, read offline with the time
+  // of their last refresh; the merchant's proposals, their photos by id alone (src/api/catalog.ts).
+  ["branch", "*", "stock"],
+  ["branch", "*", "movements", "*"],
+  ["merchant", "*", "proposals"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

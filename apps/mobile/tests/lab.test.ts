@@ -47,6 +47,28 @@ test("the states rebuilt from handoff 2's frames each sit beside their own frame
   }
 });
 
+test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalog-stock)", () => {
+  const framed: [string, string][] = [
+    ["M07-recherche", "M07-recherche"],
+    ["M07-recherche-bas", "M07-recherche"],
+    ["M07-aucun-resultat", "M07-aucun-resultat"],
+    ["M07-produit-propose", "M07-produit-propose"],
+    ["M07-produit-propose-bas", "M07-produit-propose"],
+    ["M07-en-revue", "M07-en-revue"],
+    ["M11-aucun-article", "M11-aucun-article"],
+    ["M11-historique", "M11-historique"],
+    ["M11-historique-bas", "M11-historique"],
+    ["M11-comptage", "M11-comptage"],
+    ["M11-ecart", "M11-ecart"],
+    ["M11-allocation-refusee", "M11-allocation-refusee"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  // Built from the components: no frame yet, for the next handoff.
+  for (const id of ["M07-proposition-refusee", "M11-stock", "M11-hors-connexion"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("B03's states each sit beside their own frame of handoff 1 (app/st1-preferences)", () => {
   for (const id of [
     "B03-nom-et-ville",

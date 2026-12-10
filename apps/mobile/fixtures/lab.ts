@@ -131,3 +131,76 @@ export function labMerchant(
     created_at: at,
   };
 }
+
+/** M07's and M11's data (slice 6), as handoff 1's F33 to F39 draw it: the specs' rice and television,
+ * in the contract's shapes, at Maison Awa · Gounghin, with F37's counts (50 on hand, 5 reserved, 30
+ * in a Plan d'offre, 15 free) and F36's "Inventaire de contrôle". */
+const riz = {
+  id: "var_riz_parfume_marque_du_marche_25kg",
+  label: "Riz parfumé · Marque du Marché · sac de 25 kg",
+  product_id: "prd_riz_parfume",
+  product_name: "Riz parfumé",
+  category_id: "cat_alimentation",
+  brand: "Marque du Marché",
+  pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" as const } },
+  specs: [],
+  status: "active" as const,
+  version: 1,
+};
+const tvLine = { id: "var_smart_tv_43", label: "Smart TV 43 pouces" };
+export const labCatalog = {
+  riz,
+  tv: tvLine,
+  counts: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+  movements: [
+    {
+      id: "mvt_2",
+      reason: "discrepancy" as const,
+      on_hand_delta: -2,
+      counts_after: { on_hand: 50, free: 15, reserved: 5, pooled: 30 },
+      version_after: 4,
+      note: "Casse au déchargement",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: at,
+    },
+    {
+      id: "mvt_1",
+      reason: "count" as const,
+      on_hand_delta: 2,
+      counts_after: { on_hand: 52, free: 17, reserved: 5, pooled: 30 },
+      version_after: 3,
+      note: "Inventaire de contrôle",
+      recorded_by: { source: "branch" as const, display_name: "Awa" },
+      recorded_at: "2026-12-01T17:30:00.000Z",
+    },
+  ],
+  lines: [
+    { id: "var_ventilateur_sur_pied", label: "Ventilateur sur pied 16 pouces", onHand: 12, free: 12 },
+    {
+      id: "var_riz_parfume_marque_du_marche_25kg",
+      label: "Riz parfumé · Marque du Marché · sac de 25 kg",
+      onHand: 40,
+      free: 40,
+    },
+    { id: "var_smart_tv_43", label: "Smart TV 43 pouces", onHand: 50, free: 15 },
+  ],
+  /** F34's proposal, its variant still to say; Mes propositions' three. */
+  proposed: {
+    category_id: "cat_alimentation",
+    product_name: "Riz parfumé",
+    brand: "Marque du Marché",
+    pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" as const } },
+    specs: [{ key: "variante", label: "Variante", value: "Grain long" }],
+  },
+  sentAt: at,
+  rejection: "Cette référence existe déjà\u00A0: Riz parfumé · Marque du Marché · sac de 25 kg.",
+  mine: [
+    {
+      id: "prp_3",
+      product: "Riz parfumé · Marque du Marché · Grain long · sac de 25 kg",
+      status: "submitted" as const,
+    },
+    { id: "prp_2", product: "Savon de Marseille · Le Chat · carton de 1\u00A0kg", status: "rejected" as const },
+    { id: "prp_1", product: "Huile de palme · bidon de 5 l", status: "accepted" as const },
+  ],
+};

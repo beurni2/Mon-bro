@@ -92,6 +92,8 @@ export type VerificationProps = {
   onFile: () => void;
   onSupport: () => void;
   onOpenPro: () => void;
+  /** M11 · Stock de la boutique, for the active branch (slice 6). */
+  onStock?: (() => void) | undefined;
   /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   /** F25's fields and dock, for the owner while Studio asks for information. */
@@ -139,6 +141,7 @@ export function Verification({
   onFile,
   onSupport,
   onOpenPro,
+  onStock,
   stale,
   resend,
 }: VerificationProps) {
@@ -312,6 +315,9 @@ export function Verification({
             testID="verification-support"
           />
         </>
+      ) : null}
+      {onStock ? (
+        <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />
       ) : null}
     </Screen>
   );

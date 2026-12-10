@@ -5,13 +5,21 @@
 import type { Static } from "typebox";
 import type {
   Branch,
+  CatalogProposal,
+  CatalogProposalPage,
   CategoryList,
   LocalityList,
   Me,
   Merchant,
   ProContext,
+  StockLine,
+  StockMovement,
+  StockMovementPage,
+  StockPage,
   Upload,
   UploadTicket,
+  Variant,
+  VariantPage,
   Verification,
   ZoneList,
 } from "@monbro/contracts";
@@ -26,6 +34,14 @@ export type ZoneListBody = Static<typeof ZoneList>;
 export type CategoryListBody = Static<typeof CategoryList>;
 export type TicketBody = Static<typeof UploadTicket>;
 export type UploadBody = Static<typeof Upload>;
+export type VariantBody = Static<typeof Variant>;
+export type VariantPageBody = Static<typeof VariantPage>;
+export type ProposalBody = Static<typeof CatalogProposal>;
+export type ProposalPageBody = Static<typeof CatalogProposalPage>;
+export type StockLineBody = Static<typeof StockLine>;
+export type StockPageBody = Static<typeof StockPage>;
+export type MovementBody = Static<typeof StockMovement>;
+export type MovementPageBody = Static<typeof StockMovementPage>;
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -227,3 +243,114 @@ export function isUpload(value: unknown): value is UploadBody {
     isOptional(value.ready_at, isInstant)
   );
 }
+
+// Slice 6: the catalog and the branch's stock (M07, M11).
+const isVariantRef = (value: unknown) => isObject(value) && isText(value.id) && isText(value.label);
+const isPackSize = (value: unknown) =>
+  isObject(value) &&
+  typeof value.value === "number" &&
+  value.value > 0 &&
+  (value.unit === "g" || value.unit === "kg" || value.unit === "ml" || value.unit === "l");
+const isPack = (value: unknown) =>
+  isObject(value) &&
+  isWhole(value.count, 1) &&
+  isOptional(value.container, (container) => typeof container === "string") &&
+  isOptional(value.size, isPackSize);
+const isSpec = (value: unknown) =>
+  isObject(value) && isText(value.key) && typeof value.label === "string" && typeof value.value === "string";
+const isPageOf = (value: unknown, item: (one: unknown) => boolean) =>
+  isObject(value) && isListOf(value.items, item) && isOptional(value.next_cursor, isText);
+
+/** A variant of the shared catalog (M07): its exact product and pack. */
+export function isVariant(value: unknown): value is VariantBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isText(value.label) &&
+    isText(value.product_name) &&
+    isText(value.category_id) &&
+    isOptional(value.brand, (brand) => typeof brand === "string") &&
+    isOptional(value.grade, (grade) => typeof grade === "string") &&
+    isPack(value.pack) &&
+    isListOf(value.specs, isSpec) &&
+    (value.status === "active" || value.status === "merged" || value.status === "archived") &&
+    isWhole(value.version, 1)
+  );
+}
+
+/** `GET /v1/catalog/variants`. */
+export const isVariantPage = (value: unknown): value is VariantPageBody => isPageOf(value, isVariant);
+
+const PROPOSAL_STATUSES = ["submitted", "accepted", "matched", "rejected"];
+
+/** A proposed product and Studio's decision, as its merchant sees it (M07: track review). */
+export function isCatalogProposal(value: unknown): value is ProposalBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isBranchRef(value.branch) &&
+    isObject(value.proposed) &&
+    isText(value.proposed.product_name) &&
+    isText(value.proposed.category_id) &&
+    isPack(value.proposed.pack) &&
+    isListOf(value.proposed.specs, isSpec) &&
+    isListOf(value.photos, (photo) => isObject(photo) && isText(photo.id)) &&
+    typeof value.status === "string" &&
+    PROPOSAL_STATUSES.includes(value.status) &&
+    isOptional(value.variant, isVariantRef) &&
+    isOptional(value.reason, (reason) => typeof reason === "string") &&
+    isText(value.created_at) &&
+    isOptional(value.decided_at, isText)
+  );
+}
+
+/** `GET /v1/merchants/{id}/catalog-proposals`. */
+export const isCatalogProposalPage = (value: unknown): value is ProposalPageBody => isPageOf(value, isCatalogProposal);
+
+/** A branch's counts for one variant: on hand is free, reserved and pooled together (spec §9). */
+const isCounts = (value: unknown) =>
+  isObject(value) &&
+  isWhole(value.on_hand, 0) &&
+  isWhole(value.free, 0) &&
+  isWhole(value.reserved, 0) &&
+  isWhole(value.pooled, 0) &&
+  value.on_hand === (value.free as number) + (value.reserved as number) + (value.pooled as number);
+
+/** One variant's stock at a branch (M11). */
+export const isStockLine = (value: unknown): value is StockLineBody =>
+  isObject(value) &&
+  isVariantRef(value.variant) &&
+  isCounts(value.counts) &&
+  isWhole(value.version, 1) &&
+  isText(value.updated_at);
+
+/** `GET /v1/branches/{id}/stock`. */
+export const isStockPage = (value: unknown): value is StockPageBody => isPageOf(value, isStockLine);
+
+const MOVEMENT_REASONS = ["received", "shelf_sale", "count", "discrepancy", "merge_out", "merge_in"];
+
+/** One movement of a branch's ledger, never edited (T22). */
+export function isStockMovement(value: unknown): value is MovementBody {
+  return (
+    isObject(value) &&
+    isText(value.id) &&
+    isText(value.branch_id) &&
+    isVariantRef(value.variant) &&
+    typeof value.reason === "string" &&
+    MOVEMENT_REASONS.includes(value.reason) &&
+    Number.isInteger(value.on_hand_delta) &&
+    Number.isInteger(value.free_delta) &&
+    Number.isInteger(value.reserved_delta) &&
+    Number.isInteger(value.pooled_delta) &&
+    isCounts(value.counts_after) &&
+    isWhole(value.version_after, 1) &&
+    isOptional(value.note, (note) => typeof note === "string") &&
+    isObject(value.recorded_by) &&
+    (value.recorded_by.source === "branch" || value.recorded_by.source === "studio") &&
+    isOptional(value.recorded_by.display_name, (name) => typeof name === "string") &&
+    isText(value.recorded_at)
+  );
+}
+
+/** `GET /v1/branches/{id}/stock-movements`. */
+export const isStockMovementPage = (value: unknown): value is MovementPageBody => isPageOf(value, isStockMovement);

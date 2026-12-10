@@ -24,7 +24,7 @@ import type { Send } from "./session.ts";
 import { isTicket, isUpload, type UploadBody } from "./shapes.ts";
 
 export type UploadType = "image/jpeg" | "image/png" | "application/pdf";
-export type UploadPurpose = "branch_photo" | "verification_document";
+export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo";
 export type Rejection = "type" | "size" | "unreadable";
 
 /** The contract's limit on a file (UploadCreate.byte_size). */

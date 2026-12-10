@@ -73,12 +73,20 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["categories"],
     ["merchant", "*"],
     ["branch", "*"],
+    ["branch", "*", "stock"],
+    ["branch", "*", "movements", "*"],
+    ["merchant", "*", "proposals"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
   expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
   expect(isPersistedKey(keys.branch("b-1"))).toBe(true);
+  expect(isPersistedKey(keys.branch("b-1", "stock"))).toBe(true);
+  expect(isPersistedKey(keys.branch("b-1", "movements", "var-1"))).toBe(true);
+  expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(true);
   for (const key of [
-    keys.branch("b-1", "stock"),
+    keys.branch("b-1", "movements"),
+    keys.branch("b-1", "stock", "var-1"),
+    keys.catalog("riz"),
     keys.merchant("m-1", "submission"),
     keys.upload("u-1"),
     ["zones", "loc-1", "extra"],

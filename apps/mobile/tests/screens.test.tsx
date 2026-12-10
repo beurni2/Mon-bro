@@ -1,17 +1,20 @@
 // Every Lab state renders from its fixtures, every control has a role and a name (T51), no
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
-import { fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
-import { AccessibilityInfo, TextInput } from "react-native";
+import { formatFullDateTime } from "@monbro/domain/format";
+import { act, fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
+import { AccessibilityInfo, Dimensions, StyleSheet, TextInput, type StyleProp, type ViewStyle } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { fixtures } from "../fixtures/lab.ts";
+import { fixtures, labCatalog } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
 import { LeaveQuestion } from "../src/screens/MyPreferences.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
+import { StockGap } from "../src/screens/Stock.tsx";
+import { packWord, unitsWord } from "../src/pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
@@ -1045,5 +1048,134 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     await show("M03-acces-refuse-demandes");
     expect(screen.getByText("Accès aux demandes refusé")).toBeTruthy();
     expect(screen.getByText("Rôle actif · Finance")).toBeTruthy();
+  });
+});
+
+describe("M07 and M11 (slice 6)", () => {
+  const NBSP = "\u00A0";
+  const NNBSP = "\u202F";
+
+  test("a result's Choisir cette référence says which reference it chooses; the missing photo is labelled (FQ19)", async () => {
+    await show("M07-recherche");
+    const choose = screen.getByTestId("catalog-choose-var_riz_parfume_marque_du_marche_25kg");
+    expect(choose.props.accessibilityHint).toBe(
+      tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · sac de 25${NBSP}kg` }),
+    );
+    expect(screen.getByLabelText(tp("catalog.photoNone"))).toBeTruthy();
+    expect(screen.getByLabelText(`${tp("catalog.pack")}, Sac de 25${NBSP}kg`)).toBeTruthy();
+  });
+
+  test("the proposal's missing variant is said on its field (F34), and its photo card names the product", async () => {
+    await show("M07-produit-propose");
+    expect(screen.getByText(tp("catalog.errors.variant"))).toBeTruthy();
+    expect(screen.getByTestId("propose-variant").props.accessibilityHint).toBe(tp("catalog.errors.variant"));
+    expect(screen.getByText(tp("attach.productTitle"))).toBeTruthy();
+    expect(screen.getByTestId("propose-category-cat_alimentation").props.accessibilityState).toMatchObject({
+      checked: true,
+    });
+  });
+
+  test("F35 dates the proposal in branch time, read in full to a screen reader; Mes propositions say each status", async () => {
+    await show("M07-en-revue");
+    expect(screen.getByText(tp("catalog.sentAt", { when: "2 décembre à 09:05" }))).toBeTruthy();
+    expect(screen.getByLabelText(tp("catalog.sentAt", { when: "mercredi 2 décembre 2026 à 09:05" }))).toBeTruthy();
+    await show("M07-recherche-bas");
+    expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
+    expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
+      `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,
+    );
+  });
+
+  test("the counts read as one each, the free stock last and in units: 'Stock libre, 15 unités'", async () => {
+    await show("M11-historique");
+    expect(screen.getByTestId("stock-counts-on-hand").props.accessibilityLabel).toBe(
+      `${tp("stock.onHand")}, 50${NBSP}unités`,
+    );
+    expect(screen.getByTestId("stock-counts-pooled").props.accessibilityLabel).toBe(
+      `${tp("stock.pooled")}, 30${NBSP}unités`,
+    );
+    expect(screen.getByTestId("stock-counts-free").props.accessibilityLabel).toBe(
+      `${tp("stock.free")}, 15${NBSP}unités`,
+    );
+  });
+
+  test("a movement reads as one: its reason and units, who recorded it and when in full, and what happened", async () => {
+    await show("M11-historique");
+    expect(screen.getByTestId("stock-movement-mvt_2").props.accessibilityLabel).toBe(
+      [
+        `${tp("stock.reason.discrepancy")}, −2${NBSP}unités`,
+        tp("stock.by", { who: "Awa", when: formatFullDateTime("2026-12-02T09:05:00.000Z") }),
+        tp("stock.note", { note: "Casse au déchargement" }),
+      ].join(". "),
+    );
+    // A count shows the stock on hand it found.
+    expect(screen.getByText(tp("stock.reason.count"))).toBeTruthy();
+    expect(screen.getByText(`52${NBSP}unités`)).toBeTruthy();
+  });
+
+  test("F38's Vérification nécessaire shows while units are reserved or in a Plan d'offre, and only then", async () => {
+    const committed = await show("M11-ecart");
+    expect(screen.getByTestId("stock-gap-check")).toBeTruthy();
+    await committed.unmount();
+    await render(
+      <StockGap
+        header={null}
+        label={labCatalog.tv.label}
+        place={tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch })}
+        counts={{ on_hand: 10, free: 10, reserved: 0, pooled: 0 }}
+        present="7"
+        onPresent={noop}
+        motive=""
+        onMotive={noop}
+        missing={3}
+        onSave={noop}
+      />,
+    );
+    expect(screen.queryByTestId("stock-gap-check")).toBeNull();
+    expect(screen.getByText(tp("stock.gapPreview", { units: `3${NBSP}unités` }))).toBeTruthy();
+  });
+
+  test("offline, the count and the discrepancy are disabled with the reason beside them (T52)", async () => {
+    await show("M11-hors-connexion");
+    expect(screen.getByTestId("stock-history-stale")).toBeTruthy();
+    expect(screen.getByTestId("stock-count").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId("stock-gap").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
+  });
+
+  test("units keep their figure and word together, the groups split by a narrow no-break space (T48)", () => {
+    expect(unitsWord(1)).toBe(`1${NBSP}unité`);
+    expect(unitsWord(0)).toBe(`0${NBSP}unité`);
+    expect(unitsWord(-2)).toBe(`2${NBSP}unités`);
+    expect(unitsWord(1_000_000)).toBe(`1${NNBSP}000${NNBSP}000${NBSP}unités`);
+    expect(packWord({ count: 1 })).toBe(tp("catalog.pack1"));
+    expect(packWord({ count: 6, container: "bouteille", size: { value: 1.5, unit: "l" } })).toBe(
+      `6 × bouteille de 1,5${NBSP}l`,
+    );
+    expect(packWord({ count: 12 })).toBe("Lot de 12");
+    expect(packWord({ count: 1, size: { value: 500, unit: "g" } })).toBe(`500${NBSP}g`);
+  });
+
+  describe("a row's value under its label when the text is large for the screen", () => {
+    const window = Dimensions.get("window");
+    afterEach(async () => {
+      await act(() => {
+        Dimensions.set({ window });
+      });
+    });
+
+    // M07 / Proposition refusée's "Catégorie · Alimentation" broke mid-word at 200 % on the emulator.
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps the row", true],
+      [320, 1, "keeps the row", true],
+    ])("%i points at text ×%d %s, the row still read as one", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("M07-proposition-refusee");
+      const line = screen.getByLabelText(`${tp("catalog.category")}, Alimentation`);
+      const style = StyleSheet.flatten(line.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
   });
 });

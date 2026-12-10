@@ -16,8 +16,11 @@ type Props = {
   onPress: () => void;
   /** A second line under the label ("Localité non desservie"). */
   line?: string | undefined;
-  /** What a screen reader also hears that a badge beside the row shows ("Boutique active"). */
+  /** What a screen reader also hears that a badge beside the row shows ("Boutique active"); for a
+   * chip, what it hears in place of a short label ("kilogrammes" for "kg"). */
   spoken?: string | undefined;
+  /** A chip held while its form can't change. */
+  disabled?: boolean | undefined;
   testID?: string | undefined;
 };
 
@@ -60,13 +63,14 @@ export function RadioRow({ label, checked, onPress, line, spoken, testID }: Prop
   );
 }
 
-export function Chip({ label, checked, onPress, testID }: Props) {
+export function Chip({ label, checked, onPress, spoken, disabled, testID }: Props) {
   return (
     <Pressable
       onPress={onPress}
+      {...(disabled ? { disabled: true } : {})}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-      accessibilityLabel={label}
+      accessibilityState={disabled ? { checked, disabled: true } : { checked }}
+      accessibilityLabel={spoken ?? label}
       testID={testID}
       style={({ pressed }) => [styles.chip, checked && styles.chipOn, pressed && styles.pressed]}
     >
@@ -104,6 +108,8 @@ const styles = StyleSheet.create({
   label: { flex: 1, minWidth: 0 },
   chip: {
     minHeight: touch,
+    minWidth: touch,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 999,

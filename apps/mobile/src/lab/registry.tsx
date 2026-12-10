@@ -34,13 +34,31 @@ import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches } from "../screens/Searches.tsx";
+import {
+  CatalogSearch,
+  ProposalForm,
+  ProposalSent,
+  ProposalView,
+  type ProposalFields,
+  type ResultItem,
+} from "../screens/Catalog.tsx";
+import { AllocationRefused, StockCount, StockGap, StockHistory, StockList } from "../screens/Stock.tsx";
+import {
+  capitalized,
+  movementUnits,
+  movementWord,
+  packWord,
+  proposalStatusWord,
+  recordedBy,
+  variantLine,
+} from "../pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
 import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
-import { fixtures, labMerchant, labServerTime } from "../../fixtures/lab.ts";
+import { fixtures, labCatalog, labMerchant, labServerTime } from "../../fixtures/lab.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
@@ -187,6 +205,88 @@ const shop = (children: ReactNode) => (
     {children}
   </WithTabs>
 );
+
+/** M07 and M11 for Maison Awa · Gounghin (slice 6), as handoff 1's F33 to F39 and handoff 2's F15
+ * and F16 draw them. */
+const offers = (children: ReactNode) => (
+  <WithTabs active="offres" pro>
+    {children}
+  </WithTabs>
+);
+const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
+const rizResult: ResultItem = {
+  id: labCatalog.riz.id,
+  product: labCatalog.riz.product_name,
+  line: variantLine(labCatalog.riz),
+  brand: { label: tp("catalog.brand"), value: labCatalog.riz.brand },
+  pack: capitalized(packWord(labCatalog.riz.pack)),
+  stocked: false,
+};
+const mine = labCatalog.mine.map((one) => ({ ...one, status: proposalStatusWord(one.status) }));
+const search = (atFoot: boolean) =>
+  offers(
+    <CatalogSearch
+      header={awaHeader}
+      words={labCatalog.riz.product_name}
+      onWords={noop}
+      state={{ kind: "results", items: [rizResult] }}
+      onChoose={noop}
+      onNotFound={noop}
+      proposals={atFoot ? mine : null}
+      onProposal={noop}
+    />,
+  );
+const proposalFields: ProposalFields = {
+  category: "cat_alimentation",
+  product: "Riz parfumé",
+  brand: "Marque du Marché",
+  container: "sac",
+  size: "25",
+  unit: "kg",
+  count: "1",
+  variant: "",
+};
+const proposalForm = offers(
+  <ProposalForm
+    header={awaHeader}
+    categories={fixtures.categories}
+    fields={proposalFields}
+    onField={noop}
+    errors={{ variant: tp("catalog.errors.variant") }}
+    photo={{ state: "none", onGallery: noop, onCamera: noop, onRemove: noop }}
+    onSend={noop}
+    onKeep={noop}
+  />,
+);
+const proposalSummary = (status: "submitted" | "rejected") => ({
+  product: labCatalog.proposed.product_name,
+  line: variantLine(labCatalog.proposed),
+  branch: awaPlace,
+  status: proposalStatusWord(status),
+});
+const movementItems = labCatalog.movements.map((movement) => ({
+  id: movement.id,
+  reason: movementWord(movement),
+  units: movementUnits(movement),
+  by: recordedBy(movement),
+  at: movement.recorded_at,
+  note: movement.note,
+}));
+const history = (offline: boolean) =>
+  shop(
+    <StockHistory
+      header={awaHeader}
+      label={labCatalog.tv.label}
+      place={awaPlace}
+      counts={labCatalog.counts}
+      movements={movementItems}
+      now={labServerTime}
+      onCount={noop}
+      onGap={noop}
+      offline={offline}
+      stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
+    />,
+  );
 
 /** M20 by state (handoff 2's D3, F18). */
 const noShop = (state: NoShop, header: ReactNode) =>
@@ -432,7 +532,105 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M04-rien-a-traiter": () => pro("home", "accueil"),
   "M05-aucune-demande": () => pro("requests", "demandes"),
-  "M06-aucune-offre": () => pro("offers", "offres"),
+  "M06-aucune-offre": () => (
+    <WithTabs active="offres" pro>
+      <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />
+    </WithTabs>
+  ),
+  "M07-recherche": () => search(false),
+  "M07-recherche-bas": () => atEnd(search(true)),
+  "M07-aucun-resultat": () =>
+    offers(
+      <CatalogSearch
+        header={awaHeader}
+        words={labCatalog.tv.label}
+        onWords={noop}
+        state={{ kind: "none" }}
+        onNotFound={noop}
+        proposals={null}
+        onProposal={noop}
+      />,
+    ),
+  "M07-produit-propose": () => proposalForm,
+  "M07-produit-propose-bas": () => atEnd(proposalForm),
+  "M07-en-revue": () =>
+    offers(
+      <ProposalSent
+        header={awaHeader}
+        summary={proposalSummary("submitted")}
+        sentAt={labCatalog.sentAt}
+        now={labServerTime}
+        onSee={noop}
+      />,
+    ),
+  "M07-proposition-refusee": () =>
+    offers(
+      <ProposalView
+        header={awaHeader}
+        summary={proposalSummary("rejected")}
+        rows={[
+          { label: tp("catalog.category"), value: fixtures.categories[0].name },
+          { label: tp("catalog.brand"), value: labCatalog.proposed.brand },
+          { label: tp("catalog.pack"), value: capitalized(packWord(labCatalog.proposed.pack)) },
+          { label: tp("catalog.variantLabel"), value: "Grain long" },
+        ]}
+        sentAt={labCatalog.sentAt}
+        decidedAt={labServerTime}
+        now={labServerTime}
+        reason={labCatalog.rejection}
+        onBack={noop}
+      />,
+    ),
+  "M11-aucun-article": () =>
+    shop(<StockList header={awaHeader} place={awaPlace} lines={[]} onLine={noop} onCatalog={noop} />),
+  "M11-stock": () =>
+    shop(<StockList header={awaHeader} place={awaPlace} lines={labCatalog.lines} onLine={noop} onCatalog={noop} />),
+  "M11-historique": () => history(false),
+  "M11-historique-bas": () => atEnd(history(false)),
+  "M11-hors-connexion": () => history(true),
+  "M11-comptage": () =>
+    shop(
+      <StockCount
+        header={awaHeader}
+        label={labCatalog.tv.label}
+        place={awaPlace}
+        counts={labCatalog.counts}
+        counted="50"
+        onCounted={noop}
+        note="Inventaire de contrôle"
+        onNote={noop}
+        onSave={noop}
+      />,
+    ),
+  "M11-ecart": () =>
+    shop(
+      <StockGap
+        header={awaHeader}
+        label={labCatalog.tv.label}
+        place={awaPlace}
+        counts={labCatalog.counts}
+        present=""
+        onPresent={noop}
+        motive=""
+        onMotive={noop}
+        missing={null}
+        onSave={noop}
+      />,
+    ),
+  "M11-allocation-refusee": () =>
+    shop(
+      <AllocationRefused
+        header={awaHeader}
+        label={labCatalog.tv.label}
+        place={awaPlace}
+        counts={labCatalog.counts}
+        asked={30}
+        checkedAt={labCatalog.sentAt}
+        now={labServerTime}
+        onChange={noop}
+        onSee={noop}
+      />,
+    ),
   "M16-aucune-vente": () => pro("sales", "ventes"),
   "M01-entreprise": () => (
     <BusinessStep

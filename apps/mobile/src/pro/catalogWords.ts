@@ -1,0 +1,74 @@
+// The catalog's and the stock's words (M07, M11; docs/plans/stage-1-app-pro-catalog-stock.md): a
+// pack as the frames write it ("sac de 25 kg"), units with their figure kept on one line ("50
+// unités", groups of three split by a narrow no-break space, as T48 writes amounts), a movement's
+// reason and units, and a proposal's status. The words not in the frames come from the spec and are
+// flagged in the PR; FQ30's default names the Plan d'offre's units.
+import { tp } from "../copy/index.ts";
+import type { MovementBody, ProposalBody, VariantBody } from "../api/shapes.ts";
+
+const NNBSP = "\u202F";
+const NBSP = "\u00A0";
+
+type Pack = VariantBody["pack"];
+
+/** 1 000 000 as "1 000 000", the groups split by a narrow no-break space. */
+export const grouped = (n: number): string => String(n).replace(/\B(?=(?:\d{3})+$)/gu, NNBSP);
+
+/** "50 unités", "1 unité": the figure and its word never part at a line's end. */
+export const unitsWord = (n: number): string =>
+  tp(Math.abs(n) <= 1 ? "stock.unit" : "stock.units", { n: grouped(Math.abs(n)) }).replace(" ", NBSP);
+
+/** A pack's amount as French writes it: "25 kg", "1,5 l". */
+function sizeWord(size: NonNullable<Pack["size"]>): string {
+  return `${String(size.value).replace(".", ",")}${NBSP}${size.unit}`;
+}
+
+/** What one saleable unit holds, as the frames write it: "sac de 25 kg", "25 kg", "6 × bouteille de
+ * 1,5 l", "Lot de 6", "À l'unité". */
+export function packWord(pack: Pack): string {
+  const size = pack.size ? sizeWord(pack.size) : null;
+  const single =
+    pack.container && size
+      ? tp("catalog.packOf", { container: pack.container, size })
+      : (pack.container ?? size ?? null);
+  if (pack.count <= 1) return single ?? tp("catalog.pack1");
+  return single
+    ? tp("catalog.packMany", { count: grouped(pack.count), single })
+    : tp("catalog.packLot", { count: grouped(pack.count) });
+}
+
+/** The first letter up, for a value standing alone in a row ("Sac de 25 kg"). */
+export const capitalized = (text: string): string => text.charAt(0).toLocaleUpperCase("fr") + text.slice(1);
+
+/** A variant's line under its product's name: its brand or grade, its specs, then its pack ("Marque
+ * du Marché · sac de 25 kg"), as F33 writes it; a single item with no pack to name says none. */
+export function variantLine(variant: Pick<VariantBody, "brand" | "grade" | "pack" | "specs">): string {
+  const { pack } = variant;
+  const named = pack.count > 1 || pack.container !== undefined || pack.size !== undefined;
+  return [variant.brand ?? variant.grade, ...variant.specs.map((spec) => spec.value), named ? packWord(pack) : null]
+    .filter((part): part is string => typeof part === "string" && part !== "")
+    .join(" · ");
+}
+
+export type ProposalStatus = ProposalBody["status"];
+export const proposalStatusWord = (status: ProposalStatus): string => tp(`catalog.status.${status}`);
+
+/** A movement's reason in words; a line's first count is "Comptage initial" (F37). */
+export function movementWord(movement: Pick<MovementBody, "reason" | "version_after">): string {
+  if (movement.reason === "count" && movement.version_after === 1) return tp("stock.reason.countFirst");
+  return tp(`stock.reason.${movement.reason}`);
+}
+
+/** A movement's units: what a count found ("50 unités", F37), else what moved, signed. */
+export function movementUnits(movement: Pick<MovementBody, "reason" | "on_hand_delta" | "counts_after">): string {
+  if (movement.reason === "count") return unitsWord(movement.counts_after.on_hand);
+  const units = unitsWord(movement.on_hand_delta);
+  return movement.on_hand_delta < 0 ? tp("stock.removed", { units }) : tp("stock.added", { units });
+}
+
+/** Who recorded a movement: the person's name if they have one, else the branch, or Mon Bro's team
+ * for a merge. */
+export function recordedBy(movement: Pick<MovementBody, "recorded_by">): string {
+  if (movement.recorded_by.source === "studio") return tp("stock.byStudio");
+  return movement.recorded_by.display_name ?? tp("stock.byBranch");
+}
