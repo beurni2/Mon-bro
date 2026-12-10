@@ -80,7 +80,8 @@ export interface Draft {
   readonly reason: string;
 }
 
-/** A field a decision still needs: an activity to approve, an item to ask for, or the reason. */
+/** A field a decision still needs: an activity to approve (or, to restrict, one left out), an
+ * item to ask for, or the reason. */
 export type Missing = "activities" | "items" | "reason";
 
 export type DecisionBody =
@@ -99,8 +100,10 @@ const chosenItems = (draft: Draft) => ITEMS.filter((item) => draft.items.include
  * optional but Studio asks for every change ("The consequential-action panel": ux §19's review
  * lists the reason), kept in the audit trail and never shown to the shop; asking for information
  * names at least one item and says what's needed, as the shop will read it; restricting names the
- * activities still permitted, possibly none, and says why; rejecting says why. A reason is trimmed,
- * and one over 500 characters is lacking, as the contract's.
+ * activities still permitted, possibly none but never all three (that's an approval, and the API
+ * refuses it as a restriction: 422 INVALID_REQUEST naming `permitted_activities`), and says why;
+ * rejecting says why. A reason is trimmed, and one over 500 characters is lacking, as the
+ * contract's.
  */
 export function decisionBody(draft: Draft): { readonly body: DecisionBody } | { readonly missing: readonly Missing[] } {
   const reason = cleanReason(draft.reason);
@@ -108,6 +111,7 @@ export function decisionBody(draft: Draft): { readonly body: DecisionBody } | { 
   const activities = chosenActivities(draft);
   const items = chosenItems(draft);
   if (draft.decision === "approve" && activities.length === 0) missing.push("activities");
+  if (draft.decision === "restrict" && activities.length === ACTIVITIES.length) missing.push("activities");
   if (draft.decision === "request_information" && items.length === 0) missing.push("items");
   if (reason === null) missing.push("reason");
   if (missing.length > 0 || reason === null) return { missing };

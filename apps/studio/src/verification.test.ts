@@ -114,6 +114,28 @@ describe("the decision bodies", () => {
     expect(missingOf({ decision: "restrict", activities: ["answer_requests"], reason: "   " })).toEqual(["reason"]);
   });
 
+  it("restrict only by leaving out at least one activity: keeping all three is an approval, which the API refuses as a restriction", () => {
+    // The API answers 422 INVALID_REQUEST naming `permitted_activities` to a restriction keeping
+    // every activity (the api lane's slice 5v), so Studio doesn't send one.
+    expect(
+      missingOf({
+        decision: "restrict",
+        activities: ["offer_plans", "answer_requests", "confirm_daily_prices"],
+        reason: "Stock à vérifier.",
+      }),
+    ).toEqual(["activities"]);
+    expect(
+      missingOf({ decision: "restrict", activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] }),
+    ).toEqual(["activities", "reason"]);
+    expect(
+      bodyOf({
+        decision: "approve",
+        activities: ["answer_requests", "confirm_daily_prices", "offer_plans"],
+        reason: "Pièces conformes.",
+      }),
+    ).toMatchObject({ permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] });
+  });
+
   it("ask for information naming each item, with what's needed as the shop will read it", () => {
     expect(
       bodyOf({

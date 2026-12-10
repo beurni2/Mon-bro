@@ -61,11 +61,16 @@ const deciding = (
   draft: { decision: "approve", activities: [], items: [], reason: "", ...draft },
 });
 
-const refusal = (status: number, code: string): ApiResult<never> => ({
+const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
   ok: false,
   kind: "error",
   status,
-  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}` } as never,
+  error: {
+    code,
+    message: "refused",
+    request_id: `req_${code.toLowerCase()}`,
+    ...(param === undefined ? {} : { param }),
+  } as never,
 });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
@@ -201,6 +206,34 @@ describe("a decision", () => {
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
     expect(await decide(deciding("decision"), approveDraft, "tok", undefined)).toEqual({ ended: true });
+  });
+
+  it("restricting while keeping all three activities isn't sent, and marks the activities", async () => {
+    // The API refuses it (422 INVALID_REQUEST naming `permitted_activities`); without JavaScript
+    // the form is sent anyway, so the step checks it before asking.
+    const keepingAll = {
+      ...approveDraft,
+      decision: "restrict" as const,
+      activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] as const,
+    };
+    const state = stateIn(await decide(deciding("decision"), keepingAll, "tok", undefined));
+    expect(called).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ view: "decision", missing: ["activities"] });
+  });
+
+  it("refused by the API for its activities all the same shows the refusal with its reference, key kept", async () => {
+    // Only if the API's rule and Studio's drift apart: nothing was written, and the reference
+    // lets an administrator look it up.
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "permitted_activities"));
+    const restricting = { ...approveDraft, decision: "restrict" as const, activities: ["answer_requests" as const] };
+    const state = stateIn(await decide(deciding("decision"), restricting, "tok", undefined));
+    expect(state).toMatchObject({
+      view: "decision",
+      draft: restricting,
+      problem: { kind: "refused", reference: "req_invalid_request" },
+    });
+    if (state.view !== "decision") throw new Error("not the form");
+    expect(state.command.key).toBe(called.mock.calls[0]?.[1]?.idempotencyKey);
   });
 
   it("stays on its form for a dossier gone, a refusal with its reference, or a key the API refuses", async () => {
