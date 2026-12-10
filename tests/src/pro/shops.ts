@@ -2,7 +2,7 @@
 // registered through the API by a buyer who becomes its owner, and staff whose grants are planted
 // directly, as invitations arrive with slice 7. Everything goes with the kit's accounts and the
 // places' localities (../accounts.ts `removeMerchants`).
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import type { Json, Kit } from "../identity/kit.ts";
 import { buyer, call, uid } from "../geography/places.ts";
@@ -194,4 +194,14 @@ export function comparable(answer: LightMyRequestResponse): Json {
   const headers = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !varying.has(name)));
   const body = Object.fromEntries(Object.entries(answer.json<Json>()).filter(([name]) => name !== "request_id"));
   return { status: answer.statusCode, headers, body };
+}
+
+/**
+ * Lists `phone` among `dev`'s test numbers in this kit's API (`auth.testCodes`), as DEV_TEST_CODES
+ * lists the founder's on `dev`: `inviteStaff` invites no other number there (T60). Its code stays
+ * the recording SMS's own, so the kit signs in with it as with any other.
+ */
+export function listed(kit: Kit, phone: string): string {
+  (kit.auth.testCodes as Map<string, string>).set(phone, String(randomInt(100000, 1000000)));
+  return phone;
 }

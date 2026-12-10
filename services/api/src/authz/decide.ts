@@ -61,6 +61,19 @@ export type Request =
    * the merchant's owner sees it; to anyone else it's missing (the contract lists no FORBIDDEN).
    */
   | { readonly action: "grant.revoke"; readonly merchantId: string }
+  /**
+   * An invitation, named by its own id (acceptStaffGrant), with the number it was sent to, the
+   * caller's verified number and the account that accepted it, if one has, as the database has them:
+   * before acceptance, the account signed in with that number; after, the account that accepted. To
+   * anyone else it's missing (T7; the contract lists no FORBIDDEN), and it says nothing about whether
+   * the number has an account (T21).
+   */
+  | {
+      readonly action: "invitation.accept";
+      readonly invitedPhone: string;
+      readonly callerPhone: string | null;
+      readonly acceptedBy: string | null;
+    }
   /** A branch (getBranch, listBranchStock, listStockMovements): the owner and that branch's own staff. */
   | { readonly action: "branch.read"; readonly branch: BranchFacts }
   /** A branch's details and its stock (updateBranch, recordStockMovement): the owner or a manager there. */
@@ -229,6 +242,9 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return worksAt(actor.grants, request.merchantId, now) ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
     case "grant.revoke":
       return owns(actor.grants, request.merchantId, now) ? ALLOW : refuse("NOT_FOUND");
+    case "invitation.accept":
+      if (request.acceptedBy !== null) return request.acceptedBy === actor.userId ? ALLOW : refuse("NOT_FOUND");
+      return request.callerPhone !== null && request.callerPhone === request.invitedPhone ? ALLOW : refuse("NOT_FOUND");
     case "branch.read":
       return rolesAt(actor.grants, request.branch, now).size > 0 ? ALLOW : refuse("NOT_FOUND");
     case "branch.manage":

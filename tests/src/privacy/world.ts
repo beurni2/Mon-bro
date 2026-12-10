@@ -73,6 +73,8 @@ export const MERCHANT_STAFF: readonly Role[] = [
   "cashier.branch",
   "cashier.other_branch",
 ];
+/** Who holds or held a grant at the world's merchant: its staff, and the manager it let go. */
+export const TEAM: readonly Role[] = [...MERCHANT_STAFF, "staff.revoked"];
 /** Who reads the merchant's first branch: its owner and the staff there (spec §18, §32). */
 export const FIRST_BRANCH_STAFF: readonly Role[] = [
   "staff.owner",
@@ -247,6 +249,18 @@ export interface PlantedWorld extends World {
   freshCatalogPhoto(role: Role, whose?: "own" | "colleague"): Promise<string>;
   /** The stock (M11): the id of the receipt that made the active variant's line at each branch. */
   readonly stock: { readonly receipts: Readonly<Record<StockPlace, string>> };
+  /**
+   * The merchant's staff (M21): its owner's grant, the revoked manager's, the competitor's sales
+   * clerk's, and the owner's invitations: waiting for cashier.other_branch's number (finance at the
+   * second branch), revoked before anyone accepted it (to that number), and to a number no account
+   * holds (cashier at the first branch).
+   */
+  readonly team: {
+    readonly ownerGrant: string;
+    readonly revokedGrant: string;
+    readonly competitorGrant: string;
+    readonly invitations: Readonly<Record<"waiting" | "revoked" | "unaccounted", string>>;
+  };
   /** The version of a branch's line of a variant now: 0 for none (M11). */
   lineVersion(branchId: string, variantId: string): Promise<number>;
   /**
@@ -545,6 +559,12 @@ export async function plantWorld(
     // In each answer about the first branch, as its photo's id and in its read URL's path.
     shopSentinel("the first branch's photo's id", [uploads.photo], FIRST_BRANCH_STAFF),
   );
+  const team = {
+    ownerGrant: "",
+    revokedGrant: random("grt"),
+    competitorGrant: "",
+    invitations: { waiting: random("grt"), revoked: random("grt"), unaccounted: random("grt") },
+  };
   const people: [string, StaffWorldRole | "the competitor's owner"][] = [
     ...(
       [
@@ -567,7 +587,11 @@ export async function plantWorld(
     await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
              VALUES (${archived}, ${locality}, ${random("Zone")}, false, ${AT}, ${AT})`;
     for (const [id, who] of people) {
-      const name = nameSentinel(`${who}'s name`, who.includes(".") ? [who as Role] : []);
+      // A person's name is their own; the world's merchant's staff's are its owner's too, in its list
+      // of staff once they've accepted (listStaffGrants: StaffGrant.member.display_name; M21).
+      const readers: Role[] = who.includes(".") ? [who as Role] : [];
+      if (TEAM.includes(who as Role) && who !== "staff.owner") readers.push("staff.owner");
+      const name = nameSentinel(`${who}'s name`, readers);
       const phone = phoneSentinel(`${who}'s number`);
       // An account's own id is in its own Me (getMe), and no one else's answer.
       sentinels.push(name, phone, shopSentinel(`${who}'s id`, [id], who.includes(".") ? [who as Role] : []));
@@ -613,16 +637,64 @@ export async function plantWorld(
       [competitor, competitorBranch, staffUsers["seller.competing_branch"], "sales_clerk"],
     ];
     for (const [of, at, user, role] of grants) {
+      const id = random("grt");
+      // A grant's id is in its merchant's list of staff, the owner's (listStaffGrants), and on the stock
+      // movements its holder records, which the branch's readers see (StockMovement.recorded_by): the
+      // owner records at either branch. A competitor's grant only its holder sees, in its own movements.
+      const readers: readonly Role[] =
+        of !== merchant
+          ? user === staffUsers["seller.competing_branch"]
+            ? ["seller.competing_branch"]
+            : []
+          : at === null
+            ? MERCHANT_STAFF
+            : at === branch
+              ? FIRST_BRANCH_STAFF
+              : SECOND_BRANCH_STAFF;
+      sentinels.push(shopSentinel(`${role} ${user}'s grant's id`, [id], readers));
+      if (of === merchant && role === "owner") team.ownerGrant = id;
+      if (of === competitor && role === "sales_clerk") team.competitorGrant = id;
       await tx`
         INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
-        VALUES (${random("grt")}, ${of}, ${at}, ${user}, ${role}, ${AT}, ${AT}, ${AT})`;
+        VALUES (${id}, ${of}, ${at}, ${user}, ${role}, ${AT}, ${AT}, ${AT})`;
     }
     // The manager the owner let go: a grant at the first branch, made the day before and revoked at AT.
+    sentinels.push(shopSentinel("the revoked manager's grant's id", [team.revokedGrant], ["staff.owner"]));
     await tx`
       INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, revoked_at, created_at,
                                    updated_at)
-      VALUES (${random("grt")}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
+      VALUES (${team.revokedGrant}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
               ${AT}, ${DAY_BEFORE}, ${AT})`;
+    // The owner's invitations (M21): one waiting for cashier.other_branch's number, finance at the
+    // second branch, which its getMyPro lists and its acceptStaffGrant takes; one to that number that
+    // the owner revoked before it was accepted; one to a number no account holds, cashier at the first
+    // branch. Each id is the owner's, in its list of staff, and the waiting one the invitee's too; the
+    // number no account holds is no one's (an answer carries its last two digits).
+    const unaccounted = phoneSentinel("the number invited that no account holds");
+    sentinels.push(
+      unaccounted,
+      shopSentinel(
+        "the invitation waiting for cashier.other_branch's id",
+        [team.invitations.waiting],
+        ["staff.owner", "cashier.other_branch"],
+      ),
+      shopSentinel("the revoked invitation's id", [team.invitations.revoked], ["staff.owner"]),
+      shopSentinel("the invitation to a number no account holds's id", [team.invitations.unaccounted], ["staff.owner"]),
+    );
+    const [invitee] = await tx<{ phone_e164: string }[]>`
+      SELECT phone_e164 FROM app.user_phone WHERE user_id = ${staffUsers["cashier.other_branch"]}`;
+    if (!invitee) throw new Error("privacy: cashier.other_branch has no number");
+    const invitations: [string, string, string, string, string | null][] = [
+      [team.invitations.waiting, otherBranch, "finance", invitee.phone_e164, null],
+      [team.invitations.revoked, otherBranch, "cashier", invitee.phone_e164, AT],
+      [team.invitations.unaccounted, branch, "cashier", unaccounted.e164, null],
+    ];
+    for (const [id, at, role, phone, revoked] of invitations) {
+      await tx`
+        INSERT INTO app.staff_invitation (id, merchant_id, branch_id, role, phone_e164, invited_by, created_at,
+                                          revoked_at)
+        VALUES (${id}, ${merchant}, ${at}, ${role}, ${phone}, ${staffUsers["staff.owner"]}, ${DAY_BEFORE}, ${revoked})`;
+    }
     const pending: [string, string, string | null][] = [
       [uploads.owner, staffUsers["staff.owner"], null],
       [uploads.manager, staffUsers["staff.manager"], "type"],
@@ -1213,6 +1285,7 @@ export async function plantWorld(
       return id;
     },
     stock: { receipts },
+    team,
     async lineVersion(branchId, variantId) {
       const [row] = await sql<{ version: number }[]>`
         SELECT version FROM app.branch_stock WHERE branch_id = ${branchId} AND variant_id = ${variantId}`;

@@ -80,9 +80,33 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
-    // Espace Pro's context: the caller's own merchants, branches, roles and capabilities (T20).
-    // Invitations arrive with slice 7, with their own list.
+    // Espace Pro's context: the caller's own merchants, branches, roles and capabilities (T20), and
+    // the invitations sent to their number, with what each would let them do.
     ProContext: ["merchants:MerchantRef[]", "branches:BranchAccess[]", "invitations:StaffInvitation[]"],
+    StaffInvitation: [
+      "grant_id",
+      "merchant:MerchantRef",
+      "branch:BranchRef",
+      "role",
+      "capabilities[]",
+      "invited_at",
+      "expires_at",
+    ],
+    // The grant an acceptance makes, to the person who accepted it.
+    StaffGrant: [
+      "id",
+      "merchant_id",
+      "branch:BranchRef",
+      "role",
+      "capabilities[]",
+      "status",
+      "member:StaffGrant.member",
+      "invited_at",
+      "accepted_at",
+      "expires_at",
+      "revoked_at",
+    ],
+    "StaffGrant.member": ["display_name", "phone_suffix"],
     MerchantRef: ["id", "business_name"],
     BranchAccess: ["branch:BranchRef", "roles[]", "capabilities[]"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
@@ -117,6 +141,23 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "version",
     ],
     CampaignEligibility: ["status", "missing[]"],
+    // The merchant's staff (M21): every grant and invitation, its holder's name only once accepted,
+    // never a whole number (T13, T21).
+    StaffGrantList: ["items:StaffGrant[]"],
+    StaffGrant: [
+      "id",
+      "merchant_id",
+      "branch:BranchRef",
+      "role",
+      "capabilities[]",
+      "status",
+      "member:StaffGrant.member",
+      "invited_at",
+      "accepted_at",
+      "expires_at",
+      "revoked_at",
+    ],
+    "StaffGrant.member": ["display_name", "phone_suffix"],
   },
   branch: {
     Branch: [

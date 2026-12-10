@@ -354,6 +354,10 @@ export const StaffInvitation = named(
     merchant: MerchantRef,
     branch: BranchRef,
     role: InvitableRole,
+    capabilities: Type.Array(Capability, {
+      description:
+        "What the grant would let its holder do at that branch once accepted, resolved by the server as a grant's are (M21's Invitation reçue; T20).",
+    }),
     invited_at: instant("When it was sent."),
     expires_at: opt(instant("When the grant would end by itself.")),
   }),
