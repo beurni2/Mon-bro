@@ -902,6 +902,128 @@ class DeployLimitsTest(unittest.TestCase):
                     ts_milliseconds("x.ts", name)
 
 
+# What each tools/ops script reads from its environment, read from the sources: a job must hold
+# exactly what its script reads, so that no secret reaches a runner whose script never reads it
+# (slice 5b's review, finding 2). run.ts's top-level functions and scripts are blocks that end at a
+# `}` or `};` in the first column; a block reads the names in its `readVariables(…, [ … ])` lists,
+# the token of each `flyFor(…, "<scope>")`, and whatever the run.ts functions it calls read.
+BLOCK_START = re.compile(r"^(?:export )?(?:async )?function (\w+)|^const (\w+): Script = \{", re.M)
+READ_LIST = re.compile(r"readVariables\(\s*[\w.]+,\s*\[([^\]]*)\]")
+FLY_SCOPE = re.compile(r"flyFor\([^()]*?\"(org|api|site|studio)\"")
+
+
+def ts_blocks(source):
+    """run.ts's top-level functions and scripts, by name, each with its text."""
+    blocks = {}
+    lines = source.split("\n")
+    index = 0
+    while index < len(lines):
+        start = BLOCK_START.match(lines[index])
+        if not start:
+            index += 1
+            continue
+        end = index + 1
+        while end < len(lines) and not re.match(r"^\};?$", lines[end]):
+            end += 1
+        if end == len(lines):
+            raise ValueError(f"run.ts: the block {start.group(1) or start.group(2)} never ends")
+        blocks[start.group(1) or start.group(2)] = "\n".join(lines[index:end + 1])
+        index = end + 1
+    return blocks
+
+
+def fly_tokens(environment):
+    """environment.ts's token for each flyFor scope: each dev app's, and the organization's."""
+    tokens = dict(re.findall(r"^\s*(\w+): \{ name: \"[^\"]+\", token: \"([A-Z0-9_]+)\" \},?$", environment, re.M))
+    org = re.findall(r"^export const ORG_TOKEN = \"([A-Z0-9_]+)\";$", environment, re.M)
+    if set(tokens) != {"api", "site", "studio"} or len(org) != 1:
+        raise ValueError("environment.ts: DEV_APPS' tokens or ORG_TOKEN aren't where this test reads them")
+    return {**tokens, "org": org[0]}
+
+
+def block_reads(name, blocks, tokens, seen=()):
+    """The variables block `name` reads, with those of the run.ts functions it calls."""
+    body = blocks[name]
+    found = set()
+    for listed in READ_LIST.findall(body):
+        found |= set(re.findall(r"\"([A-Z0-9_]+)\"", listed))
+    found |= {tokens[scope] for scope in FLY_SCOPE.findall(body)}
+    for other in blocks:
+        if other != name and other not in seen and not other.endswith("Script") and \
+                re.search(r"(?:(?<![\w.])|(?<=\.\.\.))%s(?:<[^>]*>)?\(" % re.escape(other), body):
+            found |= block_reads(other, blocks, tokens, seen + (name,))
+    return found
+
+
+def ts_scripts(source):
+    """run.ts's SCRIPTS: each script's name, and the block that makes it."""
+    found = re.search(r"^export const SCRIPTS: [^=]+= \{\n(.*?)^\};$", source, re.M | re.S)
+    if not found:
+        raise ValueError("run.ts: no SCRIPTS this test can read")
+    return dict(re.findall(r"^\s*\"?([a-z-]+)\"?: (\w+Script),$", found.group(1), re.M))
+
+
+class ScriptVariablesTest(unittest.TestCase):
+    def setUp(self):
+        self.run_ts = ts_source("run.ts")
+        self.blocks = ts_blocks(self.run_ts)
+        self.tokens = fly_tokens(ts_source("environment.ts"))
+        self.scripts = ts_scripts(self.run_ts)
+
+    def test_each_job_holds_exactly_what_its_script_reads(self):
+        for name, script in ops_steps.SCRIPTS.items():
+            with self.subTest(script=name):
+                if script.arguments[:1] == ("deploy",):
+                    app = script.arguments[1].removeprefix("--app=")
+                    expected = {self.tokens[app]}
+                else:
+                    expected = block_reads(self.scripts[name], self.blocks, self.tokens)
+                self.assertEqual(set(script.variables), expected)
+
+    def test_every_tools_ops_script_has_its_jobs(self):
+        named = {script.arguments[0] if script.arguments else name for name, script in ops_steps.SCRIPTS.items()}
+        self.assertEqual(named, set(self.scripts))
+        self.assertEqual({s.arguments[1] for s in ops_steps.SCRIPTS.values() if s.arguments[:1] == ("deploy",)},
+                         {"--app=api", "--app=site", "--app=studio"})
+
+    def test_a_deploy_reads_its_app_s_token_and_what_github_sets(self):
+        # The deploy jobs' one variable is their app's token (above); deploy.ts also reads what GitHub
+        # sets in every job (SCRIPTS' comment), and flyFor with the app it was given.
+        deploy = ts_source("deploy.ts")
+        listed = set()
+        for names in READ_LIST.findall(deploy):
+            listed |= set(re.findall(r"\"([A-Z0-9_]+)\"", names))
+        self.assertEqual(listed, {"GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"})
+        self.assertRegex(deploy, r"flyFor\(spawn, \{[^}]*\}, app, dockerConfig\)")
+        self.assertNotIn("readVariables", self.blocks["deployScript"])
+
+    def test_the_reader_follows_calls_and_scopes(self):
+        source = "\n".join([
+            'function helper(ctx: X): Y {', '  return readVariables(ctx.env, ["A", "B"]);', '}',
+            'function other<T>(ctx: X): T {', '  [...spread(ctx)];', '  x.ignored(ctx);',
+            '  return flyFor(ctx.spawn, ctx.env, "site");', '}',
+            'function spread(ctx: X): Z {', '  helper(ctx);', '}',
+            'function ignored(ctx: X): Z {', '  readVariables(ctx.env, ["NOT_READ"]);', '}',
+            'const oneScript: Script = {', '  async run(ctx) {', '    other(ctx);',
+            '    readVariables(ctx.env, [', '      "C",', '    ]);', '  },', '};',
+            'const twoScript: Script = {', '  async run(ctx) {', '    flyFor(ctx.spawn, ctx.env, "org");', '  },', '};',
+            'export const SCRIPTS: Readonly<Record<string, Script>> = {', '  one: oneScript,',
+            '  "two-x": twoScript,', '};'])
+        blocks = ts_blocks(source)
+        tokens = {"api": "TA", "site": "TS", "studio": "TT", "org": "TO"}
+        self.assertEqual(block_reads("oneScript", blocks, tokens), {"A", "B", "C", "TS"})
+        self.assertEqual(block_reads("twoScript", blocks, tokens), {"TO"})
+        self.assertEqual(ts_scripts(source), {"one": "oneScript", "two-x": "twoScript"})
+
+    def test_the_reader_refuses_what_it_can_t_read(self):
+        with self.assertRaises(ValueError):
+            ts_blocks("function never(x) {\n  return 1;")
+        with self.assertRaises(ValueError):
+            ts_scripts("const SCRIPTS = {};")
+        with self.assertRaises(ValueError):
+            fly_tokens("export const DEV_APPS = {};")
+
+
 class UsageTest(unittest.TestCase):
     def test_unknown_step(self):
         for argv in (["ops_steps.py"], ["ops_steps.py", "deploy"], ["ops_steps.py", "run", "x"]):

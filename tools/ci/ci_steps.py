@@ -56,8 +56,9 @@ their targets:
   db-check      the Postgres service answers, at toolchain.POSTGRES_MAJOR
   tools-tests   every tools/ci/*_test.py, each through `python3 -I -m unittest discover` with
                 only tools/ci on the path, which fails when a file runs no test
-  guards        guard 1 (ci_config_guard.py), guard 2 (journal_check.py --branch) and the
-                ratchet; all three skipped on main
+  guards        guard 1 (ci_config_guard.py), guard 2 (journal_check.py --branch), the ratchet
+                and guard 3 (log_numbers.py: no ADR, FQ or limitation written twice by a union
+                merge, ADR-037); all four skipped on main
   ratchet       the ratchet alone, as the guards step runs it
   verdict       the final `ci` job: fails unless every job in $NEEDS (the workflow's
                 `toJSON(needs)`) succeeded. ci_steps_test.py checks that ci.yml's `ci` job
@@ -812,7 +813,8 @@ class Steps:
         guard_1 = self.shell.run([sys.executable, "tools/ci/ci_config_guard.py"])
         guard_2 = self.shell.run([sys.executable, "tools/ci/journal_check.py", "--branch"])
         ratchet = self.shell.run([sys.executable, "tools/ci/ci_steps.py", "ratchet"])
-        return 1 if guard_1 or guard_2 or ratchet else 0
+        guard_3 = self.shell.run([sys.executable, "tools/ci/log_numbers.py"])
+        return 1 if guard_1 or guard_2 or ratchet or guard_3 else 0
 
     def ratchet(self):
         code, out = self.shell.output(["git", "merge-base", "origin/main", "HEAD"])
