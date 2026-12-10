@@ -17,6 +17,8 @@ type Props = {
   onChange: (text: string) => void;
   onSubmit?: () => void;
   error?: string | undefined;
+  /** False when an earlier field of the form is invalid too: only the first takes the focus (ux §03). */
+  focusOnError?: boolean | undefined;
   hint?: string | undefined;
   maxLength?: number;
   editable?: boolean;
@@ -32,6 +34,7 @@ export function TextField({
   onChange,
   onSubmit,
   error,
+  focusOnError,
   hint,
   maxLength,
   editable = true,
@@ -43,7 +46,7 @@ export function TextField({
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const labelId = useId();
-  useFocusOnError(error, input);
+  useFocusOnError(error, input, focusOnError !== false);
   return (
     <View style={styles.stack}>
       <Txt variant="strong" nativeID={labelId}>

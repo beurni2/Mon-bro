@@ -3,7 +3,16 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
-import { isCategoryList, isLocalityList, isMe, isProContext, isZoneList } from "../src/api/shapes.ts";
+import {
+  isBranch,
+  isCategoryList,
+  isLocalityList,
+  isMe,
+  isMerchant,
+  isProContext,
+  isVerification,
+  isZoneList,
+} from "../src/api/shapes.ts";
 
 type Content = { examples?: Record<string, { value: unknown }> };
 type Operation = { operationId?: string; responses?: Record<string, { content?: Record<string, Content> }> };
@@ -65,4 +74,37 @@ test("every example of B03's lists passes its guard; one missing what B03 relies
   expect(isZoneList({ items: zones?.items })).toBe(false);
   expect(isCategoryList({ items: [{ id: "cat_tv", name: "TV", parent_id: 3 }] })).toBe(false);
   expect(isCategoryList(null)).toBe(false);
+});
+
+test("every example of Espace Pro's merchant, branch and verification answers passes its guard (M01 to M03)", () => {
+  for (const [operations, guard] of [
+    [["getMerchant", "createMerchant", "updateMerchant"], isMerchant],
+    [["getBranch", "updateBranch", "createBranch"], isBranch],
+    [["submitVerification"], isVerification],
+  ] as const)
+    for (const operation of operations) {
+      expect(examples(operation).length).toBeGreaterThan(0);
+      for (const value of examples(operation)) expect(guard(value)).toBe(true);
+    }
+});
+
+test("a merchant, branch or verification answer missing what M01 to M03 rely on is refused", () => {
+  const [merchant] = examples("getMerchant") as Record<string, unknown>[];
+  // The number shows only by its last two digits (T13): a full number is no answer the app reads.
+  expect(isMerchant({ ...merchant, business_phone_suffix: "70000003" })).toBe(false);
+  expect(isMerchant({ ...merchant, branches: [{ id: "br_1" }] })).toBe(false);
+  expect(isMerchant({ ...merchant, verification: { ...(merchant?.verification as object), status: "pending" } })).toBe(
+    false,
+  );
+  expect(isMerchant({ ...merchant, campaign_eligibility: { status: "maybe", missing: [] } })).toBe(false);
+  expect(isMerchant({ ...merchant, version: undefined })).toBe(false);
+  const [branch] = examples("getBranch") as Record<string, unknown>[];
+  expect(isBranch({ ...branch, hours: [{ day: "monday", opens: "8 h", closes: "18:00" }] })).toBe(false);
+  expect(isBranch({ ...branch, hours: [{ day: "lundi", opens: "08:00", closes: "18:00" }] })).toBe(false);
+  expect(isBranch({ ...branch, zone: undefined })).toBe(false);
+  expect(isBranch({ ...branch, address: 12 })).toBe(false);
+  const [verification] = examples("submitVerification") as Record<string, unknown>[];
+  expect(isVerification({ ...verification, requested_items: ["selfie"] })).toBe(false);
+  expect(isVerification({ ...verification, submitted_at: "hier" })).toBe(false);
+  expect(isVerification(null)).toBe(false);
 });

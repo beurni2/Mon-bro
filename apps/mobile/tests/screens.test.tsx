@@ -11,12 +11,13 @@ import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
 import { LeaveQuestion } from "../src/screens/MyPreferences.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
-import { ProEmpty } from "../src/screens/Pro.tsx";
+import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
+import { color } from "../src/ui/theme.ts";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -782,5 +783,200 @@ describe("empty states", () => {
       }
       await unmount();
     }
+  });
+});
+
+describe("Espace Pro setup (M01, M02, M03, M20)", () => {
+  const style = (node: TestInstance) =>
+    Object.assign({}, ...[node.props.style as object | object[]].flat(3).filter(Boolean)) as {
+      minHeight?: number;
+      borderWidth?: number;
+      borderLeftColor?: string;
+    };
+
+  test("M20 with no business: Aucune entreprise in the header, and Commencer l’inscription", async () => {
+    await show("M20-aucune-entreprise");
+    expect(screen.getByText("Aucune entreprise")).toBeTruthy();
+    expect(screen.getByText("Aucune entreprise créée")).toBeTruthy();
+    expect(screen.getByText("Commencer l’inscription")).toBeTruthy();
+    expect(style(screen.getByTestId("pro-no-shop-start")).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
+  test("M20 with step 1 kept on this phone: the business named, and Reprendre l’inscription", async () => {
+    await show("M20-entreprise-sur-ce-telephone");
+    expect(screen.getByText(tp("noShop.keptBody"))).toBeTruthy();
+    expect(screen.getByText("Entreprise · Maison Awa")).toBeTruthy();
+    expect(screen.getByText("Reprendre l’inscription")).toBeTruthy();
+  });
+
+  test("M20 for a business without a branch (D3): the owner adds one; anyone else is told none is theirs, with no action", async () => {
+    await show("M20-aucune-boutique");
+    expect(screen.getByText("Ajouter ma première boutique")).toBeTruthy();
+    // The header's branch ends in a hair space that hangs past the line, so a box a pixel short never
+    // breaks before its last word; a screen reader hears the words alone.
+    expect(screen.getByText("Aucune boutique").props.children).toBe("Aucune boutique\u200A");
+    await render(
+      <ProNoShop
+        state={{ kind: "branch", business: "Maison Awa", owner: false }}
+        header={<ProHeader business="Maison Awa" branch={tp("header.none")} />}
+        onStart={noop}
+      />,
+    );
+    expect(screen.getByText(tp("noShop.staffBody"))).toBeTruthy();
+    expect(screen.queryByTestId("pro-no-shop-start")).toBeNull();
+  });
+
+  test("M01 step 1 (F21): its step, the fields named, the categories as boxes with their state, each 48 points high", async () => {
+    await show("M01-entreprise");
+    expect(screen.getByText("Étape 1 sur 2")).toBeTruthy();
+    expect(screen.getByText("Votre entreprise")).toBeTruthy();
+    expect(screen.getByLabelText("Nom commercial")).toBeTruthy();
+    expect(screen.getByLabelText("Téléphone professionnel")).toBeTruthy();
+    const chosen = screen.getByTestId("register-category-cat_electronique");
+    expect(chosen.props.accessibilityRole).toBe("checkbox");
+    expect(chosen.props.accessibilityState).toEqual({ checked: true });
+    expect(style(chosen).minHeight).toBeGreaterThanOrEqual(48);
+    expect(screen.getByText("Continuer vers la boutique")).toBeTruthy();
+    expect(screen.getByText("Enregistrer le dossier")).toBeTruthy();
+  });
+
+  test("M01 step 2 (F22): the place, the address, the hours as one line; the photo comes after saving; both actions", async () => {
+    await show("M01-premiere-boutique");
+    expect(screen.getByText("Étape 2 sur 2")).toBeTruthy();
+    expect(screen.getByText("Adresse physique")).toBeTruthy();
+    expect(screen.getByText(tp("register.photoLater"))).toBeTruthy();
+    expect(screen.getByText("Soumettre le dossier")).toBeTruthy();
+    expect(screen.getByText("Enregistrer et continuer plus tard")).toBeTruthy();
+    const hours = screen.getByTestId("register-hours");
+    expect(style(hours).minHeight).toBeGreaterThanOrEqual(48);
+    // F22's field, not a button's look: the hours in words, what a screen reader says, and that it opens.
+    expect(screen.getByText(/^Lundi–samedi · 8\s?h–18\s?h$/)).toBeTruthy();
+    expect(hours.props.accessibilityLabel).toMatch(/^Horaires, Lundi–samedi · 8\s?h–18\s?h$/);
+    expect(hours.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(style(hours).borderWidth).toBe(1);
+  });
+
+  test("M01 / Dossier incomplet (F23): each row read as its label and value; what's left to fill offered", async () => {
+    await show("M01-dossier-incomplet");
+    expect(screen.getByText("Dossier incomplet · enregistré")).toBeTruthy();
+    expect(screen.getByLabelText("Entreprise, Maison Awa")).toBeTruthy();
+    expect(screen.getByLabelText("Adresse, Enregistrée")).toBeTruthy();
+    expect(screen.getByLabelText("Photo de la façade, À ajouter")).toBeTruthy();
+    expect(screen.getByLabelText("Horaires, À renseigner")).toBeTruthy();
+    expect(screen.getByText("Compléter mon dossier")).toBeTruthy();
+    expect(screen.getByText(tp("file.later"))).toBeTruthy();
+  });
+
+  test.each([
+    ["M02-en-examen", "En examen", "Non évalués"],
+    ["M02-informations-demandees", "Informations demandées", "Non évalués"],
+    ["M02-approuvee", "Approuvée", "Éligibles"],
+    ["M02-restreinte", "Restreinte", "Suspendus"],
+    ["M02-refusee", "Refusée", "Non éligibles"],
+    ["M02-plans-d-offre-en-attente", "Approuvée", "En attente"],
+  ])(
+    "%s: the verification and the Plans d’offre each with its own status (spec §18, FQ34)",
+    async (id, status, plans) => {
+      await show(id);
+      expect(screen.getByText(`Vérification de la boutique · ${status}`)).toBeTruthy();
+      expect(screen.getByText(`Plans d’offre · ${plans}`)).toBeTruthy();
+    },
+  );
+
+  test.each([
+    ["M02-approuvee", color.forest],
+    ["M02-restreinte", color.critical],
+    ["M02-refusee", color.critical],
+    ["M02-en-examen", color.control],
+  ])("%s: the verification card's edge as handoff 1 draws it, its words saying the state too", async (id, edge) => {
+    await show(id);
+    expect(style(screen.getByTestId("verification-status")).borderLeftColor).toBe(edge);
+  });
+
+  test("M02 / Informations demandées: the team's reason, the items asked for, and that they're sent later", async () => {
+    await show("M02-informations-demandees");
+    expect(screen.getByText(/^Remplacez la photo de la façade illisible/)).toBeTruthy();
+    expect(screen.getByText("Photo de la façade")).toBeTruthy();
+    expect(screen.getByText("Adresse de la boutique")).toBeTruthy();
+    expect(screen.getByText(tp("verification.requestedLater"))).toBeTruthy();
+    expect(screen.getByText(tp("verification.plansBody.waiting"))).toBeTruthy();
+  });
+
+  test("M02 / En examen: the date it was sent, read in full; the file transmitted; no dock", async () => {
+    await show("M02-en-examen");
+    expect(screen.getByText(/^Envoi · /)).toBeTruthy();
+    expect(screen.getByLabelText(/^Envoi · .*2026/)).toBeTruthy();
+    expect(screen.getByText("Dossier transmis")).toBeTruthy();
+    expect(screen.queryByTestId("verification-open-pro")).toBeNull();
+  });
+
+  test("M02 / Approuvée: the activities allowed, the paid note, and the way to Espace Pro", async () => {
+    await show("M02-approuvee");
+    expect(screen.getByText("Répondre aux recherches")).toBeTruthy();
+    expect(screen.getByText("Confirmer les Prix du Jour")).toBeTruthy();
+    expect(screen.getByText(tp("verification.paidNote"))).toBeTruthy();
+    expect(screen.getByTestId("verification-open-pro")).toBeTruthy();
+    expect(screen.queryByTestId("verification-file")).toBeNull();
+  });
+
+  test("M02 / Plans d’offre en attente: each check with its own word, and Créer un Plan d’offre disabled", async () => {
+    await show("M02-plans-d-offre-en-attente");
+    expect(screen.getByText("Boutique approuvée. Plans d’offre en attente.")).toBeTruthy();
+    expect(screen.getByLabelText("Identité de règlement, En attente")).toBeTruthy();
+    expect(screen.getByLabelText("Activation du service, En attente")).toBeTruthy();
+    const create = screen.getByTestId("verification-create-plan");
+    expect(create.props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test("M02 / Refusée: the reason, and the Plans d’offre not eligible whatever the eligibility says", async () => {
+    await show("M02-refusee");
+    expect(screen.getByText(/^L’adresse de retrait et la façade/)).toBeTruthy();
+    expect(screen.getByText(tp("verification.plansBody.ineligible"))).toBeTruthy();
+    expect(screen.getByTestId("verification-support")).toBeTruthy();
+  });
+
+  test("M03 / Changer de boutique (F30): one choice per branch with its role, the active one said to a screen reader too", async () => {
+    await show("M03-changer-de-boutique");
+    const radios = screen.getAllByRole("radio");
+    expect(radios.length).toBeGreaterThan(1);
+    for (const radio of radios) expect(style(radio).minHeight).toBeGreaterThanOrEqual(48);
+    expect(radios.filter((radio) => /Boutique active$/.test(radio.props.accessibilityLabel as string))).toHaveLength(1);
+    expect(screen.getAllByText(/^Rôle · /).length).toBe(radios.length);
+    expect(screen.getByText(tp("branches.notice"))).toBeTruthy();
+  });
+
+  test("M03 / Garder le brouillon (F31): the question in the list's place, its three answers", async () => {
+    await show("M03-garder-le-brouillon");
+    expect(screen.getByText("Garder le brouillon pour Pissy ?")).toBeTruthy();
+    expect(screen.getByText("Votre réponse en cours concerne Wend Électronique à Pissy.")).toBeTruthy();
+    expect(screen.getByText("Garder et changer de boutique")).toBeTruthy();
+    expect(screen.getByText("Supprimer et changer")).toBeTruthy();
+    expect(screen.getByText("Rester à Pissy")).toBeTruthy();
+    expect(screen.queryByTestId("switch-open")).toBeNull();
+  });
+
+  test("M03 / Rôle actif (F32): the role's word (FQ36), what it allows (FQ35), settlements refused apart", async () => {
+    await show("M03-role-actif");
+    expect(screen.getByText("Responsable")).toBeTruthy();
+    expect(screen.getByText(tp("branches.branchOnly"))).toBeTruthy();
+    for (const word of [
+      "capabilities.answer_requests",
+      "capabilities.confirm_prices",
+      "capabilities.adjust_stock",
+      "capabilities.publish_offers",
+      "capabilities.manage_branches",
+    ] as const)
+      expect(screen.getByText(tp(word))).toBeTruthy();
+    expect(screen.getByText(tp("branches.settlementsDenied"))).toBeTruthy();
+  });
+
+  test("M03 / Accès refusé (F11): what's refused, the active role, who can change it, and the way back", async () => {
+    await show("M03-acces-refuse");
+    expect(screen.getByText("Accès au stock refusé")).toBeTruthy();
+    expect(screen.getByText("Rôle actif · Caisse")).toBeTruthy();
+    expect(screen.getByText(tp("branches.denied.howBody"))).toBeTruthy();
+    await show("M03-acces-refuse-demandes");
+    expect(screen.getByText("Accès aux demandes refusé")).toBeTruthy();
+    expect(screen.getByText("Rôle actif · Finance")).toBeTruthy();
   });
 });

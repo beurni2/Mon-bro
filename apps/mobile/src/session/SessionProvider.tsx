@@ -1,6 +1,6 @@
 // The session as the screens see it: still reading, a guest, or signed in (with only the number's
-// last two digits, for Moi). Signing out clears the account's tokens, any verification in progress
-// and the cache, on the phone and at once (docs/TECH-DESIGN.md section 4), and ends the session on
+// last two digits, for Moi). Signing out clears the account's tokens, any verification in progress,
+// Espace Pro's notes and drafts (src/pro/kept.ts, src/pro/drafts.ts) and the cache, on the phone and at once (docs/TECH-DESIGN.md section 4), and ends the session on
 // the server (`revoke`); if the server can't be reached, the tokens are kept in secure storage and
 // the next launch tries again, until the server has ended it. Signing in empties the cache first, so
 // an account never reads another's. When a refresh finds the session over (revoked, or recovered on
@@ -15,6 +15,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { emptyCache } from "../api/cache.ts";
 import { onSessionEnded, queryClient } from "../api/client.ts";
+import { forgetDrafts } from "../pro/drafts.ts";
 import { API_URL, revoke } from "./api.ts";
 import {
   clearAccount,
@@ -90,6 +91,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   useEffect(
     () =>
       onSessionEnded(async () => {
+        forgetDrafts();
         await emptyCache(queryClient).catch(() => undefined);
         toGuest();
       }),
@@ -107,6 +109,7 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   const signOut = useCallback(async () => {
     const stored = await readSession().catch(() => null);
     if (stored) await saveRevocation(stored).catch(() => undefined);
+    forgetDrafts();
     await clearAccount().catch(() => undefined);
     await emptyCache(queryClient).catch(() => undefined);
     toGuest();
