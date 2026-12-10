@@ -2,9 +2,11 @@
 // - `ShopHome`: M20 / Aucune boutique by state (D3: no business, the first step kept on the phone,
 //   a business with no branch); for the owner, the application where it stands, read with
 //   `GET /v1/merchants/{id}`: M01 / Dossier incomplet while it's a draft (with the branch's address,
-//   hours and photos from `GET /v1/branches/{id}`, and what the last submission said was missing),
-//   else M02 by its status; for staff, their role at the active branch (M03 / Rôle actif): the
-//   merchant's verification is the owner's alone, and staff never ask for it (spec §18).
+//   hours and photos from `GET /v1/branches/{id}`, and what the last submission said was missing,
+//   the documents asked for among it), M02 / Informations demandées with what Studio asked for to
+//   send again (src/pro/ResendFlow.tsx), else M02 by its status; for staff, their role at the active
+//   branch (M03 / Rôle actif): the merchant's verification is the owner's alone, and staff never ask
+//   for it (spec §18).
 // - `SwitchFlow`: M03 / Changer de boutique, asking first when the active branch holds a draft not
 //   sent (src/pro/drafts.ts), then Rôle actif for the branch opened. Nothing is sent for the old
 //   branch, and choosing grants nothing (T20).
@@ -30,6 +32,8 @@ import { openSite } from "../session/site.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
+import { Resend } from "./ResendFlow.tsx";
+import { documentsAsked } from "./sending.ts";
 import { capabilityWords, hasCapability, hoursLine, rolesLine } from "./words.ts";
 
 const kindOf = (error: unknown) =>
@@ -42,8 +46,8 @@ const nowOf = (...times: (string | null | undefined)[]) =>
     .sort()
     .at(-1) ?? new Date().toISOString();
 
-const FILLABLE = ["branch_address", "branch_hours"];
-const LATER = ["branch_photo", "identity_document", "branch_document"];
+/** What step 2 can add or change; anything else missing is said to come later (T53). */
+const FILLABLE = ["branch_address", "branch_hours", "branch_photo", "identity_document", "branch_document"];
 
 /** What the application lacks: what the last submission said, and what this form can see is
  * empty (the address, the hours). Nothing else is guessed on the phone: what the review needs is
@@ -64,7 +68,8 @@ export function fileOf(
 ) {
   const address: FileRow = missing.includes("branch_address") ? "toFill" : "saved";
   const photo: FileRow = branch.photos.length === 0 ? "toAdd" : "added";
-  const fillable = missing.some((item) => FILLABLE.includes(item));
+  // Step 2 can add the façade's photo too, so a branch without one is offered "Compléter".
+  const fillable = missing.some((item) => FILLABLE.includes(item)) || branch.photos.length === 0;
   /** No answer says what's still missing: no try yet, or the last didn't reach the server. */
   const unanswered = !submission || submission.unsent || submission.missing.length === 0;
   return {
@@ -73,9 +78,10 @@ export function fileOf(
     address,
     photo,
     hours: missing.includes("branch_hours") ? null : hoursLine(branch.hours),
+    documents: documentsAsked(missing),
     canComplete: fillable,
     canSubmit: !fillable && unanswered,
-    later: branch.photos.length === 0 || missing.some((item) => LATER.includes(item)),
+    later: missing.some((item) => !FILLABLE.includes(item)),
   };
 }
 
@@ -234,10 +240,28 @@ export function ShopHome() {
       />
     );
   }
+  const shown = { ...read.data, verification: { ...read.data.verification, status } };
+  if (status === "needs_information")
+    return (
+      <Resend
+        header={header}
+        merchant={{ ...shown, verification: { ...shown.verification, status } }}
+        branchId={active.branch.id}
+        zone={active.branch.zone.name}
+        now={nowOf(read.at, context.answer?.at)}
+        stale={stale}
+        onFile={() => {
+          router.push("/pro/boutique/dossier");
+        }}
+        onSupport={() => {
+          openSite("aide");
+        }}
+      />
+    );
   return (
     <Verification
       header={header}
-      merchant={{ ...read.data, verification: { ...read.data.verification, status } }}
+      merchant={shown}
       zone={active.branch.zone.name}
       now={nowOf(read.at, context.answer?.at)}
       stale={stale}

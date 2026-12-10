@@ -10,6 +10,8 @@ import {
   isMe,
   isMerchant,
   isProContext,
+  isTicket,
+  isUpload,
   isVerification,
   isZoneList,
 } from "../src/api/shapes.ts";
@@ -107,4 +109,19 @@ test("a merchant, branch or verification answer missing what M01 to M03 rely on 
   expect(isVerification({ ...verification, requested_items: ["selfie"] })).toBe(false);
   expect(isVerification({ ...verification, submitted_at: "hier" })).toBe(false);
   expect(isVerification(null)).toBe(false);
+});
+
+test("every example of POST /v1/uploads and GET /v1/uploads/{id} passes its guard; one missing what the app relies on is refused", () => {
+  expect(examples("createUpload").length).toBeGreaterThan(0);
+  for (const value of examples("createUpload")) expect(isTicket(value)).toBe(true);
+  expect(examples("getUpload").length).toBeGreaterThan(1);
+  for (const value of examples("getUpload")) expect(isUpload(value)).toBe(true);
+  const [ticket] = examples("createUpload") as Record<string, unknown>[];
+  expect(isTicket({ ...ticket, upload_id: undefined })).toBe(false);
+  expect(isTicket({ ...ticket, headers: undefined })).toBe(false);
+  expect(isTicket({ ...ticket, upload_url: "ftp://storage.example.invalid/x" })).toBe(false);
+  const [upload] = examples("getUpload") as Record<string, unknown>[];
+  expect(isUpload({ ...upload, status: undefined })).toBe(false);
+  expect(isUpload({ ...upload, content_type: "image/gif" })).toBe(false);
+  expect(isUpload({ ...upload, something_new: 1 })).toBe(true);
 });

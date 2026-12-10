@@ -4,17 +4,22 @@
 //   (src/pro/kept.ts) by "Continuer vers la boutique" (once each is given) and by "Enregistrer le
 //   dossier" (as it stands: "Le dossier peut être enregistré avant d'être complet."), since the
 //   merchant can't exist before its first branch.
-// - Step 2 (`BranchFlow`): the city, one zone, the address and the hours. Both actions save the
-//   application first: a new business with `POST /v1/merchants` (step 1's details and the first
-//   branch, named as the business), a business with no branch with `POST /v1/merchants/{id}/
-//   branches`, or, when the branch exists ("Compléter mon dossier"), its address and hours with
-//   `PATCH /v1/branches/{id}` (If-Match), nothing else. Each idempotent command keeps its key for
-//   every retry of the same action (T54): a retry after a lost answer returns the first receipt, and
-//   if the details changed meanwhile, IDEMPOTENCY_MISMATCH says the first went through, so Espace
-//   Pro's context is read again instead of creating a second business. "Soumettre le dossier" then
-//   sends `POST /v1/merchants/{id}/verification-submissions` (5a: no document); VERIFICATION_INCOMPLETE
+// - Step 2 (`BranchFlow`): the city, one zone, the address, the hours, the façade's photo and the
+//   documents the last submission said are missing (docs/plans/stage-1-app-pro-documents.md). Both
+//   actions save the application first: a new business with `POST /v1/merchants` (step 1's details
+//   and the first branch, named as the business), a business with no branch with `POST /v1/
+//   merchants/{id}/branches`, or, when the branch exists ("Compléter mon dossier", or a try whose
+//   photo didn't go through), what changed of its address and hours with `PATCH /v1/branches/{id}`
+//   (If-Match). Then a photo picked goes to the signed URL issued for this merchant
+//   (src/api/uploads.ts) and onto the branch (`photo_upload_ids`). Each idempotent command keeps its
+//   key for every retry of the same action (T54): a retry after a lost answer returns the first
+//   receipt, and if the details changed meanwhile, IDEMPOTENCY_MISMATCH says the first went through,
+//   so Espace Pro's context is read again instead of creating a second business; once the business
+//   exists, the screen never creates it again. "Soumettre le dossier" then sends the documents asked
+//   for and `POST /v1/merchants/{id}/verification-submissions` with them; VERIFICATION_INCOMPLETE
 //   names what's missing, which Boutique's M01 / Dossier incomplet shows. Either way the person lands
-//   on Boutique, which shows the application where it stands.
+//   on Boutique, which shows the application where it stands. A photo or document refused, or still
+//   being checked, is said on its card, and the screen stays.
 // A name, number or address the server refuses (a phone number in public text: T13) is said where it
 // belongs; a zone closed meanwhile reads the zones again. Offline nothing is sent (T52).
 // Step 2 decides once what it's for, from a context read since it opened (when online): an answer
@@ -22,7 +27,7 @@
 // in step 1's note (src/pro/kept.ts), so a try after leaving the screen is still the same command.
 // It completes a branch only for the owner while the application is a draft, and adds a first branch
 // only for the owner of a business with none; any other way in returns to Boutique.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 
@@ -39,21 +44,27 @@ import {
   merchantQuery,
   proQuery,
   sendSubmission,
+  submissionKey,
   updateBranch,
   type BranchChange,
   type Day,
   type Period,
+  type Submission,
 } from "../api/pro.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { FailureError } from "../api/query.ts";
 import type { BranchBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { usePlaces } from "../prefs/places.ts";
+import type { DocumentKind } from "../screens/Attachments.tsx";
 import { BranchStep, BusinessStep, type Place, type Stopped } from "../screens/Register.tsx";
 import { ProHeader, ProWaiting } from "../screens/Pro.tsx";
 import { toE164 } from "../ui/fields.ts";
+import { useAttachment, type Attachment } from "./attach.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import type { Draft } from "./kept.ts";
+import { pickDocument, pickPhoto } from "./picked.ts";
+import { documentsAsked, useSending, type Saved } from "./sending.ts";
 import { parseTime, periodsFor, timeWord } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
@@ -266,6 +277,10 @@ type Text = string | undefined;
 type Errors = { city?: Text; zone?: Text; address?: Text; hours?: Text; refusal?: Text };
 type EditorErrors = { days?: Text; opens?: Text; closes?: Text };
 
+/** The branch this screen saved, as it saved it: once the business exists, a later try changes it
+ * instead of creating another (T54). */
+type Made = { merchantId: string; branchId: string; city: string; zone: string; address: string; hours: Period[] };
+
 function BranchForm({ mode: given }: { mode: Mode }) {
   const send = useApi();
   const client = useQueryClient();
@@ -279,6 +294,22 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   /** The creation's key once this screen sent it: kept for its retries even if step 1's note goes
    * meanwhile (Boutique deletes it once the business is listed). */
   const [createKey, setCreateKey] = useState<string | null>(null);
+  const [made, setMade] = useState<Made | null>(null);
+  const photo = useAttachment();
+  const identity = useAttachment();
+  const branchDocument = useAttachment();
+  const attachments: Record<DocumentKind, Attachment> = {
+    identity_document: identity,
+    branch_document: branchDocument,
+  };
+  const sending = useSending();
+  /** What the last submission said, for the documents asked (only a saved branch's merchant has one). */
+  const submission = useQuery<Submission>({
+    queryKey: submissionKey(mode.kind === "edit" ? mode.merchantId : ""),
+    queryFn: skipToken,
+  }).data;
+  const missing = mode.kind === "edit" ? (submission?.missing ?? []) : [];
+  const asked = documentsAsked(missing);
   /** The branch as last read, for its version (If-Match) and what changed: a conflict reads it again. */
   const live = useQuery({
     queryKey: keys.branch(mode.kind === "edit" ? mode.branch.id : ""),
@@ -306,14 +337,30 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const chosenZone = zone && places.zoneList?.some((one) => one.id === zone.id) ? zone : null;
   const headerZone = current ? current.zone.name : (chosenZone?.name ?? tp("header.firstBranch"));
 
-  function validate(): boolean {
+  const choosing = mode.kind !== "edit" && made === null;
+  const hasPhoto = Boolean(photo.file) || (current?.photos.length ?? 0) > 0;
+
+  function validate(action: "submit" | "save"): boolean {
     const found: Errors = {
-      city: mode.kind !== "edit" && !city ? tp("register.errors.city") : undefined,
-      zone: mode.kind !== "edit" && city && !chosenZone ? tp("register.errors.zone") : undefined,
+      city: choosing && !city ? tp("register.errors.city") : undefined,
+      zone: choosing && city && !chosenZone ? tp("register.errors.zone") : undefined,
       address: address.trim() === "" ? tp("register.errors.address") : undefined,
     };
     setErrors(found);
-    return !found.city && !found.zone && !found.address;
+    // What the server said is missing, the submission needs: said on its card before anything goes.
+    let ready = true;
+    if (action === "submit") {
+      if (missing.includes("branch_photo") && !hasPhoto) {
+        photo.fail("needed");
+        ready = false;
+      }
+      for (const kind of asked)
+        if (!attachments[kind].file) {
+          attachments[kind].fail("needed");
+          ready = false;
+        }
+    }
+    return !found.city && !found.zone && !found.address && ready;
   }
 
   /** The branch changed meanwhile: shows it as it is now, with the refusal, for the person to check. */
@@ -395,10 +442,29 @@ function BranchForm({ mode: given }: { mode: Mode }) {
     setStopped({ kind: "unavailable", action });
   }
 
-  /** The application saved: the merchant's id, or null if the save didn't go through. */
-  async function saveBranch(action: "submit" | "save"): Promise<string | null> {
+  /** The application saved: its merchant and branch, or null if the save didn't go through. */
+  async function saveBranch(action: "submit" | "save"): Promise<Saved | null> {
     const fields = { name: business, address: address.trim(), hours };
     try {
+      if (made) {
+        // Saved by an earlier try of this screen: only what changed since, never a second business.
+        const change: BranchChange = {};
+        if (fields.address !== made.address) change.address = fields.address;
+        if (JSON.stringify(hours) !== JSON.stringify(made.hours)) change.hours = hours;
+        if (Object.keys(change).length > 0) {
+          const fresh = await client.query({
+            queryKey: keys.branch(made.branchId),
+            queryFn: branchQuery(send, made.branchId),
+            staleTime: 0,
+            retry: false,
+          });
+          const answer = await updateBranch(send, made.branchId, fresh.data.version, change);
+          client.setQueryData(keys.branch(answer.data.id), answer);
+          setMade({ ...made, address: fields.address, hours });
+        }
+        return { merchantId: made.merchantId, branchId: made.branchId };
+      }
+      const place = { city: city?.name ?? "", zone: chosenZone?.name ?? "", address: fields.address, hours };
       if (mode.kind === "new") {
         // The key kept with step 1, the same for every try from this note (T54); the screen's own if
         // the phone can't keep it.
@@ -414,8 +480,10 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         await keepMerchant(client, answer);
         await context.dropDraft().catch(() => undefined);
         const first = answer.data.branches[0];
-        if (first) context.choose(first.id);
-        return answer.data.id;
+        if (!first) throw new FailureError({ kind: "unavailable" });
+        context.choose(first.id);
+        setMade({ merchantId: answer.data.id, branchId: first.id, ...place });
+        return { merchantId: answer.data.id, branchId: first.id };
       }
       if (mode.kind === "add") {
         const answer = await createBranch(send, create.key(), mode.merchantId, {
@@ -425,9 +493,10 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         create.settle();
         client.setQueryData(keys.branch(answer.data.id), answer);
         context.choose(answer.data.id);
+        setMade({ merchantId: mode.merchantId, branchId: answer.data.id, ...place });
         await client.invalidateQueries({ queryKey: keys.merchant(mode.merchantId), exact: true });
         await client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-        return mode.merchantId;
+        return { merchantId: mode.merchantId, branchId: answer.data.id };
       }
       const branch = current ?? mode.branch;
       const change: BranchChange = {};
@@ -437,7 +506,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         const answer = await updateBranch(send, branch.id, branch.version, change);
         client.setQueryData(keys.branch(answer.data.id), answer);
       }
-      return mode.merchantId;
+      return { merchantId: mode.merchantId, branchId: branch.id };
     } catch (error) {
       create.settle(error);
       refused(failureOf(error), action);
@@ -450,16 +519,27 @@ function BranchForm({ mode: given }: { mode: Mode }) {
     if (busy !== null) return;
     setStopped(null);
     setErrors({});
-    if (!validate()) return;
+    if (!validate(action)) return;
     setBusy(action);
     try {
-      const merchantId = await saveBranch(action);
-      if (merchantId === null) return;
-      if (action === "save") {
-        router.dismissTo("/pro/boutique");
+      const saved = await saveBranch(action);
+      if (saved === null) return;
+      try {
+        if (!(await sending.attachPhoto(photo, saved))) return;
+        if (action === "save") {
+          router.dismissTo("/pro/boutique");
+          return;
+        }
+        const documents = await sending.sendDocuments(
+          asked.map((kind) => ({ kind, attachment: attachments[kind] })),
+          saved,
+        );
+        if (documents === null) return;
+        await sendSubmission(send, client, submit, saved.merchantId, documents);
+      } catch (error) {
+        refused(failureOf(error), action);
         return;
       }
-      await sendSubmission(send, client, submit, merchantId);
       router.dismissTo("/pro/boutique");
     } finally {
       setBusy(null);
@@ -520,8 +600,15 @@ function BranchForm({ mode: given }: { mode: Mode }) {
 
   return (
     <BranchStep
-      header={<ProHeader business={business} branch={headerZone} />}
-      kept={current ? { city: current.locality.name, zone: current.zone.name } : null}
+      header={<ProHeader business={business} branch={made?.zone ?? headerZone} />}
+      kept={
+        current
+          ? { city: current.locality.name, zone: current.zone.name }
+          : made && busy === null
+            ? // Saved by a try that stopped before its end (a photo refused, say): its place is kept.
+              { city: made.city, zone: made.zone }
+            : null
+      }
       cities={places.active}
       city={city ? { ...city, active: true } : null}
       citiesOpen={places.open}
@@ -554,6 +641,20 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       hours={hours}
       editor={editor}
       hoursError={errors.hours}
+      photo={{
+        state: photo.file ? "chosen" : (current?.photos.length ?? 0) > 0 ? "saved" : "none",
+        error: photo.error,
+        onGallery: () => void photo.pick(() => pickPhoto("gallery")),
+        onCamera: () => void photo.pick(() => pickPhoto("camera")),
+        onRemove: photo.remove,
+      }}
+      documents={asked.map((kind) => ({
+        kind,
+        chosen: Boolean(attachments[kind].file),
+        error: attachments[kind].error,
+        onPick: () => void attachments[kind].pick(pickDocument),
+        onRemove: attachments[kind].remove,
+      }))}
       busy={busy}
       onSubmit={() => {
         void run("submit");

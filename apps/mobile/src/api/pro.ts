@@ -1,9 +1,9 @@
 // Espace Pro's reads and writes for its set-up (spec §18, §26; docs/plans/stage-1-app-pro-setup.md):
 // `GET /v1/me/pro` (the merchants, the branches with what the person may do there), the owner's
 // merchant and branch, and the commands that register the business (`POST /v1/merchants`), add its
-// first branch when it has none (`POST /v1/merchants/{id}/branches`), change the branch's address and
-// hours (`PATCH /v1/branches/{id}`, versioned) and submit the application
-// (`POST /v1/merchants/{id}/verification-submissions`). Each command names its merchant or branch,
+// first branch when it has none (`POST /v1/merchants/{id}/branches`), change the branch's address,
+// hours and photos (`PATCH /v1/branches/{id}`, versioned) and submit the application with the
+// documents asked for (`POST /v1/merchants/{id}/verification-submissions`). Each command names its merchant or branch,
 // and the server checks the caller's grant there again (T20): choosing a branch on the phone grants
 // nothing. The idempotent ones take the screen's held key, the same for every retry of one action
 // (T54). Screens build these from `useApi()`, never the module's client.
@@ -76,7 +76,9 @@ export const createBranch = (send: Send, key: string, merchantId: string, body: 
     isBranch,
   );
 
-export type BranchChange = Partial<Pick<BranchFields, "address" | "hours">>;
+/** What a branch's owner changes: its address, its hours, and its photos (ready uploads, or its own
+ * photos' ids to keep them), each only when it changed. */
+export type BranchChange = Partial<Pick<BranchFields, "address" | "hours">> & { photo_upload_ids?: string[] };
 
 export const updateBranch = (send: Send, branchId: string, version: number, change: BranchChange) =>
   fetched(
@@ -91,15 +93,27 @@ export const updateBranch = (send: Send, branchId: string, version: number, chan
     isBranch,
   );
 
-/** In 5a the application goes without documents: 5b adds them (docs/plans/stage-1-app-pro-setup.md). */
-export const submitVerification = (send: Send, key: string, merchantId: string) =>
+/** A document sent with the application: a ready upload, its kind, and a branch document's branch. */
+export type SubmittedDocument = {
+  upload_id: string;
+  kind: "identity_document" | "branch_document";
+  branch_id?: string;
+};
+
+/** The application, with the documents the server asked for (spec §18: only as required). */
+export const submitVerification = (
+  send: Send,
+  key: string,
+  merchantId: string,
+  documents: readonly SubmittedDocument[] = [],
+) =>
   fetched(
     send,
     {
       method: "POST",
       path: "/v1/merchants/{merchant_id}/verification-submissions",
       params: { merchant_id: merchantId },
-      body: { documents: [] },
+      body: { documents },
       headers: commandHeaders(key),
     },
     isVerification,
@@ -129,17 +143,20 @@ export function keepVerification(client: QueryClient, merchantId: string, answer
 /** Sends the application for review with the screen's held command (the same key for every retry
  * of this action, T54), and keeps what the answer says: the new verification, or what's missing
  * (VERIFICATION_INCOMPLETE), or that the try didn't reach the server. One already submitted or
- * decided (STATE_CONFLICT) reads the merchant again, which shows where it stands. */
+ * decided (STATE_CONFLICT) reads the merchant again, which shows where it stands. Gives what was
+ * kept: null once submitted. */
 export async function sendSubmission(
   send: Send,
   client: QueryClient,
   command: HeldCommand,
   merchantId: string,
-): Promise<void> {
+  documents: readonly SubmittedDocument[] = [],
+): Promise<Submission | null> {
   try {
-    const answer = await submitVerification(send, command.key(), merchantId);
+    const answer = await submitVerification(send, command.key(), merchantId, documents);
     command.settle();
     keepVerification(client, merchantId, answer);
+    return null;
   } catch (error) {
     command.settle(error);
     const failure = error instanceof FailureError ? error.failure : null;
@@ -150,5 +167,6 @@ export async function sendSubmission(
     client.setQueryData<Submission>(submissionKey(merchantId), said);
     if (failure?.kind === "stateConflict")
       await client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
+    return said;
   }
 }

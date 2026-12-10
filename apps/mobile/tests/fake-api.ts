@@ -11,6 +11,7 @@ import { BackHandler } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { expectNothingSaid, watchConsole } from "./console.ts";
+import { resetFiles } from "./files.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 export const app = join(__dirname, "../app");
@@ -55,12 +56,31 @@ export type Profile = {
 };
 export type Call = {
   method: string;
+  /** The host, so a test tells the API from storage. */
+  host: string;
   path: string;
   query: string;
   ifMatch: string | undefined;
   key?: string | undefined;
   body: unknown;
+  /** Every header sent, by its name as given. */
+  headers: Record<string, string>;
+  /** A binary body's size: a file put to storage. */
+  bytes?: number;
 };
+
+/** An upload as the server keeps it (the contract's Upload, with what the fake needs). */
+export type FakeUpload = {
+  id: string;
+  purpose: string;
+  content_type: string;
+  byte_size: number;
+  merchant_id: string;
+  status: "pending" | "processing" | "ready" | "rejected";
+  rejection?: "type" | "size" | "unreadable";
+};
+/** Storage's host in the fake's tickets, as in the contract's example. */
+export const STORAGE = "storage.example.invalid";
 /** A queued answer: a response, a network error, a response to come, or one held until a test lets
  * it go, then answered as the fake API would (`held`). */
 export type Reply = Response | Error | Promise<Response> | ((next: () => Response) => Promise<Response>);
@@ -144,6 +164,9 @@ export const world: {
   /** The commands' receipts, by route and Idempotency-Key, as the server keeps them (T54): only
    * what was done, since a refusal rolls its receipt back (services/api/src/command.ts). */
   receipts: Map<string, { body: string; response: Response }>;
+  uploads: Map<string, FakeUpload>;
+  /** What the worker says of each file put, in turn: "ready" when none is queued. */
+  verdicts: ("ready" | "processing" | "type" | "size" | "unreadable")[];
 } = {
   profile: newAccount(),
   open: {},
@@ -155,6 +178,8 @@ export const world: {
   branches: new Map(),
   missing: [],
   receipts: new Map(),
+  uploads: new Map(),
+  verdicts: [],
 };
 
 const branchBody = (branch: Branch) => ({
@@ -218,6 +243,75 @@ export function addMerchant(
 
 const proRoute = /^\/v1\/(merchants|branches)\/([^/]+)(?:\/(branches|verification-submissions))?$/;
 
+const ownsMerchant = (id: string) => world.merchants.has(id) && world.pro.merchants.some((one) => one.id === id);
+
+/** `POST /v1/uploads` and `GET /v1/uploads/{id}`, as the contract describes them. */
+function uploadAnswer(method: string, path: string, body: unknown): Response | null {
+  if (method === "POST" && path === "/v1/uploads") {
+    const sent = body as { purpose: string; content_type: string; byte_size: number; merchant_id: string };
+    if (!ownsMerchant(sent.merchant_id)) return refusal(404, "NOT_FOUND", { param: "merchant_id" });
+    if (sent.byte_size < 1 || sent.byte_size > 10_000_000)
+      return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
+    const id = `upl_${String(world.uploads.size + 1)}`;
+    world.uploads.set(id, { id, ...sent, status: "pending" });
+    return json(201, {
+      upload_id: id,
+      upload_url: `https://${STORAGE}/upload/sign/pending/${id}?token=ticket-sentinel-${id}`,
+      headers: [
+        { name: "Content-Type", value: sent.content_type },
+        { name: "Cache-Control", value: "no-store" },
+      ],
+      expires_at: "2026-12-09T08:15:00.000Z",
+      server_time: SERVER_TIME,
+    });
+  }
+  const match = /^\/v1\/uploads\/([^/]+)$/.exec(path);
+  if (method !== "GET" || !match) return null;
+  const upload = world.uploads.get(match[1] ?? "");
+  if (!upload) return refusal(404, "NOT_FOUND");
+  return json(200, {
+    id: upload.id,
+    purpose: upload.purpose,
+    content_type: upload.content_type,
+    status: upload.status,
+    ...(upload.rejection ? { rejection: upload.rejection } : {}),
+    created_at: SERVER_TIME,
+    ...(upload.status === "ready" ? { ready_at: SERVER_TIME } : {}),
+  });
+}
+
+/** Storage's signed URL: one `PUT` of the declared type and size, never over an earlier file. */
+function storageAnswer(method: string, path: string, headers: Record<string, string>, bytes: number): Response {
+  const upload = world.uploads.get(/^\/upload\/sign\/pending\/([^/]+)$/.exec(path)?.[1] ?? "");
+  if (method !== "PUT" || !upload) return new Response(null, { status: 404 });
+  if (upload.status !== "pending") return new Response(null, { status: 409 });
+  if (headers["Content-Type"] !== upload.content_type || bytes !== upload.byte_size)
+    return new Response(null, { status: 400 });
+  const verdict = world.verdicts.shift() ?? "ready";
+  if (verdict === "ready" || verdict === "processing") upload.status = verdict;
+  else Object.assign(upload, { status: "rejected", rejection: verdict });
+  return new Response(null, { status: 200 });
+}
+
+/** An upload named in a write: this merchant's, of this purpose, and ready. */
+function uploadRefused(ids: readonly string[], merchantId: string, purpose: string, param: string): Response | null {
+  for (const id of ids) {
+    const upload = world.uploads.get(id);
+    if (!upload || upload.merchant_id !== merchantId || upload.purpose !== purpose)
+      return refusal(404, "NOT_FOUND", { param });
+    if (upload.status !== "ready") return refusal(422, "MEDIA_NOT_READY", { param });
+  }
+  return null;
+}
+
+/** A photo as the branch lists it once its upload is put there. */
+export const photoOf = (uploadId: string) => ({
+  id: `pho_${uploadId}`,
+  url: `https://${STORAGE}/public/${uploadId}.jpg`,
+  width: 1200,
+  height: 900,
+});
+
 function proAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
   if (method === "GET" && path === "/v1/me/pro") return json(200, world.pro);
   if (method === "POST" && path === "/v1/merchants") {
@@ -248,10 +342,30 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     if (method === "POST" && sub === "verification-submissions") {
       if (merchant.verification.status !== "draft" && merchant.verification.status !== "needs_information")
         return refusal(409, "STATE_CONFLICT");
-      if (world.missing.length > 0) return refusal(422, "VERIFICATION_INCOMPLETE", { missing: world.missing });
+      const documents = (body as { documents: { upload_id: string; kind: string; branch_id?: string }[] }).documents;
+      const refused = uploadRefused(
+        documents.map((one) => one.upload_id),
+        id,
+        "verification_document",
+        "documents",
+      );
+      if (refused) return refused;
+      if (
+        documents.some((one) => one.branch_id !== undefined && !merchant.branches.some((b) => b.id === one.branch_id))
+      )
+        return refusal(404, "NOT_FOUND", { param: "documents" });
+      // What's still missing once this submission's documents and the branches' photos are counted.
+      const photographed = merchant.branches.every((ref) => (world.branches.get(ref.id)?.photos.length ?? 0) > 0);
+      const missing = world.missing.filter(
+        (item) =>
+          !(item === "branch_photo" && photographed) &&
+          !((item === "identity_document" || item === "branch_document") && documents.some((one) => one.kind === item)),
+      );
+      if (missing.length > 0) return refusal(422, "VERIFICATION_INCOMPLETE", { missing });
       merchant.verification = {
         ...merchant.verification,
         status: "submitted",
+        requested_items: [],
         submitted_at: SERVER_TIME,
         version: merchant.verification.version + 1,
       };
@@ -276,7 +390,21 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
   if (method === "PATCH") {
     if (ifMatch !== `"${String(branch.version)}"`)
       return refusal(409, "VERSION_CONFLICT", { current_version: branch.version });
-    Object.assign(branch, body as object, { version: branch.version + 1 });
+    const { photo_upload_ids: photos, ...change } = body as { photo_upload_ids?: string[] };
+    if (photos) {
+      const kept = (one: string) => branch.photos.some((photo) => (photo as { id: string }).id === one);
+      const refused = uploadRefused(
+        photos.filter((one) => !kept(one)),
+        branch.ref.merchant_id,
+        "branch_photo",
+        "photo_upload_ids",
+      );
+      if (refused) return refused;
+      branch.photos = photos.map((one) =>
+        kept(one) ? branch.photos.find((photo) => (photo as { id: string }).id === one) : photoOf(one),
+      );
+    }
+    Object.assign(branch, change, { version: branch.version + 1 });
     return json(200, branchBody(branch));
   }
   return null;
@@ -307,7 +435,7 @@ export function answer(
   ifMatch: string | undefined,
   body: unknown,
 ): Response {
-  const pro = proAnswer(method, path, ifMatch, body);
+  const pro = proAnswer(method, path, ifMatch, body) ?? uploadAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
   if (versioned && ifMatch !== `"${String(world.profile.version)}"`)
@@ -378,6 +506,9 @@ export async function installFakeApi(): Promise<void> {
   world.branches = new Map();
   world.missing = [];
   world.receipts = new Map();
+  world.uploads = new Map();
+  world.verdicts = [];
+  resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a
   // timer: told at once, every screen sees each answer as it would on a phone.
@@ -401,14 +532,24 @@ export async function installFakeApi(): Promise<void> {
     const method = init?.method ?? "GET";
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+    const bytes = init?.body instanceof Uint8Array ? init.body.byteLength : undefined;
     world.calls.push({
       method,
+      host: url.host,
       path: url.pathname,
       query: url.search,
       ifMatch: headers["If-Match"],
       key: headers["Idempotency-Key"],
       body,
+      headers: { ...headers },
+      ...(bytes === undefined ? {} : { bytes }),
     });
+    if (url.host === STORAGE) {
+      const queuedPut = world.replies.get(`${method} ${STORAGE}`)?.shift();
+      const put = () => storageAnswer(method, url.pathname, headers, bytes ?? 0);
+      const answered = typeof queuedPut === "function" ? queuedPut(put) : (queuedPut ?? put());
+      return answered instanceof Error ? Promise.reject(answered) : Promise.resolve(answered);
+    }
     const queued = world.replies.get(`${method} ${url.pathname}`)?.shift();
     const key = headers["Idempotency-Key"];
     const next = () => {
@@ -432,7 +573,7 @@ export function removeFakeApi(): void {
   // The cache's timers too: told at once, a query a screen left can set a real one as it unmounts.
   queryClient.clear();
   onlineManager.setOnline(true);
-  expectNothingSaid(["00000027", "482916", session.access_token, session.refresh_token]);
+  expectNothingSaid(["00000027", "482916", session.access_token, session.refresh_token, "ticket-sentinel"]);
   jest.restoreAllMocks();
 }
 
