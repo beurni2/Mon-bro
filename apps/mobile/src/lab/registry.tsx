@@ -43,6 +43,8 @@ import {
   type ResultItem,
 } from "../screens/Catalog.tsx";
 import { AllocationRefused, StockCount, StockGap, StockHistory, StockList } from "../screens/Stock.tsx";
+import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
+import { groupsOf, hoursLines } from "../pro/hours.ts";
 import {
   capitalized,
   movementUnits,
@@ -354,6 +356,37 @@ const piecesAsked = branchStepWith({
     { kind: "branch_document", chosen: false, error: "needed", onPick: noop, onRemove: noop },
   ],
 });
+
+/** M20 for Maison Awa · Gounghin (slice 7a), as handoff 1's F40 and F42 draw it. */
+const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
+  <StorefrontFiche
+    header={awaHeader}
+    name={fixtures.pro.business}
+    onName={noop}
+    city={ouagadougou.name}
+    zone={fixtures.pro.branch}
+    address={fixtures.address}
+    onAddress={noop}
+    onHours={noop}
+    onPreview={noop}
+    onSave={noop}
+    {...more}
+  />
+);
+const preview = (standing: "verified" | "restricted", published: boolean) => (
+  <StorefrontPreview
+    header={awaHeader}
+    published={published}
+    name={fixtures.pro.business}
+    zone={fixtures.pro.branch}
+    city={ouagadougou.name}
+    standing={standing}
+    address={fixtures.address}
+    hours={hoursLines(workweek)}
+    categories={["Électronique", "Maison"]}
+    onBack={noop}
+  />
+);
 
 /** M02 for Maison Awa, as handoff 1's F24 to F29 draw it. */
 const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendProps) =>
@@ -762,6 +795,29 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       { kind: "kept", business: fixtures.pro.business },
       <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
     ),
+  "M20-fiche": () => shop(fiche()),
+  "M20-fiche-hors-connexion": () =>
+    shop(fiche({ stale: { refreshedAt: "2026-12-02T08:10:00.000Z", onRetry: noop }, offline: true })),
+  "M20-horaires": () =>
+    shop(
+      <StorefrontHours
+        header={awaHeader}
+        groups={groupsOf(workweek)}
+        errors={{}}
+        branch={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        onSlot={noop}
+        onClosed={noop}
+        onAddSlot={noop}
+        onRemoveSlot={noop}
+        onSplit={noop}
+        onSave={noop}
+      />,
+    ),
+  "M20-apercu-public": () => shop(preview("verified", false)),
+  "M20-apercu-restreint": () => shop(preview("restricted", true)),
+  "M20-ajouter-une-boutique": () =>
+    shop(branchStepWith({ further: true, name: "Maison Awa", photo: photoCard("none"), address: "", hours: [] })),
   "components-boutons": () => <ComponentsSheet part="buttons" />,
   "components-champs": () => <ComponentsSheet part="fields" />,
   "components-navigation": () => <ComponentsSheet part="navigation" />,

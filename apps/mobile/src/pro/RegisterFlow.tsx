@@ -62,10 +62,11 @@ import { ProHeader, ProWaiting } from "../screens/Pro.tsx";
 import { toE164 } from "../ui/fields.ts";
 import { useAttachment, type Attachment } from "./attach.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
+import { useProHeader } from "./header.tsx";
 import type { Draft } from "./kept.ts";
 import { pickDocument, pickPhoto } from "./picked.ts";
 import { documentsAsked, useSending, type Saved } from "./sending.ts";
-import { parseTime, periodsFor, timeWord } from "./words.ts";
+import { oneLine, parseTime, periodsFor, timeWord } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -190,10 +191,40 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
 
 type Mode =
   | { kind: "new"; draft: Draft }
-  | { kind: "add"; merchantId: string; business: string }
+  | { kind: "add"; merchantId: string; business: string; further?: boolean }
   | { kind: "edit"; merchantId: string; business: string; branch: OwnBranch };
 
 type Next = Mode | { kind: "redirect"; href: "/inscription" | "/pro/boutique" } | { kind: "wait"; failed: unknown };
+
+/** M20's further branch (slice 7a): the owner adds a branch to the active branch's business, with
+ * F22's form (`further`); anyone else goes back to Boutique, and the server checks it again
+ * (`createBranch` is the owner's: the api lane's `merchant.manage`). */
+export function AddBranchFlow() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const [decided, setDecided] = useState<Mode | null>(null);
+  const ready = !context.reading && context.active !== null && context.merchant !== null;
+  if (decided === null && ready && context.owner && context.merchant)
+    setDecided({
+      kind: "add",
+      merchantId: context.merchant.id,
+      business: context.merchant.business_name,
+      further: true,
+    });
+  if (decided) return <BranchForm mode={decided} />;
+  if (context.pro && !context.reading && !(ready && context.owner)) return <Redirect href="/pro/boutique" />;
+  return (
+    <ProWaiting
+      header={header}
+      testID="add-branch-waiting"
+      stopped={
+        context.failed
+          ? { kind: failureOf(context.failed).kind === "offline" ? "offline" : "unavailable", retry: context.retry }
+          : null
+      }
+    />
+  );
+}
 
 export function BranchFlow() {
   const context = useProContext();
@@ -274,12 +305,20 @@ export function BranchFlow() {
 }
 
 type Text = string | undefined;
-type Errors = { city?: Text; zone?: Text; address?: Text; hours?: Text; refusal?: Text };
+type Errors = { name?: Text; city?: Text; zone?: Text; address?: Text; hours?: Text; refusal?: Text };
 type EditorErrors = { days?: Text; opens?: Text; closes?: Text };
 
 /** The branch this screen saved, as it saved it: once the business exists, a later try changes it
  * instead of creating another (T54). */
-type Made = { merchantId: string; branchId: string; city: string; zone: string; address: string; hours: Period[] };
+type Made = {
+  merchantId: string;
+  branchId: string;
+  city: string;
+  zone: string;
+  name: string;
+  address: string;
+  hours: Period[];
+};
 
 function BranchForm({ mode: given }: { mode: Mode }) {
   const send = useApi();
@@ -332,6 +371,10 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const [stopped, setStopped] = useState<{ kind: Stopped["kind"]; action: "submit" | "save" } | null>(null);
 
   const business = mode.kind === "new" ? mode.draft.business_name : mode.business;
+  /** A further branch is named in its form (M20, F40's "Nom commercial"), starting from the business's
+   * name; a first branch takes the business's. */
+  const further = mode.kind === "add" && mode.further === true;
+  const [branchName, setBranchName] = useState(business);
   const city = places.city;
   /** The zone chosen, if the city's list still offers it. */
   const chosenZone = zone && places.zoneList?.some((one) => one.id === zone.id) ? zone : null;
@@ -344,7 +387,8 @@ function BranchForm({ mode: given }: { mode: Mode }) {
     const found: Errors = {
       city: choosing && !city ? tp("register.errors.city") : undefined,
       zone: choosing && city && !chosenZone ? tp("register.errors.zone") : undefined,
-      address: address.trim() === "" ? tp("register.errors.address") : undefined,
+      address: oneLine(address) === "" ? tp("register.errors.address") : undefined,
+      name: further && oneLine(branchName) === "" ? tp("storefront.errors.name") : undefined,
     };
     setErrors(found);
     // What the server said is missing, the submission needs: said on its card before anything goes.
@@ -360,7 +404,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
           ready = false;
         }
     }
-    return !found.city && !found.zone && !found.address && ready;
+    return !found.city && !found.zone && !found.address && !found.name && ready;
   }
 
   /** The branch changed meanwhile: shows it as it is now, with the refusal, for the person to check. */
@@ -397,6 +441,10 @@ function BranchForm({ mode: given }: { mode: Mode }) {
       if (failure.kind === "missing" && param === "category_ids") {
         void client.invalidateQueries({ queryKey: keys.categories() });
         setErrors({ refusal: tp("register.errors.categoryClosed") });
+        return;
+      }
+      if (further && param.endsWith("name")) {
+        setErrors({ name: tp("storefront.errors.noNumber") });
         return;
       }
       if (param === "business_name" || param.endsWith("name")) {
@@ -451,11 +499,12 @@ function BranchForm({ mode: given }: { mode: Mode }) {
 
   /** The application saved: its merchant and branch, or null if the save didn't go through. */
   async function saveBranch(action: "submit" | "save"): Promise<Saved | null> {
-    const fields = { name: business, address: address.trim(), hours };
+    const fields = { name: further ? oneLine(branchName) : business, address: oneLine(address), hours };
     try {
       if (made) {
         // Saved by an earlier try of this screen: only what changed since, never a second business.
         const change: BranchChange = {};
+        if (fields.name !== made.name) change.name = fields.name;
         if (fields.address !== made.address) change.address = fields.address;
         if (JSON.stringify(hours) !== JSON.stringify(made.hours)) change.hours = hours;
         if (Object.keys(change).length > 0) {
@@ -467,11 +516,17 @@ function BranchForm({ mode: given }: { mode: Mode }) {
           });
           const answer = await updateBranch(send, made.branchId, fresh.data.version, change);
           client.setQueryData(keys.branch(answer.data.id), answer);
-          setMade({ ...made, address: fields.address, hours });
+          setMade({ ...made, name: fields.name, address: fields.address, hours });
         }
         return { merchantId: made.merchantId, branchId: made.branchId };
       }
-      const place = { city: city?.name ?? "", zone: chosenZone?.name ?? "", address: fields.address, hours };
+      const place = {
+        city: city?.name ?? "",
+        zone: chosenZone?.name ?? "",
+        name: fields.name,
+        address: fields.address,
+        hours,
+      };
       if (mode.kind === "new") {
         // The key kept with step 1, the same for every try from this note (T54); the screen's own if
         // the phone can't keep it.
@@ -674,6 +729,13 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         onPick: () => void attachments[kind].pick(pickDocument),
         onRemove: attachments[kind].remove,
       }))}
+      further={further}
+      name={branchName}
+      onName={(text) => {
+        setBranchName(text);
+        setErrors((now) => ({ ...now, name: undefined }));
+      }}
+      nameError={errors.name}
       busy={busy}
       onSubmit={() => {
         void run("submit");

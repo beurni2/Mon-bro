@@ -271,7 +271,9 @@
       "activeRole": "Rôle actif · {role}",
       "howTitle": "Pour obtenir ce droit",
       "howBody": "Le propriétaire peut modifier votre rôle et vos droits pour cette boutique.",
-      "back": "Revenir à Boutique"
+      "back": "Revenir à Boutique",
+      "storefrontTitle": "Accès à la fiche refusé",
+      "storefrontBody": "La fiche de la boutique est gérée par le propriétaire ou un responsable disposant du droit de gérer les boutiques."
     }
   },
   "roles": {
@@ -497,6 +499,78 @@
       "forbidden": "Votre rôle ne permet pas de gérer le stock de cette boutique.",
       "gone": "Cette boutique n’est plus accessible depuis ce compte.",
       "invalid": "Vérifiez les informations saisies, puis réessayez."
+    }
+  },
+  "storefront": {
+    "link": "Fiche de la boutique",
+    "addBranch": "Ajouter une boutique",
+    "ficheTitle": "Fiche de votre boutique",
+    "name": "Nom commercial",
+    "place": "Ville et zone",
+    "placeValue": "{city} · {zone}",
+    "placeSpoken": "Ville et zone, {city} · {zone}. La zone d’une boutique ne se change pas ici.",
+    "address": "Adresse physique",
+    "toHours": "Modifier les horaires",
+    "toPreview": "Aperçu public",
+    "saveFiche": "Enregistrer la fiche",
+    "savingFiche": "Enregistrement de la fiche…",
+    "hoursTitle": "Horaires d’ouverture",
+    "daysRange": "{from} à {to}",
+    "opens": "Ouverture",
+    "closes": "Fermeture",
+    "closed": "Fermé",
+    "closedOn": "Fermé, {days}",
+    "addSlot": "Ajouter un créneau",
+    "addSlotOn": "Ajouter un créneau, {days}",
+    "removeSlot": "Retirer ce créneau",
+    "removeSlotOn": "Retirer le deuxième créneau, {days}",
+    "split": "Régler chaque jour",
+    "splitOn": "Régler chaque jour, {days}",
+    "slotSpoken": "{field}, {days}",
+    "secondSlot": "Deuxième créneau",
+    "hoursNotice": "Les horaires sont affichés sur la fiche publique de {branch} à {zone}.",
+    "saveHours": "Enregistrer les horaires",
+    "savingHours": "Enregistrement des horaires…",
+    "previewBadge": "Aperçu · visible avant publication",
+    "previewBadgePublished": "Aperçu · fiche publiée",
+    "previewPlace": "{zone} · {city}",
+    "standing": {
+      "verified": {
+        "title": "Boutique vérifiée",
+        "line": "Adresse et façade examinées."
+      },
+      "restricted": {
+        "title": "Boutique vérifiée",
+        "line": "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."
+      },
+      "closed": {
+        "title": "Boutique indisponible",
+        "line": "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment."
+      }
+    },
+    "addressTitle": "Adresse",
+    "hoursShort": "Horaires",
+    "hoursNone": "Horaires non renseignés",
+    "closedRun": "{days} · fermé",
+    "noPlans": "Aucun Plan d’offre actif",
+    "noPlansBody": "Les offres de cette boutique apparaîtront ici.",
+    "backToFiche": "Revenir à la fiche",
+    "conflict": "La fiche a changé entre-temps. Voici ce qui est enregistré, avec vos modifications : vérifiez puis enregistrez.",
+    "errors": {
+      "time": "Indiquez une heure, par exemple 8 h ou 08:30.",
+      "order": "La fermeture doit venir après l’ouverture.",
+      "overlap": "Ce créneau doit commencer après la fin du précédent.",
+      "name": "Indiquez le nom commercial.",
+      "address": "Indiquez l’adresse de la boutique.",
+      "noNumber": "Ce texte sera public : retirez le numéro de téléphone.",
+      "noChange": "Aucune modification à enregistrer.",
+      "hoursRefused": "Ces horaires n’ont pas été acceptés. Vérifiez chaque créneau, puis enregistrez."
+    },
+    "addBranchSave": "Ajouter la boutique",
+    "hoursConflict": "Les horaires ont changé entre-temps. Voici ce qui est enregistré, avec les jours que vous avez modifiés : vérifiez puis enregistrez.",
+    "unpublished": {
+      "title": "Fiche pas encore publiée",
+      "line": "Les acheteurs verront cette fiche une fois la boutique vérifiée par l’équipe Mon Bro."
     }
   }
 }

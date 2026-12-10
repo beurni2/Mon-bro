@@ -117,9 +117,9 @@ export const createBranch = async (
     ),
   );
 
-/** What a branch's owner changes: its address, its hours, and its photos (ready uploads, or its own
- * photos' ids to keep them), each only when it changed. */
-export type BranchChange = Partial<Pick<BranchFields, "address" | "hours">> & { photo_upload_ids?: string[] };
+/** What a branch's owner or a manager there changes: its name (M20 / Fiche), its address, its hours,
+ * and its photos (ready uploads, or its own photos' ids to keep them), each only when it changed. */
+export type BranchChange = Partial<BranchFields> & { photo_upload_ids?: string[] };
 
 export const updateBranch = async (
   send: Send,

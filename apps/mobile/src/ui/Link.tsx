@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { Icon } from "./Icon.tsx";
 import { color, touch } from "./theme.ts";
-import { Txt } from "./Txt.tsx";
+import { HANG, Txt } from "./Txt.tsx";
 
 export function Link({
   label,
@@ -51,13 +51,13 @@ export function Link({
       {chevron ? (
         <View style={styles.inline}>
           <Txt variant="strong" tone="forest" style={[styles.label, styles.shrink]}>
-            {label}
+            {label + HANG}
           </Txt>
           <Icon name="forward" size={17} color={color.forest} />
         </View>
       ) : (
         <Txt variant="strong" tone="forest" style={[styles.label, align === "end" && styles.endText]}>
-          {label}
+          {label + HANG}
         </Txt>
       )}
     </Pressable>

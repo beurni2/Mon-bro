@@ -27,7 +27,7 @@ import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { HANG, Txt } from "../ui/Txt.tsx";
 
 export type ProTab = "home" | "requests" | "offers" | "sales";
 
@@ -51,12 +51,6 @@ export type ProHeaderProps = {
   /** Opens M03 / Changer de boutique: only for someone who works at more than one branch. */
   onSwitch?: (() => void) | undefined;
 };
-
-/** A hair space after the branch's name. The scope is a box only as wide as its words, and on
- * Android a box laid out a pixel short of them broke before the last word ("Aucune / boutique" on
- * the emulator, with room to spare). The space is measured with the words but hangs past the line's
- * end when it breaks, so the words always fit their box; nothing reads it out. */
-const HANG = "\u200A";
 
 export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
   const scope = branch ? (
