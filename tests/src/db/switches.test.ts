@@ -56,17 +56,36 @@ function idOf(where: Shop, scope: Scope): string {
   return { locality: where.loc, zone: where.zon, merchant: where.mer, branch: where.brn }[scope];
 }
 
-/** A history row, as the API writes it with each state. */
+/**
+ * The preview a change applies: usr_admin's, of that switch in that state, counted at the version
+ * before `version`, made at AT and holding until 2099 (unless `until` says otherwise).
+ */
+async function previewOf(
+  tx: TransactionSql,
+  row: { key: Key; scope: Scope; scopeId: string; enabled: boolean; version: number; until?: string },
+): Promise<string> {
+  const previewId = id("fsp");
+  await tx`
+    INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                            impact_branches, impact_buyers, impact_open_requests, created_at,
+                                            expires_at)
+    VALUES (${previewId}, 'usr_admin', ${row.key}, ${row.scope}, ${row.scopeId}, ${row.enabled}, ${row.version - 1},
+            1, 0, 0, ${AT}, ${row.until ?? "2099-01-01T00:00:00Z"})`;
+  return previewId;
+}
+
+/** A history row, as the API writes it with each state, from its own preview. */
 async function history(
   tx: TransactionSql,
   row: { switchId: string; key: Key; scope: Scope; scopeId: string; enabled: boolean; version: number; at: string },
 ): Promise<void> {
   const branch = row.scope === "branch";
+  const previewId = await previewOf(tx, row);
   await tx`
     INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, scope_zone_id,
                                            scope_zone_name, enabled, reason, operator_id, impact_branches,
                                            impact_buyers, impact_open_requests, version, effective_at)
-    VALUES (${id("fsc")}, ${id("fsp")}, ${row.switchId}, ${row.key}, ${row.scope}, ${row.scopeId}, 'Gounghin',
+    VALUES (${id("fsc")}, ${previewId}, ${row.switchId}, ${row.key}, ${row.scope}, ${row.scopeId}, 'Gounghin',
             ${branch ? id("zon") : null}, ${branch ? "Gounghin" : null}, ${row.enabled}, 'Ouverture du pilote',
             'usr_admin', 1, 0, 0, ${row.version}, ${row.at})`;
 }
@@ -231,18 +250,54 @@ describe("a feature switch", () => {
         REFUSED,
       );
       expect(await sqlState(tx, (sp) => sp`TRUNCATE app.feature_switch_change`)).toBe(REFUSED);
-      const change = (sp: TransactionSql, scope: Scope, zone: string | null, zoneName: string | null) =>
-        sp`INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
+      const change = async (sp: TransactionSql, scope: Scope, zone: string | null, zoneName: string | null) => {
+        const scopeId = idOf(where, scope);
+        const previewId = await previewOf(sp, { key: "requests", scope, scopeId, enabled: true, version: 1 });
+        await sp`INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
                                                   scope_zone_id, scope_zone_name, enabled, reason, operator_id,
                                                   impact_branches, impact_buyers, impact_open_requests, version,
                                                   effective_at)
-           VALUES (${id("fsc")}, ${id("fsp")}, ${id("fsw")}, 'requests', ${scope}, ${idOf(where, scope)}, 'Pissy',
+           VALUES (${id("fsc")}, ${previewId}, ${id("fsw")}, 'requests', ${scope}, ${scopeId}, 'Pissy',
                    ${zone}, ${zoneName}, true, 'Ouverture', 'usr_admin', 0, 0, 0, 1, ${AT})`;
+      };
       expect(await sqlState(tx, (sp) => change(sp, "branch", null, null))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => change(sp, "zone", where.zon, "Gounghin"))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => change(sp, "branch", where.zon, null))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => change(sp, "branch", where.zon, "Gounghin"))).toBe("none");
       expect(await sqlState(tx, (sp) => change(sp, "zone", null, null))).toBe("none");
+    });
+  });
+
+  it("is its own operator's preview applied while it held, and a preview never changes", async () => {
+    await rolledBack(sql, async (tx) => {
+      const where = await shop(tx);
+      const scopeId = where.zon;
+      const asked = { key: "offer_plans" as const, scope: "zone" as const, scopeId, enabled: false, version: 1 };
+      const change = async (
+        sp: TransactionSql,
+        previewId: string,
+        differ: { operator?: string; key?: Key; enabled?: boolean; version?: number; at?: string } = {},
+      ) => {
+        await sp`INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
+                                                  enabled, reason, operator_id, impact_branches, impact_buyers,
+                                                  impact_open_requests, version, effective_at)
+           VALUES (${id("fsc")}, ${previewId}, ${id("fsw")}, ${differ.key ?? asked.key}, 'zone', ${scopeId}, 'Pissy',
+                   ${differ.enabled ?? asked.enabled}, 'Fermeture', ${differ.operator ?? "usr_admin"}, 1, 0, 0,
+                   ${differ.version ?? 1}, ${differ.at ?? LATER})`;
+      };
+      const previewId = await previewOf(tx, asked);
+      expect(await sqlState(tx, (sp) => change(sp, id("fsp")))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => change(sp, previewId, { operator: "usr_other" }))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => change(sp, previewId, { key: "requests" }))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => change(sp, previewId, { enabled: true }))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => change(sp, previewId, { version: 2 }))).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => change(sp, previewId, { at: "2026-12-01T00:00:00Z" }))).toBe(REFUSED);
+      const lapsed = await previewOf(tx, { ...asked, until: LATER });
+      expect(await sqlState(tx, (sp) => change(sp, lapsed))).toBe(REFUSED);
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.feature_switch_preview SET enabled = true WHERE id = ${previewId}`),
+      ).toBe(REFUSED);
+      expect(await sqlState(tx, (sp) => change(sp, previewId))).toBe("none");
     });
   });
 });

@@ -283,9 +283,10 @@ const SWITCHES_LOCK = 0x6d6f6e62726f3a73n;
 /**
  * The feature switches' lock (S14): shared by a preview, so its version and counts come from one
  * state of the switches, taken whole by a change, so changes come one at a time and the history's
- * order is the order they committed in (db/migrations/0013). Nothing else is taken after it, so it
- * joins no lock order (T24). An advisory lock held to the transaction's end: a switch that doesn't
- * exist yet has no row to lock.
+ * order is the order they committed in (db/migrations/0013). Taken after the receipt and before any
+ * row lock; only the key-share lock a new switch's foreign key takes on its scope's row follows it,
+ * which no command that locks a place or a shop waits on, so it joins no lock order (T24). An
+ * advisory lock held to the transaction's end: a switch that doesn't exist yet has no row to lock.
  */
 export async function lockSwitches(tx: postgres.TransactionSql, mode: "shared" | "whole"): Promise<void> {
   const key = SWITCHES_LOCK.toString();
@@ -298,7 +299,7 @@ export interface AuditEvent {
   readonly actorId: string;
   readonly action: string;
   readonly targetType:
-    "locality" | "zone" | "merchant" | "branch" | "verification" | "document" | "catalog_proposal" | "variant";
+    "locality" | "zone" | "verification" | "document" | "catalog_proposal" | "variant" | "feature_switch";
   readonly targetId: string;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes

@@ -281,10 +281,15 @@ export async function applyFeatureSwitch(
     operationId: "applyFeatureSwitch",
     key,
     hash: requestHash(request.method, request.url, body),
-    mayReplay: async (tx: postgres.TransactionSql) => {
+    // A replay asks the policy again, then T44 again: a stored change that turned paid joins on
+    // answers PAID_JOINS_LOCKED wherever they're locked, as a fresh apply would.
+    mayReplay: async (tx: postgres.TransactionSql, answer: string) => {
       const now = await deps.clock.sample(tx);
       const operator = studioActor(request, "applyFeatureSwitch", now);
-      return "refusal" in operator ? operator : undefined;
+      if ("refusal" in operator) return operator;
+      const stored = JSON.parse(answer) as { key?: unknown; enabled?: unknown };
+      const locked = stored.key === "paid_joins" && paidJoinsLocked(deps, stored.key, stored.enabled === true);
+      return locked ? { refusal: "PAID_JOINS_LOCKED" as const } : undefined;
     },
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
@@ -305,17 +310,22 @@ export async function applyFeatureSwitch(
         impact_branches: number;
         impact_buyers: number;
         impact_open_requests: number;
+        created_us: string;
         expires_us: string;
       }[]
     >`
       SELECT key, scope, scope_id, enabled, switch_version, impact_branches, impact_buyers, impact_open_requests,
+             (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
              (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
       FROM app.feature_switch_preview
       WHERE id = ${body.preview_id} AND operator_id = ${operator.userId}
     `;
     if (!preview) return { refusal: "NOT_FOUND", facts: { param: "preview_id" } };
     if (paidJoinsLocked(deps, preview.key, preview.enabled)) return { refusal: "PAID_JOINS_LOCKED" };
-    if (now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n)) return { refusal: "PREVIEW_STALE" };
+    // Only while it holds: from its making (a clock set back on `dev` reads as stale) to its expiry.
+    const made = fromMicros(preview.created_us) ?? 0n;
+    const expires = fromMicros(preview.expires_us) ?? 0n;
+    if (now.epochMicroseconds < made || now.epochMicroseconds >= expires) return { refusal: "PREVIEW_STALE" };
     const current = await switchAt(tx, preview.key, preview.scope, preview.scope_id);
     if ((current?.version ?? 0) !== preview.switch_version) return { refusal: "PREVIEW_STALE" };
     const impact = await impactOf(tx, preview.scope, preview.scope_id);
@@ -351,16 +361,18 @@ export async function applyFeatureSwitch(
                 ${column("zone")}, ${column("merchant")}, ${column("branch")}, ${preview.enabled}, 1, ${at}, ${at})
       `;
     } else {
-      await tx`
+      // The version again, though the lock already holds it: a second look costs nothing.
+      const flipped = await tx`
         UPDATE app.feature_switch SET enabled = ${preview.enabled}, version = ${version}, changed_at = ${at}
-        WHERE id = ${switchId}
+        WHERE id = ${switchId} AND version = ${current.version}
       `;
+      if (flipped.count !== 1) return { refusal: "PREVIEW_STALE" };
     }
     await audit(tx, {
       actorId: operator.userId,
       action: preview.enabled ? "feature_switch.on" : "feature_switch.off",
-      targetType: preview.scope,
-      targetId: preview.scope_id,
+      targetType: "feature_switch",
+      targetId: switchId,
       reason: body.reason,
       requestId: request.id,
       now,
@@ -454,8 +466,11 @@ export async function listFeatureSwitchChanges(
 /**
  * Merchants for S14's picker (listStudioMerchants): each word of `q`, folded as the catalog folds
  * text, starts a word of the folded business name ("awa" finds "Maison Awa", "electro" "Wend
- * Électronique"); by business name in French order, then id; each with its branches by name and
- * their zones. Nothing of its verification, owner or staff. The cursor is the last merchant's id.
+ * Électronique"), and a number matches a whole number, as the catalog's search does
+ * (`app.starts_a_word`: "20" doesn't find "Boutique 2000"); a `q` of nothing but punctuation has no
+ * word to find, so nothing matches it. By business name in French order, then id; each with its
+ * branches by name and their zones. Nothing of its verification, owner or staff. The cursor is the
+ * last merchant's id.
  */
 export async function listStudioMerchants(
   deps: Deps,
@@ -469,6 +484,7 @@ export async function listStudioMerchants(
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "listStudioMerchants", now);
     if ("refusal" in actor) return actor;
+    if (query.q !== undefined && words.length === 0) return { merchants: [], shown: [], branches: [] };
     let after: { name: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       const [from] = await tx<{ name: string }[]>`

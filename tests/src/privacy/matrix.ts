@@ -757,6 +757,10 @@ const AT_COMPETITOR: ProposalAt = {
   branch: (w) => w.shops.competitorBranch,
   readers: ["seller.competing_branch", ...PROPOSAL_READERS],
 };
+const AT_SUSPENDED: ProposalAt = {
+  branch: (w) => w.shops.suspendedBranch,
+  readers: [...SUSPENDED_BRANCH_STAFF, ...PROPOSAL_READERS],
+};
 const AT_UNKNOWN: ProposalAt = { branch: () => random("brn"), readers: [] };
 
 /** Who holds a catalog task at the first branch (decide.ts CATALOG_TASKS): the owner, the manager, the sales clerk. */
@@ -889,6 +893,11 @@ const STOCK_AT_SECOND: StockAt = {
   branch: (w) => w.shops.otherBranch,
   readers: SECOND_BRANCH_STAFF,
   adjusters: ["staff.owner"],
+};
+const STOCK_AT_SUSPENDED: StockAt = {
+  branch: (w) => w.shops.suspendedBranch,
+  readers: SUSPENDED_BRANCH_STAFF,
+  adjusters: ["staff.owner", "staff.suspended_branch"],
 };
 const STOCK_AT_COMPETITOR: StockAt = {
   branch: (w) => w.shops.competitorBranch,
@@ -1064,11 +1073,14 @@ const DOSSIER_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, 
  * fixed, so `dev`'s test numbers hold them; no answer carries one whole (T13), nor anything that says
  * whether it has an account (T21).
  */
-function invitationRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "unlisted") {
+function invitationRequest(
+  kind: "fresh" | "replay" | "mismatch" | "keyless" | "unlisted",
+  branch: (w: ReturnType<typeof planted>) => string = (w) => w.shops.branch,
+) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const phone = kind === "unlisted" ? phoneSentinel(`a number dev doesn't hold, invited as ${role}`) : w.number();
-    const body = { phone: phone.e164, role: "cashier", branch_id: w.shops.branch };
+    const body = { phone: phone.e164, role: "cashier", branch_id: branch(w) };
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && role === "staff.owner") {
       await inject({
@@ -1922,6 +1934,13 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "seller.competing_branch": ofBranch(201) }),
       },
       {
+        // A suspended branch keeps its staff's rights; only its features are off (A14).
+        name: "at the suspended branch, by its manager or the owner",
+        database: "answers",
+        request: proposalRequest("fresh", AT_SUSPENDED),
+        cells: shopCells({ "staff.owner": ofBranch(201), "staff.suspended_branch": ofBranch(201) }),
+      },
+      {
         name: "at an unknown branch",
         database: "answers",
         request: proposalRequest("fresh", AT_UNKNOWN),
@@ -2519,6 +2538,13 @@ export const MATRIX: readonly Row[] = [
         cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
       },
       {
+        // A suspended branch keeps its staff's rights; only its features are off (A14).
+        name: "the suspended branch's stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: stockReaders(SUSPENDED_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
         name: "an unknown branch",
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
@@ -2584,6 +2610,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
         cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
+      },
+      {
+        name: "the suspended branch's history",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: stockReaders(SUSPENDED_BRANCH_STAFF, ofBranch(200)),
       },
       {
         name: "an unknown branch",
@@ -2676,6 +2708,14 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
         request: movementRequest("receipt", STOCK_AT_COMPETITOR),
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        // A suspended branch keeps its staff's rights; only its features are off (A14).
+        name: "at the suspended branch, by its manager or the owner",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        request: movementRequest("receipt", STOCK_AT_SUSPENDED),
+        cells: shopCells({ "staff.owner": ofBranch(201), "staff.suspended_branch": ofBranch(201) }),
       },
       {
         name: "at an unknown branch",
@@ -2822,6 +2862,14 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ merchant_id: planted(world).shops.merchant }),
         request: invitationRequest("keyless"),
         cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
+      },
+      {
+        // A suspended branch keeps its staff; the owner still invites there (A14).
+        name: "a fresh number at the suspended branch",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("fresh", (w) => w.shops.suspendedBranch),
+        cells: ownerCells(ofOwner(201)),
       },
       {
         name: "the competitor",

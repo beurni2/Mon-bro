@@ -1,6 +1,8 @@
 // What the tests use beside the package's main entry (`@monbro/api/testing`): the fake clock, and the
 // sign-in's doubles (fixed keys, a recording SMS adapter, a planted session, a TOTP code), and an
-// in-memory Storage, and the catalog's text rules (the seed's forms are checked against them).
+// in-memory Storage, and the catalog's text rules (the seed's forms are checked against them), and
+// a request's hash as a receipt keeps it (a test plants a receipt as another environment stored it).
+export { requestHash } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
 export type { AuthConfig } from "./auth/config.ts";

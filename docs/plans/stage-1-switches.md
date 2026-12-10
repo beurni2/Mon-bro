@@ -32,9 +32,9 @@ Written on 10 December 2026 by the api thread, after the staff PR (#75, `cd20e1d
     - the list's order and names, a branch with its zone, and a renamed branch read with its new name while the history keeps the old;
     - previews: each scope; an unknown scope id, and a zone's id given as a locality's, NOT_FOUND; each no-op INVALID_REQUEST naming `enabled`; the impact at each scope; ten minutes; nothing written but the preview;
     - paid joins on with a `prod` app: PAID_JOINS_LOCKED at the preview, and at the apply of a preview made on `dev` (the same database), nothing written; off allowed;
-    - applies: the switch made at version 1, then flipped at 2; the history, the audit event and the outbox event; the replay byte for byte; IDEMPOTENCY_MISMATCH; another operator's preview NOT_FOUND; expired (the fake clock); a version moved by another change; a branch added to the zone since; **a race with real connections**: two previews of one switch at one version, the first apply paused after the lock, the second waiting on it and then PREVIEW_STALE;
+    - applies: the switch made at version 1, then flipped at 2; the history, the audit event and the outbox event; the replay byte for byte; IDEMPOTENCY_MISMATCH; another operator's preview NOT_FOUND; expired (the fake clock); a version moved by another change; a branch added to the zone since; a clock set back before the preview was made; **races with real connections**: a change committing while an apply waits on the switches' lock (`places.ts` `whileLocked`), then PREVIEW_STALE; one preview applied twice at once under two keys, one change and one PREVIEW_STALE; a preview that waits for a change holding the lock, counted after it;
     - `listFeatureSwitchChanges`' order and paging, an unknown cursor INVALID_REQUEST;
-    - the storefront's standing: closed once the branch is suspended, and once its merchant is; restricted or verified again once one switch is back on;
+    - the storefront's standing: closed once the branch is suspended, and once its merchant is; verified, or restricted, again once one feature is back on at both scopes;
     - `listStudioMerchants`: words, accents, paging, branches with zones, an unknown cursor;
     - `listStudioStaff`: roles together, a revoked role gone, the enrolled flag, the last sign-in, no whole number.
 - **The privacy matrix** (`tests/src/privacy/`): `staff.suspended_branch` leaves `PENDING`: a manager at a fourth branch of the world's merchant, in the open zone, with every feature switched off there. Cells in every row; rows for the six routes; the suspended branch's own states in `getBranch`, `updateBranch` and `getStorefrontPreview` (existing access kept). Its name and id are sentinels for the owner, its manager and Studio's admin (the switches' list and history, `listStudioMerchants`); an operator's name for Studio's admin (`listStudioStaff`).
@@ -45,7 +45,30 @@ Written on 10 December 2026 by the api thread, after the staff PR (#75, `cd20e1d
 - **A switch's scope by foreign key,** so a switch can't name a missing place or shop; the history keeps names, not keys, so it outlives anything.
 - **Stage 1's suspended branch is five switches,** not a status of its own: S14's switches are per feature, and enforcement records after approval come in Stage 8 (`docs/plans/stage-1-api.md` section 8). A suspended branch keeps its stock, its staff, its catalog proposals and its fiche: those aren't the five features, and existing access is kept (A14).
 - **No new FQ.** The impact's buyers for a merchant or a branch (those whose Mes zones hold one of its branches' zones) is a count's definition, said in the plan and the code.
+- **The impact counts what the switch reaches,** not only where a feature's availability would change (the second review's finding 3): the contract's `Impact` is shared with geography's previews, which count reach, and names its buyers "whose Mes zones it touches". A preview that would change nothing already answers INVALID_REQUEST `enabled`.
+- **The history is tied to its preview** (after the reviews): a foreign key, and a trigger that refuses a change that isn't its own operator's preview of that switch and state, at the version after the one it counted, while it held (`app.check_change_preview`); previews never change (`feature_switch_preview_kept`). So the history's rows and the previews they name stay together.
 
 ## 4. Not in this slice
 
+- **T44 at the reads:** `app.feature_available` answers from the switches alone, whatever the environment. Stages 2 to 7's routes ask it through `decide`, which must refuse `paid_joins` outside `dev` whatever a switch says until a partner's evidence exists (the first review's finding 2); the API refuses turning them on there today.
+- **Reasons and T13:** a switch's reason, like a geography change's and a merge's, is checked for length only (`app.is_reason`) and read by Studio's admin alone. Whether reasons should refuse a phone number, as published text does (`holdsPhoneNumber`), is for all of Studio's reasons at once, before `prod`.
+
 Studio roles granted and removed from S14 (the `ops` workflow's staff-grant script does it, the contract's `listStudioStaff`); switches by payment network (T44, with the partner); the routes that offer the features (Stages 2 to 7), each asking `feature_available` through `decide`; buyers' recovery path when a zone closes or a branch is suspended (A14's transactions, Stage 2).
+
+## 5. What the reviews added
+
+Two fresh reviews of `c874af0` (`ci` green there, run 48627331322): privacy and security, no high or medium, 4 low and 3 nits; general and concurrency, no high or medium, 5 low and 4 nits. Fixed in the next commit unless answered here.
+
+- Privacy 1 (a stored change that turned paid joins on, replayed where they're locked, answered 201): `applyFeatureSwitch`'s `mayReplay` asks T44 again; `tests/src/studio/switches.test.ts`'s T44 test replays a planted receipt under a `prod` app (`@monbro/api/testing` `requestHash`).
+- Privacy 2 (`feature_available` has no T44 backstop): answered, section 4; the T44 audit row says so.
+- Privacy 3 (the suspended branch had states in three rows only): states in `listBranchStock`, `listStockMovements`, `recordStockMovement`, `proposeVariant` and `inviteStaff` (its manager and the owner allowed, everyone else as before); the manager's grant id is the suspended branch's staff's (`world.ts`).
+- Privacy 4 (operators' names open to the admin in every answer): a sentinel can name the only operations its readers see it in (`Sentinel.onlyIn`, `scanner.ts`); support's, finance's and a cell's staff member's names only in `listStudioStaff`; `scanner.test.ts` proves an `onlyIn` sentinel elsewhere is a finding for every role.
+- Privacy 5 and 6 (a preview could change; the history wasn't tied to its preview): section 3, "The history is tied to its preview"; `tests/src/db/switches.test.ts` "is its own operator's preview applied while it held, and a preview never changes"; the API reads a clock set back before the preview as PREVIEW_STALE, never reaching the backstop.
+- Privacy 7 (reasons and T13): answered, section 4.
+- General 1 (a `q` of punctuation listed every merchant): nothing matches it, after the policy, as in the catalog's search; tested.
+- General 2 (the audit event didn't name the feature): its target is the switch (`feature_switch`), which names the key and the scope; migration 0013's target types drop `merchant` and `branch`.
+- General 3 (the impact counts reach): answered, section 3.
+- General 4 (the world planted switches before staff grants, the removal locks the other way): planted after the grants.
+- General 5 (tests thinner than the plan): the plan's section 2 says what's built; a restricted shop's standing, the preview kept, and merchants of one name paged by id added.
+- Nits: `lockSwitches`'s comment says what follows it; the switch's update checks its version again; numbers in the merchant search match whole, as the catalog's do (said in `listStudioMerchants`'s comment); previews stay with the history rows that reference them, so the tests' removal leaves both.
+

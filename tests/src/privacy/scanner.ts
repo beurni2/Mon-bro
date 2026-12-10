@@ -691,7 +691,7 @@ export function scanAnswer(
     ([header, value]) => [header, normalized(headerText(value))] as const,
   );
   for (const sentinel of sentinels) {
-    if (sentinel.visibleTo.includes(answer.role)) continue;
+    if (sentinel.visibleTo.includes(answer.role) && (sentinel.onlyIn?.includes(op.id) ?? true)) continue;
     const forms = sentinel.forms.map(normalized);
     if (forms.some((form) => bodyText.includes(form))) add("sentinel", `${sentinel.label} is in the body`);
     for (const [header, text] of headerTexts) {

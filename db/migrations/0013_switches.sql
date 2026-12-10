@@ -85,17 +85,21 @@ CREATE TABLE app.feature_switch_preview (
   CHECK (expires_at > created_at)
 );
 ALTER TABLE app.feature_switch_preview ENABLE ROW LEVEL SECURITY;
+-- A preview never changes: an apply checks what it counted against the state then.
+CREATE TRIGGER feature_switch_preview_kept BEFORE UPDATE ON app.feature_switch_preview
+  FOR EACH ROW EXECUTE FUNCTION app.refuse_change('a preview never changes');
 
 -- The switches' history (spec §19: a versioned change with its actor, reason, preview and effective
--- time; S14's audit trail, and its rollback path, which is another change). One per preview and per
--- switch version, naming the switch by its id (no foreign key: the history outlives it). The scope's name, and a branch's zone, as they were when it was made (T59: what
+-- time; S14's audit trail, and its rollback path, which is another change). One per preview, which
+-- it references, and per switch version, naming the switch by its id (no foreign key: the history
+-- outlives it). The scope's name, and a branch's zone, as they were when it was made (T59: what
 -- Studio showed stays with the record), so it names no key and outlives anything; so does the
 -- operator, who has no foreign key. Changes are serialized by the switches' advisory lock
 -- (services/api/src/command.ts `lockSwitches`), so `seq` is their order of commit. Append-only.
 CREATE TABLE app.feature_switch_change (
   id app.id PRIMARY KEY,
   seq bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
-  preview_id app.id NOT NULL UNIQUE,
+  preview_id app.id NOT NULL UNIQUE REFERENCES app.feature_switch_preview (id),
   switch_id app.id NOT NULL,
   key text NOT NULL CHECK (key IN ('requests', 'daily_prices', 'buying_plans', 'offer_plans', 'paid_joins')),
   scope text NOT NULL CHECK (scope IN ('locality', 'zone', 'merchant', 'branch')),
@@ -120,6 +124,27 @@ CREATE TRIGGER feature_switch_change_kept BEFORE UPDATE OR DELETE ON app.feature
   FOR EACH ROW EXECUTE FUNCTION app.refuse_change('the switches'' history is append-only');
 CREATE TRIGGER feature_switch_change_no_truncate BEFORE TRUNCATE ON app.feature_switch_change
   FOR EACH STATEMENT EXECUTE FUNCTION app.refuse_change('the switches'' history is append-only');
+
+-- A change is its own operator's preview applied while it held: the same operator, switch and state,
+-- at the version after the one it was counted against, before it expired. The API checks each
+-- before it writes (services/api/src/studio-switches.ts `applyFeatureSwitch`); this is the backstop.
+CREATE FUNCTION app.check_change_preview() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM app.feature_switch_preview p
+    WHERE p.id = NEW.preview_id AND p.operator_id = NEW.operator_id AND p.key = NEW.key AND p.scope = NEW.scope
+      AND p.scope_id = NEW.scope_id AND p.enabled = NEW.enabled AND NEW.version = p.switch_version + 1
+      AND NEW.effective_at >= p.created_at AND NEW.effective_at < p.expires_at
+  ) THEN
+    RAISE EXCEPTION 'app.feature_switch_change: % isn''t its preview applied while it held', NEW.id
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER feature_switch_change_from_preview BEFORE INSERT ON app.feature_switch_change
+  FOR EACH ROW EXECUTE FUNCTION app.check_change_preview();
 
 -- Every state a switch takes has its history row, in the same transaction: by the commit, a change
 -- of that switch at that version, to that state. The API writes both together
@@ -190,8 +215,9 @@ CREATE FUNCTION app.fold(value text) RETURNS text
            '[^a-z0-9]+', ' ', 'g'))
 $$;
 
--- The audit trail takes a switch; the outbox takes it too (ids, the key and the state only), for
--- what later stages derive from it.
+-- The audit trail takes a switch (its target the switch itself, which names the feature and the
+-- scope); the outbox takes it too (ids, the key and the state only), for what later stages derive
+-- from it.
 ALTER TABLE app.audit_event DROP CONSTRAINT audit_event_action_check;
 ALTER TABLE app.audit_event ADD CONSTRAINT audit_event_action_check CHECK (action IN (
   'geography.activate_locality', 'geography.deactivate_locality',
@@ -204,7 +230,8 @@ ALTER TABLE app.audit_event ADD CONSTRAINT audit_event_action_check CHECK (actio
 ));
 ALTER TABLE app.audit_event DROP CONSTRAINT audit_event_target_type_check;
 ALTER TABLE app.audit_event ADD CONSTRAINT audit_event_target_type_check
-  CHECK (target_type IN ('locality', 'zone', 'verification', 'document', 'catalog_proposal', 'variant', 'merchant', 'branch'));
+  CHECK (target_type IN ('locality', 'zone', 'verification', 'document', 'catalog_proposal', 'variant',
+                         'feature_switch'));
 ALTER TABLE app.outbox_event DROP CONSTRAINT outbox_event_event_type_check;
 ALTER TABLE app.outbox_event ADD CONSTRAINT outbox_event_event_type_check
   CHECK (event_type IN ('geography.changed', 'verification.decided', 'catalog_proposal.decided', 'variant.merged',

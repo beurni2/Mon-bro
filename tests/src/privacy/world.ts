@@ -118,6 +118,8 @@ export interface Sentinel {
   readonly forms: readonly string[];
   /** Roles that may read it in an answer. No log line may ever carry it. */
   readonly visibleTo: readonly Role[];
+  /** If given, the only operations whose answers those roles may read it in; elsewhere no one may. */
+  readonly onlyIn?: readonly string[];
 }
 
 /** A signed-in role's credentials for one request. */
@@ -645,26 +647,6 @@ export async function plantWorld(
         VALUES (${id}, ${owner}, ${publicId}, ${name}, ${where}, ${locality}, 'Rue 12', ${landmarkText},
                 ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${AT}, ${AT})`;
     }
-    // The suspended branch (Stage 1's suspension, S14): every feature switched off there, each with its
-    // history row, the day before, by an operator who isn't one of the world's. Its history's reason
-    // is Studio's admin's alone (listFeatureSwitchChanges), with the branch's name and zone.
-    const [zoneRow] = await tx<{ name: string }[]>`SELECT name FROM app.zone WHERE id = ${zone}`;
-    const suspension = nameSentinel("the suspended branch's switches' reason", ["studio.admin"]);
-    sentinels.push(suspension);
-    for (const key of ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"]) {
-      const switchId = random("fsw");
-      await tx`
-        INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, scope_zone_id,
-                                               scope_zone_name, enabled, reason, operator_id, impact_branches,
-                                               impact_buyers, impact_open_requests, version, effective_at)
-        VALUES (${random("fsc")}, ${random("fsp")}, ${switchId}, ${key}, 'branch', ${suspendedBranch},
-                ${suspendedBranchName.name}, ${zone}, ${zoneRow?.name ?? ""}, false, ${suspension.name},
-                ${random("usr")}, 1, 0, 0, 1, ${DAY_BEFORE})`;
-      await tx`
-        INSERT INTO app.feature_switch (id, key, scope, scope_id, branch_id, enabled, version, created_at, changed_at)
-        VALUES (${switchId}, ${key}, 'branch', ${suspendedBranch}, ${suspendedBranch}, false, 1, ${DAY_BEFORE},
-                ${DAY_BEFORE})`;
-    }
     await tx`
       INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
                                     created_at, updated_at)
@@ -686,7 +668,8 @@ export async function plantWorld(
       const id = random("grt");
       // A grant's id is in its merchant's list of staff, the owner's (listStaffGrants), and on the stock
       // movements its holder records, which the branch's readers see (StockMovement.recorded_by): only
-      // the owner (at either branch) and a manager record them (adjust_stock). A competitor's grants
+      // the owner (at any branch) and a manager, at the first branch or the suspended one, record them
+      // (adjust_stock). A competitor's grants
       // reach none of the roles: its owner isn't one, and its sales clerk records nothing.
       const readers: readonly Role[] =
         of !== merchant
@@ -695,7 +678,9 @@ export async function plantWorld(
             ? MERCHANT_STAFF
             : role === "manager" && at === branch
               ? FIRST_BRANCH_STAFF
-              : ["staff.owner"];
+              : role === "manager" && at === suspendedBranch
+                ? SUSPENDED_BRANCH_STAFF
+                : ["staff.owner"];
       sentinels.push(shopSentinel(`${role} ${user}'s grant's id`, [id], readers));
       if (of === merchant && role === "owner") team.ownerGrant = id;
       if (of === competitor && role === "sales_clerk") team.competitorGrant = id;
@@ -710,6 +695,35 @@ export async function plantWorld(
                                    updated_at)
       VALUES (${team.revokedGrant}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
               ${AT}, ${DAY_BEFORE}, ${AT})`;
+    // The suspended branch (Stage 1's suspension, S14): every feature switched off there, each with its
+    // preview and history row, the day before, by an operator who isn't one of the world's. Its
+    // history's reason is Studio's admin's alone (listFeatureSwitchChanges), with the branch's name and
+    // zone. After the grants, as the tests' removal takes the tables (../accounts.ts).
+    const [zoneRow] = await tx<{ name: string }[]>`SELECT name FROM app.zone WHERE id = ${zone}`;
+    const suspension = nameSentinel("the suspended branch's switches' reason", ["studio.admin"]);
+    sentinels.push(suspension);
+    const switcher = random("usr");
+    for (const key of ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"]) {
+      const switchId = random("fsw");
+      const previewId = random("fsp");
+      await tx`
+        INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                expires_at)
+        VALUES (${previewId}, ${switcher}, ${key}, 'branch', ${suspendedBranch}, false, 0, 1, 0, 0, ${DAY_BEFORE},
+                ${DAY_BEFORE}::timestamptz + interval '10 minutes')`;
+      await tx`
+        INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, scope_zone_id,
+                                               scope_zone_name, enabled, reason, operator_id, impact_branches,
+                                               impact_buyers, impact_open_requests, version, effective_at)
+        VALUES (${random("fsc")}, ${previewId}, ${switchId}, ${key}, 'branch', ${suspendedBranch},
+                ${suspendedBranchName.name}, ${zone}, ${zoneRow?.name ?? ""}, false, ${suspension.name},
+                ${switcher}, 1, 0, 0, 1, ${DAY_BEFORE})`;
+      await tx`
+        INSERT INTO app.feature_switch (id, key, scope, scope_id, branch_id, enabled, version, created_at, changed_at)
+        VALUES (${switchId}, ${key}, 'branch', ${suspendedBranch}, ${suspendedBranch}, false, 1, ${DAY_BEFORE},
+                ${DAY_BEFORE})`;
+    }
     // The owner's invitations (M21): one waiting for cashier.other_branch's number, finance at the
     // second branch, which its getMyPro lists and its acceptStaffGrant takes; one to that number that
     // the owner revoked before it was accepted; one to a number no account holds, cashier at the first
@@ -919,16 +933,19 @@ export async function plantWorld(
 
   /**
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
-   * name is for `seenBy` alone (an operator named on a change, spec §19), and no one's otherwise.
+   * name is for `seenBy` alone, and only in `onlyIn`'s answers unless it's null: by default Studio's admin
+   * in its list of operators (listStudioStaff, S14) and nowhere else; an operator named on a change
+   * (spec §19) is seen wherever the change is.
    */
   async function makeStaff(
     role: "admin" | "support" | "finance",
     enrolled: boolean,
     label: string,
     seenBy: readonly Role[] = ["studio.admin"],
+    onlyIn: readonly string[] | null = ["listStudioStaff"],
   ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
     const phone = signInNumber(`${label}'s number`);
-    const name = nameSentinel(`${label}'s name`, seenBy);
+    const name = { ...nameSentinel(`${label}'s name`, seenBy), ...(onlyIn === null ? {} : { onlyIn }) };
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
     const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
@@ -951,9 +968,11 @@ export async function plantWorld(
         true,
         role,
         // The admin applies the matrix's changes, so its name is on them, which the history's
-        // readers see (GeographyChange.by; S01); Studio's admin reads every operator's name in S14's
-        // list (listStudioStaff), and no other answer names support or finance.
+        // readers see (GeographyChange.by; S01), in any of their answers; Studio's admin reads every
+        // operator's name in S14's list (listStudioStaff), and no other answer names support or
+        // finance (the default).
         role === "studio.admin" ? ["studio.admin", "studio.support"] : ["studio.admin"],
+        role === "studio.admin" ? null : ["listStudioStaff"],
       )
     ).userId;
   }

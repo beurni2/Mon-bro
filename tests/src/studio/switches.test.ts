@@ -7,6 +7,8 @@
 // storefront closed; the merchants found by their words; the operators masked.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
+import type { Sql, TransactionSql } from "postgres";
+import { requestHash } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json, type Kit } from "../identity/kit.ts";
 import { AT, buyer, call, label, operator, Places, uid, whileLocked } from "../geography/places.ts";
@@ -55,6 +57,27 @@ async function switched(token: string, key: Key, scope: Scope, scopeId: string, 
   return answer.json<Json>();
 }
 
+/**
+ * A preview written straight into the database, as `operatorId` would have made it at `AT`, holding
+ * until 2099: what a change written beside it in a test needs (db/migrations/0013's backstop).
+ */
+async function plantPreview(
+  sql: Sql | TransactionSql,
+  operatorId: string,
+  key: Key,
+  scope: Scope,
+  scopeId: string,
+  enabled: boolean,
+): Promise<string> {
+  const id = uid("fsp");
+  await sql`
+    INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                            impact_branches, impact_buyers, impact_open_requests, created_at,
+                                            expires_at)
+    VALUES (${id}, ${operatorId}, ${key}, ${scope}, ${scopeId}, ${enabled}, 0, 1, 0, 0, ${AT}, '2099-01-01T00:00:00Z')`;
+  return id;
+}
+
 /** A town: an open zone with a shop's branch, and a second zone. */
 async function town(): Promise<{ locality: string; zone: string; other: string; at: Shop }> {
   const locality = (await places.locality(true)).id;
@@ -71,7 +94,8 @@ async function written(
   const [row] = await kit.sql<{ switches: number; changes: number; audits: number; events: number }[]>`
     SELECT (SELECT count(*)::int FROM app.feature_switch WHERE scope_id = ${scopeId}) AS switches,
            (SELECT count(*)::int FROM app.feature_switch_change WHERE scope_id = ${scopeId}) AS changes,
-           (SELECT count(*)::int FROM app.audit_event WHERE target_id = ${scopeId}) AS audits,
+           (SELECT count(*)::int FROM app.audit_event a JOIN app.feature_switch s ON s.id = a.target_id
+            WHERE s.scope_id = ${scopeId}) AS audits,
            (SELECT count(*)::int FROM app.outbox_event e JOIN app.feature_switch s ON s.id = e.aggregate_id
             WHERE s.scope_id = ${scopeId}) AS events
   `;
@@ -153,6 +177,8 @@ describe("previewing a switch (S14; ux §27)", () => {
       expect(shown).toMatchObject({ key: "requests", scope, scope_id: scopeId, enabled });
       expect(Date.parse(shown["expires_at"] as string) - Date.parse(shown["server_time"] as string)).toBe(10 * 60_000);
       expect(await written(scopeId)).toEqual({ switches: 0, changes: 0, audits: 0, events: 0 });
+      const kept = await kit.sql`SELECT 1 FROM app.feature_switch_preview WHERE id = ${shown["preview_id"] as string}`;
+      expect(kept, `${scope} ${scopeId}: the preview kept`).toHaveLength(1);
     }
     const branch = await previewed(admin.access, "offer_plans", "branch", place.at.branchId, false);
     expect(branch["scope_name"]).toBe("Maison Awa");
@@ -210,11 +236,12 @@ describe("previewing a switch (S14; ux §27)", () => {
       async (tx) => {
         await tx`SET CONSTRAINTS ALL DEFERRED`;
         const switchId = uid("fsw");
+        const previewId = await plantPreview(tx, admin.id, "buying_plans", "locality", place.locality, true);
         await tx`
           INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
                                                  reason, operator_id, impact_branches, impact_buyers,
                                                  impact_open_requests, version, effective_at)
-          VALUES (${uid("fsc")}, ${uid("fsp")}, ${switchId}, 'buying_plans', 'locality', ${place.locality}, 'Ville',
+          VALUES (${uid("fsc")}, ${previewId}, ${switchId}, 'buying_plans', 'locality', ${place.locality}, 'Ville',
                   true, 'Pendant', ${admin.id}, 1, 0, 0, 1, ${AT})`;
         await tx`
           INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
@@ -243,19 +270,26 @@ describe("paid joins outside dev (T44)", () => {
       expect([back.statusCode, codeOf(back)], scope).toEqual([409, "PAID_JOINS_LOCKED"]);
     }
     // A preview made where paid joins could be turned on, applied outside `dev`.
-    const planted = uid("fsp");
-    await kit.sql`
-      INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
-                                              impact_branches, impact_buyers, impact_open_requests, created_at,
-                                              expires_at)
-      VALUES (${planted}, ${admin.id}, 'paid_joins', 'locality', ${place.locality}, true, 0, 1, 0, 0,
-              ${AT}, '2099-01-01T00:00:00Z')`;
+    const planted = await plantPreview(kit.sql, admin.id, "paid_joins", "locality", place.locality, true);
     const refused = await apply(admin.access, planted, "Ouverture", randomUUID(), prod);
     expect([refused.statusCode, codeOf(refused)]).toEqual([409, "PAID_JOINS_LOCKED"]);
     expect(await written(place.locality)).toEqual({ switches: 0, changes: 0, audits: 0, events: 0 });
     // On `dev`, the founder's call (T44: simulated partner only).
     const dev = await operator(kit);
-    expect((await switched(dev.access, "paid_joins", "locality", place.locality, true))["enabled"]).toBe(true);
+    const opened = await previewed(dev.access, "paid_joins", "locality", place.locality, true);
+    const done = await apply(dev.access, opened["preview_id"] as string, "Ouverture");
+    expect([done.statusCode, done.json<Json>()["enabled"]]).toEqual([201, true]);
+    // That change's answer as a receipt the operator outside `dev` holds (as if stored where paid joins
+    // could be turned on), replayed there: answered as a fresh apply would be, never "on".
+    const key = randomUUID();
+    const body = { preview_id: opened["preview_id"] as string, reason: "Ouverture" };
+    const hash = requestHash("POST", "/v1/studio/feature-switch-changes", body);
+    await kit.sql`
+      INSERT INTO app.idempotency_record (caller_id, operation_id, idempotency_key, request_sha256, status, answer,
+                                          stored_at)
+      VALUES (${admin.id}, 'applyFeatureSwitch', ${key}, ${hash}, 201, ${done.body}, ${AT})`;
+    const replayed = await apply(admin.access, body.preview_id, body.reason, key, prod);
+    expect([replayed.statusCode, codeOf(replayed)]).toEqual([409, "PAID_JOINS_LOCKED"]);
   });
 });
 
@@ -295,12 +329,28 @@ describe("applying a switch (S14; T54)", () => {
     const off = await switched(admin.access, "requests", "locality", place.locality, false);
     expect(off).toMatchObject({ enabled: false, version: 2 });
     expect(await written(place.locality)).toEqual({ switches: 1, changes: 2, audits: 2, events: 2 });
-    const audits = await kit.sql<{ action: string; target_type: string; actor_id: string; reason: string }[]>`
-      SELECT action, target_type, actor_id, reason FROM app.audit_event WHERE target_id = ${place.locality}
-      ORDER BY occurred_at`;
+    // The audit trail's target is the switch itself, which names the feature and the scope.
+    const audits = await kit.sql<
+      { action: string; target_type: string; key: string; actor_id: string; reason: string }[]
+    >`
+      SELECT a.action, a.target_type, s.key, a.actor_id, a.reason
+      FROM app.audit_event a JOIN app.feature_switch s ON s.id = a.target_id
+      WHERE s.scope_id = ${place.locality} ORDER BY a.occurred_at`;
     expect(audits).toEqual([
-      { action: "feature_switch.on", target_type: "locality", actor_id: admin.id, reason: "Ouverture du pilote" },
-      { action: "feature_switch.off", target_type: "locality", actor_id: admin.id, reason: "Pilote" },
+      {
+        action: "feature_switch.on",
+        target_type: "feature_switch",
+        key: "requests",
+        actor_id: admin.id,
+        reason: "Ouverture du pilote",
+      },
+      {
+        action: "feature_switch.off",
+        target_type: "feature_switch",
+        key: "requests",
+        actor_id: admin.id,
+        reason: "Pilote",
+      },
     ]);
     const events = await kit.sql<
       { event_type: string; aggregate_type: string; aggregate_version: number; payload: Json }[]
@@ -374,6 +424,14 @@ describe("applying a switch (S14; T54)", () => {
     expect([recounted.statusCode, codeOf(recounted)]).toEqual([409, "PREVIEW_STALE"]);
     expect(await written(place.zone)).toEqual({ switches: 0, changes: 0, audits: 0, events: 0 });
     expect(await written(place.at.merchantId)).toEqual({ switches: 1, changes: 1, audits: 1, events: 1 });
+    // Before it was made: a clock set back reads it as stale, never as a change before its preview.
+    const made = kit.clock.peek().epochMicroseconds / 1000n;
+    const ahead = await previewed(admin.access, "requests", "zone", place.other, false);
+    kit.clock.set(new Date(Number(made) - 60_000));
+    const early = await apply(admin.access, ahead["preview_id"] as string, "Trop tôt");
+    kit.clock.set(new Date(Number(made)));
+    expect([early.statusCode, codeOf(early)]).toEqual([409, "PREVIEW_STALE"]);
+    expect(await written(place.other)).toEqual({ switches: 0, changes: 0, audits: 0, events: 0 });
   });
 
   it("checks the switch after its lock: a change that commits while it waits makes the preview stale", async () => {
@@ -386,12 +444,13 @@ describe("applying a switch (S14; T54)", () => {
       async (tx) => {
         await tx`SET CONSTRAINTS ALL DEFERRED`;
         const switchId = uid("fsw");
+        const previewId = await plantPreview(tx, admin.id, "daily_prices", "branch", place.at.branchId, false);
         await tx`
           INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name,
                                                  scope_zone_id, scope_zone_name, enabled, reason, operator_id,
                                                  impact_branches, impact_buyers, impact_open_requests, version,
                                                  effective_at)
-          VALUES (${uid("fsc")}, ${uid("fsp")}, ${switchId}, 'daily_prices', 'branch', ${place.at.branchId},
+          VALUES (${uid("fsc")}, ${previewId}, ${switchId}, 'daily_prices', 'branch', ${place.at.branchId},
                   'Maison Awa', ${place.zone}, 'Zone', false, 'Avant', ${admin.id}, 1, 0, 0, 1, ${AT})`;
         await tx`
           INSERT INTO app.feature_switch (id, key, scope, scope_id, branch_id, enabled, version, created_at, changed_at)
@@ -494,6 +553,13 @@ describe("a suspended branch (Stage 1's suspension; A14)", () => {
     for (const key of KEYS) await switched(admin.access, key, "merchant", place.at.merchantId, false);
     expect(await standing(place.at)).toEqual([true, "closed"]);
     expect(await standing(place.at, second)).toEqual([true, "closed"]);
+    // A restricted shop reads restricted again, not verified, once one feature is back on at both
+    // scopes (paid joins: back on at the branch above, now at the merchant too).
+    await verify(kit, place.at.merchantId, "restricted", ["answer_requests"]);
+    expect(await standing(place.at)).toEqual([true, "closed"]);
+    await switched(admin.access, "paid_joins", "merchant", place.at.merchantId, true);
+    expect(await standing(place.at)).toEqual([true, "restricted"]);
+    expect(await standing(place.at, second)).toEqual([true, "restricted"]);
   });
 });
 
@@ -545,6 +611,30 @@ describe("the merchants for S14's picker", () => {
     expect(rest.items.map((item) => item["business_name"])).toEqual([names[0]]);
     const unknown = await call(kit, "GET", `/v1/studio/merchants?cursor=${uid("mer")}`, admin.access);
     expect([unknown.statusCode, paramOf(unknown)]).toEqual([422, "cursor"]);
+    // Nothing but punctuation has no word to find: nothing matches it, as in the catalog's search.
+    for (const q of ["!!!", "—", " - "]) expect((await find(`q=${encodeURIComponent(q)}`)).items, q).toEqual([]);
+  });
+
+  it("pages merchants of the same name by id, each once", async () => {
+    const admin = await operator(kit);
+    const place = await town();
+    const name = `Quincaillerie ${label()}`;
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i += 1)
+      ids.push((await shop(kit, place.zone, [category], { business_name: name })).merchantId);
+    // In the database's order of ids, which breaks the tie.
+    const order = await kit.sql<{ id: string }[]>`SELECT id FROM app.merchant WHERE id = ANY(${ids}) ORDER BY id`;
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const query = `q=${encodeURIComponent(name)}&limit=1${cursor === undefined ? "" : `&cursor=${cursor}`}`;
+      const answer = await call(kit, "GET", `/v1/studio/merchants?${query}`, admin.access);
+      expect(answer.statusCode, answer.body).toBe(200);
+      const page = answer.json<{ items: Json[]; next_cursor?: string }>();
+      seen.push(...page.items.map((item) => item["id"] as string));
+      cursor = page.next_cursor;
+    } while (cursor !== undefined && seen.length < 10);
+    expect(seen).toEqual(order.map((row) => row.id));
   });
 });
 
