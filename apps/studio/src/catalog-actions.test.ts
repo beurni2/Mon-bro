@@ -94,6 +94,30 @@ describe("a proposal's forms", () => {
     );
   });
 
+  it("go from an acceptance to the match or the rejection, for the form's own proposal, and from nothing else", async () => {
+    const acceptForm = {
+      ...matchForm,
+      view: "accept",
+      draft: { outcome: "accept", variant: "", reason: "Nouveau." },
+    } as const;
+    for (const [intent, view] of [
+      ["instead-match", "match"],
+      ["instead-reject", "reject"],
+    ] as const) {
+      const opened = await proposalStep(acceptForm, formData({ intent, proposal: "cpr_autre", reason: "Nouveau." }));
+      expect(opened).toMatchObject({ view, proposal: "cpr_riz_5kg", draft: { outcome: view, reason: "" } });
+      expect(opened).not.toMatchObject({ command: { key: KEY } });
+    }
+    // The way in is the refused acceptance's own buttons: "open" from a form keeps the page.
+    expect(await proposalStep(acceptForm, formData({ intent: "open", form: "match" }))).toBe(acceptForm);
+    const rejectForm = { ...matchForm, view: "reject", draft: { outcome: "reject", variant: "", reason: "" } } as const;
+    expect(await proposalStep(rejectForm, formData({ intent: "instead-match" }))).toBe(rejectForm);
+    expect(await proposalStep({ view: "proposal" }, formData({ intent: "instead-reject" }))).toEqual({
+      view: "proposal",
+    });
+    expect(called).not.toHaveBeenCalled();
+  });
+
   it("search with the words typed and keep the draft, with the mock's cookie", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 200, data: { items: [] } });
     const state = await proposalStep(

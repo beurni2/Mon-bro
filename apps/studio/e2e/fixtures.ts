@@ -277,6 +277,8 @@ const decidedProposal = (
 ) => ({
   ...proposal,
   status,
+  // The API lists no possible duplicate once a proposal is decided.
+  possible_duplicates: [],
   ...(variant === undefined ? {} : { variant }),
   reason,
   decided_at: DECIDED_AT,
@@ -641,6 +643,18 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     }),
   },
   "web-decided-rejected": { ...catalogDecision, body: decidedProposal(riceProposal, "rejected", RICE_REJECTED) },
+  // Accepting the television the catalog already has (the Smart TV holds its equivalence key):
+  // the API's INVALID_REQUEST naming `outcome`, nothing written.
+  "web-accept-held": {
+    ...catalogDecision,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_accept_held",
+      param: "outcome",
+    },
+  },
   // F32: the two televisions, read by id, and found by the search.
   "web-tv-pair": {
     operation: "getVariant",
