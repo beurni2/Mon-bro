@@ -66,6 +66,11 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     MerchantRef: ["id", "business_name"],
     BranchAccess: ["branch:BranchRef", "roles[]", "capabilities[]"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
+    // The uploader about their own upload (ADR-010; T14, T15): the signed URL for its one `PUT`,
+    // to its uploader alone, and never stored (the receipt keeps the id); its state, never a read URL.
+    UploadTicket: ["upload_id", "upload_url", "headers:UploadTicket.headers[]", "expires_at", "server_time"],
+    "UploadTicket.headers": ["name", "value"],
+    Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
   },
   owner: {
     Merchant: [

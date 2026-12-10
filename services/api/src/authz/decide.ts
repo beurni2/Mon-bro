@@ -69,7 +69,28 @@ export type Request =
    * A task at a branch that one capability allows (spec §18; T20): someone whose roles there give
    * it. Someone who works there without it is refused; to anyone else the branch doesn't exist.
    */
-  | { readonly action: "branch.capability"; readonly branch: BranchFacts; readonly capability: Capability };
+  | { readonly action: "branch.capability"; readonly branch: BranchFacts; readonly capability: Capability }
+  /**
+   * An upload for a merchant (createUpload; ADR-010): a verification document, its owner alone, who
+   * alone submits the verification it goes in; a branch or catalog photo, the owner or whoever holds
+   * `manage_branches` at one of its branches (FQ35). Its other staff can see the merchant, so they're
+   * refused; to anyone else it doesn't exist (T7).
+   */
+  | { readonly action: "upload.create"; readonly merchantId: string; readonly purpose: UploadPurpose }
+  /**
+   * An upload's state (getUpload; a replay of createUpload), with its facts as the database has them:
+   * its uploader alone, while they may still make that upload for its merchant. To anyone else,
+   * the merchant's owner included, it's missing: the contract names no FORBIDDEN.
+   */
+  | {
+      readonly action: "upload.read";
+      readonly merchantId: string;
+      readonly purpose: UploadPurpose;
+      readonly uploaderId: string;
+    };
+
+/** What an upload is for (the contract's UploadPurpose). */
+export type UploadPurpose = "verification_document" | "branch_photo" | "catalog_photo";
 
 const ALLOW: Decision = Object.freeze({ allowed: true });
 const refuse = (refusal: Refusal): Decision => Object.freeze({ allowed: false, refusal });
@@ -130,6 +151,34 @@ function owns(grants: readonly StaffGrant[], merchantId: string, now: ServerNow)
   );
 }
 
+/** True when an active grant of the actor's at the merchant gives `capability` at its branch. */
+function capableSomewhere(
+  grants: readonly StaffGrant[],
+  merchantId: string,
+  capability: Capability,
+  now: ServerNow,
+): boolean {
+  return grants.some(
+    (grant) =>
+      grant.merchantId === merchantId && isActive(grant, now) && capabilitiesOf(grant.roles).includes(capability),
+  );
+}
+
+/** ALLOW when the actor may upload for the merchant with that purpose; else as T7 says. */
+function mayUpload(
+  grants: readonly StaffGrant[],
+  merchantId: string,
+  purpose: UploadPurpose,
+  now: ServerNow,
+): Decision {
+  const allowed =
+    purpose === "verification_document"
+      ? owns(grants, merchantId, now)
+      : owns(grants, merchantId, now) || capableSomewhere(grants, merchantId, "manage_branches", now);
+  if (allowed) return ALLOW;
+  return worksAt(grants, merchantId, now) ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
+}
+
 /**
  * The decision for `actor` on `request` at the server's time `now`, which only the time module's
  * clocks make (T1). Pure: the caller gives the facts and acts on the answer.
@@ -170,5 +219,10 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return capableAt(actor.grants, request.branch, "manage_branches", now);
     case "branch.capability":
       return capableAt(actor.grants, request.branch, request.capability, now);
+    case "upload.create":
+      return mayUpload(actor.grants, request.merchantId, request.purpose, now);
+    case "upload.read":
+      if (actor.userId !== request.uploaderId) return refuse("NOT_FOUND");
+      return mayUpload(actor.grants, request.merchantId, request.purpose, now).allowed ? ALLOW : refuse("NOT_FOUND");
   }
 }

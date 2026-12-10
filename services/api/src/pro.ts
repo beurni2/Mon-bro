@@ -31,7 +31,7 @@ import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
-type Refused = { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
+export type Refused = { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
 
 const MISSING: Refused = { refusal: "NOT_FOUND" };
 
@@ -106,7 +106,7 @@ async function caller(
 }
 
 /** `caller`, then the authorization module's decision on `asked`. */
-async function allowed(
+export async function allowed(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,

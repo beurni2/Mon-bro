@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp, nulField } from "./app.ts";
 import { HANDLERS, PLANNED } from "./routes.ts";
 import { recordingSms, testAuth } from "./auth/testing.ts";
+import { fakeStorage } from "./storage/testing.ts";
 import { fakeClock } from "./time/testing.ts";
 
 type Json = Record<string, unknown>;
@@ -34,6 +35,7 @@ function app(options: { up?: boolean } = {}) {
       auth: testAuth(),
       sms: recordingSms(),
       environment: "dev",
+      storage: fakeStorage(),
     },
     { logStream: { write: (line) => lines.push(line) } },
   );
@@ -58,6 +60,7 @@ describe("the API's routes", () => {
         auth: testAuth(),
         sms: recordingSms(),
         environment: "dev",
+        storage: fakeStorage(),
       },
       { logLevel: "silent" },
     );

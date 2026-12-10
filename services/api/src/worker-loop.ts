@@ -1,0 +1,146 @@
+// The worker's loop (ADR-024; docs/TECH-DESIGN.md section 6; docs/plans/stage-1-uploads.md section 1):
+// one job at a time, claimed under a lease (./jobs.ts), handled by its kind's handler with no
+// transaction open (T24), and on a failure due again after a backoff, or dead after MAX_ATTEMPTS.
+// ./worker.ts runs it; the tests run `workOnce` and `runWorker` with a fake clock and a fake Storage.
+//
+// Its log lines are JSON, as the API's are (ADR-022): the job's kind and id, its attempt, the outcome
+// or the failure's kind, and the time taken. Never a URL, a token, a key, a path, an upload's facts
+// or an error's message, which can quote any of them (T13, T57): a failure is named by its class and
+// code alone (./health.ts `errorKind`).
+
+import type { Deps } from "./deps.ts";
+import { errorKind } from "./health.ts";
+import { claimJob, failJob, type ClaimedJob, type JobKind } from "./jobs.ts";
+import { StorageFault } from "./storage/supabase.ts";
+import { checkUpload, UploadCheckFault } from "./upload-check.ts";
+
+export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage">;
+
+/** Each kind's handler: what it did, as a word for the log line. */
+const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<string>> = {
+  "upload.check": checkUpload,
+};
+
+/** The wait between looks when no job is due. */
+export const IDLE_MS = 1_000;
+/** The wait after a claim failed (the database unreachable), before claiming again. */
+export const CLAIM_RETRY_MS = 5_000;
+
+type Level = "info" | "warn" | "error";
+const LEVELS: Record<Level, number> = { info: 30, warn: 40, error: 50 };
+
+/** Where the log lines go, one JSON object each. */
+export interface LogSink {
+  write(line: string): void;
+}
+
+export interface WorkerOptions {
+  readonly log?: LogSink;
+  /** The jitter of the backoff, for the tests. */
+  readonly random?: () => number;
+}
+
+/** One log line, shaped like the API's pino lines: a level, the time, a message and its fields. */
+function logLine(sink: LogSink, level: Level, msg: string, fields: Record<string, string | number>): void {
+  // The time of the line is the process's: a log's time decides nothing (T1 is about decisions).
+  sink.write(`${JSON.stringify({ level: LEVELS[level], time: Date.now(), msg, ...fields })}\n`);
+}
+
+const DATABASE_CODES = new Set([
+  "CONNECTION_CLOSED",
+  "CONNECTION_ENDED",
+  "CONNECTION_DESTROYED",
+  "CONNECT_TIMEOUT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EPIPE",
+]);
+
+/** A failure's kind, for `app.job.last_error` (`[a-z_]{1,40}`) and the log line. */
+export function failureKind(error: unknown): string {
+  if (error instanceof StorageFault) return `storage_${error.operation}_${error.kind}`;
+  if (error instanceof UploadCheckFault) return error.kind;
+  if (error instanceof Error) {
+    const code = (error as { code?: unknown }).code;
+    if (error.name === "PostgresError" || (typeof code === "string" && DATABASE_CODES.has(code))) return "database";
+  }
+  return "unexpected";
+}
+
+/**
+ * Claims one due job and handles it: "idle" when none was due. A claim that fails throws (the
+ * database unreachable); a handler's failure is recorded on the job and logged, never thrown.
+ */
+export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): Promise<"idle" | "worked"> {
+  const sink = options.log ?? process.stdout;
+  const job = await claimJob(deps);
+  if (!job) return "idle";
+  const started = performance.now();
+  const fields = { kind: job.kind, job: job.id, attempt: job.attempt };
+  try {
+    const outcome = await HANDLERS[job.kind](deps, job);
+    logLine(sink, "info", "done", { ...fields, outcome, ms: Math.round(performance.now() - started) });
+  } catch (error) {
+    const failure = failureKind(error);
+    let state: string;
+    try {
+      state = (await failJob(deps, job, failure, options.random)) ?? "superseded";
+    } catch (recording) {
+      // The database is gone too: the lease runs out and another claim takes the job again.
+      state = "unrecorded";
+      logLine(sink, "error", "unrecorded", { ...fields, error: errorKind(recording) });
+    }
+    logLine(sink, state === "dead" ? "error" : "warn", "failed", {
+      ...fields,
+      failure,
+      ...(failure === "unexpected" ? { error: errorKind(error) } : {}),
+      state,
+      ms: Math.round(performance.now() - started),
+    });
+  }
+  return "worked";
+}
+
+/** Waits `ms`, or less if `signal` aborts first. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/**
+ * Works until `signal` aborts: the job in hand is finished first (SIGTERM, ./worker.ts), so a stop
+ * never cuts a job short; a job cut short anyway (the Machine killed) is taken again when its lease
+ * runs out, and its handler's steps are safe to run again.
+ */
+export async function runWorker(
+  deps: WorkerDeps,
+  signal: AbortSignal,
+  options: WorkerOptions & { readonly idleMs?: number; readonly claimRetryMs?: number } = {},
+): Promise<void> {
+  const sink = options.log ?? process.stdout;
+  logLine(sink, "info", "started", {});
+  while (!signal.aborted) {
+    let worked: "idle" | "worked";
+    try {
+      worked = await workOnce(deps, options);
+    } catch (error) {
+      logLine(sink, "error", "claim_failed", { error: errorKind(error) });
+      await pause(options.claimRetryMs ?? CLAIM_RETRY_MS, signal);
+      continue;
+    }
+    if (worked === "idle") await pause(options.idleMs ?? IDLE_MS, signal);
+  }
+  logLine(sink, "info", "stopped", {});
+}

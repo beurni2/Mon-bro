@@ -2,13 +2,15 @@
 // slice 8a). It reads its configuration from the environment: MONBRO_ENV (`dev` or `prod`, nothing
 // else: the clock refuses anything else, T5), DATABASE_URL (as `monbro_app`, a secret: never logged,
 // T57), the sign-in's SESSION_KEY, TOTP_KEY and, on `dev` only, DEV_TEST_CODES (./auth/config.ts),
-// and PORT. The image runs it (infra/api/Dockerfile), and slice 8b gives it `dev`'s configuration. `prod` has no SMS provider until FQ11, so it
+// Storage's SUPABASE_URL and SUPABASE_SECRET_KEY (./storage/config.ts; ADR-038), and PORT. The image runs it (infra/api/Dockerfile), and slice 8b gives it `dev`'s configuration. `prod` has no SMS provider until FQ11, so it
 // refuses to start: it would answer every code request and send nothing.
 
 import { buildApp } from "./app.ts";
 import { readAuthConfig } from "./auth/config.ts";
 import { devTestNumbers } from "./auth/sms.ts";
 import { connect } from "./db/connection.ts";
+import { readStorageConfig } from "./storage/config.ts";
+import { supabaseStorage } from "./storage/supabase.ts";
 import { prepareClock } from "./time/clock.ts";
 
 const url = process.env["DATABASE_URL"];
@@ -17,9 +19,10 @@ const environment = process.env["MONBRO_ENV"];
 if (environment !== "dev" && environment !== "prod") throw new Error("server: MONBRO_ENV must be dev or prod");
 if (environment === "prod") throw new Error("server: prod has no SMS provider until FQ11 is answered (ADR-008)");
 const auth = readAuthConfig(environment, process.env);
+const storage = supabaseStorage(readStorageConfig(process.env));
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
-const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth), environment });
+const app = buildApp({ sql, clock, auth, sms: devTestNumbers(auth), environment, storage });
 const port = Number(process.env["PORT"] ?? "8080");
 await app.listen({ host: "0.0.0.0", port });
 

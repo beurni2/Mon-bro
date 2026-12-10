@@ -1,6 +1,12 @@
 // What the tests use beside the package's main entry (`@monbro/api/testing`): the fake clock, and the
-// sign-in's doubles (fixed keys, a recording SMS adapter, a planted session, a TOTP code).
+// sign-in's doubles (fixed keys, a recording SMS adapter, a planted session, a TOTP code), and an
+// in-memory Storage.
 export { fakeClock, type FakeClock } from "./time/testing.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
 export type { AuthConfig } from "./auth/config.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";
+export { FAKE_STORAGE_BASE, fakeStorage, type FakeStorage, type StoredObject } from "./storage/testing.ts";
+export { imageFacts, plainPng, PLANTED_PDF, PLANTED_TEXTS, plantedJpeg, plantedPng } from "./media-testing.ts";
+export { failureKind, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
+export { backoffMs, claimJob, finishJob, LEASE_MS, MAX_ATTEMPTS, type ClaimedJob } from "./jobs.ts";
+export { ARRIVAL_GRACE_MS, nextLookMs } from "./upload-check.ts";

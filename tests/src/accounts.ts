@@ -34,6 +34,11 @@ export async function removeMerchants(
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
+  // Their uploads and the worker's jobs for them (db/migrations/0007).
+  await tx`
+    DELETE FROM app.job WHERE kind = 'upload.check' AND subject_id IN (
+      SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users}))`;
+  await tx`DELETE FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
   await tx`DELETE FROM app.verification WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.branch WHERE merchant_id = ANY(${merchants})`;
