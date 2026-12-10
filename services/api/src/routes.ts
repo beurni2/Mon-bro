@@ -42,6 +42,14 @@ import {
 } from "./studio-verification.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import { mergeVariants, previewVariantMerge } from "./studio-merge.ts";
+import {
+  applyFeatureSwitch,
+  listFeatureSwitchChanges,
+  listFeatureSwitches,
+  listStudioMerchants,
+  listStudioStaff,
+  previewFeatureSwitch,
+} from "./studio-switches.ts";
 import { getStudioOverview } from "./studio.ts";
 import { acceptStaffGrant, inviteStaff, listStaffGrants, revokeStaffGrant } from "./staff.ts";
 import { listBranchStock, listStockMovements, recordStockMovement } from "./stock.ts";
@@ -101,19 +109,19 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   inviteStaff,
   acceptStaffGrant,
   revokeStaffGrant,
+  listFeatureSwitches,
+  previewFeatureSwitch,
+  applyFeatureSwitch,
+  listFeatureSwitchChanges,
+  listStudioMerchants,
+  listStudioStaff,
 };
 
-const STAGE_1 = "Stage 1";
-
-/** The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The operations"). */
-export const PLANNED: Readonly<Record<string, string>> = {
-  listFeatureSwitches: STAGE_1,
-  previewFeatureSwitch: STAGE_1,
-  applyFeatureSwitch: STAGE_1,
-  listFeatureSwitchChanges: STAGE_1,
-  listStudioMerchants: STAGE_1,
-  listStudioStaff: STAGE_1,
-};
+/**
+ * The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The
+ * operations"). None since slice 7b: every operation of the contract is built.
+ */
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

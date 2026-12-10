@@ -5,7 +5,7 @@
 import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
-import { removeCatalog, removeMerchants } from "../accounts.ts";
+import { removeCatalog, removeMerchants, removeSwitches } from "../accounts.ts";
 import { letters, randomId } from "../random.ts";
 import type { Kit, Json } from "../identity/kit.ts";
 
@@ -82,6 +82,7 @@ export class Places {
       );
       await removeCatalog(tx, this.#categories);
     });
+    await sql.begin((tx) => removeSwitches(tx, this.#localities, []));
     await sql`DELETE FROM app.buyer_zone WHERE locality_id = ANY(${this.#localities})`;
     await sql`UPDATE app.app_user SET locality_id = NULL WHERE locality_id = ANY(${this.#localities})`;
     await sql`DELETE FROM app.zone WHERE locality_id = ANY(${this.#localities})`;
@@ -140,39 +141,45 @@ export async function versionNow(kit: Kit): Promise<number> {
   return row?.version ?? 1;
 }
 
-// The geography's lock as the API takes it (services/api/src/command.ts `lockGeography`): the bytes
-// of "monbro:g" as a bigint, which pg_locks shows split into its high and low halves.
-const GEOGRAPHY_LOCK = BigInt(`0x${Buffer.from("monbro:g").toString("hex")}`);
-const HIGH = Number(GEOGRAPHY_LOCK >> 32n);
-const LOW = Number(GEOGRAPHY_LOCK & 0xffffffffn);
+// The advisory locks as the API takes them (services/api/src/command.ts `lockGeography`,
+// `lockSwitches`): the bytes of "monbro:g" and "monbro:s" as bigints, which pg_locks shows split into
+// their high and low halves.
+const LOCKS = {
+  geography: BigInt(`0x${Buffer.from("monbro:g").toString("hex")}`),
+  switches: BigInt(`0x${Buffer.from("monbro:s").toString("hex")}`),
+} as const;
 
 /**
- * Runs `request` while another transaction holds the geography's lock whole, as a change does: once
- * the request waits on the lock, `during` writes in that transaction, which then commits. A request
- * that never waits fails here, so a command that drops its lock is caught.
+ * Runs `request` while another transaction holds the geography's lock (or the switches', `lock`)
+ * whole, as a change does: once the request waits on the lock, `during` writes in that transaction,
+ * which then commits. A request that never waits fails here, so a command that drops its lock is
+ * caught.
  */
 export async function whileLocked<T>(
   kit: Kit,
   request: () => Promise<T>,
   during: (tx: TransactionSql) => Promise<void>,
+  lock: keyof typeof LOCKS = "geography",
 ): Promise<T> {
+  const key = LOCKS[lock];
+  const [high, low] = [Number(key >> 32n), Number(key & 0xffffffffn)];
   const started: Promise<T>[] = [];
   await kit.sql.begin(async (tx) => {
-    await tx`SELECT pg_catalog.pg_advisory_xact_lock(${GEOGRAPHY_LOCK.toString()}::pg_catalog.int8)`;
+    await tx`SELECT pg_catalog.pg_advisory_xact_lock(${key.toString()}::pg_catalog.int8)`;
     started.push(request());
     for (let look = 0; ; look += 1) {
       const [row] = await kit.sql<{ waiting: number }[]>`
         SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks
-        WHERE locktype = 'advisory' AND NOT granted AND classid = ${HIGH}::pg_catalog.oid
-          AND objid = ${LOW}::pg_catalog.oid AND objsubid = 1
+        WHERE locktype = 'advisory' AND NOT granted AND classid = ${high}::pg_catalog.oid
+          AND objid = ${low}::pg_catalog.oid AND objsubid = 1
       `;
       if ((row?.waiting ?? 0) > 0) break;
-      if (look === 250) throw new Error("geography: the request never waited on the geography's lock");
+      if (look === 250) throw new Error(`places: the request never waited on the ${lock} lock`);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     await during(tx);
   });
   const [answer] = started;
-  if (answer === undefined) throw new Error("geography: the request didn't start");
+  if (answer === undefined) throw new Error("places: the request didn't start");
   return answer;
 }

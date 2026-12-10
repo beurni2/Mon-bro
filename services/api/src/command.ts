@@ -277,11 +277,29 @@ export async function lockGeography(tx: postgres.TransactionSql, mode: "shared" 
   else await tx`SELECT pg_catalog.pg_advisory_xact_lock(${key}::pg_catalog.int8)`;
 }
 
+// The feature switches' lock: the bytes of "monbro:s", as the geography's are "monbro:g".
+const SWITCHES_LOCK = 0x6d6f6e62726f3a73n;
+
+/**
+ * The feature switches' lock (S14): shared by a preview, so its version and counts come from one
+ * state of the switches, taken whole by a change, so changes come one at a time and the history's
+ * order is the order they committed in (db/migrations/0013). Taken after the receipt and before any
+ * row lock; only the key-share lock a new switch's foreign key takes on its scope's row follows it,
+ * which no command that locks a place or a shop waits on, so it joins no lock order (T24). An
+ * advisory lock held to the transaction's end: a switch that doesn't exist yet has no row to lock.
+ */
+export async function lockSwitches(tx: postgres.TransactionSql, mode: "shared" | "whole"): Promise<void> {
+  const key = SWITCHES_LOCK.toString();
+  if (mode === "shared") await tx`SELECT pg_catalog.pg_advisory_xact_lock_shared(${key}::pg_catalog.int8)`;
+  else await tx`SELECT pg_catalog.pg_advisory_xact_lock(${key}::pg_catalog.int8)`;
+}
+
 /** An operator's change, for Studio's audit trail (spec §19), written with the change. */
 export interface AuditEvent {
   readonly actorId: string;
   readonly action: string;
-  readonly targetType: "locality" | "zone" | "verification" | "document" | "catalog_proposal" | "variant";
+  readonly targetType:
+    "locality" | "zone" | "verification" | "document" | "catalog_proposal" | "variant" | "feature_switch";
   readonly targetId: string;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes
@@ -302,8 +320,13 @@ export async function audit(tx: postgres.TransactionSql, event: AuditEvent): Pro
 
 /** An event for the outbox (T55), committed with the change; its payload holds ids and versions only. */
 export interface OutboxEvent {
-  readonly type: "geography.changed" | "verification.decided" | "catalog_proposal.decided" | "variant.merged";
-  readonly aggregateType: "locality" | "zone" | "verification" | "catalog_proposal" | "variant";
+  readonly type:
+    | "geography.changed"
+    | "verification.decided"
+    | "catalog_proposal.decided"
+    | "variant.merged"
+    | "feature_switch.changed";
+  readonly aggregateType: "locality" | "zone" | "verification" | "catalog_proposal" | "variant" | "feature_switch";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

@@ -19,8 +19,8 @@ export function installationId(): string {
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
- * documents, the verification's history, catalog proposals with their photos and staff invitations
- * are kept for audit (db/migrations/0006, 0008, 0010, 0012), so their
+ * documents, the verification's history, catalog proposals with their photos, staff invitations and
+ * the switches at them are kept for audit (db/migrations/0006, 0008, 0010, 0012, 0013), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -83,8 +83,32 @@ export async function removeMerchants(
   await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_kept`;
   await tx`DELETE FROM app.branch_stock WHERE branch_id IN (${branches})`;
   await tx`ALTER TABLE app.branch_stock ENABLE TRIGGER branch_stock_kept`;
+  await removeSwitches(tx, [], merchants);
   await tx`DELETE FROM app.branch WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant WHERE id = ANY(${merchants})`;
+}
+
+/**
+ * Removes the feature switches set at the localities `localityIds` or their zones, at the merchants
+ * `merchantIds`, or at a branch of either. Switches are kept (db/migrations/0013), so their delete
+ * trigger is set aside for this, in this transaction alone, after the table is locked whole. Their
+ * history stays: it names no key, only ids and names, so it outlives what it switched.
+ */
+export async function removeSwitches(
+  tx: TransactionSql,
+  localityIds: readonly string[],
+  merchantIds: readonly string[],
+): Promise<void> {
+  const localities = localityIds as string[];
+  const merchants = merchantIds as string[];
+  await tx`LOCK TABLE app.feature_switch IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.feature_switch DISABLE TRIGGER feature_switch_kept`;
+  await tx`
+    DELETE FROM app.feature_switch
+    WHERE locality_id = ANY(${localities}) OR merchant_id = ANY(${merchants})
+       OR zone_id IN (SELECT id FROM app.zone WHERE locality_id = ANY(${localities}))
+       OR branch_id IN (SELECT id FROM app.branch WHERE locality_id = ANY(${localities}) OR merchant_id = ANY(${merchants}))`;
+  await tx`ALTER TABLE app.feature_switch ENABLE TRIGGER feature_switch_kept`;
 }
 
 /**

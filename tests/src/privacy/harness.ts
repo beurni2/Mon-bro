@@ -143,7 +143,7 @@ class Planted {
     for (const sentinel of initial) this.add(sentinel);
   }
   add(sentinel: Sentinel): void {
-    const key = JSON.stringify([sentinel.label, sentinel.forms, sentinel.visibleTo]);
+    const key = JSON.stringify([sentinel.label, sentinel.forms, sentinel.visibleTo, sentinel.onlyIn ?? null]);
     if (!this.#byValue.has(key)) this.#byValue.set(key, sentinel);
   }
   values(): Sentinel[] {

@@ -9,6 +9,7 @@ import { ACTIVE_ROLES, everyRole, type Row } from "./matrix.ts";
 import { documentOperations } from "./operations.ts";
 import { scanAnswer, scanLogs, SCANNER_WHITELISTS, type Check, type Finding, type Whitelists } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
+import type { Sentinel } from "./world.ts";
 
 const ROW: Row = {
   operationId: "getHealth",
@@ -75,6 +76,27 @@ describe("the leak scanner", () => {
       ACTIVE_ROLES.filter((role) => role !== "buyer.owner").map((role) => `getHealth as ${role}, the database answers`),
     );
     expect(details(found, "sentinel")).toEqual(["the owning buyer's name is in the body"]);
+  });
+
+  it("catches a sentinel its readers see only in other operations' answers, for every role", async () => {
+    const elsewhere = { ...world.sentinels[0], label: "a name for getMe alone", onlyIn: ["getMe"] };
+    const report = await runMatrix({
+      matrix: [ROW],
+      world: { ...world, sentinels: [elsewhere as Sentinel] },
+      build: () =>
+        Promise.resolve(
+          syntheticApp((app) =>
+            app.get("/v1/health", (_request, reply) =>
+              errorAnswer(reply, 422, "INVALID_REQUEST", `Bonjour ${world.ownerName}`),
+            ),
+          ),
+        ),
+    });
+    const sentinel = report.findings.filter((finding) => finding.check === "sentinel");
+    expect(sentinel.map((finding) => finding.where)).toEqual(
+      ACTIVE_ROLES.map((role) => `getHealth as ${role}, the database answers`),
+    );
+    expect(details(report.findings, "sentinel")).toEqual(["a name for getMe alone is in the body"]);
   });
 
   it("catches a sentinel in a header, even one the API's answers have", async () => {

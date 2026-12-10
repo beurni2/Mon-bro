@@ -18,6 +18,7 @@ import {
   PROPOSAL_READERS,
   random,
   SECOND_BRANCH_STAFF,
+  SUSPENDED_BRANCH_STAFF,
   type Credentials,
   type PersonRole,
   type Proposals,
@@ -56,7 +57,6 @@ export const PENDING = {
   "plan.creator": "Stage 7 (Plans d'achat)",
   "plan.member": "Stage 7 (Plans d'achat)",
   "plan.non_member": "Stage 7 (Plans d'achat)",
-  "staff.suspended_branch": "Stage 1 (feature switches, slice 7b api/st1-switches)",
 } as const satisfies Partial<Record<Role, string>>;
 
 export type ActiveRole = Exclude<Role, keyof typeof PENDING>;
@@ -367,6 +367,7 @@ function ownerCells(owner: Cell): Record<ActiveRole, Cell> {
     "seller.eligible_branch": FORBIDDEN_PRO,
     "cashier.branch": FORBIDDEN_PRO,
     "cashier.other_branch": FORBIDDEN_PRO,
+    "staff.suspended_branch": FORBIDDEN_PRO,
   });
 }
 
@@ -477,8 +478,9 @@ function branchRequest(
 
 /**
  * The cells of an upload for the world's merchant (ADR-010): `allowed` for the owner, and for the
- * manager when `manager` (a photo: `manage_branches` at the first branch, FQ35); the merchant's other
- * staff FORBIDDEN; anyone else NOT_FOUND, as for a missing merchant (T7).
+ * managers when `manager` (a photo: `manage_branches` at the first branch or the suspended one,
+ * FQ35; a suspended branch keeps its staff's rights, only its features are off); the merchant's
+ * other staff FORBIDDEN; anyone else NOT_FOUND, as for a missing merchant (T7).
  */
 function uploadCells(owner: Cell, manager: Cell = FORBIDDEN_PRO): Record<ActiveRole, Cell> {
   return shopCells({
@@ -488,6 +490,7 @@ function uploadCells(owner: Cell, manager: Cell = FORBIDDEN_PRO): Record<ActiveR
     "seller.eligible_branch": FORBIDDEN_PRO,
     "cashier.branch": FORBIDDEN_PRO,
     "cashier.other_branch": FORBIDDEN_PRO,
+    "staff.suspended_branch": manager,
   });
 }
 
@@ -754,6 +757,10 @@ const AT_COMPETITOR: ProposalAt = {
   branch: (w) => w.shops.competitorBranch,
   readers: ["seller.competing_branch", ...PROPOSAL_READERS],
 };
+const AT_SUSPENDED: ProposalAt = {
+  branch: (w) => w.shops.suspendedBranch,
+  readers: [...SUSPENDED_BRANCH_STAFF, ...PROPOSAL_READERS],
+};
 const AT_UNKNOWN: ProposalAt = { branch: () => random("brn"), readers: [] };
 
 /** Who holds a catalog task at the first branch (decide.ts CATALOG_TASKS): the owner, the manager, the sales clerk. */
@@ -886,6 +893,11 @@ const STOCK_AT_SECOND: StockAt = {
   branch: (w) => w.shops.otherBranch,
   readers: SECOND_BRANCH_STAFF,
   adjusters: ["staff.owner"],
+};
+const STOCK_AT_SUSPENDED: StockAt = {
+  branch: (w) => w.shops.suspendedBranch,
+  readers: SUSPENDED_BRANCH_STAFF,
+  adjusters: ["staff.owner", "staff.suspended_branch"],
 };
 const STOCK_AT_COMPETITOR: StockAt = {
   branch: (w) => w.shops.competitorBranch,
@@ -1061,11 +1073,14 @@ const DOSSIER_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, 
  * fixed, so `dev`'s test numbers hold them; no answer carries one whole (T13), nor anything that says
  * whether it has an account (T21).
  */
-function invitationRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "unlisted") {
+function invitationRequest(
+  kind: "fresh" | "replay" | "mismatch" | "keyless" | "unlisted",
+  branch: (w: ReturnType<typeof planted>) => string = (w) => w.shops.branch,
+) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const phone = kind === "unlisted" ? phoneSentinel(`a number dev doesn't hold, invited as ${role}`) : w.number();
-    const body = { phone: phone.e164, role: "cashier", branch_id: w.shops.branch };
+    const body = { phone: phone.e164, role: "cashier", branch_id: branch(w) };
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && role === "staff.owner") {
       await inject({
@@ -1077,6 +1092,90 @@ function invitationRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "
       });
     }
     return { body, headers, sentinels: [phone] };
+  };
+}
+
+/** A reason typed for a switch: kept in its history, which Studio's admin alone reads (S14). */
+function switchReason(label: string): Sentinel & { name: string } {
+  return nameSentinel(label, ["studio.admin"]);
+}
+
+/** A step: the world's admin previews closing requests at `zone`; answers the preview's id. */
+async function adminSwitchPreview(context: CellContext, token: string, zone: string): Promise<string> {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/feature-switch-previews",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { key: "requests", scope: "zone", scope_id: zone, enabled: false },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 200) throw new Error(`privacy: the admin's switch preview answered ${answer.body}`);
+  return answer.json<Record<string, unknown>>()["preview_id"] as string;
+}
+
+/** A step: the world's admin applies a switch's preview with a reason, under a key. */
+async function adminSwitchApply(context: CellContext, token: string, previewId: string, reason: string, key: string) {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/feature-switch-changes",
+    headers: { authorization: `Bearer ${token}`, "idempotency-key": key },
+    payload: { preview_id: previewId, reason },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 201) throw new Error(`privacy: the admin's switch answered ${answer.body}`);
+}
+
+/**
+ * An apply of a switch's preview of the world's admin's (closing requests at a fresh zone), with a
+ * planted reason, after the steps `kind` names: the same key and body applied before (a replay), the
+ * same key with another reason, another change of the same switch since the preview, another
+ * operator's preview, or no key.
+ */
+function switchApplyRequest(kind: "fresh" | "replay" | "mismatch" | "moved" | "foreign" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const admin = await adminToken(context);
+    const reason = switchReason(`the switch's reason sent (${kind})`);
+    const sentinels: Sentinel[] = [...admin.sentinels, reason];
+    const zone = await w.freshZone();
+    const previewId =
+      kind === "foreign" ? await w.foreignSwitchPreview() : await adminSwitchPreview(context, admin.token, zone);
+    const key = randomUUID();
+    if (kind === "replay") await adminSwitchApply(context, admin.token, previewId, reason.name, key);
+    if (kind === "mismatch") {
+      const first = switchReason("the first switch's reason under the key");
+      sentinels.push(first);
+      await adminSwitchApply(context, admin.token, previewId, first.name, key);
+    }
+    if (kind === "moved") {
+      const other = switchReason("the reason of the switch since");
+      sentinels.push(other);
+      const since = await adminSwitchPreview(context, admin.token, zone);
+      await adminSwitchApply(context, admin.token, since, other.name, randomUUID());
+    }
+    return {
+      body: { preview_id: previewId, reason: reason.name },
+      ...(kind === "keyless" ? {} : { headers: { "idempotency-key": key } }),
+      sentinels,
+    };
+  };
+}
+
+/**
+ * A switch's preview: closing requests at a fresh zone; opening requests at the suspended branch (its
+ * name and zone in the answer); at a zone that isn't there; or opening a zone none closed (already
+ * as asked).
+ */
+function switchPreviewRequest(target: "fresh" | "suspended" | "unknown" | "unchanged") {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    if (target === "suspended") {
+      return { body: { key: "requests", scope: "branch", scope_id: w.shops.suspendedBranch, enabled: true } };
+    }
+    if (target === "unknown") {
+      return { body: { key: "requests", scope: "zone", scope_id: random("zon"), enabled: false } };
+    }
+    return { body: { key: "requests", scope: "zone", scope_id: await w.freshZone(), enabled: target === "unchanged" } };
   };
 }
 
@@ -1514,6 +1613,13 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "staff.owner": ofBranch(200) }),
       },
       {
+        // Suspended from S14 (every feature off there): its staff keep their access (A14).
+        name: "the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "staff.suspended_branch": ofBranch(200) }),
+      },
+      {
         name: "the competitor's branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
@@ -1573,6 +1679,14 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
       },
       {
+        // Suspended from S14: no new activity of the five features, but its fiche is its staff's (A14).
+        name: "a new landmark at the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        request: branchChange(current, { branch: (w) => w.shops.suspendedBranch, readers: SUSPENDED_BRANCH_STAFF }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "staff.suspended_branch": ofBranch(200) }),
+      },
+      {
         name: "a new landmark at the competitor's branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
@@ -1602,6 +1716,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.archivedBranch }),
         cells: shopCells({ "staff.owner": ofStorefront(200) }),
+      },
+      {
+        // Its standing closed (a route test reads it), still published: an existing link explains it.
+        name: "the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: shopCells({ "staff.owner": ofStorefront(200), "staff.suspended_branch": ofStorefront(200) }),
       },
       {
         name: "the competitor's branch",
@@ -1811,6 +1932,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: proposalRequest("fresh", AT_COMPETITOR),
         cells: shopCells({ "seller.competing_branch": ofBranch(201) }),
+      },
+      {
+        // A suspended branch keeps its staff's rights; only its features are off (A14).
+        name: "at the suspended branch, by its manager or the owner",
+        database: "answers",
+        request: proposalRequest("fresh", AT_SUSPENDED),
+        cells: shopCells({ "staff.owner": ofBranch(201), "staff.suspended_branch": ofBranch(201) }),
       },
       {
         name: "at an unknown branch",
@@ -2271,6 +2399,7 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({
           ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, ofBranch(200)])),
           "cashier.other_branch": ofBranch(422, "INVALID_REQUEST"),
+          "staff.suspended_branch": ofBranch(422, "INVALID_REQUEST"),
         }),
       },
       {
@@ -2282,6 +2411,7 @@ export const MATRIX: readonly Row[] = [
           ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, ofBranch(422, "INVALID_REQUEST")])),
           "staff.owner": ofBranch(200),
           "cashier.other_branch": ofBranch(200),
+          "staff.suspended_branch": ofBranch(422, "INVALID_REQUEST"),
         }),
       },
       {
@@ -2408,6 +2538,13 @@ export const MATRIX: readonly Row[] = [
         cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
       },
       {
+        // A suspended branch keeps its staff's rights; only its features are off (A14).
+        name: "the suspended branch's stock",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: stockReaders(SUSPENDED_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
         name: "an unknown branch",
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
@@ -2473,6 +2610,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
         cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
+      },
+      {
+        name: "the suspended branch's history",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: stockReaders(SUSPENDED_BRANCH_STAFF, ofBranch(200)),
       },
       {
         name: "an unknown branch",
@@ -2565,6 +2708,14 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
         request: movementRequest("receipt", STOCK_AT_COMPETITOR),
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        // A suspended branch keeps its staff's rights; only its features are off (A14).
+        name: "at the suspended branch, by its manager or the owner",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        request: movementRequest("receipt", STOCK_AT_SUSPENDED),
+        cells: shopCells({ "staff.owner": ofBranch(201), "staff.suspended_branch": ofBranch(201) }),
       },
       {
         name: "at an unknown branch",
@@ -2713,6 +2864,14 @@ export const MATRIX: readonly Row[] = [
         cells: ownerCells(ofOwner(422, "INVALID_REQUEST")),
       },
       {
+        // A suspended branch keeps its staff; the owner still invites there (A14).
+        name: "a fresh number at the suspended branch",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        request: invitationRequest("fresh", (w) => w.shops.suspendedBranch),
+        cells: ownerCells(ofOwner(201)),
+      },
+      {
         name: "the competitor",
         database: "answers",
         params: (world) => ({ merchant_id: planted(world).shops.competitor }),
@@ -2801,5 +2960,121 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "staff.owner": ofOwner(200) }),
       },
     ],
+  },
+  {
+    // S14's switches (spec §19): every switch with its scope's name, the suspended branch's five
+    // among them, to Studio's admin alone.
+    operationId: "listFeatureSwitches",
+    states: [{ name: "the switches", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
+  },
+  {
+    // A preview (ux §27): counts and the scope's name, nothing written but the preview.
+    operationId: "previewFeatureSwitch",
+    states: [
+      {
+        name: "closing requests at a fresh zone",
+        database: "answers",
+        request: switchPreviewRequest("fresh"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "opening requests at the suspended branch",
+        database: "answers",
+        request: switchPreviewRequest("suspended"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a zone that isn't there",
+        database: "answers",
+        request: switchPreviewRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "opening a zone none closed",
+        database: "answers",
+        request: switchPreviewRequest("unchanged"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The admin's command (T54): its receipt, the preview's owner and freshness, then the switch.
+    operationId: "applyFeatureSwitch",
+    states: [
+      {
+        name: "the admin's own fresh preview",
+        database: "answers",
+        request: switchApplyRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: switchApplyRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        request: switchApplyRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a preview its switch moved past",
+        database: "answers",
+        request: switchApplyRequest("moved"),
+        cells: ADMIN_ONLY(studio(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "another operator's preview",
+        database: "answers",
+        request: switchApplyRequest("foreign"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: switchApplyRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The history, with each change's reason, its scope's name as it was and its operator.
+    operationId: "listFeatureSwitchChanges",
+    states: [
+      { name: "the history", database: "answers", cells: ADMIN_ONLY(studio(200)) },
+      {
+        name: "a cursor that isn't one of the history's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("fsc") } }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S14's scope picker: merchants by name with their branches, nothing of a verification, an owner
+    // or staff.
+    operationId: "listStudioMerchants",
+    states: [
+      { name: "the merchants", database: "answers", cells: ADMIN_ONLY(studio(200)) },
+      {
+        name: "the world's merchant by its name",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).shops.merchantName } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the merchants'",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("mer") } }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Studio's operators (S14), masked (T13): their names and their numbers' last two digits.
+    operationId: "listStudioStaff",
+    states: [{ name: "the operators", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
   },
 ];

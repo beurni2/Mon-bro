@@ -27,6 +27,10 @@
 // The stock (M11): the active variant's line at the merchant's two branches and the competitor's,
 // each received and partly sold by a keeper there, with notes, for that branch's staff alone; and
 // pairs of new variants for Studio to merge (docs/plans/stage-1-stock.md).
+// The switches (S14): a fourth branch of the world's merchant, suspended (its five features off at
+// branch scope, with their history, each reason for Studio's admin alone), and a manager there
+// (`staff.suspended_branch`) who keeps a manager's rights at it; Studio's operators' names for the
+// admin (docs/plans/stage-1-switches.md).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -44,7 +48,7 @@ import {
   type VariantFacts,
 } from "@monbro/api/testing";
 import type { Sql, TransactionSql } from "postgres";
-import { removeAccounts, removeCatalog } from "../accounts.ts";
+import { removeAccounts, removeCatalog, removeSwitches } from "../accounts.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -60,11 +64,12 @@ export const PERSON_ROLES = [
   "staff.owner",
   "staff.finance",
   "staff.revoked",
+  "staff.suspended_branch",
 ] as const satisfies readonly ActiveRole[];
 export type PersonRole = (typeof PERSON_ROLES)[number];
 type StaffWorldRole = Exclude<PersonRole, "buyer.owner" | "buyer.other">;
 
-/** Who works at the world's merchant: its owner, and its staff at either branch. */
+/** Who works at the world's merchant: its owner, and its staff at its branches. */
 export const MERCHANT_STAFF: readonly Role[] = [
   "staff.owner",
   "staff.manager",
@@ -72,6 +77,7 @@ export const MERCHANT_STAFF: readonly Role[] = [
   "seller.eligible_branch",
   "cashier.branch",
   "cashier.other_branch",
+  "staff.suspended_branch",
 ];
 /** Who reads the merchant's first branch: its owner and the staff there (spec §18, §32). */
 export const FIRST_BRANCH_STAFF: readonly Role[] = [
@@ -83,6 +89,11 @@ export const FIRST_BRANCH_STAFF: readonly Role[] = [
 ];
 /** Who reads the merchant's second branch: its owner and its cashier. */
 export const SECOND_BRANCH_STAFF: readonly Role[] = ["staff.owner", "cashier.other_branch"];
+/**
+ * Who reads the merchant's suspended branch (every feature switched off there from S14; Stage 1's
+ * suspension, A14): its owner and its manager, who keep their access.
+ */
+export const SUSPENDED_BRANCH_STAFF: readonly Role[] = ["staff.owner", "staff.suspended_branch"];
 /**
  * Who may read a branch by reference besides its own staff: Studio's admin, in a geography change's
  * preview (GeographyPreview.affected_branches, S01: the branch's id, merchant id and name). Never
@@ -107,6 +118,8 @@ export interface Sentinel {
   readonly forms: readonly string[];
   /** Roles that may read it in an answer. No log line may ever carry it. */
   readonly visibleTo: readonly Role[];
+  /** If given, the only operations whose answers those roles may read it in; elsewhere no one may. */
+  readonly onlyIn?: readonly string[];
 }
 
 /** A signed-in role's credentials for one request. */
@@ -182,15 +195,21 @@ export interface PlantedWorld extends World {
   freshZone(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
   foreignPreview(): Promise<string>;
+  /** A live preview of closing requests at a fresh zone, made by an operator who isn't one of the world's (S14). */
+  foreignSwitchPreview(): Promise<string>;
   /**
    * The shops: the merchant, its first and second branches, its third in a zone Studio archived
-   * (where only its owner works), the competitor and its one branch, and that archived zone.
+   * (where only its owner works), its fourth, suspended (every feature switched off there, where
+   * staff.suspended_branch manages), the competitor and its one branch, and that archived zone.
    */
   readonly shops: {
     readonly merchant: string;
+    /** Its business name, planted (S03's dossier readers and S14's picker, Studio's admin, see it). */
+    readonly merchantName: string;
     readonly branch: string;
     readonly otherBranch: string;
     readonly archivedBranch: string;
+    readonly suspendedBranch: string;
     readonly competitor: string;
     readonly competitorBranch: string;
     readonly archived: string;
@@ -481,12 +500,14 @@ export async function plantWorld(
   // name, id and merchant id for Studio's admin too, in a preview); the business numbers for no one
   // (answers carry their last two digits); the verification's reason and id for the owner alone; a
   // branch's public id for those who may preview its storefront. A manager whose grant was revoked
-  // (staff.revoked) holds nothing.
+  // (staff.revoked) holds nothing. The suspended branch's manager (staff.suspended_branch) keeps what
+  // a manager there reads (A14: existing access kept).
   const archived = random("zon");
   const merchant = random("mer");
   const branch = random("brn");
   const otherBranch = random("brn");
   const archivedBranch = random("brn");
+  const suspendedBranch = random("brn");
   const competitor = random("mer");
   const competitorBranch = random("brn");
   const staffUsers = {} as Record<StaffWorldRole, string>;
@@ -507,6 +528,7 @@ export async function plantWorld(
   const landmark = nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF);
   const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
   const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
+  const suspendedBranchName = nameSentinel("the suspended branch's name", refs(SUSPENDED_BRANCH_STAFF));
   const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
   const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
   const verification = random("ver");
@@ -522,6 +544,7 @@ export async function plantWorld(
     branch: random("bq"),
     otherBranch: random("bq"),
     archivedBranch: random("bq"),
+    suspendedBranch: random("bq"),
     competitor: random("bq"),
   };
   sentinels.push(
@@ -533,18 +556,21 @@ export async function plantWorld(
     landmark,
     otherBranchName,
     archivedBranchName,
+    suspendedBranchName,
     competitorBranchName,
     reason,
     shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
     shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
     shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
     shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
+    shopSentinel("the suspended branch's id", [suspendedBranch], refs(SUSPENDED_BRANCH_STAFF)),
     shopSentinel("the competitor's id", [competitor], [...refs(C_STAFF), ...DOSSIER_READERS]),
     shopSentinel("the competitor's branch's id", [competitorBranch], refs(C_STAFF)),
     shopSentinel("the verification's id", [verification], ["staff.owner", ...DOSSIER_READERS]),
     shopSentinel("the first branch's public id", [publicIds.branch], ["staff.owner", "staff.manager"]),
     shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
     shopSentinel("the archived zone's branch's public id", [publicIds.archivedBranch], ["staff.owner"]),
+    shopSentinel("the suspended branch's public id", [publicIds.suspendedBranch], SUSPENDED_BRANCH_STAFF),
     shopSentinel("the competitor's branch's public id", [publicIds.competitor], []),
     shopSentinel("the owner's upload's id", [uploads.owner], ["staff.owner"]),
     shopSentinel("the owner's ready upload's id", [uploads.ownerReady], ["staff.owner"]),
@@ -574,6 +600,7 @@ export async function plantWorld(
         "cashier.other_branch",
         "seller.competing_branch",
         "staff.revoked",
+        "staff.suspended_branch",
       ] as const
     ).map((role): [string, StaffWorldRole] => {
       staffUsers[role] = random("usr");
@@ -611,6 +638,7 @@ export async function plantWorld(
       [branch, merchant, publicIds.branch, branchName.name, landmark.name, zone],
       [otherBranch, merchant, publicIds.otherBranch, otherBranchName.name, null, zone],
       [archivedBranch, merchant, publicIds.archivedBranch, archivedBranchName.name, null, archived],
+      [suspendedBranch, merchant, publicIds.suspendedBranch, suspendedBranchName.name, null, zone],
       [competitorBranch, competitor, publicIds.competitor, competitorBranchName.name, null, zone],
     ] as const) {
       await tx`
@@ -632,6 +660,7 @@ export async function plantWorld(
       [merchant, branch, staffUsers["seller.eligible_branch"], "sales_clerk"],
       [merchant, branch, staffUsers["cashier.branch"], "cashier"],
       [merchant, otherBranch, staffUsers["cashier.other_branch"], "cashier"],
+      [merchant, suspendedBranch, staffUsers["staff.suspended_branch"], "manager"],
       [competitor, null, competitorOwner, "owner"],
       [competitor, competitorBranch, staffUsers["seller.competing_branch"], "sales_clerk"],
     ];
@@ -639,16 +668,19 @@ export async function plantWorld(
       const id = random("grt");
       // A grant's id is in its merchant's list of staff, the owner's (listStaffGrants), and on the stock
       // movements its holder records, which the branch's readers see (StockMovement.recorded_by): only
-      // the owner (at either branch) and a manager record them (adjust_stock). A competitor's grants
+      // the owner (at any branch) and a manager, at the first branch or the suspended one, record them
+      // (adjust_stock). A competitor's grants
       // reach none of the roles: its owner isn't one, and its sales clerk records nothing.
       const readers: readonly Role[] =
         of !== merchant
           ? []
           : role === "owner"
             ? MERCHANT_STAFF
-            : role === "manager"
+            : role === "manager" && at === branch
               ? FIRST_BRANCH_STAFF
-              : ["staff.owner"];
+              : role === "manager" && at === suspendedBranch
+                ? SUSPENDED_BRANCH_STAFF
+                : ["staff.owner"];
       sentinels.push(shopSentinel(`${role} ${user}'s grant's id`, [id], readers));
       if (of === merchant && role === "owner") team.ownerGrant = id;
       if (of === competitor && role === "sales_clerk") team.competitorGrant = id;
@@ -663,6 +695,35 @@ export async function plantWorld(
                                    updated_at)
       VALUES (${team.revokedGrant}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
               ${AT}, ${DAY_BEFORE}, ${AT})`;
+    // The suspended branch (Stage 1's suspension, S14): every feature switched off there, each with its
+    // preview and history row, the day before, by an operator who isn't one of the world's. Its
+    // history's reason is Studio's admin's alone (listFeatureSwitchChanges), with the branch's name and
+    // zone. After the grants, as the tests' removal takes the tables (../accounts.ts).
+    const [zoneRow] = await tx<{ name: string }[]>`SELECT name FROM app.zone WHERE id = ${zone}`;
+    const suspension = nameSentinel("the suspended branch's switches' reason", ["studio.admin"]);
+    sentinels.push(suspension);
+    const switcher = random("usr");
+    for (const key of ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"]) {
+      const switchId = random("fsw");
+      const previewId = random("fsp");
+      await tx`
+        INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                expires_at)
+        VALUES (${previewId}, ${switcher}, ${key}, 'branch', ${suspendedBranch}, false, 0, 1, 0, 0, ${DAY_BEFORE},
+                ${DAY_BEFORE}::timestamptz + interval '10 minutes')`;
+      await tx`
+        INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, scope_zone_id,
+                                               scope_zone_name, enabled, reason, operator_id, impact_branches,
+                                               impact_buyers, impact_open_requests, version, effective_at)
+        VALUES (${random("fsc")}, ${previewId}, ${switchId}, ${key}, 'branch', ${suspendedBranch},
+                ${suspendedBranchName.name}, ${zone}, ${zoneRow?.name ?? ""}, false, ${suspension.name},
+                ${switcher}, 1, 0, 0, 1, ${DAY_BEFORE})`;
+      await tx`
+        INSERT INTO app.feature_switch (id, key, scope, scope_id, branch_id, enabled, version, created_at, changed_at)
+        VALUES (${switchId}, ${key}, 'branch', ${suspendedBranch}, ${suspendedBranch}, false, 1, ${DAY_BEFORE},
+                ${DAY_BEFORE})`;
+    }
     // The owner's invitations (M21): one waiting for cashier.other_branch's number, finance at the
     // second branch, which its getMyPro lists and its acceptStaffGrant takes; one to that number that
     // the owner revoked before it was accepted; one to a number no account holds, cashier at the first
@@ -872,16 +933,19 @@ export async function plantWorld(
 
   /**
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
-   * name is for `seenBy` alone (an operator named on a change, spec §19), and no one's otherwise.
+   * name is for `seenBy` alone, and only in `onlyIn`'s answers unless it's null: by default Studio's admin
+   * in its list of operators (listStudioStaff, S14) and nowhere else; an operator named on a change
+   * (spec §19) is seen wherever the change is.
    */
   async function makeStaff(
     role: "admin" | "support" | "finance",
     enrolled: boolean,
     label: string,
-    seenBy: readonly Role[] = [],
+    seenBy: readonly Role[] = ["studio.admin"],
+    onlyIn: readonly string[] | null = ["listStudioStaff"],
   ): Promise<{ phone: string; userId: string; secret: Buffer | undefined }> {
     const phone = signInNumber(`${label}'s number`);
-    const name = nameSentinel(`${label}'s name`, seenBy);
+    const name = { ...nameSentinel(`${label}'s name`, seenBy), ...(onlyIn === null ? {} : { onlyIn }) };
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
     const [row] = await sql<{ user_id: string }[]>`SELECT user_id FROM app.user_phone WHERE phone_e164 = ${phone.e164}`;
@@ -904,8 +968,11 @@ export async function plantWorld(
         true,
         role,
         // The admin applies the matrix's changes, so its name is on them, which the history's
-        // readers see (GeographyChange.by; S01); no answer names support or finance.
-        role === "studio.admin" ? ["studio.admin", "studio.support"] : [],
+        // readers see (GeographyChange.by; S01), in any of their answers; Studio's admin reads every
+        // operator's name in S14's list (listStudioStaff), and no other answer names support or
+        // finance (the default).
+        role === "studio.admin" ? ["studio.admin", "studio.support"] : ["studio.admin"],
+        role === "studio.admin" ? null : ["listStudioStaff"],
       )
     ).userId;
   }
@@ -1253,9 +1320,11 @@ export async function plantWorld(
     },
     shops: {
       merchant,
+      merchantName: businessName.name,
       branch,
       otherBranch,
       archivedBranch,
+      suspendedBranch,
       competitor,
       competitorBranch,
       archived,
@@ -1325,6 +1394,17 @@ export async function plantWorld(
                pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes'`;
       return id;
     },
+    async foreignSwitchPreview() {
+      const zone = await world.freshZone();
+      const id = random("fsp");
+      await sql`
+        INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                expires_at)
+        VALUES (${id}, ${random("usr")}, 'requests', 'zone', ${zone}, false, 0, 0, 0, 0,
+                pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
+      return id;
+    },
     async remove() {
       await removeAccounts(sql, phones, installations);
       const localities = [locality, listed, closed, changes];
@@ -1333,6 +1413,7 @@ export async function plantWorld(
         // The world's variants, and those Studio's accepts made from its proposals (removed above).
         await removeCatalog(tx, [category]);
         await tx`DELETE FROM app.category WHERE id = ${category}`;
+        await removeSwitches(tx, localities, []);
         await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
         await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
       });
