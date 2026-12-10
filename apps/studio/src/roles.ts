@@ -28,6 +28,7 @@ export const OPERATION_ROLES = {
   previewFeatureSwitch: ["admin"],
   applyFeatureSwitch: ["admin"],
   listFeatureSwitchChanges: ["admin"],
+  listStudioMerchants: ["admin"],
   listStudioStaff: ["admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 

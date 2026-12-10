@@ -750,6 +750,36 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       server_time: SERVER_TIME,
     },
   },
+  // Dev before any switch is set: every feature stays closed (the api lane seeds none).
+  "web-switches-none": { ...switches, body: { items: [] } },
+  // Trouve-moi ça turned off at Boutique Awa (Pissy), a branch found by its merchant's name.
+  "web-awa-branch-off": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_awa_branch_requests_off",
+      key: "requests",
+      scope: "branch",
+      scope_id: "br_boutique_awa_pissy",
+      scope_name: "Boutique Awa",
+      scope_zone: { id: "zone_pissy", name: "Pissy" },
+      enabled: false,
+      impact: { branches: 1, buyers: 0, open_requests: 2 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // A switch asked for that's what no switch there already means (a narrower scope turned on): the
+  // API's INVALID_REQUEST naming `enabled`, nothing previewed.
+  "web-switch-in-place": {
+    ...switchPreview,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_switch_in_place",
+      param: "enabled",
+    },
+  },
   // The change made, by a named operator.
   "web-prices-switched-off": {
     operation: "applyFeatureSwitch",

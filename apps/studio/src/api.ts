@@ -23,6 +23,7 @@ import type {
   StudioOverview,
   StudioCatalogProposal,
   StudioCatalogProposalPage,
+  StudioMerchantPage,
   StudioStaffList,
   StudioVerification,
   StudioVerificationPage,
@@ -60,6 +61,7 @@ export type FeatureSwitchPreviewBody = Static<typeof FeatureSwitchPreview>;
 export type FeatureSwitchChangeBody = Static<typeof FeatureSwitchChange>;
 export type FeatureSwitchChangePageBody = Static<typeof FeatureSwitchChangePage>;
 export type StaffListBody = Static<typeof StudioStaffList>;
+export type MerchantPageBody = Static<typeof StudioMerchantPage>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -90,6 +92,7 @@ export type OperationId =
   | "previewFeatureSwitch"
   | "applyFeatureSwitch"
   | "listFeatureSwitchChanges"
+  | "listStudioMerchants"
   | "listStudioStaff";
 
 export type ApiResult<T> =

@@ -886,14 +886,23 @@
     },
     "new": {
       "title": "Prévisualiser un nouvel interrupteur",
-      "body": "Pour une localité ou une de ses zones. Les commerces et les boutiques se choisiront ici quand le service les proposera.",
+      "body": "Pour une localité ou une de ses zones, ou pour un commerce ou une de ses boutiques, que vous cherchez par son nom.",
+      "search": "Chercher un commerce",
+      "searchHelp": "Une partie du nom commercial suffit.",
+      "searchButton": "Chercher",
+      "found": "Commerces trouvés pour « {q} » : choisissez le commerce ou une de ses boutiques dans « Portée ».",
+      "foundMore": "Commerces trouvés pour « {q} », et d’autres encore : précisez le nom pour les voir. Choisissez dans « Portée ».",
+      "noMerchant": "Aucun commerce ne correspond à « {q} ».",
+      "searchUnavailable": "La recherche de commerces ne répond pas pour le moment. Réessayez.",
+      "wholeMerchant": "{name} · tout le commerce",
+      "branch": "Boutique {name} · {zone}",
       "feature": "Fonctionnalité",
       "scope": "Portée",
       "wholeLocality": "{name} · toute la localité",
       "zone": "Zone {name}",
       "state": "Effet proposé",
       "preview": "Prévisualiser",
-      "unavailable": "Les localités et les zones sont indisponibles : seuls les interrupteurs existants peuvent être modifiés."
+      "unavailable": "Les localités et les zones sont indisponibles : cherchez un commerce, ou modifiez un interrupteur existant."
     },
     "preview": {
       "title": "Prévisualiser un interrupteur",

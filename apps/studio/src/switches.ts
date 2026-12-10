@@ -1,7 +1,7 @@
 // S14's feature switches (spec §19, §40; ux §19, §27; T44), the parts that are rules rather than
 // layout: the features in Studio's order, a switch picked by a button or a link, the switches of a
-// feature from the widest scope to the narrowest, what was in place before a change, and paid joins'
-// state. The pages and the server action use these; src/switches.test.ts tests them.
+// feature from the widest scope to the narrowest, what was in place before a change, paid joins'
+// state, and the words a merchant is searched by. The pages and the server action use these; src/switches.test.ts tests them.
 // A feature is open at a branch only when its locality's switch is on and no switch on its zone,
 // merchant or branch is off: a narrower switch can only close what a wider one opened (the
 // contract's FeatureScope).
@@ -107,4 +107,15 @@ export function paidJoinsOpen(list: FeatureSwitchListBody): string[] {
   return list.items
     .filter((item) => item.key === "paid_joins" && item.scope === "locality" && item.enabled)
     .map((item) => item.scope_name);
+}
+
+/** The contract's search words for a merchant (listStudioMerchants' `q`): 1 to 80 characters. */
+const MERCHANT_QUERY_MAX = 80;
+
+/** The words a merchant is searched by, as the page's `?commerce=` sent them: trimmed, or null when
+ * there are none, or more than the contract takes (nothing is searched then). */
+export function merchantQueryOf(value: string | readonly string[] | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const words = value.trim();
+  return words.length >= 1 && words.length <= MERCHANT_QUERY_MAX ? words : null;
 }

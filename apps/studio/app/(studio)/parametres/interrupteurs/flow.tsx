@@ -2,8 +2,8 @@
 // S14 / Interrupteurs and its steps (spec §19, §40; ux §19, §27; T1, T44, T54), built from handoff
 // 1's F56 and handoff 2's F45 and F47:
 // - the list (F56): paid joins as the environment allows them, then each feature's switches from
-//   the widest scope to the narrowest, the change each offers, and a new switch at a locality or a
-//   zone;
+//   the widest scope to the narrowest, the change each offers, and a new switch at a locality, a
+//   zone, or a merchant or one of its branches found by business name;
 // - a switch's preview (F45, with F56's panel): before (as the list read beside the preview said)
 //   and after, who it affects as counts, the reason, the time the preview has left;
 // - "Aperçu périmé", "Changement déjà en place", "Activation bloquée" (F56's lock), "Interrupteur
@@ -18,7 +18,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { FeatureSwitchListBody, LocalityListBody, OverviewBody } from "../../../../src/api.ts";
+import type { FeatureSwitchListBody, LocalityListBody, MerchantPageBody, OverviewBody } from "../../../../src/api.ts";
 import { cleanReason, REASON_MAX, secondsLeft } from "../../../../src/command.ts";
 import { duration } from "../../../../src/format.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
@@ -49,9 +49,19 @@ const LIST: SwitchState = { view: "list" };
 type Act = (form: FormData) => void;
 type Environment = OverviewBody["environment"] | null;
 
+/** A search for a merchant by business name (`?commerce=`): the words, the first page found (null
+ * when the search failed or was refused), and whether more merchants match than it shows. */
+export interface MerchantSearch {
+  readonly q: string;
+  readonly items: MerchantPageBody["items"] | null;
+  readonly more: boolean;
+}
+
 interface Shared {
   readonly list: FeatureSwitchListBody;
   readonly places: LocalityListBody | null;
+  /** The merchants found for a new switch's scope; null when none was searched. */
+  readonly merchants: MerchantSearch | null;
   readonly badge: string | null;
   readonly environment: Environment;
   readonly act: Act;
@@ -64,6 +74,7 @@ interface Shared {
 export function SwitchFlow({
   list,
   places,
+  merchants = null,
   badge,
   environment,
   refreshed,
@@ -76,6 +87,8 @@ export function SwitchFlow({
   readonly list: FeatureSwitchListBody;
   /** The localities and zones a new switch is picked from; null when they couldn't be read. */
   readonly places: LocalityListBody | null;
+  /** The merchants found by the page's search (`?commerce=`); null when none was searched. */
+  readonly merchants?: MerchantSearch | null;
   readonly badge: string | null;
   readonly environment: Environment;
   /** "2 décembre à 08:40": when the API answered the list. */
@@ -108,7 +121,7 @@ export function SwitchFlow({
     if (fromLink) window.history.replaceState(null, "", "/parametres/interrupteurs");
   }, [fromLink]);
 
-  const shared: Shared = { list, places, badge, environment, act, pending, titleRef: title, roles };
+  const shared: Shared = { list, places, merchants, badge, environment, act, pending, titleRef: title, roles };
   switch (state.view) {
     case "list":
       return <ListView {...shared} refreshed={refreshed} now={now} canChange={canChange} problem={state.problem} />;
@@ -146,12 +159,23 @@ export function SwitchFlow({
   }
 }
 
-/** A pick's scope in words, from the switches set there or the geography; "Portée inconnue" when
- * neither names it. */
-function pickWords(shared: Pick & { readonly list: FeatureSwitchListBody; readonly places: LocalityListBody | null }) {
-  const { list, places, scope, scopeId } = shared;
+/** A pick's scope in words, from the switches set there, the preview's own words, the geography or
+ * the merchants found; "Portée inconnue" when none names it. */
+function pickWords(
+  shared: Pick & {
+    readonly list: FeatureSwitchListBody;
+    readonly places: LocalityListBody | null;
+    readonly merchants: MerchantSearch | null;
+    readonly preview?: Previewed | null;
+  },
+) {
+  const { list, places, merchants, preview, scope, scopeId } = shared;
   const set = list.items.find((item) => item.scope === scope && item.scope_id === scopeId);
   if (set !== undefined) return scopeWords(places, scope, scopeId, set.scope_name, set.scope_zone);
+  const body = preview?.body;
+  if (body !== undefined && body.scope === scope && body.scope_id === scopeId) {
+    return scopeWords(places, scope, scopeId, body.scope_name, body.scope_zone);
+  }
   if (scope === "locality") {
     const locality = places?.items.find((item) => item.id === scopeId);
     if (locality !== undefined) return locality.name;
@@ -159,6 +183,15 @@ function pickWords(shared: Pick & { readonly list: FeatureSwitchListBody; readon
   if (scope === "zone") {
     const zone = places?.items.flatMap((item) => item.zones).find((z) => z.id === scopeId);
     if (zone !== undefined) return scopeWords(places, scope, scopeId, zone.name);
+  }
+  const found = merchants?.items ?? [];
+  if (scope === "merchant") {
+    const merchant = found.find((item) => item.id === scopeId);
+    if (merchant !== undefined) return merchant.business_name;
+  }
+  if (scope === "branch") {
+    const branch = found.flatMap((item) => item.branches).find((b) => b.id === scopeId);
+    if (branch !== undefined) return scopeWords(places, scope, scopeId, branch.name, branch.zone);
   }
   return t("switches.unknownScope");
 }
@@ -256,62 +289,120 @@ function PaidJoinsCard({
   );
 }
 
-/** A new switch at a locality or a zone (the plan: merchant and branch switches are picked once the
- * API lists merchants). The form sends its three fields; the server makes the pick. */
-function NewSwitch({ places, act, pending }: Shared) {
-  if (places === null || places.items.length === 0) return null;
+/** A new switch at a locality, a zone, a merchant or a branch. The merchant comes from a search by
+ * business name, a page load of its own (`?commerce=`), which adds what it found to the scopes, the
+ * first merchant chosen. The preview's form sends its three fields; the server makes the pick. */
+function NewSwitch({ places, merchants, act, pending }: Shared) {
+  const found = merchants?.items ?? [];
+  const results = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // The page a search loaded says what it found, where the search was typed.
+    if (merchants !== null) results.current?.focus();
+  }, [merchants]);
+  const localities = places?.items ?? [];
+  const first = found[0];
   return (
     <section className="card" aria-labelledby="new-switch">
       <h2 id="new-switch">{t("switches.new.title")}</h2>
       <p className="secondary">{t("switches.new.body")}</p>
-      <form action={act} className="new-switch">
-        <input type="hidden" name="intent" value="preview" />
+      <form action="/parametres/interrupteurs" method="get" className="new-switch" role="search">
         <div className="field">
-          <label htmlFor="new-key" className="card-lead">
-            {t("switches.new.feature")}
+          <label htmlFor="merchant-search" className="card-lead">
+            {t("switches.new.search")}
           </label>
-          <select id="new-key" name="key" className="select-input" defaultValue="requests">
-            {FEATURES.map((key) => (
-              <option key={key} value={key}>
-                {featureName(key)}
-              </option>
-            ))}
-          </select>
+          <input
+            id="merchant-search"
+            name="commerce"
+            type="search"
+            className="search-input"
+            defaultValue={merchants?.q ?? ""}
+            maxLength={80}
+            aria-describedby="merchant-search-help"
+          />
+          <p id="merchant-search-help" className="secondary">
+            {t("switches.new.searchHelp")}
+          </p>
         </div>
-        <div className="field">
-          <label htmlFor="new-place" className="card-lead">
-            {t("switches.new.scope")}
-          </label>
-          <select id="new-place" name="place" className="select-input">
-            {places.items.map((locality) => (
-              <optgroup key={locality.id} label={locality.name}>
-                <option value={`locality:${locality.id}`}>
-                  {t("switches.new.wholeLocality", { name: locality.name })}
-                </option>
-                {locality.zones.map((zone) => (
-                  <option key={zone.id} value={`zone:${zone.id}`}>
-                    {t("switches.new.zone", { name: zone.name })}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-        <fieldset className="choices">
-          <legend className="card-lead">{t("switches.new.state")}</legend>
-          <label className="choice">
-            <input type="radio" name="state" value="off" defaultChecked />
-            {t("switches.do.off")}
-          </label>
-          <label className="choice">
-            <input type="radio" name="state" value="on" />
-            {t("switches.do.on")}
-          </label>
-        </fieldset>
-        <button type="submit" className="secondary-button" disabled={pending}>
-          {t("switches.new.preview")}
+        <button type="submit" className="secondary-button">
+          {t("switches.new.searchButton")}
         </button>
+        {merchants === null ? null : (
+          <p ref={results} tabIndex={-1} id="merchant-results" className="secondary" role="status">
+            {merchants.items === null
+              ? t("switches.new.searchUnavailable")
+              : found.length === 0
+                ? t("switches.new.noMerchant", { q: merchants.q })
+                : t(merchants.more ? "switches.new.foundMore" : "switches.new.found", { q: merchants.q })}
+          </p>
+        )}
       </form>
+      {localities.length === 0 && found.length === 0 ? null : (
+        <form action={act} className="new-switch">
+          <input type="hidden" name="intent" value="preview" />
+          <div className="field">
+            <label htmlFor="new-key" className="card-lead">
+              {t("switches.new.feature")}
+            </label>
+            <select id="new-key" name="key" className="select-input" defaultValue="requests">
+              {FEATURES.map((key) => (
+                <option key={key} value={key}>
+                  {featureName(key)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="new-place" className="card-lead">
+              {t("switches.new.scope")}
+            </label>
+            <select
+              id="new-place"
+              name="place"
+              className="select-input"
+              defaultValue={first === undefined ? undefined : `merchant:${first.id}`}
+            >
+              {localities.map((locality) => (
+                <optgroup key={locality.id} label={locality.name}>
+                  <option value={`locality:${locality.id}`}>
+                    {t("switches.new.wholeLocality", { name: locality.name })}
+                  </option>
+                  {locality.zones.map((zone) => (
+                    <option key={zone.id} value={`zone:${zone.id}`}>
+                      {t("switches.new.zone", { name: zone.name })}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+              {found.map((merchant) => (
+                <optgroup key={merchant.id} label={merchant.business_name}>
+                  <option value={`merchant:${merchant.id}`}>
+                    {t("switches.new.wholeMerchant", { name: merchant.business_name })}
+                  </option>
+                  {merchant.branches.map((branch) => (
+                    <option key={branch.id} value={`branch:${branch.id}`}>
+                      {t("switches.new.branch", { name: branch.name, zone: branch.zone.name })}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          <fieldset className="choices">
+            <legend className="card-lead">{t("switches.new.state")}</legend>
+            <label className="choice">
+              <input type="radio" name="state" value="off" defaultChecked />
+              {t("switches.do.off")}
+            </label>
+            <label className="choice">
+              <input type="radio" name="state" value="on" />
+              {t("switches.do.on")}
+            </label>
+          </fieldset>
+          <button type="submit" className="secondary-button" disabled={pending}>
+            {t("switches.new.preview")}
+          </button>
+        </form>
+      )}
     </section>
   );
 }
@@ -319,6 +410,7 @@ function NewSwitch({ places, act, pending }: Shared) {
 function ListView({
   list,
   places,
+  merchants,
   badge,
   environment,
   act,
@@ -433,6 +525,7 @@ function ListView({
             <NewSwitch
               list={list}
               places={places}
+              merchants={merchants}
               badge={badge}
               environment={environment}
               act={act}
@@ -671,7 +764,7 @@ function StaleView({
   readonly unchanged?: boolean;
 }) {
   const done = unchanged || inPlace(shared.list, pick);
-  const words = pickWords({ ...pick, list: shared.list, places: shared.places });
+  const words = pickWords({ ...pick, list: shared.list, places: shared.places, merchants: shared.merchants, preview });
   const title = t(unchanged ? "switches.preview.title" : "switches.stale.title");
   return (
     <>
@@ -737,7 +830,7 @@ function StaleView({
  * partner's evidence is recorded; the API refused before any reason was typed, or at the change
  * (PAID_JOINS_LOCKED, T44). Nothing changed. */
 function LockedView({ pick, ...shared }: Shared & { readonly pick: Pick }) {
-  const words = pickWords({ ...pick, list: shared.list, places: shared.places });
+  const words = pickWords({ ...pick, list: shared.list, places: shared.places, merchants: shared.merchants });
   return (
     <>
       <SwitchHead {...shared} title={t("switches.locked.title")} line={subject(pick.key, pick.scope, words)} />

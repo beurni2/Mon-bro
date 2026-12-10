@@ -1,6 +1,6 @@
 // S14's switch rules (src/switches.ts): a pick as a button or a link sends it, the switches of a
 // feature from the widest scope to the narrowest, what was in place before a change, a change's
-// way back, and where paid joins are on (T44).
+// way back, where paid joins are on (T44), and the words a merchant is searched by.
 import { describe, expect, it } from "vitest";
 
 import type { FeatureSwitchChangeBody, FeatureSwitchListBody } from "./api.ts";
@@ -12,6 +12,7 @@ import {
   flip,
   inPlace,
   inverseOf,
+  merchantQueryOf,
   paidJoinsOpen,
   pickFrom,
   pickOf,
@@ -179,5 +180,21 @@ describe("paid joins", () => {
       ],
     };
     expect(paidJoinsOpen(list)).toEqual(["Bobo-Dioulasso"]);
+  });
+});
+
+describe("the words a merchant is searched by", () => {
+  it("are the page's words trimmed, 1 to 80 characters as the contract takes them", () => {
+    expect(merchantQueryOf("  awa ")).toBe("awa");
+    expect(merchantQueryOf("a".repeat(80))).toBe("a".repeat(80));
+  });
+
+  it("search nothing when there are none, too many, or several", () => {
+    expect(merchantQueryOf(undefined)).toBeNull();
+    expect(merchantQueryOf(null)).toBeNull();
+    expect(merchantQueryOf("")).toBeNull();
+    expect(merchantQueryOf("   ")).toBeNull();
+    expect(merchantQueryOf("a".repeat(81))).toBeNull();
+    expect(merchantQueryOf(["awa", "wend"])).toBeNull();
   });
 });

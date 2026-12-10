@@ -205,6 +205,105 @@ test("a new switch at a zone starts from no switch there, and opening says a nar
   await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
 });
 
+test("a new switch at a merchant or one of its branches: the merchant found by name, then the preview", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "/parametres/interrupteurs", {
+    listStudioMerchants: "example=awa",
+    previewFeatureSwitch: "example=web-awa-branch-off",
+  });
+  const card = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
+  await card.getByRole("searchbox", { name: "Chercher un commerce" }).fill("  awa ");
+  await card.getByRole("button", { name: "Chercher" }).click();
+  await expect(page).toHaveURL(/\/parametres\/interrupteurs\?commerce=\+*awa\+*$/u);
+  const found = card.locator("#merchant-results");
+  await expect(found).toBeFocused();
+  await expect(found).toHaveText(
+    /^Commerces trouvés pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
+  );
+  expect((await sent("/v1/studio/merchants")).map((r) => r.path)).toEqual(["/v1/studio/merchants?q=awa"]);
+  const scope = card.getByRole("combobox", { name: "Portée" });
+  await expect(scope).toHaveValue("merchant:mer_maison_awa");
+  await expect(scope.locator("optgroup[label='Maison Awa'] option")).toHaveText([
+    "Maison Awa · tout le commerce",
+    "Boutique Maison Awa · Gounghin",
+    "Boutique Boutique Awa · Pissy",
+  ]);
+  await expect(card.getByRole("searchbox", { name: "Chercher un commerce" })).toHaveValue("awa");
+  await accessible(page);
+  await shoot(page, "S14-nouvel-interrupteur-commerce", ["1280", "390"]);
+  await scope.selectOption("branch:br_boutique_awa_pissy");
+  await card.getByRole("radio", { name: "Désactiver", exact: true }).check();
+  await card.getByRole("button", { name: "Prévisualiser" }).click();
+  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  await expect(page.getByText("Trouve-moi ça · Boutique · Boutique Awa · Pissy", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
+    /Avant\s*Aucun\sinterrupteur\sà\scette\sportée\s*Après\s*Désactivé/u,
+  );
+  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
+    { key: "requests", scope: "branch", scope_id: "br_boutique_awa_pissy", enabled: "false" },
+  ]);
+});
+
+test("a merchant search that finds nothing or fails says so; a merchant turned on with no switch there is already in place", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "/parametres/interrupteurs?commerce=zzz", { listStudioMerchants: "example=empty" });
+  const card = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
+  await expect(card.locator("#merchant-results")).toHaveText(/^Aucun commerce ne correspond à «\szzz\s»\.$/u);
+  // The localities and zones stay offered.
+  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
+  await mock(context, { ...SWITCHES, listStudioMerchants: "code=502" });
+  await page.goto("/parametres/interrupteurs?commerce=awa");
+  await expect(card.locator("#merchant-results")).toHaveText(
+    "La recherche de commerces ne répond pas pour le moment. Réessayez.",
+  );
+  // Words outside the contract's 1 to 80 characters search nothing.
+  await resetSeen();
+  await page.goto(`/parametres/interrupteurs?commerce=${"a".repeat(81)}`);
+  await expect(card.locator("#merchant-results")).toHaveCount(0);
+  await page.goto("/parametres/interrupteurs?commerce=%20%20");
+  await expect(card.locator("#merchant-results")).toHaveCount(0);
+  expect(await sent("/v1/studio/merchants")).toEqual([]);
+  await mock(context, {
+    ...SWITCHES,
+    listStudioMerchants: "example=awa",
+    previewFeatureSwitch: "example=web-switch-in-place",
+  });
+  await page.goto("/parametres/interrupteurs?commerce=awa");
+  await card.getByRole("radio", { name: "Activer", exact: true }).check();
+  await card.getByRole("button", { name: "Prévisualiser" }).click();
+  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  await expect(page.getByText("Trouve-moi ça · Commerce · Maison Awa", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Changement déjà en place" })).toBeVisible();
+  expect(await sent(CHANGES)).toEqual([]);
+});
+
+test("with no switch set anywhere, each feature says it stays closed, and a new switch is offered", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "/parametres/interrupteurs", { listFeatureSwitches: "example=web-switches-none" });
+  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
+  for (const feature of [
+    "Trouve-moi ça",
+    "Le Prix du Jour",
+    "Plans d’achat",
+    "Plans d’offre",
+    "Participations payantes",
+  ]) {
+    await expect(page.getByRole("region", { name: feature })).toContainText(
+      "Aucun interrupteur pour cette fonctionnalité : elle reste fermée partout.",
+    );
+  }
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" })).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S14-aucun-interrupteur", ["1280", "390"]);
+});
+
 test("a switch asked for that's already in place says so, with nothing to confirm", async ({ page, context }) => {
   await open(page, context, "/parametres/interrupteurs", { previewFeatureSwitch: "example=web-pissy-offers-off" });
   const form = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
