@@ -12,6 +12,7 @@ export default defineConfig({
       "src/pro/**/*.test.ts",
       "src/uploads/**/*.test.ts",
       "src/catalog/**/*.test.ts",
+      "src/stock/**/*.test.ts",
     ],
     globalSetup: ["src/global-setup.ts"],
     testTimeout: 20_000,

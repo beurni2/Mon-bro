@@ -157,6 +157,28 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
+    // A branch's stock and its history (M11; spec §9): counts and movements, the person who recorded
+    // one by their name, never Studio's operator (a merge says `studio` alone: stock.ts `movementOf`).
+    StockPage: ["items:StockLine[]", "next_cursor"],
+    StockLine: ["variant:VariantRef", "counts:StockCounts", "version", "updated_at"],
+    StockCounts: ["on_hand", "free", "reserved", "pooled"],
+    StockMovementPage: ["items:StockMovement[]", "next_cursor"],
+    StockMovement: [
+      "id",
+      "branch_id",
+      "variant:VariantRef",
+      "reason",
+      "on_hand_delta",
+      "free_delta",
+      "reserved_delta",
+      "pooled_delta",
+      "counts_after:StockCounts",
+      "version_after",
+      "note",
+      "recorded_by:StockMovement.recorded_by",
+      "recorded_at",
+    ],
+    "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
   },
   storefront: {
     StorefrontPreview: ["storefront:PublicStorefront", "published", "server_time"],
@@ -279,10 +301,21 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
+    // S02's merges (spec §19, §26; ux §27): what a merge would touch, and the merge made.
+    VariantMergePreview: [
+      "preview_id",
+      "source:VariantRef",
+      "target:VariantRef",
+      "affected:VariantMergePreview.affected",
+      "expires_at",
+      "server_time",
+    ],
+    "VariantMergePreview.affected": ["branches", "stock_lines", "units"],
+    VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
   },
 };
 
-const ENTRY = /^([a-z_]+)(?::([A-Za-z.]+))?(\[\])?$/u;
+const ENTRY = /^([a-z_]+)(?::([A-Za-z._]+))?(\[\])?$/u;
 
 function plain(value: unknown): boolean {
   return value === null || typeof value !== "object";

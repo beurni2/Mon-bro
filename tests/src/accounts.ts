@@ -69,6 +69,15 @@ export async function removeMerchants(
   await tx`DELETE FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
   await tx`DELETE FROM app.verification WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
+  // What 0011 keeps: the merchants' stock lines and their ledger.
+  await tx`LOCK TABLE app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
+  const branches = tx`SELECT id FROM app.branch WHERE merchant_id = ANY(${merchants})`;
+  await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
+  await tx`DELETE FROM app.stock_move WHERE branch_id IN (${branches})`;
+  await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
+  await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_kept`;
+  await tx`DELETE FROM app.branch_stock WHERE branch_id IN (${branches})`;
+  await tx`ALTER TABLE app.branch_stock ENABLE TRIGGER branch_stock_kept`;
   await tx`DELETE FROM app.branch WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant WHERE id = ANY(${merchants})`;
 }
@@ -81,6 +90,26 @@ export async function removeMerchants(
 export async function removeCatalog(tx: TransactionSql, categoryIds: readonly string[]): Promise<void> {
   const categories = categoryIds as string[];
   await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
+  // What 0011 keeps of these variants: their stock lines at any branch, their ledger, their merges
+  // and the previews of them.
+  await tx`
+    LOCK TABLE app.stock_move, app.branch_stock, app.variant_merge, app.variant_merge_preview IN ACCESS EXCLUSIVE MODE`;
+  const variants = tx`
+    SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
+  const merges = tx`
+    SELECT id FROM app.variant_merge WHERE source_variant_id IN (${variants}) OR target_variant_id IN (${variants})`;
+  await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
+  await tx`DELETE FROM app.stock_move WHERE variant_id IN (${variants}) OR merge_id IN (${merges})`;
+  await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
+  await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_kept`;
+  await tx`DELETE FROM app.branch_stock WHERE variant_id IN (${variants})`;
+  await tx`ALTER TABLE app.branch_stock ENABLE TRIGGER branch_stock_kept`;
+  await tx`ALTER TABLE app.variant_merge DISABLE TRIGGER variant_merge_kept`;
+  await tx`DELETE FROM app.variant_merge WHERE id IN (${merges})`;
+  await tx`ALTER TABLE app.variant_merge ENABLE TRIGGER variant_merge_kept`;
+  await tx`
+    DELETE FROM app.variant_merge_preview
+    WHERE source_variant_id IN (${variants}) OR target_variant_id IN (${variants})`;
   await tx`ALTER TABLE app.variant DISABLE TRIGGER variant_kept`;
   await tx`
     DELETE FROM app.variant WHERE product_id IN (SELECT id FROM app.product WHERE category_id = ANY(${categories}))`;

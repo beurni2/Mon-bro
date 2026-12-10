@@ -41,7 +41,9 @@ import {
   listStudioVerifications,
 } from "./studio-verification.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
+import { mergeVariants, previewVariantMerge } from "./studio-merge.ts";
 import { getStudioOverview } from "./studio.ts";
+import { listBranchStock, listStockMovements, recordStockMovement } from "./stock.ts";
 import { createUpload, getUpload } from "./uploads.ts";
 import { submitVerification } from "./verification.ts";
 
@@ -89,21 +91,21 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listStudioCatalogProposals,
   getStudioCatalogProposal,
   decideCatalogProposal,
+  listBranchStock,
+  recordStockMovement,
+  listStockMovements,
+  previewVariantMerge,
+  mergeVariants,
 };
 
 const STAGE_1 = "Stage 1";
 
 /** The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The operations"). */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listBranchStock: STAGE_1,
-  recordStockMovement: STAGE_1,
-  listStockMovements: STAGE_1,
   listStaffGrants: STAGE_1,
   inviteStaff: STAGE_1,
   acceptStaffGrant: STAGE_1,
   revokeStaffGrant: STAGE_1,
-  previewVariantMerge: STAGE_1,
-  mergeVariants: STAGE_1,
   listFeatureSwitches: STAGE_1,
   previewFeatureSwitch: STAGE_1,
   applyFeatureSwitch: STAGE_1,
