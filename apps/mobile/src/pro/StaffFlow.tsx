@@ -38,6 +38,7 @@ import {
   StaffRevokeAsk,
   StaffRevoked,
   StaffTeam,
+  type Name,
 } from "../screens/Staff.tsx";
 import { toE164 } from "../ui/fields.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
@@ -288,8 +289,9 @@ function Member({ context, active, grantId }: { context: ProContextState; active
   const merchantId = active.branch.merchant_id;
   const team = useTeam(merchantId);
   const [asking, setAsking] = useState(false);
-  /** The grant as the server revoked it: its `revoked_at`, and the time of the answer that said so. */
-  const [revoked, setRevoked] = useState<{ grant: OwnGrant; at: string; now: string } | null>(null);
+  /** The grant as the server revoked it: its `revoked_at`, the time of the answer that said so, and
+   * the name F44 showed (the server sends a member's name only while the grant is active). */
+  const [revoked, setRevoked] = useState<{ grant: OwnGrant; at: string; now: string; name: Name } | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<Kind | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -303,7 +305,7 @@ function Member({ context, active, grantId }: { context: ProContextState; active
     return (
       <StaffRevoked
         header={header}
-        name={memberName(revoked.grant.member)}
+        name={revoked.name}
         business={business}
         zone={zone}
         at={revoked.at}
@@ -338,7 +340,7 @@ function Member({ context, active, grantId }: { context: ProContextState; active
       // answered as it is, nothing written: no revocation to claim.
       const at = answer.data.status === "revoked" ? answer.data.revoked_at : undefined;
       if (at) {
-        setRevoked({ grant: answer.data, at, now: answer.at ?? at });
+        setRevoked({ grant: answer.data, at, now: answer.at ?? at, name });
         return;
       }
       setAsking(false);
@@ -513,7 +515,7 @@ function Invitation({
       zone={shown.branch.zone.name}
       role={roleWord(shown.role) ?? ""}
       end={shown.expires_at ? formatDateTime(new Date(shown.expires_at), { now: new Date(now) }) : tp("staff.noEnd")}
-      capabilities={capabilityWords(shown.capabilities ?? [])}
+      capabilities={capabilityWords(shown.capabilities)}
       number={me.data ? memberName({ phone_suffix: me.data.data.phone_suffix }) : null}
       onAccept={() => void accept()}
       onBack={() => {

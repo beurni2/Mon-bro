@@ -193,7 +193,7 @@ test("slice 7b: the staff grants' examples pass their guards, and one missing wh
   expect(isStaffGrant({ ...grant, branch: { id: "brn_1" } })).toBe(false);
   expect(isStaffGrant({ ...grant, invited_at: "yesterday" })).toBe(false);
   expect(isStaffGrantList({ items: [{ ...grant, id: "" }] })).toBe(false);
-  // An invitation to the caller may carry what it would give (the api lane's slice 7), never a non-list.
+  // An invitation to the caller carries what it would give (the api lane's slice 7a), a list.
   const pro = (examples("getMyPro") as { invitations: Record<string, unknown>[] }[]).find(
     (one) => one.invitations.length > 0,
   );
@@ -201,5 +201,6 @@ test("slice 7b: the staff grants' examples pass their guards, and one missing wh
   if (!pro || !invitation) throw new Error("no example with an invitation");
   expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: ["confirm_pickups"] }] })).toBe(true);
   expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: "confirm_pickups" }] })).toBe(false);
+  expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: undefined }] })).toBe(false);
   expect(isProContext({ ...pro, invitations: [{ ...invitation, invited_at: undefined }] })).toBe(false);
 });

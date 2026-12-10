@@ -511,8 +511,8 @@ describe("an invitation received (F20)", () => {
     expect(mockInvitationRenders.filter((props) => props.ended || props.refusal)).toEqual([]);
   });
 
-  test("its end in branch time; without the capabilities in the answer, only the role", async () => {
-    invite({ capabilities: undefined, expires_at: "2026-12-31T18:00:00.000Z" });
+  test("its end in branch time; with no capabilities resolved, only the role", async () => {
+    invite({ capabilities: [], expires_at: "2026-12-31T18:00:00.000Z" });
     await open("/pro/boutique/invitation?grant=grt_wend");
     expect(await screen.findByTestId("staff-invitation-end")).toBeTruthy();
     expect(screen.getByText("31 décembre à 18 h")).toBeTruthy();
@@ -525,7 +525,14 @@ describe("an invitation received (F20)", () => {
     const access = world.pro.branches[0];
     if (access) Object.assign(access, { roles: ["sales_clerk"], capabilities: ["answer_requests", "confirm_prices"] });
     world.pro.invitations = [
-      { grant_id: "grt_wend", merchant: wend, branch: shop, role: "finance", invited_at: "2026-12-08T10:00:00.000Z" },
+      {
+        grant_id: "grt_wend",
+        merchant: wend,
+        branch: shop,
+        role: "finance",
+        capabilities: ["view_settlements"],
+        invited_at: "2026-12-08T10:00:00.000Z",
+      },
     ];
     await open("/pro/boutique");
     await fireEvent.press(await screen.findByTestId("invitation-grt_wend"));

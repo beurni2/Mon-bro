@@ -50,7 +50,7 @@ export type StaffGrantBody = Static<typeof StaffGrant>;
 export type StaffGrantListBody = Static<typeof StaffGrantList>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
-export type InvitationBody = ProBody["invitations"][number] & { capabilities?: string[] };
+export type InvitationBody = ProBody["invitations"][number];
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -95,7 +95,7 @@ const isInvitation = (value: unknown) =>
   isText(value.role) &&
   isText(value.invited_at) &&
   (value.expires_at === undefined || isText(value.expires_at)) &&
-  (value.capabilities === undefined || isListOf(value.capabilities, isText));
+  isListOf(value.capabilities, isText);
 
 export function isProContext(value: unknown): value is ProBody {
   return (

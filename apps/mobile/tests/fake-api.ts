@@ -314,6 +314,10 @@ const current = (grant: Grant) => (grant.status === "active" || grant.status ===
 const byServer = (a: Grant, b: Grant) =>
   current(a) - current(b) || b.invited_at.localeCompare(a.invited_at) || a.id.localeCompare(b.id);
 
+/** A grant as the api lane's `grantOf` answers it: the member's name only while it's active. */
+const asServer = (grant: Grant): Grant =>
+  grant.status === "active" ? grant : { ...grant, member: { phone_suffix: grant.member.phone_suffix } };
+
 /** The staff grants' routes (the contract's `listStaffGrants`, `inviteStaff`, `acceptStaffGrant`,
  * `revokeStaffGrant`): the merchant's owner alone lists, invites and revokes; only the invited person
  * accepts; the owner's own grant is never revoked. */
@@ -326,7 +330,10 @@ function staffAnswer(method: string, path: string, body: unknown): Response | nu
     if (!grants.some((one) => one.roles.includes("owner"))) return refusal(403, "FORBIDDEN");
     if (method === "GET")
       return json(200, {
-        items: world.grants.filter((grant) => grant.merchant_id === id).sort(byServer),
+        items: world.grants
+          .filter((grant) => grant.merchant_id === id)
+          .sort(byServer)
+          .map(asServer),
       });
     if (method !== "POST") return null;
     const sent = body as { phone: string; role: string; branch_id: string };
@@ -352,9 +359,9 @@ function staffAnswer(method: string, path: string, body: unknown): Response | nu
     if (!grant || !owns(grant.merchant_id)) return refusal(404, "NOT_FOUND");
     if (grant.role === "owner") return refusal(409, "STATE_CONFLICT");
     // One already revoked or expired answers as it is, nothing written (the api lane's `revokeStaffGrant`).
-    if (grant.status === "revoked" || grant.status === "expired") return json(200, grant);
+    if (grant.status === "revoked" || grant.status === "expired") return json(200, asServer(grant));
     Object.assign(grant, { status: "revoked", revoked_at: SERVER_TIME });
-    return json(200, grant);
+    return json(200, asServer(grant));
   }
   const invitation = (
     world.pro.invitations as {
