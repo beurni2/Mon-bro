@@ -114,6 +114,9 @@ SCRIPTS = {
     "seed": Script(DATABASE),
     "keys": Script(("FLY_API_TOKEN_API", "FLY_API_TOKEN_STUDIO"), flyctl=True),
     "test-codes": Script(("DEV_TEST_CODES", "FLY_API_TOKEN_API"), flyctl=True),
+    # Makes dev's two Storage buckets with the Supabase secret key, then stages that key on
+    # monbro-api-dev for its next deploy (ADR-038; tools/ops/src/storage.ts).
+    "storage": Script((PROJECT_REF, "SUPABASE_SECRET_KEY", "FLY_API_TOKEN_API"), flyctl=True),
     "staff": Script(DATABASE + ("DEV_TEST_CODES",),
                     {"OPS_COMMAND": Option("--command", True), "OPS_NUMBER": Option("--number", True),
                      "OPS_ROLE": Option("--role", False)}),
@@ -125,7 +128,8 @@ SCRIPTS = {
     "deploy-studio": Script(("FLY_API_TOKEN_STUDIO",), flyctl=True, arguments=("deploy", "--app=studio"),
                             minutes=125),
     "deploy-site": Script(("FLY_API_TOKEN_SITE",), flyctl=True, arguments=("deploy", "--app=site"), minutes=125),
-    "supabase-probe": Script(DATABASE + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY")),
+    # The secret key for its Storage and Auth checks (ADR-038), which slice 5 wires in.
+    "supabase-probe": Script(DATABASE + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY")),
 }
 # The `dev` environment's secret each variable is given from (docs/plans/stage-0-ops.md, section 4).
 SECRETS = {
@@ -134,6 +138,7 @@ SECRETS = {
     "SUPABASE_PROJECT_REF": "SUPABASE_PROJECT_REF",
     "SUPABASE_ACCESS_TOKEN": "SUPABASE_ACCESS_TOKEN",
     "SUPABASE_PUBLISHABLE_KEY": "SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_SECRET_KEY": "SUPABASE_SECRET_KEY",
     "DEV_TEST_CODES": "DEV_TEST_CODES",
     "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
     "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",

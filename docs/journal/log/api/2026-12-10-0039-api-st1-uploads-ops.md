@@ -1,0 +1,7 @@
+#### 2026-12-10 00:39 UTC · api · api/st1-uploads-ops · PR none
+**Did:** Slice 5b, CI configuration only, under the coordinator's freeze (web and app confirmed, 00:35 UTC). `tools/ci/ops_steps.py`: the script `storage` (`SUPABASE_PROJECT_REF`, `SUPABASE_SECRET_KEY`, `FLY_API_TOKEN_API`; flyctl), after `test-codes`; `SUPABASE_SECRET_KEY` for `supabase-probe` and in `SECRETS` (ADR-038). `.github/workflows/ops.yml`: `storage` in the choice and its job; the probe's step gets the key there and in `.github/workflows/deploy-dev.yml`. `tools/ci/ops_steps_test.py` updated. Recorded PR #60's merge (`5ed79e6`).
+**Why:** `docs/plans/stage-1-api.md` section 2, slice 5b: `ops storage` needs its job before it can run on `dev` (ADR-038's first check), and slice 5's probe needs the key.
+**Verified:** `python3 tools/ci/ci_steps.py tools-tests` (every `tools/ci` test; `ops_steps_test.py` 46, `deploy_dev_steps_test.py` 41) pass; three planted faults each caught (`DEV_TEST_CODES` added to the `storage` job, the key dropped from `deploy-dev.yml`'s probe, `storage` missing from the choice); actionlint 1.7.12, yamllint (`.yamllint.yaml`) and zizmor 1.33.1 clean on both workflows; `ci_config_guard.py` passes.
+**Not verified:** `ci` on this commit; GitHub's acceptance of the workflow push; the job on `dev` (after merge).
+**Decisions and questions:** None.
+**Next:** `docs/journal/api.md` section 1, "Next, in order", step 1.

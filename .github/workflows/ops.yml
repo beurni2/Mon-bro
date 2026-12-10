@@ -30,6 +30,7 @@ on:
           - seed
           - keys
           - test-codes
+          - storage
           - staff
           - deploy-api
           - deploy-studio
@@ -379,6 +380,48 @@ jobs:
           FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
         run: python3 tools/ci/ops_steps.py run
 
+  storage:
+    name: storage
+    if: inputs.script == 'storage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+      actions: read  # check-commit's look at ci's runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/ops_steps.py check
+        timeout-minutes: 2
+      # Main's head (deploy_dev_steps.py says when it isn't asked) and its ci run passed: never an
+      # older commit's re-run, nor a commit ci hasn't passed.
+      - name: check-commit
+        timeout-minutes: 6
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/deploy_dev_steps.py check-commit
+      # Node's major is tools/ci/toolchain.py's NODE_MAJOR; setup-pnpm fails if they differ.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+        timeout-minutes: 5
+      - run: python3 tools/ci/ci_steps.py install
+        timeout-minutes: 10
+      - run: python3 tools/ci/ops_steps.py setup-flyctl
+        timeout-minutes: 5
+      - name: storage
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FLY_API_TOKEN_API: ${{ secrets.FLY_API_TOKEN_API }}
+        run: python3 tools/ci/ops_steps.py run
+
   staff:
     name: staff
     if: inputs.script == 'staff'
@@ -580,4 +623,5 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python3 tools/ci/ops_steps.py run

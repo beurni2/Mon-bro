@@ -81,19 +81,22 @@ class ScriptsTest(unittest.TestCase):
             # SESSION_KEY and TOTP_KEY on monbro-api-dev, MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev.
             "keys": ("FLY_API_TOKEN_API", "FLY_API_TOKEN_STUDIO"),
             "test-codes": ("DEV_TEST_CODES", "FLY_API_TOKEN_API"),
+            # The buckets with the Supabase secret key, then the key staged on monbro-api-dev (ADR-038).
+            "storage": ("SUPABASE_PROJECT_REF", "SUPABASE_SECRET_KEY", "FLY_API_TOKEN_API"),
             # The number is the n-th of DEV_TEST_CODES, never an input (a public page).
             "staff": database + ("DEV_TEST_CODES",),
             # Each deploy holds its own app's deploy token and no other (docs/plans/stage-0-deploy.md).
             "deploy-api": ("FLY_API_TOKEN_API",),
             "deploy-studio": ("FLY_API_TOKEN_STUDIO",),
             "deploy-site": ("FLY_API_TOKEN_SITE",),
-            "supabase-probe": database + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY"),
+            # The secret key for its Storage and Auth checks (ADR-038).
+            "supabase-probe": database + ("SUPABASE_ACCESS_TOKEN", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"),
         })
         # In the order they first run on a new dev (docs/plans/stage-0-ops.md, section 4; the
         # deploys as deploy-dev runs them, docs/plans/stage-0-deploy.md, section 4).
         self.assertEqual(list(ops_steps.SCRIPTS), ["fly-apps", "bootstrap", "migrate", "dev-clock", "seed",
-                                                   "keys", "test-codes", "staff", "deploy-api", "deploy-studio",
-                                                   "deploy-site", "supabase-probe"])
+                                                   "keys", "test-codes", "storage", "staff", "deploy-api",
+                                                   "deploy-studio", "deploy-site", "supabase-probe"])
 
     def test_the_options_each_takes(self):
         options = {name: {variable: (option.flag, option.required)
@@ -101,7 +104,8 @@ class ScriptsTest(unittest.TestCase):
                    for name, script in ops_steps.SCRIPTS.items()}
         self.assertEqual(options, {
             "fly-apps": {"OPS_ORG": ("--org", False)},
-            "bootstrap": {}, "migrate": {}, "seed": {}, "keys": {}, "test-codes": {}, "supabase-probe": {},
+            "bootstrap": {}, "migrate": {}, "seed": {}, "keys": {}, "test-codes": {}, "storage": {},
+            "supabase-probe": {},
             "deploy-api": {}, "deploy-studio": {}, "deploy-site": {},
             "dev-clock": {"OPS_TO": ("--to", False)},
             # --role is for grant and revoke only, which the script itself checks.
@@ -115,7 +119,8 @@ class ScriptsTest(unittest.TestCase):
 
     def test_the_scripts_that_call_flyctl(self):
         self.assertEqual(sorted(n for n, s in ops_steps.SCRIPTS.items() if s.flyctl),
-                         ["bootstrap", "deploy-api", "deploy-site", "deploy-studio", "fly-apps", "keys", "test-codes"])
+                         ["bootstrap", "deploy-api", "deploy-site", "deploy-studio", "fly-apps", "keys", "storage",
+                          "test-codes"])
         # A script that reads a Fly token calls flyctl, and the other way round.
         for name, script in ops_steps.SCRIPTS.items():
             self.assertEqual(script.flyctl, any(v.startswith("FLY_API_TOKEN_") for v in script.variables), name)
@@ -214,6 +219,7 @@ class RunTest(unittest.TestCase):
             ("seed", {}, ["seed"]),
             ("keys", {}, ["keys"]),
             ("test-codes", {}, ["test-codes"]),
+            ("storage", {}, ["storage"]),
             ("staff", {"OPS_COMMAND": "grant", "OPS_NUMBER": "1", "OPS_ROLE": "admin"},
              ["staff", "--command=grant", "--number=1", "--role=admin"]),
             ("staff", {"OPS_COMMAND": "unlock", "OPS_NUMBER": "2"}, ["staff", "--command=unlock", "--number=2"]),
@@ -256,6 +262,8 @@ class RunTest(unittest.TestCase):
             "SUPABASE_PROJECT_REF": "SUPABASE_PROJECT_REF",
             "SUPABASE_ACCESS_TOKEN": "SUPABASE_ACCESS_TOKEN",
             "SUPABASE_PUBLISHABLE_KEY": "SUPABASE_PUBLISHABLE_KEY",
+            # ADR-038: one secret key, for the storage script and the probe.
+            "SUPABASE_SECRET_KEY": "SUPABASE_SECRET_KEY",
             "DEV_TEST_CODES": "DEV_TEST_CODES",
             "FLY_API_TOKEN_ORG": "FLY_API_TOKEN_ORG",
             "FLY_API_TOKEN_API": "FLY_API_TOKEN_API",
@@ -268,7 +276,7 @@ class RunTest(unittest.TestCase):
         # Every script that reads the project, against any reference but monbro-dev's (PR #20's
         # review, finding 1): another project's, one letter off, padded, empty of letters.
         readers = [n for n, s in ops_steps.SCRIPTS.items() if ops_steps.PROJECT_REF in s.variables]
-        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "staff", "supabase-probe"])
+        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "storage", "staff", "supabase-probe"])
         for name in readers:
             for other in ("abcdefghijklmnopqrst", DEV[:-1] + "a", DEV.upper(), DEV[:19], DEV + "a"):
                 with self.subTest(script=name, other=other):
