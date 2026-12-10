@@ -101,7 +101,8 @@ export type CatalogSearchProps = {
   state: SearchState;
   /** The person may count the active branch's stock (`adjust_stock`): the results can be chosen. */
   onChoose?: ((id: string) => void) | undefined;
-  onNotFound: () => void;
+  /** "Je ne trouve pas mon produit", for a role that may propose one (none for a cashier or finance staff). */
+  onNotFound?: (() => void) | undefined;
   /** The proposals made from the person's branches; null while read or never read. */
   proposals: readonly ProposalItem[] | null;
   onProposal: (id: string) => void;
@@ -146,16 +147,18 @@ export function CatalogSearch(props: CatalogSearchProps) {
           <StatusCard icon="search" title={tp("catalog.noneTitle")} testID="catalog-none-panel">
             <Txt>{tp("catalog.noneBody")}</Txt>
           </StatusCard>
-          <Button
-            kind="secondary"
-            label={tp("catalog.notFound")}
-            onPress={props.onNotFound}
-            testID="catalog-not-found"
-          />
+          {props.onNotFound ? (
+            <Button
+              kind="secondary"
+              label={tp("catalog.notFound")}
+              onPress={props.onNotFound}
+              testID="catalog-not-found"
+            />
+          ) : null}
         </>
-      ) : (
+      ) : props.onNotFound ? (
         <Link label={tp("catalog.notFound")} onPress={props.onNotFound} chevron testID="catalog-not-found" />
-      )}
+      ) : null}
       {props.proposals && props.proposals.length > 0 ? (
         <>
           <Txt variant="section">{tp("catalog.mine")}</Txt>

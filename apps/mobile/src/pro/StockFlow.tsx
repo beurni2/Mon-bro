@@ -19,7 +19,7 @@
 // (T52), and the moves wait: nothing is queued.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -60,6 +60,19 @@ function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => voi
   return null;
 }
 
+/** A read refused because the right or the branch is gone: Espace Pro's context is read again, so
+ * the gate shows F11 or another branch once it has, instead of "Réessayer" for ever. */
+function useLost(error: unknown) {
+  const client = useQueryClient();
+  const kind = error ? failureOf(error).kind : null;
+  const lost = kind === "forbidden" || kind === "missing";
+  useEffect(() => {
+    // One re-read for the screen's reads refused together (`cancelRefetch: false` joins one already
+    // under way instead of starting another).
+    if (lost) void client.invalidateQueries({ queryKey: keys.pro(), exact: true }, { cancelRefetch: false });
+  }, [lost, client]);
+}
+
 /** The server's now, as the dates need it: the latest answer's time, else the phone's. */
 const nowOf = (...times: (string | null | undefined)[]) =>
   times
@@ -89,6 +102,7 @@ function useStock(context: ProContextState) {
     queryFn: stockQuery(send, branchId),
     enabled: allowed && branchId !== "",
   });
+  useLost(stock.error);
   return { active, branchId, allowed, stock };
 }
 
@@ -96,12 +110,14 @@ function useStock(context: ProContextState) {
  * an article past the list's first page still opens. */
 function useLine(branchId: string, allowed: boolean, variantId: string) {
   const send = useApi();
-  return useQuery({
+  const line = useQuery({
     queryKey: keys.branch(branchId, "stock", variantId),
     queryFn: lineQuery(send, branchId, variantId),
     enabled: allowed && branchId !== "" && variantId !== "",
     refetchOnMount: "always",
   });
+  useLost(line.error);
+  return line;
 }
 
 /** "Maison Awa · Gounghin". */
@@ -182,6 +198,7 @@ export function HistoryFlow() {
     queryFn: movementsQuery(send, branchId, variantId),
     enabled: allowed && branchId !== "" && variantId !== "",
   });
+  useLost(movements.error);
   const gate = useGate(context, allowed, "stock-history-waiting");
   if (gate || !active) return gate;
   // The line as last read: alone if it has answered, else from the list kept on the phone.
