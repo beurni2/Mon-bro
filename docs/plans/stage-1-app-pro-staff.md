@@ -1,6 +1,6 @@
 # Stage 1, app lane, slice 7b: the branch's team (M21)
 
-Slice 7 is two branches (`docs/plans/stage-1-app-pro-storefront.md`): 7a, M20, the storefront (PR #73); **7b, this branch: M21**, the team, an invitation, a member's rights, revoking, and accepting an invitation. Its four operations (`listStaffGrants`, `inviteStaff`, `acceptStaffGrant`, `revokeStaffGrant`) answer NOT_FOUND on `dev` until the api lane's slice 7 (`api/st1-staff-switches`, `docs/plans/stage-1-api.md` section 8), so 7b is built on the fake API and tried on `dev` once that lands.
+Slice 7 is two branches (`docs/plans/stage-1-app-pro-storefront.md`): 7a, M20, the storefront (PR #73); **7b, this branch: M21**, the team, an invitation, a member's rights, revoking, and accepting an invitation. Its four operations (`listStaffGrants`, `inviteStaff`, `acceptStaffGrant`, `revokeStaffGrant`) answer NOT_FOUND on `dev` until the api lane's slice 7 (`api/st1-staff-switches`, `docs/plans/stage-1-api.md` section 8), so 7b is built on the fake API and tried on `dev` once that lands. (They landed: see "On `dev`" at the end.)
 
 ## What the contract gives, and where the frames differ
 
@@ -78,3 +78,14 @@ One fresh subagent reviewed `2754eb8` against `main` and the api lane's `api/st1
 4. A rate limit on revoking or accepting read "Vérifiez les informations saisies": now a pause with "Réessayer".
 
 Nits: F45's heading is read by its number's words; an invitation never accepted has its own words; "Revenir à l’équipe" goes to the team even from a link (`dismissTo`); the role and the branch are held while an invitation is under way; `staffQuery` and `inviteStaff` also check each grant's branch belongs to the merchant; the order test now checks the server's order (current first, then newest), which the fake follows; the plan's test of a revoked holder's cache points to `tests/api-cache.test.ts`. Six mutations of the fixes each failed a test.
+
+## On `dev`
+
+The api lane's slice 7a merged as PR #75 (`cd20e1d`, 18:35 UTC on 2026-12-10; `deploy-dev` run 48617900685, migration 0012, probe 65 of 65), and this branch merged `main` there. What it changed here:
+
+- `StaffInvitation.capabilities` is required: `InvitationBody` is the contract's, and `isInvitation` refuses an invitation without the list. F20 lists them; an empty list shows the role alone.
+- A member's `display_name` comes only while the grant is active: F45 names the member as F44 showed them a moment before (memory only); the team, read again, names a revoked member by number. The fake API answers so (`tests/fake-api.ts` `asServer`).
+- On `dev`, an invitation goes only to one of the founder's test numbers; any other number answers INVALID_REQUEST naming `phone`, which F43 says on its field ("Ce numéro n’est pas valide."). No SMS goes anywhere: the invitee finds it in Espace Pro after signing in.
+- Acceptance clears the invited number on the server; its last two digits stay. An invitation waits until accepted or revoked (FQ43's default: no lapse, no decline, no cap).
+
+The try, with the founder (the session can't sign in on `dev`), from this branch's Expo Go preview: signed in with the test number that owns a business, Boutique, "Équipe de la boutique", "Inviter", another test number, a role, "Envoyer l’invitation"; sign out, sign in with that number: Boutique's "Une boutique vous invite", "Accepter", Rôle actif at that branch; sign out, back as the owner: the member, "Retirer cet accès", "Retirer l’accès", "Accès retiré".
