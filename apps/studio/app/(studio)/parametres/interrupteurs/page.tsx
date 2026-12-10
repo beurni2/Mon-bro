@@ -1,6 +1,6 @@
 // S14 / Interrupteurs (handoff 1's F56; spec §19, §40; ux §19, §27; T44): every feature switch,
 // by feature, then from the widest scope to the narrowest, with the change each offers and a new
-// switch at a locality or a zone (./flow.tsx). Paid joins say what the environment allows: on
+// switch at a locality, a zone, a merchant or a branch (./flow.tsx). Paid joins say what the environment allows: on
 // `dev`, simulated only; elsewhere, locked until the partner's evidence is in. The time shown is
 // the API's answer's (its Date header: the list carries no server_time; T52).
 // `?apercu=<key>:<scope>:<id>:<on|off>` opens that switch's preview: the history's "Prévisualiser
@@ -29,6 +29,21 @@ import { SwitchFlow, type MerchantSearch } from "./flow.tsx";
 import { LIST, previewSwitch, type SwitchState } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("switches.title") };
+
+/** What the browser gets of a merchant found: its id and name, and each branch's id, name and zone.
+ * The contract's answers may gain fields; none reaches the page unless named here (T9). */
+function pickedMerchant(merchant: MerchantPageBody["items"][number]): MerchantPageBody["items"][number] {
+  return {
+    id: merchant.id,
+    business_name: merchant.business_name,
+    branches: merchant.branches.map((branch) => ({
+      id: branch.id,
+      merchant_id: branch.merchant_id,
+      name: branch.name,
+      zone: { id: branch.zone.id, name: branch.zone.name },
+    })),
+  };
+}
 
 export default async function SwitchesPage({
   searchParams,
@@ -67,7 +82,7 @@ export default async function SwitchesPage({
     q === null || found === null
       ? null
       : found.ok
-        ? { q, items: found.data.items, more: found.data.next_cursor !== undefined }
+        ? { q, items: found.data.items.map(pickedMerchant), more: found.data.next_cursor !== undefined }
         : { q, items: null, more: false };
   const badge = await environmentBadge();
 

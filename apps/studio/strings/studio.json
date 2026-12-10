@@ -890,12 +890,12 @@
       "search": "Chercher un commerce",
       "searchHelp": "Une partie du nom commercial suffit.",
       "searchButton": "Chercher",
-      "found": "Commerces trouvés pour « {q} » : choisissez le commerce ou une de ses boutiques dans « Portée ».",
-      "foundMore": "Commerces trouvés pour « {q} », et d’autres encore : précisez le nom pour les voir. Choisissez dans « Portée ».",
+      "found": "Résultats pour « {q} » : choisissez le commerce ou une de ses boutiques dans « Portée ».",
+      "foundMore": "Premiers résultats pour « {q} » : d’autres commerces correspondent, précisez le nom pour les voir. Choisissez le commerce ou une de ses boutiques dans « Portée ».",
       "noMerchant": "Aucun commerce ne correspond à « {q} ».",
       "searchUnavailable": "La recherche de commerces ne répond pas pour le moment. Réessayez.",
       "wholeMerchant": "{name} · tout le commerce",
-      "branch": "Boutique {name} · {zone}",
+      "branch": "{name} · {zone}",
       "feature": "Fonctionnalité",
       "scope": "Portée",
       "wholeLocality": "{name} · toute la localité",
@@ -949,7 +949,9 @@
       "doneTitle": "Changement déjà en place",
       "doneOn": "Cet interrupteur est déjà activé.",
       "doneOff": "Cet interrupteur est déjà désactivé.",
-      "doneBody": "L’historique indique qui a fait ce changement, quand et pourquoi."
+      "doneBody": "L’historique indique qui a fait ce changement, quand et pourquoi.",
+      "noneOff": "Aucun interrupteur n’ouvre cette fonctionnalité à cette portée : elle y est déjà fermée. Rien n’a été modifié.",
+      "noneOn": "Aucun interrupteur ne ferme cette fonctionnalité à cette portée : elle y suit déjà les portées plus larges. Rien n’a été modifié."
     },
     "locked": {
       "title": "Activation bloquée",

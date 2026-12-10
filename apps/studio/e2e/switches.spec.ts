@@ -180,29 +180,37 @@ test("a switch's preview shows before and after, who it affects and what it does
   await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
 });
 
-test("a new switch at a zone starts from no switch there, and opening says a narrower scope only closes", async ({
+test("a new switch at a zone starts from no switch there; turning a narrower scope on says it only closes", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", { previewFeatureSwitch: "example=web-pissy-prices-on" });
+  await open(page, context, "/parametres/interrupteurs", { previewFeatureSwitch: "example=web-pissy-prices-off" });
   const form = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
   await form.getByRole("combobox", { name: "Fonctionnalité" }).selectOption("daily_prices");
   await form.getByRole("combobox", { name: "Portée" }).selectOption("zone:zone_pissy");
-  await form.getByRole("radio", { name: "Activer", exact: true }).check();
+  await form.getByRole("radio", { name: "Désactiver", exact: true }).check();
   await form.getByRole("button", { name: "Prévisualiser" }).click();
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
   await expect(page.getByText("Le Prix du Jour · Zone · Pissy · Ouagadougou", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
-    /Avant\s*Aucun\sinterrupteur\sà\scette\sportée\s*Après\s*Activé/u,
+    /Avant\s*Aucun\sinterrupteur\sà\scette\sportée\s*Après\s*Désactivé/u,
+  );
+  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
+    { key: "daily_prices", scope: "zone", scope_id: "zone_pissy", enabled: "false" },
+  ]);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
+  // Pissy's Plans d'offre switch, turned on again: a narrower scope opens nothing a wider one closed.
+  await mock(context, { ...SWITCHES, previewFeatureSwitch: "example=web-pissy-offers-on" });
+  await page.getByRole("button", { name: /^Activer\sPlans\sd’offre\s·\sPissy/u }).click();
+  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  await expect(page.getByText("Plans d’offre · Zone · Pissy · Ouagadougou", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
+    /Avant\s*Désactivé\s*Après\s*Activé/u,
   );
   await expect(page.getByRole("region", { name: "Impact prévu" })).toContainText(
     "Une portée plus étroite ne peut que fermer : rien ne s’ouvrira si une portée plus large reste fermée.",
   );
-  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
-    { key: "daily_prices", scope: "zone", scope_id: "zone_pissy", enabled: "true" },
-  ]);
-  await page.getByRole("button", { name: "Annuler" }).click();
-  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
 });
 
 test("a new switch at a merchant or one of its branches: the merchant found by name, then the preview", async ({
@@ -220,15 +228,15 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   const found = card.locator("#merchant-results");
   await expect(found).toBeFocused();
   await expect(found).toHaveText(
-    /^Commerces trouvés pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
+    /^Résultats pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
   );
   expect((await sent("/v1/studio/merchants")).map((r) => r.path)).toEqual(["/v1/studio/merchants?q=awa"]);
   const scope = card.getByRole("combobox", { name: "Portée" });
   await expect(scope).toHaveValue("merchant:mer_maison_awa");
   await expect(scope.locator("optgroup[label='Maison Awa'] option")).toHaveText([
     "Maison Awa · tout le commerce",
-    "Boutique Maison Awa · Gounghin",
-    "Boutique Boutique Awa · Pissy",
+    "Maison Awa · Gounghin",
+    "Boutique Awa · Pissy",
   ]);
   await expect(card.getByRole("searchbox", { name: "Chercher un commerce" })).toHaveValue("awa");
   await accessible(page);
@@ -246,7 +254,7 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   ]);
 });
 
-test("a merchant search that finds nothing or fails says so; a merchant turned on with no switch there is already in place", async ({
+test("a merchant search that finds nothing, fails or finds more says so; a merchant or branch turned on with no switch there is already so", async ({
   page,
   context,
 }) => {
@@ -260,6 +268,16 @@ test("a merchant search that finds nothing or fails says so; a merchant turned o
   await expect(card.locator("#merchant-results")).toHaveText(
     "La recherche de commerces ne répond pas pour le moment. Réessayez.",
   );
+  await expect(card.locator("#merchant-results")).toBeFocused();
+  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
+  await expect(card.locator("option[value^='merchant:'], option[value^='branch:']")).toHaveCount(0);
+  // More merchants behind the first page: the page says to narrow the name.
+  await mock(context, { ...SWITCHES, listStudioMerchants: "example=web-merchants-more" });
+  await page.goto("/parametres/interrupteurs?commerce=awa");
+  await expect(card.locator("#merchant-results")).toHaveText(
+    /^Premiers résultats pour «\sawa\s»\s: d’autres commerces correspondent, précisez le nom pour les voir\. Choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
+  );
+  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("merchant:mer_maison_awa");
   // Words outside the contract's 1 to 80 characters search nothing.
   await resetSeen();
   await page.goto(`/parametres/interrupteurs?commerce=${"a".repeat(81)}`);
@@ -276,9 +294,50 @@ test("a merchant search that finds nothing or fails says so; a merchant turned o
   await card.getByRole("radio", { name: "Activer", exact: true }).check();
   await card.getByRole("button", { name: "Prévisualiser" }).click();
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  await expect(title(page)).toBeFocused();
   await expect(page.getByText("Trouve-moi ça · Commerce · Maison Awa", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Changement déjà en place" })).toBeVisible();
+  // No switch at that scope: no change made it so, so no history names one.
+  const none = page.getByRole("region", { name: "Changement déjà en place" });
+  await expect(none).toContainText(
+    /Aucun\sinterrupteur\sne\sferme\scette\sfonctionnalité\sà\scette\sportée\s: elle y suit déjà les portées plus larges\. Rien n’a été modifié\.\s*Une portée plus étroite ne peut que fermer/u,
+  );
+  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveCount(0);
+  await expect(reasonField(page)).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S14-aucun-interrupteur-a-cette-portee");
+  // The same for one of its branches, named as the search found it.
+  await page.getByRole("button", { name: "Revenir aux interrupteurs" }).click();
+  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
+  await card.getByRole("combobox", { name: "Portée" }).selectOption("branch:br_boutique_awa_pissy");
+  await card.getByRole("radio", { name: "Activer", exact: true }).check();
+  await card.getByRole("button", { name: "Prévisualiser" }).click();
+  await expect(page.getByText("Trouve-moi ça · Boutique · Boutique Awa · Pissy", { exact: true })).toBeVisible();
+  await expect(none).toContainText("elle y suit déjà les portées plus larges");
+  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
+    { key: "requests", scope: "merchant", scope_id: "mer_maison_awa", enabled: "true" },
+    { key: "requests", scope: "branch", scope_id: "br_boutique_awa_pissy", enabled: "true" },
+  ]);
   expect(await sent(CHANGES)).toEqual([]);
+});
+
+test("a branch's preview out of date names the branch from the preview, with no search behind it", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "/parametres/interrupteurs?apercu=requests%3Abranch%3Abr_boutique_awa_pissy%3Aoff", {
+    previewFeatureSwitch: "example=web-awa-branch-off",
+    applyFeatureSwitch: "code=409, example=PREVIEW_STALE",
+  });
+  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  const line = page.getByText("Trouve-moi ça · Boutique · Boutique Awa · Pissy", { exact: true });
+  await expect(line).toBeVisible();
+  await reasonField(page).fill("Boutique fermée pour inventaire.");
+  await page.getByRole("button", { name: "Enregistrer la modification" }).click();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(line).toBeVisible();
+  await expect(page.getByRole("region", { name: "Changement déjà en place" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeVisible();
+  expect(await sent("/v1/studio/merchants")).toEqual([]);
 });
 
 test("with no switch set anywhere, each feature says it stays closed, and a new switch is offered", async ({
@@ -302,6 +361,23 @@ test("with no switch set anywhere, each feature says it stays closed, and a new 
   await expect(page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" })).toBeVisible();
   await accessible(page);
   await shoot(page, "S14-aucun-interrupteur", ["1280", "390"]);
+  // Closing a locality no switch opens: already so, nothing to confirm, no history to offer.
+  await mock(context, {
+    ...SWITCHES,
+    listFeatureSwitches: "example=web-switches-none",
+    previewFeatureSwitch: "example=web-switch-in-place",
+  });
+  const form = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
+  await expect(form.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
+  await form.getByRole("radio", { name: "Désactiver", exact: true }).check();
+  await form.getByRole("button", { name: "Prévisualiser" }).click();
+  const none = page.getByRole("region", { name: "Changement déjà en place" });
+  await expect(none).toContainText(
+    "Aucun interrupteur n’ouvre cette fonctionnalité à cette portée : elle y est déjà fermée. Rien n’a été modifié.",
+  );
+  await expect(none).not.toContainText("Une portée plus étroite");
+  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveCount(0);
+  expect(await sent(CHANGES)).toEqual([]);
 });
 
 test("a switch asked for that's already in place says so, with nothing to confirm", async ({ page, context }) => {

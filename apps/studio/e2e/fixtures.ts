@@ -720,17 +720,33 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...switchPreview,
     body: pricesPreview("2026-12-02T08:40:03Z", "fsp_daily_prices_off_soon"),
   },
-  // A new switch: Le Prix du Jour turned on at Pissy, where no switch is set yet.
-  "web-pissy-prices-on": {
+  // A new switch: Le Prix du Jour turned off at Pissy, where no switch is set yet. (Turned on, it
+  // would be what having none there already means: the API's INVALID_REQUEST naming `enabled`.)
+  "web-pissy-prices-off": {
     ...switchPreview,
     body: {
-      preview_id: "fsp_pissy_prices_on",
+      preview_id: "fsp_pissy_prices_off",
       key: "daily_prices",
       scope: "zone",
       scope_id: "zone_pissy",
       scope_name: "Pissy",
-      enabled: true,
+      enabled: false,
       impact: { branches: 2, buyers: 5, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // Plans d'offre turned on again at Pissy, where a switch closed it: a narrower scope only closes.
+  "web-pissy-offers-on": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_pissy_offers_on",
+      key: "offer_plans",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      enabled: true,
+      impact: { branches: 2, buyers: 0, open_requests: 0 },
       expires_at: "2026-12-02T09:10:00Z",
       server_time: SERVER_TIME,
     },
@@ -766,6 +782,36 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       impact: { branches: 1, buyers: 0, open_requests: 2 },
       expires_at: "2026-12-02T09:10:00Z",
       server_time: SERVER_TIME,
+    },
+  },
+  // A merchant search with more behind its first page: the page says to narrow the name.
+  "web-merchants-more": {
+    operation: "listStudioMerchants",
+    method: "GET",
+    path: "/v1/studio/merchants",
+    status: 200,
+    body: {
+      items: [
+        {
+          id: "mer_maison_awa",
+          business_name: "Maison Awa",
+          branches: [
+            {
+              id: "br_maison_awa_gounghin",
+              merchant_id: "mer_maison_awa",
+              name: "Maison Awa",
+              zone: { id: "zone_gounghin", name: "Gounghin" },
+            },
+            {
+              id: "br_boutique_awa_pissy",
+              merchant_id: "mer_maison_awa",
+              name: "Boutique Awa",
+              zone: { id: "zone_pissy", name: "Pissy" },
+            },
+          ],
+        },
+      ],
+      next_cursor: "page-2",
     },
   },
   // A switch asked for that's what no switch there already means (a narrower scope turned on): the

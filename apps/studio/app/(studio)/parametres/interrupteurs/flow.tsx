@@ -26,6 +26,7 @@ import { t } from "../../../../src/strings.ts";
 import {
   byFeature,
   FEATURES,
+  findSwitch,
   flip,
   inPlace,
   paidJoinsOpen,
@@ -120,6 +121,14 @@ export function SwitchFlow({
     // Opened from the history's link: a reload shows the list, not another preview.
     if (fromLink) window.history.replaceState(null, "", "/parametres/interrupteurs");
   }, [fromLink]);
+  // A merchant search is a page load of its own: that load says what it found, once, where the
+  // search was typed. Later steps on the same page (a preview, its cancel) keep their own focus.
+  const searched = useRef(merchants !== null && initial.view === "list");
+  useEffect(() => {
+    if (!searched.current) return;
+    searched.current = false;
+    document.getElementById("merchant-results")?.focus();
+  }, []);
 
   const shared: Shared = { list, places, merchants, badge, environment, act, pending, titleRef: title, roles };
   switch (state.view) {
@@ -291,14 +300,10 @@ function PaidJoinsCard({
 
 /** A new switch at a locality, a zone, a merchant or a branch. The merchant comes from a search by
  * business name, a page load of its own (`?commerce=`), which adds what it found to the scopes, the
- * first merchant chosen. The preview's form sends its three fields; the server makes the pick. */
+ * first merchant chosen; SwitchFlow focuses what it found. The preview's form sends its three
+ * fields; the server makes the pick. */
 function NewSwitch({ places, merchants, act, pending }: Shared) {
   const found = merchants?.items ?? [];
-  const results = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    // The page a search loaded says what it found, where the search was typed.
-    if (merchants !== null) results.current?.focus();
-  }, [merchants]);
   const localities = places?.items ?? [];
   const first = found[0];
   return (
@@ -316,6 +321,8 @@ function NewSwitch({ places, merchants, act, pending }: Shared) {
             type="search"
             className="search-input"
             defaultValue={merchants?.q ?? ""}
+            required
+            pattern={".*\\S.*"}
             maxLength={80}
             aria-describedby="merchant-search-help"
           />
@@ -327,7 +334,7 @@ function NewSwitch({ places, merchants, act, pending }: Shared) {
           {t("switches.new.searchButton")}
         </button>
         {merchants === null ? null : (
-          <p ref={results} tabIndex={-1} id="merchant-results" className="secondary" role="status">
+          <p tabIndex={-1} id="merchant-results" className={merchants.items === null ? "notice" : "secondary"}>
             {merchants.items === null
               ? t("switches.new.searchUnavailable")
               : found.length === 0
@@ -748,7 +755,8 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
  * The switch is checked against the list as it is now, which the server read again behind this
  * step: if it's already in place (another operator's, or a first attempt whose answer was lost),
  * the page says so and offers the history, never the same switch again. `unchanged`: a preview
- * found it already in place, so there's nothing to confirm ("Changement déjà en place"). */
+ * found it already in place, so there's nothing to confirm ("Changement déjà en place"); with no
+ * switch at that scope, it says what having none already means, and offers no history. */
 function StaleView({
   pick,
   preview,
@@ -764,6 +772,9 @@ function StaleView({
   readonly unchanged?: boolean;
 }) {
   const done = unchanged || inPlace(shared.list, pick);
+  // Already so with no switch at that scope: the API's no-op for a locality closed by having none,
+  // or a narrower scope opened by having none. No change made it so, so no history names one.
+  const none = done && findSwitch(shared.list, pick) === null;
   const words = pickWords({ ...pick, list: shared.list, places: shared.places, merchants: shared.merchants, preview });
   const title = t(unchanged ? "switches.preview.title" : "switches.stale.title");
   return (
@@ -774,8 +785,19 @@ function StaleView({
         <div className="stack">
           {done ? (
             <CircleCard id="stale" icon="check" tone="confirmed" title={t("switches.stale.doneTitle")}>
-              <p>{t(pick.enabled ? "switches.stale.doneOn" : "switches.stale.doneOff")}</p>
-              <p className="secondary">{t("switches.stale.doneBody")}</p>
+              {none ? (
+                <>
+                  <p>{t(pick.enabled ? "switches.stale.noneOn" : "switches.stale.noneOff")}</p>
+                  {pick.enabled && pick.scope !== "locality" ? (
+                    <p className="secondary">{t("switches.preview.narrowOn")}</p>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <p>{t(pick.enabled ? "switches.stale.doneOn" : "switches.stale.doneOff")}</p>
+                  <p className="secondary">{t("switches.stale.doneBody")}</p>
+                </>
+              )}
             </CircleCard>
           ) : (
             <>
@@ -793,7 +815,7 @@ function StaleView({
           <section className="card" aria-labelledby="stale-actions">
             <h2 id="stale-actions">{t("switches.stale.actions")}</h2>
             <form action={shared.act} className="decision">
-              {done ? (
+              {none ? null : done ? (
                 <Link className="secondary-button" href="/parametres/interrupteurs/historique" prefetch={false}>
                   {t("switches.historyLink")}
                 </Link>
