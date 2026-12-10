@@ -86,6 +86,36 @@ export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
   );
 }
 
+/** An invitation waiting for the signed-in person (M21 / Invitation reçue, F20), as Boutique lists
+ * it: the inviting business and its branch's zone. */
+export type InvitationCard = { id: string; business: string; zone: string };
+
+/** A card for each invitation, opening F20. */
+export function InvitationCards({
+  invitations,
+  onOpen,
+}: {
+  invitations?: readonly InvitationCard[] | undefined;
+  onOpen?: ((id: string) => void) | undefined;
+}) {
+  if (!invitations || !onOpen) return null;
+  return (
+    <>
+      {invitations.map((one) => (
+        <ActionCard
+          key={one.id}
+          title={tp("staff.invitationTitle")}
+          line={tp("branches.scope", { business: one.business, zone: one.zone })}
+          onPress={() => {
+            onOpen(one.id);
+          }}
+          testID={`invitation-${one.id}`}
+        />
+      ))}
+    </>
+  );
+}
+
 /** M20 / Aucune boutique's states (D3). */
 export type NoShop =
   { kind: "none" } | { kind: "kept"; business: string } | { kind: "branch"; business: string; owner: boolean };
@@ -95,12 +125,17 @@ export function ProNoShop({
   header,
   onStart,
   onBack,
+  invitations,
+  onInvitation,
 }: {
   state: NoShop;
   header: ReactNode;
   /** Opens M01 at the step the state needs. */
   onStart: () => void;
   onBack?: () => void;
+  /** Invitations waiting for this person (M21, F20), each a card above the registration. */
+  invitations?: readonly InvitationCard[] | undefined;
+  onInvitation?: ((id: string) => void) | undefined;
 }) {
   const title =
     state.kind === "none" ? "noShop.noneTitle" : state.kind === "kept" ? "noShop.keptTitle" : "noShop.branchTitle";
@@ -128,6 +163,7 @@ export function ProNoShop({
       dock={action ? <Button label={action} onPress={onStart} testID="pro-no-shop-start" /> : undefined}
     >
       <Txt variant="title">{tp("noShop.title")}</Txt>
+      <InvitationCards invitations={invitations} onOpen={onInvitation} />
       <StatusCard icon="shop" title={tp(title)}>
         <Txt>{tp(body)}</Txt>
         {state.kind !== "none" ? <Txt variant="sub">{tp("noShop.business", { business: state.business })}</Txt> : null}

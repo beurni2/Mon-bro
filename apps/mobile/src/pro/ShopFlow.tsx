@@ -41,7 +41,7 @@ import { discardDraft, draftFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
-import { capabilityWords, hasCapability, hoursLine, mayManage, rolesLine } from "./words.ts";
+import { capabilityWords, hasCapability, hoursLine, mayManage, mayManageStaff, rolesLine } from "./words.ts";
 
 const kindOf = (error: unknown) =>
   error instanceof FailureError && error.failure.kind === "offline" ? ("offline" as const) : ("unavailable" as const);
@@ -102,6 +102,21 @@ function useBranch(branchId: string | null, enabled: boolean) {
   });
 }
 
+/** The invitations waiting for this person, as Boutique's cards show them, and the way to F20. */
+function useInvitations(context: ProContextState) {
+  const router = useRouter();
+  return {
+    invitations: (context.pro?.invitations ?? []).map((one) => ({
+      id: one.grant_id,
+      business: one.merchant.business_name,
+      zone: one.branch.zone.name,
+    })),
+    onInvitation: (id: string) => {
+      router.push({ pathname: "/pro/boutique/invitation", params: { grant: id } });
+    },
+  };
+}
+
 export function ShopHome() {
   const context = useProContext();
   const header = useProHeader(context);
@@ -114,6 +129,7 @@ export function ShopHome() {
   const toMoi = () => {
     router.dismissTo("/moi");
   };
+  const waiting = useInvitations(context);
   const { merchant: ref, active, owner, draft: kept, dropDraft } = context;
   /** The owner reads the merchant; with no branch listed, its answer says whether this is its owner. */
   const merchant = useMerchant(context, owner || (ref !== null && active === null));
@@ -152,6 +168,7 @@ export function ShopHome() {
           router.push("/inscription");
         }}
         onBack={toMoi}
+        {...waiting}
       />
     );
   if (!active) {
@@ -173,6 +190,7 @@ export function ShopHome() {
           router.push("/inscription/boutique");
         }}
         onBack={toMoi}
+        {...waiting}
       />
     );
   }
@@ -291,6 +309,14 @@ export function ShopHome() {
       onAddBranch={() => {
         router.push("/pro/boutique/ajouter");
       }}
+      onTeam={
+        mayManageStaff(active)
+          ? () => {
+              router.push("/pro/boutique/equipe");
+            }
+          : undefined
+      }
+      {...waiting}
     />
   );
 }
@@ -299,6 +325,7 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
+  const waiting = useInvitations(context);
   return (
     <ActiveRole
       header={header}
@@ -329,6 +356,14 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
             }
           : undefined
       }
+      onTeam={
+        mayManageStaff(active)
+          ? () => {
+              router.push("/pro/boutique/equipe");
+            }
+          : undefined
+      }
+      {...waiting}
     />
   );
 }

@@ -238,6 +238,10 @@
     "reference": "design/reference/screens/M03-acces-refuse.png"
   },
   {
+    "id": "M03-acces-refuse-equipe",
+    "reference": "design/reference/screens/M03-acces-refuse.png"
+  },
+  {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
   },
@@ -342,6 +346,38 @@
   {
     "id": "M20-ajouter-une-boutique",
     "reference": "design/reference/screens/M01-premiere-boutique.png"
+  },
+  {
+    "id": "M20-invitation-en-attente"
+  },
+  {
+    "id": "M21-seul-membre",
+    "reference": "design/reference/screens/M21-seul-membre.png"
+  },
+  {
+    "id": "M21-equipe"
+  },
+  {
+    "id": "M21-inviter",
+    "reference": "design/reference/screens/M21-inviter.png"
+  },
+  {
+    "id": "M21-invitation-enregistree"
+  },
+  {
+    "id": "M21-droits-par-boutique",
+    "reference": "design/reference/screens/M21-droits-par-boutique.png"
+  },
+  {
+    "id": "M21-retirer-l-acces"
+  },
+  {
+    "id": "M21-acces-retire",
+    "reference": "design/reference/screens/M21-acces-retire.png"
+  },
+  {
+    "id": "M21-invitation-recue",
+    "reference": "design/reference/screens/M21-invitation-recue.png"
   },
   {
     "id": "components-boutons",

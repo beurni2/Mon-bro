@@ -12,6 +12,8 @@ import {
   isMe,
   isMerchant,
   isProContext,
+  isStaffGrant,
+  isStaffGrantList,
   isStockMovement,
   isStockMovementPage,
   isStockPage,
@@ -174,4 +176,30 @@ test("slice 7a: the storefront preview's examples pass its guard, and one missin
   expect(isStorefrontPreview({ ...preview, storefront: { ...front, zone: undefined } })).toBe(false);
   expect(isStorefrontPreview({ ...preview, storefront: { ...front, category_ids: [12] } })).toBe(false);
   expect(isStorefrontPreview({ ...preview, server_time: undefined })).toBe(false);
+});
+
+test("slice 7b: the staff grants' examples pass their guards, and one missing what M21 shows is refused", () => {
+  expect(examples("listStaffGrants").length).toBeGreaterThan(0);
+  for (const value of examples("listStaffGrants")) expect(isStaffGrantList(value)).toBe(true);
+  for (const id of ["inviteStaff", "acceptStaffGrant", "revokeStaffGrant"]) {
+    expect(examples(id).length).toBeGreaterThan(0);
+    for (const value of examples(id)) expect(isStaffGrant(value)).toBe(true);
+  }
+  const [grant] = examples("inviteStaff") as Record<string, unknown>[];
+  expect(isStaffGrant({ ...grant, status: "paused" })).toBe(false);
+  expect(isStaffGrant({ ...grant, member: { phone_suffix: "1" } })).toBe(false);
+  expect(isStaffGrant({ ...grant, member: undefined })).toBe(false);
+  expect(isStaffGrant({ ...grant, capabilities: "confirm_pickups" })).toBe(false);
+  expect(isStaffGrant({ ...grant, branch: { id: "brn_1" } })).toBe(false);
+  expect(isStaffGrant({ ...grant, invited_at: "yesterday" })).toBe(false);
+  expect(isStaffGrantList({ items: [{ ...grant, id: "" }] })).toBe(false);
+  // An invitation to the caller may carry what it would give (the api lane's slice 7), never a non-list.
+  const pro = (examples("getMyPro") as { invitations: Record<string, unknown>[] }[]).find(
+    (one) => one.invitations.length > 0,
+  );
+  const invitation = pro?.invitations[0];
+  if (!pro || !invitation) throw new Error("no example with an invitation");
+  expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: ["confirm_pickups"] }] })).toBe(true);
+  expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: "confirm_pickups" }] })).toBe(false);
+  expect(isProContext({ ...pro, invitations: [{ ...invitation, invited_at: undefined }] })).toBe(false);
 });

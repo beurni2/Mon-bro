@@ -3,7 +3,11 @@
 // verification (spec §18, FQ34), and the hours as one line in FQ29's time words.
 import { tp } from "../src/copy/index.ts";
 import {
+  CAPABILITIES,
   capabilityWords,
+  mayManageStaff,
+  memberName,
+  notGrantedWords,
   hasCapability,
   hoursLine,
   oneLine,
@@ -38,6 +42,40 @@ test("the capabilities in F32's order, each in words; an unknown one is neither 
   expect(hasCapability(["answer_requests"], "answer_requests")).toBe(true);
   expect(hasCapability(["answer_requests"], "adjust_stock")).toBe(false);
   expect(hasCapability(["unknown"], "unknown")).toBe(false);
+});
+
+test("handoff 2's D5: confirming pickups reads as F20's three lines, granted or not", () => {
+  const pickups = [
+    "Vérifier les codes de retrait",
+    "Confirmer la remise des produits",
+    "Enregistrer les paiements au comptoir",
+  ];
+  expect(capabilityWords(["confirm_pickups"])).toEqual(pickups);
+  // F44's "Droits non accordés": every capability of the contract the grant doesn't give, in the same words.
+  expect(notGrantedWords(["answer_requests", "confirm_prices"])).toEqual([
+    tp("capabilities.adjust_stock"),
+    tp("capabilities.publish_offers"),
+    ...pickups,
+    tp("capabilities.view_settlements"),
+    tp("capabilities.manage_branches"),
+    tp("capabilities.manage_staff"),
+  ]);
+  expect(notGrantedWords([...CAPABILITIES])).toEqual([]);
+});
+
+test("a member is named by their name once they have one, else by their number's last two digits", () => {
+  expect(memberName({ display_name: "Awa", phone_suffix: "27" })).toEqual({ text: "Awa", spoken: "Awa" });
+  expect(memberName({ display_name: "  ", phone_suffix: "27" })).toEqual({
+    text: "+226 •• •• •• 27",
+    spoken: "Numéro finissant par 27",
+  });
+  expect(memberName({ phone_suffix: "05" }).text).toBe("+226 •• •• •• 05");
+});
+
+test("only manage_staff opens the team", () => {
+  expect(mayManageStaff({ capabilities: ["manage_staff"] })).toBe(true);
+  expect(mayManageStaff({ capabilities: ["manage_branches", "adjust_stock"] })).toBe(false);
+  expect(mayManageStaff(null)).toBe(false);
 });
 
 test("the Plans d'offre's state is their own; a refused verification makes them not eligible whatever the eligibility says", () => {

@@ -100,6 +100,22 @@ test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
+  const framed: [string, string][] = [
+    ["M21-seul-membre", "M21-seul-membre"],
+    ["M21-inviter", "M21-inviter"],
+    ["M21-droits-par-boutique", "M21-droits-par-boutique"],
+    ["M21-acces-retire", "M21-acces-retire"],
+    ["M21-invitation-recue", "M21-invitation-recue"],
+    ["M03-acces-refuse-equipe", "M03-acces-refuse"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  // Built from the components: no frame yet, for the next handoff.
+  for (const id of ["M21-equipe", "M21-invitation-enregistree", "M21-retirer-l-acces", "M20-invitation-en-attente"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("lab:states prints the list", () => {
   const printed = execFileSync(process.execPath, [join(__dirname, "../scripts/lab-states.mts")], { encoding: "utf8" });
   expect(JSON.parse(printed)).toEqual(STATES);
