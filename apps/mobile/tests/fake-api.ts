@@ -53,7 +53,14 @@ export type Profile = {
   version: number;
   created_at: string;
 };
-export type Call = { method: string; path: string; query: string; ifMatch: string | undefined; body: unknown };
+export type Call = {
+  method: string;
+  path: string;
+  query: string;
+  ifMatch: string | undefined;
+  key?: string | undefined;
+  body: unknown;
+};
 /** A queued answer: a response, a network error, a response to come, or one held until a test lets
  * it go, then answered as the fake API would (`held`). */
 export type Reply = Response | Error | Promise<Response> | ((next: () => Response) => Promise<Response>);
@@ -81,13 +88,195 @@ export const ben = (): Profile => ({
   version: 4,
 });
 
+/** Espace Pro's world (spec §18): the caller's access, and the merchants and branches as their owner
+ * reads them. */
+export type Access = { branch: Branch["ref"]; roles: string[]; capabilities: string[] };
+export type Branch = {
+  ref: { id: string; merchant_id: string; name: string; zone: Place };
+  locality: Place;
+  address: string;
+  hours: { day: string; opens: string; closes: string }[];
+  photos: unknown[];
+  version: number;
+};
+export type Merchant = {
+  id: string;
+  business_name: string;
+  business_phone_suffix: string;
+  category_ids: string[];
+  branches: Branch["ref"][];
+  verification: {
+    id: string;
+    status: string;
+    permitted_activities: string[];
+    requested_items: string[];
+    reason?: string;
+    submitted_at?: string;
+    decided_at?: string;
+    version: number;
+  };
+  campaign_eligibility: { status: string; missing: string[] };
+  version: number;
+  created_at: string;
+};
+export const OWNER_CAPABILITIES = [
+  "answer_requests",
+  "confirm_prices",
+  "publish_offers",
+  "adjust_stock",
+  "confirm_pickups",
+  "view_settlements",
+  "manage_branches",
+  "manage_staff",
+];
+
 export const world: {
   profile: Profile;
   open: Record<string, boolean>;
   openZones: Place[];
   calls: Call[];
   replies: Map<string, Reply[]>;
-} = { profile: newAccount(), open: {}, openZones: [], calls: [], replies: new Map() };
+  pro: { merchants: { id: string; business_name: string }[]; branches: Access[]; invitations: unknown[] };
+  merchants: Map<string, Merchant>;
+  branches: Map<string, Branch>;
+  /** What a submission answers: what's missing, or nothing (submitted). */
+  missing: string[];
+} = {
+  profile: newAccount(),
+  open: {},
+  openZones: [],
+  calls: [],
+  replies: new Map(),
+  pro: { merchants: [], branches: [], invitations: [] },
+  merchants: new Map(),
+  branches: new Map(),
+  missing: [],
+};
+
+const branchBody = (branch: Branch) => ({
+  id: branch.ref.id,
+  merchant_id: branch.ref.merchant_id,
+  name: branch.ref.name,
+  locality: branch.locality,
+  zone: branch.ref.zone,
+  address: branch.address,
+  hours: branch.hours,
+  photos: branch.photos,
+  version: branch.version,
+});
+
+/** A merchant and its branches, as `POST /v1/merchants` would leave them, owned by the caller. */
+export function addMerchant(
+  name: string,
+  zones: Place[],
+  status = "draft",
+  more: Partial<Merchant["verification"]> = {},
+): Merchant {
+  const id = `mer_${String(world.merchants.size + 1)}`;
+  const refs = zones.map((zone, index) => ({ id: `brn_${id}_${String(index + 1)}`, merchant_id: id, name, zone }));
+  for (const ref of refs)
+    world.branches.set(ref.id, {
+      ref,
+      locality: ouaga,
+      address: `Adresse · ${ref.zone.name}`,
+      hours: [],
+      photos: [],
+      version: 1,
+    });
+  const merchant: Merchant = {
+    id,
+    business_name: name,
+    business_phone_suffix: "27",
+    category_ids: ["cat_electronique"],
+    branches: refs,
+    verification: {
+      id: `ver_${id}`,
+      status,
+      permitted_activities: [],
+      requested_items: [],
+      version: 1,
+      ...(status === "draft" ? {} : { submitted_at: "2026-12-08T09:05:00.000Z" }),
+      ...more,
+    },
+    campaign_eligibility: {
+      status: "not_started",
+      missing: ["settlement_identity", "operational_readiness", "paid_feature"],
+    },
+    version: 1,
+    created_at: "2026-12-08T09:05:00.000Z",
+  };
+  world.merchants.set(id, merchant);
+  world.pro.merchants.push({ id, business_name: name });
+  for (const ref of refs)
+    world.pro.branches.push({ branch: ref, roles: ["owner"], capabilities: [...OWNER_CAPABILITIES] });
+  return merchant;
+}
+
+const proRoute = /^\/v1\/(merchants|branches)\/([^/]+)(?:\/(branches|verification-submissions))?$/;
+
+function proAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  if (method === "GET" && path === "/v1/me/pro") return json(200, world.pro);
+  if (method === "POST" && path === "/v1/merchants") {
+    const sent = body as {
+      business_name: string;
+      category_ids: string[];
+      first_branch: { address: string; hours: Branch["hours"]; zone_id: string };
+    };
+    const zone = world.openZones.find((one) => one.id === sent.first_branch.zone_id);
+    if (!zone) return refusal(422, "ZONE_NOT_ACTIVE", { param: "first_branch.zone_id" });
+    if (/\d{8}/.test(sent.first_branch.address.replace(/\s/g, "")))
+      return refusal(422, "INVALID_REQUEST", { param: "first_branch.address" });
+    const merchant = addMerchant(sent.business_name, [zone]);
+    merchant.category_ids = sent.category_ids;
+    const branch = world.branches.get(merchant.branches[0]?.id ?? "");
+    if (branch) Object.assign(branch, { address: sent.first_branch.address, hours: sent.first_branch.hours });
+    return json(201, merchant);
+  }
+  const match = proRoute.exec(path);
+  if (!match) return null;
+  const [, kind, id = "", sub] = match;
+  if (kind === "merchants") {
+    const merchant = world.merchants.get(id);
+    const access = world.pro.branches.find((one) => one.branch.merchant_id === id);
+    if (!merchant || !world.pro.merchants.some((one) => one.id === id)) return refusal(404, "NOT_FOUND");
+    if (access && !access.roles.includes("owner")) return refusal(403, "FORBIDDEN");
+    if (method === "GET" && sub === undefined) return json(200, merchant);
+    if (method === "POST" && sub === "verification-submissions") {
+      if (merchant.verification.status !== "draft" && merchant.verification.status !== "needs_information")
+        return refusal(409, "STATE_CONFLICT");
+      if (world.missing.length > 0) return refusal(422, "VERIFICATION_INCOMPLETE", { missing: world.missing });
+      merchant.verification = {
+        ...merchant.verification,
+        status: "submitted",
+        submitted_at: SERVER_TIME,
+        version: merchant.verification.version + 1,
+      };
+      return json(201, merchant.verification);
+    }
+    if (method === "POST" && sub === "branches") {
+      const sent = body as { name: string; address: string; hours: Branch["hours"]; zone_id: string };
+      const zone = world.openZones.find((one) => one.id === sent.zone_id);
+      if (!zone) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_id" });
+      const ref = { id: `brn_${id}_${String(merchant.branches.length + 1)}`, merchant_id: id, name: sent.name, zone };
+      const branch = { ref, locality: ouaga, address: sent.address, hours: sent.hours, photos: [], version: 1 };
+      world.branches.set(ref.id, branch);
+      merchant.branches.push(ref);
+      world.pro.branches.push({ branch: ref, roles: ["owner"], capabilities: [...OWNER_CAPABILITIES] });
+      return json(201, branchBody(branch));
+    }
+    return null;
+  }
+  const branch = world.branches.get(id);
+  if (!branch || !world.pro.branches.some((one) => one.branch.id === id)) return refusal(404, "NOT_FOUND");
+  if (method === "GET") return json(200, branchBody(branch));
+  if (method === "PATCH") {
+    if (ifMatch !== `"${String(branch.version)}"`)
+      return refusal(409, "VERSION_CONFLICT", { current_version: branch.version });
+    Object.assign(branch, body as object, { version: branch.version + 1 });
+    return json(200, branchBody(branch));
+  }
+  return null;
+}
 
 export const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -114,7 +303,9 @@ export function answer(
   ifMatch: string | undefined,
   body: unknown,
 ): Response {
-  const versioned = method === "PATCH" || method === "PUT";
+  const pro = proAnswer(method, path, ifMatch, body);
+  if (pro) return pro;
+  const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
   if (versioned && ifMatch !== `"${String(world.profile.version)}"`)
     return refusal(409, "VERSION_CONFLICT", { current_version: world.profile.version });
   switch (`${method} ${path}`) {
@@ -178,6 +369,10 @@ export async function installFakeApi(): Promise<void> {
   world.openZones = [...ZONES];
   world.calls = [];
   world.replies = new Map();
+  world.pro = { merchants: [], branches: [], invitations: [] };
+  world.merchants = new Map();
+  world.branches = new Map();
+  world.missing = [];
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a
   // timer: told at once, every screen sees each answer as it would on a phone.
@@ -201,7 +396,14 @@ export async function installFakeApi(): Promise<void> {
     const method = init?.method ?? "GET";
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
-    world.calls.push({ method, path: url.pathname, query: url.search, ifMatch: headers["If-Match"], body });
+    world.calls.push({
+      method,
+      path: url.pathname,
+      query: url.search,
+      ifMatch: headers["If-Match"],
+      key: headers["Idempotency-Key"],
+      body,
+    });
     const queued = world.replies.get(`${method} ${url.pathname}`)?.shift();
     const next = () => answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
     const reply = typeof queued === "function" ? queued(next) : (queued ?? next());

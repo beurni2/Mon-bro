@@ -16,6 +16,8 @@ type Props = {
   onPress: () => void;
   /** A second line under the label ("Localité non desservie"). */
   line?: string | undefined;
+  /** What a screen reader also hears that a badge beside the row shows ("Boutique active"). */
+  spoken?: string | undefined;
   testID?: string | undefined;
 };
 
@@ -37,13 +39,13 @@ export function CheckRow({ label, checked, onPress, testID }: Props) {
   );
 }
 
-export function RadioRow({ label, checked, onPress, line, testID }: Props) {
+export function RadioRow({ label, checked, onPress, line, spoken, testID }: Props) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ checked }}
-      accessibilityLabel={line ? `${label}, ${line}` : label}
+      accessibilityLabel={[label, line, spoken].filter(Boolean).join(", ")}
       testID={testID}
       style={styles.row}
     >

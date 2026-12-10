@@ -149,7 +149,95 @@ export function ActionCard({
   );
 }
 
+/** Label and value in rows, a hairline between them, the value in bold at the row's end (handoff 1's
+ * F23 "Entreprise · Maison Awa", F29 "Identité de règlement · En vérification"). Each row is read
+ * as one: "Entreprise, Maison Awa". */
+export function Rows({
+  title,
+  rows,
+  testID,
+}: {
+  title?: string | undefined;
+  rows: readonly { label: string; value: string; testID?: string }[];
+  testID?: string | undefined;
+}) {
+  return (
+    <Card testID={testID} style={styles.rowsCard}>
+      {title ? (
+        <Txt variant="section" style={styles.rowsTitle}>
+          {title}
+        </Txt>
+      ) : null}
+      {rows.map((row, index) => (
+        <View
+          key={row.label}
+          accessible
+          accessibilityLabel={`${row.label}, ${row.value}`}
+          testID={row.testID}
+          style={[styles.row, index > 0 && styles.rowRule]}
+        >
+          <Txt variant="sub" style={styles.rowLabel}>
+            {row.label}
+          </Txt>
+          <Txt variant="strong" style={styles.rowValue}>
+            {row.value}
+          </Txt>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** A heading and what's granted, each with the check before it (handoff 1's F26, F29 and F32: "Vos
+ * activités autorisées"). */
+export function Checks({ title, items, testID }: { title: string; items: readonly string[]; testID?: string }) {
+  return (
+    <Card testID={testID}>
+      <Txt variant="section">{title}</Txt>
+      {items.map((item) => (
+        <View key={item} style={styles.check}>
+          <Icon name="check" color={color.forest} />
+          <Txt style={styles.headText}>{item}</Txt>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** A label on a pill (handoff 1's F30 "Boutique active", F32's role): words, never colour alone. */
+export function Badge({ label, testID }: { label: string; testID?: string }) {
+  return (
+    <View style={styles.badge} testID={testID}>
+      <Txt variant="strong">{label}</Txt>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  rowsCard: { gap: 0 },
+  rowsTitle: { marginBottom: 4 },
+  row: {
+    minHeight: touch,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 10,
+  },
+  rowRule: { borderTopWidth: 1, borderTopColor: hairline.row },
+  rowLabel: { flexShrink: 1 },
+  rowValue: { textAlign: "right", flexShrink: 1, marginLeft: "auto" },
+  check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
+  badge: {
+    alignSelf: "flex-start",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    backgroundColor: color.cream,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
   card: {
     backgroundColor: color.surface,
     borderWidth: 1,

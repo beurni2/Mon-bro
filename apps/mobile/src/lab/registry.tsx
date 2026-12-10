@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { tp } from "../copy/index.ts";
 import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
@@ -26,7 +27,11 @@ import {
   ZonesStep,
   type ZonesStepProps,
 } from "../screens/Preferences.tsx";
-import { ProEmpty, type ProTab } from "../screens/Pro.tsx";
+import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
+import { ProEmpty, ProHeader, ProNoShop, type NoShop, type ProTab } from "../screens/Pro.tsx";
+import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
+import { Verification } from "../screens/Verification.tsx";
+import { capabilityWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches } from "../screens/Searches.tsx";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
@@ -34,7 +39,7 @@ import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
-import { fixtures, labServerTime } from "../../fixtures/lab.ts";
+import { fixtures, labMerchant, labServerTime } from "../../fixtures/lab.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
@@ -168,13 +173,101 @@ const overview = (props: Partial<OverviewProps>) => (
   </WithTabs>
 );
 
-/** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it; M20 / Aucune
- * boutique has no branch to name. */
+/** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it. */
 const pro = (tab: ProTab, route: string) => (
   <WithTabs active={route} pro>
-    <ProEmpty tab={tab} scope={tab === "shop" ? undefined : fixtures.pro} onBack={noop} onRequests={noop} />
+    <ProEmpty tab={tab} scope={fixtures.pro} onBack={noop} onRequests={noop} />
   </WithTabs>
 );
+
+const awaHeader = <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} />;
+const shop = (children: ReactNode) => (
+  <WithTabs active="boutique" pro>
+    {children}
+  </WithTabs>
+);
+
+/** M20 by state (handoff 2's D3, F18). */
+const noShop = (state: NoShop, header: ReactNode) =>
+  shop(<ProNoShop state={state} header={header} onStart={noop} onBack={noop} />);
+
+/** M01 for Maison Awa, as handoff 1's F21 and F22 draw it. */
+const [electronique, electromenager] = [fixtures.categories[2], fixtures.categories[1]];
+const hoursEditor: HoursEditor = {
+  open: false,
+  onOpen: noop,
+  days: [],
+  onDay: noop,
+  opens: "",
+  onOpens: noop,
+  closes: "",
+  onCloses: noop,
+  onDone: noop,
+  onClear: noop,
+};
+const workweek = periodsFor(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], "08:00", "18:00");
+const branchStep = (
+  <BranchStep
+    header={awaHeader}
+    cities={fixtures.cities.filter((one) => one.active)}
+    city={ouagadougou}
+    citiesOpen={false}
+    onCities={noop}
+    onCity={noop}
+    zones={fixtures.cityZones}
+    zone={fixtures.cityZones[0]}
+    zonesOpen={false}
+    onZones={noop}
+    onZone={noop}
+    address={fixtures.address}
+    onAddress={noop}
+    hours={workweek}
+    editor={hoursEditor}
+    busy={null}
+    onSubmit={noop}
+    onSaveLater={noop}
+  />
+);
+
+/** M02 for Maison Awa, as handoff 1's F24 to F29 draw it. */
+const verification = (merchant: ReturnType<typeof labMerchant>) =>
+  shop(
+    <Verification
+      header={awaHeader}
+      merchant={merchant as Parameters<typeof Verification>[0]["merchant"]}
+      zone={fixtures.pro.branch}
+      now={labServerTime}
+      onFile={noop}
+      onSupport={noop}
+      onOpenPro={noop}
+    />,
+  );
+
+/** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
+const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" onSwitch={noop} />;
+const switchBranch = (question: KeepQuestion | null) =>
+  shop(
+    <SwitchBranch
+      header={wendHeader}
+      businesses={[
+        {
+          business: "Wend Électronique",
+          branches: [{ id: "br_wend_pissy", zone: "Pissy", roles: rolesLine(["sales_clerk"]), active: true }],
+        },
+        {
+          business: fixtures.pro.business,
+          branches: [{ id: "br_maison_awa_gounghin", zone: "Gounghin", roles: rolesLine(["manager"]), active: false }],
+        },
+      ]}
+      picked="br_maison_awa_gounghin"
+      onPick={noop}
+      target={{ business: fixtures.pro.business, zone: fixtures.pro.branch }}
+      onOpen={noop}
+      question={question}
+    />,
+  );
+/** FQ35's default capabilities for a manager. */
+const managerCapabilities = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
 
 export const REGISTRY: Record<string, () => ReactNode> = {
   "B01-nouvel-invite": () => welcome("new"),
@@ -301,7 +394,122 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-aucune-demande": () => pro("requests", "demandes"),
   "M06-aucune-offre": () => pro("offers", "offres"),
   "M16-aucune-vente": () => pro("sales", "ventes"),
-  "M20-aucune-boutique": () => pro("shop", "boutique"),
+  "M01-entreprise": () => (
+    <BusinessStep
+      header={<ProHeader business={fixtures.pro.business} branch={tp("header.firstBranch")} />}
+      name={fixtures.pro.business}
+      onName={noop}
+      phone={fixtures.phone}
+      onPhone={noop}
+      categories={fixtures.categories}
+      chosen={[electronique.id, electromenager.id]}
+      onCategory={noop}
+      onContinue={noop}
+      onSave={noop}
+    />
+  ),
+  "M01-premiere-boutique": () => branchStep,
+  "M01-premiere-boutique-bas": () => atEnd(branchStep),
+  "M01-dossier-incomplet": () =>
+    shop(
+      <File
+        header={awaHeader}
+        tabbed
+        savedAt="2026-12-02T09:05:00.000Z"
+        now={labServerTime}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        address="saved"
+        photo="toAdd"
+        hours={null}
+        later
+        onComplete={noop}
+        onBack={noop}
+      />,
+    ),
+  "M02-en-examen": () => verification(labMerchant("submitted")),
+  "M02-informations-demandees": () =>
+    verification(
+      labMerchant("needs_information", {
+        reason: "Remplacez la photo de la façade illisible et confirmez l’adresse de retrait.",
+        requested_items: ["branch_photo", "branch_address"],
+      }),
+    ),
+  "M02-approuvee": () =>
+    verification(
+      labMerchant("approved", {
+        permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        eligibility: "eligible",
+      }),
+    ),
+  "M02-restreinte": () =>
+    verification(
+      labMerchant("restricted", {
+        reason: "La publication de nouvelles offres est suspendue pendant la vérification du stock.",
+        permitted_activities: ["answer_requests"],
+        eligibility: "suspended",
+      }),
+    ),
+  "M02-refusee": () =>
+    verification(labMerchant("rejected", { reason: "L’adresse de retrait et la façade n’ont pas pu être vérifiées." })),
+  "M02-plans-d-offre-en-attente": () =>
+    verification(
+      labMerchant("approved", {
+        permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        eligibility: "pending",
+      }),
+    ),
+  "M02-plans-d-offre-en-attente-bas": () =>
+    atEnd(
+      verification(
+        labMerchant("approved", {
+          permitted_activities: ["answer_requests", "confirm_daily_prices"],
+          eligibility: "pending",
+        }),
+      ),
+    ),
+  "M03-changer-de-boutique": () => switchBranch(null),
+  "M03-garder-le-brouillon": () =>
+    switchBranch({
+      draft: "answer",
+      business: "Wend Électronique",
+      zone: "Pissy",
+      onKeep: noop,
+      onDrop: noop,
+      onStay: noop,
+    }),
+  "M03-role-actif": () =>
+    shop(
+      <ActiveRole
+        header={awaHeader}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        role={rolesLine(["manager"])}
+        owner={false}
+        capabilities={capabilityWords(managerCapabilities)}
+        settlements={false}
+        onContinue={noop}
+      />,
+    ),
+  "M03-acces-refuse": () =>
+    shop(<AccessDenied header={awaHeader} what="stock" role={rolesLine(["cashier"])} onBack={noop} />),
+  "M03-acces-refuse-demandes": () => (
+    <WithTabs active="demandes" pro>
+      <AccessDenied header={awaHeader} what="requests" role={rolesLine(["finance"])} onBack={noop} />
+    </WithTabs>
+  ),
+  "M20-aucune-boutique": () =>
+    noShop(
+      { kind: "branch", business: fixtures.pro.business, owner: true },
+      <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
+    ),
+  "M20-aucune-entreprise": () =>
+    noShop({ kind: "none" }, <ProHeader business={tp("header.noBusiness")} branch={tp("header.none")} />),
+  "M20-entreprise-sur-ce-telephone": () =>
+    noShop(
+      { kind: "kept", business: fixtures.pro.business },
+      <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
+    ),
   "components-boutons": () => <ComponentsSheet part="buttons" />,
   "components-champs": () => <ComponentsSheet part="fields" />,
   "components-navigation": () => <ComponentsSheet part="navigation" />,

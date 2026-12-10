@@ -154,6 +154,70 @@
     "id": "B29-hors-connexion"
   },
   {
+    "id": "M01-entreprise",
+    "reference": "design/reference/screens/M01-entreprise.png"
+  },
+  {
+    "id": "M01-premiere-boutique",
+    "reference": "design/reference/screens/M01-premiere-boutique.png"
+  },
+  {
+    "id": "M01-premiere-boutique-bas",
+    "reference": "design/reference/screens/M01-premiere-boutique.png"
+  },
+  {
+    "id": "M01-dossier-incomplet",
+    "reference": "design/reference/screens/M01-dossier-incomplet.png"
+  },
+  {
+    "id": "M02-en-examen",
+    "reference": "design/reference/screens/M02-en-examen.png"
+  },
+  {
+    "id": "M02-informations-demandees",
+    "reference": "design/reference/screens/M02-informations-demandees.png"
+  },
+  {
+    "id": "M02-approuvee",
+    "reference": "design/reference/screens/M02-approuvee.png"
+  },
+  {
+    "id": "M02-restreinte",
+    "reference": "design/reference/screens/M02-restreinte.png"
+  },
+  {
+    "id": "M02-refusee",
+    "reference": "design/reference/screens/M02-refusee.png"
+  },
+  {
+    "id": "M02-plans-d-offre-en-attente",
+    "reference": "design/reference/screens/M02-plans-d-offre-en-attente.png"
+  },
+  {
+    "id": "M02-plans-d-offre-en-attente-bas",
+    "reference": "design/reference/screens/M02-plans-d-offre-en-attente.png"
+  },
+  {
+    "id": "M03-changer-de-boutique",
+    "reference": "design/reference/screens/M03-changer-de-boutique.png"
+  },
+  {
+    "id": "M03-garder-le-brouillon",
+    "reference": "design/reference/screens/M03-garder-le-brouillon.png"
+  },
+  {
+    "id": "M03-role-actif",
+    "reference": "design/reference/screens/M03-role-actif.png"
+  },
+  {
+    "id": "M03-acces-refuse",
+    "reference": "design/reference/screens/M03-acces-refuse.png"
+  },
+  {
+    "id": "M03-acces-refuse-demandes",
+    "reference": "design/reference/screens/M03-acces-refuse.png"
+  },
+  {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
   },
@@ -171,6 +235,14 @@
   },
   {
     "id": "M20-aucune-boutique"
+  },
+  {
+    "id": "M20-aucune-entreprise",
+    "reference": "design/reference/screens/M20-aucune-boutique.png"
+  },
+  {
+    "id": "M20-entreprise-sur-ce-telephone",
+    "reference": "design/reference/screens/M20-aucune-boutique.png"
   },
   {
     "id": "components-boutons",

@@ -1,0 +1,527 @@
+// M01 · Inscription, from handoff 1's F21 to F23 (spec §18; ux §16), under Espace Pro's header and
+// without the tab bar, as the frames draw them; the "Retour Android" line under each frame is the
+// handoff's annotation, not part of the screen.
+// - F21 · Entreprise (step 1 of 2): the business's name, its number (the shared phone field, +226)
+//   and the categories it sells, "Continuer vers la boutique" and "Enregistrer le dossier".
+// - F22 · Première boutique (step 2 of 2): the city and the zone (src/screens/Places.tsx's picker,
+//   one zone: spec §2), the address, the hours ("Lundi–samedi · 8 h–18 h", FQ29: the editor under
+//   the field is built from the components, one period for the days chosen), the façade's photo
+//   card (5a: "À ajouter après l'enregistrement", no action; 5b uploads it), the notice, "Soumettre
+//   le dossier" and "Enregistrer et continuer plus tard". When the branch already exists ("Compléter
+//   mon dossier"), its city and zone are shown as kept: a branch keeps its zone (the contract's
+//   BranchChange).
+// - F23 · Dossier incomplet: the application saved, the time it was saved in branch time (T4), its
+//   rows with "Enregistrée", "À ajouter" or "À renseigner", and "Compléter mon dossier" while
+//   something this form can fill is missing; what only 5b can add (photos, documents) says so.
+// A failure no field is at fault for shows B02's panel (handoff 2's F02) above the dock with what was
+// kept and "Réessayer"; offline, the actions are disabled with the reason beside them (T52).
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+
+import type { Day, Period } from "../api/pro.ts";
+import { tp } from "../copy/index.ts";
+import { dayWord, hoursLine, WEEK } from "../pro/words.ts";
+import { useAnnounce } from "../ui/a11y.ts";
+import { Button } from "../ui/Button.tsx";
+import { Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Chip } from "../ui/Choice.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { PhoneField } from "../ui/PhoneField.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { TextField } from "../ui/TextField.tsx";
+import { color, radius, touch } from "../ui/theme.ts";
+import { Txt } from "../ui/Txt.tsx";
+import { CityPicker, type City, type PickerWords, type Place } from "./Places.tsx";
+
+export type { City, Place };
+
+/** What stopped a save or a read, with the way to try again; `nothingKept` when no saisie is on the
+ * screen yet (a list couldn't be read). */
+export type Stopped = { kind: "offline" | "unavailable"; retry: () => void; nothingKept?: boolean };
+
+type Shared = {
+  header: ReactNode;
+  stopped?: Stopped | null | undefined;
+  /** A refusal no field holds, said in words. */
+  refusal?: string | undefined;
+  offline?: boolean | undefined;
+};
+
+function Step({ step, title }: { step: 1 | 2; title: string }) {
+  return (
+    <View style={styles.heading}>
+      <Txt variant="fine">{tp("register.step", { step })}</Txt>
+      <Txt variant="title">{title}</Txt>
+    </View>
+  );
+}
+
+function Problems({ stopped, refusal }: Pick<Shared, "stopped" | "refusal">) {
+  const title = stopped
+    ? tp(stopped.kind === "offline" ? "stopped.offlineTitle" : "stopped.unavailableTitle")
+    : undefined;
+  const body = stopped
+    ? stopped.nothingKept
+      ? tp(stopped.kind === "offline" ? "stopped.offlineBody" : "stopped.unavailableBody")
+      : tp(stopped.kind === "offline" ? "stopped.keptOffline" : "stopped.keptUnavailable")
+    : undefined;
+  useAnnounce(stopped?.kind ?? null, title && body ? `${title}. ${body}` : undefined);
+  useAnnounce(refusal ?? null, refusal);
+  return (
+    <>
+      {refusal ? (
+        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="register-refusal">
+          {refusal}
+        </Txt>
+      ) : null}
+      {stopped && title ? (
+        <FailurePanel
+          tone="stopped"
+          icon={stopped.kind === "offline" ? "offline" : "warning"}
+          title={title}
+          retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "register-retry" }}
+          testID="register-stopped"
+        >
+          {body}
+        </FailurePanel>
+      ) : null}
+    </>
+  );
+}
+
+function Offline({ offline }: { offline?: boolean | undefined }) {
+  return offline ? <Txt variant="sub">{tp("stopped.offlineReason")}</Txt> : null;
+}
+
+export type BusinessStepProps = Shared & {
+  name: string;
+  onName: (name: string) => void;
+  nameError?: string | undefined;
+  phone: string;
+  onPhone: (digits: string) => void;
+  phoneError?: string | undefined;
+  /** The catalog's categories; null while they're read. */
+  categories: readonly Place[] | null;
+  chosen: readonly string[];
+  onCategory: (id: string) => void;
+  categoriesError?: string | undefined;
+  onContinue: () => void;
+  onSave: () => void;
+  busy?: boolean | undefined;
+};
+
+/** F21 · Entreprise. */
+export function BusinessStep(props: BusinessStepProps) {
+  const { name, onName, nameError, phone, onPhone, phoneError, categories, chosen, onCategory, categoriesError } =
+    props;
+  useAnnounce(categoriesError ?? null, categoriesError);
+  return (
+    <Screen
+      testID="register-business"
+      header={props.header}
+      dock={
+        <>
+          <Offline offline={props.offline} />
+          <Button
+            label={tp("register.continue")}
+            onPress={props.onContinue}
+            busy={Boolean(props.busy)}
+            busyLabel={tp("register.busy")}
+            testID="register-continue"
+          />
+          <Button
+            kind="text"
+            label={tp("register.saveBusiness")}
+            onPress={props.onSave}
+            disabled={Boolean(props.busy)}
+            testID="register-save-business"
+          />
+        </>
+      }
+    >
+      <Step step={1} title={tp("register.businessTitle")} />
+      <TextField
+        label={tp("register.name")}
+        value={name}
+        onChange={onName}
+        error={nameError}
+        maxLength={80}
+        autoComplete="organization"
+        textContentType="organizationName"
+        testID="register-name"
+      />
+      <PhoneField
+        label={tp("register.phone")}
+        country={tp("register.country")}
+        countryLabel={tp("register.countryLabel")}
+        value={phone}
+        onChange={onPhone}
+        error={phoneError}
+        testID="register-phone"
+      />
+      <Txt variant="section">{tp("register.categories")}</Txt>
+      {categories === null ? (
+        props.stopped ? null : (
+          <Txt variant="sub">{tp("loading")}</Txt>
+        )
+      ) : (
+        <View style={styles.chips} accessibilityLabel={tp("register.categories")}>
+          {categories.map((one) => (
+            <Chip
+              key={one.id}
+              label={one.name}
+              checked={chosen.includes(one.id)}
+              onPress={() => {
+                onCategory(one.id);
+              }}
+              testID={`register-category-${one.id}`}
+            />
+          ))}
+        </View>
+      )}
+      {categoriesError ? (
+        <Txt variant="sub" tone="critical" testID="register-categories-error">
+          {categoriesError}
+        </Txt>
+      ) : null}
+      <Txt variant="sub">{tp("register.canSave")}</Txt>
+      <Problems stopped={props.stopped} refusal={props.refusal} />
+    </Screen>
+  );
+}
+
+export type HoursEditor = {
+  open: boolean;
+  onOpen: () => void;
+  days: readonly Day[];
+  onDay: (day: Day) => void;
+  opens: string;
+  onOpens: (text: string) => void;
+  closes: string;
+  onCloses: (text: string) => void;
+  daysError?: string | undefined;
+  opensError?: string | undefined;
+  closesError?: string | undefined;
+  onDone: () => void;
+  onClear: () => void;
+};
+
+/** The hours' field, and under it, once opened, the days and one period (built from the components:
+ * sheet 08's chips and sheet 10a's fields). */
+function Hours({ hours, editor, busy }: { hours: readonly Period[]; editor: HoursEditor; busy: boolean }) {
+  const line = hoursLine(hours);
+  return (
+    <View style={styles.stack}>
+      <Txt variant="strong">{tp("register.hours")}</Txt>
+      <Button
+        kind="secondary"
+        label={line ?? tp("register.hoursNone")}
+        hint={tp("register.hoursField", { hours: line ?? tp("register.hoursNone") })}
+        onPress={editor.onOpen}
+        disabled={busy}
+        testID="register-hours"
+      />
+      {editor.open ? (
+        <Card testID="register-hours-editor">
+          <Txt variant="strong">{tp("register.days")}</Txt>
+          <View style={styles.chips}>
+            {WEEK.map((day) => (
+              <Chip
+                key={day}
+                label={dayWord(day)}
+                checked={editor.days.includes(day)}
+                onPress={() => {
+                  editor.onDay(day);
+                }}
+                testID={`register-day-${day}`}
+              />
+            ))}
+          </View>
+          {editor.daysError ? (
+            <Txt variant="sub" tone="critical">
+              {editor.daysError}
+            </Txt>
+          ) : null}
+          <TextField
+            label={tp("register.opens")}
+            value={editor.opens}
+            onChange={editor.onOpens}
+            hint={tp("register.timeHint")}
+            error={editor.opensError}
+            maxLength={8}
+            testID="register-opens"
+          />
+          <TextField
+            label={tp("register.closes")}
+            value={editor.closes}
+            onChange={editor.onCloses}
+            hint={tp("register.timeHint")}
+            error={editor.closesError}
+            maxLength={8}
+            returnKeyType="done"
+            onSubmit={editor.onDone}
+            testID="register-closes"
+          />
+          <Button
+            kind="secondary"
+            label={tp("register.hoursDone")}
+            onPress={editor.onDone}
+            testID="register-hours-done"
+          />
+          {hours.length > 0 ? (
+            <Button
+              kind="text"
+              label={tp("register.hoursClear")}
+              onPress={editor.onClear}
+              testID="register-hours-clear"
+            />
+          ) : null}
+        </Card>
+      ) : null}
+    </View>
+  );
+}
+
+const cityWords = (): PickerWords => ({
+  label: tp("register.city"),
+  field: (city) => tp("register.cityField", { city }),
+  none: tp("register.cityNone"),
+  loading: tp("loading"),
+  inactive: "",
+});
+const zoneWords = (): PickerWords => ({
+  label: tp("register.zone"),
+  field: (zone) => tp("register.zoneField", { zone }),
+  none: tp("register.zoneNone"),
+  loading: tp("loading"),
+  inactive: "",
+});
+
+export type BranchStepProps = Shared & {
+  /** The branch exists: its city and zone are kept, shown, not chosen. */
+  kept?: { city: string; zone: string } | null | undefined;
+  /** The active cities; null while they're read. */
+  cities: readonly City[] | null;
+  city: City | null;
+  citiesOpen: boolean;
+  onCities: () => void;
+  onCity: (city: City) => void;
+  cityError?: string | undefined;
+  /** The city's open zones; null while they're read, or before a city is chosen. */
+  zones: readonly Place[] | null;
+  zone: Place | null;
+  zonesOpen: boolean;
+  onZones: () => void;
+  onZone: (zone: Place) => void;
+  zoneError?: string | undefined;
+  /** No city is open on Mon Bro, or the city chosen has no open zone. */
+  noPlace?: "city" | "zone" | null | undefined;
+  address: string;
+  onAddress: (text: string) => void;
+  addressError?: string | undefined;
+  hours: readonly Period[];
+  editor: HoursEditor;
+  hoursError?: string | undefined;
+  busy: "submit" | "save" | null;
+  onSubmit: () => void;
+  onSaveLater: () => void;
+};
+
+/** F22 · Première boutique. */
+export function BranchStep(props: BranchStepProps) {
+  const busy = props.busy !== null;
+  const inactive = busy || Boolean(props.offline);
+  useAnnounce(props.cityError ?? props.zoneError ?? null, props.cityError ?? props.zoneError);
+  return (
+    <Screen
+      testID="register-branch"
+      header={props.header}
+      dock={
+        <>
+          <Offline offline={props.offline} />
+          <Button
+            label={tp("register.submit")}
+            onPress={props.onSubmit}
+            busy={props.busy === "submit"}
+            busyLabel={tp("register.busy")}
+            disabled={inactive && props.busy !== "submit"}
+            testID="register-submit"
+          />
+          <Button
+            kind="text"
+            label={tp("register.saveLater")}
+            onPress={props.onSaveLater}
+            busy={props.busy === "save"}
+            busyLabel={tp("register.busy")}
+            disabled={inactive && props.busy !== "save"}
+            testID="register-save-later"
+          />
+        </>
+      }
+    >
+      <Step step={2} title={tp("register.branchTitle")} />
+      {props.kept ? (
+        <>
+          <Rows
+            rows={[
+              { label: tp("register.city"), value: props.kept.city },
+              { label: tp("register.zone"), value: props.kept.zone },
+            ]}
+            testID="register-place-kept"
+          />
+          <Txt variant="sub">{tp("register.placeKept")}</Txt>
+        </>
+      ) : props.noPlace === "city" ? (
+        <Notice>{tp("register.noCity")}</Notice>
+      ) : (
+        <>
+          <CityPicker
+            cities={props.cities}
+            city={props.city}
+            open={props.citiesOpen}
+            onOpen={props.onCities}
+            onCity={props.onCity}
+            error={props.cityError}
+            busy={busy}
+            id="register"
+            words={cityWords()}
+          />
+          {props.city ? (
+            props.noPlace === "zone" ? (
+              <Notice>{tp("register.noZone")}</Notice>
+            ) : (
+              <CityPicker
+                cities={props.zones ? props.zones.map((zone) => ({ ...zone, active: true })) : null}
+                city={props.zone ? { ...props.zone, active: true } : null}
+                open={props.zonesOpen}
+                onOpen={props.onZones}
+                onCity={props.onZone}
+                error={props.zoneError}
+                busy={busy}
+                id="register"
+                kind="zone"
+                words={zoneWords()}
+              />
+            )
+          ) : null}
+        </>
+      )}
+      <TextField
+        label={tp("register.address")}
+        value={props.address}
+        onChange={props.onAddress}
+        error={props.addressError}
+        maxLength={200}
+        autoComplete="street-address"
+        textContentType="fullStreetAddress"
+        editable={!busy}
+        testID="register-address"
+      />
+      <Hours hours={props.hours} editor={props.editor} busy={busy} />
+      {props.hoursError ? (
+        <Txt variant="sub" tone="critical">
+          {props.hoursError}
+        </Txt>
+      ) : null}
+      <Card testID="register-photo">
+        <View style={styles.inline}>
+          <Icon name="document" color={color.ink} />
+          <Txt variant="strong" style={styles.grow}>
+            {tp("register.photo")}
+          </Txt>
+        </View>
+        <Txt variant="sub">{tp("register.photoLater")}</Txt>
+      </Card>
+      <Notice>{tp("register.pieces")}</Notice>
+      <Problems stopped={props.stopped} refusal={props.refusal} />
+    </Screen>
+  );
+}
+
+/** A row's state on F23. */
+export type FileRow = "saved" | "added" | "toAdd" | "toFill";
+
+export type FileProps = {
+  header: ReactNode;
+  /** When the application was saved (the merchant's `created_at`), and the server's now. */
+  savedAt: string;
+  now: string;
+  business: string;
+  zone: string;
+  address: FileRow;
+  photo: FileRow;
+  /** The hours' line, or null when none is given ("À renseigner"). */
+  hours: string | null;
+  /** "Compléter mon dossier", while something this form can fill is missing. */
+  onComplete?: (() => void) | undefined;
+  /** Only photos or documents are missing: 5b's, said honestly. */
+  later?: boolean | undefined;
+  /** The submission didn't reach the server. */
+  notSent?: boolean | undefined;
+  onBack: () => void;
+  /** The way back's words: "Revenir à Moi" after M01, "Revenir à Boutique" from M02. */
+  backLabel?: string | undefined;
+  tabbed?: boolean | undefined;
+  /** Read only (M02's "Voir mon dossier"): its own title, no status card. */
+  view?: boolean | undefined;
+};
+
+/** F23 · Dossier incomplet, and the application as M02's "Voir mon dossier" shows it. */
+export function File(props: FileProps) {
+  const savedAt = new Date(props.savedAt);
+  const rows = [
+    { label: tp("file.business"), value: props.business },
+    { label: tp("file.branch"), value: props.zone },
+    { label: tp("file.address"), value: tp(`file.${props.address}`), testID: "file-address" },
+    { label: tp("file.photo"), value: tp(`file.${props.photo}`), testID: "file-photo" },
+    { label: tp("file.hours"), value: props.hours ?? tp("file.toFill"), testID: "file-hours" },
+  ];
+  return (
+    <Screen
+      testID={props.view ? "file-view" : "file"}
+      header={props.header}
+      tabbed={Boolean(props.tabbed)}
+      dock={
+        <>
+          {props.onComplete ? (
+            <Button label={tp("file.complete")} onPress={props.onComplete} testID="file-complete" />
+          ) : null}
+          <Button
+            kind={props.onComplete ? "text" : "primary"}
+            label={props.backLabel ?? tp("file.backToMe")}
+            onPress={props.onBack}
+            testID="file-back"
+          />
+        </>
+      }
+    >
+      <Txt variant="title">{props.view ? tp("file.viewTitle") : tp("file.title")}</Txt>
+      {props.view ? null : (
+        <StatusCard icon="document" title={tp("file.status")} testID="file-status">
+          <Txt>{tp("file.body")}</Txt>
+          <Txt variant="sub" accessibilityLabel={formatFullDateTime(savedAt)}>
+            {formatDateTime(savedAt, { now: props.now })}
+          </Txt>
+        </StatusCard>
+      )}
+      <Rows rows={rows} testID="file-rows" />
+      {props.notSent ? (
+        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="file-not-sent">
+          {tp("file.notSent")}
+        </Txt>
+      ) : null}
+      {props.view ? null : <Txt>{tp("file.after")}</Txt>}
+      {props.later ? <Notice>{tp("file.later")}</Notice> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  heading: { gap: 4 },
+  stack: { gap: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  inline: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
+  grow: { flex: 1, minWidth: 0 },
+  photo: { borderRadius: radius.card },
+});

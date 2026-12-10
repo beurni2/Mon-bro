@@ -65,11 +65,21 @@ beforeEach(async () => {
 });
 
 test("PERSISTED lists whole key shapes: the account's own lists and the market's, never a whole kind", () => {
-  expect(PERSISTED).toEqual([["me"], ["pro"], ["localities"], ["zones", "*"], ["categories"]]);
+  expect(PERSISTED).toEqual([
+    ["me"],
+    ["pro"],
+    ["localities"],
+    ["zones", "*"],
+    ["categories"],
+    ["merchant", "*"],
+    ["branch", "*"],
+  ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
+  expect(isPersistedKey(keys.merchant("m-1"))).toBe(true);
+  expect(isPersistedKey(keys.branch("b-1"))).toBe(true);
   for (const key of [
     keys.branch("b-1", "stock"),
-    keys.merchant("m-1"),
+    keys.merchant("m-1", "submission"),
     keys.upload("u-1"),
     ["zones", "loc-1", "extra"],
     ["zones", ""],
