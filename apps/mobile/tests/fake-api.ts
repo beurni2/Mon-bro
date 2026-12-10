@@ -174,6 +174,8 @@ export function addGrant(merchant: Merchant, role: string, more: Partial<Grant> 
     status: "active",
     member: { phone_suffix: "42" },
     invited_at: "2026-12-08T10:00:00.000Z",
+    // An active grant was accepted; an invitation, or one revoked or expired, says so itself.
+    ...(rest.status === undefined || rest.status === "active" ? { accepted_at: "2026-12-08T10:05:00.000Z" } : {}),
     ...rest,
   };
   world.grants.push(grant);
@@ -307,7 +309,10 @@ export function addMerchant(
   return merchant;
 }
 
-const ORDER = ["active", "invited", "revoked", "expired"];
+/** The api lane's `listStaffGrants` order: active and invited first, then the rest, each newest first. */
+const current = (grant: Grant) => (grant.status === "active" || grant.status === "invited" ? 0 : 1);
+const byServer = (a: Grant, b: Grant) =>
+  current(a) - current(b) || b.invited_at.localeCompare(a.invited_at) || a.id.localeCompare(b.id);
 
 /** The staff grants' routes (the contract's `listStaffGrants`, `inviteStaff`, `acceptStaffGrant`,
  * `revokeStaffGrant`): the merchant's owner alone lists, invites and revokes; only the invited person
@@ -321,9 +326,7 @@ function staffAnswer(method: string, path: string, body: unknown): Response | nu
     if (!grants.some((one) => one.roles.includes("owner"))) return refusal(403, "FORBIDDEN");
     if (method === "GET")
       return json(200, {
-        items: world.grants
-          .filter((grant) => grant.merchant_id === id)
-          .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)),
+        items: world.grants.filter((grant) => grant.merchant_id === id).sort(byServer),
       });
     if (method !== "POST") return null;
     const sent = body as { phone: string; role: string; branch_id: string };
@@ -347,8 +350,9 @@ function staffAnswer(method: string, path: string, body: unknown): Response | nu
     const owns = (merchantId: string) =>
       world.pro.branches.some((it) => it.branch.merchant_id === merchantId && it.roles.includes("owner"));
     if (!grant || !owns(grant.merchant_id)) return refusal(404, "NOT_FOUND");
-    if (grant.role === "owner" || grant.status === "revoked" || grant.status === "expired")
-      return refusal(409, "STATE_CONFLICT");
+    if (grant.role === "owner") return refusal(409, "STATE_CONFLICT");
+    // One already revoked or expired answers as it is, nothing written (the api lane's `revokeStaffGrant`).
+    if (grant.status === "revoked" || grant.status === "expired") return json(200, grant);
     Object.assign(grant, { status: "revoked", revoked_at: SERVER_TIME });
     return json(200, grant);
   }

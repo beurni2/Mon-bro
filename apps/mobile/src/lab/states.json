@@ -369,11 +369,17 @@
     "reference": "design/reference/screens/M21-droits-par-boutique.png"
   },
   {
+    "id": "M21-droits-acces-retire"
+  },
+  {
     "id": "M21-retirer-l-acces"
   },
   {
     "id": "M21-acces-retire",
     "reference": "design/reference/screens/M21-acces-retire.png"
+  },
+  {
+    "id": "M21-invitation-retiree"
   },
   {
     "id": "M21-invitation-recue",

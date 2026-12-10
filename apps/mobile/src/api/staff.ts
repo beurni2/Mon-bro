@@ -6,8 +6,10 @@
 // it with the merchant when the access goes (src/api/cache.ts). `ownGrant` keeps exactly the
 // contract's `StaffGrant` fields (a whitelist: a field the server adds later never reaches a screen).
 // Revoking and accepting take no idempotency key (the contract doesn't mark them idempotent): a
-// second acceptance answers the active grant, and a second revocation STATE_CONFLICT, which the
-// screen reads as done once the list shows the grant revoked.
+// second acceptance answers the active grant; revoking one already revoked or expired answers it as
+// it is, nothing written (the api lane's `revokeStaffGrant`), so the screen shows "Accès retiré"
+// only for an answer whose status is `revoked` with its `revoked_at`, and the owner's own grant
+// answers STATE_CONFLICT.
 import { commandHeaders } from "./commands.ts";
 import type { ApiRequest } from "./http.ts";
 import { keys } from "./keys.ts";
@@ -68,7 +70,11 @@ export const staffQuery = (send: Send, merchantId: string) => async (): Promise<
     isStaffGrantList,
   );
   // Another merchant's grant in the answer is no answer (T9 is the server's; the app doesn't show it).
-  if (answer.data.items.some((grant) => grant.merchant_id !== merchantId))
+  if (
+    answer.data.items.some(
+      (grant) => grant.merchant_id !== merchantId || (grant.branch && grant.branch.merchant_id !== merchantId),
+    )
+  )
     throw new FailureError({ kind: "unavailable" });
   return { data: answer.data.items.map(ownGrant), at: answer.at };
 };
@@ -101,7 +107,10 @@ export const inviteStaff = (send: Send, key: string, merchantId: string, body: I
       body,
       headers: commandHeaders(key),
     },
-    (grant) => grant.merchant_id === merchantId && grant.branch?.id === body.branch_id,
+    (grant) =>
+      grant.merchant_id === merchantId &&
+      grant.branch?.id === body.branch_id &&
+      grant.branch.merchant_id === merchantId,
   );
 
 export const revokeGrant = (send: Send, grantId: string) =>

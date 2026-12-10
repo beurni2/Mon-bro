@@ -187,7 +187,7 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
         role={roleWord(sent.role) ?? ""}
         scope={tp("branches.scope", { business, zone: sent.branch?.zone.name ?? active.branch.zone.name })}
         onBack={() => {
-          router.back();
+          router.dismissTo("/pro/boutique/equipe");
         }}
       />
     );
@@ -245,9 +245,12 @@ function Invite({ context, active }: { context: ProContextState; active: BranchA
       phoneError={errors.phone}
       branches={branches}
       branchId={branchId}
-      onBranch={setBranchId}
+      onBranch={(chosen) => {
+        if (!flying.current) setBranchId(chosen);
+      }}
       role={role}
       onRole={(chosen) => {
+        if (flying.current) return;
         setRole(chosen);
         setErrors((now) => ({ ...now, role: undefined }));
       }}
@@ -285,30 +288,30 @@ function Member({ context, active, grantId }: { context: ProContextState; active
   const merchantId = active.branch.merchant_id;
   const team = useTeam(merchantId);
   const [asking, setAsking] = useState(false);
-  const [revoked, setRevoked] = useState<{ grant: OwnGrant; at: string | null } | null>(null);
+  /** The grant as the server revoked it: its `revoked_at`, and the time of the answer that said so. */
+  const [revoked, setRevoked] = useState<{ grant: OwnGrant; at: string; now: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<Kind | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const flying = useRef(false);
   const toTeam = () => {
-    router.back();
+    router.dismissTo("/pro/boutique/equipe");
   };
 
   if (revoked) {
     const { business, zone } = placeOf(context, active, revoked.grant);
-    const at = revoked.grant.revoked_at ?? revoked.at;
-    if (at)
-      return (
-        <StaffRevoked
-          header={header}
-          name={memberName(revoked.grant.member)}
-          business={business}
-          zone={zone}
-          at={at}
-          now={revoked.at ?? at}
-          onBack={toTeam}
-        />
-      );
+    return (
+      <StaffRevoked
+        header={header}
+        name={memberName(revoked.grant.member)}
+        business={business}
+        zone={zone}
+        at={revoked.at}
+        now={revoked.now}
+        invitation={!revoked.grant.accepted_at}
+        onBack={toTeam}
+      />
+    );
   }
   const retry = () => void team.refetch();
   if (!team.data) return <ProWaiting header={header} testID="staff-waiting" stopped={stopOf(team, retry)} />;
@@ -331,7 +334,15 @@ function Member({ context, active, grantId }: { context: ProContextState; active
     try {
       const answer = await revokeGrant(send, shown.id);
       void client.invalidateQueries({ queryKey: staffKey(merchantId), exact: true });
-      setRevoked({ grant: answer.data, at: answer.at });
+      // Revoked now, or by an earlier try whose answer was lost: F45. One that expired meanwhile is
+      // answered as it is, nothing written: no revocation to claim.
+      const at = answer.data.status === "revoked" ? answer.data.revoked_at : undefined;
+      if (at) {
+        setRevoked({ grant: answer.data, at, now: answer.at ?? at });
+        return;
+      }
+      setAsking(false);
+      setRefusal(tp("staff.errors.ended"));
     } catch (error) {
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable") {
@@ -339,25 +350,8 @@ function Member({ context, active, grantId }: { context: ProContextState; active
         return;
       }
       if (failure.kind === "stateConflict") {
-        // Revoked by an earlier try whose answer was lost, or ended meanwhile: the team says which.
-        const now = await client
-          .query({
-            queryKey: staffKey(merchantId),
-            queryFn: staffQuery(send, merchantId),
-            staleTime: 0,
-            retry: false,
-            networkMode: "always",
-          })
-          .catch((reread: unknown) => {
-            setStopped(stopKind(reread));
-            return null;
-          });
-        if (!now) return;
-        const after = now.data.find((one) => one.id === shown.id);
-        if (after?.status === "revoked") {
-          setRevoked({ grant: after, at: now.at });
-          return;
-        }
+        // Only the owner's own grant, which isn't offered: the team is read again, and says where it stands.
+        void client.invalidateQueries({ queryKey: staffKey(merchantId), exact: true });
         setAsking(false);
         setRefusal(tp("staff.errors.ended"));
         return;
@@ -369,7 +363,8 @@ function Member({ context, active, grantId }: { context: ProContextState; active
         setRefusal(tp("staff.errors.gone"));
         return;
       }
-      setRefusal(tp("register.errors.invalid"));
+      // F44 has no field to correct: a rate limit or an answer the app doesn't expect is a pause.
+      setStopped("unavailable");
     } finally {
       flying.current = false;
       setBusy(false);
@@ -383,6 +378,7 @@ function Member({ context, active, grantId }: { context: ProContextState; active
         name={name}
         business={business}
         zone={zone}
+        invitation={shown.status === "invited"}
         onConfirm={() => void revoke()}
         onCancel={() => {
           setAsking(false);
@@ -402,8 +398,18 @@ function Member({ context, active, grantId }: { context: ProContextState; active
       scope={tp("branches.scope", { business, zone })}
       role={roleWord(shown.role) ?? ""}
       invited={shown.status === "invited"}
+      ended={
+        holds
+          ? null
+          : {
+              kind: shown.status === "expired" ? "expired" : "revoked",
+              at: shown.status === "expired" ? shown.expires_at : shown.revoked_at,
+              now: team.data.at ?? undefined,
+              invitation: !shown.accepted_at,
+            }
+      }
       granted={holds ? capabilityWords(shown.capabilities) : []}
-      notGranted={notGrantedWords(holds ? shown.capabilities : [])}
+      notGranted={holds ? notGrantedWords(shown.capabilities) : []}
       onRevoke={
         revocable
           ? () => {
@@ -463,23 +469,26 @@ function Invitation({
   /** The invitation as first shown: still shown, as no longer valid, once the context drops it. */
   const [first] = useState(invitation);
   const [ended, setEnded] = useState(false);
+  /** Accepted: Espace Pro, read again, no longer lists it; the screen is leaving, not ended. */
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<Kind | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const flying = useRef(false);
   const shown = invitation ?? first;
   if (!shown) return <Redirect href="/pro/boutique" />;
-  const gone = ended || invitation === null;
+  const gone = !accepted && (ended || invitation === null);
   const now = context.answer?.at ?? shown.invited_at;
 
   async function accept() {
-    if (flying.current || !shown || gone || !online) return;
+    if (flying.current || accepted || !shown || gone || !online) return;
     flying.current = true;
     setBusy(true);
     setStopped(null);
     setRefusal(undefined);
     try {
       const answer = await acceptGrant(send, shown.grant_id);
+      setAccepted(true);
       // The branch it opens becomes the active one once Espace Pro lists it (T20: choosing grants nothing).
       context.choose(answer.data.branch?.id ?? shown.branch.id);
       await client.invalidateQueries({ queryKey: keys.pro(), exact: true });
@@ -490,7 +499,7 @@ function Invitation({
       else if (failure.kind === "stateConflict" || failure.kind === "missing") {
         setEnded(true);
         void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-      } else setRefusal(tp("register.errors.invalid"));
+      } else setStopped("unavailable");
     } finally {
       flying.current = false;
       setBusy(false);
@@ -510,7 +519,7 @@ function Invitation({
       onBack={() => {
         router.dismissTo("/moi");
       }}
-      busy={busy}
+      busy={busy || accepted}
       stopped={stopped ? { kind: stopped, retry: () => void accept() } : null}
       refusal={gone ? tp("staff.errors.invitationEnded") : refusal}
       ended={gone}

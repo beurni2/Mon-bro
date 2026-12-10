@@ -36,12 +36,15 @@ export function Card({
 export function StatusCard({
   icon,
   title,
+  spoken,
   children,
   edge,
   testID,
 }: {
   icon: IconName;
   title: string;
+  /** What a screen reader hears in place of the title ("Numéro finissant par 05" for its bullets). */
+  spoken?: string | undefined;
   children?: ReactNode;
   edge?: "confirmed" | "warn" | undefined;
   testID?: string | undefined;
@@ -56,7 +59,12 @@ export function StatusCard({
         <View style={styles.circle}>
           <Icon name={icon} color={color.forest} />
         </View>
-        <Txt variant="strong" accessibilityRole="header" style={styles.headText}>
+        <Txt
+          variant="strong"
+          accessibilityRole="header"
+          {...(spoken ? { accessibilityLabel: spoken } : {})}
+          style={styles.headText}
+        >
           {title}
         </Txt>
       </View>

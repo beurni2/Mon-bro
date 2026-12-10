@@ -49,7 +49,7 @@ F20 lists three activities for "Caisse": "Vérifier les codes de retrait", "Conf
 - F44 lists the grant's capabilities and the rest as not granted; the owner's card has no "Retirer cet accès";
 - revoking asks first; "Annuler" sends nothing; then F45 with the time in branch time; the team read again;
 - the invitee sees F20 from `getMyPro`, its capabilities as the server gives them (and the role's words when the field is missing); accepting makes the branch active; a revoked invitation says it's no longer valid;
-- a revoked holder's next read reads Espace Pro again, the branch goes, its stock and fiche leave the cache;
+- a revoked holder's next read reads Espace Pro again, the branch goes, its stock and fiche leave the cache (the cache's own rule, already proved by `tests/api-cache.test.ts` for any branch read answered NOT_FOUND or FORBIDDEN; slice 7b adds no test of its own);
 - offline: the team shows the offline panel; the three commands held.
 
 Screen tests for each state, and `tests/lab.test.ts` beside F19, F20, F43, F44 and F45.
@@ -61,7 +61,20 @@ M21 / Seul membre, Inviter, Droits par boutique, Accès retiré and Invitation r
 ## As built
 
 - **Files:** `src/api/staff.ts` (`staffQuery`, `ownGrant`, `inviteStaff`, `revokeGrant`, `acceptGrant`), `src/api/shapes.ts` (`isStaffGrant`, `isStaffGrantList`; `isInvitation` now checks `invited_at` and an optional `capabilities` list), `src/pro/words.ts` (`capabilityWords` with D5, `notGrantedWords`, `INVITABLE`, `roleLine`, `memberName`, `mayManageStaff`), `src/screens/Staff.tsx`, `src/pro/StaffFlow.tsx`, `InvitationCards` in `src/screens/Pro.tsx`, the team link and the invitation cards on `ActiveRole` and `Verification`, F11's refusal `what="staff"`.
-- **Revoking isn't idempotent** (the contract doesn't mark it so): a retry after a lost answer meets STATE_CONFLICT, the team is read again (`networkMode: "always"`), and a grant it shows revoked opens F45; one ended otherwise says "Cet accès a déjà pris fin. L’équipe est à jour." and shows nothing granted.
-- **Accepting:** the branch is chosen (`choose`), Espace Pro's context read again, then Boutique; STATE_CONFLICT or NOT_FOUND says "Cette invitation n’est plus valable." and holds "Accepter".
-- **Tests:** `tests/staff.test.tsx` (23), `tests/pro-words.test.ts`, `tests/api-shapes.test.ts` (the contract's staff examples), `tests/lab.test.ts`; the fake API (`tests/fake-api.ts` `staffAnswer`, `addGrant`, `ROLE_CAPABILITIES`) answers the four operations with the contract's rules.
-- **Lab:** M21-seul-membre, M21-equipe, M21-inviter, M21-invitation-enregistree, M21-droits-par-boutique, M21-retirer-l-acces, M21-acces-retire, M21-invitation-recue, M20-invitation-en-attente, M03-acces-refuse-equipe (103 states).
+- **Revoking takes no key** (the contract doesn't mark it idempotent). The api lane's `revokeStaffGrant` answers a grant already revoked or expired as it is, nothing written, and STATE_CONFLICT only for the owner's own grant (not offered). So F45 shows only for an answer whose status is `revoked` with its `revoked_at` (a retry after a lost answer included); an answer `expired` says "Cet accès a déjà pris fin. L’équipe est à jour." and the team is read again; STATE_CONFLICT says the same.
+- **Accepting:** the branch is chosen (`choose`), Espace Pro's context read again, then Boutique; the screen stays busy as it leaves and never reads as ended once accepted (`accepted`). STATE_CONFLICT or NOT_FOUND says "Cette invitation n’est plus valable." and holds "Accepter"; a rate limit or an unexpected answer is a pause with "Réessayer".
+- **A grant that ended** (F44 by a link, or after "Cet accès a déjà pris fin."): "Accès retiré" with "Retrait · <date>", "Accès expiré" with "Fin · <date>", or "Invitation retirée", in place of its rights; no revoke.
+- **An invitation never accepted** is withdrawn in its own words: "Retirer cette invitation", "Retirer l’invitation de … ?", "Invitation retirée", "… ne peut plus l’accepter pour …", without the history notice.
+- **Tests:** `tests/staff.test.tsx` (29), `tests/pro-words.test.ts`, `tests/api-shapes.test.ts` (the contract's staff examples), `tests/lab.test.ts`; the fake API (`tests/fake-api.ts` `staffAnswer`, `addGrant`, `ROLE_CAPABILITIES`) answers the four operations with the contract's rules.
+- **Lab:** M21-seul-membre, M21-equipe, M21-inviter, M21-invitation-enregistree, M21-droits-par-boutique, M21-retirer-l-acces, M21-acces-retire, M21-invitation-recue, M20-invitation-en-attente, M03-acces-refuse-equipe; after the review, M21-droits-acces-retire and M21-invitation-retiree (105 states).
+
+## After the independent review
+
+One fresh subagent reviewed `2754eb8` against `main` and the api lane's `api/st1-staff` (1 must-fix, 3 should-fix, 7 nits). Fixed in the next commit:
+
+1. **Must-fix:** revoking a grant that expired meanwhile showed "Accès retiré" with the answer's time: the server answers it 200 as it is, not STATE_CONFLICT, and the fake API hid that. Now F45 only for a `revoked` answer with its `revoked_at`; the fake answers as the server does.
+2. F20 read "Cette invitation n’est plus valable." while leaving after a successful acceptance: now `accepted` keeps it busy and never ended.
+3. F44 for a grant that ended said the role grants nothing: now "Accès retiré", "Accès expiré" or "Invitation retirée" with its time, in place of the rights.
+4. A rate limit on revoking or accepting read "Vérifiez les informations saisies": now a pause with "Réessayer".
+
+Nits: F45's heading is read by its number's words; an invitation never accepted has its own words; "Revenir à l’équipe" goes to the team even from a link (`dismissTo`); the role and the branch are held while an invitation is under way; `staffQuery` and `inviteStaff` also check each grant's branch belongs to the merchant; the order test now checks the server's order (current first, then newest), which the fake follows; the plan's test of a revoked holder's cache points to `tests/api-cache.test.ts`. Six mutations of the fixes each failed a test.

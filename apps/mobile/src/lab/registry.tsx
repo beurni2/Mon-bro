@@ -904,6 +904,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onRevoke={noop}
       />,
     ),
+  "M21-droits-acces-retire": () =>
+    shop(
+      <StaffMember
+        header={awaHeader}
+        name={salif}
+        scope={awaScope}
+        role={rolesLine(["cashier"])}
+        invited={false}
+        ended={{ kind: "revoked", at: "2026-12-02T09:05:00.000Z", now: labServerTime, invitation: false }}
+        granted={[]}
+        notGranted={[]}
+      />,
+    ),
   "M21-retirer-l-acces": () =>
     shop(
       <StaffRevokeAsk
@@ -924,6 +937,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         zone={fixtures.pro.branch}
         at="2026-12-02T09:05:00.000Z"
         now={labServerTime}
+        onBack={noop}
+      />,
+    ),
+  "M21-invitation-retiree": () =>
+    shop(
+      <StaffRevoked
+        header={awaHeader}
+        name={memberName({ phone_suffix: "05" })}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
+        at="2026-12-02T09:05:00.000Z"
+        now={labServerTime}
+        invitation
         onBack={noop}
       />,
     ),

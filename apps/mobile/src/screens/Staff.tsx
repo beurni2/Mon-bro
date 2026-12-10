@@ -178,6 +178,7 @@ export function StaffInvite(props: InviteProps) {
                 onPress={() => {
                   props.onBranch(branch.id);
                 }}
+                disabled={Boolean(props.busy)}
                 testID={`staff-branch-${branch.id}`}
               />
             ))}
@@ -195,6 +196,7 @@ export function StaffInvite(props: InviteProps) {
             onPress={() => {
               props.onRole(role);
             }}
+            disabled={Boolean(props.busy)}
             testID={`staff-role-${role}`}
           />
         ))}
@@ -253,11 +255,44 @@ export type MemberProps = Sending & {
   role: string;
   /** Not accepted yet: the rights take effect once it is. */
   invited: boolean;
+  /** Revoked or expired: what ended and when, in place of the rights. */
+  ended?: Ended | null | undefined;
   granted: readonly string[];
   notGranted: readonly string[];
   /** Absent for the owner's own grant, which the server never revokes. */
   onRevoke?: (() => void) | undefined;
 };
+
+/** A grant that ended: its kind, its time (`revoked_at` or `expires_at`), the time of the answer that
+ * said so (for the date's year), and whether it was an invitation never accepted. */
+export type Ended = {
+  kind: "revoked" | "expired";
+  at?: string | undefined;
+  now?: string | undefined;
+  invitation: boolean;
+};
+
+/** F44 for a grant that ended: "Accès retiré", "Invitation retirée" or "Accès expiré", with its time
+ * (built from components: no frame draws it). */
+function EndedCard({ ended }: { ended: Ended }) {
+  const title =
+    ended.kind === "expired"
+      ? tp("staff.expiredTitle")
+      : ended.invitation
+        ? tp("staff.revokedTitleInvited")
+        : tp("staff.revokedTitle");
+  const line = ended.kind === "expired" ? ("staff.expiredAt" as const) : ("staff.revokedAt" as const);
+  const when = ended.at ? new Date(ended.at) : null;
+  return (
+    <StatusCard icon="lock" title={title} testID="staff-ended">
+      {when ? (
+        <Txt variant="sub" accessibilityLabel={tp(line, { when: formatFullDateTime(when) })} testID="staff-ended-at">
+          {tp(line, { when: formatDateTime(when, { now: ended.now ? new Date(ended.now) : when }) })}
+        </Txt>
+      ) : null}
+    </StatusCard>
+  );
+}
 
 /** F44 · Droits par boutique. */
 export function StaffMember(props: MemberProps) {
@@ -270,7 +305,7 @@ export function StaffMember(props: MemberProps) {
         props.onRevoke ? (
           <Button
             kind="secondary"
-            label={tp("staff.revoke")}
+            label={props.invited ? tp("staff.revokeInvitation") : tp("staff.revoke")}
             onPress={props.onRevoke}
             disabled={Boolean(props.offline)}
             testID="staff-revoke"
@@ -290,7 +325,9 @@ export function StaffMember(props: MemberProps) {
           <Txt>{tp("staff.invitedBody")}</Txt>
         </StatusCard>
       ) : null}
-      {props.granted.length > 0 ? (
+      {props.ended ? (
+        <EndedCard ended={props.ended} />
+      ) : props.granted.length > 0 ? (
         <Checks title={tp("staff.granted")} items={props.granted} testID="staff-granted" />
       ) : (
         <Card testID="staff-granted">
@@ -316,6 +353,8 @@ export type AskProps = Sending & {
   name: Name;
   business: string;
   zone: string;
+  /** An invitation not accepted yet: the person never had access, so its own words. */
+  invitation?: boolean | undefined;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -323,6 +362,19 @@ export type AskProps = Sending & {
 /** Retirer l’accès: what a revocation does, asked before it's sent (built from components). */
 export function StaffRevokeAsk(props: AskProps) {
   const held = Boolean(props.busy) || Boolean(props.offline);
+  const words = props.invitation
+    ? ({
+        title: "staff.askTitleInvited",
+        body: "staff.askBodyInvited",
+        confirm: "staff.confirmRevokeInvitation",
+        busy: "staff.revokingInvitation",
+      } as const)
+    : ({
+        title: "staff.askTitle",
+        body: "staff.askBody",
+        confirm: "staff.confirmRevoke",
+        busy: "staff.revoking",
+      } as const);
   return (
     <Screen
       testID="staff-ask"
@@ -331,10 +383,10 @@ export function StaffRevokeAsk(props: AskProps) {
       dock={
         <>
           <Button
-            label={tp("staff.confirmRevoke")}
+            label={tp(words.confirm)}
             onPress={props.onConfirm}
             busy={Boolean(props.busy)}
-            busyLabel={tp("staff.revoking")}
+            busyLabel={tp(words.busy)}
             disabled={held}
             testID="staff-confirm"
           />
@@ -348,20 +400,20 @@ export function StaffRevokeAsk(props: AskProps) {
         </>
       }
     >
-      <Txt variant="title" accessibilityLabel={tp("staff.askTitle", { name: props.name.spoken })}>
-        {tp("staff.askTitle", { name: props.name.text })}
+      <Txt variant="title" accessibilityLabel={tp(words.title, { name: props.name.spoken })}>
+        {tp(words.title, { name: props.name.text })}
       </Txt>
-      <StatusCard icon="warning" title={tp("staff.confirmRevoke")} edge="warn">
+      <StatusCard icon="warning" title={tp(words.confirm)} edge="warn">
         <Txt
-          accessibilityLabel={tp("staff.askBody", {
+          accessibilityLabel={tp(words.body, {
             name: props.name.spoken,
             business: props.business,
             zone: props.zone,
           })}
         >
-          {tp("staff.askBody", { name: props.name.text, business: props.business, zone: props.zone })}
+          {tp(words.body, { name: props.name.text, business: props.business, zone: props.zone })}
         </Txt>
-        <Txt>{tp("staff.history")}</Txt>
+        {props.invitation ? null : <Txt>{tp("staff.history")}</Txt>}
       </StatusCard>
       <Problems stopped={props.stopped} refusal={props.refusal} id="staff-ask" />
       <Offline offline={props.offline} />
@@ -377,12 +429,21 @@ export type RevokedProps = {
   /** The server's time of the revocation, and of its answer, for the date's year (FQ29). */
   at: string;
   now: string;
+  /** An invitation never accepted: "Invitation retirée", since the person never had access. */
+  invitation?: boolean | undefined;
   onBack: () => void;
 };
 
 /** F45 · Accès retiré. */
-export function StaffRevoked({ header, name, business, zone, at, now, onBack }: RevokedProps) {
+export function StaffRevoked({ header, name, business, zone, at, now, invitation, onBack }: RevokedProps) {
   const when = new Date(at);
+  const words = invitation
+    ? ({
+        title: "staff.revokedTitleInvited",
+        heading: "staff.revokedHeadingInvited",
+        body: "staff.revokedBodyInvited",
+      } as const)
+    : ({ title: "staff.revokedTitle", heading: "staff.revokedHeading", body: "staff.revokedBody" } as const);
   return (
     <Screen
       testID="staff-revoked"
@@ -390,15 +451,16 @@ export function StaffRevoked({ header, name, business, zone, at, now, onBack }: 
       header={header}
       dock={<Button label={tp("staff.backToTeam")} onPress={onBack} testID="staff-back" />}
     >
-      <Txt variant="title">{tp("staff.revokedTitle")}</Txt>
+      <Txt variant="title">{tp(words.title)}</Txt>
       <StatusCard
         icon="check"
-        title={tp("staff.revokedHeading", { name: name.text })}
+        title={tp(words.heading, { name: name.text })}
+        spoken={tp(words.heading, { name: name.spoken })}
         edge="confirmed"
         testID="staff-revoked-card"
       >
-        <Txt accessibilityLabel={tp("staff.revokedBody", { name: name.spoken, business, zone })}>
-          {tp("staff.revokedBody", { name: name.text, business, zone })}
+        <Txt accessibilityLabel={tp(words.body, { name: name.spoken, business, zone })}>
+          {tp(words.body, { name: name.text, business, zone })}
         </Txt>
         <Txt
           variant="sub"
@@ -412,7 +474,7 @@ export function StaffRevoked({ header, name, business, zone, at, now, onBack }: 
         <Txt variant="section">{tp("staff.scopeTitle")}</Txt>
         <Txt>{tp("branches.scope", { business, zone })}</Txt>
       </Card>
-      <Notice>{tp("staff.history")}</Notice>
+      {invitation ? null : <Notice>{tp("staff.history")}</Notice>}
     </Screen>
   );
 }
