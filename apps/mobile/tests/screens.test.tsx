@@ -2,8 +2,8 @@
 // placeholder is left unfilled, and B02 shows the number only by its last two digits once it's
 // sent (T13).
 import { formatFullDateTime } from "@monbro/domain/format";
-import { fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
-import { AccessibilityInfo, TextInput } from "react-native";
+import { act, fireEvent, render, screen, within, type RenderResult } from "@testing-library/react-native";
+import { AccessibilityInfo, Dimensions, StyleSheet, TextInput, type StyleProp, type ViewStyle } from "react-native";
 import type { TestInstance } from "test-renderer";
 
 import { fixtures, labCatalog } from "../fixtures/lab.ts";
@@ -1154,5 +1154,28 @@ describe("M07 and M11 (slice 6)", () => {
     );
     expect(packWord({ count: 12 })).toBe("Lot de 12");
     expect(packWord({ count: 1, size: { value: 500, unit: "g" } })).toBe(`500${NBSP}g`);
+  });
+
+  describe("a row's value under its label when the text is large for the screen", () => {
+    const window = Dimensions.get("window");
+    afterEach(async () => {
+      await act(() => {
+        Dimensions.set({ window });
+      });
+    });
+
+    // M07 / Proposition refusée's "Catégorie · Alimentation" broke mid-word at 200 % on the emulator.
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps the row", true],
+      [320, 1, "keeps the row", true],
+    ])("%i points at text ×%d %s, the row still read as one", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("M07-proposition-refusee");
+      const line = screen.getByLabelText(`${tp("catalog.category")}, Alimentation`);
+      const style = StyleSheet.flatten(line.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
   });
 });
