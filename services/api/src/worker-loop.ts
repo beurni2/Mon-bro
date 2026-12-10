@@ -14,18 +14,25 @@ import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
+import { ensureRetention, retainUploads } from "./upload-retention.ts";
 
 export type { WorkerDeps } from "./jobs.ts";
 
 /** Each kind's handler: what it did, as a word for the log line. */
 const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<string>> = {
   "upload.check": checkUpload,
+  "upload.retention": (deps, job) => retainUploads(deps, job),
 };
 
 /** The wait between looks when no job is due. */
 export const IDLE_MS = 1_000;
 /** The wait after a claim failed (the database unreachable), before claiming again. */
 export const CLAIM_RETRY_MS = 5_000;
+/**
+ * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`),
+ * in the process's own time: at its start, then hourly, so one that died comes back.
+ */
+export const ENSURE_EVERY_MS = 3_600_000;
 
 type Level = "info" | "warn" | "error";
 const LEVELS: Record<Level, number> = { info: 30, warn: 40, error: 50 };
@@ -142,7 +149,8 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Works until `signal` aborts: the job in hand is finished first (SIGTERM, ./worker.ts), within
+ * Makes sure the recurring jobs exist (at the start, then every ENSURE_EVERY_MS), and works until
+ * `signal` aborts: the job in hand is finished first (SIGTERM, ./worker.ts), within
  * Fly's `kill_timeout` (infra/api/fly.toml); a job cut short anyway (the Machine killed, or out of
  * memory) is taken again when its lease runs out, counted as a crash (./jobs.ts), and its handler's
  * steps are safe to run again.
@@ -150,11 +158,26 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 export async function runWorker(
   deps: WorkerDeps,
   signal: AbortSignal,
-  options: WorkerOptions & { readonly idleMs?: number; readonly claimRetryMs?: number } = {},
+  options: WorkerOptions & {
+    readonly idleMs?: number;
+    readonly claimRetryMs?: number;
+    readonly ensureEveryMs?: number;
+  } = {},
 ): Promise<void> {
   const sink = options.log ?? process.stdout;
   logLine(sink, "info", "started", {});
+  // The process's own time decides only when to look again, never anything about a job (T1).
+  let ensureAt = performance.now();
   while (!signal.aborted) {
+    if (performance.now() >= ensureAt) {
+      try {
+        await ensureRetention(deps);
+        ensureAt = performance.now() + (options.ensureEveryMs ?? ENSURE_EVERY_MS);
+      } catch (error) {
+        logLine(sink, "error", "ensure_failed", { error: errorKind(error) });
+        ensureAt = performance.now() + (options.claimRetryMs ?? CLAIM_RETRY_MS);
+      }
+    }
     let worked: "idle" | "worked";
     try {
       worked = await workOnce(deps, options);

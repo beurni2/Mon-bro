@@ -184,8 +184,8 @@ function askedDocuments(row: VerificationRow): DocumentKind[] {
 
 /**
  * Checks each document's upload, locked by id after the branches (`lockUploads`): the caller's own
- * `verification_document` upload of this merchant, never submitted before, which `decide`'s
- * `upload.create` still lets the caller make, and a branch document's branch one of the merchant's;
+ * `verification_document` upload of this merchant, never submitted before and not discarded
+ * (./upload-retention.ts), which `decide`'s `upload.create` still lets the caller make, and a branch document's branch one of the merchant's;
  * anything else NOT_FOUND (T7), then one not ready MEDIA_NOT_READY.
  */
 async function documentsRefused(
@@ -213,6 +213,7 @@ async function documentsRefused(
       row.merchant_id === merchantId &&
       row.uploader_id === userId &&
       row.purpose === "verification_document" &&
+      row.status !== "discarded" &&
       !row.submitted,
   );
   if (usable.length !== ids.length) return DOCUMENTS;

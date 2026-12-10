@@ -362,7 +362,13 @@ export const VerificationRestrict = named(
   "Restrict to the activities still permitted.",
   input({
     decision: Type.Literal("restrict"),
-    permitted_activities: Type.Array(Activity, { uniqueItems: true }),
+    permitted_activities: Type.Array(Activity, {
+      uniqueItems: true,
+      // No maxItems: the API judges this after it has found the dossier, so a guessed id still answers
+      // NOT_FOUND first (T7); a schema rule would refuse before the lookup.
+      description:
+        "At most two of the three: a restriction that permits all three restricts nothing, and answers INVALID_REQUEST naming `permitted_activities` once the dossier is found.",
+    }),
     reason: reason(),
   }),
 );

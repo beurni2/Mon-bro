@@ -87,9 +87,9 @@ const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_
  * Makes `ids` the branch's photos, in order (`photo_upload_ids`), under the branch's lock and then
  * the uploads' (`lockUploads`), which the command took before its clock (the slice's lock order). An id is one
  * of the branch's own photos, kept; or the caller's own `branch_photo` upload of this merchant, never
- * attached anywhere, which `decide`'s `upload.create` still lets the caller make: anything else is
- * NOT_FOUND (T7), and one not ready MEDIA_NOT_READY. Answers "unchanged" when `ids` are already the
- * photos in that order, and writes nothing then.
+ * attached anywhere and not discarded (./upload-retention.ts), which `decide`'s `upload.create` still
+ * lets the caller make: anything else is NOT_FOUND (T7), and one not ready MEDIA_NOT_READY. Answers
+ * "unchanged" when `ids` are already the photos in that order, and writes nothing then.
  */
 export async function attachPhotos(
   tx: postgres.TransactionSql,
@@ -136,6 +136,7 @@ export async function attachPhotos(
         row.merchant_id === attach.merchantId &&
         row.uploader_id === attach.person.userId &&
         row.purpose === "branch_photo" &&
+        row.status !== "discarded" &&
         !row.attached,
     );
     if (usable.length !== added.length) return PHOTOS;

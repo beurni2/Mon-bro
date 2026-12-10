@@ -9,6 +9,14 @@ export { FAKE_STORAGE_BASE, fakeStorage, type FakeStorage, type StoredObject } f
 export { PRIVATE_BUCKET } from "./storage/buckets.ts";
 export { imageFacts, plainPng, PLANTED_PDF, PLANTED_TEXTS, plantedJpeg, plantedPng } from "./media/testing.ts";
 export { failureKind, isTransient, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
+export {
+  ensureRetention,
+  RETENTION_BATCH,
+  RETENTION_EVERY_MS,
+  RETENTION_SUBJECT,
+  retainUploads,
+  UNATTACHED_KEEP_MS,
+} from "./upload-retention.ts";
 export { backoffMs, claimJob, finishJob, LEASE_MS, MAX_ATTEMPTS, waitJob, type ClaimedJob } from "./jobs.ts";
 export { ARRIVAL_GRACE_MS, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
 export { URL_LIFE_US } from "./uploads.ts";

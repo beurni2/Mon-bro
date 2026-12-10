@@ -50,7 +50,7 @@ export const UploadTicket = named(
 
 export const UploadStatus = named(
   "UploadStatus",
-  "pending until the file arrives; processing while the worker checks it; ready to use; rejected when its type, size or content was refused.",
+  "pending until the file arrives; processing while the worker checks it; ready to use, for a day: one that nothing attached by then is removed and answers NOT_FOUND (FQ40); rejected when its type, size or content was refused.",
   Type.Enum(["pending", "processing", "ready", "rejected"]),
 );
 
