@@ -2,7 +2,16 @@
 // periods typed as M01 takes them, and the contract's periods back (docs/plans/stage-1-app-pro-storefront.md).
 import type { Period } from "../src/api/pro.ts";
 import { tp } from "../src/copy/index.ts";
-import { daysTitle, groupsOf, hoursLines, periodsFrom, splitGroup, type Group } from "../src/pro/hours.ts";
+import {
+  daysTitle,
+  groupsOf,
+  hoursLines,
+  mergeWeek,
+  periodsFrom,
+  sameWeek,
+  splitGroup,
+  type Group,
+} from "../src/pro/hours.ts";
 
 const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 const f41: Period[] = weekdays.map((day) => ({ day, opens: "08:00", closes: "18:00" }));
@@ -107,5 +116,43 @@ describe("the preview's lines (F42)", () => {
     const NBSP = " ";
     expect(hoursLines(f41)).toEqual([`Lundi–samedi · 8${NBSP}h–18${NBSP}h`, "Dimanche · fermé"]);
     expect(hoursLines([])).toEqual([]);
+  });
+});
+
+describe("after a conflict (the review's fix)", () => {
+  test("the days changed here keep what was typed; the others take the server's week", () => {
+    const mine: Period[] = f41.map((one) => (one.day === "monday" ? { ...one, closes: "17:00" } : one));
+    const theirs: Period[] = [
+      ...f41.map((one) => (one.day === "tuesday" ? { ...one, opens: "09:00" } : one)),
+      { day: "sunday", opens: "09:00", closes: "13:00" },
+    ];
+    const merged = mergeWeek(f41, mine, theirs);
+    expect(merged.filter((one) => one.day === "monday")).toEqual([{ day: "monday", opens: "08:00", closes: "17:00" }]);
+    expect(merged.filter((one) => one.day === "tuesday")).toEqual([
+      { day: "tuesday", opens: "09:00", closes: "18:00" },
+    ]);
+    expect(merged.filter((one) => one.day === "sunday")).toEqual([{ day: "sunday", opens: "09:00", closes: "13:00" }]);
+    expect(merged).toHaveLength(7);
+  });
+
+  test("a day closed here stays closed; a day both changed keeps what was typed", () => {
+    const mine = f41
+      .filter((one) => one.day !== "saturday")
+      .map((one) => (one.day === "friday" ? { ...one, closes: "16:00" } : one));
+    const theirs = f41.map((one) => (one.day === "friday" ? { ...one, closes: "20:00" } : one));
+    const merged = mergeWeek(f41, mine, theirs);
+    expect(merged.some((one) => one.day === "saturday")).toBe(false);
+    expect(merged.filter((one) => one.day === "friday")).toEqual([{ day: "friday", opens: "08:00", closes: "16:00" }]);
+  });
+
+  test("the same week in any order is the same; a period moved is not", () => {
+    expect(sameWeek(f41, [...f41].reverse())).toBe(true);
+    expect(
+      sameWeek(
+        f41,
+        f41.map((one) => (one.day === "monday" ? { ...one, opens: "08:30" } : one)),
+      ),
+    ).toBe(false);
+    expect(sameWeek([], [])).toBe(true);
   });
 });

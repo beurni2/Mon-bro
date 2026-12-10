@@ -136,3 +136,15 @@ export function hoursLine(hours: readonly Period[]): string | null {
 /** One period for each day chosen, as the editor gives them (M01's first form has one period a day). */
 export const periodsFor = (days: readonly Day[], opens: string, closes: string): Period[] =>
   DAYS.filter((day) => days.includes(day)).map((day) => ({ day, opens, closes }));
+
+/** What a one-line public text can't hold (the contract's `displayText`, `packages/contracts/src/common.ts`):
+ * controls, line and paragraph separators and bidirectional controls inside it become a space, and
+ * spaces and characters that show nothing at either end go (a soft hyphen or a zero-width space a
+ * pasted text brings). So the only refusal left for a name or an address is the server's own rule,
+ * a phone number in it. */
+// The controls are what this removes (the contract's own list).
+// eslint-disable-next-line no-control-regex
+const NOT_IN_A_LINE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const AT_AN_END =
+  /^[\s\u00a0\u00ad\u115f\u1160\u1680\u180e\u2000-\u200d\u2060-\u2064\u202f\u205f\u2800\u3000\u3164\ufeff\uffa0]+|[\s\u00a0\u00ad\u115f\u1160\u1680\u180e\u2000-\u200d\u2060-\u2064\u202f\u205f\u2800\u3000\u3164\ufeff\uffa0]+$/g;
+export const oneLine = (text: string): string => text.replace(NOT_IN_A_LINE, " ").replace(AT_AN_END, "");

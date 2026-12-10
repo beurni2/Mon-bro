@@ -3,17 +3,22 @@
 // (the api lane's `branch.manage`; FQ35): anyone else gets F11's refusal and nothing is read for them.
 // - `FicheFlow` (F40): the branch read afresh by id, its name and address in the fields; "Enregistrer
 //   la fiche" sends one `PATCH /v1/branches/{id}` with only what changed, If-Match the version the
-//   form started from. A VERSION_CONFLICT reads the branch again: if it already holds what was typed
-//   (an earlier try went through), it's saved; else the form starts from the new version, keeping
-//   what was typed in the fields the person changed.
-// - `HoursFlow` (F41): the week as cards (src/pro/hours.ts), saved alone the same way.
-// - `PreviewFlow` (F42): the server's public projection (src/api/storefront.ts), memory only.
+//   form started from (moved on, quietly, when the branch saved elsewhere on this phone, the hours,
+//   still holds what the form shows). A VERSION_CONFLICT reads the branch again: if it already holds
+//   what was typed (an earlier try went through), it's saved; if what the form shows is unchanged
+//   there (another field changed), it's sent once more at the new version; else the form starts
+//   from the new version, keeping what was typed in the fields the person changed.
+// - `HoursFlow` (F41): the week as cards (src/pro/hours.ts), saved alone the same way; after a
+//   conflict, the days the person changed keep what they typed and the others show the server's.
+// - `PreviewFlow` (F42): the server's public projection (src/api/storefront.ts), memory only, with
+//   the time of its answer offline.
+// A read refused (the right or the branch gone) reads Espace Pro again, so the gate says where it stands.
 // Each form belongs to the branch it opened for: another branch chosen starts it again for that one
 // (`key`), so nothing typed for one branch is ever sent for another (ux §17). Offline, the branch as
 // last read shows with the time of its last answer, and the saves are held (T52).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import type { Failure } from "../api/failures.ts";
@@ -30,8 +35,18 @@ import type { Stopped } from "../screens/Register.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
-import { groupsOf, hoursLines, periodsFrom, splitGroup, type Group, type HoursErrors, type Slot } from "./hours.ts";
-import { mayManage, rolesLine } from "./words.ts";
+import {
+  groupsOf,
+  hoursLines,
+  mergeWeek,
+  periodsFrom,
+  sameWeek,
+  splitGroup,
+  type Group,
+  type HoursErrors,
+  type Slot,
+} from "./hours.ts";
+import { mayManage, oneLine, rolesLine } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -42,6 +57,17 @@ function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => voi
   if (query.error) return { kind: stopKind(query.error), retry };
   if (query.fetchStatus === "paused") return { kind: "offline", retry };
   return null;
+}
+
+/** A read refused because the right or the branch is gone: Espace Pro's context is read again, and
+ * the gate shows F11's refusal or another branch once it has. */
+function useLost(error: unknown) {
+  const client = useQueryClient();
+  const kind = error ? failureOf(error).kind : null;
+  const lost = kind === "forbidden" || kind === "missing";
+  useEffect(() => {
+    if (lost) void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+  }, [lost, client]);
 }
 
 /** The waits and refusals before a storefront screen: the context read, a branch, the right. */
@@ -76,11 +102,13 @@ function useGate(context: ProContextState, testID: string): ReactNode | null {
  * offline. */
 function useBranch(branchId: string) {
   const send = useApi();
-  return useQuery({
+  const branch = useQuery({
     queryKey: keys.branch(branchId),
     queryFn: branchQuery(send, branchId),
     refetchOnMount: "always",
   });
+  useLost(branch.error);
+  return branch;
 }
 
 /** The time of the copy shown, offline (T52). */
@@ -90,15 +118,23 @@ function useStale(answer: Fetched<OwnBranch> | undefined, retry: () => void) {
 }
 
 /** What the form starts from: the branch once read afresh, or offline the phone's copy. Frozen once
- * set, so a later read doesn't move what the person is changing under them. */
-function useStart(branch: ReturnType<typeof useBranch>) {
+ * set, so a later read doesn't move what the person is changing under them; but a newer copy whose
+ * fields this form shows are the same (the hours saved from the fiche, say) becomes the start, so its
+ * version is the one sent. */
+function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBranch, b: OwnBranch) => boolean) {
   const online = useOnline();
   const [start, setStart] = useState<OwnBranch | null>(null);
   const fresh = branch.isFetchedAfterMount && !branch.isFetching && !branch.isError;
   const usable = branch.data && (fresh || !online) ? branch.data.data : null;
+  const cached = branch.data?.data;
   if (start === null && usable) setStart(usable);
+  else if (start && cached && cached.version > start.version && same(cached, start)) setStart(cached);
   return [start, setStart] as const;
 }
+
+/** What a conflict comes to: saved already, worth sending again at the new version, or a refusal to
+ * say, with the form now starting from the server's copy. */
+type Conflict = "saved" | "again" | { said: string };
 
 /** A save's end and its refusals, shared by the fiche and the hours. */
 function useSave(branchId: string, done: () => void) {
@@ -109,10 +145,18 @@ function useSave(branchId: string, done: () => void) {
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const flying = useRef(false);
 
+  /** Saved, now or by an earlier try: the branch's name shows in Espace Pro's header and lists
+   * (`GET /v1/me/pro`), its public projection in the preview. */
+  function landed() {
+    void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+    client.removeQueries({ queryKey: previewKey(branchId), exact: true });
+    done();
+  }
+
   async function save(
     version: number,
     change: BranchChange,
-    handlers: { conflict: (now: OwnBranch) => boolean; field: (failure: Failure) => boolean },
+    handlers: { conflict: (now: OwnBranch) => Conflict; field: (failure: Failure) => boolean | string },
   ) {
     if (flying.current) return;
     flying.current = true;
@@ -120,34 +164,62 @@ function useSave(branchId: string, done: () => void) {
     setStopped(null);
     setRefusal(undefined);
     try {
-      const answer = await updateBranch(send, branchId, version, change);
-      client.setQueryData(keys.branch(branchId), answer);
-      // The branch's name shows in Espace Pro's header and lists (`GET /v1/me/pro`), its public
-      // projection in the preview.
-      void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-      client.removeQueries({ queryKey: previewKey(branchId), exact: true });
-      done();
-    } catch (error) {
-      const failure = failureOf(error);
-      if (failure.kind === "offline" || failure.kind === "unavailable") setStopped(failure.kind);
-      else if (failure.kind === "versionConflict") {
-        // Changed since the form opened, or an earlier try went through: read it again to see which.
-        const now = await client
-          .query({ queryKey: keys.branch(branchId), queryFn: branchQuery(send, branchId), staleTime: 0, retry: false })
-          .catch((reread: unknown) => {
-            setStopped(stopKind(reread));
-            return null;
-          });
-        if (now && handlers.conflict(now.data)) done();
-        else if (now) setRefusal(tp("storefront.conflict"));
-      } else if (failure.kind === "forbidden" || failure.kind === "missing") {
-        // The right or the branch is gone: Espace Pro is read again, and the gate shows where it stands.
-        void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-        setRefusal(tp(failure.kind === "forbidden" ? "register.errors.forbidden" : "register.errors.gone"));
-      } else if (!handlers.field(failure)) setRefusal(tp("register.errors.invalid"));
+      let at = version;
+      // Two tries at most: the second only when a conflict touched nothing this form shows.
+      for (let tries = 1; tries <= 2; tries += 1) {
+        try {
+          const answer = await updateBranch(send, branchId, at, change);
+          client.setQueryData(keys.branch(branchId), answer);
+          landed();
+          return;
+        } catch (error) {
+          const failure = failureOf(error);
+          if (failure.kind !== "versionConflict") {
+            refused(failure, handlers.field);
+            return;
+          }
+          // Changed since the form opened, or an earlier try went through: read it again to see which.
+          const now = await client
+            .query({
+              queryKey: keys.branch(branchId),
+              queryFn: branchQuery(send, branchId),
+              staleTime: 0,
+              retry: false,
+            })
+            .catch((reread: unknown) => {
+              setStopped(stopKind(reread));
+              return null;
+            });
+          if (!now) return;
+          const said = handlers.conflict(now.data);
+          if (said === "saved") {
+            landed();
+            return;
+          }
+          if (said === "again" && tries < 2) {
+            at = now.data.version;
+            continue;
+          }
+          setRefusal(said === "again" ? tp("storefront.conflict") : said.said);
+          return;
+        }
+      }
     } finally {
       flying.current = false;
       setBusy(false);
+    }
+  }
+
+  function refused(failure: Failure, field: (failure: Failure) => boolean | string) {
+    if (failure.kind === "offline" || failure.kind === "unavailable") setStopped(failure.kind);
+    else if (failure.kind === "forbidden" || failure.kind === "missing") {
+      // The right or the branch is gone: Espace Pro is read again, and the gate shows where it stands.
+      void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+      setRefusal(tp(failure.kind === "forbidden" ? "register.errors.forbidden" : "register.errors.gone"));
+    } else {
+      const placed = field(failure);
+      if (placed === false) setRefusal(tp("register.errors.invalid"));
+      else if (typeof placed === "string") setRefusal(placed);
     }
   }
   return { busy, stopped, refusal, save };
@@ -166,7 +238,7 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
   const online = useOnline();
   const branch = useBranch(branchId);
   const stale = useStale(branch.data, () => void branch.refetch());
-  const [start, setStart] = useStart(branch);
+  const [start, setStart] = useStart(branch, (a, b) => a.name === b.name && a.address === b.address);
   const [name, setName] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ name?: string | undefined; address?: string | undefined }>({});
@@ -180,7 +252,7 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
 
   function onSave() {
     if (!start) return;
-    const next = { name: shownName.trim(), address: shownAddress.trim() };
+    const next = { name: oneLine(shownName), address: oneLine(shownAddress) };
     const missing = {
       ...(next.name === "" ? { name: tp("storefront.errors.name") } : {}),
       ...(next.address === "" ? { address: tp("storefront.errors.address") } : {}),
@@ -197,13 +269,15 @@ function Fiche({ context, branchId }: { context: ProContextState; branchId: stri
     }
     void save(start.version, change, {
       conflict: (now) => {
-        // Saved already if the server holds what was typed; else start from it, keeping each field
-        // the person changed.
-        if ((change.name ?? now.name) === now.name && (change.address ?? now.address) === now.address) return true;
+        // Saved already if the server holds what was typed. Sent again if what the fiche shows is
+        // unchanged there. Else start from it, keeping each field the person changed.
+        if ((change.name ?? now.name) === now.name && (change.address ?? now.address) === now.address) return "saved";
+        const untouched = now.name === start.name && now.address === start.address;
         setStart(now);
+        if (untouched) return "again";
         if (change.name === undefined) setName(null);
         if (change.address === undefined) setAddress(null);
-        return false;
+        return { said: tp("storefront.conflict") };
       },
       field: (failure) => {
         if (failure.kind !== "invalid" && failure.kind !== "rule") return false;
@@ -255,23 +329,13 @@ export function HoursFlow() {
   return <Hours key={context.active.branch.id} context={context} branchId={context.active.branch.id} />;
 }
 
-/** Whether two weeks of periods are the same, in any order. */
-const sameWeek = (a: readonly OwnBranch["hours"][number][], b: readonly OwnBranch["hours"][number][]) => {
-  const line = (hours: typeof a) =>
-    hours
-      .map((one) => `${one.day} ${one.opens} ${one.closes}`)
-      .sort()
-      .join("|");
-  return line(a) === line(b);
-};
-
 function Hours({ context, branchId }: { context: ProContextState; branchId: string }) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
   const branch = useBranch(branchId);
   const stale = useStale(branch.data, () => void branch.refetch());
-  const [start, setStart] = useStart(branch);
+  const [start, setStart] = useStart(branch, (a, b) => sameWeek(a.hours, b.hours));
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [errors, setErrors] = useState<HoursErrors>({});
   const { busy, stopped, refusal, save } = useSave(branchId, () => {
@@ -304,15 +368,22 @@ function Hours({ context, branchId }: { context: ProContextState; branchId: stri
       { hours: read.periods },
       {
         conflict: (now) => {
-          if (sameWeek(read.periods, now.hours)) return true;
+          if (sameWeek(read.periods, now.hours)) return "saved";
+          const untouched = sameWeek(now.hours, start.hours);
           setStart(now);
-          return false;
+          if (untouched) return "again";
+          // Someone changed the hours meanwhile: the days changed here keep what was typed, the
+          // others show what's saved now, and nothing is sent before the person looks.
+          setGroups(groupsOf(mergeWeek(start.hours, read.periods, now.hours)));
+          setErrors({});
+          return { said: tp("storefront.hoursConflict") };
         },
-        field: (failure) => {
-          if (failure.kind !== "invalid" || !failure.param?.startsWith("hours")) return false;
-          setErrors({ "0.0.opens": tp("storefront.errors.time") });
-          return true;
-        },
+        // The server refusing hours the phone accepted: said for the whole week, never on a field
+        // that may not be shown.
+        field: (failure) =>
+          failure.kind === "invalid" && failure.param?.startsWith("hours")
+            ? tp("storefront.errors.hoursRefused")
+            : false,
       },
     );
   }
@@ -370,6 +441,8 @@ function Preview({ context, branchId }: { context: ProContextState; branchId: st
     queryFn: previewQuery(send, branchId),
     refetchOnMount: "always",
   });
+  useLost(preview.error);
+  const online = useOnline();
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
   const read = preview.data;
   if (!read)
@@ -381,6 +454,16 @@ function Preview({ context, branchId }: { context: ProContextState; branchId: st
   return (
     <StorefrontPreview
       header={header}
+      stale={
+        !online || preview.isError
+          ? {
+              refreshedAt: read.at,
+              onRetry: () => {
+                void preview.refetch();
+              },
+            }
+          : null
+      }
       published={read.data.published}
       name={front.name}
       zone={front.zone.name}

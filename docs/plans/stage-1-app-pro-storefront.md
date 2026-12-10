@@ -15,7 +15,7 @@ Sources: spec §18 (Boutique: "Branch storefront, hours, staff, permissions"; th
 
 ## The screens
 
-Entry: "Fiche de la boutique" at the end of M02 (the owner's verification) and of M03 / Rôle actif, beside slice 6's "Stock de la boutique", only with `manage_branches`. "Ajouter une boutique" at the end of M03 / Changer de boutique, for the owner.
+Entry: "Fiche de la boutique" at the end of M02 (the owner's verification) and of M03 / Rôle actif, beside slice 6's "Stock de la boutique", only with `manage_branches`. "Ajouter une boutique" at the end of M02 and of M03 / Rôle actif, for the owner (built there rather than in M03 / Changer de boutique, which only switches).
 
 - **M20 / Fiche (F40)** `app/pro/boutique/fiche.tsx`: "Nom commercial" (the branch's name, 80 characters, its zone shown beside it everywhere), "Ville et zone" (read only: `BranchChange` keeps the zone), "Adresse physique" (200), "Modifier les horaires", "Aperçu public", and "Enregistrer la fiche": one `PATCH /v1/branches/{id}` with only what changed, If-Match the version read when the screen opened. Not drawn from F40: its "Téléphone de la boutique", since the contract has no branch number and the business number is the merchant's, never public (`PublicStorefront` carries none; T13), changed in M01's first step; F40's demonstration notes ("Remplacez cette adresse de démonstration…", "Numéro fictif…") are the frame's sample data, not product copy.
 - **M20 / Horaires (F41)** `app/pro/boutique/horaires.tsx`: the week as F41 draws it, consecutive days with the same hours in one card ("Lundi à samedi"), each with "Ouverture" and "Fermeture", "Fermé", and "Ajouter un créneau" for a second period (the contract's two a day at most); "Régler chaque jour" splits a card into its days (new copy, for the next handoff); the notice "Les horaires sont affichés sur la fiche publique de <branch> à <zone>." and "Enregistrer les horaires": a `PATCH` of the hours alone. Times typed as M01 takes them ("8 h", "08:30"; `parseTime`), each period's end after its start, a second period after the first.
@@ -38,3 +38,21 @@ Offline: the fiche and the hours show the branch as last read with the time of t
 ## Snapshots (the `app` workflow)
 
 M20 / Fiche, Horaires and Aperçu public beside F40, F41 and F42; M20 / Fiche hors connexion and M20 / Aperçu restreint (FQ42's words), built from components; at 390 and 320 points and 200 %.
+
+## After the independent review
+
+One fresh subagent reviewed `b1aa751` (2 must-fix, 8 should-fix, nits). Fixed in the next commit, each with a test that fails without its fix (eight mutations run, each failed one test):
+
+1. **The hours saved from the fiche, then the fiche** (must-fix): the fiche still held version 1 and said "La fiche a changé entre-temps" for the person's own change. `useStart` now takes a newer copy of the branch whose fields the form shows are unchanged as its start (`src/pro/StorefrontFlow.tsx`). A conflict whose re-read shows the form's own fields unchanged (another field changed) sends the change once more at the new version, saying nothing (`Conflict` "again", two tries at most).
+2. **A conflict on the hours** (must-fix): the typed week was kept whole and would overwrite another person's change to another day. Now the days the person changed keep what they typed and the others show the server's week (`src/pro/hours.ts` `mergeWeek`), with "Les horaires ont changé entre-temps…", and nothing is sent before the person looks again.
+3. Hours the server refuses are said for the whole week (`storefront.errors.hoursRefused`), never on a field that may be hidden.
+4. The first refused time field is the one focused (`src/screens/Storefront.tsx` `firstError`); time fields don't capitalise.
+5. The preview offline shows the time of its answer (T52).
+6. A read refused (FORBIDDEN, NOT_FOUND) reads Espace Pro's context again (`useLost`), so the gate shows the refusal or another branch. Slice 6's `StockFlow.tsx` has the same pattern: a small follow-up of its own.
+7. A further branch is named in its form ("Nom commercial", from the business's name), sent on a retry after a lost answer too.
+8. A pasted name or address loses what a public one-line text can't hold (the contract's `displayText`: controls inside become a space, invisible characters at the ends go; `src/pro/words.ts` `oneLine`), so the only refusal left is the phone number.
+9. Before publication, the preview claims no standing: "Fiche pas encore publiée", "Les acheteurs verront cette fiche une fois la boutique vérifiée par l’équipe Mon Bro." (FQ42's second part; F42 draws "Boutique vérifiée" under its unpublished badge, which the server's projection says even for a shop in review or refused).
+10. The tests the review listed: the two conflicts, fiche to hours to fiche, another branch chosen with the fiche open, a manager typing the further branch's address, the preview offline, a double tap, a lost read, a pasted text.
+
+Nits: the "already saved" path now also refreshes Espace Pro's context and drops the preview; "8 h" in the time refusal has its no-break space; the further branch's wait says offline when it is. Answered, not changed: the fiche waits for a fresh read before showing its fields, because its save needs the branch's current version (the saved copy is shown offline); the preview doesn't show `business_name` beside a renamed branch, a question for the next handoff.
+

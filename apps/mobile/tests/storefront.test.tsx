@@ -16,6 +16,7 @@ import {
   app,
   ben,
   gounghin,
+  held,
   installFakeApi,
   pissy,
   removeFakeApi,
@@ -45,6 +46,17 @@ const BRANCH = "brn_mer_1_1";
 const PATH = `/v1/branches/${BRANCH}`;
 const NBSP = " ";
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+/** Characters a pasted text brings that a public one-line text can't hold (the contract's `displayText`). */
+const ZERO_WIDTH = String.fromCharCode(0x200b);
+const TAB = String.fromCharCode(9);
+
+const refusal = (code: string, status: number, param?: string) => () =>
+  Promise.resolve(
+    new Response(JSON.stringify({ code, message: "x", request_id: "r", ...(param ? { param } : {}) }), {
+      status,
+      headers: { "content-type": "application/json" },
+    }),
+  );
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -239,12 +251,15 @@ describe("the hours (F41)", () => {
 });
 
 describe("the public preview (F42)", () => {
-  test("shows the server's projection: unpublished badge, standing, address, hours, categories", async () => {
+  test("shows the server's projection: unpublished badge, no standing claimed yet, address, hours, categories", async () => {
     await openAs("/pro/boutique/apercu", "submitted");
     expect(await screen.findByText(tp("storefront.previewBadge"))).toBeTruthy();
     expect(screen.getByTestId("preview-name").props.children).toBe("Maison Awa");
     expect(screen.getByText(tp("storefront.previewPlace", { zone: "Gounghin", city: "Ouagadougou" }))).toBeTruthy();
-    expect(screen.getByText(tp("storefront.standing.verified.title"))).toBeTruthy();
+    // The server's projection says "verified" for a shop still in review: nothing claims it before
+    // publication (T47; FQ42).
+    expect(screen.getByText(tp("storefront.unpublished.title"))).toBeTruthy();
+    expect(screen.queryByText(tp("storefront.standing.verified.title"))).toBeNull();
     expect(screen.getByText(`Lundi–samedi · 8${NBSP}h–18${NBSP}h`)).toBeTruthy();
     expect(screen.getByText("Dimanche · fermé")).toBeTruthy();
     expect(await screen.findByText("Électronique")).toBeTruthy();
@@ -261,6 +276,35 @@ describe("the public preview (F42)", () => {
     const cached = JSON.stringify(queryClient.getQueryData(["branch", BRANCH, "preview"]));
     expect(cached).not.toContain("SENTINEL");
     expect(cached).not.toContain("70000027");
+  });
+
+  test("published and verified: F42's standing card", async () => {
+    await openAs("/pro/boutique/apercu", "approved");
+    expect(await screen.findByText(tp("storefront.previewBadgePublished"))).toBeTruthy();
+    expect(screen.getByText(tp("storefront.standing.verified.title"))).toBeTruthy();
+    expect(screen.getByText(tp("storefront.standing.verified.line"))).toBeTruthy();
+  });
+
+  test("offline: the preview read before, with the time of its answer (T52)", async () => {
+    await openAs("/pro/boutique/apercu");
+    await screen.findByTestId("preview-name");
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    expect(await screen.findByText(tp("stopped.staleTitle"))).toBeTruthy();
+    expect(screen.getByTestId("preview-name")).toBeTruthy();
+  });
+
+  test("a read refused because the right is gone reads Espace Pro again, then shows the refusal", async () => {
+    staff(["manage_branches"]);
+    reply(`GET ${PATH}/storefront-preview`, () => {
+      const access = world.pro.branches[0];
+      if (access) access.capabilities = ["answer_requests"];
+      return refusal("FORBIDDEN", 403)();
+    });
+    await renderRouter(app, { initialUrl: "/pro/boutique/apercu" });
+    expect(await screen.findByText(tp("branches.denied.storefrontTitle"))).toBeTruthy();
+    expect(sent("GET", "/v1/me/pro").length).toBeGreaterThan(1);
   });
 
   test("published: no 'avant publication' badge; restricted: its own words (FQ42)", async () => {
@@ -281,12 +325,137 @@ describe("a further branch", () => {
     await fireEvent.press(await screen.findByLabelText(tp("register.cityField", { city: "Ouagadougou" })));
     await fireEvent.press(await screen.findByLabelText(tp("register.zoneField", { zone: tp("register.zoneNone") })));
     await fireEvent.press(await screen.findByText("Pissy"));
+    expect(screen.getByTestId("register-branch-name").props.value).toBe("Maison Awa");
+    await fireEvent.changeText(screen.getByTestId("register-branch-name"), " ");
     await fireEvent.changeText(screen.getByTestId("register-address"), "Rue de Pissy");
+    await fireEvent.press(screen.getByTestId("register-add-branch"));
+    expect(screen.getByText(tp("storefront.errors.name"))).toBeTruthy();
+    expect(sent("POST", "/v1/merchants/mer_1/branches")).toHaveLength(0);
+    await fireEvent.changeText(screen.getByTestId("register-branch-name"), `Awa Pissy${ZERO_WIDTH}`);
     await fireEvent.press(screen.getByTestId("register-add-branch"));
     await screen.findByTestId("verification-fiche");
     const posts = sent("POST", "/v1/merchants/mer_1/branches");
     expect(posts).toHaveLength(1);
-    expect(posts[0]?.body).toMatchObject({ name: "Maison Awa", address: "Rue de Pissy", zone_id: pissy.id });
+    expect(posts[0]?.body).toMatchObject({ name: "Awa Pissy", address: "Rue de Pissy", zone_id: pissy.id });
     expect(await screen.findByText("Pissy")).toBeTruthy();
+  });
+
+  test("a manager who types its address is sent back to Boutique, and nothing is read or sent", async () => {
+    staff(["manage_branches", "adjust_stock"]);
+    const router = await renderRouter(app, { initialUrl: "/pro/boutique/role" });
+    await screen.findByTestId("role");
+    await act(() => {
+      navigation.push("/pro/boutique/ajouter");
+    });
+    expect(router.getPathname()).toBe("/pro/boutique");
+    expect(screen.queryByTestId("register-branch")).toBeNull();
+    expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);
+  });
+});
+
+describe('after the review (the plan\'s "After the independent review")', () => {
+  test("the hours saved from the fiche, then the fiche: each at its own version, no conflict said", async () => {
+    await openAs("/pro/boutique/fiche");
+    await fireEvent.changeText(await screen.findByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-hours"));
+    await fireEvent.changeText(await screen.findByTestId("hours-0-0-closes"), "17 h");
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    expect(await screen.findByTestId("fiche-address")).toBeTruthy();
+    expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await screen.findByTestId("verification-fiche");
+    expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
+    expect(patches().map((call) => [call.ifMatch, Object.keys(call.body as object)])).toEqual([
+      ['"1"', ["hours"]],
+      ['"2"', ["address"]],
+    ]);
+    expect(world.branches.get(BRANCH)?.address).toBe("Rue 7");
+  });
+
+  test("the hours changed elsewhere meanwhile: the fiche's change is sent again at the new version, nothing said", async () => {
+    await openAs("/pro/boutique/fiche");
+    await screen.findByTestId("fiche-name");
+    const branch = world.branches.get(BRANCH);
+    if (branch) Object.assign(branch, { hours: [{ day: "sunday", opens: "09:00", closes: "13:00" }], version: 2 });
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await screen.findByTestId("verification-fiche");
+    expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
+    expect(patches().map((call) => [call.ifMatch, call.body])).toEqual([
+      ['"1"', { address: "Rue 7" }],
+      ['"2"', { address: "Rue 7" }],
+    ]);
+    expect(world.branches.get(BRANCH)?.hours).toEqual([{ day: "sunday", opens: "09:00", closes: "13:00" }]);
+  });
+
+  test("the hours changed elsewhere too: the days changed here keep what was typed, Sunday shows the server's, then both are saved", async () => {
+    await openAs("/pro/boutique/horaires");
+    await fireEvent.changeText(await screen.findByTestId("hours-0-0-closes"), "17 h");
+    const branch = world.branches.get(BRANCH);
+    if (branch)
+      Object.assign(branch, {
+        hours: [...branch.hours, { day: "sunday", opens: "09:00", closes: "13:00" }],
+        version: 2,
+      });
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    expect(await screen.findByText(tp("storefront.hoursConflict"))).toBeTruthy();
+    expect(screen.getByTestId("hours-0-0-closes").props.value).toBe("17:00");
+    expect(screen.getByTestId("hours-1-0-opens").props.value).toBe("09:00");
+    expect(patches()).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    await screen.findByTestId("verification-fiche");
+    const second = patches()[1];
+    expect(second?.ifMatch).toBe('"2"');
+    const hours = (second?.body as { hours: { day: string; opens: string; closes: string }[] }).hours;
+    expect(hours).toHaveLength(7);
+    expect(hours.find((one) => one.day === "monday")).toEqual({ day: "monday", opens: "08:00", closes: "17:00" });
+    expect(hours.find((one) => one.day === "sunday")).toEqual({ day: "sunday", opens: "09:00", closes: "13:00" });
+  });
+
+  test("hours the server refuses are said for the week, even when the first card is closed", async () => {
+    await openAs("/pro/boutique/horaires");
+    reply(`PATCH ${PATH}`, refusal("INVALID_REQUEST", 422, "hours"));
+    await fireEvent.press(await screen.findByTestId("hours-0-closed"));
+    await fireEvent.press(screen.getByTestId("hours-1-closed"));
+    await fireEvent.changeText(screen.getByTestId("hours-1-0-opens"), "9");
+    await fireEvent.changeText(screen.getByTestId("hours-1-0-closes"), "13");
+    await fireEvent.press(screen.getByTestId("hours-save"));
+    expect(await screen.findByText(tp("storefront.errors.hoursRefused"))).toBeTruthy();
+  });
+
+  test("a second tap while the save is under way sends nothing more", async () => {
+    await openAs("/pro/boutique/fiche");
+    const gate = held();
+    reply(`PATCH ${PATH}`, gate.reply);
+    await fireEvent.changeText(await screen.findByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await gate.release();
+    await screen.findByTestId("verification-fiche");
+    expect(patches()).toHaveLength(1);
+  });
+
+  test("a pasted text's tab and zero-width space are cleaned before it's sent", async () => {
+    await openAs("/pro/boutique/fiche");
+    await fireEvent.changeText(await screen.findByTestId("fiche-address"), `Rue 7${TAB}Gounghin${ZERO_WIDTH}`);
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await screen.findByTestId("verification-fiche");
+    expect(patches()[0]?.body).toEqual({ address: "Rue 7 Gounghin" });
+  });
+
+  test("another branch chosen with the fiche open: the fiche is the new branch's, and nothing typed is sent (T20)", async () => {
+    addMerchant("Maison Awa", [gounghin, pissy], "approved");
+    signIn();
+    await renderRouter(app, { initialUrl: "/pro/boutique/fiche" });
+    await fireEvent.changeText(await screen.findByTestId("fiche-address"), "Rue 7");
+    await fireEvent.press(screen.getByTestId("pro-switch"));
+    await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+    await fireEvent.press(screen.getByTestId("switch-open"));
+    expect(await screen.findByTestId("role")).toBeTruthy();
+    await act(() => {
+      navigation.back();
+    });
+    expect((await screen.findByTestId("fiche-address")).props.value).toBe("Adresse · Pissy");
+    expect(world.calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 });

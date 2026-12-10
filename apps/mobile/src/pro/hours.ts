@@ -92,6 +92,21 @@ export function periodsFrom(groups: readonly Group[]): { periods: Period[] } | {
   return { periods: WEEK.flatMap((day) => byDay.get(day) ?? []) };
 }
 
+/** After a conflict on the hours: the days the person changed (against the week they started from)
+ * keep what they typed; every other day takes the week the server holds now, so nobody else's change
+ * to another day is lost by the next save (T54). */
+export function mergeWeek(base: readonly Period[], mine: readonly Period[], theirs: readonly Period[]): Period[] {
+  return WEEK.flatMap((day) => {
+    const own = dayPeriods(mine, day);
+    const source = sameSlots(own, dayPeriods(base, day)) ? theirs : mine;
+    return dayPeriods(source, day).map((slot) => ({ day, ...slot }));
+  });
+}
+
+/** Whether two weeks hold the same periods, in any order. */
+export const sameWeek = (a: readonly Period[], b: readonly Period[]): boolean =>
+  WEEK.every((day) => sameSlots(dayPeriods(a, day), dayPeriods(b, day)));
+
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The week for the public preview (F42): a line for each card, "Lundi–samedi · 8 h–18 h" (FQ29's

@@ -131,10 +131,11 @@ export type HoursProps = Saving & {
 };
 
 /** One run of days: its periods or "Fermé", and what changes it. */
-function DaysCard({ group, at, props }: { group: Group; at: number; props: HoursProps }) {
+function DaysCard({ group, at, props, first }: { group: Group; at: number; props: HoursProps; first: string | null }) {
   const days = daysTitle(group.days);
   const held = Boolean(props.busy);
-  const error = (slot: number, field: keyof Slot) => props.errors[`${String(at)}.${String(slot)}.${field}`];
+  const key = (slot: number, field: keyof Slot) => `${String(at)}.${String(slot)}.${field}`;
+  const error = (slot: number, field: keyof Slot) => props.errors[key(slot, field)];
   return (
     <Card testID={`hours-group-${String(at)}`}>
       <Txt variant="section">{days}</Txt>
@@ -155,6 +156,8 @@ function DaysCard({ group, at, props }: { group: Group; at: number; props: Hours
                   props.onSlot(at, index, "opens", text);
                 }}
                 error={error(index, "opens")}
+                focusOnError={key(index, "opens") === first}
+                autoCapitalize="none"
                 maxLength={8}
                 editable={!held}
                 testID={`hours-${String(at)}-${String(index)}-opens`}
@@ -171,6 +174,8 @@ function DaysCard({ group, at, props }: { group: Group; at: number; props: Hours
                   props.onSlot(at, index, "closes", text);
                 }}
                 error={error(index, "closes")}
+                focusOnError={key(index, "closes") === first}
+                autoCapitalize="none"
                 maxLength={8}
                 editable={!held}
                 testID={`hours-${String(at)}-${String(index)}-closes`}
@@ -227,8 +232,20 @@ function DaysCard({ group, at, props }: { group: Group; at: number; props: Hours
   );
 }
 
+/** The first field refused, in the cards' order (ux §03: the first invalid field focused and announced). */
+function firstError(groups: readonly Group[], errors: HoursProps["errors"]): string | null {
+  for (const [at, group] of groups.entries())
+    for (const index of group.slots.keys())
+      for (const field of ["opens", "closes"] as const) {
+        const key = `${String(at)}.${String(index)}.${field}`;
+        if (errors[key]) return key;
+      }
+  return null;
+}
+
 /** F41 · Horaires. */
 export function StorefrontHours(props: HoursProps) {
+  const first = firstError(props.groups, props.errors);
   return (
     <Screen
       testID="hours"
@@ -248,7 +265,7 @@ export function StorefrontHours(props: HoursProps) {
       {props.stale ? <ProStalePanel stale={props.stale} id="hours" /> : null}
       <Txt variant="title">{tp("storefront.hoursTitle")}</Txt>
       {props.groups.map((group, at) => (
-        <DaysCard key={group.days.join("-")} group={group} at={at} props={props} />
+        <DaysCard key={group.days.join("-")} group={group} at={at} props={props} first={first} />
       ))}
       <Notice>{tp("storefront.hoursNotice", { branch: props.branch, zone: props.zone })}</Notice>
       <Problems stopped={props.stopped} refusal={props.refusal} id="hours" />
@@ -293,9 +310,15 @@ export function StorefrontPreview(props: PreviewProps) {
           {tp("storefront.previewPlace", { zone: props.zone, city: props.city })}
         </Txt>
       </View>
+      {/* Before publication, no standing is claimed: the shop isn't verified yet, or was refused
+          (T47; FQ42). */}
       <Card testID="preview-standing">
-        <Txt variant="section">{tp(`storefront.standing.${props.standing}.title`)}</Txt>
-        <Txt variant="sub">{tp(`storefront.standing.${props.standing}.line`)}</Txt>
+        <Txt variant="section">
+          {tp(props.published ? `storefront.standing.${props.standing}.title` : "storefront.unpublished.title")}
+        </Txt>
+        <Txt variant="sub">
+          {tp(props.published ? `storefront.standing.${props.standing}.line` : "storefront.unpublished.line")}
+        </Txt>
       </Card>
       <Card testID="preview-details">
         <Txt variant="section">{tp("storefront.addressTitle")}</Txt>

@@ -557,14 +557,20 @@
     "backToFiche": "Revenir à la fiche",
     "conflict": "La fiche a changé entre-temps. Voici ce qui est enregistré, avec vos modifications : vérifiez puis enregistrez.",
     "errors": {
-      "time": "Indiquez une heure, par exemple 8 h ou 08:30.",
+      "time": "Indiquez une heure, par exemple 8 h ou 08:30.",
       "order": "La fermeture doit venir après l’ouverture.",
       "overlap": "Ce créneau doit commencer après la fin du précédent.",
       "name": "Indiquez le nom commercial.",
       "address": "Indiquez l’adresse de la boutique.",
       "noNumber": "Ce texte sera public : retirez le numéro de téléphone.",
-      "noChange": "Aucune modification à enregistrer."
+      "noChange": "Aucune modification à enregistrer.",
+      "hoursRefused": "Ces horaires n’ont pas été acceptés. Vérifiez chaque créneau, puis enregistrez."
     },
-    "addBranchSave": "Ajouter la boutique"
+    "addBranchSave": "Ajouter la boutique",
+    "hoursConflict": "Les horaires ont changé entre-temps. Voici ce qui est enregistré, avec les jours que vous avez modifiés : vérifiez puis enregistrez.",
+    "unpublished": {
+      "title": "Fiche pas encore publiée",
+      "line": "Les acheteurs verront cette fiche une fois la boutique vérifiée par l’équipe Mon Bro."
+    }
   }
 }
