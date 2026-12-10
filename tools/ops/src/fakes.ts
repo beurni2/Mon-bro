@@ -39,11 +39,12 @@ export interface FetchCall {
   readonly redirect: RequestInit["redirect"];
 }
 
-/** A fake's answer: a status, and a JSON body or raw bytes (an object read from Storage). */
+/** A fake's answer: a status, a JSON body or raw bytes (an object read from Storage), and headers. */
 export interface FakeReply {
   readonly status: number;
   readonly json?: unknown;
   readonly bytes?: Uint8Array;
+  readonly headers?: Record<string, string>;
 }
 
 /** A `fetch` that records each call and answers with `reply(call)`, or undefined for no answer. */
@@ -70,7 +71,7 @@ export function recordingFetch(reply: (call: FetchCall) => FakeReply | undefined
     if (answer === undefined) return Promise.reject(new TypeError("fetch failed"));
     const body =
       answer.bytes !== undefined ? answer.bytes : answer.json === undefined ? "" : JSON.stringify(answer.json);
-    return Promise.resolve(new Response(body, { status: answer.status }));
+    return Promise.resolve(new Response(body, { status: answer.status, headers: answer.headers ?? {} }));
   };
   return { fetch: fake, calls };
 }

@@ -15,9 +15,11 @@
 //   value, a phone number, a bearer token or a signed Storage URL (T13; ADR-022);
 // - storage: what only a signed URL or an object's place carries, the fake Storage's address
 //   (services/api/src/storage/testing.ts, `storage.invalid`), a URL's token, a private object's path
-//   (`pending/upl…`, `checked/upl…`) or the private bucket's name, appears only where a signed upload
-//   URL belongs, createUpload's `upload_url` for its caller, and in no other field, header, answer or
-//   log line (T14, T57).
+//   (`pending/upl…`, `checked/upl…`) or the private bucket's name, appears only where a signed URL
+//   belongs, as that kind of URL (`SIGNED_URL_AT`): createUpload's `upload_url` for its caller, a
+//   signed upload URL of a pending object; a branch photo's `url` for those who read the branch, its
+//   storefront or its dossier, a signed read URL of a checked object; a document's read URL for
+//   Studio, the same with its download name. In no other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
 import { FAKE_STORAGE_BASE, PRIVATE_BUCKET } from "@monbro/api/testing";
@@ -180,6 +182,34 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     GeographyChange: ["id", "action", "target_id", "reason", "by", "geography_version", "effective_at"],
     Operator: ["user_id", "display_name"],
     GeographyChangePage: ["items", "next_cursor"],
+    // Verification (S03): the queue, with each merchant's name; a dossier with the merchant's record
+    // (its business number by its last two digits), its branches with their photos, its documents'
+    // facts, never their contents (those through a read URL, admin's alone, audited), and the history.
+    StudioVerificationPage: ["items", "next_cursor"],
+    StudioVerificationSummary: ["id", "merchant", "status", "branch_count", "document_count", "submitted_at"],
+    MerchantRef: ["id", "business_name"],
+    StudioVerification: [
+      "id",
+      "status",
+      "merchant",
+      "branches",
+      "documents",
+      "note",
+      "permitted_activities",
+      "requested_items",
+      "campaign_eligibility",
+      "history",
+      "version",
+    ],
+    "StudioVerification.merchant": ["id", "business_name", "business_phone_suffix", "category_ids", "created_at"],
+    Branch: ["id", "merchant_id", "name", "locality", "zone", "address", "landmark", "hours", "photos", "version"],
+    LocalityRef: ["id", "name"],
+    OpeningHours: ["day", "opens", "closes"],
+    PublicPhoto: ["id", "url", "width", "height"],
+    VerificationDocument: ["id", "kind", "branch", "content_type", "byte_size", "uploaded_at"],
+    VerificationEvent: ["status", "at", "by", "reason"],
+    CampaignEligibility: ["status", "missing"],
+    DocumentReadUrl: ["url", "expires_at", "server_time"],
     Error: ERROR_FIELDS,
   },
 };
@@ -204,10 +234,75 @@ const STORAGE_MARKS: readonly { readonly label: string; readonly found: (flat: s
 /** The marks of a signed URL or an object's place in the text. */
 const storageMarks = (text: string) => STORAGE_MARKS.filter((mark) => mark.found(normalized(text)));
 
-/** Where a signed upload URL may be: an operation's answer to one audience, at one top-level field. */
-const SIGNED_URL_AT: Readonly<Record<string, { readonly audience: ScannerAudience; readonly field: string }>> = {
-  createUpload: { audience: "self", field: "upload_url" },
+/** The kinds of signed URL an answer carries, each as the fake Storage signs it, exactly. */
+const ID = "upl_[A-Za-z0-9_-]{1,64}";
+const TOKEN = "token=[A-Za-z0-9_-]+";
+const SIGNED_FORMS = {
+  // For the uploader's one PUT of a pending object (ADR-010).
+  upload: new RegExp(
+    `^${escaped(FAKE_STORAGE_BASE)}/object/upload/sign/${PRIVATE_BUCKET.id}/pending/${ID}\\?${TOKEN}$`,
+    "u",
+  ),
+  // To read the worker's checked copy, an hour long (a branch's photo).
+  read: new RegExp(`^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/${ID}\\?${TOKEN}$`, "u"),
+  // To read a checked document, minutes long, served as an attachment under the document's own name.
+  document: new RegExp(
+    `^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/(${ID})\\?${TOKEN}&download=\\1\\.(?:pdf|jpg|png)$`,
+    "u",
+  ),
+} as const;
+
+function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+}
+
+/**
+ * Where a signed URL may be: an operation's answer to one audience, at a path of fields (`[]` for
+ * each item of a list), as one kind. Anything else at that path is a finding; the URL's marks
+ * anywhere else are too.
+ */
+interface SignedPlace {
+  readonly audience: ScannerAudience;
+  readonly path: readonly string[];
+  readonly kind: keyof typeof SIGNED_FORMS;
+}
+const BRANCH_PHOTOS: SignedPlace = { audience: "branch", path: ["photos", "[]", "url"], kind: "read" };
+const DOSSIER_PHOTOS: SignedPlace = {
+  audience: "studio",
+  path: ["branches", "[]", "photos", "[]", "url"],
+  kind: "read",
 };
+const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
+  createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload" }],
+  createBranch: [BRANCH_PHOTOS],
+  getBranch: [BRANCH_PHOTOS],
+  updateBranch: [BRANCH_PHOTOS],
+  getStorefrontPreview: [{ audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "read" }],
+  getStudioVerification: [DOSSIER_PHOTOS],
+  decideVerification: [DOSSIER_PHOTOS],
+  createDocumentReadUrl: [{ audience: "studio", path: ["url"], kind: "document" }],
+};
+
+/**
+ * `body` with each signed URL at `place` taken out (null), and a note for each value there that isn't
+ * that kind of URL.
+ */
+function withoutSigned(body: unknown, place: SignedPlace, wrong: string[]): unknown {
+  const visit = (value: unknown, path: readonly string[], at: string): unknown => {
+    const [step, ...rest] = path;
+    if (step === undefined) {
+      if (typeof value === "string" && SIGNED_FORMS[place.kind].test(value)) return null;
+      wrong.push(`${at} isn't a signed ${place.kind} URL`);
+      return value;
+    }
+    if (step === "[]") {
+      return Array.isArray(value) ? value.map((item, index) => visit(item, rest, `${at}[${String(index)}]`)) : value;
+    }
+    if (!isObject(value) || !(step in value)) return value;
+    return { ...value, [step]: visit(value[step], rest, `${at}.${step}`) };
+  };
+  return visit(body, place.path, "$");
+}
 
 export interface Finding {
   readonly check: Check;
@@ -408,14 +503,19 @@ export function scanAnswer(
     }
   }
 
-  // Storage: a signed URL only at its field, for its audience; everything else is searched.
-  const allowed = SIGNED_URL_AT[op.id];
-  const kept =
-    allowed?.audience === audience && isObject(body) && typeof body[allowed.field] === "string"
-      ? JSON.stringify({ ...body, [allowed.field]: null })
-      : answer.body;
+  // Storage: a signed URL only at its place, of its kind, for its audience; everything else is searched.
+  let kept = answer.body;
+  if (body !== undefined && answer.status < 400) {
+    const wrong: string[] = [];
+    let rest: unknown = body;
+    for (const place of SIGNED_URL_AT[op.id] ?? []) {
+      if (place.audience === audience) rest = withoutSigned(rest, place, wrong);
+    }
+    for (const note of wrong) add("storage", note);
+    kept = JSON.stringify(rest);
+  }
   for (const mark of storageMarks(kept)) {
-    add("storage", `${mark.label} is in the body, outside a signed upload URL's own field`);
+    add("storage", `${mark.label} is in the body, outside a signed URL's own field`);
   }
   for (const [header, text] of headerTexts) {
     for (const mark of storageMarks(text)) add("storage", `${mark.label} is in the ${header} header`);

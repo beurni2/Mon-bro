@@ -146,15 +146,24 @@ function sendText(reply: FastifyReply, status: number, text: string): FastifyRep
 }
 
 /**
+ * What a command's answer needs once the transaction has committed, such as Storage's signatures on
+ * a branch's photos (T24: no call outside the database holds a lock): given the projected answer, as
+ * the receipt stored it, it returns the answer to send. It runs for a replay too, so a receipt keeps
+ * the answer without what `finish` adds, and nothing it adds is ever stored (T13).
+ */
+export type Finish = (answer: Readonly<Record<string, unknown>>) => Promise<Record<string, unknown>>;
+
+/**
  * Runs `body` as one command (T54), with its receipt when `receipt` is given, and answers. The body
  * takes its locks, samples the clock, asks the authorization module and writes; a refusal it
- * returns rolls everything back.
+ * returns rolls everything back. `finish`, when given, completes the answer after the commit.
  */
 export async function runCommand(
   deps: Deps,
   reply: FastifyReply,
   receipt: Receipt | undefined,
   body: (tx: postgres.TransactionSql) => Promise<Outcome>,
+  finish?: Finish,
 ): Promise<FastifyReply> {
   try {
     const answered = await deps.sql.begin(async (tx) => {
@@ -181,7 +190,9 @@ export async function runCommand(
       }
       return { status, text };
     });
-    return await sendText(reply, answered.status, answered.text);
+    if (finish === undefined) return await sendText(reply, answered.status, answered.text);
+    const stored = JSON.parse(answered.text) as Record<string, unknown>;
+    return await sendText(reply, answered.status, JSON.stringify(await finish(stored)));
   } catch (error) {
     if (error instanceof Refused) return problem(reply, error.refusal, error.facts);
     throw error;
@@ -269,9 +280,10 @@ export async function lockGeography(tx: postgres.TransactionSql, mode: "shared" 
 export interface AuditEvent {
   readonly actorId: string;
   readonly action: string;
-  readonly targetType: "locality" | "zone";
+  readonly targetType: "locality" | "zone" | "verification" | "document";
   readonly targetId: string;
-  readonly reason: string;
+  /** Always given, except with an approval, whose reason the contract makes optional (db/migrations/0008). */
+  readonly reason: string | null;
   readonly requestId: string;
   readonly now: ServerNow;
 }
@@ -286,8 +298,8 @@ export async function audit(tx: postgres.TransactionSql, event: AuditEvent): Pro
 
 /** An event for the outbox (T55), committed with the change; its payload holds ids and versions only. */
 export interface OutboxEvent {
-  readonly type: "geography.changed";
-  readonly aggregateType: "locality" | "zone";
+  readonly type: "geography.changed" | "verification.decided";
+  readonly aggregateType: "locality" | "zone" | "verification";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

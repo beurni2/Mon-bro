@@ -453,6 +453,9 @@ type Fault =
   | "signed URL outlives its expiry"
   | "expired refusal not Storage's"
   | "signed URL doesn't read"
+  | "download shown"
+  | "download unnamed"
+  | "download sniffed"
   | "removal refused"
   | "list refused";
 
@@ -514,6 +517,18 @@ function storageProject(fault?: Fault) {
       expect(new URL(url).searchParams.get("token")).toBe(SIGNED_TOKEN);
       if (stored === undefined) return notFound;
       if (fault === "signed URL doesn't read") return forbidden;
+      const download = new URL(url).searchParams.get("download");
+      if (download !== null && !slept) {
+        expect(download).toBe(FILE);
+        const headers: Record<string, string> =
+          fault === "download unnamed"
+            ? {}
+            : {
+                "content-disposition": `${fault === "download shown" ? "inline" : "attachment"}; filename=${download}`,
+              };
+        if (fault === "download sniffed") headers["x-content-type-options"] = "nosniff";
+        return { status: 200, bytes: stored, headers };
+      }
       if (!slept || fault === "signed URL outlives its expiry") return { status: 200, bytes: stored };
       return fault === "expired refusal not Storage's" ? { status: 404, json: undefined } : expired;
     }
@@ -555,6 +570,8 @@ describe("Storage, with the secret key", () => {
     listControl: "storage: the secret key lists the test object (the control)",
     list: "storage: the publishable key lists nothing in monbro-private",
     sign: "storage: the secret key signs a read URL that reads the test object",
+    download:
+      "storage: the signed URL with a download name serves the test object as an attachment (Studio's document reads)",
     after: "storage: the signed URL stops reading it after its expiry, despite Supabase's CDN (ADR-010)",
     gone: "storage: the test object is removed, and gone",
   } as const;
@@ -564,6 +581,7 @@ describe("Storage, with the secret key", () => {
     const fake = supabase();
     const checks = await run(fake);
     expect(checks.map((check) => [check.ok, check.name])).toEqual(Object.values(NAMES).map((name) => [true, name]));
+    expect(checks.find((check) => check.name === NAMES.download)?.note).toBe("without nosniff");
     expect(fake.stored()).toBeUndefined();
     const put = fake.calls.find((call) => call.method === "POST" && call.url.includes("/object/monbro-private/"));
     expect([...(put?.bytes ?? []).slice(0, 8)]).toEqual(PNG_SIGNATURE);
@@ -582,7 +600,7 @@ describe("Storage, with the secret key", () => {
       { name: NAMES.onePublic, ok: false, note: "1 other bucket is public" },
       { name: NAMES.asMade, ok: false, note: "1 other bucket is there, which ops storage doesn't make (1 public)" },
     ]);
-    expect(checks).toHaveLength(12);
+    expect(checks).toHaveLength(13);
     expect(reportLine(checks[2] ?? { name: "", ok: true })).not.toContain("photos");
   });
 
@@ -605,11 +623,13 @@ describe("Storage, with the secret key", () => {
       "it answered HTTP 404, 10 seconds after its expiry: ADR-010 then serves private files through the API",
     ],
     ["removal refused", NAMES.gone, "it answered HTTP 500, a server error, which proves nothing: run the probe again"],
+    ["download shown", NAMES.download, "it came not as an attachment"],
+    ["download unnamed", NAMES.download, "it came with no Content-Disposition"],
   ] as const)("fail on %s, in that check alone, and still remove the object", async (fault, name, note) => {
     const fake = supabase(fault);
     const checks = await run(fake);
     expect(checks.filter((check) => !check.ok)).toEqual([{ name, ok: false, note }]);
-    expect(checks).toHaveLength(12);
+    expect(checks).toHaveLength(13);
     expect(fake.calls.some((call) => call.method === "DELETE")).toBe(true);
   });
 
@@ -621,7 +641,12 @@ describe("Storage, with the secret key", () => {
       [NAMES.peek, NAMES.bare],
     ],
     ["own list misses", NAMES.listControl, "its list hasn't the test object", [NAMES.list]],
-    ["signed URL doesn't read", NAMES.sign, "it answered HTTP 400 (Storage: 403 Unauthorized)", [NAMES.after]],
+    [
+      "signed URL doesn't read",
+      NAMES.sign,
+      "it answered HTTP 400 (Storage: 403 Unauthorized)",
+      [NAMES.download, NAMES.after],
+    ],
   ] as const)(
     "fail on %s, in its control, and leave what depends on it not asked",
     async (fault, control, note, dependents) => {
@@ -631,11 +656,17 @@ describe("Storage, with the secret key", () => {
         { name: control, ok: false, note },
         ...dependents.map((name) => ({ name, ok: false, note: NOT_ASKED })),
       ]);
-      expect(checks).toHaveLength(12);
+      expect(checks).toHaveLength(13);
       expect(fake.calls.some((call) => call.method === "DELETE")).toBe(true);
       if (fault === "signed URL doesn't read") expect(fake.slept()).toBe(false);
     },
   );
+
+  it("note a nosniff header with the attachment, which isn't asked", async () => {
+    const checks = await run(supabase("download sniffed"));
+    expect(checks.every((check) => check.ok)).toBe(true);
+    expect(checks.find((check) => check.name === NAMES.download)?.note).toBe("with nosniff");
+  });
 
   it("stop at the control when the key lists nothing, asking nothing more", async () => {
     const fake = supabase("list refused");

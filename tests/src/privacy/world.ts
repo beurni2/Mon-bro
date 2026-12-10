@@ -14,11 +14,23 @@
 // that may read it (docs/plans/stage-1-merchants.md, "Privacy matrix"). Each
 // number that signs in has its code fixed before it's asked for (through the SMS adapter's test
 // numbers, as `dev`'s are), and the code is planted for no answer and no log line: so the code
-// request's own answer is scanned for it too.
+// request's own answer is scanned for it too. Shops' verification (S03): the world's merchant asked
+// for information, a second merchant of the owner's ready to submit, and three merchants of people
+// who aren't roles, each with a submitted dossier (its branch, photo, documents and note) for Studio
+// to read and decide; branch photos and documents are ready uploads with their checked copies in the
+// fake Storage, so answers carry signed read URLs (docs/plans/stage-1-verification.md).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
-import { newSecret, plantSession, seal, totpAt, type AuthConfig, type RecordingSms } from "@monbro/api/testing";
-import type { Sql } from "postgres";
+import {
+  newSecret,
+  plantSession,
+  seal,
+  totpAt,
+  type AuthConfig,
+  type FakeStorage,
+  type RecordingSms,
+} from "@monbro/api/testing";
+import type { Sql, TransactionSql } from "postgres";
 import { removeAccounts } from "../accounts.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
@@ -64,6 +76,12 @@ export const SECOND_BRANCH_STAFF: readonly Role[] = ["staff.owner", "cashier.oth
  * Studio's support or finance, who see counts.
  */
 export const BRANCH_REF_READERS: readonly Role[] = ["studio.admin"];
+/**
+ * Who reads any merchant's verification in Studio (S03; spec §19): admin and support, the queue with
+ * each merchant's business name, and a dossier with its branches, photos, documents' facts and note.
+ * Never finance.
+ */
+export const DOSSIER_READERS: readonly Role[] = ["studio.admin", "studio.support"];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -105,6 +123,15 @@ export interface World {
   session(role: ActiveRole): Promise<Credentials | undefined>;
   readonly sentinels: readonly Sentinel[];
   remove(): Promise<void>;
+}
+
+/** A submitted dossier: its verification, merchant and branch, and its two documents. */
+export interface Dossier {
+  readonly verification: string;
+  readonly merchant: string;
+  readonly branch: string;
+  readonly identityDocument: string;
+  readonly branchDocument: string;
 }
 
 /** A Studio staff member made for one cell. */
@@ -159,12 +186,23 @@ export interface PlantedWorld extends World {
       readonly ownerReady: string;
       readonly manager: string;
       readonly revoked: string;
+      /** The owner's photo of the first branch, attached: its getBranch carries a signed read URL. */
+      readonly photo: string;
     };
+    /** A second merchant of the owner's, its draft dossier complete: the owner may submit it once. */
+    readonly ready: string;
+    /**
+     * Submitted dossiers of merchants whose people aren't roles, for Studio: one to read (and refuse
+     * decisions on), one to approve, one to decide twice under one key.
+     */
+    readonly dossiers: Readonly<Record<"review" | "approve" | "replay", Dossier>>;
   };
   /** The world's merchant's version now. */
   merchantVersion(): Promise<number>;
   /** A branch's version now. */
   branchVersion(branchId: string): Promise<number>;
+  /** A verification's version now. */
+  verificationVersion(verificationId: string): Promise<number>;
 }
 
 const AT = "2026-12-02T08:40:00Z";
@@ -246,6 +284,7 @@ export async function plantWorld(
   sms: RecordingSms,
   clock: Clock,
   codes: Map<string, string>,
+  storage: FakeStorage,
 ): Promise<PlantedWorld> {
   if (auth.testCodes !== codes) throw new Error("privacy: the world's codes must be the app's own test numbers");
   const known = await sql<{ phone: string }[]>`
@@ -374,8 +413,9 @@ export async function plantWorld(
     forms,
     visibleTo,
   });
-  const businessName = nameSentinel("the merchant's business name", MERCHANT_STAFF);
-  const competitorName = nameSentinel("the competitor's business name", C_STAFF);
+  // Every merchant's name, id and verification's id are in Studio's queue too (S03).
+  const businessName = nameSentinel("the merchant's business name", [...MERCHANT_STAFF, ...DOSSIER_READERS]);
+  const competitorName = nameSentinel("the competitor's business name", [...C_STAFF, ...DOSSIER_READERS]);
   const businessPhone = phoneSentinel("the merchant's business number");
   const competitorPhone = phoneSentinel("the competitor's business number");
   const branchName = nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF));
@@ -385,7 +425,13 @@ export async function plantWorld(
   const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
   const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
   const verification = random("ver");
-  const uploads = { owner: random("upl"), ownerReady: random("upl"), manager: random("upl"), revoked: random("upl") };
+  const uploads = {
+    owner: random("upl"),
+    ownerReady: random("upl"),
+    manager: random("upl"),
+    revoked: random("upl"),
+    photo: random("upl"),
+  };
   const publicIds = {
     branch: random("bq"),
     otherBranch: random("bq"),
@@ -403,13 +449,13 @@ export async function plantWorld(
     archivedBranchName,
     competitorBranchName,
     reason,
-    shopSentinel("the merchant's id", [merchant], refs(MERCHANT_STAFF)),
+    shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
     shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
     shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
     shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
-    shopSentinel("the competitor's id", [competitor], refs(C_STAFF)),
+    shopSentinel("the competitor's id", [competitor], [...refs(C_STAFF), ...DOSSIER_READERS]),
     shopSentinel("the competitor's branch's id", [competitorBranch], refs(C_STAFF)),
-    shopSentinel("the verification's id", [verification], ["staff.owner"]),
+    shopSentinel("the verification's id", [verification], ["staff.owner", ...DOSSIER_READERS]),
     shopSentinel("the first branch's public id", [publicIds.branch], ["staff.owner", "staff.manager"]),
     shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
     shopSentinel("the archived zone's branch's public id", [publicIds.archivedBranch], ["staff.owner"]),
@@ -420,6 +466,8 @@ export async function plantWorld(
     shopSentinel("the ready upload's checked size", ["98765"], []),
     shopSentinel("the manager's upload's id", [uploads.manager], ["staff.manager"]),
     shopSentinel("the revoked manager's upload's id", [uploads.revoked], []),
+    // In each answer about the first branch, as its photo's id and in its read URL's path.
+    shopSentinel("the first branch's photo's id", [uploads.photo], FIRST_BRANCH_STAFF),
   );
   const people: [string, StaffWorldRole | "the competitor's owner"][] = [
     ...(
@@ -517,7 +565,153 @@ export async function plantWorld(
                               ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
       VALUES (${uploads.ownerReady}, ${merchant}, ${staffUsers["staff.owner"]}, 'branch_photo', 'image/jpeg', 120000,
               'ready', 98765, 3071, 4093, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
+    // The first branch's photo: the owner's, ready, attached (db/migrations/0008).
+    await readyUpload(tx, uploads.photo, merchant, staffUsers["staff.owner"], "branch_photo");
+    await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
+             VALUES (${uploads.photo}, ${merchant}, ${branch}, 0, ${AT})`;
   });
+
+  // The owner's second merchant, ready to submit: a category, a branch in the open zone with its
+  // hours and a photo, its verification a draft (spec §18). Its names and ids are the owner's, and
+  // Studio's in the queue and a preview of the zone.
+  const ready = await plantShop({
+    label: "the owner's second merchant",
+    owner: staffUsers["staff.owner"],
+    readers: ["staff.owner"],
+    status: "draft",
+  });
+
+  // Dossiers waiting for Studio, of merchants whose owners aren't roles: Studio's admin and support
+  // read them; no one else.
+  const dossiers = {
+    review: await plantShop({ label: "the dossier to read", readers: [], status: "submitted" }),
+    approve: await plantShop({ label: "the dossier to approve", readers: [], status: "submitted" }),
+    replay: await plantShop({ label: "the dossier decided twice", readers: [], status: "submitted" }),
+  };
+
+  /**
+   * A ready upload of `merchant`'s, with its checked copy in the fake Storage: a photo of 1200 by 900
+   * pixels, or a PDF. Its checked size is no answer's but a document's (VerificationDocument).
+   */
+  async function readyUpload(
+    tx: TransactionSql,
+    id: string,
+    of: string,
+    uploader: string,
+    purpose: "branch_photo" | "verification_document",
+  ): Promise<void> {
+    const photo = purpose === "branch_photo";
+    const contentType = photo ? "image/jpeg" : "application/pdf";
+    await tx`
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                              ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${id}, ${of}, ${uploader}, ${purpose}, ${contentType}, 120000, 'ready', 54321,
+              ${photo ? 1200 : null}, ${photo ? 900 : null}, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
+    storage.objects.set(`monbro-private/checked/${id}`, {
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType,
+      cacheControl: "no-store",
+    });
+  }
+
+  /**
+   * A merchant with one branch in the open zone (its hours and a photo) and a category, owned by
+   * `owner` or by a new account that isn't a role; its verification a draft, or submitted with a note,
+   * an identity document and a branch document. Its names and ids are for `readers` and Studio's
+   * dossier readers; its number, its owner's name and number, no one's.
+   */
+  async function plantShop(options: {
+    label: string;
+    owner?: string;
+    readers: readonly Role[];
+    status: "draft" | "submitted";
+  }): Promise<Dossier> {
+    const { label } = options;
+    const seen: Role[] = [...options.readers, ...DOSSIER_READERS];
+    const ids = {
+      merchant: random("mer"),
+      branch: random("brn"),
+      verification: random("ver"),
+      photo: random("upl"),
+      identityDocument: random("upl"),
+      branchDocument: random("upl"),
+      event: random("vev"),
+    };
+    const owner = options.owner ?? random("usr");
+    const name = nameSentinel(`${label}'s business name`, seen);
+    const phone = phoneSentinel(`${label}'s business number`);
+    const branchName = nameSentinel(`${label}'s branch's name`, seen);
+    const landmarkName = nameSentinel(`${label}'s branch's landmark`, seen);
+    const note = nameSentinel(`${label}'s note to Studio`, DOSSIER_READERS);
+    sentinels.push(
+      name,
+      phone,
+      branchName,
+      landmarkName,
+      note,
+      shopSentinel(`${label}'s id`, [ids.merchant], seen),
+      shopSentinel(`${label}'s branch's id`, [ids.branch], seen),
+      shopSentinel(`${label}'s verification's id`, [ids.verification], seen),
+      shopSentinel(`${label}'s photo's id`, [ids.photo], seen),
+      shopSentinel(`${label}'s identity document's id`, [ids.identityDocument], DOSSIER_READERS),
+      shopSentinel(`${label}'s branch document's id`, [ids.branchDocument], DOSSIER_READERS),
+    );
+    await sql.begin(async (tx) => {
+      if (options.owner === undefined) {
+        const ownerName = nameSentinel(`${label}'s owner's name`, []);
+        const ownerPhone = phoneSentinel(`${label}'s owner's number`);
+        sentinels.push(ownerName, ownerPhone, shopSentinel(`${label}'s owner's id`, [owner], []));
+        phones.push(ownerPhone.e164);
+        await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+                 VALUES (${owner}, ${ownerName.name}, 1, ${AT}, ${AT})`;
+        await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
+                 VALUES (${owner}, ${ownerPhone.e164}, ${AT})`;
+      }
+      await tx`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+               VALUES (${ids.merchant}, ${name.name}, ${phone.e164}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.merchant_category (merchant_id, category_id) VALUES (${ids.merchant}, ${category})`;
+      await tx`
+        INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, landmark, hours,
+                                version, created_at, updated_at)
+        VALUES (${ids.branch}, ${ids.merchant}, ${random("bq")}, ${branchName.name}, ${zone}, ${locality}, 'Rue 12',
+                ${landmarkName.name}, ${tx.json([{ day: "monday", opens: "08:00", closes: "19:00" }])}, 1, ${AT}, ${AT})`;
+      await tx`
+        INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+        VALUES (${random("grt")}, ${ids.merchant}, NULL, ${owner}, 'owner', ${AT}, ${AT}, ${AT})`;
+      await readyUpload(tx, ids.photo, ids.merchant, owner, "branch_photo");
+      await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
+               VALUES (${ids.photo}, ${ids.merchant}, ${ids.branch}, 0, ${AT})`;
+      const submitted = options.status === "submitted";
+      await tx`
+        INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
+                                      submitted_at, created_at, updated_at)
+        VALUES (${ids.verification}, ${ids.merchant}, ${options.status}, '{}', '[]'::jsonb, NULL,
+                ${submitted ? 2 : 1}, ${submitted ? AT : null}, ${DAY_BEFORE}, ${AT})`;
+      if (!submitted) return;
+      await tx`
+        INSERT INTO app.verification_event (id, verification_id, status, by_party, actor_id, note, reason,
+                                            requested_items, permitted_activities, request_id, occurred_at, version)
+        VALUES (${ids.event}, ${ids.verification}, 'submitted', 'merchant', ${owner}, ${note.name}, NULL, '[]'::jsonb,
+                '{}', ${`req_${letters(11)}`}, ${AT}, 2)`;
+      for (const [id, kind, at] of [
+        [ids.identityDocument, "identity_document", null],
+        [ids.branchDocument, "branch_document", ids.branch],
+      ] as const) {
+        await readyUpload(tx, id, ids.merchant, owner, "verification_document");
+        await tx`
+          INSERT INTO app.verification_document (upload_id, merchant_id, verification_id, submission_id, kind,
+                                                 branch_id, submitted_at)
+          VALUES (${id}, ${ids.merchant}, ${ids.verification}, ${ids.event}, ${kind}, ${at}, ${AT})`;
+      }
+    });
+    return {
+      verification: ids.verification,
+      merchant: ids.merchant,
+      branch: ids.branch,
+      identityDocument: ids.identityDocument,
+      branchDocument: ids.branchDocument,
+    };
+  }
 
   /**
    * Staff through the staff-grant script, with a planted name and, if asked, an enrolled secret. The
@@ -623,13 +817,28 @@ export async function plantWorld(
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
     },
-    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived, uploads },
+    shops: {
+      merchant,
+      branch,
+      otherBranch,
+      archivedBranch,
+      competitor,
+      competitorBranch,
+      archived,
+      uploads,
+      ready: ready.merchant,
+      dossiers,
+    },
     async merchantVersion() {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.merchant WHERE id = ${merchant}`;
       return row?.version ?? 0;
     },
     async branchVersion(branchId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch WHERE id = ${branchId}`;
+      return row?.version ?? 0;
+    },
+    async verificationVersion(verificationId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.verification WHERE id = ${verificationId}`;
       return row?.version ?? 0;
     },
     async freshZone() {

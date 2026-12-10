@@ -33,8 +33,15 @@ import {
   listStudioLocalities,
   previewGeographyChange,
 } from "./studio-geography.ts";
+import {
+  createDocumentReadUrl,
+  decideVerification,
+  getStudioVerification,
+  listStudioVerifications,
+} from "./studio-verification.ts";
 import { getStudioOverview } from "./studio.ts";
 import { createUpload, getUpload } from "./uploads.ts";
+import { submitVerification } from "./verification.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
 
@@ -61,6 +68,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getBranch,
   updateBranch,
   getStorefrontPreview,
+  submitVerification,
   createUpload,
   getUpload,
   getStudioOverview,
@@ -68,6 +76,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   previewGeographyChange,
   applyGeographyChange,
   listGeographyChanges,
+  listStudioVerifications,
+  getStudioVerification,
+  createDocumentReadUrl,
+  decideVerification,
 };
 
 const STAGE_1 = "Stage 1";
@@ -81,7 +93,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   listBranchStock: STAGE_1,
   recordStockMovement: STAGE_1,
   listStockMovements: STAGE_1,
-  submitVerification: STAGE_1,
   listStaffGrants: STAGE_1,
   inviteStaff: STAGE_1,
   acceptStaffGrant: STAGE_1,
@@ -91,10 +102,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   decideCatalogProposal: STAGE_1,
   previewVariantMerge: STAGE_1,
   mergeVariants: STAGE_1,
-  listStudioVerifications: STAGE_1,
-  getStudioVerification: STAGE_1,
-  createDocumentReadUrl: STAGE_1,
-  decideVerification: STAGE_1,
   listFeatureSwitches: STAGE_1,
   previewFeatureSwitch: STAGE_1,
   applyFeatureSwitch: STAGE_1,

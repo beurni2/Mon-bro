@@ -197,7 +197,7 @@ describe("the leak scanner", () => {
         "a private object's path",
         "the private bucket's name",
       ].map((mark) => `${mark} is in the ${where}`);
-    expect(details(inBody, "storage")).toEqual(outside("body, outside a signed upload URL's own field"));
+    expect(details(inBody, "storage")).toEqual(outside("body, outside a signed URL's own field"));
     const inHeader = await findings((app) =>
       app.get("/v1/health", (_request, reply) => json(reply.header("x-request-id", signed), OK)),
     );
@@ -212,9 +212,7 @@ describe("the leak scanner", () => {
       const alone = await findings((app) =>
         app.get("/v1/health", (_request, reply) => json(reply, { ...OK, status: value })),
       );
-      expect(details(alone, "storage"), value).toEqual([
-        `${mark} is in the body, outside a signed upload URL's own field`,
-      ]);
+      expect(details(alone, "storage"), value).toEqual([`${mark} is in the body, outside a signed URL's own field`]);
     }
     const logged = await findings((app) =>
       app.get("/v1/health", (request, reply) => {
@@ -263,6 +261,112 @@ describe("the leak scanner", () => {
     expect(storage(scanAnswer(answer(ticket), op, "owner", []))).toHaveLength(4);
     const moved = { ...ticket, headers: [{ name: "Content-Type", value: url }] };
     expect(storage(scanAnswer(answer(moved), op, "self", []))).toHaveLength(4);
+    // A read URL where the upload URL belongs: the wrong kind.
+    const read = "https://storage.invalid/storage/v1/object/sign/monbro-private/checked/upl_x?token=abc";
+    expect(storage(scanAnswer(answer({ ...ticket, upload_url: read }), op, "self", []))).toEqual([
+      { check: "storage", where: "createUpload as staff.owner", detail: "$.upload_url isn't a signed upload URL" },
+      ...[
+        "the fake Storage's address",
+        "a signed URL's token",
+        "a private object's path",
+        "the private bucket's name",
+      ].map((mark) => ({
+        check: "storage",
+        where: "createUpload as staff.owner",
+        detail: `${mark} is in the body, outside a signed URL's own field`,
+      })),
+    ]);
+  });
+
+  it("lets a signed read URL through only at a photo's url, for whoever reads it there, and a document's at its read URL", () => {
+    const op = (id: string) => {
+      const found = documentOperations().find((each) => each.id === id);
+      if (!found) throw new Error(`no ${id} in the document`);
+      return found;
+    };
+    const read = (id: string) =>
+      `https://storage.invalid/storage/v1/object/sign/monbro-private/checked/${id}?token=abc`;
+    const photo = { id: "upl_photo", url: read("upl_photo"), width: 1200, height: 900 };
+    const branch = {
+      id: "brn_x",
+      merchant_id: "mer_x",
+      name: "Boutique",
+      locality: { id: "loc_x", name: "Ouagadougou" },
+      zone: { id: "zon_x", name: "Gounghin" },
+      address: "Rue 12",
+      hours: [],
+      photos: [photo],
+      version: 1,
+    };
+    const answer = (where: string, body: unknown, status = 200) => ({
+      where,
+      role: "staff.owner" as const,
+      status,
+      headers: { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8" },
+      body: JSON.stringify(body),
+    });
+    const storage = (found: Finding[]) => found.filter((finding) => finding.check === "storage").map((f) => f.detail);
+    expect(storage(scanAnswer(answer("getBranch", branch), op("getBranch"), "branch", []))).toEqual([]);
+    // The same answer to another audience, the URL in another field, or an upload URL in its place.
+    expect(storage(scanAnswer(answer("getBranch", branch), op("getBranch"), "owner", []))).toHaveLength(4);
+    expect(
+      storage(
+        scanAnswer(answer("getBranch", { ...branch, landmark: read("upl_photo") }), op("getBranch"), "branch", []),
+      ),
+    ).toHaveLength(4);
+    const upload = "https://storage.invalid/storage/v1/object/upload/sign/monbro-private/pending/upl_photo?token=abc";
+    expect(
+      storage(
+        scanAnswer(
+          answer("getBranch", { ...branch, photos: [{ ...photo, url: upload }] }),
+          op("getBranch"),
+          "branch",
+          [],
+        ),
+      ),
+    ).toContain("$.photos[0].url isn't a signed read URL");
+    // A pending object's path read, or a URL elsewhere than the fake's: not a read URL.
+    for (const url of [
+      "https://storage.invalid/storage/v1/object/sign/monbro-private/pending/upl_photo?token=abc",
+      "https://elsewhere.test/storage/v1/object/sign/monbro-private/checked/upl_photo?token=abc",
+      `${read("upl_photo")}&download=upl_photo.jpg`,
+    ]) {
+      expect(
+        storage(
+          scanAnswer(answer("getBranch", { ...branch, photos: [{ ...photo, url }] }), op("getBranch"), "branch", []),
+        ),
+        url,
+      ).toContain("$.photos[0].url isn't a signed read URL");
+    }
+    // A document's read URL carries its download name, its own id; a photo's form isn't one.
+    const document = (url: string) => ({
+      url,
+      expires_at: "2026-12-02T08:44:30.000Z",
+      server_time: "2026-12-02T08:40:00.000Z",
+    });
+    const reading = op("createDocumentReadUrl");
+    const named = `${read("upl_doc")}&download=upl_doc.pdf`;
+    expect(storage(scanAnswer(answer("createDocumentReadUrl", document(named)), reading, "studio", []))).toEqual([]);
+    for (const url of [
+      read("upl_doc"),
+      `${read("upl_doc")}&download=upl_other.pdf`,
+      `${read("upl_doc")}&download=upl_doc.html`,
+    ]) {
+      expect(storage(scanAnswer(answer("createDocumentReadUrl", document(url)), reading, "studio", [])), url).toContain(
+        "$.url isn't a signed document URL",
+      );
+    }
+    // An error answer carries no URL anywhere.
+    expect(
+      storage(
+        scanAnswer(
+          answer("getBranch", { code: "NOT_FOUND", message: "x", request_id: "req_x", param: read("upl_x") }, 404),
+          op("getBranch"),
+          "branch",
+          [],
+        ),
+      ),
+    ).toHaveLength(4);
   });
 
   it("finds a number however it's written, each form on its own", () => {

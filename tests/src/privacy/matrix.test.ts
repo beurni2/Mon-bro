@@ -25,7 +25,7 @@ const pools: Sql[] = [];
 
 beforeAll(async () => {
   clock = await prepareClock("prod", sql);
-  world = await plantWorld(sql, auth, sms, clock, codes);
+  world = await plantWorld(sql, auth, sms, clock, codes, storage);
 });
 afterAll(async () => {
   await world.remove();

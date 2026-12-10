@@ -1,6 +1,6 @@
 // The storage adapter (docs/TECH-DESIGN.md section 6, "Adapters"; ADR-010, ADR-038; T14, T15, T57;
-// docs/plans/stage-1-uploads.md). The API signs upload URLs with it; the worker reads, puts and
-// removes objects with it. It speaks Storage's REST API with the Supabase secret key, as supabase-js
+// docs/plans/stage-1-uploads.md, stage-1-verification.md). The API signs upload URLs and short-lived
+// read URLs with it; the worker reads, puts and removes objects with it. It speaks Storage's REST API with the Supabase secret key, as supabase-js
 // sends a key that is no JWT (`apikey`, and the same key in `Authorization`), at the endpoints
 // `tools/ops` already uses on `dev` (tools/ops/src/supabase-probe.ts `storageChecks`).
 //
@@ -8,7 +8,7 @@
 // body limit. A failure is a `StorageFault` naming the operation and its kind, never a URL, a token,
 // a key or an object's path (T13, T57): a log line or an error can carry it as it is.
 
-export type StorageOperation = "sign_upload" | "read" | "put" | "remove";
+export type StorageOperation = "sign_upload" | "sign_read" | "read" | "put" | "remove";
 
 /**
  * - `refused`: Storage answered a refusal (a 4xx that isn't "not found" or "exists"): the request or
@@ -41,6 +41,11 @@ export type ReadResult =
 export interface StorageAdapter {
   /** A signed URL for one `PUT` of the object at `path` in `bucket`; it never overwrites one (ADR-010). */
   signUpload(bucket: string, path: string): Promise<string>;
+  /**
+   * Signed read URLs for the objects at `paths` in `bucket`, by path, each working for `seconds`
+   * (ADR-010: short-lived, issued after the API's own check), in one call. Never stored or logged.
+   */
+  signReads(bucket: string, paths: readonly string[], seconds: number): Promise<Map<string, string>>;
   /** The object's bytes, up to `maxBytes`; `absent` when there's none. */
   read(bucket: string, path: string, maxBytes: number): Promise<ReadResult>;
   /** Puts the object; `upsert` replaces one already there (the worker's own copy, on a retry). */
@@ -137,6 +142,17 @@ function faultOf(operation: StorageOperation, status: number, json: unknown): St
   return new StorageFault(operation, "refused", status);
 }
 
+/**
+ * A signed read URL that Storage serves as an attachment named `name` (its `download` parameter, after
+ * the token, as supabase-js adds it): the browser saves the file and never shows it in a page.
+ */
+export function asAttachment(url: string, name: string): string {
+  return `${url}&download=${encodeURIComponent(name)}`;
+}
+
+/** The most of a batch of read signatures read: a few hundred bytes a URL. */
+const MAX_SIGNED_BYTES = 1_000_000;
+
 /** The object's path in Storage's URLs, each segment escaped (an id holds only `[A-Za-z0-9_-]`). */
 function objectPath(bucket: string, path: string): string {
   return [bucket, ...path.split("/")].map((segment) => encodeURIComponent(segment)).join("/");
@@ -198,6 +214,41 @@ export function supabaseStorage(
         throw new StorageFault("sign_upload", "unavailable", reply.status);
       }
       return `${config.base}${signed}`;
+    },
+
+    async signReads(bucket, paths, seconds) {
+      const wanted = new Set(paths);
+      if (wanted.size === 0) return new Map();
+      const reply = answered(
+        "sign_read",
+        await ask(
+          "sign_read",
+          `${config.base}/object/sign/${encodeURIComponent(bucket)}`,
+          {
+            method: "POST",
+            headers: { ...key, "content-type": "application/json" },
+            body: JSON.stringify({ expiresIn: seconds, paths: [...wanted] }),
+          },
+          () => MAX_SIGNED_BYTES,
+        ),
+      );
+      if (reply.status !== 200) throw faultOf("sign_read", reply.status, reply.json);
+      if (!Array.isArray(reply.json)) throw new StorageFault("sign_read", "unavailable", reply.status);
+      const signed = new Map<string, string>();
+      for (const item of reply.json as unknown[]) {
+        const path = field(item, "path");
+        const url = field(item, "signedURL");
+        if (typeof path !== "string" || !wanted.has(path)) continue;
+        // Storage names an object it couldn't sign (one that isn't there) with an error and no URL.
+        if (typeof url !== "string") throw new StorageFault("sign_read", "refused", reply.status);
+        const prefix = `/object/sign/${objectPath(bucket, path)}?`;
+        if (!url.startsWith(prefix) || !/[?&]token=[^&]+/u.test(url)) {
+          throw new StorageFault("sign_read", "unavailable", reply.status);
+        }
+        signed.set(path, `${config.base}${url}`);
+      }
+      if (signed.size !== wanted.size) throw new StorageFault("sign_read", "unavailable", reply.status);
+      return signed;
     },
 
     async read(bucket, path, maxBytes) {

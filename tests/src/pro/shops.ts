@@ -107,3 +107,83 @@ export async function verify(
     UPDATE app.verification SET status = ${status}, permitted_activities = ${activities as string[]}
     WHERE merchant_id = ${merchantId}`;
 }
+
+export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo";
+
+export interface PlantedUpload {
+  readonly status?: "pending" | "processing" | "ready" | "rejected";
+  readonly contentType?: "image/jpeg" | "image/png" | "application/pdf";
+  readonly width?: number;
+  readonly height?: number;
+}
+
+/**
+ * An upload planted directly, as the worker leaves it (slice 5u): by default ready, with its checked
+ * copy in the fake Storage, so a read URL can be signed for it.
+ */
+export async function plantUpload(
+  kit: Kit,
+  merchantId: string,
+  uploaderId: string,
+  purpose: UploadPurpose,
+  planted: PlantedUpload = {},
+): Promise<string> {
+  const id = uid("upl");
+  const status = planted.status ?? "ready";
+  const contentType = planted.contentType ?? (purpose === "verification_document" ? "application/pdf" : "image/jpeg");
+  const ready = status === "ready";
+  const image = ready && contentType !== "application/pdf";
+  await kit.sql`
+    INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
+                            ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+    VALUES (${id}, ${merchantId}, ${uploaderId}, ${purpose}, ${contentType}, 120000, ${status},
+            ${status === "rejected" ? "type" : null}, ${ready ? 98000 : null},
+            ${image ? (planted.width ?? 1200) : null}, ${image ? (planted.height ?? 900) : null},
+            '2026-12-02T10:38:00Z', '2026-12-02T08:40:00Z', ${ready ? "2026-12-02T08:41:00Z" : null},
+            '2026-12-02T08:41:00Z')`;
+  if (ready) {
+    kit.storage.objects.set(`monbro-private/checked/${id}`, {
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType,
+      cacheControl: "no-store",
+    });
+  }
+  return id;
+}
+
+/** PATCH /v1/branches/{id} with `payload`, at the branch's current version unless `version` is given. */
+export async function patchBranch(
+  kit: Kit,
+  token: string,
+  branchId: string,
+  payload: Json,
+  version?: number,
+): Promise<LightMyRequestResponse> {
+  const current = version ?? ((await kit.get(`/v1/branches/${branchId}`, token)).json<Json>()["version"] as number);
+  return call(kit, "PATCH", `/v1/branches/${branchId}`, token, {
+    payload,
+    headers: { "if-match": `"${String(current)}"` },
+  });
+}
+
+/** Gives the shop's first branch a ready photo of its owner's, through the API: then it can be submitted. */
+export async function withPhoto(kit: Kit, at: Shop): Promise<string> {
+  const photo = await plantUpload(kit, at.merchantId, at.owner.id, "branch_photo");
+  const answer = await patchBranch(kit, at.owner.access, at.branchId, { photo_upload_ids: [photo] });
+  if (answer.statusCode !== 200) throw new Error(`shops: attaching a photo answered ${String(answer.statusCode)}`);
+  return photo;
+}
+
+/** POST /v1/merchants/{id}/verification-submissions with a fresh Idempotency-Key, unless one is given. */
+export function submit(
+  kit: Kit,
+  token: string | undefined,
+  merchantId: string,
+  payload: Json = { documents: [] },
+  key: string | null = randomUUID(),
+): Promise<LightMyRequestResponse> {
+  return call(kit, "POST", `/v1/merchants/${merchantId}/verification-submissions`, token, {
+    payload,
+    headers: key === null ? {} : { "idempotency-key": key },
+  });
+}
