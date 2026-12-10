@@ -3,7 +3,16 @@
 // steps every test takes through it: ask for a code, verify it, enrol, verify the second factor.
 // Every number and installation it hands out is removed with what the API wrote for it.
 import { buildApp, runStaffCommand, type StudioRole } from "@monbro/api";
-import { fakeClock, recordingSms, testAuth, totpAt, type FakeClock, type RecordingSms } from "@monbro/api/testing";
+import {
+  fakeClock,
+  fakeStorage,
+  recordingSms,
+  testAuth,
+  totpAt,
+  type FakeClock,
+  type FakeStorage,
+  type RecordingSms,
+} from "@monbro/api/testing";
 import type { AuthConfig } from "@monbro/api/testing";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import type { Sql } from "postgres";
@@ -20,6 +29,8 @@ export interface Kit {
   readonly clock: FakeClock;
   readonly sms: RecordingSms;
   readonly auth: AuthConfig;
+  /** The in-memory Storage the app signs uploads with. */
+  readonly storage: FakeStorage;
   /** Every log line the app wrote. */
   readonly logs: string[];
   /** A fresh synthetic number, removed at the end. */
@@ -89,8 +100,9 @@ export function makeKit(options: { testCodes?: Record<string, string> } = {}): K
   const auth = testAuth(options.testCodes);
   const sms = recordingSms(auth);
   const logs: string[] = [];
+  const storage = fakeStorage();
   const app = buildApp(
-    { sql, clock, auth, sms, environment: "dev" },
+    { sql, clock, auth, sms, environment: "dev", storage },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   const phones: string[] = [];
@@ -102,6 +114,7 @@ export function makeKit(options: { testCodes?: Record<string, string> } = {}): K
     clock,
     sms,
     auth,
+    storage,
     logs,
     number() {
       const phone = syntheticNumber();

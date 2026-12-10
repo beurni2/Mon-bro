@@ -2,7 +2,7 @@
 // every registered route has a row, every row's cells are the roles the world can make now, and
 // every answer and log line of the run passes the leak scanner.
 import { buildApp, connect, HANDLERS, prepareClock, type Clock } from "@monbro/api";
-import { recordingSms, testAuth } from "@monbro/api/testing";
+import { fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
 import type { Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -18,6 +18,7 @@ const sql = appSql(4);
 const codes = new Map<string, string>();
 const auth = { ...testAuth(), testCodes: codes };
 const sms = recordingSms(auth);
+const storage = fakeStorage();
 let clock: Clock;
 let world: PlantedWorld;
 const pools: Sql[] = [];
@@ -38,7 +39,7 @@ function build(database: "answers" | "unreachable"): Promise<Target> {
   const pool = database === "answers" ? sql : connect("postgresql://monbro_app:unused@127.0.0.1:1/postgres");
   if (pool !== sql) pools.push(pool);
   const app = buildApp(
-    { sql: pool, clock, auth, sms, environment: "dev" },
+    { sql: pool, clock, auth, sms, environment: "dev", storage },
     { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
   );
   return Promise.resolve({ app, logs });

@@ -6,8 +6,10 @@
 //
 // The checks run the image with no network and no configuration, as `docker run` gives it, and fail
 // on the first that doesn't hold: it runs as `node`, at the Node the Dockerfile pins, through the base
-// image's own entrypoint and the API's command; every module the API serves from loads; a bare start
-// refuses for want of DATABASE_URL, with no inspector, so it holds no configuration of its own; no
+// image's own entrypoint and the API's command; every module the API serves from loads, and the
+// worker's (infra/api/fly.toml's second process group), with `sharp` checking an image inside it; a
+// bare start of either refuses for want of DATABASE_URL, with no inspector, so it holds no
+// configuration of its own; no
 // test, test double, dev tool, dotfile or other stray file is inside; the API can change none of its
 // files; and its settings name no secret (T57). Running it against a database is the session's check
 // and `dev`'s (docs/JOURNAL.md).
@@ -22,6 +24,20 @@ const TAG = "monbro-api:build";
 /** The base image's entrypoint, which runs the command as given, and the API's command. */
 const ENTRYPOINT = ["docker-entrypoint.sh"];
 const COMMAND = ["node", "--disable-sigusr1", "src/server.ts"];
+/** The worker's command, infra/api/fly.toml's process group `worker` (ADR-024). */
+const WORKER_COMMAND = ["node", "--disable-sigusr1", "src/worker.ts"];
+/**
+ * Loads the worker's modules and checks a small PNG with them: `sharp`'s prebuilt libvips for
+ * x86-64 Linux, which only this image's platform loads, decodes and writes it again.
+ */
+const WORKER_LOADS = [
+  'const { checkFile } = await import("/app/services/api/src/media/check.ts");',
+  'await import("/app/services/api/src/worker-loop.ts");',
+  'const sharp = (await import("sharp")).default;',
+  'const png = new Uint8Array(await sharp({ create: { width: 3, height: 2, channels: 3, background: "#f5c518" } }).png().toBuffer());',
+  'const checked = await checkFile(png, { contentType: "image/png", byteSize: png.length });',
+  'if (!checked.ok || checked.width !== 3 || checked.height !== 2) throw new Error("sharp refused a PNG");',
+].join(" ");
 /** A check that runs longer than this has hung: a module that blocks as it loads, say. */
 const RUN_TIMEOUT_MS = 120_000;
 /** Packages only a developer or a test uses: none may reach the image. */
@@ -118,6 +134,8 @@ export function check(image: string): void {
   // app.ts builds the server from every route, so importing it loads every module the API serves from.
   const loaded = inside(image, ["node", "--input-type=module", "-e", 'await import("/app/services/api/src/app.ts")']);
   if (loaded.status !== 0) fail(`the API's modules don't load in the image: ${loaded.output.trim()}`);
+  const worker = inside(image, ["node", "--input-type=module", "-e", WORKER_LOADS]);
+  if (worker.status !== 0) fail(`the worker's modules don't load or check an image in it: ${worker.output.trim()}`);
 
   // The pooler's TLS reads its root only when it first connects, so a missing or changed root would
   // otherwise show only on dev.
@@ -139,6 +157,16 @@ export function check(image: string): void {
       `a bare start should refuse for want of DATABASE_URL; it said (exit ${String(bare.status)}): ${bare.output.trim()}`,
     );
   }
+  const bareWorker = inside(image, WORKER_COMMAND);
+  if (
+    bareWorker.status === 0 ||
+    !bareWorker.output.includes("worker: DATABASE_URL is missing") ||
+    bareWorker.output.includes("Debugger")
+  ) {
+    fail(
+      `a bare start of the worker should refuse for want of DATABASE_URL; it said (exit ${String(bareWorker.status)}): ${bareWorker.output.trim()}`,
+    );
+  }
 
   const tests = shell(
     image,
@@ -158,8 +186,9 @@ export function check(image: string): void {
   if (secrets.length > 0) fail(`the image's settings name a secret: ${secrets.join(", ")}`);
 
   console.log(
-    `image: ${image} checked: runs \`${COMMAND.join(" ")}\` as node (uid ${uid}) on Node ${version}, loads the API and Supabase's pinned root, ` +
-      `refuses a bare start, holds no test, dev tool or stray file, can't change its files, and sets ${named.join(", ")}`,
+    `image: ${image} checked: runs \`${COMMAND.join(" ")}\` as node (uid ${uid}) on Node ${version}, loads the API, the worker ` +
+      `(sharp checking a PNG) and Supabase's pinned root, refuses a bare start of either, holds no test, dev tool or stray file, ` +
+      `can't change its files, and sets ${named.join(", ")}`,
   );
 }
 

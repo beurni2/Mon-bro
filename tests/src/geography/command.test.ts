@@ -10,7 +10,14 @@ import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer } from "./places.ts";
 
 const kit = makeKit();
-const deps: Deps = { sql: kit.sql, clock: kit.clock, auth: kit.auth, sms: kit.sms, environment: "dev" };
+const deps: Deps = {
+  sql: kit.sql,
+  clock: kit.clock,
+  auth: kit.auth,
+  sms: kit.sms,
+  environment: "dev",
+  storage: kit.storage,
+};
 const OPERATION = "testReplay";
 
 afterAll(async () => {

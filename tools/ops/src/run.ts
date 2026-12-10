@@ -56,6 +56,8 @@ export interface OpsContext {
   readonly say: (line: string) => void;
   /** Tells the redactor of a secret the script made, so no line can print it. */
   readonly hold: (value: string) => void;
+  /** Waits `ms` milliseconds (the probe, past a signed URL's expiry); real time unless a test passes one. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 interface Script {
@@ -343,21 +345,32 @@ const staffScript: Script = {
 
 const supabaseProbeScript: Script = {
   about:
-    "check that dev's Supabase project is closed: its Data API's settings, its database as monbro_app reads it, and its public doors",
+    "check that dev's Supabase project is closed: its Data API's settings, its database as monbro_app reads it, its public doors and Auth's sign-ups, then with SUPABASE_SECRET_KEY Auth's users and Storage's buckets, a test object and a signed URL's expiry (ADR-038)",
   async run(ctx) {
     optionsOf(ctx.args, {}, "supabase-probe");
     const variables = readVariables(ctx.env, [
       "SUPABASE_ACCESS_TOKEN",
       "SUPABASE_PUBLISHABLE_KEY",
       "SUPABASE_PROJECT_REF",
+      "SUPABASE_SECRET_KEY",
     ]);
     const ref = projectRef(variables.SUPABASE_PROJECT_REF);
+    const key = secretKey(variables.SUPABASE_SECRET_KEY);
+    ctx.hold(key);
     const db = devDatabase(ctx);
     const checks = await probeChecks(
       ctx.fetch,
       ref,
-      { accessToken: variables.SUPABASE_ACCESS_TOKEN, publishableKey: variables.SUPABASE_PUBLISHABLE_KEY },
-      ctx.hold,
+      {
+        accessToken: variables.SUPABASE_ACCESS_TOKEN,
+        publishableKey: variables.SUPABASE_PUBLISHABLE_KEY,
+        secretKey: key,
+      },
+      {
+        random: ctx.random,
+        sleep: ctx.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
+        hold: ctx.hold,
+      },
       () => asApp(ctx, "supabase-probe", db.appUrl, (sql) => databaseChecks(sql)),
     );
     for (const check of checks) ctx.say(`supabase-probe: ${reportLine(check)}`);

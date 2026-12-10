@@ -149,6 +149,17 @@ export interface PlantedWorld extends World {
     readonly competitor: string;
     readonly competitorBranch: string;
     readonly archived: string;
+    /**
+     * Uploads for the merchant (ADR-010), each read by its uploader alone: the owner's photo, still
+     * pending, and another, ready; the manager's, rejected; and one the revoked manager made before
+     * losing the grant.
+     */
+    readonly uploads: {
+      readonly owner: string;
+      readonly ownerReady: string;
+      readonly manager: string;
+      readonly revoked: string;
+    };
   };
   /** The world's merchant's version now. */
   merchantVersion(): Promise<number>;
@@ -374,6 +385,7 @@ export async function plantWorld(
   const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
   const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
   const verification = random("ver");
+  const uploads = { owner: random("upl"), ownerReady: random("upl"), manager: random("upl"), revoked: random("upl") };
   const publicIds = {
     branch: random("bq"),
     otherBranch: random("bq"),
@@ -402,6 +414,12 @@ export async function plantWorld(
     shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
     shopSentinel("the archived zone's branch's public id", [publicIds.archivedBranch], ["staff.owner"]),
     shopSentinel("the competitor's branch's public id", [publicIds.competitor], []),
+    shopSentinel("the owner's upload's id", [uploads.owner], ["staff.owner"]),
+    shopSentinel("the owner's ready upload's id", [uploads.ownerReady], ["staff.owner"]),
+    // The worker's facts of its copy: no answer carries them (Upload's whitelist).
+    shopSentinel("the ready upload's checked size", ["98765"], []),
+    shopSentinel("the manager's upload's id", [uploads.manager], ["staff.manager"]),
+    shopSentinel("the revoked manager's upload's id", [uploads.revoked], []),
   );
   const people: [string, StaffWorldRole | "the competitor's owner"][] = [
     ...(
@@ -481,6 +499,24 @@ export async function plantWorld(
                                    updated_at)
       VALUES (${random("grt")}, ${merchant}, ${branch}, ${staffUsers["staff.revoked"]}, 'manager', ${DAY_BEFORE},
               ${AT}, ${DAY_BEFORE}, ${AT})`;
+    const pending: [string, string, string | null][] = [
+      [uploads.owner, staffUsers["staff.owner"], null],
+      [uploads.manager, staffUsers["staff.manager"], "type"],
+      [uploads.revoked, staffUsers["staff.revoked"], null],
+    ];
+    for (const [id, uploader, rejection] of pending) {
+      await tx`
+        INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
+                                url_expires_at, created_at, updated_at)
+        VALUES (${id}, ${merchant}, ${uploader}, 'branch_photo', 'image/jpeg', 120000,
+                ${rejection === null ? "pending" : "rejected"}, ${rejection}, ${AT}, ${DAY_BEFORE}, ${AT})`;
+    }
+    // Ready: its checked copy's size and pixels are the worker's, and never in an answer (T14).
+    await tx`
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                              ready_byte_size, width, height, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${uploads.ownerReady}, ${merchant}, ${staffUsers["staff.owner"]}, 'branch_photo', 'image/jpeg', 120000,
+              'ready', 98765, 3071, 4093, ${AT}, ${DAY_BEFORE}, ${AT}, ${AT})`;
   });
 
   /**
@@ -587,7 +623,7 @@ export async function plantWorld(
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.app_user WHERE id = ${personId(role)}`;
       return row?.version ?? 0;
     },
-    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived },
+    shops: { merchant, branch, otherBranch, archivedBranch, competitor, competitorBranch, archived, uploads },
     async merchantVersion() {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.merchant WHERE id = ${merchant}`;
       return row?.version ?? 0;

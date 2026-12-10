@@ -188,6 +188,67 @@ export async function runCommand(
   }
 }
 
+/**
+ * What a prepared command's body ends with: the value to answer from once the transaction commits,
+ * and what its receipt keeps instead of an answer; or a refusal that writes nothing.
+ */
+export type Prepared<T> =
+  | {
+      readonly prepared: {
+        /** What the receipt stores, for a replay to answer from: ids, never a URL or a secret (T13). */
+        readonly kept: Readonly<Record<string, string>>;
+        readonly now: ServerNow;
+        readonly value: T;
+      };
+    }
+  | { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
+
+/**
+ * A command whose answer needs a call outside the database once it commits, such as Storage's
+ * signature on an upload URL, since no external call may hold a lock (T24): steps 1 to 7 as
+ * `runCommand` runs them, but the receipt stores the body's `kept` (ids), never the answer, so a
+ * signed URL is never kept to be replayed. A replay with the same key and body asks `mayReplay`, then
+ * `again` with what was kept, in the same transaction; with another body, IDEMPOTENCY_MISMATCH. The
+ * caller makes the external call and the answer from the value once this returns.
+ */
+export async function runPrepared<T>(
+  deps: Deps,
+  receipt: Receipt,
+  body: (tx: postgres.TransactionSql) => Promise<Prepared<T>>,
+  again: (tx: postgres.TransactionSql, kept: Readonly<Record<string, unknown>>) => Promise<Prepared<T>>,
+): Promise<{ readonly value: T } | { readonly refusal: ErrorCodeName; readonly facts: ErrorFacts }> {
+  try {
+    return await deps.sql.begin(async (tx) => {
+      const reserved = await reserve(tx, receipt);
+      if (reserved.kind !== "reserved") {
+        const refused = await receipt.mayReplay(tx, reserved.answer);
+        if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
+        if (reserved.kind === "mismatch") throw new Refused("IDEMPOTENCY_MISMATCH", {});
+        const kept = JSON.parse(reserved.answer) as unknown;
+        if (kept === null || typeof kept !== "object" || Array.isArray(kept)) {
+          throw new Error("command: a prepared receipt keeps an object");
+        }
+        const outcome = await again(tx, kept as Record<string, unknown>);
+        if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
+        return { value: outcome.prepared.value };
+      }
+      const outcome = await body(tx);
+      if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
+      const { kept, now, value } = outcome.prepared;
+      await tx`
+        UPDATE app.idempotency_record
+        SET status = 201, answer = ${JSON.stringify(kept)}, stored_at = ${pgInstant(now.epochMicroseconds)}
+        WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
+          AND idempotency_key = ${receipt.key}
+      `;
+      return { value };
+    });
+  } catch (error) {
+    if (error instanceof Refused) return { refusal: error.refusal, facts: error.facts };
+    throw error;
+  }
+}
+
 // The geography's lock: the bytes of "monbro:g" read as a bigint, as the migrations' lock is
 // "monbro:m" (./db/migrate.ts), so neither takes the other's.
 const GEOGRAPHY_LOCK = 0x6d6f6e62726f3a67n;

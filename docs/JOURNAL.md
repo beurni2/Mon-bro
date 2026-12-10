@@ -95,7 +95,7 @@ The layout as Stage 0 builds it. The starter pack holds only `docs/`, `design/`,
 |---|---|---|
 | `apps/mobile/` | The Expo app (buyer and Espace Pro), its fixtures, the Lab, tests and Maestro flows | app |
 | `apps/site/`, `apps/studio/` | The public and legal pages; Founder Studio | web |
-| `services/api/` | The API and the worker (`@monbro/api`): modules, the authorization and time modules, serializers, adapters. From slice 5: Fastify 5.12.8 with the contract's operations registered as routes, postgres.js 4.2.0 | api |
+| `services/api/` | The API and the worker (`@monbro/api`): modules, the authorization and time modules, serializers, adapters. From slice 5: Fastify 5.12.8 with the contract's operations registered as routes, postgres.js 4.2.0. From Stage 1's slice 5u: the Storage adapter (`src/storage/`), the jobs (`jobs.ts`) and the worker's process (`worker.ts`, Fly's process group `worker`), with sharp 0.35.6 to check and strip images (`src/media/`) | api |
 | `packages/domain/` | Money and tier arithmetic, time windows, state machines, eligibility order, French formatting | api |
 | `packages/contracts/` | The v1 contract: TypeBox schemas and operations as data (`src/`), the specs' fixtures (`src/fixtures/`), the generated and committed `openapi.json`, the errors' French messages (`strings/shared.errors.json`) and the Prism mock (ADR-031); changed only in the api lane's own PR | api |
 | `packages/design-tokens/` | The tokens, generated from the founder's `mon_bro.json` | the one session in Stage 0, then app |

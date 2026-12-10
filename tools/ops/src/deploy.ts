@@ -19,9 +19,13 @@
 //      the digest read;
 //   5. `flyctl deploy` with infra/<app>/fly.toml and that tag;
 //   6. every Machine of the app, started or stopped, has the pushed digest (flyctl updates a stopped
-//      Machine and leaves it stopped: v0.5.28's deploy/machines_launchinput.go, `shouldSkipLaunch`);
+//      Machine and leaves it stopped: v0.5.28's deploy/machines_launchinput.go, `shouldSkipLaunch`),
+//      and each process group infra/<app>/fly.toml names (the API's `app` and `worker`) has one, in
+//      no other group (flyctl's deploy makes one for a new group and destroys those of a group no
+//      longer named: Fly's docs, "Run multiple process groups in an app");
 //   7. the app's public health path answers 200 over HTTPS, which starts a stopped Machine;
-//   8. listed again, every Machine has the pushed digest and at least one is started.
+//   8. listed again, every Machine has the pushed digest and at least one is started, of each group
+//      named: the worker has no HTTP check, so nothing else would show it stopped.
 // A step that fails prints the last lines its program wrote, through the redactor (output.ts).
 
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
@@ -90,9 +94,32 @@ export interface Machine {
   readonly id: string;
   readonly state: string;
   readonly digest: string | undefined;
+  /** Its process group (`config.metadata.fly_process_group`), if it names one. */
+  readonly group: string | undefined;
 }
 
-/** Every Machine's id, state and the digest it has, from `machines list --json`. */
+/**
+ * The process groups an app's fly.toml names in `[processes]`, by name; none when it has no such
+ * table (the image's own command alone). Only `name = "command"` lines are read there; any other
+ * refuses the deploy.
+ */
+export function processGroups(flyToml: string): string[] {
+  const lines = flyToml.split("\n").map((line) => line.trim());
+  const start = lines.indexOf("[processes]");
+  if (start < 0) return [];
+  const groups: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.startsWith("[")) break;
+    if (line === "" || line.startsWith("#")) continue;
+    const name = /^([a-z][a-z0-9_-]{0,30}) = "[^"\\]+"$/u.exec(line)?.[1];
+    if (name === undefined) throw new OpsError("deploy: fly.toml's [processes] has a line the deploy doesn't read");
+    groups.push(name);
+  }
+  if (groups.length === 0) throw new OpsError("deploy: fly.toml's [processes] names no process group");
+  return groups;
+}
+
+/** Every Machine's id, state, the digest it has and its process group, from `machines list --json`. */
 export function machinesOf(stdout: string): Machine[] {
   let answer: unknown;
   try {
@@ -110,12 +137,15 @@ export function machinesOf(stdout: string): Machine[] {
     }
     const state = machine?.["state"];
     const fromRef = record(machine?.["image_ref"])?.["digest"];
-    const image = record(machine?.["config"])?.["image"];
+    const config = record(machine?.["config"]);
+    const image = config?.["image"];
     const fromImage = typeof image === "string" ? image.split("@")[1] : undefined;
+    const group = record(config?.["metadata"])?.["fly_process_group"];
     return {
       id,
       state: typeof state === "string" ? state : "unknown",
       digest: typeof fromRef === "string" && fromRef !== "" ? fromRef : fromImage,
+      group: typeof group === "string" && group !== "" ? group : undefined,
     };
   });
 }
@@ -188,6 +218,7 @@ export async function deploy(input: DeployInput): Promise<void> {
     throw new OpsError("deploy: refused: the checkout's HEAD isn't GITHUB_SHA");
   }
   const rules = contextRules(await readFile(join(repo, "infra", app, "Dockerfile.dockerignore"), "utf8"));
+  const groups = processGroups(await readFile(join(repo, "infra", app, "fly.toml"), "utf8"));
   const ignored = await spawn(
     "git",
     ["-C", repo, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ...rules.allowed],
@@ -271,12 +302,24 @@ export async function deploy(input: DeployInput): Promise<void> {
           `deploy: ${other.map((machine) => machine.id).join(", ")} of ${name} doesn't have the pushed digest`,
         );
       }
+      if (groups.length > 0) {
+        const stray = machines.filter((machine) => machine.group === undefined || !groups.includes(machine.group));
+        if (stray.length > 0) {
+          throw new OpsError(
+            `deploy: ${stray.map((machine) => machine.id).join(", ")} of ${name} is in no process group fly.toml names`,
+          );
+        }
+        const missing = groups.filter((group) => !machines.some((machine) => machine.group === group));
+        if (missing.length > 0) {
+          throw new OpsError(`deploy: ${name} has no Machine in its process group(s) ${missing.join(", ")}`);
+        }
+      }
       return machines;
     };
+    const described = (machine: Machine) =>
+      `${machine.id} (${machine.group === undefined ? "" : `${machine.group}, `}${machine.state})`;
     const machines = await listMachines();
-    say(
-      `deploy: ${machines.map((machine) => `${machine.id} (${machine.state})`).join(", ")} of ${name} have ${digest}`,
-    );
+    say(`deploy: ${machines.map(described).join(", ")} of ${name} have ${digest}`);
 
     // 7. Fly's proxy answers, over HTTPS, from the app, starting a stopped Machine.
     const url = `https://${name}.fly.dev${HEALTH[app]}`;
@@ -303,7 +346,14 @@ export async function deploy(input: DeployInput): Promise<void> {
     const started = after.filter((machine) => machine.state === "started");
     if (started.length === 0)
       throw new OpsError(`deploy: no Machine of ${name} is started after its health path answered`);
-    say(`deploy: ${started.map((machine) => machine.id).join(", ")} of ${name} started on ${digest}`);
+    const idle = groups.filter((group) => !started.some((machine) => machine.group === group));
+    if (idle.length > 0) {
+      throw new OpsError(`deploy: no Machine of ${name}'s process group(s) ${idle.join(", ")} is started`);
+    }
+    const startedNames = started.map((machine) =>
+      machine.group === undefined ? machine.id : `${machine.id} (${machine.group})`,
+    );
+    say(`deploy: ${startedNames.join(", ")} of ${name} started on ${digest}`);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
