@@ -27,6 +27,7 @@ Where a render breaks a rule, the build follows the rule until the founder decid
 | KD13 | The two share templates | Their live text names Open Sans, while the brand's interface face is Source Sans 3 | brand p3 | The share images are set in Source Sans 3 unless the founder says otherwise |
 | KD14 | The tokens | No 12/16 size for the compact tab label that ux §02 allows | ux §02; brand/tokens/mon_bro.json | Handoff 0's component sheet settles the tab bar's type |
 | KD15 | B04 / Entrée, B04 / Suite, B15 / Plans d'offre, B15 / Plans d'achat, B17 / Acompte / Consentement accepté, B21 / Prix final / Remboursement en cours, B32 / Publier, B34 / Propositions, M04 / Tableau de bord, M23 / Répondre, M23 / Demande par zone, and the cover picture | The product names in lower case mid-sentence: "Les plans d’offre", "Les plans d’achat", "Créer un plan d’achat", "Publier le plan d’achat", "ce plan d’offre", "Résultat du plan d’offre", "Voir le plan d’offre", "Créer un plan d’offre", "Confirmer mes prix du jour" | T47; FQ27, answered by the founder on 7 December 2026 (ADR-030) | "Plan d’achat", "Plan d’offre" and "Prix du Jour" always capitalised; the copy lint fails the lower-case forms |
+| KD16 | B06 / Étape 1 | The budget's label reads "Budget total pour 1 article" | spec §4 ("The proposed label for the ceiling is “Budget total pour cette quantité”") | "Budget total pour cette quantité", the amount a total for the quantity; handoff 3's brief asks for it |
 
 ## Retired ids
 
@@ -96,7 +97,7 @@ ux §24 · app lane · Stage 2. The spec's variants: Correct extraction, media d
 |---|---|---|---|---|---|---|
 | B05 / Résultats | `B05-resultats` | Results |  |  | requested 3 | In handoff 3's brief (part 1) |
 | B05 / Corriger l'extraction | `B05-corriger-l-extraction` | Correct extraction |  | | deferred | Needs AI extraction, off by default (FQ14) |
-| B05 / Média refusé | `B05-media-refuse` | Media denied |  |  | deferred | A text path stays (spec §4); FQ14: search is typed while its default stands, so not in handoff 3; the composer's refused camera keeps the photo library and the text (B06) |
+| B05 / Média refusé | `B05-media-refuse` | Media denied |  |  | deferred | A text path stays (spec §4); FQ14 (Stage 5 at the earliest): search is typed while its default stands, so not in handoff 3; the composer's refused camera keeps the photo library and the text (B06) |
 | B05 / Aucun résultat | `B05-aucun-resultat` | Empty result |  |  | requested 3 | Offers Trouve-moi ça; In handoff 3's brief (part 1) |
 | B05 / Brouillon hors ligne | `B05-brouillon-hors-ligne` | Offline draft |  |  | requested 3 | In handoff 3's brief (part 1) |
 
@@ -106,7 +107,7 @@ ux §24, §06, §07 · app lane · Stage 2. The spec's variants: Saved draft, qu
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B06 / Étape 1 | `B06-etape-1` | Composer (render) | `ux-v1/B06-etape-1.png` |  | requested 3 | "Ce budget reste privé" beside the budget; In handoff 3's brief (part 1), with its 200 % frame |
+| B06 / Étape 1 | `B06-etape-1` | Composer (render) | `ux-v1/B06-etape-1.png` |  | requested 3 | "Ce budget reste privé" beside the budget; KD16; In handoff 3's brief (part 1), with its 200 % frame |
 | B06 / Brouillon enregistré | `B06-brouillon-enregistre` | Saved draft |  |  | requested 3 | In handoff 3's brief (part 1) |
 | B06 / Quantité modifiée | `B06-quantite-modifiee` | Quantity change |  |  | requested 3 | The budget is a total for the quantity (spec §4); In handoff 3's brief (part 1) |
 | B06 / Montant invalide | `B06-montant-invalide` | Invalid amount |  |  | requested 3 | In handoff 3's brief (part 1) |
@@ -121,7 +122,7 @@ ux §24, §06 · app lane · Stage 2. The spec's variants: Defaults, one-off add
 | B07 / Zones par défaut | `B07-zones-par-defaut` | Defaults |  |  | requested 3 | In handoff 3's brief (part 1) |
 | B07 / Zones ajoutées | `B07-zones-ajoutees` | One-off additions |  |  | requested 3 | "Pour cette recherche"; In handoff 3's brief (part 1) |
 | B07 / Aperçu boutique | `B07-apercu-boutique` | What branches will see, and "Visible uniquement par toi" (ux §06) |  |  | requested 3 | No budget in the shops' preview (T8); In handoff 3's brief (part 1) |
-| B07 / Coordonnées détectées | `B07-coordonnees-detectees` | A visible description that seems to hold a phone number: warned before publishing (spec §4) |  |  | requested 3 | Stage 2 (`docs/plans/stage-2-app.md`); In handoff 3's brief (part 1) |
+| B07 / Coordonnées détectées | `B07-coordonnees-detectees` | Visible text that seems to hold personal contact details, a phone number for example: warned before publishing (spec §4, T14) |  |  | requested 3 | Stage 2 (`docs/plans/stage-2-app.md`); In handoff 3's brief (part 1) |
 | B07 / Envoi en double | `B07-envoi-en-double` | Duplicate submit |  |  | requested 3 | One request per key (T54); In handoff 3's brief (part 1) |
 | B07 / Recherche publiée | `B07-recherche-publiee` | Published confirmation |  |  | requested 3 | In handoff 3's brief (part 1) |
 
@@ -149,6 +150,7 @@ ux §24, §06, §07 · app lane · Stage 2. The spec's variants: Alternatives, s
 | B09 / Offre | `B09-offre` | One offer opened from the comparison: reserve, ask, decline (ux §06) |  |  | requested 3 | Stage 2 (`docs/plans/stage-2-app.md`); In handoff 3's brief (part 1), with its 200 % frame |
 | B09 / Alternative | `B09-alternative` | Alternatives |  |  | requested 3 | Labelled "Alternative" (T28); In handoff 3's brief (part 1) |
 | B09 / À reconfirmer | `B09-a-reconfirmer` | Stale revision |  |  | requested 3 | Can't reserve (T26); In handoff 3's brief (part 1) |
+| B09 / Offre modifiée | `B09-offre-modifiee` | The shop revised its offer: "La boutique a modifié son offre.", compared before any reservation (ux §23; T27) |  |  | requested 3 | Stage 2 (`docs/plans/stage-2-app.md`); In handoff 3's brief (part 1) |
 | B09 / Offre expirée | `B09-offre-expiree` | Expired offer |  |  | requested 3 | Readable, action disabled (T27); In handoff 3's brief (part 1) |
 | B09 / Conversation | `B09-conversation` | Private thread |  |  | requested 3 | One buyer, one branch (T10); In handoff 3's brief (part 1) |
 | B09 / Conversation sans réponse | `B09-conversation-sans-reponse` | Unanswered thread |  |  | requested 3 | In handoff 3's brief (part 1) |
@@ -282,6 +284,7 @@ ux §25, §15 · app lane · Stage 2. The spec's variants: Ordinary total, hold 
 | B22 / Prix modifié | `B22-prix-modifie` | Price changed |  |  | requested 3 | Fresh review (T27); In handoff 3's brief (part 1) |
 | B22 / Annulée | `B22-annulee` | Canceled |  |  | requested 3 | In handoff 3's brief (part 1) |
 | B22 / Rupture de stock | `B22-rupture-de-stock` | Out of stock |  |  | requested 3 | "La taille M vient d'être réservée." (T24); In handoff 3's brief (part 1) |
+| B22 / Boutique suspendue | `B22-boutique-suspendue` | A reservation whose branch was suspended after it was made: history and support kept, a way on (spec A14) |  |  | requested 3 | Stage 2; the api lane's FQ46; In handoff 3's brief (part 1) |
 
 ### B23 · Pickup (Retrait)
 
@@ -294,6 +297,7 @@ ux §25, §08 · app lane · Stage 2. The spec's variants: Ready, expired, alrea
 | B23 / Déjà remis | `B23-deja-remis` | Already redeemed |  |  | requested 3 | In handoff 3's brief (part 1) |
 | B23 / Rien à payer | `B23-rien-a-payer` | Zero balance |  |  | spec only | Prepaid: 0 F, refund tracked apart (T25); Stage 6: needs paid campaigns, so not in handoff 3 |
 | B23 / Contesté | `B23-conteste` | Disputed |  |  | requested 3 | In handoff 3's brief (part 1) |
+| B23 / Hors connexion | `B23-hors-connexion` | B23 without a connection: the reservation as last refreshed, the code not shown (FQ50) |  |  | requested 3 | Stage 2; FQ50's default: a code already on screen stays while B23 is open, never saved (T13); In handoff 3's brief (part 1) |
 
 ### B24 · Receipt and review (Reçu)
 
@@ -625,7 +629,7 @@ ux §26, §17, §18 · app lane · Stage 2. The spec's variants: Validate code a
 | M17 / Retrait / Mauvaise boutique | `M17-retrait-mauvaise-boutique` | Wrong branch |  |  | requested 3 | In handoff 3's brief (part 2) |
 | M17 / Retrait / Déjà remis | `M17-retrait-deja-remis` | Already redeemed (ux §29's own example) |  |  | requested 3 | Returns the receipt; In handoff 3's brief (part 2) |
 | M17 / Retrait / Remise non confirmée | `M17-retrait-remise-non-confirmee` | Recover after timeout |  |  | requested 3 | "Remise non confirmée. Vérifiez la vente avant de recommencer."; In handoff 3's brief (part 2) |
-| M17 / Retrait / Prépayé | `M17-retrait-prepaye` | Fully prepaid, 0 F to collect |  |  | spec only | Stage 6; Stage 6: needs paid campaigns, so not in handoff 3 |
+| M17 / Retrait / Prépayé | `M17-retrait-prepaye` | Fully prepaid, 0 F to collect |  |  | spec only | Stage 6: needs paid campaigns, so not in handoff 3 |
 
 ### M18 · Finances (Finances)
 
