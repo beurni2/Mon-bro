@@ -261,6 +261,63 @@ describe("the authorization module", () => {
     });
   });
 
+  describe("uploads (createUpload, getUpload; ADR-010, T6, T7)", () => {
+    const create = (purpose: "verification_document" | "branch_photo" | "catalog_photo"): Request => ({
+      action: "upload.create",
+      merchantId: BOUTIQUE,
+      purpose,
+    });
+
+    it("takes a verification document from the merchant's owner alone, who alone submits it", () => {
+      expect(decide(owner, create("verification_document"), NOW)).toEqual(ALLOW);
+      for (const role of ["manager", "sales_clerk", "cashier", "finance"] as const) {
+        expect(decide(at(role), create("verification_document"), NOW), role).toEqual(FORBIDDEN);
+      }
+      expect(decide(competitor, create("verification_document"), NOW)).toEqual(NOT_FOUND);
+      expect(decide(ben, create("verification_document"), NOW)).toEqual(NOT_FOUND);
+    });
+
+    it("takes a photo from the owner or whoever holds manage_branches at one of its branches (FQ35)", () => {
+      for (const purpose of ["branch_photo", "catalog_photo"] as const) {
+        expect(decide(owner, create(purpose), NOW), purpose).toEqual(ALLOW);
+        expect(decide(at("manager", PISSY), create(purpose), NOW), purpose).toEqual(ALLOW);
+        for (const role of ["sales_clerk", "cashier", "finance"] as const) {
+          expect(decide(at(role), create(purpose), NOW), `${role} ${purpose}`).toEqual(FORBIDDEN);
+        }
+        expect(decide(competitorStaff, create(purpose), NOW), purpose).toEqual(NOT_FOUND);
+        expect(decide(ben, create(purpose), NOW), purpose).toEqual(NOT_FOUND);
+      }
+    });
+
+    it("counts only active grants: a revoked manager is refused as staff no longer is", () => {
+      const revoked = at("manager", GOUNGHIN, { revokedAt: NOW_US - 1n });
+      expect(decide(revoked, create("branch_photo"), NOW)).toEqual(NOT_FOUND);
+      const later = at("manager", GOUNGHIN, { startsAt: NOW_US + HOUR });
+      expect(decide(later, create("branch_photo"), NOW)).toEqual(NOT_FOUND);
+    });
+
+    it("shows an upload to its uploader alone, while they may still make it; to anyone else it's missing", () => {
+      const read = (
+        uploaderId: string,
+        purpose: "verification_document" | "branch_photo" = "branch_photo",
+      ): Request => ({
+        action: "upload.read",
+        merchantId: BOUTIQUE,
+        purpose,
+        uploaderId,
+      });
+      const manager = at("manager", PISSY);
+      expect(decide(manager, read(manager.userId), NOW)).toEqual(ALLOW);
+      expect(decide(owner, read(manager.userId), NOW)).toEqual(NOT_FOUND);
+      expect(decide(owner, read(owner.userId, "verification_document"), NOW)).toEqual(ALLOW);
+      expect(decide(at("cashier"), read("usr_cashier"), NOW)).toEqual(NOT_FOUND);
+      const revoked = at("manager", PISSY, { revokedAt: NOW_US - 1n });
+      expect(decide(revoked, read(revoked.userId), NOW)).toEqual(NOT_FOUND);
+      expect(decide(GUEST, read("usr_manager"), NOW)).toEqual(UNAUTHENTICATED);
+      expect(decide(studio(["admin"]), read("usr_staff"), NOW)).toEqual(UNAUTHENTICATED);
+    });
+  });
+
   describe("Studio (spec §32: least privilege, staff MFA)", () => {
     it("lets a Studio session through with a role the operation names, its second factor verified", () => {
       expect(decide(studio(["support"]), { action: "studio.call", roles: ["admin", "support"] }, NOW)).toEqual(ALLOW);

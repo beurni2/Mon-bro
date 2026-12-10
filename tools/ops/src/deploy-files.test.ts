@@ -15,13 +15,13 @@ import { WEB_COMMAND } from "./web-image.ts";
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
-type Value = string | number | boolean;
+type Value = string | number | boolean | readonly string[];
 type Table = Record<string, Value>;
 
 /**
  * The subset of TOML the three fly.toml files are written in: `[table]`, `[[array.of.tables]]` and
- * `key = value` with a plain string, an integer or a boolean. Any other line is refused, so a file
- * that grows past the subset fails here rather than being read wrong.
+ * `key = value` with a plain string, an integer, a boolean or a one-line list of plain strings. Any
+ * other line is refused, so a file that grows past the subset fails here rather than being read wrong.
  */
 function flyToml(path: string): Map<string, Table[]> {
   const tables = new Map<string, Table[]>([["", [{}]]]);
@@ -41,11 +41,17 @@ function flyToml(path: string): Map<string, Table[]> {
       tables.set(name, found);
       continue;
     }
-    const pair = /^([A-Za-z_][A-Za-z0-9_]*) = (?:"([^"\\]*)"|(-?\d+)|(true|false))$/u.exec(line);
+    const pair =
+      /^([A-Za-z_][A-Za-z0-9_]*) = (?:"([^"\\]*)"|(-?\d+)|(true|false)|\[((?:"[^"\\]*")(?:, "[^"\\]*")*)\])$/u.exec(
+        line,
+      );
     expect(pair, `${path}:${String(index + 1)} is outside the subset this test reads: ${line}`).not.toBeNull();
-    const [, key = "", text, integer, flag] = pair ?? [];
+    const [, key = "", text, integer, flag, list] = pair ?? [];
     expect(current[key], `${path}: ${key} twice`).toBeUndefined();
-    current[key] = text ?? (integer === undefined ? flag === "true" : Number(integer));
+    current[key] =
+      list !== undefined
+        ? list.split(", ").map((item) => item.slice(1, -1))
+        : (text ?? (integer === undefined ? flag === "true" : Number(integer)));
   }
   return tables;
 }
@@ -126,7 +132,7 @@ const APPS: readonly DevApp[] = ["api", "site", "studio"];
 const WEB = ["site", "studio"] as const;
 /** The only settings a fly.toml may set, each public (T57); every secret was staged by `ops`. */
 const ENV_ALLOWED: Readonly<Record<DevApp, readonly string[]>> = {
-  api: ["MONBRO_ENV"],
+  api: ["MONBRO_ENV", "SUPABASE_URL"],
   site: [],
   studio: ["MONBRO_API_URL"],
 };
@@ -169,7 +175,27 @@ describe.each(APPS)("infra/%s/fly.toml", (app) => {
     // The image comes from Fly's registry, pushed and checked by `ops deploy`.
     const sections = [...toml().keys()].sort();
     const expected = ["", "deploy", "http_service", "http_service.checks", "vm"];
-    expect(sections).toEqual((ENV_ALLOWED[app].length > 0 ? [...expected, "env"] : expected).sort());
+    if (ENV_ALLOWED[app].length > 0) expected.push("env");
+    if (app === "api") expected.push("processes");
+    expect(sections).toEqual(expected.sort());
+  });
+
+  it("runs the API and its worker as two process groups of the one image, each with --disable-sigusr1, and serves only the API", () => {
+    const service = one(toml(), "http_service");
+    if (app !== "api") {
+      expect(service["processes"]).toBeUndefined();
+      return;
+    }
+    // A group's command takes the place of the image's CMD and keeps its entrypoint (Fly's docs,
+    // "Run multiple process groups in an app"); `app` is the image's own command.
+    const command = JSON.parse(/^CMD (\[.*\])$/mu.exec(read(API_DOCKERFILE))?.[1] ?? "null") as string[];
+    expect(one(toml(), "processes")).toEqual({
+      app: command.join(" "),
+      worker: "node --disable-sigusr1 src/worker.ts",
+    });
+    expect(command).toEqual(["node", "--disable-sigusr1", "src/server.ts"]);
+    expect(existsSync(join(ROOT, "services/api/src/worker.ts"))).toBe(true);
+    expect(service["processes"]).toEqual(["app"]);
   });
 
   it("serves the port the image listens on, over HTTPS only, with one GET check of the path deploy asks after", () => {
@@ -222,6 +248,9 @@ describe.each(APPS)("infra/%s/fly.toml", (app) => {
     for (const name of Object.keys(env)) expect(name).not.toMatch(SECRET_LIKE);
     if (app === "api") {
       expect(env["MONBRO_ENV"]).toBe("dev");
+      // `dev`'s Supabase project, as tools/ci/ops_steps.py pins it: a public address, its ref public.
+      const ref = /^DEV_PROJECT_REF = "([a-z]{20})"$/mu.exec(read("tools/ci/ops_steps.py"))?.[1];
+      expect(env["SUPABASE_URL"]).toBe(`https://${ref ?? "(none)"}.supabase.co`);
     }
     if (app === "studio") {
       // The contract's `dev` server, which Studio's server calls.

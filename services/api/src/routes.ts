@@ -34,6 +34,7 @@ import {
   previewGeographyChange,
 } from "./studio-geography.ts";
 import { getStudioOverview } from "./studio.ts";
+import { createUpload, getUpload } from "./uploads.ts";
 
 export type Handler = (deps: Deps, request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
 
@@ -60,6 +61,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getBranch,
   updateBranch,
   getStorefrontPreview,
+  createUpload,
+  getUpload,
   getStudioOverview,
   listStudioLocalities,
   previewGeographyChange,
@@ -83,8 +86,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   inviteStaff: STAGE_1,
   acceptStaffGrant: STAGE_1,
   revokeStaffGrant: STAGE_1,
-  createUpload: STAGE_1,
-  getUpload: STAGE_1,
   listStudioCatalogProposals: STAGE_1,
   getStudioCatalogProposal: STAGE_1,
   decideCatalogProposal: STAGE_1,

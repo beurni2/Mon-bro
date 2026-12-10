@@ -18,13 +18,14 @@
 //   exposes a schema (`noSchemaCache`). First, a control: Auth's public settings must answer the key, so a refusal below isn't merely a
 //   key the gateway doesn't know.
 //
-// The probe runs on the runner. Storage's own checks (`storageChecks`: the buckets, a test object
-// with the controls that show a refusal would have seen something, ADR-010's expiry of a signed read
-// URL) need Supabase's secret key, which ADR-038 gives the probe's jobs in GitHub's environment `dev`,
-// and the buckets that `ops storage` makes; so does `signUpCheck` (Supabase Auth takes no sign-up),
-// which stands in for the probe user `docs/plans/stage-0-ops.md` once named. Both are wired into
-// `probeChecks` with slice 5, once slice 5b gives the probe's jobs the key and `ops storage` has
-// run (docs/plans/stage-1-storage.md). No check's name or note holds a key, a token, a signed URL, an
+//   Among the doors, `signUpCheck`: Auth's public settings say sign-ups and anonymous sign-ins are
+//   off, which stands in for the probe user `docs/plans/stage-0-ops.md` once named.
+// - With Supabase's secret key, which ADR-038 gives the probe's jobs in GitHub's environment `dev`
+//   (slice 5u wired these in; `docs/plans/stage-1-uploads.md`): `authUsersCheck`, Auth holds no user;
+//   and `storageChecks`, the buckets `ops storage` makes, a test object with the controls that show a
+//   refusal would have seen something, and ADR-010's expiry of a signed read URL.
+//
+// The probe runs on the runner. No check's name or note holds a key, a token, a signed URL, an
 // object's path or a word of an answer's body: statuses, codes and counts only (T57).
 
 import { closedProblems, PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL, PUBLIC_BUCKET } from "@monbro/api";
@@ -262,6 +263,7 @@ export async function doorChecks(
     return checks;
   }
   checks.push(pass(control));
+  checks.push(signUpCheck(settings.json));
 
   /** One door: `open` says why its answer is open, or nothing when it is closed. REST and GraphQL are PostgREST. */
   async function door(
@@ -658,19 +660,29 @@ export async function storageChecks(
 
 /**
  * The whole probe, in order: the settings, the database (as `readDatabase` reads it), then the doors,
- * told whether every check before them passed, which PostgREST's no-cache answer needs (`noSchemaCache`).
+ * told whether every check before them passed, which PostgREST's no-cache answer needs (`noSchemaCache`),
+ * with Auth's sign-ups among them; then, with the secret key, Auth's users and Storage's checks.
  */
 export async function probeChecks(
   fetcher: typeof fetch,
   ref: string,
-  secrets: { readonly accessToken: string; readonly publishableKey: string },
-  hold: (value: string) => void,
+  secrets: { readonly accessToken: string; readonly publishableKey: string; readonly secretKey: string },
+  tools: StorageTools,
   readDatabase: () => Promise<DatabaseReport>,
 ): Promise<Check[]> {
-  const checks = await dataApiChecks(fetcher, ref, secrets.accessToken, hold);
+  const checks = await dataApiChecks(fetcher, ref, secrets.accessToken, tools.hold);
   const report = await readDatabase();
   checks.push(...report.checks);
   const settingsClosed = checks.every((check) => check.ok);
   checks.push(...(await doorChecks(fetcher, ref, secrets.publishableKey, report.tables, settingsClosed)));
+  checks.push(await authUsersCheck(fetcher, ref, secrets.secretKey));
+  checks.push(
+    ...(await storageChecks(
+      fetcher,
+      ref,
+      { secretKey: secrets.secretKey, publishableKey: secrets.publishableKey },
+      tools,
+    )),
+  );
   return checks;
 }

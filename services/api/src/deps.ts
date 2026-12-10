@@ -3,6 +3,7 @@
 import type { Sql } from "postgres";
 import type { AuthConfig } from "./auth/config.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
+import type { StorageAdapter } from "./storage/supabase.ts";
 import type { Clock, Environment } from "./time/clock.ts";
 
 export interface Deps {
@@ -16,4 +17,6 @@ export interface Deps {
   readonly sms: SmsAdapter;
   /** `dev` or `prod` (ADR-004): MONBRO_ENV, the value the clock was prepared with (./server.ts). */
   readonly environment: Environment;
+  /** Supabase Storage, with the secret key (./storage/supabase.ts; ADR-010, ADR-038). */
+  readonly storage: StorageAdapter;
 }

@@ -456,15 +456,21 @@ describe("staff", () => {
 });
 
 describe("supabase-probe", () => {
-  it("needs its three Supabase variables before it asks anything", async () => {
-    const fetching = recordingFetch(() => ({ status: 200 }));
-    const result = await run("supabase-probe", [], {
-      env: { ...ENV, SUPABASE_PUBLISHABLE_KEY: undefined },
-      fetch: fetching.fetch,
-    });
-    expect(result.error?.message).toBe("set SUPABASE_PUBLISHABLE_KEY");
-    expect(fetching.calls).toHaveLength(0);
-    expect(result.connected).toHaveLength(0);
+  it("needs its four Supabase variables, the secret key a secret key, before it asks anything", async () => {
+    for (const [env, message] of [
+      [{ ...ENV, SUPABASE_PUBLISHABLE_KEY: undefined }, "set SUPABASE_PUBLISHABLE_KEY"],
+      [{ ...ENV, SUPABASE_SECRET_KEY: undefined }, "set SUPABASE_SECRET_KEY"],
+      [
+        { ...ENV, SUPABASE_SECRET_KEY: "eyJhbGciOiJIUzI1NiJ9.legacy.service-role" },
+        "SUPABASE_SECRET_KEY isn't a Supabase secret key (sb_secret_…): ADR-038 asks for one, not the legacy service_role key or the publishable key",
+      ],
+    ] as const) {
+      const fetching = recordingFetch(() => ({ status: 200 }));
+      const result = await run("supabase-probe", [], { env, fetch: fetching.fetch });
+      expect(result.error?.message).toBe(message);
+      expect(fetching.calls).toHaveLength(0);
+      expect(result.connected).toHaveLength(0);
+    }
   });
 });
 
