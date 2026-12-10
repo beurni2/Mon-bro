@@ -488,6 +488,35 @@ test("a decision approves with the activities chosen, or restricts to those kept
   await shoot(page, "S03-decision-enregistree");
 });
 
+test("a restriction leaves out at least one activity: keeping all three says to approve instead", async ({
+  page,
+  context,
+}) => {
+  // The API refuses a restriction keeping every activity (422 INVALID_REQUEST naming
+  // `permitted_activities`), so Studio says so before sending.
+  await openDossier(page, context, { decideVerification: "example=web-awa-decided-restricted" });
+  await page.getByRole("button", { name: "Préparer la décision" }).click();
+  const choice = page.getByRole("group", { name: "Décision concernant la boutique" });
+  await choice.getByRole("radio", { name: "Approuver avec une restriction" }).check();
+  await page.getByRole("textbox", { name: "Motif de restriction" }).fill("Stock à vérifier avant publication.");
+  const kept = page.getByRole("group", { name: "Activités conservées" });
+  for (const activity of ["Répondre aux recherches", "Confirmer les Prix du Jour", "Proposer des Plans d’offre"]) {
+    await kept.getByRole("checkbox", { name: activity }).check();
+  }
+  const confirm = page.getByRole("button", { name: "Confirmer la décision" });
+  await expect(kept.getByRole("alert")).toHaveText(
+    "Une restriction retire au moins une activité. Pour les permettre toutes, choisissez «\u00a0Approuver la boutique\u00a0».",
+  );
+  await expect(kept.getByRole("checkbox", { name: "Répondre aux recherches" })).toHaveAttribute("aria-invalid", "true");
+  await expect(confirm).toBeDisabled();
+  await accessible(page);
+  await shoot(page, "S03-decision-restriction-complete", ["1280", "390"]);
+  await kept.getByRole("checkbox", { name: "Proposer des Plans d’offre" }).uncheck();
+  await expect(kept.getByText(/^Une restriction retire/u)).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  expect(await sent(DECISIONS)).toEqual([]);
+});
+
 test("a rejection needs the reason the shop will read, and is recorded (F42, F43)", async ({ page, context }) => {
   await openDossier(page, context, { decideVerification: "example=web-awa-decided-rejected" });
   await page.getByRole("button", { name: "Refuser le dossier" }).click();

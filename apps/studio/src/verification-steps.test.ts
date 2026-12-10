@@ -61,11 +61,16 @@ const deciding = (
   draft: { decision: "approve", activities: [], items: [], reason: "", ...draft },
 });
 
-const refusal = (status: number, code: string): ApiResult<never> => ({
+const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
   ok: false,
   kind: "error",
   status,
-  error: { code, message: "refused", request_id: `req_${code.toLowerCase()}` } as never,
+  error: {
+    code,
+    message: "refused",
+    request_id: `req_${code.toLowerCase()}`,
+    ...(param === undefined ? {} : { param }),
+  } as never,
 });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
@@ -201,6 +206,16 @@ describe("a decision", () => {
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
     expect(await decide(deciding("decision"), approveDraft, "tok", undefined)).toEqual({ ended: true });
+  });
+
+  it("refused for its activities stays on its form, marking them, with nothing in doubt", async () => {
+    // The API's rule for a restriction keeping every activity (422 INVALID_REQUEST naming
+    // `permitted_activities`); Studio checks it first, so this answer means the rules moved apart.
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "permitted_activities"));
+    const restricting = { ...approveDraft, decision: "restrict" as const, activities: ["answer_requests" as const] };
+    const state = stateIn(await decide(deciding("decision"), restricting, "tok", undefined));
+    expect(state).toMatchObject({ view: "decision", missing: ["activities"], draft: restricting });
+    expect(state).not.toHaveProperty("problem");
   });
 
   it("stays on its form for a dossier gone, a refusal with its reference, or a key the API refuses", async () => {
