@@ -16,13 +16,13 @@
 // A failure no field is at fault for shows B02's panel (handoff 2's F02) above the dock with what was
 // kept and "Réessayer"; offline, the actions are disabled with the reason beside them (T52).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, type ComponentRef, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import type { Day, Period } from "../api/pro.ts";
 import { tp } from "../copy/index.ts";
 import { dayWord, hoursLine, WEEK } from "../pro/words.ts";
-import { useAnnounce } from "../ui/a11y.ts";
+import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
@@ -33,6 +33,7 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { CityPicker, type City, type PickerWords, type Place } from "./Places.tsx";
+import { ProStalePanel, type ProStale } from "./Pro.tsx";
 
 export type { City, Place };
 
@@ -115,7 +116,10 @@ export type BusinessStepProps = Shared & {
 export function BusinessStep(props: BusinessStepProps) {
   const { name, onName, nameError, phone, onPhone, phoneError, categories, chosen, onCategory, categoriesError } =
     props;
-  useAnnounce(categoriesError ?? null, categoriesError);
+  // The first invalid field takes the focus and is said (ux §03); the categories, which aren't a
+  // field, are said only when they're the first.
+  const categoriesFirst = categoriesError && !nameError && !phoneError ? categoriesError : undefined;
+  useAnnounce(categoriesFirst ?? null, categoriesFirst);
   return (
     <Screen
       testID="register-business"
@@ -158,6 +162,7 @@ export function BusinessStep(props: BusinessStepProps) {
         value={phone}
         onChange={onPhone}
         error={phoneError}
+        focusOnError={!nameError}
         testID="register-phone"
       />
       <Txt variant="section">{tp("register.categories")}</Txt>
@@ -211,17 +216,24 @@ export type HoursEditor = {
  * sheet 08's chips and sheet 10a's fields). */
 function Hours({ hours, editor, busy }: { hours: readonly Period[]; editor: HoursEditor; busy: boolean }) {
   const line = hoursLine(hours);
+  const field = useRef<ComponentRef<typeof Pressable>>(null);
+  useFocusOnClose(editor.open, field);
   return (
     <View style={styles.stack}>
       <Txt variant="strong">{tp("register.hours")}</Txt>
-      <Button
-        kind="secondary"
-        label={line ?? tp("register.hoursNone")}
-        hint={tp("register.hoursField", { hours: line ?? tp("register.hoursNone") })}
-        onPress={editor.onOpen}
-        disabled={busy}
+      <Pressable
+        ref={field}
+        onPress={busy ? undefined : editor.onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={tp("register.hoursField", { hours: line ?? tp("register.hoursNone") })}
+        accessibilityState={{ expanded: editor.open, disabled: busy }}
         testID="register-hours"
-      />
+        style={({ pressed }) => [styles.field, pressed && styles.pressed]}
+      >
+        <Txt tone={line ? "ink" : "secondary"} style={styles.grow}>
+          {line ?? tp("register.hoursNone")}
+        </Txt>
+      </Pressable>
       {editor.open ? (
         <Card testID="register-hours-editor">
           <Txt variant="strong">{tp("register.days")}</Txt>
@@ -412,6 +424,7 @@ export function BranchStep(props: BranchStepProps) {
         value={props.address}
         onChange={props.onAddress}
         error={props.addressError}
+        focusOnError={!props.cityError && !props.zoneError}
         maxLength={200}
         autoComplete="street-address"
         textContentType="fullStreetAddress"
@@ -455,6 +468,12 @@ export type FileProps = {
   hours: string | null;
   /** "Compléter mon dossier", while something this form can fill is missing. */
   onComplete?: (() => void) | undefined;
+  /** "Soumettre le dossier", once the address and hours are given and no answer says what's still
+   * missing (the last try didn't reach the server, or none was made). */
+  onSubmit?: (() => void) | undefined;
+  submitting?: boolean | undefined;
+  /** Offline, what was read before, with the time of its last answer (T52). */
+  stale?: ProStale | null | undefined;
   /** Only photos or documents are missing: 5b's, said honestly. */
   later?: boolean | undefined;
   /** The submission didn't reach the server. */
@@ -486,9 +505,17 @@ export function File(props: FileProps) {
         <>
           {props.onComplete ? (
             <Button label={tp("file.complete")} onPress={props.onComplete} testID="file-complete" />
+          ) : props.onSubmit ? (
+            <Button
+              label={tp("register.submit")}
+              onPress={props.onSubmit}
+              busy={Boolean(props.submitting)}
+              busyLabel={tp("register.busy")}
+              testID="file-submit"
+            />
           ) : null}
           <Button
-            kind={props.onComplete ? "text" : "primary"}
+            kind={props.onComplete || props.onSubmit ? "text" : "primary"}
             label={props.backLabel ?? tp("file.backToMe")}
             onPress={props.onBack}
             testID="file-back"
@@ -496,6 +523,7 @@ export function File(props: FileProps) {
         </>
       }
     >
+      {props.stale ? <ProStalePanel stale={props.stale} id="file" /> : null}
       <Txt variant="title">{props.view ? tp("file.viewTitle") : tp("file.title")}</Txt>
       {props.view ? null : (
         <StatusCard icon="document" title={tp("file.status")} testID="file-status">
@@ -524,4 +552,17 @@ const styles = StyleSheet.create({
   inline: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   grow: { flex: 1, minWidth: 0 },
   photo: { borderRadius: radius.card },
+  // F22's "Horaires" field: the city picker's box, the words at its start (handoff 1's `.field`).
+  field: {
+    minHeight: touch,
+    borderWidth: 1,
+    borderColor: color.control,
+    borderRadius: radius.control,
+    backgroundColor: color.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  pressed: { opacity: 0.7 },
 });

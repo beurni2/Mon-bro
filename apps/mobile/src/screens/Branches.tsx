@@ -23,6 +23,7 @@ import { RadioRow } from "../ui/Choice.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { ProStalePanel, type ProStale } from "./Pro.tsx";
 
 export type BranchChoice = { id: string; zone: string; roles: string; active: boolean };
 export type BusinessBranches = { business: string; branches: readonly BranchChoice[] };
@@ -140,10 +141,22 @@ export type RoleProps = {
   /** Without `view_settlements`, F32's card says so. */
   settlements: boolean;
   onContinue: () => void;
+  /** Offline, the role as last read, with the time of that answer (T52). */
+  stale?: ProStale | null | undefined;
 };
 
 /** F32 · Rôle actif. */
-export function ActiveRole({ header, business, zone, role, owner, capabilities, settlements, onContinue }: RoleProps) {
+export function ActiveRole({
+  header,
+  business,
+  zone,
+  role,
+  owner,
+  capabilities,
+  settlements,
+  onContinue,
+  stale,
+}: RoleProps) {
   return (
     <Screen
       testID="role"
@@ -151,6 +164,7 @@ export function ActiveRole({ header, business, zone, role, owner, capabilities, 
       header={header}
       dock={<Button label={tp("branches.continue")} onPress={onContinue} testID="role-continue" />}
     >
+      {stale ? <ProStalePanel stale={stale} id="role" /> : null}
       <Txt variant="title">{tp("branches.roleTitle")}</Txt>
       <Card testID="role-scope">
         <Txt variant="section">{tp("branches.scope", { business, zone })}</Txt>

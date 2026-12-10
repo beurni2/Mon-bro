@@ -17,6 +17,11 @@
 //   on Boutique, which shows the application where it stands.
 // A name, number or address the server refuses (a phone number in public text: T13) is said where it
 // belongs; a zone closed meanwhile reads the zones again. Offline nothing is sent (T52).
+// Step 2 decides once what it's for, from a context read since it opened (when online): an answer
+// lost before can't make it a new business's form again, and the merchant's creation keeps its key
+// in step 1's note (src/pro/kept.ts), so a try after leaving the screen is still the same command.
+// It completes a branch only for the owner while the application is a draft, and adds a first branch
+// only for the owner of a business with none; any other way in returns to Boutique.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
@@ -31,14 +36,13 @@ import {
   createBranch,
   createMerchant,
   keepMerchant,
-  keepVerification,
-  submissionKey,
-  submitVerification,
+  merchantQuery,
+  proQuery,
+  sendSubmission,
   updateBranch,
   type BranchChange,
   type Day,
   type Period,
-  type Submission,
 } from "../api/pro.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { FailureError } from "../api/query.ts";
@@ -90,6 +94,8 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
     categories?: string | undefined;
   }>({});
   const [busy, setBusy] = useState(false);
+  /** Step 1 couldn't be written on the phone: said, and the screen stays. */
+  const [notKept, setNotKept] = useState(false);
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
   /** The catalog's top categories: a business names what it sells broadly (F21). */
   const offered: Place[] | null =
@@ -103,10 +109,12 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
 
   async function save(): Promise<boolean> {
     setBusy(true);
+    setNotKept(false);
     try {
       await keep(draft);
       return true;
     } catch {
+      setNotKept(true);
       return false;
     } finally {
       setBusy(false);
@@ -160,10 +168,11 @@ function BusinessForm({ initial, keep }: { initial: Draft | null; keep: ProConte
         });
       }}
       onSave={() => {
-        void save().then(() => {
-          router.dismissTo("/pro/boutique");
+        void save().then((ok) => {
+          if (ok) router.dismissTo("/pro/boutique");
         });
       }}
+      refusal={notKept ? tp("register.errors.notKept") : undefined}
     />
   );
 }
@@ -173,18 +182,61 @@ type Mode =
   | { kind: "add"; merchantId: string; business: string }
   | { kind: "edit"; merchantId: string; business: string; branch: BranchBody };
 
+type Next = Mode | { kind: "redirect"; href: "/inscription" | "/pro/boutique" } | { kind: "wait"; failed: unknown };
+
 export function BranchFlow() {
   const context = useProContext();
   const send = useApi();
+  const online = useOnline();
+  /** Espace Pro's context read since this screen opened: a business created by an answer lost
+   * earlier is listed here, so step 2 doesn't open as a new business's form (T54). Offline, the
+   * last answer stands; the creation's key kept with step 1 covers it. */
+  const fresh = useQuery({ queryKey: keys.pro(), queryFn: proQuery(send), refetchOnMount: "always" });
+  /** What the screen is for, decided once: the context moving under a save never swaps the form. */
+  const [decided, setDecided] = useState<Mode | null>(null);
   const merchant = context.merchant;
   const active = context.active;
-  const editing = Boolean(merchant && active && context.owner);
+  const ofMerchant = Boolean(merchant && active && active.branch.merchant_id === merchant.id);
+  const deciding = decided === null && context.pro !== null && (!online || fresh.isFetchedAfterMount);
+  const ownMerchant = useQuery({
+    queryKey: keys.merchant(merchant?.id ?? ""),
+    queryFn: merchantQuery(send, merchant?.id ?? ""),
+    enabled: deciding && merchant !== null && (!ofMerchant || context.owner),
+  });
   const branch = useQuery({
     queryKey: keys.branch(active?.branch.id ?? ""),
     queryFn: branchQuery(send, active?.branch.id ?? ""),
-    enabled: editing,
+    enabled: deciding && ofMerchant && context.owner,
   });
-  const waiting = (failed: unknown) => (
+
+  const next: Next = (() => {
+    if (context.reading || !context.pro) return { kind: "wait", failed: context.failed };
+    if (online && !fresh.isFetchedAfterMount) return { kind: "wait", failed: null };
+    if (!merchant) {
+      if (!complete(context.draft)) return { kind: "redirect", href: "/inscription" };
+      return { kind: "new", draft: context.draft };
+    }
+    if (ofMerchant && !context.owner) return { kind: "redirect", href: "/pro/boutique" };
+    const forbidden = ownMerchant.error instanceof FailureError && ownMerchant.error.failure.kind === "forbidden";
+    if (forbidden) return { kind: "redirect", href: "/pro/boutique" };
+    const read = ownMerchant.data?.data;
+    if (!read) return { kind: "wait", failed: ownMerchant.error };
+    if (!ofMerchant) {
+      // Only a business with no branch yet gets its first one here; more branches are M20's.
+      if (read.branches.length > 0) return { kind: "redirect", href: "/pro/boutique" };
+      return { kind: "add", merchantId: read.id, business: read.business_name };
+    }
+    // The address and hours are completed here only while the application is a draft.
+    if (read.verification.status !== "draft") return { kind: "redirect", href: "/pro/boutique" };
+    if (!branch.data) return { kind: "wait", failed: branch.error };
+    return { kind: "edit", merchantId: read.id, business: read.business_name, branch: branch.data.data };
+  })();
+  if (decided === null && (next.kind === "new" || next.kind === "add" || next.kind === "edit")) setDecided(next);
+
+  const mode = decided ?? next;
+  if (mode.kind === "new" || mode.kind === "add" || mode.kind === "edit") return <BranchForm mode={mode} />;
+  if (mode.kind === "redirect") return <Redirect href={mode.href} />;
+  return (
     <ProWaiting
       header={
         <ProHeader
@@ -195,27 +247,17 @@ export function BranchFlow() {
       tabbed={false}
       testID="register-reading"
       stopped={
-        failed
+        mode.failed
           ? {
-              kind: failureOf(failed).kind === "offline" ? "offline" : "unavailable",
-              retry: editing ? () => void branch.refetch() : context.retry,
+              kind: failureOf(mode.failed).kind === "offline" ? "offline" : "unavailable",
+              retry: () => {
+                context.retry();
+                if (merchant) void ownMerchant.refetch();
+                if (ofMerchant) void branch.refetch();
+              },
             }
           : null
       }
-    />
-  );
-  if (context.reading || !context.pro) return waiting(context.failed);
-  if (!merchant) {
-    if (!complete(context.draft)) return <Redirect href="/inscription" />;
-    return <BranchForm mode={{ kind: "new", draft: context.draft }} />;
-  }
-  if (!active || active.branch.merchant_id !== merchant.id)
-    return <BranchForm mode={{ kind: "add", merchantId: merchant.id, business: merchant.business_name }} />;
-  if (!context.owner) return <Redirect href="/pro/boutique" />;
-  if (!branch.data) return waiting(branch.error);
-  return (
-    <BranchForm
-      mode={{ kind: "edit", merchantId: merchant.id, business: merchant.business_name, branch: branch.data.data }}
     />
   );
 }
@@ -232,11 +274,18 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const context = useProContext();
   /** The mode the screen opened in: creating the merchant changes the context, never the screen. */
   const [mode] = useState(given);
-  const [savedMerchant, setSavedMerchant] = useState<string | null>(mode.kind === "new" ? null : mode.merchantId);
-  /** Saved once: a retry or "Soumettre" after "Enregistrer" doesn't save the branch again. */
-  const [saved, setSaved] = useState(false);
   const create = useCommand();
   const submit = useCommand();
+  /** The creation's key once this screen sent it: kept for its retries even if step 1's note goes
+   * meanwhile (Boutique deletes it once the business is listed). */
+  const [createKey, setCreateKey] = useState<string | null>(null);
+  /** The branch as last read, for its version (If-Match) and what changed: a conflict reads it again. */
+  const live = useQuery({
+    queryKey: keys.branch(mode.kind === "edit" ? mode.branch.id : ""),
+    queryFn: branchQuery(send, mode.kind === "edit" ? mode.branch.id : ""),
+    enabled: mode.kind === "edit",
+  });
+  const current = mode.kind === "edit" ? (live.data?.data ?? mode.branch) : null;
   const places = usePlaces({ city: null, zones: [] }, mode.kind !== "edit");
   const [zone, setZone] = useState<Place | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
@@ -255,7 +304,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   const city = places.city;
   /** The zone chosen, if the city's list still offers it. */
   const chosenZone = zone && places.zoneList?.some((one) => one.id === zone.id) ? zone : null;
-  const headerZone = mode.kind === "edit" ? mode.branch.zone.name : (chosenZone?.name ?? tp("header.firstBranch"));
+  const headerZone = current ? current.zone.name : (chosenZone?.name ?? tp("header.firstBranch"));
 
   function validate(): boolean {
     const found: Errors = {
@@ -267,10 +316,27 @@ function BranchForm({ mode: given }: { mode: Mode }) {
     return !found.city && !found.zone && !found.address;
   }
 
-  /** Says a refusal where it belongs; answers whether the screen can go on. */
+  /** The branch changed meanwhile: shows it as it is now, with the refusal, for the person to check. */
+  async function reload(branchId: string) {
+    setErrors({ refusal: tp("register.errors.conflict") });
+    const fresh = await client
+      .query({ queryKey: keys.branch(branchId), queryFn: branchQuery(send, branchId), staleTime: 0, retry: false })
+      .catch(() => null);
+    if (!fresh) return;
+    const now = fresh.data;
+    setAddress(now.address);
+    setHours([...now.hours]);
+    setDays([...new Set(now.hours.map((one) => one.day))]);
+    setOpens(now.hours[0] ? timeWord(now.hours[0].opens) : "");
+    setCloses(now.hours[0] ? timeWord(now.hours[0].closes) : "");
+  }
+
+  /** Says a refusal where it belongs. */
   function refused(failure: Failure, action: "submit" | "save"): void {
     if (stops(failure)) {
       setStopped({ kind: failure.kind === "offline" ? "offline" : "unavailable", action });
+      // The server may have done it: Espace Pro's context is read again before anything else.
+      if (mode.kind !== "edit") void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
       return;
     }
     if (failure.kind === "invalid" || failure.kind === "rule" || failure.kind === "missing") {
@@ -298,14 +364,18 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         setErrors({ address: tp("register.errors.noNumber") });
         return;
       }
-      if (param.endsWith("hours")) {
+      if (param.endsWith("hours") || param.includes("hours.")) {
         setErrors({ hours: tp("register.errors.hours") });
         return;
       }
+      if (failure.kind === "invalid") {
+        // A refusal the form can't place: said as one, never as the service being down.
+        setErrors({ refusal: tp("register.errors.invalid") });
+        return;
+      }
     }
-    if (failure.kind === "versionConflict") {
-      void client.invalidateQueries({ queryKey: keys.branch(mode.kind === "edit" ? mode.branch.id : "") });
-      setErrors({ refusal: tp("register.errors.conflict") });
+    if (failure.kind === "versionConflict" && mode.kind === "edit") {
+      void reload(mode.branch.id);
       return;
     }
     if (failure.kind === "idempotencyMismatch") {
@@ -327,11 +397,14 @@ function BranchForm({ mode: given }: { mode: Mode }) {
 
   /** The application saved: the merchant's id, or null if the save didn't go through. */
   async function saveBranch(action: "submit" | "save"): Promise<string | null> {
-    if (saved && savedMerchant) return savedMerchant;
     const fields = { name: business, address: address.trim(), hours };
     try {
       if (mode.kind === "new") {
-        const answer = await createMerchant(send, create.key(), {
+        // The key kept with step 1, the same for every try from this note (T54); the screen's own if
+        // the phone can't keep it.
+        const key = createKey ?? (await context.holdKey().catch(() => create.key()));
+        setCreateKey(key);
+        const answer = await createMerchant(send, key, {
           business_name: mode.draft.business_name,
           business_phone: toE164(mode.draft.business_phone) ?? "",
           category_ids: mode.draft.category_ids,
@@ -342,8 +415,6 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         await context.dropDraft().catch(() => undefined);
         const first = answer.data.branches[0];
         if (first) context.choose(first.id);
-        setSavedMerchant(answer.data.id);
-        setSaved(true);
         return answer.data.id;
       }
       if (mode.kind === "add") {
@@ -356,17 +427,16 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         context.choose(answer.data.id);
         await client.invalidateQueries({ queryKey: keys.merchant(mode.merchantId), exact: true });
         await client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-        setSaved(true);
         return mode.merchantId;
       }
+      const branch = current ?? mode.branch;
       const change: BranchChange = {};
-      if (fields.address !== mode.branch.address) change.address = fields.address;
-      if (JSON.stringify(hours) !== JSON.stringify(mode.branch.hours)) change.hours = hours;
+      if (fields.address !== branch.address) change.address = fields.address;
+      if (JSON.stringify(hours) !== JSON.stringify(branch.hours)) change.hours = hours;
       if (Object.keys(change).length > 0) {
-        const answer = await updateBranch(send, mode.branch.id, mode.branch.version, change);
+        const answer = await updateBranch(send, branch.id, branch.version, change);
         client.setQueryData(keys.branch(answer.data.id), answer);
       }
-      setSaved(true);
       return mode.merchantId;
     } catch (error) {
       create.settle(error);
@@ -376,6 +446,8 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   }
 
   async function run(action: "submit" | "save") {
+    // One action at a time: the dock's buttons are held while one runs, and so is this.
+    if (busy !== null) return;
     setStopped(null);
     setErrors({});
     if (!validate()) return;
@@ -387,21 +459,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
         router.dismissTo("/pro/boutique");
         return;
       }
-      try {
-        const answer = await submitVerification(send, submit.key(), merchantId);
-        submit.settle();
-        keepVerification(client, merchantId, answer);
-      } catch (error) {
-        submit.settle(error);
-        const failure = failureOf(error);
-        const said: Submission =
-          failure.kind === "rule" && failure.code === "VERIFICATION_INCOMPLETE"
-            ? { missing: failure.missing, unsent: false }
-            : { missing: [], unsent: stops(failure) };
-        client.setQueryData(submissionKey(merchantId), said);
-        if (failure.kind === "stateConflict")
-          await client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
-      }
+      await sendSubmission(send, client, submit, merchantId);
       router.dismissTo("/pro/boutique");
     } finally {
       setBusy(null);
@@ -463,7 +521,7 @@ function BranchForm({ mode: given }: { mode: Mode }) {
   return (
     <BranchStep
       header={<ProHeader business={business} branch={headerZone} />}
-      kept={mode.kind === "edit" ? { city: mode.branch.locality.name, zone: mode.branch.zone.name } : null}
+      kept={current ? { city: current.locality.name, zone: current.zone.name } : null}
       cities={places.active}
       city={city ? { ...city, active: true } : null}
       citiesOpen={places.open}

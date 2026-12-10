@@ -17,6 +17,7 @@ import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumbe
 import { pairs } from "../src/ui/fields.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
+import { color } from "../src/ui/theme.ts";
 
 const noop = () => undefined;
 const code = (props: Partial<SignInCodeProps>) => (
@@ -789,6 +790,8 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
   const style = (node: TestInstance) =>
     Object.assign({}, ...[node.props.style as object | object[]].flat(3).filter(Boolean)) as {
       minHeight?: number;
+      borderWidth?: number;
+      borderLeftColor?: string;
     };
 
   test("M20 with no business: Aucune entreprise in the header, and Commencer l’inscription", async () => {
@@ -841,7 +844,13 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText(tp("register.photoLater"))).toBeTruthy();
     expect(screen.getByText("Soumettre le dossier")).toBeTruthy();
     expect(screen.getByText("Enregistrer et continuer plus tard")).toBeTruthy();
-    expect(style(screen.getByTestId("register-hours")).minHeight).toBeGreaterThanOrEqual(48);
+    const hours = screen.getByTestId("register-hours");
+    expect(style(hours).minHeight).toBeGreaterThanOrEqual(48);
+    // F22's field, not a button's look: the hours in words, what a screen reader says, and that it opens.
+    expect(screen.getByText(/^Lundi–samedi · 8\s?h–18\s?h$/)).toBeTruthy();
+    expect(hours.props.accessibilityLabel).toMatch(/^Horaires, Lundi–samedi · 8\s?h–18\s?h$/);
+    expect(hours.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(style(hours).borderWidth).toBe(1);
   });
 
   test("M01 / Dossier incomplet (F23): each row read as its label and value; what's left to fill offered", async () => {
@@ -870,6 +879,16 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
       expect(screen.getByText(`Plans d’offre · ${plans}`)).toBeTruthy();
     },
   );
+
+  test.each([
+    ["M02-approuvee", color.forest],
+    ["M02-restreinte", color.critical],
+    ["M02-refusee", color.critical],
+    ["M02-en-examen", color.control],
+  ])("%s: the verification card's edge as handoff 1 draws it, its words saying the state too", async (id, edge) => {
+    await show(id);
+    expect(style(screen.getByTestId("verification-status")).borderLeftColor).toBe(edge);
+  });
 
   test("M02 / Informations demandées: the team's reason, the items asked for, and that they're sent later", async () => {
     await show("M02-informations-demandees");
@@ -923,7 +942,7 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText(tp("branches.notice"))).toBeTruthy();
   });
 
-  test("M03 / Garder le brouillon (F31): the question over the list, its three answers", async () => {
+  test("M03 / Garder le brouillon (F31): the question in the list's place, its three answers", async () => {
     await show("M03-garder-le-brouillon");
     expect(screen.getByText("Garder le brouillon pour Pissy ?")).toBeTruthy();
     expect(screen.getByText("Votre réponse en cours concerne Wend Électronique à Pissy.")).toBeTruthy();

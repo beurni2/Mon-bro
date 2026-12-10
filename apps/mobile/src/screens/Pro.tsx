@@ -55,7 +55,7 @@ export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
   const scope = branch ? (
     <>
       <Icon name="pin" color={color.forest} />
-      <Txt variant="strong" tone="forest">
+      <Txt variant="strong" tone="forest" style={styles.shrink}>
         {branch}
       </Txt>
     </>
@@ -268,9 +268,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    flexWrap: "wrap",
   },
-  names: { gap: 4, flexShrink: 1 },
-  scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
+  // The names take what the scope leaves; neither wraps onto a line of its own: in a wrapping bar
+  // the scope's words broke one per line on the emulator ("Aucune / boutique"). At 200 % each grows
+  // onto more lines in its own part of the bar.
+  names: { gap: 4, flex: 1 },
+  scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
+  shrink: { flexShrink: 1 },
   pressed: { opacity: 0.7 },
 });

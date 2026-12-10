@@ -17,7 +17,7 @@ export function Card({
 }: {
   children: ReactNode;
   tone?: "plain" | "neutral" | "hero";
-  style?: ViewStyle;
+  style?: ViewStyle | undefined;
   testID?: string | undefined;
 }) {
   return (
@@ -30,20 +30,28 @@ export function Card({
   );
 }
 
-/** A neutral panel headed by an icon in a circle and a title (handoff 1's F02, F03, F09, F19). */
+/** A neutral panel headed by an icon in a circle and a title (handoff 1's F02, F03, F09, F19).
+ * `edge` is handoff 1's `.confirmed` (a forest edge: F26's approval) or `.warn` (a critical edge:
+ * F27, F28); the title always says the state too, never the colour alone (T49). */
 export function StatusCard({
   icon,
   title,
   children,
+  edge,
   testID,
 }: {
   icon: IconName;
   title: string;
   children?: ReactNode;
+  edge?: "confirmed" | "warn" | undefined;
   testID?: string | undefined;
 }) {
   return (
-    <Card tone="neutral" testID={testID}>
+    <Card
+      tone="neutral"
+      testID={testID}
+      style={edge === "confirmed" ? styles.confirmed : edge === "warn" ? styles.failure : undefined}
+    >
       <View style={styles.head}>
         <View style={styles.circle}>
           <Icon name={icon} color={color.forest} />
@@ -208,7 +216,9 @@ export function Checks({ title, items, testID }: { title: string; items: readonl
 export function Badge({ label, testID }: { label: string; testID?: string }) {
   return (
     <View style={styles.badge} testID={testID}>
-      <Txt variant="strong">{label}</Txt>
+      <Txt variant="fine" tone="ink">
+        {label}
+      </Txt>
     </View>
   );
 }
@@ -216,18 +226,19 @@ export function Badge({ label, testID }: { label: string; testID?: string }) {
 const styles = StyleSheet.create({
   rowsCard: { gap: 0 },
   rowsTitle: { marginBottom: 4 },
+  // The label and the value share the row in two boxes of their own: a value set in a box only as
+  // wide as its words broke before its last word on the emulator ("À / renseigner"), and each grows
+  // onto more lines at 200 % rather than leaving the row.
   row: {
     minHeight: touch,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
     paddingVertical: 10,
   },
   rowRule: { borderTopWidth: 1, borderTopColor: hairline.row },
-  rowLabel: { flexShrink: 1 },
-  rowValue: { textAlign: "right", flexShrink: 1, marginLeft: "auto" },
+  rowLabel: { flex: 1 },
+  rowValue: { flex: 1, textAlign: "right" },
   check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
   badge: {
     alignSelf: "flex-start",
@@ -235,8 +246,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: hairline.card,
     backgroundColor: color.cream,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
   },
   card: {
     backgroundColor: color.surface,
@@ -248,6 +259,7 @@ const styles = StyleSheet.create({
   },
   neutral: { borderLeftWidth: 3, borderLeftColor: color.control },
   failure: { borderLeftColor: color.critical },
+  confirmed: { borderLeftColor: color.forest },
   hero: { backgroundColor: color.forest, borderColor: color.forest, padding: 20 },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   headText: { flex: 1 },

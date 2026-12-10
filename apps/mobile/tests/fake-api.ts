@@ -141,6 +141,9 @@ export const world: {
   branches: Map<string, Branch>;
   /** What a submission answers: what's missing, or nothing (submitted). */
   missing: string[];
+  /** The commands' receipts, by route and Idempotency-Key, as the server keeps them (T54): only
+   * what was done, since a refusal rolls its receipt back (services/api/src/command.ts). */
+  receipts: Map<string, { body: string; response: Response }>;
 } = {
   profile: newAccount(),
   open: {},
@@ -151,6 +154,7 @@ export const world: {
   merchants: new Map(),
   branches: new Map(),
   missing: [],
+  receipts: new Map(),
 };
 
 const branchBody = (branch: Branch) => ({
@@ -373,6 +377,7 @@ export async function installFakeApi(): Promise<void> {
   world.merchants = new Map();
   world.branches = new Map();
   world.missing = [];
+  world.receipts = new Map();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a
   // timer: told at once, every screen sees each answer as it would on a phone.
@@ -405,7 +410,18 @@ export async function installFakeApi(): Promise<void> {
       body,
     });
     const queued = world.replies.get(`${method} ${url.pathname}`)?.shift();
-    const next = () => answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
+    const key = headers["Idempotency-Key"];
+    const next = () => {
+      if (key === undefined) return answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
+      // The same key again: the first answer if the body is the same, else IDEMPOTENCY_MISMATCH.
+      const id = `${method} ${url.pathname} ${key}`;
+      const stored = world.receipts.get(id);
+      if (stored)
+        return stored.body === JSON.stringify(body) ? stored.response.clone() : refusal(409, "IDEMPOTENCY_MISMATCH");
+      const response = answer(method, url.pathname, url.searchParams, headers["If-Match"], body);
+      if (response.ok) world.receipts.set(id, { body: JSON.stringify(body), response: response.clone() });
+      return response;
+    };
     const reply = typeof queued === "function" ? queued(next) : (queued ?? next());
     return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
   });

@@ -4,7 +4,7 @@
 // first branch listed. Choosing a branch grants nothing: every command names its merchant or branch
 // and the server checks the grant there again (T20); a branch no longer listed is never active, and
 // the cache drops what it read of it (src/api/cache.ts). The business is the active branch's
-// merchant, or, with no branch, the first merchant listed. The person is its owner when the active
+// merchant (none if the context doesn't list it), or, with no branch, the first merchant listed. The person is its owner when the active
 // branch's roles say so; with no branch listed, only the merchant's own answer can say (staff get
 // FORBIDDEN there, spec §18).
 //
@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { newCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { proQuery } from "../api/pro.ts";
 import type { Fetched } from "../api/query.ts";
@@ -37,6 +38,7 @@ type Value = {
   choose: (branchId: string) => void;
   keepDraft: (draft: Draft) => Promise<void>;
   dropDraft: () => Promise<void>;
+  holdKey: () => Promise<string>;
 };
 
 const Ctx = createContext<Value | null>(null);
@@ -75,10 +77,15 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
     },
     [tag],
   );
+  /** Keeps step 1 on the phone, with the creation's key the note already holds; the screen hears of
+   * it only once it's written, so "enregistrée sur ce téléphone" is never said of a failed write. */
   const keepDraft = useCallback(
     async (draft: Draft) => {
-      setRead((now) => ({ ...now, draft }));
-      if (tag !== null) await saveDraft(tag, draft);
+      if (tag === null) throw new Error("no session to keep a draft for");
+      const stored = await readDraft(tag).catch(() => null);
+      const next: Draft = { ...draft, key: draft.key ?? stored?.key };
+      await saveDraft(tag, next);
+      setRead((now) => ({ ...now, draft: next }));
     },
     [tag],
   );
@@ -86,8 +93,22 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
     setRead((now) => ({ ...now, draft: null }));
     await clearDraft();
   }, []);
+  /** The merchant's creation's key: the one the note holds, else a new one written into it first. */
+  const holdKey = useCallback(async () => {
+    if (tag === null) throw new Error("no session to hold a key for");
+    const stored = await readDraft(tag);
+    if (!stored) throw new Error("no draft to hold a key for");
+    if (stored.key) return stored.key;
+    const next: Draft = { ...stored, key: newCommand().key };
+    await saveDraft(tag, next);
+    setRead((now) => ({ ...now, draft: next }));
+    return next.key as string;
+  }, [tag]);
 
-  const value = useMemo(() => ({ kept, choose, keepDraft, dropDraft }), [kept, choose, keepDraft, dropDraft]);
+  const value = useMemo(
+    () => ({ kept, choose, keepDraft, dropDraft, holdKey }),
+    [kept, choose, keepDraft, dropDraft, holdKey],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -119,12 +140,13 @@ export type ProContextState = {
   draft: Draft | null;
   keepDraft: (draft: Draft) => Promise<void>;
   dropDraft: () => Promise<void>;
+  holdKey: () => Promise<string>;
 };
 
 export function useProContext(): ProContextState {
   const send = useApi();
   const { session } = useSession();
-  const { kept, choose, keepDraft, dropDraft } = useKept();
+  const { kept, choose, keepDraft, dropDraft, holdKey } = useKept();
   const query = useQuery({
     queryKey: keys.pro(),
     queryFn: proQuery(send),
@@ -133,8 +155,12 @@ export function useProContext(): ProContextState {
   const answer = query.data ?? null;
   const pro = answer?.data ?? null;
   const active = pro ? activeOf(pro, kept.branchId) : null;
+  /** The active branch's business; only with no branch listed, the first business listed. A
+   * branch whose business isn't listed names none, never another's. */
   const merchant = pro
-    ? (pro.merchants.find((one) => one.id === active?.branch.merchant_id) ?? pro.merchants[0] ?? null)
+    ? active
+      ? (pro.merchants.find((one) => one.id === active.branch.merchant_id) ?? null)
+      : (pro.merchants[0] ?? null)
     : null;
   return {
     answer,
@@ -151,5 +177,6 @@ export function useProContext(): ProContextState {
     draft: kept.draft,
     keepDraft,
     dropDraft,
+    holdKey,
   };
 }

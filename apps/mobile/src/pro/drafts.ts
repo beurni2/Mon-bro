@@ -26,7 +26,16 @@ export function discardDraft(branchId: string): void {
   draft?.discard();
 }
 
-/** Every draft, for sign-out and tests. */
+/** Deletes every draft by its own screen's way, at sign-out (and between tests): a draft a screen
+ * keeps beyond the launch (slice 6's, T52) never outlives the account that wrote it. */
 export function forgetDrafts(): void {
+  const all = [...drafts.values()];
   drafts.clear();
+  for (const draft of all) {
+    try {
+      draft.discard();
+    } catch {
+      // One draft that can't delete itself doesn't keep the others.
+    }
+  }
 }

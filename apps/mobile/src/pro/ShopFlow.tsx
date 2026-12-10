@@ -10,14 +10,15 @@
 //   branch, and choosing grants nothing (T20).
 // - `RoleFlow`, `FileView`: Rôle actif for the active branch; the application as saved, read only.
 // Offline, what was read before shows with the time of its last answer (T52).
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Redirect, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { branchQuery, merchantQuery, submissionKey, type Submission } from "../api/pro.ts";
+import { branchQuery, merchantQuery, sendSubmission, submissionKey, type Submission } from "../api/pro.ts";
 import { FailureError } from "../api/query.ts";
 import type { BranchBody, MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
@@ -44,29 +45,37 @@ const nowOf = (...times: (string | null | undefined)[]) =>
 const FILLABLE = ["branch_address", "branch_hours"];
 const LATER = ["branch_photo", "identity_document", "branch_document"];
 
-/** What the application lacks: what the last submission said, else what the branch shows. */
+/** What the application lacks: what the last submission said, and what this form can see is
+ * empty (the address, the hours). Nothing else is guessed on the phone: what the review needs is
+ * the server's to say when the application is sent. */
 export function missingOf(branch: BranchBody, submission: Submission | undefined): string[] {
-  if (submission && submission.missing.length > 0) return submission.missing;
-  const missing: string[] = [];
-  if (branch.address.trim() === "") missing.push("branch_address");
-  if (branch.hours.length === 0) missing.push("branch_hours");
-  if (branch.photos.length === 0) missing.push("branch_photo");
-  return missing;
+  const missing = new Set(submission?.missing ?? []);
+  if (branch.address.trim() === "") missing.add("branch_address");
+  if (branch.hours.length === 0) missing.add("branch_hours");
+  return [...missing];
 }
 
-/** F23's rows and actions, from the merchant, its branch and what's missing. */
-export function fileOf(merchant: MerchantBody, branch: BranchBody, missing: readonly string[]) {
+/** F23's rows and actions, from the merchant, its branch, what's missing and the last try. */
+export function fileOf(
+  merchant: MerchantBody,
+  branch: BranchBody,
+  missing: readonly string[],
+  submission?: Submission,
+) {
   const address: FileRow = missing.includes("branch_address") ? "toFill" : "saved";
-  const photo: FileRow = missing.includes("branch_photo") || branch.photos.length === 0 ? "toAdd" : "added";
+  const photo: FileRow = branch.photos.length === 0 ? "toAdd" : "added";
   const fillable = missing.some((item) => FILLABLE.includes(item));
+  /** No answer says what's still missing: no try yet, or the last didn't reach the server. */
+  const unanswered = !submission || submission.unsent || submission.missing.length === 0;
   return {
     business: merchant.business_name,
     zone: branch.zone.name,
     address,
     photo,
     hours: missing.includes("branch_hours") ? null : hoursLine(branch.hours),
-    canComplete: fillable || missing.length === 0,
-    later: missing.some((item) => LATER.includes(item)),
+    canComplete: fillable,
+    canSubmit: !fillable && unanswered,
+    later: branch.photos.length === 0 || missing.some((item) => LATER.includes(item)),
   };
 }
 
@@ -90,10 +99,14 @@ export function ShopHome() {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
+  const send = useApi();
+  const client = useQueryClient();
+  const submit = useCommand();
+  const [submitting, setSubmitting] = useState(false);
   const toMoi = () => {
     router.dismissTo("/moi");
   };
-  const { merchant: ref, active, owner } = context;
+  const { merchant: ref, active, owner, draft: kept, dropDraft } = context;
   /** The owner reads the merchant; with no branch listed, its answer says whether this is its owner. */
   const merchant = useMerchant(context, owner || (ref !== null && active === null));
   const draft = merchant.data?.data.verification.status === "draft";
@@ -102,6 +115,12 @@ export function ShopHome() {
     queryKey: submissionKey(ref?.id ?? ""),
     queryFn: skipToken,
   }).data;
+  /** The person owns a listed business: step 1's copy on the phone, with its number, has done its
+   * work (an answer lost after the business was created leaves it behind otherwise). */
+  const owns = ref !== null && (owner || (active === null && merchant.data !== undefined));
+  useEffect(() => {
+    if (owns && kept) void dropDraft().catch(() => undefined);
+  }, [owns, kept, dropDraft]);
 
   if (!context.pro || context.reading)
     return (
@@ -176,7 +195,13 @@ export function ShopHome() {
           onBack={toMoi}
         />
       );
-    const { canComplete, ...rows } = fileOf(read.data, shown.data, missingOf(shown.data, submission));
+    const { canComplete, canSubmit, ...rows } = fileOf(
+      read.data,
+      shown.data,
+      missingOf(shown.data, submission),
+      submission,
+    );
+    const merchantId = read.data.id;
     return (
       <File
         header={header}
@@ -185,6 +210,7 @@ export function ShopHome() {
         now={nowOf(read.at, shown.at)}
         {...rows}
         notSent={submission?.unsent}
+        stale={stale}
         onComplete={
           canComplete
             ? () => {
@@ -192,6 +218,18 @@ export function ShopHome() {
               }
             : undefined
         }
+        onSubmit={
+          canSubmit && online
+            ? () => {
+                if (submitting) return;
+                setSubmitting(true);
+                void sendSubmission(send, client, submit, merchantId).finally(() => {
+                  setSubmitting(false);
+                });
+              }
+            : undefined
+        }
+        submitting={submitting}
         onBack={toMoi}
       />
     );
@@ -219,9 +257,11 @@ export function ShopHome() {
 function RoleView({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const header = useProHeader(context);
   const router = useRouter();
+  const online = useOnline();
   return (
     <ActiveRole
       header={header}
+      stale={online ? null : { refreshedAt: context.answer?.at ?? null, onRetry: context.retry }}
       business={context.merchant?.business_name ?? ""}
       zone={active.branch.zone.name}
       role={rolesLine(active.roles)}
@@ -239,6 +279,7 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
 export function RoleFlow() {
   const context = useProContext();
   const header = useProHeader(context);
+  if (context.pro && !context.reading && !context.active) return <Redirect href="/pro/boutique" />;
   if (!context.active) return <ProWaiting header={header} testID="pro-role-waiting" />;
   return <RoleView context={context} active={context.active} />;
 }
@@ -271,6 +312,7 @@ export function SwitchFlow() {
   const [asking, setAsking] = useState(false);
   const pro = context.pro;
   const active = context.active;
+  if (pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   if (!pro || !active) return <ProWaiting header={header} testID="pro-switch-waiting" />;
   const target = pro.branches.find((one) => one.branch.id === picked) ?? active;
   const targetBusiness =
@@ -321,11 +363,15 @@ export function FileView() {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
+  const online = useOnline();
   const merchant = useMerchant(context, context.owner);
   const branch = useBranch(context.active?.branch.id ?? null, context.owner);
   const back = () => {
     router.dismissTo("/pro/boutique");
   };
+  // The application is the owner's alone (spec §18): anyone else, or someone with no branch, goes
+  // back to Boutique, which says where they stand.
+  if (context.pro && !context.reading && (!context.owner || !context.active)) return <Redirect href="/pro/boutique" />;
   if (!merchant.data || !branch.data) {
     const error = merchant.error ?? branch.error;
     return (
@@ -339,6 +385,7 @@ export function FileView() {
     );
   }
   const file = fileOf(merchant.data.data, branch.data.data, missingOf(branch.data.data, undefined));
+  const stale = online ? null : { refreshedAt: merchant.data.at, onRetry: () => void merchant.refetch() };
   return (
     <File
       header={header}
@@ -351,6 +398,7 @@ export function FileView() {
       address={file.address}
       photo={file.photo}
       hours={file.hours}
+      stale={stale}
       onBack={back}
       backLabel={tp("file.viewBack")}
     />

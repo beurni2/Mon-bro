@@ -21,9 +21,12 @@ import {
   ben,
   CATEGORIES,
   gounghin,
+  held,
   installFakeApi,
+  json,
   ouaga2000,
   pissy,
+  pressBack,
   refusal,
   removeFakeApi,
   reply,
@@ -33,6 +36,16 @@ import {
 } from "./fake-api.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+// Each new command its own key, as on a phone (tests/setup.ts gives every one the same): a retry of
+// one action can be told from a new action.
+let mockKeys = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `00000000-0000-4000-8000-${String(mockKeys).padStart(12, "0")}`;
+  },
+}));
 
 beforeEach(installFakeApi);
 afterEach(() => {
@@ -285,6 +298,186 @@ test("a lost answer: Réessayer sends the same Idempotency-Key, so the business 
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
   expect(world.merchants.size).toBe(1);
+});
+
+/** The server does it, and its answer is lost on the way back. */
+const lostAfterDone = (next: () => Response) => {
+  next();
+  return Promise.reject(new TypeError("Network request failed"));
+};
+
+test("a new action gets a new key: Enregistrer then Soumettre from F23 are two commands", async () => {
+  await throughStepOne();
+  await fillBranch();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId("file-submit"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  const [created] = sent("POST", "/v1/merchants");
+  const [submitted] = sent("POST", "/v1/merchants/mer_1/verification-submissions");
+  expect(created?.key).toBeDefined();
+  expect(submitted?.key).toBeDefined();
+  expect(submitted?.key).not.toBe(created?.key);
+});
+
+test("the creation's key is written with step 1 before it's sent, so a try after the app was closed is the same command (T54)", async () => {
+  // Espace Pro's context answers as it was before the business: the phone can't learn of it.
+  const before = { merchants: [], branches: [], invitations: [] };
+  reply("GET /v1/me/pro", ...Array.from({ length: 20 }, () => json(200, before)));
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
+  await fireEvent.press(await screen.findByTestId("pro-no-shop-start"));
+  await fillBusiness();
+  await fireEvent.press(screen.getByTestId("register-continue"));
+  await fillBranch();
+  reply("POST /v1/merchants", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("register-stopped")).toBeTruthy();
+  const first = sent("POST", "/v1/merchants")[0]?.key;
+  expect(first).toBeDefined();
+  expect(note("mb.pro.draft.v1")?.key).toBe(first);
+
+  // The app closed, then opened again on step 2: the same details, from the same note.
+  await router.unmount();
+  await act(() => {
+    queryClient.clear();
+  });
+  await renderRouter(app, { initialUrl: "/inscription/boutique" });
+  expect(await screen.findByTestId("register-branch")).toBeTruthy();
+  await fillBranch();
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  await waitFor(() => {
+    expect(sent("POST", "/v1/merchants")).toHaveLength(2);
+  });
+  expect(sent("POST", "/v1/merchants")[1]?.key).toBe(first);
+  // The server answered with its first receipt: one business.
+  expect(world.merchants.size).toBe(1);
+});
+
+test("a lost answer, then the details changed: the same key answers IDEMPOTENCY_MISMATCH, said as saved meanwhile; one business", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("POST /v1/merchants", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("register-stopped")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("register-address"), "Rue 56.78");
+  await fireEvent.press(screen.getByTestId("register-retry"));
+  expect(await screen.findByText(tp("register.errors.alreadySaved"))).toBeTruthy();
+  const keys = sent("POST", "/v1/merchants").map((call) => call.key);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+  expect(world.merchants.size).toBe(1);
+});
+
+test("back on step 1 after a lost answer, the business now listed takes the person to Boutique, not to a second business", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("POST /v1/merchants", lostAfterDone);
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("register-stopped")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  expect(sent("POST", "/v1/merchants")).toHaveLength(1);
+  expect(world.merchants.size).toBe(1);
+  // Boutique lists the business as the person's: step 1's copy, with its number, is deleted.
+  await waitFor(() => {
+    expect(note("mb.pro.draft.v1")).toBeNull();
+  });
+});
+
+test("while the application is sent, step 2 stays as it was with its buttons held: one submission", async () => {
+  await throughStepOne();
+  await fillBranch();
+  const gate = held();
+  reply("POST /v1/merchants/mer_1/verification-submissions", gate.reply);
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  await waitFor(() => {
+    expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(1);
+  });
+  // The business exists now, but the screen is still the form it opened as.
+  expect(screen.getByTestId("register-branch")).toBeTruthy();
+  expect(screen.queryByTestId("register-place-kept")).toBeNull();
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  await gate.release();
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(1);
+});
+
+test("a branch changed meanwhile (VERSION_CONFLICT): the form shows it as it is now, and the next save names the new version", async () => {
+  await throughStepOne();
+  await fireEvent.press(await screen.findByTestId("register-zone"));
+  await fireEvent.press(await screen.findByTestId(`register-zone-${gounghin.id}`));
+  await fireEvent.changeText(screen.getByTestId("register-address"), "Rue 12.34");
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  await fireEvent.press(await screen.findByTestId("file-complete"));
+  expect(await screen.findByTestId("register-place-kept")).toBeTruthy();
+  // Someone else changes the address meanwhile.
+  const branch = world.branches.get("brn_mer_1_1");
+  if (!branch) throw new Error("no branch");
+  Object.assign(branch, { address: "Rue 99, près de la pharmacie", version: branch.version + 1 });
+  await fireEvent.press(screen.getByTestId("register-hours"));
+  await fireEvent.press(screen.getByTestId("register-day-monday"));
+  await fireEvent.changeText(screen.getByTestId("register-opens"), "8");
+  await fireEvent.changeText(screen.getByTestId("register-closes"), "17");
+  await fireEvent.press(screen.getByTestId("register-hours-done"));
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByText(tp("register.errors.conflict"))).toBeTruthy();
+  await waitFor(() => {
+    expect((screen.getByTestId("register-address").props as { value: string }).value).toBe(
+      "Rue 99, près de la pharmacie",
+    );
+  });
+  await fireEvent.press(screen.getByTestId("register-hours"));
+  await fireEvent.press(screen.getByTestId("register-day-monday"));
+  await fireEvent.changeText(screen.getByTestId("register-opens"), "8");
+  await fireEvent.changeText(screen.getByTestId("register-closes"), "17");
+  await fireEvent.press(screen.getByTestId("register-hours-done"));
+  await fireEvent.press(screen.getByTestId("register-save-later"));
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  expect(sent("PATCH", "/v1/branches/brn_mer_1_1").map((call) => [call.ifMatch, call.body])).toEqual([
+    ['"1"', { hours: [{ day: "monday", opens: "08:00", closes: "17:00" }] }],
+    ['"2"', { hours: [{ day: "monday", opens: "08:00", closes: "17:00" }] }],
+  ]);
+});
+
+test("a submission that didn't reach the server: F23 says so and offers Soumettre le dossier again", async () => {
+  await throughStepOne();
+  await fillBranch();
+  reply("POST /v1/merchants/mer_1/verification-submissions", new TypeError("Network request failed"));
+  await fireEvent.press(screen.getByTestId("register-submit"));
+  expect(await screen.findByTestId("file-not-sent")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("file-submit"));
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(2);
+});
+
+test("step 2 reached for an application already submitted, or by staff, goes back to Boutique", async () => {
+  addMerchant("Maison Awa", [gounghin], "submitted");
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/inscription/boutique" });
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique");
+  expect(writesSent()).toEqual([]);
+});
+
+test("staff opening step 2 by a link go back to Boutique, with their role", async () => {
+  twoBusinesses();
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/inscription/boutique" });
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique");
+});
+
+test("offline, F23 shows what was read with the time of its last answer", async () => {
+  addMerchant("Maison Awa", [gounghin]);
+  await openBoutique();
+  expect(await screen.findByTestId("file")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(await screen.findByTestId("file-stale")).toBeTruthy();
+  // Nothing can be submitted offline (T52).
+  expect(screen.queryByTestId("file-submit")).toBeNull();
 });
 
 const statuses: [Decided, NonNullable<Parameters<typeof addMerchant>[3]>][] = [

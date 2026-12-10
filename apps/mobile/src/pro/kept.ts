@@ -5,7 +5,10 @@
 // - M01's first step (the business's name, its number and its categories) until the merchant
 //   exists: `POST /v1/merchants` needs the first branch too, so "Enregistrer le dossier" keeps the
 //   step here, and the merchant's creation deletes it. A business's number is personal enough to
-//   stay out of AsyncStorage (T13).
+//   stay out of AsyncStorage (T13). The note also holds the idempotency key of the merchant's
+//   creation once step 2 first sends it, so every later try from this note, even after the app was
+//   closed or the screen left on a lost answer, is the same command: the server returns its first
+//   receipt, or IDEMPOTENCY_MISMATCH if the details changed, never a second business (T54).
 // Each note names the session it was written in (its cache tag), and is read only in that session:
 // another account on the phone never gets one. Sign-out and a session ended elsewhere delete both
 // with the account (`clearAccount`, `endSession`). A note that isn't what the app wrote is deleted,
@@ -14,7 +17,13 @@ import * as SecureStore from "expo-secure-store";
 
 import { KEEP, PRO_BRANCH, PRO_DRAFT } from "../session/storage.ts";
 
-export type Draft = { business_name: string; business_phone: string; category_ids: string[] };
+export type Draft = {
+  business_name: string;
+  business_phone: string;
+  category_ids: string[];
+  /** The merchant's creation's idempotency key, once step 2 has sent it. */
+  key?: string | undefined;
+};
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -51,7 +60,8 @@ const isDraft = (value: Fields) =>
   /^[0-9]{0,8}$/.test(value.business_phone) &&
   Array.isArray(value.category_ids) &&
   value.category_ids.length <= 20 &&
-  value.category_ids.every((id) => typeof id === "string" && id !== "");
+  value.category_ids.every((id) => typeof id === "string" && id !== "") &&
+  (value.key === undefined || (typeof value.key === "string" && /^[0-9a-f-]{8,64}$/.test(value.key)));
 
 /** M01's first step, as this session kept it. */
 export async function readDraft(tag: string): Promise<Draft | null> {
@@ -65,10 +75,21 @@ export async function readDraft(tag: string): Promise<Draft | null> {
     business_name: note.business_name as string,
     business_phone: note.business_phone as string,
     category_ids: [...(note.category_ids as string[])],
+    ...(typeof note.key === "string" ? { key: note.key } : {}),
   };
 }
 
 export const saveDraft = (tag: string, draft: Draft) =>
-  SecureStore.setItemAsync(PRO_DRAFT, JSON.stringify({ tag, ...draft }), KEEP);
+  SecureStore.setItemAsync(
+    PRO_DRAFT,
+    JSON.stringify({
+      tag,
+      business_name: draft.business_name,
+      business_phone: draft.business_phone,
+      category_ids: draft.category_ids,
+      ...(draft.key ? { key: draft.key } : {}),
+    }),
+    KEEP,
+  );
 
 export const clearDraft = () => SecureStore.deleteItemAsync(PRO_DRAFT);

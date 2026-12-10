@@ -103,7 +103,7 @@ const periodsOf = (hours: readonly Period[], day: Day) =>
   hours
     .filter((one) => one.day === day)
     .sort((a, b) => a.opens.localeCompare(b.opens))
-    .map((one) => `${timeWord(one.opens)}–${timeWord(one.closes)}`)
+    .map((one) => tp("hours.period", { opens: timeWord(one.opens), closes: timeWord(one.closes) }))
     .join(", ");
 
 /** The week's hours in one line: the days with the same periods in a row, "Lundi–samedi · 8 h–18 h",
@@ -120,8 +120,9 @@ export function hoursLine(hours: readonly Period[]): string | null {
   if (runs.length === 0) return null;
   const line = runs
     .map(({ from, to, periods }) => {
-      const days = from === to ? tp(`days.${from}`) : `${tp(`days.${from}`)}–${tp(`days.${to}`)}`;
-      return `${days} · ${periods}`;
+      const days =
+        from === to ? tp(`days.${from}`) : tp("hours.range", { from: tp(`days.${from}`), to: tp(`days.${to}`) });
+      return tp("hours.run", { days, periods });
     })
     .join("\u00A0; ");
   return capitalized(line);

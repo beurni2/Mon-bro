@@ -121,7 +121,9 @@
       "nameNumber": "Le nom commercial sera public : retirez-en le numéro de téléphone à l’étape 1.",
       "phoneStep": "Le téléphone professionnel n’est pas valide. Modifiez-le à l’étape 1.",
       "hours": "Vérifiez les horaires.",
-      "alreadySaved": "Votre dossier a été enregistré entre-temps. Vérifiez-le avant de continuer."
+      "alreadySaved": "Votre dossier a été enregistré entre-temps. Vérifiez-le avant de continuer.",
+      "notKept": "Le dossier n’a pas pu être enregistré sur ce téléphone. Réessayez.",
+      "invalid": "Vérifiez les informations saisies, puis réessayez."
     }
   },
   "days": {
@@ -290,5 +292,10 @@
     "view_settlements": "Voir les règlements",
     "manage_branches": "Gérer la boutique",
     "manage_staff": "Gérer l’équipe"
+  },
+  "hours": {
+    "run": "{days} · {periods}",
+    "range": "{from}–{to}",
+    "period": "{opens}–{closes}"
   }
 }

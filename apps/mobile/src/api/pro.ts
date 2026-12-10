@@ -9,7 +9,7 @@
 // (T54). Screens build these from `useApi()`, never the module's client.
 import type { QueryClient } from "@tanstack/react-query";
 
-import { commandHeaders } from "./commands.ts";
+import { commandHeaders, type HeldCommand } from "./commands.ts";
 import { keys } from "./keys.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -124,4 +124,31 @@ export function keepVerification(client: QueryClient, merchantId: string, answer
     now ? { data: { ...now.data, verification: answer.data }, at: answer.at ?? now.at } : now,
   );
   client.removeQueries({ queryKey: submissionKey(merchantId), exact: true });
+}
+
+/** Sends the application for review with the screen's held command (the same key for every retry
+ * of this action, T54), and keeps what the answer says: the new verification, or what's missing
+ * (VERIFICATION_INCOMPLETE), or that the try didn't reach the server. One already submitted or
+ * decided (STATE_CONFLICT) reads the merchant again, which shows where it stands. */
+export async function sendSubmission(
+  send: Send,
+  client: QueryClient,
+  command: HeldCommand,
+  merchantId: string,
+): Promise<void> {
+  try {
+    const answer = await submitVerification(send, command.key(), merchantId);
+    command.settle();
+    keepVerification(client, merchantId, answer);
+  } catch (error) {
+    command.settle(error);
+    const failure = error instanceof FailureError ? error.failure : null;
+    const said: Submission =
+      failure?.kind === "rule" && failure.code === "VERIFICATION_INCOMPLETE"
+        ? { missing: failure.missing, unsent: false }
+        : { missing: [], unsent: failure === null || failure.kind === "offline" || failure.kind === "unavailable" };
+    client.setQueryData<Submission>(submissionKey(merchantId), said);
+    if (failure?.kind === "stateConflict")
+      await client.invalidateQueries({ queryKey: keys.merchant(merchantId), exact: true });
+  }
 }

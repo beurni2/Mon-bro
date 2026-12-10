@@ -11,12 +11,13 @@
 // can be sent from the app soon. F29's "Créer un Plan d'offre" stays disabled, as F29 draws it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
+import { StyleSheet } from "react-native";
 
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { activityWord, itemWord, plansBody, plansState, statusWord, type Decided } from "../pro/words.ts";
 import { Button } from "../ui/Button.tsx";
-import { Card, Checks, Rows, StatusCard } from "../ui/Card.tsx";
+import { Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import type { IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -31,10 +32,21 @@ const STATUS_ICON: Record<Decided, IconName> = {
   rejected: "warning",
 };
 
+/** Handoff 1's card edges: forest for the approval (F26), critical for a refusal or a restriction
+ * (F27, F28), the control colour otherwise. */
+const STATUS_EDGE: Record<Decided, "confirmed" | "warn" | undefined> = {
+  submitted: undefined,
+  needs_information: undefined,
+  approved: "confirmed",
+  restricted: "warn",
+  rejected: "warn",
+};
+
 const PLANS_ICON = {
   not_started: "lock",
   pending: "clock",
-  eligible: "check",
+  // F26 draws "Éligibles" with the clock: eligible, but the service isn't open yet.
+  eligible: "clock",
   suspended: "lock",
   ineligible: "lock",
 } as const;
@@ -105,6 +117,7 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
       <StatusCard
         icon={STATUS_ICON[status]}
         title={tp("verification.card", { status: statusWord(status) })}
+        edge={STATUS_EDGE[status]}
         testID="verification-status"
       >
         <Txt>{body}</Txt>
@@ -152,7 +165,7 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
           </Card>
         )
       ) : null}
-      {status === "approved" && plans === "eligible" ? <Txt>{tp("verification.paidNote")}</Txt> : null}
+      {status === "approved" && plans === "eligible" ? <Notice>{tp("verification.paidNote")}</Notice> : null}
       {pending ? (
         <>
           <Txt variant="sub">{file}</Txt>
@@ -174,10 +187,21 @@ export function Verification({ header, merchant, zone, now, onFile, onSupport, o
       ) : null}
       {status !== "approved" ? (
         <>
-          <Link label={tp("verification.seeFile")} onPress={onFile} testID="verification-file" />
-          <Link label={tp("verification.support")} onPress={onSupport} testID="verification-support" />
+          <Link label={tp("verification.seeFile")} onPress={onFile} style={styles.wide} testID="verification-file" />
+          <Link
+            label={tp("verification.support")}
+            onPress={onSupport}
+            style={styles.wide}
+            testID="verification-support"
+          />
         </>
       ) : null}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  // The links take the screen's width: a link only as wide as its words broke before its last word
+  // on the emulator ("Voir mon / dossier").
+  wide: { alignSelf: "stretch" },
+});
