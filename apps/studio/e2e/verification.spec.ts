@@ -505,7 +505,7 @@ test("a restriction leaves out at least one activity: keeping all three says to 
   }
   const confirm = page.getByRole("button", { name: "Confirmer la décision" });
   await expect(kept.getByRole("alert")).toHaveText(
-    "Une restriction retire au moins une activité. Pour les permettre toutes, choisissez «\u00a0Approuver la boutique\u00a0».",
+    "Une restriction retire au moins une activité. Pour permettre les trois, choisissez «\u00a0Approuver la boutique\u00a0».",
   );
   await expect(kept.getByRole("checkbox", { name: "Répondre aux recherches" })).toHaveAttribute("aria-invalid", "true");
   await expect(confirm).toBeDisabled();

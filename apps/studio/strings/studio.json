@@ -502,7 +502,7 @@
       "keptTitle": "Activités conservées",
       "keptHelp": "Les activités non cochées sont retirées à la boutique.",
       "activitiesMissing": "Choisissez au moins une activité à permettre.",
-      "restrictAll": "Une restriction retire au moins une activité. Pour les permettre toutes, choisissez « Approuver la boutique ».",
+      "restrictAll": "Une restriction retire au moins une activité. Pour permettre les trois, choisissez « Approuver la boutique ».",
       "noteLabel": "Note pour le dossier",
       "noteHelp": "Note interne, gardée dans l’historique du dossier : la boutique ne la lit pas. Elle est obligatoire pour enregistrer la décision.",
       "noteMissing": "Indiquez une note pour le dossier, en 500 caractères au plus.",

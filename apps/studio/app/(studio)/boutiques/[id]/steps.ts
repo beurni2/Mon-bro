@@ -278,11 +278,6 @@ export async function decide(from: FormState, draft: Draft, token: string, mock:
       );
     }
     if (code === "NOT_FOUND") return next({ ...kept, command, problem: { kind: "gone" } }, true);
-    // A restriction keeping every activity (src/verification.ts decisionBody checks it first):
-    // nothing was written, and the form marks the activities as for any other lack.
-    if (code === "INVALID_REQUEST" && result.error.param === "permitted_activities") {
-      return next({ ...kept, command, missing: ["activities"] });
-    }
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
       return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });

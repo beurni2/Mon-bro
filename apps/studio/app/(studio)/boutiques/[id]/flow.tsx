@@ -811,9 +811,9 @@ function DecisionView({ state, ...shared }: Shared & { readonly state: FormState
               choices={ACTIVITIES}
               chosen={draft.activities}
               word={(activity) => t(`verification.activity.${activity}`)}
-              // A restriction keeping all three is said at once: the confirmation stays disabled,
-              // and nothing else would say why.
-              invalid={shows("activities") || (restrict && ACTIVITIES.every((a) => draft.activities.includes(a)))}
+              // A restriction keeping all three (src/verification.ts decisionBody) is said at once:
+              // the confirmation stays disabled, and nothing else would say why.
+              invalid={shows("activities") || (restrict && lacking.includes("activities"))}
               name="activity"
               onToggle={(activity, on) => {
                 toggle("activities", activity, on);

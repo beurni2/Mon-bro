@@ -208,14 +208,32 @@ describe("a decision", () => {
     expect(await decide(deciding("decision"), approveDraft, "tok", undefined)).toEqual({ ended: true });
   });
 
-  it("refused for its activities stays on its form, marking them, with nothing in doubt", async () => {
-    // The API's rule for a restriction keeping every activity (422 INVALID_REQUEST naming
-    // `permitted_activities`); Studio checks it first, so this answer means the rules moved apart.
+  it("restricting while keeping all three activities isn't sent, and marks the activities", async () => {
+    // The API refuses it (422 INVALID_REQUEST naming `permitted_activities`); without JavaScript
+    // the form is sent anyway, so the step checks it before asking.
+    const keepingAll = {
+      ...approveDraft,
+      decision: "restrict" as const,
+      activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] as const,
+    };
+    const state = stateIn(await decide(deciding("decision"), keepingAll, "tok", undefined));
+    expect(called).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ view: "decision", missing: ["activities"] });
+  });
+
+  it("refused by the API for its activities all the same shows the refusal with its reference, key kept", async () => {
+    // Only if the API's rule and Studio's drift apart: nothing was written, and the reference
+    // lets an administrator look it up.
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "permitted_activities"));
     const restricting = { ...approveDraft, decision: "restrict" as const, activities: ["answer_requests" as const] };
     const state = stateIn(await decide(deciding("decision"), restricting, "tok", undefined));
-    expect(state).toMatchObject({ view: "decision", missing: ["activities"], draft: restricting });
-    expect(state).not.toHaveProperty("problem");
+    expect(state).toMatchObject({
+      view: "decision",
+      draft: restricting,
+      problem: { kind: "refused", reference: "req_invalid_request" },
+    });
+    if (state.view !== "decision") throw new Error("not the form");
+    expect(state.command.key).toBe(called.mock.calls[0]?.[1]?.idempotencyKey);
   });
 
   it("stays on its form for a dossier gone, a refusal with its reference, or a key the API refuses", async () => {
