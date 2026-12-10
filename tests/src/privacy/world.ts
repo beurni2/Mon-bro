@@ -73,8 +73,6 @@ export const MERCHANT_STAFF: readonly Role[] = [
   "cashier.branch",
   "cashier.other_branch",
 ];
-/** Who holds or held a grant at the world's merchant: its staff, and the manager it let go. */
-export const TEAM: readonly Role[] = [...MERCHANT_STAFF, "staff.revoked"];
 /** Who reads the merchant's first branch: its owner and the staff there (spec §18, §32). */
 export const FIRST_BRANCH_STAFF: readonly Role[] = [
   "staff.owner",
@@ -587,10 +585,11 @@ export async function plantWorld(
     await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
              VALUES (${archived}, ${locality}, ${random("Zone")}, false, ${AT}, ${AT})`;
     for (const [id, who] of people) {
-      // A person's name is their own; the world's merchant's staff's are its owner's too, in its list
-      // of staff once they've accepted (listStaffGrants: StaffGrant.member.display_name; M21).
+      // A person's name is their own; the world's merchant's current staff's are its owner's too, in
+      // its list of staff while their grant is active (listStaffGrants: StaffGrant.member.display_name;
+      // M21), never the manager it let go's (staff.ts grantOf).
       const readers: Role[] = who.includes(".") ? [who as Role] : [];
-      if (TEAM.includes(who as Role) && who !== "staff.owner") readers.push("staff.owner");
+      if (MERCHANT_STAFF.includes(who as Role) && who !== "staff.owner") readers.push("staff.owner");
       const name = nameSentinel(`${who}'s name`, readers);
       const phone = phoneSentinel(`${who}'s number`);
       // An account's own id is in its own Me (getMe), and no one else's answer.
@@ -639,18 +638,17 @@ export async function plantWorld(
     for (const [of, at, user, role] of grants) {
       const id = random("grt");
       // A grant's id is in its merchant's list of staff, the owner's (listStaffGrants), and on the stock
-      // movements its holder records, which the branch's readers see (StockMovement.recorded_by): the
-      // owner records at either branch. A competitor's grant only its holder sees, in its own movements.
+      // movements its holder records, which the branch's readers see (StockMovement.recorded_by): only
+      // the owner (at either branch) and a manager record them (adjust_stock). A competitor's grants
+      // reach none of the roles: its owner isn't one, and its sales clerk records nothing.
       const readers: readonly Role[] =
         of !== merchant
-          ? user === staffUsers["seller.competing_branch"]
-            ? ["seller.competing_branch"]
-            : []
-          : at === null
+          ? []
+          : role === "owner"
             ? MERCHANT_STAFF
-            : at === branch
+            : role === "manager"
               ? FIRST_BRANCH_STAFF
-              : SECOND_BRANCH_STAFF;
+              : ["staff.owner"];
       sentinels.push(shopSentinel(`${role} ${user}'s grant's id`, [id], readers));
       if (of === merchant && role === "owner") team.ownerGrant = id;
       if (of === competitor && role === "sales_clerk") team.competitorGrant = id;
@@ -691,9 +689,12 @@ export async function plantWorld(
     ];
     for (const [id, at, role, phone, revoked] of invitations) {
       await tx`
-        INSERT INTO app.staff_invitation (id, merchant_id, branch_id, role, phone_e164, invited_by, created_at,
-                                          revoked_at)
-        VALUES (${id}, ${merchant}, ${at}, ${role}, ${phone}, ${staffUsers["staff.owner"]}, ${DAY_BEFORE}, ${revoked})`;
+        INSERT INTO app.staff_invitation (id, merchant_id, branch_id, role, phone_e164, phone_suffix, invited_by,
+                                          created_at)
+        VALUES (${id}, ${merchant}, ${at}, ${role}, ${phone}, ${phone.slice(-2)}, ${staffUsers["staff.owner"]},
+                ${DAY_BEFORE})`;
+      // An invitation starts open (app.keep_invitation); the revoked one is revoked after.
+      if (revoked !== null) await tx`UPDATE app.staff_invitation SET revoked_at = ${revoked} WHERE id = ${id}`;
     }
     const pending: [string, string, string | null][] = [
       [uploads.owner, staffUsers["staff.owner"], null],

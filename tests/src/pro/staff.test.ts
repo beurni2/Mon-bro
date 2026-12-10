@@ -9,6 +9,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, Places } from "../geography/places.ts";
+import { plantVariant } from "../catalog/variants.ts";
 import { addBranch, comparable, listed, shop, staff, type Person, type Shop } from "./shops.ts";
 
 const kit = makeKit();
@@ -20,12 +21,13 @@ let manager: Person;
 let clerk: Person;
 let cashier: Person;
 let finance: Person;
+let category: string;
 
 beforeAll(async () => {
   const tag = label();
   const city = await places.locality(true);
   const zone = await places.zone(city.id, true, `Gounghin ${tag}`);
-  const category = (await places.category(true, undefined, `Riz ${tag}`)).id;
+  category = (await places.category(true, undefined, `Riz ${tag}`)).id;
   boutique = await shop(kit, zone.id, [category]);
   rival = await shop(kit, zone.id, [category], { business_name: "Wend Électronique" });
   annexe = await addBranch(kit, boutique, zone.id, `Annexe ${tag}`);
@@ -259,6 +261,10 @@ describe("accepting an invitation (acceptStaffGrant; T7, T20, T21)", () => {
     ]);
     expect((await call(kit, "GET", `/v1/branches/${boutique.branchId}`, person.access)).statusCode).toBe(200);
     expect((await call(kit, "GET", `/v1/branches/${annexe}`, person.access)).statusCode).toBe(404);
+    // The number has done its work: the invitation keeps its last two digits alone (spec §32).
+    const [kept] = await kit.sql<{ phone: string | null; suffix: string }[]>`
+      SELECT phone_e164 AS phone, phone_suffix AS suffix FROM app.staff_invitation WHERE id = ${id}`;
+    expect(kept).toEqual({ phone: null, suffix: person.phone.slice(-2) });
     // Twice: the same grant, nothing new written.
     kit.clock.advance(60_000);
     const again = await accept(person.access, id);
@@ -319,14 +325,18 @@ describe("revoking (revokeStaffGrant; spec §26)", () => {
     expect((await proOf(waiting.access))["invitations"]).toEqual([]);
 
     const holder = await invitee();
+    await kit.sql`UPDATE app.app_user SET display_name = 'Issa Kaboré' WHERE id = ${holder.id}`;
     const grant = (await invited(holder.phone, "manager"))["id"] as string;
-    expect((await accept(holder.access, grant)).statusCode).toBe(200);
+    expect((await accept(holder.access, grant)).json<Json>()["member"]).toEqual({
+      display_name: "Issa Kaboré",
+      phone_suffix: holder.phone.slice(-2),
+    });
     expect((await call(kit, "GET", `/v1/branches/${boutique.branchId}`, holder.access)).statusCode).toBe(200);
     kit.clock.advance(1_000);
-    expect((await revoke(boutique.owner.access, grant)).json<Json>()).toMatchObject({
-      status: "revoked",
-      revoked_at: iso(),
-    });
+    const ended = (await revoke(boutique.owner.access, grant)).json<Json>();
+    expect(ended).toMatchObject({ status: "revoked", revoked_at: iso() });
+    // Their name, theirs to change, isn't one the former employer keeps (spec §26).
+    expect(ended["member"]).toEqual({ phone_suffix: holder.phone.slice(-2) });
     // From the holder's next call: the branch is gone to them.
     expect((await call(kit, "GET", `/v1/branches/${boutique.branchId}`, holder.access)).statusCode).toBe(404);
     expect((await proOf(holder.access))["branches"]).toEqual([]);
@@ -394,64 +404,166 @@ describe("the staff list (listStaffGrants; spec §26; T13)", () => {
   });
 });
 
-describe("races between staff changes (T24)", () => {
-  /** Runs `requests` while another transaction holds `lock`, then lets them go once all wait on it. */
-  async function whileHolding(
-    lock: (tx: TransactionSql) => Promise<unknown>,
-    requests: (() => Promise<LightMyRequestResponse>)[],
-    waiting = requests.length,
-  ): Promise<LightMyRequestResponse[]> {
-    const started: Promise<LightMyRequestResponse>[] = [];
-    await kit.sql.begin(async (tx) => {
-      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
-      await lock(tx);
-      for (const request of requests) started.push(request());
-      for (let look = 0; ; look += 1) {
-        // Waiting on the lock held here, or behind another request already waiting on it.
-        const [row] = await kit.sql<{ waiting: number }[]>`
-          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
-          WHERE pid <> ${me?.pid ?? 0}::int AND wait_event_type = 'Lock' AND datname = pg_catalog.current_database()`;
-        if ((row?.waiting ?? 0) >= waiting) break;
-        if (look === 250) throw new Error("staff: the requests never waited on the lock");
-        await new Promise((resolve) => setTimeout(resolve, 20));
+describe("races between staff changes and the writes grants allow, on real connections (T1, T24)", () => {
+  /**
+   * Pauses the next request that samples the clock while its transaction holds a row lock on `table`
+   * (Postgres's RowShareLock on it: FOR UPDATE, NO KEY UPDATE or SHARE), so after that lock, until
+   * `release`; `paused` answers its backend's pid.
+   */
+  function pauseAfterLock(table: string) {
+    const original = kit.clock.sample.bind(kit.clock);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let signal: (pid: number) => void = () => {};
+    const paused = new Promise<number>((resolve) => (signal = resolve));
+    const gate = { taken: false };
+    kit.clock.sample = async (tx) => {
+      const [row] = await (tx as unknown as TransactionSql)<{ pid: number; held: boolean }[]>`
+        SELECT pg_catalog.pg_backend_pid() AS pid, EXISTS (
+          SELECT 1 FROM pg_catalog.pg_locks
+          WHERE pid = pg_catalog.pg_backend_pid() AND granted AND relation = ${table}::regclass
+            AND mode = 'RowShareLock') AS held`;
+      // The first sample to see its lock takes the pause.
+      if (row?.held === true && !gate.taken) {
+        gate.taken = true;
+        signal(row.pid);
+        await released;
       }
-    });
-    return Promise.all(started);
+      return original(tx);
+    };
+    return { paused, release, restore: () => (kit.clock.sample = original) };
   }
 
-  it("runs a revocation and an acceptance of one invitation one after the other: either way, it ends revoked", async () => {
+  /** Waits until a request waits on the backend `pid`. */
+  async function blockedBy(pid: number): Promise<void> {
+    for (let look = 0; look < 250; look += 1) {
+      const [row] = await kit.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_catalog.pg_stat_activity
+        WHERE ${pid}::int = ANY(pg_catalog.pg_blocking_pids(pid))`;
+      if ((row?.n ?? 0) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("staff: nothing waited on the paused request");
+  }
+
+  /** Runs `first` until it pauses after its lock on `table`, then `second`, which must wait for it. */
+  async function inTurn(
+    table: string,
+    first: () => Promise<LightMyRequestResponse>,
+    second: () => Promise<LightMyRequestResponse>,
+  ): Promise<[LightMyRequestResponse, LightMyRequestResponse]> {
+    const gate = pauseAfterLock(table);
+    try {
+      const one = first();
+      const pid = await gate.paused;
+      const two = second();
+      await blockedBy(pid);
+      gate.release();
+      return await Promise.all([one, two]);
+    } finally {
+      gate.restore();
+    }
+  }
+
+  const upload = (token: string) =>
+    call(kit, "POST", "/v1/uploads", token, {
+      payload: {
+        purpose: "branch_photo",
+        content_type: "image/jpeg",
+        byte_size: 1000,
+        merchant_id: boutique.merchantId,
+      },
+      headers: { "idempotency-key": randomUUID() },
+    });
+
+  it("an acceptance first, then a revocation that waited for it: the grant made, then revoked", async () => {
     const person = await invitee();
     const id = (await invited(person.phone))["id"] as string;
-    const [accepted, revoked] = await whileHolding(
-      (tx) => tx`SELECT 1 FROM app.merchant WHERE id = ${boutique.merchantId} FOR UPDATE`,
-      [() => accept(person.access, id), () => revoke(boutique.owner.access, id)],
+    const [accepted, revoked] = await inTurn(
+      "app.merchant",
+      () => accept(person.access, id),
+      () => revoke(boutique.owner.access, id),
     );
-    expect(revoked?.statusCode, revoked?.body).toBe(200);
-    expect(revoked?.json<Json>()["status"]).toBe("revoked");
-    if (accepted?.statusCode === 200) {
-      // The acceptance went first: its grant exists, and the revocation ended it.
-      const [grant] = await kit.sql<{ revoked: boolean }[]>`
-        SELECT revoked_at IS NOT NULL AS revoked FROM app.staff_grant WHERE id = ${id}`;
-      expect(grant?.revoked).toBe(true);
-    } else {
-      expect(accepted?.json<Json>()["code"]).toBe("STATE_CONFLICT");
-      const [grant] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.staff_grant WHERE id = ${id}`;
-      expect(grant?.n).toBe(0);
-    }
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(revoked.json<Json>()["status"]).toBe("revoked");
+    const [grant] = await kit.sql<{ revoked: boolean }[]>`
+      SELECT revoked_at IS NOT NULL AS revoked FROM app.staff_grant WHERE id = ${id}`;
+    expect(grant?.revoked).toBe(true);
     expect((await call(kit, "GET", `/v1/branches/${boutique.branchId}`, person.access)).statusCode).toBe(404);
   });
 
-  it("makes a revocation wait for a write that holds the grant, and refuses the holder's next one", async () => {
+  it("a revocation first, then an acceptance that waited for it: STATE_CONFLICT, and no grant", async () => {
+    const person = await invitee();
+    const id = (await invited(person.phone))["id"] as string;
+    const [revoked, accepted] = await inTurn(
+      "app.merchant",
+      () => revoke(boutique.owner.access, id),
+      () => accept(person.access, id),
+    );
+    expect(revoked.json<Json>()["status"]).toBe("revoked");
+    expect(accepted.json<Json>()["code"]).toBe("STATE_CONFLICT");
+    const [grant] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.staff_grant WHERE id = ${id}`;
+    expect(grant?.n).toBe(0);
+  });
+
+  it("a revocation waits for the holder's stock movement under way, which lands; the holder's next is refused", async () => {
     const person = await invitee();
     const id = (await invited(person.phone, "manager"))["id"] as string;
     expect((await accept(person.access, id)).statusCode).toBe(200);
-    // The holder's command in flight holds its grant FOR SHARE (services/api/src/grants.ts): the
-    // revocation waits for it, then revokes.
-    const [revoked] = await whileHolding(
-      (tx) => tx`SELECT 1 FROM app.staff_grant WHERE id = ${id} FOR SHARE`,
-      [() => revoke(boutique.owner.access, id)],
+    const variant = await plantVariant(kit, category, {
+      productName: `Riz ${label()}`,
+      brand: "Marque du Marché",
+      pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" } },
+      specs: [],
+    });
+    const move = () =>
+      call(kit, "POST", `/v1/branches/${boutique.branchId}/stock-movements`, person.access, {
+        payload: { reason: "received", variant_id: variant.id, quantity: 4 },
+        headers: { "idempotency-key": randomUUID() },
+      });
+    const [moved, revoked] = await inTurn("app.branch_stock", move, () => revoke(boutique.owner.access, id));
+    expect(moved.statusCode, moved.body).toBe(201);
+    expect(revoked.json<Json>()["status"]).toBe("revoked");
+    expect((await move()).statusCode).toBe(404);
+  });
+
+  it("a revocation waits for the holder's upload, which checks its merchant's key meanwhile: both land, no deadlock", async () => {
+    const person = await invitee();
+    const id = (await invited(person.phone, "manager"))["id"] as string;
+    expect((await accept(person.access, id)).statusCode).toBe(200);
+    // The upload holds its grant, then its insert checks the merchant's key (FOR KEY SHARE), which a
+    // revocation's FOR UPDATE on the merchant would block while it waits for that grant.
+    const [uploaded, revoked] = await inTurn(
+      "app.staff_grant",
+      () => upload(person.access),
+      () => revoke(boutique.owner.access, id),
     );
-    expect(revoked?.json<Json>()["status"]).toBe("revoked");
-    expect((await call(kit, "GET", `/v1/branches/${boutique.branchId}`, person.access)).statusCode).toBe(404);
+    expect(uploaded.statusCode, uploaded.body).toBe(201);
+    expect(revoked.statusCode, revoked.body).toBe(200);
+    expect((await upload(person.access)).statusCode).toBe(404);
+  });
+
+  it("a holder's write that waited for a revocation judges its grant at a time after it: refused (T1)", async () => {
+    const person = await invitee();
+    const id = (await invited(person.phone, "manager"))["id"] as string;
+    expect((await accept(person.access, id)).statusCode).toBe(200);
+    const gate = pauseAfterLock("app.merchant");
+    try {
+      const revoking = revoke(boutique.owner.access, id);
+      const pid = await gate.paused;
+      const uploading = upload(person.access);
+      await blockedBy(pid);
+      // The revocation lands a second on, at the time it samples once it goes on.
+      kit.clock.advance(1_000);
+      gate.release();
+      const [revoked, uploaded] = await Promise.all([revoking, uploading]);
+      expect(revoked.json<Json>()["status"]).toBe("revoked");
+      expect(uploaded.statusCode, uploaded.body).toBe(404);
+      const [row] = await kit.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM app.upload WHERE uploader_id = ${person.id}`;
+      expect(row?.n).toBe(0);
+    } finally {
+      gate.restore();
+    }
   });
 });

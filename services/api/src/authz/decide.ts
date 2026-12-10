@@ -66,11 +66,12 @@ export type Request =
    * caller's verified number and the account that accepted it, if one has, as the database has them:
    * before acceptance, the account signed in with that number; after, the account that accepted. To
    * anyone else it's missing (T7; the contract lists no FORBIDDEN), and it says nothing about whether
-   * the number has an account (T21).
+   * the number has an account (T21). An invitation whose number was cleared after it closed matches
+   * no one.
    */
   | {
       readonly action: "invitation.accept";
-      readonly invitedPhone: string;
+      readonly invitedPhone: string | null;
       readonly callerPhone: string | null;
       readonly acceptedBy: string | null;
     }

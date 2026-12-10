@@ -133,6 +133,14 @@ describe("the authorization module", () => {
       expect(decide(ben, invitation(INVITED, "usr_ben"), NOW)).toEqual(ALLOW);
       expect(decide(ben, invitation("+22670000004", "usr_ben"), NOW)).toEqual(ALLOW);
       expect(decide(owner, invitation(INVITED, "usr_ben"), NOW)).toEqual(NOT_FOUND);
+      // An invitation whose number was cleared after it closed: no one's, not even that number's.
+      const cleared: Request = {
+        action: "invitation.accept",
+        invitedPhone: null,
+        callerPhone: INVITED,
+        acceptedBy: null,
+      };
+      expect(decide(ben, cleared, NOW)).toEqual(NOT_FOUND);
       expect(decide(GUEST, invitation(INVITED), NOW)).toEqual(UNAUTHENTICATED);
       expect(decide(studio(["admin"]), invitation(INVITED), NOW)).toEqual(UNAUTHENTICATED);
     });

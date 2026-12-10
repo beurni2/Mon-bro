@@ -18,7 +18,6 @@ import {
   PROPOSAL_READERS,
   random,
   SECOND_BRANCH_STAFF,
-  TEAM,
   type Credentials,
   type PersonRole,
   type Proposals,
@@ -276,9 +275,9 @@ function profileChange(
 }
 
 function newName(role: ActiveRole): { body: Record<string, unknown>; sentinels: Sentinel[] } {
-  // The world's merchant's owner reads its team's names in its list of staff (listStaffGrants;
-  // StaffGrant.member.display_name, once accepted).
-  const readers: Role[] = role !== "staff.owner" && TEAM.includes(role) ? [role, "staff.owner"] : [role];
+  // The world's merchant's owner reads its current staff's names in its list of staff
+  // (listStaffGrants; StaffGrant.member.display_name, while the grant is active).
+  const readers: Role[] = role !== "staff.owner" && MERCHANT_STAFF.includes(role) ? [role, "staff.owner"] : [role];
   const name = nameSentinel(`the name ${role} sets`, readers);
   return { body: { display_name: name.name }, sentinels: [name] };
 }

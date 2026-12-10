@@ -35,7 +35,7 @@ import {
   type Outcome,
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
-import { grantsOf } from "./grants.ts";
+import { grantsOf, holdGrants } from "./grants.ts";
 import { newId } from "./ids.ts";
 import { attachPhotos, finishBranch, photosOf, signPhotos, type PhotoFacts } from "./photos.ts";
 import { send } from "./respond.ts";
@@ -105,9 +105,10 @@ function branchFault(branch: BranchText, prefix: string): string | undefined {
 /**
  * The caller as the authorization module judges them, with their grants read again in `tx`, at the
  * clock sampled now: after the command's locks, so a grant that ended meanwhile gives nothing (T1, T20).
- * The grants read are held FOR SHARE (./grants.ts) unless `hold` is false: a check made before a
- * command's locks holds nothing, so it can't take the grants ahead of the merchant's row, against the
- * lock order (./staff.ts).
+ * The grants are held FOR SHARE first (./grants.ts `holdGrants`), and the clock sampled after the
+ * hold, so a revocation this waited for is seen. With `hold` false, nothing is held: a check made
+ * before a command's locks can't take the grants ahead of the merchant's row, against the lock order
+ * (./staff.ts).
  */
 async function caller(
   deps: Deps,
@@ -115,10 +116,11 @@ async function caller(
   request: FastifyRequest,
   hold: boolean,
 ): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
-  const now = await deps.clock.sample(tx);
   const actor = request.authenticated?.actor;
+  if (actor?.kind === "person" && hold) await holdGrants(tx, actor.userId);
+  const now = await deps.clock.sample(tx);
   if (actor?.kind !== "person") return { refusal: "UNAUTHENTICATED" };
-  const grants = await grantsOf(tx, actor.userId, now, hold);
+  const grants = await grantsOf(tx, actor.userId, now);
   return { person: { kind: "person", userId: actor.userId, grants }, now };
 }
 

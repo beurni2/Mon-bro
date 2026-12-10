@@ -13,7 +13,13 @@
 // Lock order (./grants.ts): the merchant's row, then the invitation or the grant, then the caller's
 // grants (FOR SHARE, `allowed`), then the clock. Locking the merchant first serialises its staff
 // changes, so a revocation and an acceptance of one invitation, or two revocations, run one after the
-// other, each judging what the other committed.
+// other, each judging what the other committed. The merchant is locked FOR NO KEY UPDATE, never FOR
+// UPDATE: a holder's write that holds its grant and then checks a foreign key to the merchant (an
+// upload, a branch) takes FOR KEY SHARE on it, so a revocation waiting for that grant would otherwise
+// wait in a cycle.
+//
+// The invited number is cleared when the invitation is accepted (spec §32); a revoked or ended one
+// keeps it so its invitee still gets the contract's STATE_CONFLICT, until a retention job clears it.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -83,7 +89,7 @@ function staffRows(tx: postgres.TransactionSql, merchantId: string, id?: string)
       LEFT JOIN app.staff_invitation i ON i.id = g.id
       WHERE g.merchant_id = ${merchantId} AND (${id === undefined} OR g.id = ${id ?? ""})
       UNION ALL
-      SELECT i.id, i.merchant_id, i.branch_id, i.role, right(i.phone_e164, 2) AS suffix, NULL AS display_name,
+      SELECT i.id, i.merchant_id, i.branch_id, i.role, i.phone_suffix AS suffix, NULL AS display_name,
              false AS granted,
              (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text AS invited_us,
              NULL AS accepted_us,
@@ -97,8 +103,13 @@ function staffRows(tx: postgres.TransactionSql, merchantId: string, id?: string)
   `;
 }
 
-/** The contract's StaffGrant of `row` at the server's time. */
+/**
+ * The contract's StaffGrant of `row` at the server's time. The holder's name only while the grant is
+ * active: their name now, which a person changes as they like, isn't one a former employer keeps
+ * (spec §26: accepted records apart from editable ones).
+ */
 function grantOf(row: StaffRow, now: ServerNow): Record<string, unknown> {
+  const status = statusOf(row, now);
   const accepted = fromMicros(row.accepted_us);
   const ends = fromMicros(row.ends_us);
   const revoked = fromMicros(row.revoked_us);
@@ -117,9 +128,9 @@ function grantOf(row: StaffRow, now: ServerNow): Record<string, unknown> {
         }),
     role: row.role,
     capabilities: capabilitiesOf([row.role]),
-    status: statusOf(row, now),
+    status,
     member: {
-      ...(row.granted && row.display_name !== null ? { display_name: row.display_name } : {}),
+      ...(status === "active" && row.display_name !== null ? { display_name: row.display_name } : {}),
       phone_suffix: row.suffix,
     },
     invited_at: contractInstant(BigInt(row.invited_us)),
@@ -202,7 +213,7 @@ export async function inviteStaff(deps: Deps, request: FastifyRequest, reply: Fa
     // The policy before the merchant's lock, holding nothing, then again under it.
     const first = await allowed(deps, tx, request, { action: "staff.manage", merchantId }, false);
     if ("refusal" in first) return first;
-    await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR UPDATE`;
+    await tx`SELECT 1 FROM app.merchant WHERE id = ${merchantId} FOR NO KEY UPDATE`;
     const who = await allowed(deps, tx, request, { action: "staff.manage", merchantId });
     if ("refusal" in who) return who;
     const [branch] = await tx<{ id: string }[]>`
@@ -223,9 +234,10 @@ export async function inviteStaff(deps: Deps, request: FastifyRequest, reply: Fa
     }
     const id = newId("grt");
     await tx`
-      INSERT INTO app.staff_invitation (id, merchant_id, branch_id, role, phone_e164, invited_by, ends_at, created_at)
-      VALUES (${id}, ${merchantId}, ${body.branch_id}, ${body.role}, ${body.phone}, ${who.person.userId},
-              ${ends === null ? null : pgInstant(ends)}, ${pgInstant(who.now.epochMicroseconds)})
+      INSERT INTO app.staff_invitation (id, merchant_id, branch_id, role, phone_e164, phone_suffix, invited_by, ends_at,
+                                        created_at)
+      VALUES (${id}, ${merchantId}, ${body.branch_id}, ${body.role}, ${body.phone}, right(${body.phone}, 2),
+              ${who.person.userId}, ${ends === null ? null : pgInstant(ends)}, ${pgInstant(who.now.epochMicroseconds)})
     `;
     const row = await staffRow(tx, merchantId, id);
     if (row === null) throw new Error("staff: an invitation went missing in its own transaction");
@@ -238,7 +250,8 @@ interface InvitationFacts {
   merchant_id: string;
   branch_id: string;
   role: StaffRole;
-  phone_e164: string;
+  /** None once accepted, or cleared after it closed. */
+  phone_e164: string | null;
   accepted_by: string | null;
   ends_us: string | null;
   revoked_us: string | null;
@@ -276,7 +289,9 @@ async function phoneOf(tx: postgres.TransactionSql, person: Person): Promise<str
 /**
  * The caller, if the invitation `id` is theirs to accept (`decide`'s `invitation.accept`), with the
  * invitation as the database has it, locked when `lock` says so; a guest UNAUTHENTICATED; anyone
- * else, and an id that names nothing, NOT_FOUND (T7).
+ * else, and an id that names nothing, NOT_FOUND (T7), after the same reads. Unlocked, the caller's
+ * grants are read before the invitation, as every other path reads the two tables; locked, the
+ * invitation's row comes before the grants', the lock order.
  */
 async function mayAccept(
   deps: Deps,
@@ -285,16 +300,18 @@ async function mayAccept(
   id: string,
   lock: boolean,
 ): Promise<{ readonly invitation: InvitationFacts; readonly who: { person: Person; now: ServerNow } } | Refused> {
-  const invitation = await invitationFacts(tx, id, lock);
+  const locked = lock ? await invitationFacts(tx, id, true) : null;
   const who = await allowed(deps, tx, request, { action: "app.call" }, lock);
   if ("refusal" in who) return who;
+  const callerPhone = await phoneOf(tx, who.person);
+  const invitation = lock ? locked : await invitationFacts(tx, id, false);
   if (invitation === null) return { refusal: "NOT_FOUND" };
   const decision = decide(
     who.person,
     {
       action: "invitation.accept",
       invitedPhone: invitation.phone_e164,
-      callerPhone: await phoneOf(tx, who.person),
+      callerPhone,
       acceptedBy: invitation.accepted_by,
     },
     who.now,
@@ -322,7 +339,7 @@ export async function acceptStaffGrant(
     // the locks, with the invitation as it is now.
     const first = await mayAccept(deps, tx, request, id, false);
     if ("refusal" in first) return first;
-    await tx`SELECT 1 FROM app.merchant WHERE id = ${first.invitation.merchant_id} FOR UPDATE`;
+    await tx`SELECT 1 FROM app.merchant WHERE id = ${first.invitation.merchant_id} FOR NO KEY UPDATE`;
     const judged = await mayAccept(deps, tx, request, id, true);
     if ("refusal" in judged) return judged;
     const { invitation, who } = judged;
@@ -338,7 +355,11 @@ export async function acceptStaffGrant(
         VALUES (${id}, ${invitation.merchant_id}, ${invitation.branch_id}, ${who.person.userId}, ${invitation.role},
                 ${now}, ${ends === null ? null : pgInstant(ends)}, ${now}, ${now})
       `;
-      await tx`UPDATE app.staff_invitation SET accepted_at = ${now}, accepted_by = ${who.person.userId} WHERE id = ${id}`;
+      // The number has done its work: the grant names the account (spec §32).
+      await tx`
+        UPDATE app.staff_invitation SET accepted_at = ${now}, accepted_by = ${who.person.userId}, phone_e164 = NULL
+        WHERE id = ${id}
+      `;
     }
     const row = await staffRow(tx, invitation.merchant_id, id);
     if (row === null) throw new Error("staff: an accepted invitation has no grant");
@@ -377,7 +398,7 @@ export async function revokeStaffGrant(
     );
     if ("refusal" in first) return first;
     if (owned === undefined) return { refusal: "NOT_FOUND" };
-    await tx`SELECT 1 FROM app.merchant WHERE id = ${owned.merchant_id} FOR UPDATE`;
+    await tx`SELECT 1 FROM app.merchant WHERE id = ${owned.merchant_id} FOR NO KEY UPDATE`;
     const [grant] = await tx<{ merchant_id: string; role: StaffRole }[]>`
       SELECT merchant_id, role FROM app.staff_grant WHERE id = ${id} FOR UPDATE
     `;
@@ -438,8 +459,8 @@ export async function invitationsFor(
     JOIN app.merchant m ON m.id = i.merchant_id
     JOIN app.branch b ON b.id = i.branch_id
     JOIN app.zone z ON z.id = b.zone_id
-    WHERE i.phone_e164 = ${callerPhone} AND i.accepted_at IS NULL
-      AND (i.revoked_at IS NULL OR i.revoked_at > ${at}) AND (i.ends_at IS NULL OR i.ends_at > ${at})
+    WHERE i.phone_e164 = ${callerPhone} AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+      AND (i.ends_at IS NULL OR i.ends_at > ${at})
     ORDER BY i.created_at, i.id
   `;
   return rows
