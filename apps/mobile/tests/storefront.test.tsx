@@ -89,6 +89,9 @@ describe("the fiche (F40)", () => {
     expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
     expect(screen.getByTestId("fiche-name").props.value).toBe("Maison Awa");
     expect(screen.getByLabelText(tp("storefront.placeSpoken", { city: "Ouagadougou", zone: "Gounghin" }))).toBeTruthy();
+    // A link's words end in a hair space that hangs past the line, so a box a pixel short never breaks
+    // before "public" on Android (F40's link read "Aperçu" on the emulator; src/ui/Txt.tsx HANG).
+    expect(screen.getByText(tp("storefront.toPreview")).props.children).toBe(tp("storefront.toPreview") + "\u200A");
     await fireEvent.changeText(screen.getByTestId("fiche-address"), "  Rue 12.34, près du marché ");
     await fireEvent.press(screen.getByTestId("fiche-save"));
     expect(await screen.findByTestId("verification-fiche")).toBeTruthy();

@@ -32,6 +32,13 @@ const tones = {
   cream: color.cream,
 };
 
+/** A hair space to put after the words of a box only as wide as them (a header's scope, a link).
+ * On Android a box laid out a pixel short of its words breaks before the last word, with room to
+ * spare ("Aucune / boutique" in the header, "Aperçu public" read "Aperçu" in the shots). The space is
+ * measured with the words but hangs past the line's end when it breaks, so the words always fit their
+ * box; nothing reads it out. */
+export const HANG = "\u200A";
+
 export function Txt({ variant = "body", tone, style, children, ...rest }: Props) {
   const heading = variant === "title" || variant === "section" || variant === "amount";
   return (
