@@ -1326,9 +1326,9 @@ class ToolsTestsStepTest(StepsTest):
 
 class GuardsStepTest(StepsTest):
     GUARDS = [["tools/ci/ci_config_guard.py"], ["tools/ci/journal_check.py", "--branch"],
-              ["tools/ci/ci_steps.py", "ratchet"]]
+              ["tools/ci/ci_steps.py", "ratchet"], ["tools/ci/log_numbers.py"]]
 
-    def test_all_three_run_off_main(self):
+    def test_all_four_run_off_main(self):
         for branch in ["api/st0-ci", "api/st0-main"]:
             with self.subTest(branch=branch):
                 shell = FakeShell()
@@ -1337,12 +1337,13 @@ class GuardsStepTest(StepsTest):
                 self.assertEqual([c[1:] for c in shell.commands], self.GUARDS)
 
     def test_any_failing_fails_the_step_and_all_still_run(self):
-        for failing in ["tools/ci/ci_config_guard.py", "--branch", "ratchet"]:
+        for failing in ["tools/ci/ci_config_guard.py", "--branch", "ratchet",
+                        "tools/ci/log_numbers.py"]:
             with self.subTest(failing=failing):
                 shell = FakeShell(codes={failing: 1})
                 code, _ = self.step("guards", environ={"GITHUB_REF_NAME": "x"}, shell=shell)
                 self.assertEqual(code, 1)
-                self.assertEqual(len(shell.commands), 3)
+                self.assertEqual(len(shell.commands), 4)
 
     def test_skipped_on_main(self):
         code, out = self.step("guards", environ={"GITHUB_REF_NAME": "main"})

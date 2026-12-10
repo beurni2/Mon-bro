@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Guard 1 (docs/TECH-DESIGN.md section 10; docs/INVARIANTS.md T58). Taken from Tadayo's
-tools/ci/ci_config_guard.py (beurni2/tadayo at 9e4fda0, ADR-018), unchanged but for these two lines.
+tools/ci/ci_config_guard.py (beurni2/tadayo at 9e4fda0, ADR-018), unchanged but for these lines.
 
   python3 tools/ci/ci_config_guard.py
 
-A branch that changes CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`)
-changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and
+A branch that changes CI configuration (`.yamllint.yaml`, any `.gitattributes`, `.github/`,
+`.claude/`, `tools/ci/`) changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and
 `docs/JOURNAL.md`, with the journal's own files under `docs/journal/` once the lanes' layout
 exists (ADR-037: each lane's file, docs/journal/<lane>.md, and its entry files,
 docs/journal/log/<lane>/YYYY-MM-DD-HHMM-<branch>.md; nothing else there). So the founder reads every change to the
@@ -29,6 +29,9 @@ import subprocess
 import sys
 
 CI_FILES = {".yamllint.yaml"}
+# A .gitattributes, at the root or in any folder, decides how git merges files: the three logs'
+# merge=union (ADR-037), which guard 3 (log_numbers.py) then checks. So it changes alone too.
+CI_NAMES = {".gitattributes"}
 CI_DIRS = (".github/", ".claude/", "tools/ci/")
 LOGS = {"docs/DECISIONS.md", "docs/LIMITATIONS.md", "docs/JOURNAL.md"}
 # The lanes' journal files (ADR-037): each lane's file, and each entry file in its lane's folder.
@@ -44,7 +47,7 @@ def git(*args):
 
 
 def is_ci_configuration(path):
-    return path in CI_FILES or path.startswith(CI_DIRS)
+    return path in CI_FILES or path.rsplit("/", 1)[-1] in CI_NAMES or path.startswith(CI_DIRS)
 
 
 def branch_name():
