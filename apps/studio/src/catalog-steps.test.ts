@@ -10,7 +10,7 @@ import {
   draftOf,
   findVariants,
   formOf,
-  matchInstead,
+  instead,
   openForm,
   stateOf,
   type FormState,
@@ -240,10 +240,28 @@ describe("a decision", () => {
     });
   });
 
-  it("keeps the form when the variant chosen left the catalog, so another can be chosen", async () => {
+  it("keeps the form when the variant chosen left the catalog, dropping it and reading the proposal again", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND", "variant_id"));
-    const outcome = await decide(form("match"), match, "tok", undefined);
-    expect(outcome).toMatchObject({ reread: false, state: { view: "match", problem: { kind: "variantGone" } } });
+    const other = { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz 5 kg", line: "" };
+    const search = { q: "riz", results: [{ id: RICE_25, label: "Riz 25 kg", line: "" }, other] };
+    const outcome = await decide(form("match", { search }), match, "tok", undefined);
+    expect(outcome).toEqual({
+      ended: false,
+      reread: true,
+      state: {
+        view: "match",
+        proposal: "cpr_riz_5kg",
+        command: { key: KEY, sentFor: expect.any(String) as unknown },
+        draft: { ...match, variant: "" },
+        search: { q: "riz", results: [other] },
+        problem: { kind: "variantGone" },
+      },
+    });
+    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND", "variant_id"));
+    const failed = { q: "riz", results: null };
+    expect(stateIn(await decide(form("match", { search: failed }), match, "tok", undefined))).toMatchObject({
+      search: failed,
+    });
   });
 
   it("says an acceptance an active variant already holds isn't recorded, keeping the form and its key, and reads the proposal again", async () => {
@@ -253,6 +271,13 @@ describe("a decision", () => {
       reread: true,
       state: { view: "accept", draft: accept, command: { key: KEY }, problem: { kind: "held" } },
     });
+  });
+
+  it("settles a doubt on the acceptance's own key when the catalog refuses it", async () => {
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
+    const state = stateIn(await decide(form("accept", { unanswered: KEY }), accept, "tok", undefined));
+    expect(state).toMatchObject({ problem: { kind: "held" } });
+    expect(state).not.toHaveProperty("unanswered");
   });
 
   it("names nothing held for a match refused naming outcome, nor for an acceptance refused naming another field", async () => {
@@ -299,22 +324,21 @@ describe("a decision", () => {
   });
 });
 
-describe("from an acceptance the catalog already holds", () => {
-  it("opens the match with a new key and no note, for the same proposal", () => {
-    const state = matchInstead(form("accept", { draft: accept, problem: { kind: "held" } }));
-    expect(state).toMatchObject({
-      view: "match",
-      proposal: "cpr_riz_5kg",
-      draft: { outcome: "match", variant: "", reason: "" },
-    });
-    expect(state.command.sentFor).toBeNull();
-    expect(state.command.key).not.toBe(KEY);
-    expect(state).not.toHaveProperty("problem");
+describe("from an acceptance the catalog refused", () => {
+  it("opens the match or the rejection with a new key and nothing typed, for the same proposal", () => {
+    const refused = form("accept", { draft: accept, problem: { kind: "held" } });
+    for (const view of ["match", "reject"] as const) {
+      const state = instead(refused, view);
+      expect(state).toMatchObject({ view, proposal: "cpr_riz_5kg", draft: { outcome: view, variant: "", reason: "" } });
+      expect(state.command.sentFor).toBeNull();
+      expect(state.command.key).not.toBe(KEY);
+      expect(state).not.toHaveProperty("problem");
+    }
   });
 
   it("keeps an earlier attempt in doubt, so a conflict can still say it may be the operator's own", () => {
-    expect(matchInstead(form("accept", { unanswered: "*" }))).toMatchObject({ view: "match", unanswered: "*" });
-    expect(matchInstead(form("accept"))).not.toHaveProperty("unanswered");
+    expect(instead(form("accept", { unanswered: "*" }), "match")).toMatchObject({ view: "match", unanswered: "*" });
+    expect(instead(form("accept"), "reject")).not.toHaveProperty("unanswered");
   });
 });
 

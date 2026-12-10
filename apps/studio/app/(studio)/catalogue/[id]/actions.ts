@@ -1,7 +1,7 @@
 "use server";
 // S02's server action for a proposal's forms (./steps.ts): open a decision's form, look for an
-// existing variant, send the decision, go from an acceptance the catalog already holds to the
-// match, or go back to the proposal. A decision recorded, a proposal
+// existing variant, send the decision, go from an acceptance the catalog refused to the match or
+// the rejection, or go back to the proposal. A decision recorded, a proposal
 // decided meanwhile, and every way back read the proposal again (`refresh`), so the proposal shown
 // is never the one a lost answer or a conflict left behind. A session the API no longer takes is
 // forgotten, and the sign-in says so.
@@ -16,7 +16,7 @@ import {
   draftOf,
   findVariants,
   formOf,
-  matchInstead,
+  instead,
   openForm,
   PROPOSAL,
   stateOf,
@@ -55,9 +55,9 @@ export async function proposalStep(previous: unknown, form: FormData): Promise<P
     if (view === null || id === null) return from;
     return openForm(view, id);
   }
-  if (intent === "open" && from.view === "accept" && formOf(field(form, "form")) === "match") {
-    // From an acceptance the catalog already holds (the refusal read the proposal again): the match.
-    return matchInstead(from);
+  if ((intent === "instead-match" || intent === "instead-reject") && from.view === "accept") {
+    // From an acceptance the catalog refused (the refusal read the proposal again).
+    return instead(from, intent === "instead-match" ? "match" : "reject");
   }
   if (
     (intent === "search" || intent === "decide") &&

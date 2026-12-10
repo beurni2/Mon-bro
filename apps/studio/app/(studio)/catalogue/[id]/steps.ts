@@ -11,9 +11,10 @@
 //   nothing changed sends the same key (./flow.tsx ProblemPanel), whose answer settles it. Until
 //   then the attempt stays in doubt (`unanswered`, src/command.ts unansweredAfter), and a
 //   STATE_CONFLICT answered to another key says the decision recorded may be the operator's own.
-// - An acceptance an active variant already holds (INVALID_REQUEST naming `outcome`: the same
-//   equivalence key or label) says so, and offers the match ("Rattacher à une référence existante",
-//   matchInstead), with the proposal read again: it lists that variant first.
+// - An acceptance the catalog refuses (INVALID_REQUEST naming `outcome`: a variant already holds the
+//   proposal's equivalence key, or an active one its label, or the label can't be kept) says so,
+//   with the proposal read again, and leads to the match or the rejection (`instead`), as the API
+//   says to; nothing typed for the acceptance goes with them.
 // - A proposal decided meanwhile (STATE_CONFLICT) shows "Proposition déjà décidée" with the
 //   proposal read again behind it ("Proposition modifiée" if it's still in review) and the text
 //   typed shown for the record; nothing is sent again.
@@ -49,9 +50,9 @@ export type Problem =
   | { readonly kind: "gone" }
   /** The variant chosen for a match isn't in the catalog any more (NOT_FOUND naming `variant_id`). */
   | { readonly kind: "variantGone" }
-  /** An acceptance the catalog already holds: an active variant has the proposal's equivalence key
-   * or label (INVALID_REQUEST naming `outcome`). The match is the way, to that variant, which the
-   * proposal read again lists first among its possible duplicates. */
+  /** An acceptance the catalog refuses (INVALID_REQUEST naming `outcome`): a variant already holds
+   * the proposal's equivalence key, or an active one its label, or the label would hold a phone
+   * number or be longer than the catalog keeps. The API's way out is the match or the rejection. */
   | { readonly kind: "held" };
 
 /** The decision forms: accept as a new variant, match to an existing one, reject (F34). */
@@ -194,12 +195,13 @@ export function openForm(view: FormView, proposal: string): FormState {
   };
 }
 
-/** From an acceptance the catalog already holds, the match, with a new key: an earlier attempt that
- * got no answer stays in doubt, so a conflict still says the decision recorded may be the
- * operator's own. */
-export function matchInstead(from: FormState): FormState {
+/** From an acceptance the catalog refused, the match or the rejection, with a new key and nothing
+ * typed: the acceptance's note is internal, and a rejection's reason is what the shop reads. An
+ * earlier attempt that got no answer stays in doubt, so a conflict still says the decision recorded
+ * may be the operator's own. */
+export function instead(from: FormState, view: "match" | "reject"): FormState {
   return {
-    ...openForm("match", from.proposal),
+    ...openForm(view, from.proposal),
     ...(from.unanswered === undefined ? {} : { unanswered: from.unanswered }),
   };
 }
@@ -288,11 +290,24 @@ export async function decide(
       return next({ view: "conflict", reason: draft.reason, ...uncertain }, true);
     }
     if (code === "NOT_FOUND" && result.error.param === "variant_id") {
-      return next({ ...kept, ...stillDoubt, command, problem: { kind: "variantGone" } });
+      // The variant left the catalog (retired, or merged into another): the proposal is read again,
+      // so its close references are current, and the choice and that search result are dropped.
+      const results = from.search?.results?.filter((choice) => choice.id !== draft.variant);
+      return next(
+        {
+          ...kept,
+          draft: { ...draft, variant: "" },
+          ...(from.search === undefined ? {} : { search: { q: from.search.q, results: results ?? null } }),
+          ...stillDoubt,
+          command,
+          problem: { kind: "variantGone" },
+        },
+        true,
+      );
     }
     if (code === "NOT_FOUND") return next({ ...kept, ...stillDoubt, command, problem: { kind: "gone" } }, true);
-    // The API's word for an acceptance an active variant already holds (its equivalence key or its
-    // label): nothing written; the proposal is read again, so the match lists that variant first.
+    // The API's word for an acceptance the catalog refuses: nothing written; the proposal is read
+    // again, so the match's close references are current.
     if (code === "INVALID_REQUEST" && result.error.param === "outcome" && draft.outcome === "accept") {
       return next({ ...kept, ...stillDoubt, command, problem: { kind: "held" } }, true);
     }

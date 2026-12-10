@@ -336,38 +336,59 @@ test("a match chooses a close reference or one found with the catalog's search, 
   });
 });
 
-test("an acceptance the catalog already holds says so, and leads to the match with that variant first", async ({
+test("an acceptance the catalog refuses says so, reads the proposal again, and leads to the match", async ({
   page,
   context,
 }) => {
+  const PROPOSAL = "/v1/studio/catalog-proposals/cpr_tv_43";
   await openProposal(
     page,
     context,
-    { getStudioCatalogProposal: "example=web-proposal-tv", decideCatalogProposal: "code=422, example=web-accept-held" },
+    { getStudioCatalogProposal: "example=web-proposal-tv", decideCatalogProposal: "example=web-accept-held" },
     "/catalogue/cpr_tv_43",
   );
   await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
   await expect(title(page)).toHaveText("Ajouter au catalogue");
   const note = page.getByRole("textbox", { name: "Note pour le dossier" });
   await note.fill("Nouveau modèle.");
+  const readBefore = (await sent(PROPOSAL)).length;
   await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
   const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
   await expect(problem.getByRole("heading", { name: "Décision non enregistrée" })).toBeFocused();
-  await expect(problem).toContainText(
-    /^Décision non enregistréeUne référence active du catalogue décrit déjà ce produit, ou porte déjà ce libellé\. Rien n’a été ajouté\. Rattachez la proposition à cette référence\s: elle est la première des références proches\.Rattacher à une référence existante$/u,
+  await expect(problem).toHaveText(
+    /^Décision non enregistréeLe catalogue n’accepte pas cette référence telle que la boutique l’a décrite\s: une référence porte déjà cette description ou ce libellé, ou ce libellé ne peut pas y être enregistré\. Rien n’a été ajouté\. Rattachez la proposition à la référence qui décrit ce produit, ou refusez-la avec un motif\.$/u,
   );
-  // The note stays, and the same body would send the same key (T54).
+  // The proposal was read again behind the refusal.
+  expect((await sent(PROPOSAL)).length).toBeGreaterThan(readBefore);
+  // The match leads; the acceptance stays offered, its note kept.
+  const decide = page.getByRole("region", { name: "Décider de la proposition" });
+  await expect(decide.getByRole("button")).toHaveText([
+    "Rattacher à une référence existante",
+    "Confirmer l’ajout",
+    "Refuser avec un motif",
+    "Revenir à la proposition",
+  ]);
+  await expect(decide.getByRole("button", { name: "Rattacher à une référence existante" })).toHaveClass(/\bprimary\b/u);
   await expect(note).toHaveValue("Nouveau modèle.");
   await accessible(page);
   await shoot(page, "S02-ajout-deja-au-catalogue", ["1280", "390"]);
-  await problem.getByRole("button", { name: "Rattacher à une référence existante" }).click();
+  // The same body again sends the same key (T54).
+  await page.getByRole("button", { name: "Confirmer l’ajout" }).click();
+  await expect(problem.getByRole("heading", { name: "Décision non enregistrée" })).toBeFocused();
+  const accepts = await sent(`${PROPOSAL}/decisions`);
+  expect(accepts.map((r) => r.fields)).toEqual([
+    { outcome: "accept", reason: "Nouveau modèle." },
+    { outcome: "accept", reason: "Nouveau modèle." },
+  ]);
+  expect(accepts[1]?.idempotencyKey).toBe(accepts[0]?.idempotencyKey);
+  await page.getByRole("button", { name: "Rattacher à une référence existante" }).click();
   await expect(title(page)).toHaveText("Rattacher à une référence existante");
   await expect(title(page)).toBeFocused();
-  const close = page.getByRole("group", { name: "Références proches" });
-  await expect(close.getByRole("radio").first()).toHaveAccessibleName(/^Smart TV 43 pouces/u);
+  await expect(
+    page.getByRole("group", { name: "Références proches" }).getByRole("radio", { name: /^Smart TV 43 pouces/u }),
+  ).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Note pour le dossier" })).toHaveValue("");
-  const requests = await sent("/v1/studio/catalog-proposals/cpr_tv_43/decisions");
-  expect(requests.map((r) => r.fields)).toEqual([{ outcome: "accept", reason: "Nouveau modèle." }]);
+  expect(await sent(`${PROPOSAL}/decisions`)).toHaveLength(2);
 });
 
 test("a rejection's reason is what the shop reads, and says what's missing (F34; FQ33)", async ({ page, context }) => {

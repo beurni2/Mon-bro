@@ -94,23 +94,27 @@ describe("a proposal's forms", () => {
     );
   });
 
-  it("go from an acceptance to the match for the form's own proposal, whatever id the page sent, and nowhere else", async () => {
+  it("go from an acceptance to the match or the rejection, for the form's own proposal, and from nothing else", async () => {
     const acceptForm = {
       ...matchForm,
       view: "accept",
       draft: { outcome: "accept", variant: "", reason: "Nouveau." },
     } as const;
-    const opened = await proposalStep(
-      acceptForm,
-      formData({ intent: "open", form: "match", proposal: "cpr_autre", reason: "Nouveau." }),
-    );
-    expect(opened).toMatchObject({ view: "match", proposal: "cpr_riz_5kg", draft: { outcome: "match", reason: "" } });
-    expect(opened).not.toMatchObject({ command: { key: KEY } });
-    for (const to of ["reject", "accept", "approve"]) {
-      expect(await proposalStep(acceptForm, formData({ intent: "open", form: to }))).toBe(acceptForm);
+    for (const [intent, view] of [
+      ["instead-match", "match"],
+      ["instead-reject", "reject"],
+    ] as const) {
+      const opened = await proposalStep(acceptForm, formData({ intent, proposal: "cpr_autre", reason: "Nouveau." }));
+      expect(opened).toMatchObject({ view, proposal: "cpr_riz_5kg", draft: { outcome: view, reason: "" } });
+      expect(opened).not.toMatchObject({ command: { key: KEY } });
     }
+    // The way in is the refused acceptance's own buttons: "open" from a form keeps the page.
+    expect(await proposalStep(acceptForm, formData({ intent: "open", form: "match" }))).toBe(acceptForm);
     const rejectForm = { ...matchForm, view: "reject", draft: { outcome: "reject", variant: "", reason: "" } } as const;
-    expect(await proposalStep(rejectForm, formData({ intent: "open", form: "match" }))).toBe(rejectForm);
+    expect(await proposalStep(rejectForm, formData({ intent: "instead-match" }))).toBe(rejectForm);
+    expect(await proposalStep({ view: "proposal" }, formData({ intent: "instead-reject" }))).toEqual({
+      view: "proposal",
+    });
     expect(called).not.toHaveBeenCalled();
   });
 

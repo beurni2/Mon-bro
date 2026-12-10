@@ -391,7 +391,7 @@ function ProposalView(shared: Shared) {
 /** What a decision's step didn't get through, with the request's reference when there is one. A
  * decision that got no answer may have been recorded, and its retry with nothing changed gets the
  * first receipt (T54). */
-function ProblemPanel({ problem, pending = false }: { readonly problem: Problem; readonly pending?: boolean }) {
+function ProblemPanel({ problem }: { readonly problem: Problem }) {
   const unknown = problem.kind === "unreachable";
   return (
     <StatusPanel
@@ -404,22 +404,7 @@ function ProblemPanel({ problem, pending = false }: { readonly problem: Problem;
       {problem.kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
       {problem.kind === "gone" ? <p>{t("catalog.problem.gone")}</p> : null}
       {problem.kind === "variantGone" ? <p>{t("catalog.problem.variantGone")}</p> : null}
-      {problem.kind === "held" ? (
-        <>
-          <p>{t("catalog.problem.held")}</p>
-          <button
-            type="submit"
-            name="intent"
-            value="open"
-            formNoValidate
-            className="secondary-button"
-            disabled={pending}
-          >
-            {t("catalog.proposal.match")}
-          </button>
-          <input type="hidden" name="form" value="match" />
-        </>
-      ) : null}
+      {problem.kind === "held" ? <p>{t("catalog.problem.held")}</p> : null}
       {problem.kind === "refused" ? (
         <>
           <p>{t("common.unchangedRefused")}</p>
@@ -501,6 +486,54 @@ function FormButtons({
   );
 }
 
+/** An acceptance's buttons once the catalog refused it: the match leads, as the API's way out, then
+ * the acceptance again (the catalog may have changed), the rejection and the way back. */
+function HeldButtons({ shared, blocked }: { readonly shared: Shared; readonly blocked: boolean }) {
+  return (
+    <>
+      <button
+        type="submit"
+        name="intent"
+        value="instead-match"
+        formNoValidate
+        className="primary"
+        disabled={shared.pending}
+      >
+        {t("catalog.proposal.match")}
+      </button>
+      <button
+        type="submit"
+        name="intent"
+        value="decide"
+        className="secondary-button"
+        disabled={shared.pending || blocked}
+      >
+        {shared.pending ? t("catalog.form.saving") : t("catalog.accept.confirm")}
+      </button>
+      <button
+        type="submit"
+        name="intent"
+        value="instead-reject"
+        formNoValidate
+        className="text-button centred"
+        disabled={shared.pending}
+      >
+        {t("catalog.proposal.reject")}
+      </button>
+      <button
+        type="submit"
+        name="intent"
+        value="back"
+        formNoValidate
+        className="text-button centred"
+        disabled={shared.pending}
+      >
+        {t("catalog.form.back")}
+      </button>
+    </>
+  );
+}
+
 /** The state the proposal takes once the decision is confirmed. */
 function AfterRow({ status }: { readonly status: ProposalStatus }) {
   return (
@@ -554,12 +587,16 @@ function AcceptView({ state, ...shared }: Shared & { readonly state: FormState }
             <div className="decision">
               <NoteField form={form} />
               <AfterRow status="accepted" />
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} pending={shared.pending} />}
-              <FormButtons
-                shared={shared}
-                label={t("catalog.accept.confirm")}
-                blocked={hydrated && form.lacking.length > 0}
-              />
+              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+              {state.problem?.kind === "held" ? (
+                <HeldButtons shared={shared} blocked={hydrated && form.lacking.length > 0} />
+              ) : (
+                <FormButtons
+                  shared={shared}
+                  label={t("catalog.accept.confirm")}
+                  blocked={hydrated && form.lacking.length > 0}
+                />
+              )}
             </div>
           </section>
           <AccessCard operation="decideCatalogProposal" roles={shared.roles} />
