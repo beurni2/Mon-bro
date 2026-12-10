@@ -437,7 +437,8 @@ def display(variant):
 
 
 # Android's demo mode for the status bar (SystemUI), set after each display change: the same clock
-# (the fixtures' 08:40), full battery, full Wi-Fi and signal, and no notification icon, so that
+# (the fixtures' 08:40), full battery, a full mobile signal without Wi-Fi (two Wi-Fi icons with "!"
+# showed when both were asked for, on `c0c3919`), and no notification icon, so that
 # only the app's own pixels change between runs. Without it every screenshot differed in its
 # status bar, and `evidence` kept a new copy of every state on every run (docs/LIMITATIONS.md,
 # 2026-12-10).
@@ -447,8 +448,7 @@ DEMO = ["adb", "shell", " && ".join([
     f"{DEMO_BROADCAST} enter",
     f"{DEMO_BROADCAST} clock -e hhmm 0840",
     f"{DEMO_BROADCAST} battery -e level 100 -e plugged false",
-    f"{DEMO_BROADCAST} network -e wifi show -e level 4",
-    f"{DEMO_BROADCAST} network -e mobile show -e datatype none -e level 4",
+    f"{DEMO_BROADCAST} network -e wifi hide -e mobile show -e datatype none -e level 4 -e fully true",
     f"{DEMO_BROADCAST} notifications -e visible false",
 ])]
 RESET = [["adb", "shell", f"{DEMO_BROADCAST} exit"],

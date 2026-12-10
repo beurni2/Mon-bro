@@ -506,8 +506,7 @@ class Shoot(Scratch):
         demo = "am broadcast -a com.android.systemui.demo -e command"
         self.assertEqual(steps, ["settings put global sysui_demo_allowed 1", f"{demo} enter",
                                  f"{demo} clock -e hhmm 0840", f"{demo} battery -e level 100 -e plugged false",
-                                 f"{demo} network -e wifi show -e level 4",
-                                 f"{demo} network -e mobile show -e datatype none -e level 4",
+                                 f"{demo} network -e wifi hide -e mobile show -e datatype none -e level 4 -e fully true",
                                  f"{demo} notifications -e visible false"])
         # Demo mode ends with the run, before the display is reset.
         self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit"])
