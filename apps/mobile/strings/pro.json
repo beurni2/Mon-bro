@@ -358,6 +358,7 @@
     "grade": "Qualité",
     "pack": "Conditionnement",
     "photo": "Photo du produit",
+    "photoNone": "Aucune photo du produit",
     "choose": "Choisir cette référence",
     "chooseOn": "Choisir cette référence, {label}",
     "stocked": "Déjà dans le stock de cette boutique",
@@ -366,12 +367,11 @@
     "noneTitle": "Aucune référence exacte trouvée",
     "noneBody": "Vérifiez le produit, la marque, la variante et le conditionnement.",
     "mine": "Mes propositions",
-    "mineSpoken": "{product}, {status}. Voir ma proposition",
     "status": {
       "submitted": "En revue",
-      "accepted": "Ajouté au catalogue",
-      "matched": "Associé à une référence",
-      "rejected": "Refusé"
+      "accepted": "Ajoutée au catalogue",
+      "matched": "Rattachée à une référence existante",
+      "rejected": "Refusée"
     },
     "pack1": "À l’unité",
     "packOf": "{container} de {size}",
@@ -386,6 +386,12 @@
     "size": "Contenance",
     "sizeHint": "Par exemple 25 pour un sac de 25 kg.",
     "unit": "Unité de contenance",
+    "unitSpoken": {
+      "g": "grammes",
+      "kg": "kilogrammes",
+      "ml": "millilitres",
+      "l": "litres"
+    },
     "count": "Articles par lot",
     "variant": "Variante",
     "variantPlaceholder": "À préciser",
@@ -420,8 +426,7 @@
     "reference": "Référence",
     "reason": "Motif",
     "decidedAt": "Réponse · {when}",
-    "back": "Revenir au catalogue",
-    "goneProposal": "Cette proposition n’est plus accessible depuis ce compte."
+    "back": "Revenir au catalogue"
   },
   "stock": {
     "entry": "Stock de la boutique",
@@ -481,7 +486,6 @@
     "allocChange": "Modifier la quantité",
     "allocSee": "Voir les allocations existantes",
     "checkedAt": "Contrôle · {when}",
-    "back": "Revenir au stock",
     "errors": {
       "counted": "Indiquez la quantité comptée, en unités entières.",
       "notBelow": "Le stock réellement présent doit être inférieur au stock physique ({units}). Pour enregistrer plus de stock, comptez le stock.",

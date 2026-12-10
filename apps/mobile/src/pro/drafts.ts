@@ -1,9 +1,10 @@
 // Drafts kept per branch, which switching branch asks about first (M03 / Garder le brouillon, F31;
 // spec §18: "each branch keeps its own drafts"). A screen that holds a draft not sent for its branch
-// registers it here (slice 6: a product proposal, a stock count), with what it is in words and the
-// way to delete it; nothing registers yet in slice 5. Switching never sends anything for the old
-// branch (T20): keeping the draft leaves it registered, for that branch alone; deleting it calls its
-// own `discard`. Kept in memory only, for this launch: a draft's content stays with its screen.
+// registers it here (slice 6: a product proposal, src/pro/proposalDrafts.ts, which keeps it beyond
+// the launch, T52), with what it is in words and the way to delete it. A stock count isn't a draft:
+// another branch chosen closes it (src/pro/StockFlow.tsx). Switching never sends anything for the
+// old branch (T20): keeping the draft leaves it registered, for that branch alone; deleting it calls
+// its own `discard`. This list is in memory; a draft's content is kept by its own screen's module.
 export type DraftKind = "answer" | "proposal" | "count";
 export type BranchDraft = { kind: DraftKind; discard: () => void };
 

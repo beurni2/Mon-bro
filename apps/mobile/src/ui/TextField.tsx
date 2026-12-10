@@ -82,7 +82,7 @@ export function TextField({
           autoCapitalize={autoCapitalize}
           keyboardType={keyboardType}
           placeholder={placeholder}
-          placeholderTextColor={color.ink}
+          placeholderTextColor={color.secondary}
           returnKeyType={returnKeyType}
           accessibilityLabel={label}
           accessibilityLabelledBy={labelId}
@@ -106,11 +106,13 @@ export function SearchField({
   label,
   value,
   onChange,
+  maxLength,
   testID,
 }: {
   label: string;
   value: string;
   onChange: (text: string) => void;
+  maxLength?: number;
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
@@ -130,6 +132,7 @@ export function SearchField({
           }}
           placeholder={label}
           placeholderTextColor={color.ink}
+          maxLength={maxLength}
           accessibilityLabel={label}
           autoCorrect={false}
           returnKeyType="search"

@@ -27,6 +27,7 @@ import {
   gounghin,
   installFakeApi,
   photoOf,
+  pissy,
   refusal,
   removeFakeApi,
   reply,
@@ -158,7 +159,7 @@ test("M06's Catalogue partagé opens M07; the search waits for 2 characters and 
   expect(screen.getByText("Riz parfumé")).toBeTruthy();
   expect(screen.getByText(`Marque du Marché · sac de 25${NBSP}kg`)).toBeTruthy();
   expect(screen.getByText(`Sac de 25${NBSP}kg`)).toBeTruthy();
-  expect(screen.getByLabelText(tp("catalog.photo"))).toBeTruthy();
+  expect(screen.getByLabelText(tp("catalog.photoNone"))).toBeTruthy();
   expect(screen.getByText(tp("catalog.check"))).toBeTruthy();
   expect(screen.queryByTestId(`catalog-result-${TV.id}`)).toBeNull();
   // A search is read, never saved on the phone.
@@ -199,8 +200,14 @@ test("Enregistrer la proposition sends it once from the active branch, with the 
   reply("POST /v1/catalog/proposals", lostAfterDone);
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("propose-stopped")).toBeTruthy();
-  // What was typed stays on the screen for the retry.
+  // What was typed stays on the screen for the retry, held as it was sent: nobody knows yet whether
+  // the server has it, so the retry must be the same proposal.
   expect(screen.getByTestId("propose-product").props.value).toBe("  Savon de Marseille ");
+  expect(screen.getByTestId("propose-product").props.editable).toBe(false);
+  expect(screen.getByTestId("propose-category-cat_alimentation").props.accessibilityState).toMatchObject({
+    disabled: true,
+  });
+  expect(screen.getByTestId("propose-keep").props.accessibilityState).toMatchObject({ disabled: true });
   await fireEvent.press(screen.getByTestId("propose-retry"));
 
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
@@ -294,6 +301,57 @@ test("Garder le brouillon keeps the proposal on this phone for its branch, sends
   draftFor(BRANCH)?.discard();
 });
 
+test("a kept proposal comes back after the app starts again, from what the phone kept, for its session alone (T52)", async () => {
+  const first = await openAs("/pro/offres/catalogue");
+  await fireEvent.press(await screen.findByTestId("catalog-not-found"));
+  await fillProposal();
+  await fireEvent.press(screen.getByTestId("propose-keep"));
+  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
+  const note = JSON.parse(SecureStore.__items.get("mb.pro.proposals.v1") ?? "null") as {
+    tag: string;
+    drafts: Record<string, { variant: string }>;
+  };
+  expect(note).toMatchObject({ tag: "tag-ben", drafts: { [BRANCH]: { product: "  Savon de Marseille " } } });
+  // The photo is never kept, nor anything but the form's words.
+  expect(Object.keys(note.drafts[BRANCH] ?? {}).sort()).toEqual(
+    ["brand", "category", "container", "count", "product", "size", "unit", "variant"].sort(),
+  );
+  // What comes back is what the phone kept.
+  const changed = { ...note, drafts: { [BRANCH]: { ...note.drafts[BRANCH], variant: "Parfum lavande" } } };
+  SecureStore.__items.set("mb.pro.proposals.v1", JSON.stringify(changed));
+  await first.unmount();
+  const again = await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
+  expect((await screen.findByTestId("propose-variant")).props.value).toBe("Parfum lavande");
+  expect(draftFor(BRANCH)?.kind).toBe("proposal");
+  await again.unmount();
+
+  // Another session's note is deleted, never read.
+  SecureStore.__items.set("mb.pro.proposals.v1", JSON.stringify({ ...changed, tag: "tag-other" }));
+  await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
+  expect((await screen.findByTestId("propose-variant")).props.value).toBe("");
+  expect(SecureStore.__items.has("mb.pro.proposals.v1")).toBe(false);
+});
+
+test("a role that doesn't manage branches proposes without a photo: the server takes none from it", async () => {
+  staff(["answer_requests", "adjust_stock"]);
+  await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
+  expect(await screen.findByTestId("propose-product")).toBeTruthy();
+  expect(screen.queryByTestId("propose-photo-gallery")).toBeNull();
+});
+
+test("offline, the search says so at once instead of waiting, and sends nothing (T52)", async () => {
+  await openAs("/pro/offres/catalogue");
+  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await search("riz");
+  expect(await screen.findAllByTestId("catalog-stopped")).not.toHaveLength(0);
+  expect(screen.queryByTestId("catalog-loading")).toBeNull();
+  expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
+  expect(searches()).toEqual([]);
+});
+
 test("a decided proposal shows Studio's answer: the reason for a refusal, the reference for a match", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   const branch = world.pro.branches[0]?.branch;
@@ -376,10 +434,11 @@ test("a count against a line that moved since it started is refused, shown again
   await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
   expect(await screen.findByTestId("stock-count-counts")).toBeTruthy();
   expect(screen.getByLabelText(`${tp("stock.onHand")}, 10${NBSP}unités`)).toBeTruthy();
-  // Meanwhile, at the counter: two sold; and the list is read again behind the count's back.
+  // Meanwhile, at the counter: two sold; and the line is read again behind the count's back.
   Object.assign(line, { counts: { on_hand: 8, free: 8, reserved: 0, pooled: 0 }, version: 2 });
   await act(async () => {
     await queryClient.refetchQueries({ queryKey: keys.branch(BRANCH, "stock") });
+    await queryClient.refetchQueries({ queryKey: keys.branch(BRANCH, "stock", TV.id) });
   });
   // The count still shows, and sends, the line it started from: the person hasn't seen the sale.
   expect(screen.getByLabelText(`${tp("stock.onHand")}, 10${NBSP}unités`)).toBeTruthy();
@@ -395,6 +454,110 @@ test("a count against a line that moved since it started is refused, shown again
   expect(refused?.body).toMatchObject({ counted_on_hand: 9, expected_version: 1 });
   expect(confirmed?.body).toMatchObject({ counted_on_hand: 9, expected_version: 2 });
   expect(confirmed?.key).not.toBe(refused?.key);
+});
+
+test("a count reads its line afresh when it opens, never from the copy kept on the phone (T52, T22)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 8 });
+  Object.assign(world.stock.get(BRANCH)?.[0] ?? {}, { version: 2 });
+  signIn();
+  // The phone kept an older copy of the line.
+  queryClient.setQueryData(keys.branch(BRANCH, "stock", TV.id), {
+    data: {
+      variant: { id: TV.id, label: TV.label },
+      counts: { on_hand: 10, free: 10, reserved: 0, pooled: 0 },
+      version: 1,
+      updated_at: SERVER_TIME,
+    },
+    at: SERVER_TIME,
+  });
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  expect(await screen.findByLabelText(`${tp("stock.onHand")}, 8${NBSP}unités`)).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "8");
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(sent("POST", MOVES)[0]?.body).toMatchObject({ expected_version: 2 });
+});
+
+test("a count whose answer is lost is sent again as it was, with the same key, and recorded once (T54)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "9");
+  reply(`POST ${MOVES}`, lostAfterDone);
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-count-stopped")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("stock-count-retry"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  const [first, second] = sent("POST", MOVES);
+  expect(second?.body).toEqual(first?.body);
+  expect(second?.key).toBe(first?.key);
+  expect(world.movements).toHaveLength(1);
+});
+
+test("a number changed after a lost answer is sent as the screen shows it: a new move, which the line's version keeps from doubling (T54, T22)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "9");
+  reply(`POST ${MOVES}`, lostAfterDone);
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-count-stopped")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "5");
+  await fireEvent.press(screen.getByTestId("stock-count-retry"));
+
+  // The first count was recorded: the second, from the version it started at, is refused, and the
+  // line shows as it is now with the number typed, for the person to confirm.
+  expect(await screen.findByText(tp("stock.errors.conflict"))).toBeTruthy();
+  expect(await screen.findByLabelText(`${tp("stock.onHand")}, 9${NBSP}unités`)).toBeTruthy();
+  expect(screen.getByTestId("stock-counted").props.value).toBe("5");
+  const [first, second] = sent("POST", MOVES);
+  expect(second?.body).toMatchObject({ counted_on_hand: 5, expected_version: 1 });
+  expect(second?.key).not.toBe(first?.key);
+  expect(world.movements).toHaveLength(1);
+});
+
+test("a count belongs to the branch it opened for: another branch chosen closes it, and nothing typed goes to the other (T20)", async () => {
+  addMerchant("Maison Awa", [gounghin, pissy], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  stockAt("brn_mer_1_2", TV, { on_hand: 40 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  expect(await screen.findByLabelText(`${tp("stock.onHand")}, 10${NBSP}unités`)).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "9");
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  // Pissy's stock list stands where Gounghin's count was.
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/stock");
+  expect(screen.getByText(tp("stock.line", { onHand: "40", free: "40" }))).toBeTruthy();
+  expect(screen.queryByTestId("stock-counted")).toBeNull();
+  expect(writesSent()).toEqual([]);
+});
+
+test("a count started from an article's history goes back to that history, not a second one", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}`));
+  await fireEvent.press(await screen.findByTestId("stock-count"));
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "9");
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("stock.onHand")}, 9${NBSP}unités`)).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/stock");
 });
 
 test("a discrepancy takes the units below stock on hand, with what happened, and its history says so", async () => {

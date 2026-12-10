@@ -4,16 +4,18 @@
 //   cette référence" opens M11 / Comptage for it (spec §9: stock is counted into a branch, never
 //   assigned), or its history if the branch already counts it. Under it, Mes propositions.
 // - `ProposeFlow`: F34, a missing product proposed from the active branch (T20), with its key held
-//   for every retry of the same proposal (T54) and its photo sent first to the signed URL for the
-//   branch's merchant (T14, T15). "Garder le brouillon" keeps the form for this launch, for this
-//   branch alone, and M03's switch asks about it (src/pro/drafts.ts); the photo isn't kept (its copy
-//   is deleted when the form closes).
+//   for every retry of the same proposal (T54): while nobody knows the end of a try, the form holds
+//   what it sent, and "Réessayer" sends exactly that. Its photo goes first to the signed URL for the
+//   branch's merchant (T14, T15), offered only to a role the server takes one from (the owner, a
+//   role that manages branches). "Garder le brouillon" keeps the form's words for this branch alone,
+//   beyond the launch (T52; src/pro/proposalDrafts.ts), and M03's switch asks about it; the photo
+//   isn't kept (its copy is deleted when the form closes).
 // - `ProposalFlow`: F35 after the proposal, and the proposal itself with Studio's answer.
 // Offline, the proposals read before show with the time of their last answer (T52), the search says
-// it can't reach the server, and nothing is sent: no command is queued.
+// the phone is offline, and nothing is sent: no command is queued.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import {
@@ -49,10 +51,12 @@ import { ProWaiting } from "../screens/Pro.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useAttachment } from "./attach.ts";
 import { capitalized, packWord, proposalStatusWord, variantLine } from "./catalogWords.ts";
+import { useSession } from "../session/SessionProvider.tsx";
 import { useProContext, type ProContextState } from "./context.tsx";
-import { registerDraft, discardDraft } from "./drafts.ts";
+import { discardDraft } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { pickPhoto } from "./picked.ts";
+import { keepProposal, keptProposal } from "./proposalDrafts.ts";
 import { useSending } from "./sending.ts";
 import { hasCapability } from "./words.ts";
 
@@ -62,6 +66,14 @@ const SETTLE_MS = 350;
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
 const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
+
+/** Why a read isn't there yet, if it has stopped: its failure, or the phone offline (TanStack
+ * pauses a read while the phone is offline, with no error). Null while it's still coming. */
+function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
+  if (query.error) return { kind: stopKind(query.error), retry };
+  if (query.fetchStatus === "paused") return { kind: "offline", retry };
+  return null;
+}
 
 /** The value once it has stopped changing for `ms`. */
 function useSettled(value: string, ms: number): string {
@@ -165,23 +177,21 @@ export function CatalogFlow() {
     );
 
   const stocked = new Set(stock.data?.data.items.map((line) => line.variant.id));
+  const searchStopped = typed === settled ? stopOf(search, () => void search.refetch()) : null;
   const state: SearchState =
     typed.length < MIN_SEARCH
       ? { kind: "short" }
-      : typed !== settled || (search.isPending && search.fetchStatus !== "idle")
-        ? { kind: "loading" }
-        : search.data
-          ? search.data.data.items.length === 0
-            ? { kind: "none" }
-            : {
-                kind: "results",
-                items: search.data.data.items.map((variant) => resultOf(variant, stocked.has(variant.id))),
-              }
-          : search.error
-            ? {
-                kind: "stopped",
-                stopped: { kind: stopKind(search.error), retry: () => void search.refetch(), nothingKept: true },
-              }
+      : searchStopped && !search.data
+        ? { kind: "stopped", stopped: { ...searchStopped, nothingKept: true } }
+        : typed !== settled || search.isPending
+          ? { kind: "loading" }
+          : search.data
+            ? search.data.data.items.length === 0
+              ? { kind: "none" }
+              : {
+                  kind: "results",
+                  items: search.data.data.items.map((variant) => resultOf(variant, stocked.has(variant.id))),
+                }
             : { kind: "loading" };
 
   const items = proposals.data?.data.items ?? null;
@@ -231,9 +241,6 @@ export function CatalogFlow() {
     />
   );
 }
-
-/** A proposal kept by "Garder le brouillon", for this launch, by branch: its words, never its photo. */
-const kept = new Map<string, ProposalFields>();
 
 const EMPTY: ProposalFields = {
   category: null,
@@ -313,7 +320,8 @@ export function ProposeFlow() {
   const header = useProHeader(context);
   const active = context.active;
   if (context.pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
-  if (!active) return <ProWaiting header={header} testID="propose-waiting" />;
+  // The drafts kept on the phone are read with Espace Pro's notes: the form opens with its branch's.
+  if (!active || context.reading) return <ProWaiting header={header} testID="propose-waiting" />;
   return <ProposeForm key={active.branch.id} branchId={active.branch.id} merchantId={active.branch.merchant_id} />;
 }
 
@@ -327,11 +335,15 @@ function ProposeForm({ branchId, merchantId }: { branchId: string; merchantId: s
   const command = useCommand();
   const sending = useSending();
   const photo = useAttachment();
+  const { cacheTag } = useSession();
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
-  const [fields, setFields] = useState<ProposalFields>(() => kept.get(branchId) ?? EMPTY);
+  const [fields, setFields] = useState<ProposalFields>(() => keptProposal(branchId) ?? EMPTY);
   const [errors, setErrors] = useState<ProposalErrors>({});
   const [busy, setBusy] = useState(false);
-  const [stopped, setStopped] = useState<Stopped | null>(null);
+  /** A try nobody knows the end of: the form holds what it sent until "Réessayer" ends it. */
+  const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
+  /** A try on its way: a second tap before the screen redraws sends nothing. */
+  const flying = useRef(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   /** The photo already accepted by the server, by its pick: a retry doesn't send it again. */
   const [sentPhoto, setSentPhoto] = useState<{ key: string; uploadId: string } | null>(null);
@@ -342,12 +354,13 @@ function ProposeForm({ branchId, merchantId }: { branchId: string; merchantId: s
   };
 
   async function sendProposal() {
-    if (busy) return;
+    if (flying.current) return;
     const { errors: found, body } = checkProposal(fields, branchId);
     setErrors(found);
     setRefusal(undefined);
     setStopped(null);
     if (!body) return;
+    flying.current = true;
     setBusy(true);
     try {
       let uploadId: string | null = null;
@@ -363,7 +376,6 @@ function ProposeForm({ branchId, merchantId }: { branchId: string; merchantId: s
       const answer = await proposeVariant(send, key, sent);
       command.settle();
       discardDraft(branchId);
-      kept.delete(branchId);
       client.setQueryData<Fetched<{ items: OwnProposal[] }>>(keys.merchant(merchantId, "proposals"), (now) => ({
         data: { items: [answer.data, ...(now?.data.items ?? []).filter((one) => one.id !== answer.data.id)] },
         at: answer.at ?? now?.at ?? null,
@@ -374,12 +386,7 @@ function ProposeForm({ branchId, merchantId }: { branchId: string; merchantId: s
       command.settle(error);
       const failure = failureOf(error);
       if (failure.kind === "offline" || failure.kind === "unavailable") {
-        setStopped({
-          kind: failure.kind,
-          retry: () => {
-            void sendProposal();
-          },
-        });
+        setStopped(failure.kind);
         return;
       }
       if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
@@ -406,9 +413,16 @@ function ProposeForm({ branchId, merchantId }: { branchId: string; merchantId: s
         void client.invalidateQueries({ queryKey: keys.pro() });
       } else setRefusal(tp("catalog.errors.invalid"));
     } finally {
+      flying.current = false;
       setBusy(false);
     }
   }
+
+  // The server takes a product photo from the owner or a role that manages branches (a manager), at
+  // any of the merchant's branches; anyone else proposes without one.
+  const mayPhoto = (context.pro?.branches ?? []).some(
+    (one) => one.branch.merchant_id === merchantId && hasCapability(one.capabilities, "manage_branches"),
+  );
 
   useAnnounce(Object.keys(errors).length > 0 ? JSON.stringify(errors) : null, Object.values(errors)[0]);
 
@@ -422,27 +436,26 @@ function ProposeForm({ branchId, merchantId }: { branchId: string; merchantId: s
         setErrors((now) => Object.fromEntries(Object.entries(now).filter(([name]) => name !== field)));
       }}
       errors={errors}
-      photo={{
-        state: photo.file ? "chosen" : "none",
-        error: photo.error,
-        disabled: busy || !online,
-        onGallery: () => void photo.pick(() => pickPhoto("gallery")),
-        onCamera: () => void photo.pick(() => pickPhoto("camera")),
-        onRemove: photo.remove,
-      }}
+      photo={
+        mayPhoto
+          ? {
+              state: photo.file ? "chosen" : "none",
+              error: photo.error,
+              disabled: busy || !online,
+              onGallery: () => void photo.pick(() => pickPhoto("gallery")),
+              onCamera: () => void photo.pick(() => pickPhoto("camera")),
+              onRemove: photo.remove,
+            }
+          : null
+      }
       busy={busy}
+      locked={stopped !== null}
       offline={!online}
-      stopped={stopped}
+      stopped={stopped ? { kind: stopped, retry: () => void sendProposal() } : null}
       refusal={refusal}
       onSend={() => void sendProposal()}
       onKeep={() => {
-        kept.set(branchId, fields);
-        registerDraft(branchId, {
-          kind: "proposal",
-          discard: () => {
-            kept.delete(branchId);
-          },
-        });
+        void keepProposal(cacheTag, branchId, fields).catch(() => undefined);
         leave();
       }}
     />
@@ -470,7 +483,7 @@ export function ProposalFlow() {
       <ProWaiting
         header={header}
         testID="proposal-waiting"
-        stopped={proposals.error ? { kind: stopKind(proposals.error), retry: () => void proposals.refetch() } : null}
+        stopped={stopOf(proposals, () => void proposals.refetch())}
       />
     );
   }

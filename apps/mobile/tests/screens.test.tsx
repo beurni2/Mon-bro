@@ -1061,7 +1061,7 @@ describe("M07 and M11 (slice 6)", () => {
     expect(choose.props.accessibilityHint).toBe(
       tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · sac de 25${NBSP}kg` }),
     );
-    expect(screen.getByLabelText(tp("catalog.photo"))).toBeTruthy();
+    expect(screen.getByLabelText(tp("catalog.photoNone"))).toBeTruthy();
     expect(screen.getByLabelText(`${tp("catalog.pack")}, Sac de 25${NBSP}kg`)).toBeTruthy();
   });
 
@@ -1082,7 +1082,7 @@ describe("M07 and M11 (slice 6)", () => {
     await show("M07-recherche-bas");
     expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
     expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
-      `Savon de Marseille · Le Chat · carton de 1 kg. ${tp("catalog.status.rejected")}`,
+      `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,
     );
   });
 
@@ -1108,7 +1108,8 @@ describe("M07 and M11 (slice 6)", () => {
         tp("stock.note", { note: "Casse au déchargement" }),
       ].join(". "),
     );
-    expect(screen.getByText(tp("stock.reason.countFirst"))).toBeTruthy();
+    // A count shows the stock on hand it found.
+    expect(screen.getByText(tp("stock.reason.count"))).toBeTruthy();
     expect(screen.getByText(`52${NBSP}unités`)).toBeTruthy();
   });
 

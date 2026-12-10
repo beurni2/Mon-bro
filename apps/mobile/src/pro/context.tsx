@@ -22,6 +22,7 @@ import type { Fetched } from "../api/query.ts";
 import type { ProBody } from "../api/shapes.ts";
 import { GUEST_TAG, useSession } from "../session/SessionProvider.tsx";
 import { clearDraft, readActiveBranch, readDraft, saveActiveBranch, saveDraft, type Draft } from "./kept.ts";
+import { restoreProposals } from "./proposalDrafts.ts";
 
 export type BranchAccess = ProBody["branches"][number];
 export type MerchantRef = ProBody["merchants"][number];
@@ -59,7 +60,11 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
   useEffect(() => {
     if (initial || tag === null) return;
     let live = true;
-    Promise.all([readActiveBranch(tag).catch(() => null), readDraft(tag).catch(() => null)]).then(
+    Promise.all([
+      readActiveBranch(tag).catch(() => null),
+      readDraft(tag).catch(() => null),
+      restoreProposals(tag).catch(() => undefined),
+    ]).then(
       ([branchId, draft]) => {
         if (live) setRead({ tag, branchId, draft });
       },

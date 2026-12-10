@@ -1,8 +1,9 @@
 // What the app keeps on the phone, all of it in the device's secure storage (docs/TECH-DESIGN.md
 // section 4; ADR-008): the session's tokens with the API that issued them, the installation's id,
 // a verification in progress until its code expires, the tokens of a session signed out while
-// the server couldn't be reached, until it ends it, and Espace Pro's two notes for the account (the
-// branch last chosen, and M01's first step until its merchant exists: src/pro/kept.ts). An entry that isn't what the app wrote is
+// the server couldn't be reached, until it ends it, and Espace Pro's notes for the account (the
+// branch last chosen, M01's first step until its merchant exists: src/pro/kept.ts; the product
+// proposals kept as drafts: src/pro/proposalDrafts.ts). An entry that isn't what the app wrote is
 // deleted, never trusted. On iOS every entry stays on this phone: never in a backup, never on a new
 // phone, so the installation a session is bound to can't move with it. Sign-out clears the
 // account's part (T13).
@@ -23,7 +24,9 @@ const REVOKE = "mb.signout.pending";
 /** Espace Pro's notes for the signed-in account, deleted with it (src/pro/kept.ts). */
 export const PRO_BRANCH = "mb.pro.branch.v1";
 export const PRO_DRAFT = "mb.pro.draft.v1";
-const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT];
+/** The product proposals kept as drafts, by branch (src/pro/proposalDrafts.ts). */
+export const PRO_PROPOSALS = "mb.pro.proposals.v1";
+const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT, PRO_PROPOSALS];
 
 /** Kept on this phone only, readable after its first unlock (expo-secure-store's iOS option). */
 export const KEEP: SecureStore.SecureStoreOptions = {

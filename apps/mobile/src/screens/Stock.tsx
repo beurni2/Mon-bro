@@ -295,6 +295,7 @@ export function StockCount(props: StockCountProps) {
         testID="stock-count-note"
       />
       <Txt variant="sub">{tp("stock.countNote")}</Txt>
+      <Txt variant="sub">{props.place}</Txt>
       <Refusal refusal={props.refusal} id="stock-count" />
       <Problems stopped={props.stopped} id="stock-count" />
       <Offline offline={props.offline} />
@@ -312,6 +313,8 @@ export type StockGapProps = MoveForm & {
   motiveError?: string | undefined;
   /** The units the discrepancy takes, once the count typed is below stock on hand. */
   missing: number | null;
+  /** Nothing left on hand to take (read again after a refusal): the action is held. */
+  held?: boolean | undefined;
 };
 
 /** F38 · Écart. */
@@ -328,7 +331,7 @@ export function StockGap(props: StockGapProps) {
           onPress={props.onSave}
           busy={Boolean(props.busy)}
           busyLabel={tp("stock.busy")}
-          disabled={Boolean(props.offline)}
+          disabled={Boolean(props.offline) || Boolean(props.held)}
           testID="stock-gap-save"
         />
       }

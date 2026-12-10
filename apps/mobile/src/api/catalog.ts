@@ -20,6 +20,7 @@ import {
   type MovementPageBody,
   type ProposalBody,
   type ProposalPageBody,
+  type StockLineBody,
   type StockPageBody,
   type VariantBody,
   type VariantPageBody,
@@ -121,19 +122,89 @@ export async function proposeVariant(send: Send, key: string, body: ProposalCrea
   return { data: ownProposal(answer.data), at: answer.at };
 }
 
+/** A stock line, field by field as the app reads it (a whitelist, as `ownProposal`): a field the
+ * server adds later stays out of the cache, and so off the phone. */
+export type OwnLine = {
+  variant: { id: string; label: string };
+  counts: { on_hand: number; free: number; reserved: number; pooled: number };
+  version: number;
+  updated_at: string;
+};
+
+const ownCounts = (counts: OwnLine["counts"]): OwnLine["counts"] => ({
+  on_hand: counts.on_hand,
+  free: counts.free,
+  reserved: counts.reserved,
+  pooled: counts.pooled,
+});
+
+export const ownLine = (line: StockLineBody): OwnLine => ({
+  variant: { id: line.variant.id, label: line.variant.label },
+  counts: ownCounts(line.counts),
+  version: line.version,
+  updated_at: line.updated_at,
+});
+
+/** A movement, field by field as the app reads it: who recorded it by name alone, never the grant. */
+export type OwnMovement = {
+  id: string;
+  variant: { id: string; label: string };
+  reason: MovementBody["reason"];
+  on_hand_delta: number;
+  counts_after: OwnLine["counts"];
+  version_after: number;
+  note?: string;
+  recorded_by: { source: "branch" | "studio"; display_name?: string };
+  recorded_at: string;
+};
+
+export const ownMovement = (movement: MovementBody): OwnMovement => ({
+  id: movement.id,
+  variant: { id: movement.variant.id, label: movement.variant.label },
+  reason: movement.reason,
+  on_hand_delta: movement.on_hand_delta,
+  counts_after: ownCounts(movement.counts_after),
+  version_after: movement.version_after,
+  ...(movement.note === undefined ? {} : { note: movement.note }),
+  recorded_by: {
+    source: movement.recorded_by.source,
+    ...(movement.recorded_by.display_name === undefined ? {} : { display_name: movement.recorded_by.display_name }),
+  },
+  recorded_at: movement.recorded_at,
+});
+
 /** `GET /v1/branches/{id}/stock`: the branch's lines, by label (the first 100: a pilot shop's
- * articles fit; paging comes when a shop needs it). */
-export const stockQuery = (send: Send, branchId: string) => (): Promise<Fetched<StockPageBody>> =>
-  fetched(
+ * articles fit; a line past them opens by `lineQuery`). */
+export const stockQuery = (send: Send, branchId: string) => async (): Promise<Fetched<{ items: OwnLine[] }>> => {
+  const answer: Fetched<StockPageBody> = await fetched(
     send,
     { method: "GET", path: "/v1/branches/{branch_id}/stock", params: { branch_id: branchId }, query: { limit: 100 } },
     isStockPage,
   );
+  return { data: { items: answer.data.items.map(ownLine) }, at: answer.at };
+};
+
+/** One variant's line at the branch (`variant_id`), or null if the branch doesn't count it yet. */
+export const lineQuery =
+  (send: Send, branchId: string, variantId: string) => async (): Promise<Fetched<OwnLine | null>> => {
+    const answer: Fetched<StockPageBody> = await fetched(
+      send,
+      {
+        method: "GET",
+        path: "/v1/branches/{branch_id}/stock",
+        params: { branch_id: branchId },
+        query: { variant_id: variantId, limit: 1 },
+      },
+      isStockPage,
+    );
+    const line = answer.data.items.find((one) => one.variant.id === variantId);
+    return { data: line ? ownLine(line) : null, at: answer.at };
+  };
 
 /** `GET /v1/branches/{id}/stock-movements` for one variant, newest first (the last 50). */
 export const movementsQuery =
-  (send: Send, branchId: string, variantId: string) => (): Promise<Fetched<MovementPageBody>> =>
-    fetched(
+  (send: Send, branchId: string, variantId: string) => async (): Promise<Fetched<{ items: OwnMovement[] }>> => {
+    const answer: Fetched<MovementPageBody> = await fetched(
       send,
       {
         method: "GET",
@@ -143,6 +214,8 @@ export const movementsQuery =
       },
       isStockMovementPage,
     );
+    return { data: { items: answer.data.items.map(ownMovement) }, at: answer.at };
+  };
 
 /** A movement a branch records (M11): a count sets on hand to the number counted; a discrepancy
  * takes units found broken or missing, with what happened. Both carry the line's version. */
@@ -151,13 +224,13 @@ export type MovementCreate =
   | { reason: "discrepancy"; variant_id: string; quantity: number; expected_version: number; note: string };
 
 /** `POST /v1/branches/{id}/stock-movements`, idempotent. */
-export const recordMovement = (
+export const recordMovement = async (
   send: Send,
   key: string,
   branchId: string,
   body: MovementCreate,
-): Promise<Fetched<MovementBody>> =>
-  fetched(
+): Promise<Fetched<OwnMovement>> => {
+  const answer: Fetched<MovementBody> = await fetched(
     send,
     {
       method: "POST",
@@ -168,3 +241,5 @@ export const recordMovement = (
     },
     isStockMovement,
   );
+  return { data: ownMovement(answer.data), at: answer.at };
+};

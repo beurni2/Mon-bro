@@ -58,7 +58,7 @@ export type SearchState =
 /** The missing-photo state, labelled (FQ19; F33's dashed box). */
 function NoPhoto() {
   return (
-    <View style={styles.photo} accessible accessibilityLabel={tp("catalog.photo")}>
+    <View style={styles.photo} accessible accessibilityLabel={tp("catalog.photoNone")}>
       <Icon name="image" color={color.ink} size={28} />
       <Txt variant="sub" style={styles.photoText}>
         {tp("catalog.photo")}
@@ -85,7 +85,7 @@ function Result({ item, onChoose }: { item: ResultItem; onChoose?: (() => void) 
         <Button
           kind="secondary"
           label={tp("catalog.choose")}
-          hint={tp("catalog.chooseOn", { label: `${item.product} · ${item.line}` })}
+          hint={tp("catalog.chooseOn", { label: [item.product, item.line].filter(Boolean).join(" · ") })}
           onPress={onChoose}
           testID={`catalog-choose-${item.id}`}
         />
@@ -115,7 +115,13 @@ export function CatalogSearch(props: CatalogSearchProps) {
     <Screen testID={`catalog-${state.kind}`} tabbed header={props.header}>
       <Txt variant="title">{tp("catalog.title")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="catalog" /> : null}
-      <SearchField label={tp("catalog.search")} value={props.words} onChange={props.onWords} testID="catalog-search" />
+      <SearchField
+        label={tp("catalog.search")}
+        value={props.words}
+        onChange={props.onWords}
+        maxLength={100}
+        testID="catalog-search"
+      />
       {state.kind === "short" ? <Txt variant="sub">{tp("catalog.searchHint")}</Txt> : null}
       {state.kind === "loading" ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {state.kind === "stopped" ? <Problems stopped={state.stopped} id="catalog" /> : null}
@@ -194,8 +200,12 @@ export type ProposalFormProps = {
   fields: ProposalFields;
   onField: <K extends keyof ProposalFields>(field: K, value: ProposalFields[K]) => void;
   errors: ProposalErrors;
-  photo: Omit<PhotoCardProps, "testID" | "of">;
+  /** The product's photo card; null for a role the server won't take a photo from (only the owner
+   * and a role that manages branches may send one). */
+  photo: Omit<PhotoCardProps, "testID" | "of"> | null;
   busy?: boolean | undefined;
+  /** A try nobody knows the end of: the form holds what it sent, for "Réessayer" to send it again. */
+  locked?: boolean | undefined;
   offline?: boolean | undefined;
   stopped?: Stopped | null | undefined;
   refusal?: string | undefined;
@@ -225,7 +235,7 @@ export function ProposalForm(props: ProposalFormProps) {
     },
     error: errors[field],
     focusOnError: first === field,
-    editable: !props.busy,
+    editable: !props.busy && !props.locked,
     testID: `propose-${field}`,
   });
   return (
@@ -247,7 +257,7 @@ export function ProposalForm(props: ProposalFormProps) {
             kind="text"
             label={tp("catalog.keep")}
             onPress={props.onKeep}
-            disabled={Boolean(props.busy)}
+            disabled={Boolean(props.busy) || Boolean(props.locked)}
             testID="propose-keep"
           />
         </>
@@ -266,6 +276,7 @@ export function ProposalForm(props: ProposalFormProps) {
                 onPress={() => {
                   onField("category", category.id);
                 }}
+                disabled={Boolean(props.busy) || Boolean(props.locked)}
                 testID={`propose-category-${category.id}`}
               />
             ))}
@@ -303,10 +314,12 @@ export function ProposalForm(props: ProposalFormProps) {
             <Chip
               key={unit}
               label={unit}
+              spoken={tp(`catalog.unitSpoken.${unit}`)}
               checked={fields.unit === unit}
               onPress={() => {
                 onField("unit", fields.unit === unit ? null : unit);
               }}
+              disabled={Boolean(props.busy) || Boolean(props.locked)}
               testID={`propose-unit-${unit}`}
             />
           ))}
@@ -326,7 +339,14 @@ export function ProposalForm(props: ProposalFormProps) {
         autoCapitalize="sentences"
         {...text("variant")}
       />
-      <PhotoCard {...props.photo} of="product" testID="propose-photo" />
+      {props.photo ? (
+        <PhotoCard
+          {...props.photo}
+          disabled={props.photo.disabled === true || Boolean(props.locked)}
+          of="product"
+          testID="propose-photo"
+        />
+      ) : null}
       <Txt variant="sub">{tp("catalog.review")}</Txt>
       <Problems stopped={props.stopped} refusal={props.refusal} id="propose" />
       <Offline offline={props.offline} />

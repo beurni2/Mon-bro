@@ -259,6 +259,13 @@ function uploadAnswer(method: string, path: string, body: unknown): Response | n
   if (method === "POST" && path === "/v1/uploads") {
     const sent = body as { purpose: string; content_type: string; byte_size: number; merchant_id: string };
     if (!ownsMerchant(sent.merchant_id)) return refusal(404, "NOT_FOUND", { param: "merchant_id" });
+    // A photo from the owner or a role that manages branches; a document from the owner alone.
+    const grants = world.pro.branches.filter((one) => one.branch.merchant_id === sent.merchant_id);
+    const may =
+      sent.purpose === "verification_document"
+        ? grants.some((one) => one.roles.includes("owner"))
+        : grants.some((one) => one.capabilities.includes("manage_branches"));
+    if (grants.length > 0 && !may) return refusal(403, "FORBIDDEN");
     if (sent.byte_size < 1 || sent.byte_size > 10_000_000)
       return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
     const id = `upl_${String(world.uploads.size + 1)}`;
@@ -554,8 +561,14 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
   const access = accessAt(branchId);
   if (!access) return refusal(404, "NOT_FOUND");
   const lines = world.stock.get(branchId) ?? [];
-  if (method === "GET" && sub === "stock")
-    return json(200, { items: [...lines].sort((a, b) => a.variant.label.localeCompare(b.variant.label)) });
+  if (method === "GET" && sub === "stock") {
+    const variantId = query.get("variant_id");
+    return json(200, {
+      items: [...lines]
+        .filter((one) => variantId === null || one.variant.id === variantId)
+        .sort((a, b) => a.variant.label.localeCompare(b.variant.label)),
+    });
+  }
   if (method === "GET") {
     const variantId = query.get("variant_id");
     return json(200, {
