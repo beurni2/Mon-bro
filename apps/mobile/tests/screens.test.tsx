@@ -812,8 +812,9 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
   test("M20 for a business without a branch (D3): the owner adds one; anyone else is told none is theirs, with no action", async () => {
     await show("M20-aucune-boutique");
     expect(screen.getByText("Ajouter ma première boutique")).toBeTruthy();
-    // The header's branch breaks its lines as a browser does, never before its last word with room left.
-    expect(screen.getByText("Aucune boutique").props.textBreakStrategy).toBe("simple");
+    // The header's branch ends in a hair space that hangs past the line, so a box a pixel short never
+    // breaks before its last word; a screen reader hears the words alone.
+    expect(screen.getByText("Aucune boutique").props.children).toBe("Aucune boutique\u200A");
     await render(
       <ProNoShop
         state={{ kind: "branch", business: "Maison Awa", owner: false }}

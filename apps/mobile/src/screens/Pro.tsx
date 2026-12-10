@@ -51,12 +51,18 @@ export type ProHeaderProps = {
   onSwitch?: (() => void) | undefined;
 };
 
+/** A hair space after the branch's name. The scope is a box only as wide as its words, and on
+ * Android a box laid out a pixel short of them broke before the last word ("Aucune / boutique" on
+ * the emulator, with room to spare). The space is measured with the words but hangs past the line's
+ * end when it breaks, so the words always fit their box; nothing reads it out. */
+const HANG = "\u200A";
+
 export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
   const scope = branch ? (
     <>
       <Icon name="pin" color={color.forest} />
-      <Txt variant="strong" tone="forest" style={styles.shrink} textBreakStrategy="simple">
-        {branch}
+      <Txt variant="strong" tone="forest" style={styles.shrink}>
+        {branch + HANG}
       </Txt>
     </>
   ) : null;
@@ -269,10 +275,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  // The names take what the scope leaves; neither wraps onto a line of its own. The scope's words,
-  // in a box only as wide as themselves, broke before their last word on the emulator ("Aucune /
-  // boutique") under Android's default high-quality line breaking; the scope breaks lines the
-  // simple way, as a browser does. At 200 % each part grows onto more lines in its own share.
+  // The names take what the scope leaves; neither wraps onto a line of its own. At 200 % each part
+  // grows onto more lines in its own share.
   names: { gap: 4, flex: 1 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
   shrink: { flexShrink: 1 },
