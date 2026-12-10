@@ -259,7 +259,7 @@ Write for someone who has never seen the repository: files and functions, comman
 
 - **Start from the journal.** Your lane's `docs/journal/<lane>.md`, section 1, is where you are; its "Next, in order" is what you do. On `main` it's as of each PR's last commit, so check `git log --oneline origin/main` for what merged since.
 - **Keep your lane's `docs/progress/<lane>.md` current:** done, in progress, next, blockers, needs from the other lanes. Each lane has its own file; `docs/PROGRESS.md` is their index. It's the short view; the journal is the full one.
-- **Keep the logs** (each new item at the end of its file; `.gitattributes` merges two lanes' new items there by union, ADR-037):
+- **Keep the logs** (each new item at the end of its file; `.gitattributes` merges two lanes' new items there by union, ADR-037; `ci`'s guard 3 fails on an ADR, FQ or limitation kept twice, and `docs/GITHUB.md`'s read of the logs after merging `main` stays):
     - `docs/DECISIONS.md` for ADRs and choices;
     - `docs/QUESTIONS.md` for my decisions, with your defaults;
     - `docs/LIMITATIONS.md` for every platform limit you hit and its workaround;
@@ -305,4 +305,5 @@ The full layout is in `docs/TECH-DESIGN.md` section 3.
 - `.github/`: the PR template and the workflows, which you push, each in its own PR (T58).
 - `.claude/settings.json`: Claude Code's project settings. It turns the CodeRabbit plugin off and runs the journal hook (`tools/ci/journal_hook.py`, tested by `tools/ci/journal_hook_test.py`) before every Bash command, where it checks each `git commit`.
 - `.yamllint.yaml`: the YAML lint settings. Like `.github/`, `.claude/` and `tools/ci/`, it changes only in its own PR (T58).
+- `.gitattributes`: how git merges the three logs (`merge=union`, ADR-037). Any `.gitattributes` changes only in its own PR too (T58).
 - The `evidence` branch: snapshots, contact sheets, MP4s and gate PDFs, never merged.
