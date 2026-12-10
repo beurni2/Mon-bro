@@ -482,6 +482,8 @@ export type Variant = {
   pack: { count: number; container?: string; size?: { value: number; unit: string } };
   specs: { key: string; label: string; value: string }[];
   status: "active" | "merged" | "archived";
+  /** A merged variant's: the one it went into (Studio's S02 merge, spec §19). */
+  merged_into?: { id: string; label: string };
   version: number;
 };
 export type Counts = { on_hand: number; free: number; reserved: number; pooled: number };
@@ -563,6 +565,11 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
       (variant) => variant.status === "active" && words.every((word) => fold(variant.label).includes(word)),
     );
     return json(200, { items });
+  }
+  const one = /^\/v1\/catalog\/variants\/([^/]+)$/.exec(path);
+  if (method === "GET" && one) {
+    const variant = world.variants.find((each) => each.id === one[1]);
+    return variant ? json(200, variant) : refusal(404, "NOT_FOUND");
   }
   if (method === "POST" && path === "/v1/catalog/proposals") {
     const sent = body as { branch_id: string; proposed: unknown; photo_upload_ids?: string[] };

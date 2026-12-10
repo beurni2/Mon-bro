@@ -616,6 +616,145 @@ test("the server's refusals are said: not enough free stock, with what's free, a
   expect(screen.getByTestId("stock-gap-form")).toBeTruthy();
 });
 
+const variantReads = () => world.calls.filter((call) => call.path.startsWith("/v1/catalog/variants/")).length;
+
+/** Studio merges the rice into `steps` references in a row (the last active), moving its units to the
+ * last one's line, as the api lane's merges do (services/api/src/studio-merge.ts). */
+function mergeRice(steps: number) {
+  const chain = Array.from({ length: steps }, (_, at) => ({
+    ...RIZ,
+    id: `var_riz_parfume_${String(at + 1)}`,
+    label: `Riz parfumé · sac de 25 kg · réf. ${String(at + 1)}`,
+  }));
+  const all = [RIZ, ...chain].map((one) => world.variants.find((each) => each.id === one.id) ?? one);
+  all.forEach((variant, at) => {
+    const into = all[at + 1];
+    if (into) Object.assign(variant, { status: "merged", merged_into: { id: into.id, label: into.label } });
+  });
+  for (const variant of chain) if (!world.variants.includes(variant)) world.variants.push(variant);
+  const last = chain[chain.length - 1] ?? RIZ;
+  world.stock.set(BRANCH, []);
+  stockAt(BRANCH, last, { on_hand: 10 });
+  return last;
+}
+
+test("a count on a reference Studio merged meanwhile names the reference it became, through every merge, and opens it", async () => {
+  // The api lane's note of 2026-12-10: a movement on a merged variant answers STATE_CONFLICT; the
+  // reference it became is `getVariant`'s `merged_into`, which can chain. Its stock moved with the merge.
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, RIZ, { on_hand: 10 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await fireEvent.press(await screen.findByTestId(`stock-line-${RIZ.id}`));
+  await fireEvent.press(await screen.findByTestId("stock-count"));
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
+
+  const survivor = mergeRice(2);
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+
+  expect(await screen.findByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByText(tp("stock.errors.merged", { label: survivor.label }))).toBeTruthy();
+  expect(sent("GET", `/v1/catalog/variants/${RIZ.id}`)).toHaveLength(1);
+  expect(sent("GET", "/v1/catalog/variants/var_riz_parfume_1")).toHaveLength(1);
+  expect(sent("POST", MOVES)).toHaveLength(1);
+  // Nothing more to send on this reference: the save is held.
+  expect(screen.getByTestId("stock-count-save").props.accessibilityState).toMatchObject({ disabled: true });
+
+  await fireEvent.press(screen.getByTestId("stock-open-next"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/article");
+  expect(router.getSearchParams()).toEqual({ variant: survivor.id });
+  expect(screen.getByText(survivor.label)).toBeTruthy();
+  // Back goes to the list read again, the merged reference gone from it, never to its dead history.
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId(`stock-line-${survivor.id}`)).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/stock");
+  expect(screen.queryByTestId(`stock-line-${RIZ.id}`)).toBeNull();
+  // Nothing was sent again: the person counts under the reference it became, from its own line.
+  expect(sent("POST", MOVES)).toHaveLength(1);
+});
+
+test("merges are followed five deep, no further; an article new to the branch isn't said to have moved stock", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  // From M07: the rice isn't in this branch's stock yet.
+  const survivor = mergeRice(5);
+  world.stock.set(BRANCH, []);
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "3");
+  // The count read the rice once to name it (no line here); the look-up then reads each of the six.
+  const before = variantReads();
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByText(tp("stock.errors.mergedNew", { label: survivor.label }))).toBeTruthy();
+  expect(variantReads() - before).toBe(6);
+});
+
+test("six merges deep, the reference reads as no longer active, with nowhere to go", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, RIZ, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
+  mergeRice(6);
+  const before = variantReads();
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByText(tp("stock.errors.inactive"))).toBeTruthy();
+  expect(screen.queryByTestId("stock-open-next")).toBeNull();
+  expect(variantReads() - before).toBe(6);
+});
+
+test("a discrepancy on a merged reference: a failed or offline look-up says so with Réessayer, then the reference it became", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, RIZ, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/ecart?variant=${RIZ.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-present"), "8");
+  await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
+  const survivor = mergeRice(1);
+
+  reply(`GET /v1/catalog/variants/${RIZ.id}`, refusal(500, "INTERNAL"));
+  await fireEvent.press(screen.getByTestId("stock-gap-save"));
+  expect(await screen.findByTestId("stock-gap-stopped")).toBeTruthy();
+  expect(screen.getByTestId("stock-gap-form")).toBeTruthy();
+  expect(screen.queryByTestId("stock-gap-waiting")).toBeNull();
+
+  // Offline: the look-up fails at once instead of waiting for the network (never paused).
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  reply(`GET /v1/catalog/variants/${RIZ.id}`, new TypeError("Network request failed"));
+  await fireEvent.press(screen.getByTestId("stock-gap-retry"));
+  expect(await screen.findByText(tp("stopped.offlineTitle"))).toBeTruthy();
+  expect(sent("GET", `/v1/catalog/variants/${RIZ.id}`)).toHaveLength(2);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+
+  await fireEvent.press(screen.getByTestId("stock-gap-retry"));
+  expect(await screen.findByText(tp("stock.errors.merged", { label: survivor.label }))).toBeTruthy();
+  expect(screen.getByTestId("stock-gap-form")).toBeTruthy();
+  expect(screen.getByTestId("stock-gap-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(sent("POST", MOVES)).toHaveLength(3);
+});
+
+test("a discrepancy on a reference Studio archived meanwhile says it's no longer active, with nowhere to go", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/ecart?variant=${TV.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-present"), "8");
+  await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
+  const tv = world.variants.find((one) => one.id === TV.id);
+  if (tv) tv.status = "archived";
+  await fireEvent.press(screen.getByTestId("stock-gap-save"));
+  expect(await screen.findByText(tp("stock.errors.inactive"))).toBeTruthy();
+  expect(screen.queryByTestId("stock-open-next")).toBeNull();
+  expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toHaveLength(1);
+  expect(screen.getByTestId("stock-gap-save").props.accessibilityState).toMatchObject({ disabled: true });
+});
+
 test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le catalogue opens M07", async () => {
   const router = await openAs("/pro/boutique");
   await fireEvent.press(await screen.findByTestId("verification-stock"));

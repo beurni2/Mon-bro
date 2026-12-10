@@ -650,6 +650,30 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
+  // A count refused because Studio merged its reference meanwhile: the reference it became, and a way
+  // to it (src/pro/StockFlow.tsx `successorOf`).
+  "M11-reference-fusionnee": () =>
+    atEnd(
+      shop(
+        <StockCount
+          header={awaHeader}
+          label={labCatalog.tv.label}
+          place={awaPlace}
+          counts={labCatalog.counts}
+          counted="50"
+          onCounted={noop}
+          note="Inventaire de contrôle"
+          onNote={noop}
+          refusal={{
+            title: tp("stock.errors.mergedTitle"),
+            body: tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }),
+            action: { label: tp("stock.openNext"), onPress: noop, testID: "stock-open-next" },
+          }}
+          held
+          onSave={noop}
+        />,
+      ),
+    ),
   "M11-allocation-refusee": () =>
     shop(
       <AllocationRefused
