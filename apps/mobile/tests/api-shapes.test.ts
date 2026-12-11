@@ -8,6 +8,7 @@ import {
   isBranchProductBatch,
   isBranchProductPage,
   isCatalogEntry,
+  isCatalogBrandPage,
   isCatalogEntryPage,
   isShopTypeList,
   isCatalogProposal,
@@ -214,6 +215,7 @@ test("every example of catalog v2's reads and Mes produits passes its guard (sli
   const cases: [string, (value: unknown) => boolean][] = [
     ["listShopTypes", isShopTypeList],
     ["searchCatalog", isCatalogEntryPage],
+    ["listCatalogBrands", isCatalogBrandPage],
     ["getCatalogEntry", isCatalogEntry],
     ["listBranchProducts", isBranchProductPage],
     ["registerBranchProducts", isBranchProductBatch],
@@ -254,4 +256,18 @@ test("a registration or a catalog entry missing what Mes produits relies on is r
   expect(isCatalogEntry({ ...variant, conditions: [] })).toBe(false);
   expect(isCatalogEntry({ ...variant, status: "draft" })).toBe(false);
   expect(isCatalogEntry({ ...variant, kind: "submission" })).toBe(false);
+});
+
+test("a search page without its count, or a brand without its name, is refused (F05)", () => {
+  const [search] = examples("searchCatalog") as Record<string, unknown>[];
+  expect(isCatalogEntryPage(search)).toBe(true);
+  expect(isCatalogEntryPage({ ...search, total: undefined })).toBe(false);
+  expect(isCatalogEntryPage({ ...search, total: -1 })).toBe(false);
+  expect(isCatalogEntryPage({ ...search, total: 1.5 })).toBe(false);
+  const [brands] = examples("listCatalogBrands") as { items: Record<string, unknown>[] }[];
+  const [brand] = brands?.items ?? [];
+  expect(brand).toBeDefined();
+  expect(isCatalogBrandPage({ items: [{ ...brand }] })).toBe(true);
+  expect(isCatalogBrandPage({ items: [{ ...brand, name: "" }] })).toBe(false);
+  expect(isCatalogBrandPage({ items: [{ ...brand, entries: "3" }] })).toBe(false);
 });

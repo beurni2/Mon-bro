@@ -34,6 +34,11 @@ Until that commit is on `main`, this slice builds the readings agreed for "no":
 
 When part 3 merges, the three come in: in this branch if it is still open, otherwise in 3b.
 
+**Part 3 merged** (api PR #95, `cc55efd`, 14:51 UTC on 11 December) while 3a was in review, and 3a merged first (PR #98, `961c00c`). Since 3b waits for the api lane's slice 2d, the three come in a small branch of their own, `app/st2-mes-produits-catalog`, from `main` at `961c00c`:
+- **F06's availability.** "Disponibilité" with "Disponible", "Inconnue" and "Indisponible" as radio rows, as F06 draws them, "Inconnue" chosen unless the person says otherwise. The choice is kept with the product in the selection (`src/pro/selection.ts` `Picked.availability`; a note written before it has none and reads "Inconnue", and a value the app never wrote drops that product). It is sent in each row (`BranchProductSelection.availability`, always explicit, so a retry's body is the same), and F07 shows it. A row naming an active registration again changes nothing, its availability included (the contract): Mes produits' picker changes it.
+- **"Marque".** A field like "Sous-catégorie": "Toutes", then the brands `listCatalogBrands` names for the search's words, subcategory and shop type (never its brand), by name, up to three pages of a hundred. A brand chosen before the other filters changed stays listed, so the field still says what is sent. A list that can't be read says so under the open choices ("La liste des marques n’a pas pu être chargée. Rouvrez ce champ pour réessayer.", new copy) and is read again on opening; the search itself goes on with "Toutes". The count each brand comes with isn't shown: F05 draws none.
+- **"Page N sur M".** M is `ceil(total / 10)`, never under the page reached nor under 1 (`src/api/products.ts` `pagesOf`), since the count is read with each page and may move by a few (the contract's `total`). Any change of words or filters forgets the pages reached, so coming back to earlier filters starts from page 1 too (3a kept them, against its own comment).
+
 ## Where it lives
 
 The frames put Mes produits under **Boutique**: F02's tab bar has Boutique active, and Android's Back returns to Boutique. The Stage 2 plan's row said Offres. The UI/UX spec names no tab for M07, and Claude Design's frame decides, so it goes under Boutique. Boutique's Verification and Rôle actif views gain a "Mes produits" link before "Stock de la boutique" (built from components, as Stage 1's stock link was).
@@ -165,7 +170,7 @@ Loading, error and denied use the shared components that Stage 1's Lab already s
 
 ## Known differences, for the inventory
 
-- F06's availability choice and F05's "sur N" wait for the api lane's part 3. "Marque" is a text field until then.
+- ~~F06's availability choice and F05's "sur N" wait for the api lane's part 3. "Marque" is a text field until then.~~ Brought in by `app/st2-mes-produits-catalog`.
 - The bulk selection's entry on F02 is built from components.
 - F02's pending card is 3b's.
 - F09's count spells digits ("vos 2 sélections"), where the frame writes "deux".

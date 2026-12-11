@@ -28,7 +28,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { useFocusOnClose } from "../ui/a11y.ts";
 import { Screen } from "../ui/Screen.tsx";
-import { SearchField, TextField } from "../ui/TextField.tsx";
+import { SearchField } from "../ui/TextField.tsx";
 import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
@@ -129,6 +129,7 @@ function Picker<T extends string>({
   busy,
   disabled,
   spoken,
+  note,
   id,
 }: {
   label: string;
@@ -141,6 +142,8 @@ function Picker<T extends string>({
   disabled?: boolean | undefined;
   /** What a screen reader hears for the field, when the label is shared ("Disponibilité de …"). */
   spoken?: string | undefined;
+  /** A line under the open choices: the list still being read, or not read. */
+  note?: string | undefined;
   id: string;
 }) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
@@ -175,6 +178,11 @@ function Picker<T extends string>({
               testID={`${id}-${one.value}`}
             />
           ))}
+          {note ? (
+            <Txt variant="sub" testID={`${id}-note`}>
+              {note}
+            </Txt>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -528,9 +536,15 @@ export type ProductSearchProps = {
   subcategories: readonly { id: string; name: string }[];
   subcategory: string | null;
   onSubcategory: (id: string | null) => void;
-  brand: string;
-  onBrand: (brand: string) => void;
-  /** Which picker is open: "subcategory" or none. */
+  /** The brands among the variants the words and other filters match (`listCatalogBrands`); null
+   * while they're read or when they couldn't be. */
+  brands: readonly string[] | null;
+  /** They couldn't be read: opening the field reads them again. */
+  brandsFailed?: boolean | undefined;
+  /** The brand chosen; none is "Toutes". */
+  brand: string | null;
+  onBrand: (brand: string | null) => void;
+  /** Which picker is open: "subcategory", "brand" or none. */
   open: string | null;
   onOpen: (which: string | null) => void;
   /** The page's results; null while it's read. */
@@ -538,6 +552,8 @@ export type ProductSearchProps = {
   stopped?: Stopped | null | undefined;
   onTick: (id: string) => void;
   page: number;
+  /** "Page 1 sur 2": the pages the search's count makes (`pagesOf`). */
+  pages: number;
   onPrevious?: (() => void) | undefined;
   onNext?: (() => void) | undefined;
   selected: number;
@@ -622,16 +638,7 @@ export function ProductSearch(props: ProductSearchProps) {
           id="products-subcategory"
         />
       ) : null}
-      {none ? null : (
-        <TextField
-          label={tp("products.search.brand")}
-          value={props.brand}
-          onChange={props.onBrand}
-          hint={tp("products.search.brandHint")}
-          maxLength={60}
-          testID="products-brand"
-        />
-      )}
+      {none ? null : <BrandPicker {...props} />}
       {props.stopped ? <Problems stopped={props.stopped} id="products-search" /> : null}
       {results === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.full ? <Notice icon="warning">{tp("products.search.full")}</Notice> : null}
@@ -664,7 +671,7 @@ export function ProductSearch(props: ProductSearchProps) {
         <View style={styles.stack}>
           <View style={styles.pageRow}>
             <Txt variant="strong" testID="products-page">
-              {tp("products.search.page", { page: props.page })}
+              {tp("products.search.page", { page: props.page, pages: props.pages })}
             </Txt>
             <Txt variant="sub" style={styles.pageKept}>
               {tp("products.search.kept")}
@@ -710,6 +717,33 @@ export function ProductSearch(props: ProductSearchProps) {
 
 const noop = () => undefined;
 
+/** F05's "Marque": "Toutes", then the brands the search's other filters leave, by name; a brand
+ * chosen before the filters changed stays listed, so the field still says what's sent. */
+function BrandPicker(props: ProductSearchProps) {
+  const listed = props.brands ?? [];
+  const names = props.brand !== null && !listed.includes(props.brand) ? [...listed, props.brand] : listed;
+  const at = props.brand === null ? -1 : names.indexOf(props.brand);
+  return (
+    <Picker
+      label={tp("products.search.brand")}
+      value={at === -1 ? "all" : `brand-${String(at)}`}
+      options={[
+        { value: "all", label: tp("products.search.all") },
+        ...names.map((name, index) => ({ value: `brand-${String(index)}`, label: name })),
+      ]}
+      open={props.open === "brand"}
+      onOpen={() => {
+        props.onOpen(props.open === "brand" ? null : "brand");
+      }}
+      onChoose={(value) => {
+        props.onBrand(value === "all" ? null : (names[Number(value.slice("brand-".length))] ?? null));
+      }}
+      note={props.brandsFailed ? tp("products.search.brandsFailed") : props.brands === null ? tp("loading") : undefined}
+      id="products-brand"
+    />
+  );
+}
+
 export type VariantCheckProps = {
   header: ReactNode;
   place: string;
@@ -720,6 +754,9 @@ export type VariantCheckProps = {
   conditions: readonly { value: "new" | "used"; label: string; registered: boolean }[];
   condition: "new" | "used" | null;
   onCondition: (value: "new" | "used") => void;
+  /** What the branch says of its stock now: unknown unless said (cat §5.1). */
+  availability: Availability;
+  onAvailability: (value: Availability) => void;
   error?: string | undefined;
   stopped?: Stopped | null | undefined;
   /** Studio archived it, or it's no longer published. */
@@ -810,6 +847,24 @@ export function VariantCheck(props: VariantCheckProps) {
                   {props.error}
                 </Txt>
               ) : null}
+            </View>
+          )}
+          {props.gone ? null : (
+            <View style={styles.stack}>
+              <Txt variant="section">{tp("products.availabilityLabel")}</Txt>
+              <View accessibilityRole="radiogroup" accessibilityLabel={tp("products.availabilityLabel")}>
+                {AVAILABILITIES.map((value) => (
+                  <RadioRow
+                    key={value}
+                    label={tp(`products.availability.${value}`)}
+                    checked={props.availability === value}
+                    onPress={() => {
+                      props.onAvailability(value);
+                    }}
+                    testID={`products-variant-availability-${value}`}
+                  />
+                ))}
+              </View>
             </View>
           )}
           <Txt variant="sub">{tp("products.variant.note")}</Txt>

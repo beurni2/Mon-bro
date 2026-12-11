@@ -2,7 +2,8 @@
 // T71; docs/plans/stage-2-app-mes-produits.md):
 // - the shop types, a filter for choosing products and never a grant (T65);
 // - the published catalog's variants, searched for registration (a family is never registered,
-//   FQ53), and one variant with the conditions a branch may register it in;
+//   FQ53), with how many match and the brands among them, and one variant with the conditions a
+//   branch may register it in;
 // - the active branch's registrations, every page of them, and the two batch commands that register
 //   products and change them, each under one key held for every retry of the same batch (T54), each
 //   naming its branch in its path (T20); the server checks the caller's grant there again.
@@ -15,12 +16,14 @@ import type { Send } from "./session.ts";
 import {
   isBranchProductBatch,
   isBranchProductPage,
+  isCatalogBrandPage,
   isCatalogEntry,
   isCatalogEntryPage,
   isShopTypeList,
   type BranchProductBatchBody,
   type BranchProductBody,
   type BranchProductPageBody,
+  type CatalogBrandPageBody,
   type CatalogEntryBody,
   type CatalogEntryPageBody,
   type ShopTypeListBody,
@@ -140,10 +143,11 @@ export type EntryFilters = {
 /** Results per page (F05 draws four; a phone shows a few at a time). */
 export const ENTRIES_PER_PAGE = 10;
 
-/** `GET /v1/catalog/entries`, variants only (FQ53): one page from its cursor. */
+/** `GET /v1/catalog/entries`, variants only (FQ53): one page from its cursor, and how many entries
+ * match, counted at this read. */
 export const entriesQuery =
   (send: Send, filters: EntryFilters, cursor: string | null) =>
-  async (): Promise<Fetched<{ items: OwnCard[]; next: string | null }>> => {
+  async (): Promise<Fetched<{ items: OwnCard[]; next: string | null; total: number }>> => {
     const query: Record<string, string | number> = { kind: "variant", limit: ENTRIES_PER_PAGE };
     for (const [name, value] of Object.entries(filters)) if (value) query[name] = value;
     if (cursor) query.cursor = cursor;
@@ -156,9 +160,41 @@ export const entriesQuery =
       data: {
         items: answer.data.items.flatMap((entry) => (entry.kind === "variant" ? [ownCard(entry)] : [])),
         next: answer.data.next_cursor ?? null,
+        total: answer.data.total,
       },
       at: answer.at,
     };
+  };
+
+/** The pages of F05's search for `total` entries, at least the page reached: the count is read with
+ * each page, so it may move by a few while someone pages (the contract's `total`). */
+export const pagesOf = (total: number, page: number): number => Math.max(page, Math.ceil(total / ENTRIES_PER_PAGE), 1);
+
+/** The most pages of brands read for one search: a hundred brands a page. */
+const MOST_BRAND_PAGES = 3;
+
+/** `GET /v1/catalog/brands`: the brands of the published variants the search's words and filters
+ * match, by name (F05's "Marque"; its `brand` filter takes the name). Public, like the search. */
+export const brandsQuery =
+  (send: Send, filters: Omit<EntryFilters, "brand">) => async (): Promise<Fetched<{ items: string[] }>> => {
+    const items: string[] = [];
+    let cursor: string | undefined;
+    let at: string | null = null;
+    for (let page = 0; page < MOST_BRAND_PAGES; page += 1) {
+      const query: Record<string, string | number> = { limit: 100 };
+      for (const [name, value] of Object.entries(filters)) if (value) query[name] = value;
+      if (cursor) query.cursor = cursor;
+      const answer: Fetched<CatalogBrandPageBody> = await fetched(
+        send,
+        { method: "GET", path: "/v1/catalog/brands", query },
+        isCatalogBrandPage,
+      );
+      at ??= answer.at;
+      items.push(...answer.data.items.map((brand) => brand.name));
+      cursor = answer.data.next_cursor;
+      if (!cursor) break;
+    }
+    return { data: { items }, at };
   };
 
 /** `GET /v1/catalog/entries/{id}`: one variant (a family answers as unavailable here: it is never
@@ -241,7 +277,9 @@ function ownBatch(batch: BranchProductBatchBody, branchId: string): OwnBatch {
   };
 }
 
-export type Selection = { variant_id: string; condition: Condition };
+/** One row a registration sends: the variant, its condition, and what the branch says of its stock
+ * (F06; unknown unless said, cat §5.1). */
+export type Selection = { variant_id: string; condition: Condition; availability: Availability };
 
 /** `POST /v1/branches/{id}/products`, idempotent: the products the branch sells, explicitly. */
 export async function registerProducts(

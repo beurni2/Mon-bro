@@ -7,8 +7,9 @@
 //   several, and "Ajouter des produits". Anyone else at the branch reads the list, and the server
 //   decides again (T20).
 // - `ProductsTypes` (F04), `ProductsSearch` (F05, F11) and `ProductsVariant` (F06): the catalog
-//   browsed for registration, every choice kept on the phone for the branch at once
-//   (src/pro/selection.ts), a family never offered (FQ53), nothing preselected (cat §5.2).
+//   browsed for registration, with its brands and its count of pages, every choice kept on the
+//   phone for the branch at once with its condition and availability (src/pro/selection.ts), a
+//   family never offered (FQ53), nothing preselected but "Inconnue" (cat §5.1, §5.2).
 // - `ProductsReview`: F07, then the registration under the key the note holds (T54), and F09 with
 //   the server's answer row by row, or F08 when no answer came: the selection and its key kept, a
 //   row said registered only once a fresh list shows it active.
@@ -27,8 +28,10 @@ import type { Failure } from "../api/failures.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import {
+  brandsQuery,
   changeProducts,
   entriesQuery,
+  pagesOf,
   productsQuery,
   registerProducts,
   shopTypesQuery,
@@ -439,13 +442,12 @@ export function ProductsSearch() {
   const types = useQuery({ queryKey: keys.shopTypes(), queryFn: shopTypesQuery(send) });
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
   const [words, setWords] = useState("");
-  const [brand, setBrand] = useState("");
+  const [brand, setBrand] = useState<string | null>(null);
   const [subcategory, setSubcategory] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   /** The cursors of the pages reached for the search's words and filters: the first page has none. */
   const [paging, setPaging] = useState<{ key: string; cursors: (string | null)[] }>({ key: "", cursors: [null] });
   const settledWords = useSettled(words.trim(), SETTLE_MS);
-  const settledBrand = useSettled(brand.trim(), SETTLE_MS);
 
   const chosenTypes = selection.types;
   const typeCategories = new Set(
@@ -458,22 +460,33 @@ export function ProductsSearch() {
       : allCategories.filter(
           (one) => typeCategories.has(one.id) || (one.parent_id !== undefined && typeCategories.has(one.parent_id)),
         );
-  const filters: EntryFilters = {
+  const brandFilters: Omit<EntryFilters, "brand"> = {
     q: settledWords || undefined,
     category_id: subcategory ?? undefined,
     shop_type_id: subcategory === null && chosenTypes.length === 1 ? chosenTypes[0] : undefined,
-    brand: settledBrand || undefined,
   };
+  const filters: EntryFilters = { ...brandFilters, brand: brand ?? undefined };
   const filterKey = JSON.stringify(filters);
   // New words or filters start again from the first page.
   const cursors = paging.key === filterKey ? paging.cursors : [null];
   const setCursors = (change: (now: (string | null)[]) => (string | null)[]) => {
     setPaging({ key: filterKey, cursors: change(cursors) });
   };
+  /** A change of words or filters forgets the pages reached, so coming back to earlier filters
+   * starts from their first page too. */
+  const restart = () => {
+    setPaging({ key: "", cursors: [null] });
+  };
   const cursor = cursors.at(-1) ?? null;
   const page = useQuery({
     queryKey: keys.entries(filterKey, cursor ?? ""),
     queryFn: entriesQuery(send, filters, cursor),
+    enabled: branchId !== "",
+  });
+  const brandKey = JSON.stringify(brandFilters);
+  const brands = useQuery({
+    queryKey: keys.brands(brandKey),
+    queryFn: brandsQuery(send, brandFilters),
     enabled: branchId !== "",
   });
 
@@ -490,17 +503,30 @@ export function ProductsSearch() {
       place={placeOf(context, context.active)}
       role={rolesLine(context.active.roles)}
       words={words}
-      onWords={setWords}
+      onWords={(next) => {
+        setWords(next);
+        restart();
+      }}
       subcategories={subcategories}
       subcategory={subcategory}
       onSubcategory={(id) => {
         setSubcategory(id);
         setOpen(null);
+        restart();
       }}
+      brands={brands.data?.data.items ?? null}
+      brandsFailed={brands.isError && !brands.isFetching}
       brand={brand}
-      onBrand={setBrand}
+      onBrand={(name) => {
+        setBrand(name);
+        setOpen(null);
+        restart();
+      }}
       open={open}
-      onOpen={setOpen}
+      onOpen={(which) => {
+        if (which === "brand" && brands.isError) void brands.refetch();
+        setOpen(which);
+      }}
       results={
         page.data
           ? page.data.data.items.map((card) => ({
@@ -516,6 +542,7 @@ export function ProductsSearch() {
         else router.push({ pathname: "/pro/boutique/produits/variante", params: { id } });
       }}
       page={cursors.length}
+      pages={pagesOf(page.data?.data.total ?? 0, cursors.length)}
       onPrevious={
         cursors.length > 1
           ? () => {
@@ -541,8 +568,9 @@ export function ProductsSearch() {
       }}
       onChangeSearch={() => {
         setWords("");
-        setBrand("");
+        setBrand(null);
         setSubcategory(null);
+        restart();
       }}
     />
   );
@@ -561,6 +589,7 @@ export function ProductsVariant() {
   const entry = useQuery({ queryKey: keys.entry(id), queryFn: variantEntryQuery(send, id), enabled: id !== "" });
   const inSelection = selection.items.find((one) => one.card.id === id);
   const [chosen, setCondition] = useState<"new" | "used" | null>(inSelection?.condition ?? null);
+  const [availability, setAvailability] = useState<Availability>(inSelection?.availability ?? "unknown");
   const [error, setError] = useState<string | undefined>(undefined);
   const conditions = entry.data?.data.conditions;
   // A variant sold in one condition only has it chosen already; with two, nothing is (cat §5.2).
@@ -592,6 +621,8 @@ export function ProductsVariant() {
         setCondition(value);
         setError(undefined);
       }}
+      availability={availability}
+      onAvailability={setAvailability}
       error={error}
       stopped={entry.data ? null : stopOf(entry, () => void entry.refetch())}
       gone={variant?.archived ?? false}
@@ -607,7 +638,7 @@ export function ProductsVariant() {
           attributes: variant.attributes,
           image: variant.image,
         };
-        void pick(branchId, card, condition).catch(() => undefined);
+        void pick(branchId, card, condition, availability).catch(() => undefined);
         router.back();
       }}
       onUnpick={
@@ -625,7 +656,7 @@ export function ProductsVariant() {
 const rowOf = (one: Picked, outcome?: RowView["outcome"]): RowView => ({
   ...cardOf(one.card),
   condition: conditionWord(one.condition),
-  availability: availabilityWord("unknown"),
+  availability: availabilityWord(one.availability),
   outcome,
 });
 

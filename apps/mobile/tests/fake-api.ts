@@ -967,13 +967,13 @@ const sortedProducts = (rows: readonly Registration[]) =>
 
 function productsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
   if (method === "GET" && path === "/v1/shop-types") return json(200, { items: world.shopTypes });
-  if (method === "GET" && path === "/v1/catalog/entries") {
+  if (method === "GET" && (path === "/v1/catalog/entries" || path === "/v1/catalog/brands")) {
     const words = fold(query.get("q") ?? "")
       .split(/\s+/)
       .filter(Boolean);
     const type = world.shopTypes.find((one) => one.id === query.get("shop_type_id"));
     const category = query.get("category_id");
-    const brand = query.get("brand");
+    const brand = path === "/v1/catalog/entries" ? query.get("brand") : null;
     const items = world.entries.filter(
       (entry) =>
         entry.status === "published" &&
@@ -982,7 +982,15 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
         (category === null || entry.category_id === category) &&
         (brand === null || fold(entry.brand ?? "") === fold(brand)),
     );
-    return json(200, paged(items, query));
+    if (path === "/v1/catalog/entries") return json(200, { ...paged(items, query), total: items.length });
+    const brands = new Map<string, { name: string; entries: number }>();
+    for (const entry of items) {
+      if (!entry.brand) continue;
+      const held = brands.get(fold(entry.brand)) ?? { name: entry.brand, entries: 0 };
+      brands.set(fold(entry.brand), { ...held, entries: held.entries + 1 });
+    }
+    const sorted = [...brands.values()].sort((a, b) => fold(a.name).localeCompare(fold(b.name), "fr"));
+    return json(200, paged(sorted, query));
   }
   const entry = /^\/v1\/catalog\/entries\/([^/]+)$/.exec(path);
   if (method === "GET" && entry) {
@@ -1009,10 +1017,13 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
   const batch = (results: unknown[]) =>
     json(201, { id: `bpb_${String(world.calls.length)}`, branch: access.branch, results, server_time: SERVER_TIME });
   if (sub === "products") {
-    const sent = body as { selections: { variant_id: string; condition: "new" | "used" }[]; confirmed?: unknown };
+    const sent = body as {
+      selections: { variant_id: string; condition: "new" | "used"; availability?: Registration["availability"] }[];
+      confirmed?: unknown;
+    };
     if (sent.confirmed !== true || sent.selections.length === 0)
       return refusal(422, "INVALID_REQUEST", { param: "confirmed" });
-    const results = sent.selections.map(({ variant_id, condition }) => {
+    const results = sent.selections.map(({ variant_id, condition, availability = "unknown" }) => {
       const found = world.entries.find((one) => one.id === variant_id);
       if (!found) return { outcome: "rejected", variant_id, condition, reason: "not_published" };
       if (found.status === "archived") return { outcome: "rejected", variant_id, condition, reason: "archived" };
@@ -1025,6 +1036,7 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
       if (held) return { outcome: "unchanged", variant_id, condition, registration: held };
       const row = registered(branchId, found, {
         condition,
+        availability,
         registered_at: SERVER_TIME,
         confirmed_at: SERVER_TIME,
         updated_at: SERVER_TIME,

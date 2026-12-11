@@ -84,6 +84,7 @@ import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import { fixtures, labCatalog, labMerchant, labProducts, labServerTime } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
+import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
@@ -312,7 +313,8 @@ const productSearch = (none: boolean) =>
       subcategories={labProducts.subcategories}
       subcategory={null}
       onSubcategory={noop}
-      brand=""
+      brands={labProducts.brands}
+      brand={null}
       onBrand={noop}
       open={null}
       onOpen={noop}
@@ -323,6 +325,7 @@ const productSearch = (none: boolean) =>
       }
       onTick={noop}
       page={1}
+      pages={pagesOf(labProducts.total, 1)}
       onNext={noop}
       selected={none ? 0 : 2}
       full={false}
@@ -743,6 +746,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         ]}
         condition="new"
         onCondition={noop}
+        availability="unknown"
+        onAvailability={noop}
         gone={false}
         onConfirm={noop}
       />,
