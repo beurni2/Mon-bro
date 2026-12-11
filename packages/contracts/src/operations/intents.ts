@@ -59,7 +59,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}",
     summary: "Edit a request",
     description:
-      "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those whose branch isn't eligible for the new terms are withdrawn (FQ69). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed or fulfilled one, STATE_CONFLICT.",
+      "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those whose branch isn't eligible for the new terms are withdrawn (FQ69). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed, fulfilled or removed one (FQ74), STATE_CONFLICT.",
     versioned: true,
     body: i.IntentChange,
     ok: { status: 200, json: i.IntentRevision },
@@ -71,7 +71,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/renewal",
     summary: "Extend a request",
     description:
-      "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved or closed one answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
+      "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.Intent },
@@ -83,7 +83,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/closure",
     summary: "Close a request",
     description:
-      "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). A retry with the same key answers the close it made; a reserved request answers STATE_CONFLICT until its reservation ends.",
+      "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). A retry with the same key answers the close it made; a reserved request answers STATE_CONFLICT until its reservation ends, and a removed one (FQ74) always.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.Intent },

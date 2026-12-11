@@ -232,6 +232,7 @@ export const PLANNED: Readonly<Record<string, string>> = {
   listStudioSupportCases: SLICE_8,
   getStudioSupportCase: SLICE_8,
   updateStudioSupportCase: SLICE_8,
+  resolveStudioSupportCase: SLICE_8,
   listStudioIntentReports: SLICE_8,
   getStudioIntent: SLICE_8,
   previewStudioIntentRemoval: SLICE_8,

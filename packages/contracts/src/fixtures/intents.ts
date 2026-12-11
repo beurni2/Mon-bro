@@ -369,6 +369,14 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
   openOfferThread: { opened: { summary: "Ben asks Boutique A about its offer", value: openedThread } },
   listThreadMessages: {
     two: { summary: "Two messages, the newest first", value: { thread, items: messages, server_time: NOW } },
+    hidden: {
+      summary: "Later, the branch's message hidden by Studio after a report: it stays, with no body",
+      value: {
+        thread,
+        items: [messages[0], { ...messages[1], body: "", hidden: true }],
+        server_time: "2026-12-02T11:00:00Z",
+      },
+    },
   },
   sendThreadMessage: { sent: { summary: "Ben's reply", value: messages[0] } },
   reportThreadMessage: { received: { summary: "Report received", value: report } },

@@ -195,7 +195,7 @@ export const IntentCreate = named(
 
 export const PrivatePhoto = named(
   "PrivatePhoto",
-  "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, or an offer's photo of the actual item. Never cached, logged or shared; ask again once it expires.",
+  "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, or a support case's evidence, for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
   Type.Object({
     id: id(),
     url: Type.String({ format: "uri", pattern: "^https://", description: "Works until `url_expires_at`." }),
@@ -205,8 +205,8 @@ export const PrivatePhoto = named(
 
 export const IntentState = named(
   "IntentState",
-  "active: open to offers; reserved: the buyer reserved an offer, no new solicitation; closed by the buyer; expired at its expiry (server time, T1); fulfilled once a purchase for it was handed over (spec §4).",
-  Type.Enum(["active", "reserved", "closed", "expired", "fulfilled"]),
+  "active: open to offers; reserved: the buyer reserved an offer, no new solicitation; closed by the buyer; expired at its expiry (server time, T1); fulfilled once a purchase for it was handed over (spec §4); removed by Mon Bro after a report (spec §19): out of every branch's queue, its offers suspended and its threads read-only, its reservations kept. Its buyer still reads a removed request, told it was removed by Mon Bro with a way to reach support, never the internal reason (FQ74); it can't be edited, renewed, closed or reserved (STATE_CONFLICT).",
+  Type.Enum(["active", "reserved", "closed", "expired", "fulfilled", "removed"]),
 );
 
 export const Intent = named(
@@ -506,8 +506,8 @@ const offerFields = {
 
 export const BuyerOfferState = named(
   "BuyerOfferState",
-  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved. Only active is reservable; the others stay readable with their action disabled (T27).",
-  Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved"]),
+  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
+  Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved", "suspended"]),
 );
 
 export const OfferVersion = named(

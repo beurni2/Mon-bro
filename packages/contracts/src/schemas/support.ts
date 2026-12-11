@@ -44,20 +44,26 @@ const reference = (description: string) =>
 const reason = (description = "The operator's reason, kept in the audit trail (spec §19).") =>
   noteText(500, description);
 
-const photoIds = (description: string) =>
+const photoUploadIds = (description: string) =>
   Type.Array(id(), { minItems: 1, maxItems: 5, uniqueItems: true, description });
 
 // The buyer's cases (B30; spec §17).
 
 export const SupportCaseKind = named(
   "SupportCaseKind",
-  "What a case is about (spec §17, §19, §32): pickup_problem, a problem at the counter before the handover, which holds the purchase until the case resolves (spec §14); purchase_problem, after the handover (a defect, a mismatch); account_recovery, a lost or recycled number, opened by Studio for the account (spec §32); deletion_request, the account's deletion; other.",
+  "What a buyer's case is about (spec §17, §32): pickup_problem, a problem at the counter before the handover, which holds the purchase until the case resolves (spec §14); purchase_problem, after the handover (a defect, a mismatch); deletion_request, the account's deletion; other. A case Studio opens for an account (`createStudioSupportCase`) is Studio's alone: its buyer never lists or reads it, since a lost or recycled number may be in someone else's hands (spec §32; T13).",
+  Type.Enum(["pickup_problem", "purchase_problem", "deletion_request", "other"]),
+);
+
+export const StudioSupportCaseKind = named(
+  "StudioSupportCaseKind",
+  "What a case is about, as Studio reads it: a buyer's four kinds (`SupportCaseKind`), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
   Type.Enum(["pickup_problem", "purchase_problem", "account_recovery", "deletion_request", "other"]),
 );
 
 export const SupportCaseState = named(
   "SupportCaseState",
-  'open: sent, not yet taken ("Dossier envoyé"); in_review: an operator took it ("Pris en charge"); resolved, with its resolution; appealed: the buyer contested the resolution ("Recours en cours"), until Studio answers, when it reads resolved again with the appeal\'s answer (spec §17).',
+  'open: sent, not yet taken ("Dossier envoyé"); in_review: an operator took it ("Pris en charge"); resolved, with its resolution; appealed: the buyer contested the resolution ("Recours en cours"), until an admin answers, when it reads resolved again with the appeal\'s answer and the resolution unchanged (spec §17; FQ72).',
   Type.Enum(["open", "in_review", "resolved", "appealed"]),
 );
 
@@ -69,27 +75,27 @@ export const SupportSubjectInput = named(
 
 export const SupportCaseCreate = named(
   "SupportCaseCreate",
-  "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready upload for `case_evidence` and attached nowhere else (T14). A pickup or purchase problem names its reservation or purchase; account_recovery is Studio's to open (`createStudioSupportCase`). A subject that already has an open case answers STATE_CONFLICT: add to that case instead.",
+  "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready `case_evidence` upload, attached nowhere else (T14). pickup_problem names a reservation of theirs; purchase_problem, a purchase of theirs; deletion_request names nothing; other may name any of the three. account_recovery is Studio's to open (`createStudioSupportCase`).",
   input({
-    kind: Type.Enum(["pickup_problem", "purchase_problem", "deletion_request", "other"]),
+    kind: SupportCaseKind,
     subject: opt(SupportSubjectInput),
     statement: noteText(1000, "What happened, in the buyer's words."),
-    photo_ids: opt(photoIds("Evidence: the buyer's ready `case_evidence` uploads.")),
+    photo_upload_ids: opt(photoUploadIds("Evidence: the buyer's ready `case_evidence` uploads.")),
   }),
 );
 
 export const SupportCaseMessageCreate = named(
   "SupportCaseMessageCreate",
-  'Add to an open or appealed case (B30 "Ajouter une précision", "Renvoyer cette photo"): a text, photos, or both, the photos as `SupportCaseCreate` takes them. A resolved case answers STATE_CONFLICT: appeal it instead.',
+  'Add to a case not resolved (open, in review or appealed; B30 "Ajouter une précision", "Renvoyer cette photo"): a text, photos, or both, the photos as `SupportCaseCreate` takes them. A resolved case answers STATE_CONFLICT: appeal it instead.',
   input(
-    { text: opt(noteText(1000, "What the buyer adds.")), photo_ids: opt(photoIds("More evidence.")) },
+    { text: opt(noteText(1000, "What the buyer adds.")), photo_upload_ids: opt(photoUploadIds("More evidence.")) },
     { minProperties: 1 },
   ),
 );
 
 export const SupportCaseAppeal = named(
   "SupportCaseAppeal",
-  'Contest a resolution once (B30 "Contester cette décision"; spec §17: an appeal route), with why. The case and its evidence are kept.',
+  'Contest a resolution once (B30 "Contester cette décision"; spec §17: an appeal route), with why. The case and its evidence are kept; nothing done is undone (FQ72).',
   input({ statement: noteText(1000, "Why the buyer contests it.") }),
 );
 
@@ -107,7 +113,22 @@ export const SupportSubject = named(
 
 export const SupportEventKind = named(
   "SupportEventKind",
-  "One step of a case's history: opened; evidence_added; buyer_message; taken (an operator took it); support_message (written to the buyer); resolved; appealed; appeal_answered. Studio's history adds note (internal, never the buyer's) and account_action (an access, a session revocation, a request recorded).",
+  "One step of a case's history, as its buyer reads it: opened; evidence_added; buyer_message; taken (someone at Mon Bro took it); support_message (written to the buyer); resolved; appealed; appeal_answered. Never Studio's internal steps (`StudioSupportEventKind`).",
+  Type.Enum([
+    "opened",
+    "evidence_added",
+    "buyer_message",
+    "taken",
+    "support_message",
+    "resolved",
+    "appealed",
+    "appeal_answered",
+  ]),
+);
+
+export const StudioSupportEventKind = named(
+  "StudioSupportEventKind",
+  "One step of a case's history, as Studio reads it: the buyer's eight (`SupportEventKind`), and note (internal, never the buyer's) and account_action (an access, a session revocation, a request recorded).",
   Type.Enum([
     "opened",
     "evidence_added",
@@ -135,7 +156,7 @@ export const SupportEvent = named(
 
 export const SupportOutcome = named(
   "SupportOutcome",
-  "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline when the old one passed; reservation_cancelled, released once, its units free and its code invalid; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given).",
+  "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline (FQ73); reservation_cancelled, the reservation released once and reading `resolved`, its units free, its code invalid and its purchase cancelled; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given). A case that holds a reservation resolves only with hold_lifted or reservation_cancelled; closed is for a case that holds nothing.",
   Type.Enum(["hold_lifted", "reservation_cancelled", "closed"]),
 );
 
@@ -156,14 +177,14 @@ export const SupportResolution = named(
     outcome: SupportOutcome,
     message: Type.String({ description: "What Studio wrote to the buyer." }),
     decided_at: instant("When it was decided."),
-    new_deadline: opt(instant("With hold_lifted: the reservation's new deadline, when the old one passed.")),
+    new_deadline: opt(instant("With hold_lifted: the reservation's new deadline (FQ73).")),
     money: opt(SupportMoney),
   }),
 );
 
 export const SupportAppeal = named(
   "SupportAppeal",
-  "The buyer's appeal and, once given, Studio's answer.",
+  "The buyer's appeal and, once given, the admin's answer, which records any remedy agreed and leaves the resolution as it was (FQ72).",
   Type.Object({
     statement: Type.String(),
     sent_at: instant("When it was sent."),
@@ -174,7 +195,7 @@ export const SupportAppeal = named(
 
 export const SupportCase = named(
   "SupportCase",
-  "A case, for its buyer alone (B30): its reference, what it's about, the statement and evidence (through short-lived URLs, T14), whether it holds the purchase, its history, its resolution and appeal.",
+  "A case the buyer opened, for them alone (B30): its reference, what it's about, the statement and evidence (through short-lived URLs, T14), whether it holds the purchase, its history, its resolution and appeal.",
   Type.Object({
     id: id(),
     reference: reference('The case\'s reference: "Ton dossier".'),
@@ -190,7 +211,6 @@ export const SupportCase = named(
     history: Type.Array(SupportEvent, { description: "Oldest first." }),
     resolution: opt(SupportResolution),
     appeal: opt(SupportAppeal),
-    version: version(),
     opened_at: instant("When it was opened."),
     updated_at: instant("When it last changed."),
     server_time: serverTime(),
@@ -214,7 +234,7 @@ export const SupportCaseSummary = named(
 
 export const SupportCasePage = timedPage(
   "SupportCasePage",
-  "The buyer's cases: open, in review and appealed first, then by last change, then id.",
+  "The cases the buyer opened: open, in review and appealed first, then by last change, then id. Never a case Studio opened for the account.",
   SupportCaseSummary,
 );
 
@@ -244,7 +264,7 @@ export const StudioCaseRef = named(
   Type.Object({
     id: id(),
     reference: reference("The case's reference."),
-    kind: SupportCaseKind,
+    kind: StudioSupportCaseKind,
     state: SupportCaseState,
   }),
 );
@@ -272,7 +292,7 @@ export const StudioAccountSearchResult = named(
 
 export const StudioSupportCaseCreate = named(
   "StudioSupportCaseCreate",
-  "Open a case for an account found (S04): a lost or recycled number, a deletion asked for by another way, or another account matter, with what the person said. Support's and admin's.",
+  "Open a case for an account found (S04): a lost or recycled number, a deletion asked for by another way, or another account matter, with what the person said. Studio's alone: the account's buyer never lists or reads it. Support's and admin's.",
   input({
     account_id: id("From the search."),
     kind: Type.Enum(["account_recovery", "deletion_request", "other"]),
@@ -282,7 +302,7 @@ export const StudioSupportCaseCreate = named(
 
 export const StudioAccountAccessCreate = named(
   "StudioAccountAccessCreate",
-  "Open an account (S04 / Motif d'accès): the case it's for, which must be that account's (INVALID_REQUEST naming `case_id` otherwise), and the reason. The access is audited with the operator, the time and the reason, and lasts an hour (T13).",
+  "Open an account (S04 / Motif d'accès): the case it's for, which must be that account's (INVALID_REQUEST naming `case_id` otherwise) and not resolved (STATE_CONFLICT otherwise), and the reason. The access is audited with the operator, the time and the reason, and lasts an hour (T13).",
   input({ account_id: id("From the search."), case_id: id(), reason: reason("Why the account is opened.") }),
 );
 
@@ -332,7 +352,11 @@ export const StudioAccountView = named(
   Type.Object({
     access: StudioAccountAccess,
     account: StudioAccount,
-    allowed_actions: Type.Array(StudioAccountActionKind),
+    allowed_actions: Type.Array(StudioAccountActionKind, {
+      uniqueItems: true,
+      description:
+        "What may be done now: revoke_sessions always; record_recovery while the account isn't recovery_requested, record_deletion while it isn't deletion_requested.",
+    }),
     server_time: serverTime(),
   }),
 );
@@ -345,7 +369,7 @@ export const StudioSessionRevocation = named(
 
 export const StudioAccountRequestCreate = named(
   "StudioAccountRequestCreate",
-  "Record a recovery or a deletion request on the account (S04 / Récupération ou suppression), with the reason.",
+  "Record a recovery or a deletion request on the account (S04 / Récupération ou suppression), with the reason. Recording the state the account already has answers STATE_CONFLICT.",
   input({ kind: Type.Enum(["recovery", "deletion"]), reason: reason() }),
 );
 
@@ -396,7 +420,7 @@ export const StudioSupportEvent = named(
   "StudioSupportEvent",
   "A step in a case's history as Studio reads it: every step, internal notes and account actions included, with the operator who acted.",
   Type.Object({
-    kind: SupportEventKind,
+    kind: StudioSupportEventKind,
     at: instant("When it happened."),
     text: opt(Type.String()),
     photos: opt(count("Photos it added.")),
@@ -413,7 +437,7 @@ export const StudioSupportResolution = named(
     reason: Type.String({ description: "The internal reason, never the buyer's." }),
     by: Operator,
     decided_at: instant("When it was decided."),
-    new_deadline: opt(instant("With hold_lifted, when the old deadline passed.")),
+    new_deadline: opt(instant("With hold_lifted: the reservation's new deadline (FQ73).")),
     money: opt(SupportMoney),
   }),
 );
@@ -424,7 +448,7 @@ export const StudioSupportCase = named(
   Type.Object({
     id: id(),
     reference: reference("The case's reference."),
-    kind: SupportCaseKind,
+    kind: StudioSupportCaseKind,
     state: SupportCaseState,
     account: StudioCaseAccount,
     subject: opt(StudioSupportSubject),
@@ -448,7 +472,7 @@ export const StudioSupportCaseSummary = named(
   Type.Object({
     id: id(),
     reference: reference("The case's reference."),
-    kind: SupportCaseKind,
+    kind: StudioSupportCaseKind,
     state: SupportCaseState,
     account: StudioCaseAccount,
     subject_title: opt(Type.String({ description: "What it's about: the product's title." })),
@@ -467,22 +491,22 @@ export const StudioSupportCasePage = timedPage(
 
 export const StudioCaseTake = named(
   "StudioCaseTake",
-  "Take the case: it reads in_review, assigned to the operator.",
+  "Take the case: an open case reads in_review, assigned to the operator; an appealed case stays appealed, assigned to them.",
   input({ action: Type.Literal("take") }),
 );
 export const StudioCaseNote = named(
   "StudioCaseNote",
-  "An internal note: never the buyer's.",
+  "An internal note, in any state: never the buyer's.",
   input({ action: Type.Literal("note"), text: noteText(1000, "The note.") }),
 );
 export const StudioCaseMessage = named(
   "StudioCaseMessage",
-  "Write to the buyer: it shows in their case's history.",
+  "Write to the buyer, on a case not resolved: it shows in their case's history.",
   input({ action: Type.Literal("message"), text: noteText(1000, "What the buyer reads.") }),
 );
 export const StudioCaseResolve = named(
   "StudioCaseResolve",
-  "Resolve the case: the outcome, what the buyer reads, and the internal reason. hold_lifted and reservation_cancelled only for a case that holds a reservation (INVALID_REQUEST naming `outcome` otherwise); hold_lifted gives a new deadline when the old one passed, by FQ47's rule from the server's clock (T1).",
+  "Resolve an open or in-review case: the outcome, what the buyer reads, and the internal reason. A case that holds a reservation resolves with hold_lifted or reservation_cancelled, one that holds nothing with closed (INVALID_REQUEST naming `outcome` otherwise); hold_lifted gives the reservation a new deadline by FQ73's rule from the server's clock (T1).",
   input({
     action: Type.Literal("resolve"),
     outcome: SupportOutcome,
@@ -492,15 +516,22 @@ export const StudioCaseResolve = named(
 );
 export const StudioCaseAnswerAppeal = named(
   "StudioCaseAnswerAppeal",
-  "Answer the appeal: what the buyer reads, and the internal reason. The resolution stands; a remedy agreed is recorded in the answer.",
+  "Answer an appealed case: what the buyer reads, and the internal reason. The resolution stands and nothing done is undone; a remedy agreed is recorded in the answer (FQ72).",
   input({ action: Type.Literal("answer_appeal"), message: noteText(1000, "What the buyer reads."), reason: reason() }),
 );
 
 export const StudioSupportCaseAction = tagged(
   "StudioSupportCaseAction",
-  "One step on a case (S04), with `If-Match`: take it; add an internal note; write to the buyer; resolve it; answer its appeal. A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
+  "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
   "action",
-  [StudioCaseTake, StudioCaseNote, StudioCaseMessage, StudioCaseResolve, StudioCaseAnswerAppeal],
+  [StudioCaseTake, StudioCaseNote, StudioCaseMessage],
+);
+
+export const StudioSupportCaseDecision = tagged(
+  "StudioSupportCaseDecision",
+  "Decide a case (S04), with `If-Match`: resolve it (open or in review); answer its appeal (appealed). A decision the case's state doesn't allow answers STATE_CONFLICT. Admin's (FQ71).",
+  "action",
+  [StudioCaseResolve, StudioCaseAnswerAppeal],
 );
 
 // Studio: reported requests (S05; spec §19; ux §19; T8).
@@ -511,9 +542,15 @@ export const StudioReportState = named(
   Type.Enum(["open", "decided"]),
 );
 
+export const StudioIntentDecisionOutcome = named(
+  "StudioIntentDecisionOutcome",
+  "dismissed: the request stays as it is; removed: out of every branch's queue, its open offers suspended and its threads read-only, its reservations and receipts kept (spec §19).",
+  Type.Enum(["dismissed", "removed"]),
+);
+
 export const StudioIntentReportSummary = named(
   "StudioIntentReportSummary",
-  "A reported request in S05's queue: the product, the buyer by a masked reference, why it's reported and since when. No budget (T8), and no phone: a request carries none.",
+  "A reported request in S05's queue: the product, the buyer by a masked reference, why it's reported and since when, and the last decision's outcome once decided. No budget (T8), and no phone: a request carries none.",
   Type.Object({
     intent_id: id("The request's reference (FQ48)."),
     title: Type.String({ description: "The product's title." }),
@@ -523,6 +560,7 @@ export const StudioIntentReportSummary = named(
     reasons: Type.Array(ReportReason, { minItems: 1, uniqueItems: true, description: "The reports' reasons." }),
     reports: count("Reports received."),
     state: StudioReportState,
+    outcome: opt(StudioIntentDecisionOutcome),
     first_reported_at: instant("When the first report came."),
   }),
 );
@@ -551,12 +589,6 @@ export const StudioIntentOffer = named(
   Type.Object({ id: id(), branch: BranchRef, state: BranchOfferState, total_xof: amountXof("Its comparable total.") }),
 );
 
-export const StudioIntentDecisionOutcome = named(
-  "StudioIntentDecisionOutcome",
-  "dismissed: the request stays as it is; removed: out of every branch's queue, its open offers suspended and its threads read-only, its reservations and receipts kept (spec §19).",
-  Type.Enum(["dismissed", "removed"]),
-);
-
 export const StudioIntentEffect = named(
   "StudioIntentEffect",
   "What a removal touches, counted: the open offers it suspends, the threads it makes read-only, the reservations it keeps (counts only, T8).",
@@ -569,7 +601,7 @@ export const StudioIntentEffect = named(
 
 export const StudioIntentDecision = named(
   "StudioIntentDecision",
-  "A decision on a reported request (S05 / Décision enregistrée): the outcome, the reason, who and when, and, for a removal, the effect it applied.",
+  "A decision on a reported request (S05 / Décision enregistrée): the outcome, the reason, who and when, how many reports it decided, and, for a removal, the effect it applied and the offers it suspended.",
   Type.Object({
     id: id(),
     intent_id: id(),
@@ -577,8 +609,11 @@ export const StudioIntentDecision = named(
     reason: Type.String(),
     by: Operator,
     decided_at: instant("When it took effect."),
+    reports_decided: count("The open reports it decided."),
     applied: opt(StudioIntentEffect),
-    server_time: serverTime(),
+    suspended_offers: opt(
+      Type.Array(StudioIntentOffer, { description: "With removed: the offers it suspended, by branch." }),
+    ),
   }),
 );
 
@@ -598,7 +633,6 @@ export const StudioIntent = named(
     accepts_alternatives: Type.Boolean(),
     warranty: IntentWarranty,
     photos: Type.Array(PrivatePhoto),
-    removed: Type.Boolean({ description: "Studio removed it: no branch's queue shows it (spec §19)." }),
     reports: Type.Array(StudioIntentReport),
     offers: Type.Array(StudioIntentOffer, {
       description:
@@ -637,8 +671,16 @@ export const StudioIntentRemovalPreview = named(
 
 export const StudioIntentDismissal = named(
   "StudioIntentDismissal",
-  "Dismiss a request's open reports (S05), with the reason: the request stays as it is.",
-  input({ reason: reason() }),
+  "Dismiss a request's open reports (S05), naming the ones the operator read, with the reason: the request stays as it is. A report that came since, or one named that's no longer open, answers STATE_CONFLICT: read the request again.",
+  input({
+    report_ids: Type.Array(id(), {
+      minItems: 1,
+      maxItems: 50,
+      uniqueItems: true,
+      description: "Every open report on the request, as the operator read them.",
+    }),
+    reason: reason(),
+  }),
 );
 
 export const StudioIntentRemoval = named(

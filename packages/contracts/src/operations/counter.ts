@@ -15,7 +15,7 @@ import * as c from "../schemas/counter.ts";
 import { ReportCreate, ReportReceipt } from "../schemas/intents.ts";
 
 const RESERVE_CHECKS =
-  "In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined or reserved, a request reserved, closed or fulfilled, or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
+  "In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved, closed, fulfilled or removed (FQ74), or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
 
 export const COUNTER_OPERATIONS: Operation[] = [
   {

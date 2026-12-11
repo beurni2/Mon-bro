@@ -40,9 +40,13 @@ import { StudioRole } from "./schemas/studio.ts";
 import {
   StudioAccountAccessCreate,
   StudioAccountSearch,
+  StudioIntentDismissal,
   StudioSupportCaseAction,
+  StudioSupportCaseDecision,
+  StudioSupportEvent,
   SupportCaseCreate,
   SupportCaseMessageCreate,
+  SupportEvent,
 } from "./schemas/support.ts";
 import { unknownKeys } from "./strict.ts";
 import strings from "../strings/shared.errors.json" with { type: "json" };
@@ -108,7 +112,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(159);
+    expect(OPERATIONS.length).toBe(160);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -289,10 +293,13 @@ describe("the answers", () => {
         expect(n("total_xof"), where).toBe(n("paid_at_counter_xof") + n("paid_online_xof") + n("outstanding_xof"));
         checked += 1;
       }
-      // A case's money (B30): never a refund beyond what was paid, and nothing online in Stage 2 (T44).
+      // A case's money (B30): a refund through Mon Bro only of what was paid online, and in Stage 2
+      // nothing is paid online, so nothing is refunded through it (T44). What was paid at the counter
+      // the shop holds.
       if ("refund_due_xof" in node) {
-        expect(n("refund_due_xof"), where).toBeLessThanOrEqual(n("paid_online_xof") + n("paid_at_counter_xof"));
+        expect(n("refund_due_xof"), where).toBeLessThanOrEqual(n("paid_online_xof"));
         expect(n("paid_online_xof"), where).toBe(0);
+        expect(n("refund_due_xof"), where).toBe(0);
         checked += 1;
       }
       if (node.state === "collected" && "amount_due_xof" in node) {
@@ -413,6 +420,7 @@ describe("the errors", () => {
       "dismissStudioIntentReports",
       "decideStudioReviewReport",
       "decideStudioMessageReport",
+      "resolveStudioSupportCase",
     ])
       expect(codes(id), id).toContain("STATE_CONFLICT");
     // Only the seven above use the three codes.
@@ -1093,7 +1101,6 @@ describe("the projection rules (T9, T13, T14)", () => {
         "history",
         "resolution",
         "appeal",
-        "version",
         "opened_at",
         "updated_at",
         "server_time",
@@ -1175,11 +1182,13 @@ describe("the projection rules (T9, T13, T14)", () => {
         "reason",
         "by",
         "decided_at",
+        "reports_decided",
         "applied",
-        "server_time",
+        "suspended_offers",
       ]),
       ...operator,
       ...effect,
+      ...offer,
     ];
     const reportDecision = [...of("StudioReportDecision", ["outcome", "reason", "by", "decided_at"]), ...operator];
     const reviewReport = [
@@ -1292,6 +1301,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "reasons",
           "reports",
           "state",
+          "outcome",
           "first_reported_at",
         ]),
       ],
@@ -1309,7 +1319,6 @@ describe("the projection rules (T9, T13, T14)", () => {
           "accepts_alternatives",
           "warranty",
           "photos",
-          "removed",
           "reports",
           "offers",
           "threads",
@@ -1388,6 +1397,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       listStudioSupportCases: "StudioSupportCasePage",
       getStudioSupportCase: "StudioSupportCase",
       updateStudioSupportCase: "StudioSupportCase",
+      resolveStudioSupportCase: "StudioSupportCase",
       listStudioIntentReports: "StudioIntentReportPage",
       getStudioIntent: "StudioIntent",
       previewStudioIntentRemoval: "StudioIntentRemovalPreview",
@@ -1408,8 +1418,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     }
     // The map is every such operation, found from the paths, so a new one can't answer an unpinned
     // schema unseen.
-    const support =
-      /^\/v1\/(?:(?:me\/)?support-cases|studio\/(?:account-|support-cases|intent|intents\/|review-reports|message-reports))/u;
+    const support = /^\/v1\/(?:(?:me\/)?support|studio\/(?:account|support|intent|review|message))/u;
     expect(
       OPERATIONS.filter((op) => support.test(op.path))
         .map((op) => op.id)
@@ -1448,7 +1457,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     expect(find.Check({ by: "reference", reference: "b3kd-5rwu" })).toBe(false);
     expect(find.Check({ by: "name", name: "Ben" })).toBe(false);
     // Support finds, opens and works cases; finance has nothing here until Stage 4; only admin decides
-    // what's reported (spec §32: least privilege).
+    // a case and what's reported (spec §32: least privilege; FQ71).
     for (const candidate of SUPPORT_OPERATIONS.filter((o) => o.path.startsWith("/v1/studio/")))
       expect(candidate.studioRoles, candidate.id).not.toContain("finance");
     const deciders = SUPPORT_OPERATIONS.filter((o) => o.studioRoles && !o.studioRoles.includes("support")).map(
@@ -1460,6 +1469,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "decideStudioReviewReport",
         "dismissStudioIntentReports",
         "removeStudioIntent",
+        "resolveStudioSupportCase",
       ].sort(),
     );
     for (const id of deciders) expect(op(id).studioRoles, id).toEqual(["admin"]);
@@ -1827,39 +1837,61 @@ describe("the request schemas", () => {
       kind: "pickup_problem",
       subject: { type: "reservation", id: "res_debby_a" },
       statement: "Le produit présenté ne correspond pas à l’offre.",
-      photo_ids: ["upl_case_debby_1"],
+      photo_upload_ids: ["upl_case_debby_1"],
     };
     expect(create.Check(ok)).toBe(true);
     expect(create.Check({ kind: "deletion_request", statement: "Je veux supprimer mon compte." })).toBe(true);
     // A recovery is Studio's to open: the buyer who lost their number can't sign in.
     expect(create.Check({ ...ok, kind: "account_recovery" })).toBe(false);
     expect(create.Check({ ...ok, statement: undefined })).toBe(false);
-    expect(create.Check({ ...ok, photo_ids: [] })).toBe(false);
-    expect(create.Check({ ...ok, photo_ids: ["a", "b", "c", "d", "e", "f"] })).toBe(false);
-    expect(create.Check({ ...ok, photo_ids: ["a", "a"] })).toBe(false);
+    expect(create.Check({ ...ok, photo_upload_ids: [] })).toBe(false);
+    expect(create.Check({ ...ok, photo_upload_ids: ["a", "b", "c", "d", "e", "f"] })).toBe(false);
+    expect(create.Check({ ...ok, photo_upload_ids: ["a", "a"] })).toBe(false);
     expect(create.Check({ ...ok, subject: { type: "offer", id: "off_tv43_boutique_a" } })).toBe(false);
     const add = Schema.Compile(SupportCaseMessageCreate);
     expect(add.Check({ text: "La boutique m’a proposé un autre modèle." })).toBe(true);
-    expect(add.Check({ photo_ids: ["upl_case_debby_1"] })).toBe(true);
+    expect(add.Check({ photo_upload_ids: ["upl_case_debby_1"] })).toBe(true);
     expect(add.Check({})).toBe(false);
+    // Support takes, notes and writes; deciding is apart, an admin's (FQ71).
     const act = Schema.Compile(StudioSupportCaseAction);
     expect(act.Check({ action: "take" })).toBe(true);
     expect(act.Check({ action: "note", text: "Boutique appelée." })).toBe(true);
-    expect(
-      act.Check({
-        action: "resolve",
-        outcome: "reservation_cancelled",
-        message: "Ta réservation est annulée.",
-        reason: "Photo et déclaration concordantes.",
-      }),
-    ).toBe(true);
-    // A resolution always says what the buyer reads and why, apart.
-    expect(act.Check({ action: "resolve", outcome: "closed", message: "Dossier clos." })).toBe(false);
-    expect(act.Check({ action: "resolve", outcome: "refunded", message: "x", reason: "y" })).toBe(false);
+    expect(act.Check({ action: "message", text: "Nous avons demandé des précisions." })).toBe(true);
+    const resolve = {
+      action: "resolve",
+      outcome: "reservation_cancelled",
+      message: "Ta réservation est annulée.",
+      reason: "Photo et déclaration concordantes.",
+    };
+    expect(act.Check(resolve)).toBe(false);
     expect(act.Check({ action: "answer_appeal", message: "Décision maintenue.", reason: "Rien de nouveau." })).toBe(
-      true,
+      false,
     );
     expect(act.Check({ action: "close" })).toBe(false);
+    const decide = Schema.Compile(StudioSupportCaseDecision);
+    expect(decide.Check(resolve)).toBe(true);
+    // A resolution always says what the buyer reads and why, apart.
+    expect(decide.Check({ action: "resolve", outcome: "closed", message: "Dossier clos." })).toBe(false);
+    expect(decide.Check({ action: "resolve", outcome: "refunded", message: "x", reason: "y" })).toBe(false);
+    expect(decide.Check({ action: "answer_appeal", message: "Décision maintenue.", reason: "Rien de nouveau." })).toBe(
+      true,
+    );
+    expect(decide.Check({ action: "take" })).toBe(false);
+    // The buyer's history never carries an internal note or an account action; Studio's does.
+    const at = "2026-12-03T11:30:00Z";
+    const buyerEvent = Schema.Compile(SupportEvent);
+    const studioEvent = Schema.Compile(StudioSupportEvent);
+    expect(buyerEvent.Check({ kind: "taken", at })).toBe(true);
+    for (const kind of ["note", "account_action"]) {
+      expect(buyerEvent.Check({ kind, at }), kind).toBe(false);
+      expect(studioEvent.Check({ kind, at }), kind).toBe(true);
+    }
+    // Dismissing names the open reports the operator read, so one that came since isn't dismissed unread.
+    const dismiss = Schema.Compile(StudioIntentDismissal);
+    expect(dismiss.Check({ report_ids: ["rpt_int_tv43_c"], reason: "Demande conforme au catalogue." })).toBe(true);
+    expect(dismiss.Check({ reason: "Demande conforme au catalogue." })).toBe(false);
+    expect(dismiss.Check({ report_ids: [], reason: "Demande conforme au catalogue." })).toBe(false);
+    expect(dismiss.Check({ report_ids: ["a", "a"], reason: "Demande conforme au catalogue." })).toBe(false);
   });
 
   it("take a buyer's own photo as JPEG or PNG up to 10 MB, for a request or a support case (spec §4; T14)", () => {

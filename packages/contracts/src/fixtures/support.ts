@@ -70,7 +70,6 @@ const caseAt = (now: string) => ({
   evidence: [] as unknown[],
   on_hold: true,
   history: [opened] as unknown[],
-  version: 1,
   opened_at: OPENED,
   updated_at: OPENED,
   server_time: now,
@@ -79,15 +78,12 @@ const withEvidence = (now: string) => ({
   ...caseAt(now),
   evidence: [photo(evidenceId, now)],
   history: [opened, evidenceAdded],
-  version: 2,
   updated_at: EVIDENCE,
 });
 const inReview = (now: string) => ({
   ...withEvidence(now),
   state: "in_review",
   history: [opened, evidenceAdded, taken, toBuyer],
-  // 5: Studio's internal note at 11:30 changed the case too, unseen by the buyer.
-  version: 5,
   updated_at: TAKEN,
 });
 const resolution = { outcome: "reservation_cancelled", message: decided, decided_at: RESOLVED, money };
@@ -97,7 +93,6 @@ const resolved = (now: string) => ({
   on_hold: false,
   history: [opened, evidenceAdded, taken, toBuyer, resolvedEvent],
   resolution,
-  version: 6,
   updated_at: RESOLVED,
 });
 const appealed = (now: string) => ({
@@ -105,7 +100,6 @@ const appealed = (now: string) => ({
   state: "appealed",
   history: [opened, evidenceAdded, taken, toBuyer, resolvedEvent, appealedEvent],
   appeal: { statement: appealStatement, sent_at: APPEALED },
-  version: 7,
   updated_at: APPEALED,
 });
 const summaryOf = (c: ReturnType<typeof caseAt>) => ({
@@ -157,7 +151,8 @@ const studioResolved = (now: string) => {
   return {
     ...before,
     state: "resolved",
-    subject: { ...studioSubject, reservation_state: "cancelled", purchase_state: "cancelled" },
+    // reservation_cancelled: the reservation reads `resolved`, its purchase cancelled, nothing left to pay.
+    subject: { ...studioSubject, reservation_state: "resolved", purchase_state: "cancelled", amount_due_xof: 0 },
     on_hold: false,
     history: [...before.history, { ...resolvedEvent, by: founder }],
     resolution: { ...resolution, reason: decisionReason, by: founder },
@@ -197,7 +192,7 @@ const access = {
   opened_at: ACCESS,
   expires_at: "2026-12-04T10:05:00Z",
 };
-const benView = (now: string, state: string, sessions: number) => ({
+const benView = (now: string, state: string, sessions: number, allowed: string[]) => ({
   access,
   account: {
     id: benAccount.account_id,
@@ -209,7 +204,7 @@ const benView = (now: string, state: string, sessions: number) => ({
     created_at: "2026-11-20T10:00:00Z",
     cases: [recoveryRef],
   },
-  allowed_actions: ["revoke_sessions", "record_recovery", "record_deletion"],
+  allowed_actions: allowed,
   server_time: now,
 });
 
@@ -234,8 +229,9 @@ const removal = {
   reason: removalReason,
   by: founder,
   decided_at: DECIDED,
+  reports_decided: 1,
   applied: effect,
-  server_time: DECIDED,
+  suspended_offers: [{ ...offerAwa, state: "ended" }],
 };
 const shown = (value: { type: string; key: string; label: string; display: string; value: unknown }) => ({
   type: value.type,
@@ -267,7 +263,6 @@ const reportedIntent = (now: string) => ({
   accepts_alternatives: false,
   warranty: "required",
   photos: [] as unknown[],
-  removed: false,
   reports: [intentReport],
   offers: [offerAwa],
   threads: 1,
@@ -361,7 +356,6 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
         state: "resolved",
         history: [opened, evidenceAdded, taken, toBuyer, resolvedEvent, appealedEvent, answeredEvent],
         appeal: { statement: appealStatement, sent_at: APPEALED, answer: appealAnswer, answered_at: ANSWERED },
-        version: 8,
         updated_at: ANSWERED,
       },
     },
@@ -414,13 +408,13 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
   openStudioAccount: {
     opened: {
       summary: "Ben's account opened for the recovery case, still masked",
-      value: benView(ACCESS, "active", 2),
+      value: benView(ACCESS, "active", 2, ["revoke_sessions", "record_recovery", "record_deletion"]),
     },
   },
   getStudioAccount: {
     recovery_recorded: {
       summary: "After the sessions were revoked and the recovery recorded",
-      value: benView(RECORDED, "recovery_requested", 0),
+      value: benView(RECORDED, "recovery_requested", 0, ["revoke_sessions", "record_deletion"]),
     },
   },
   revokeStudioAccountSessions: {
@@ -469,8 +463,11 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
     in_review: { summary: "Debby's case with the internal note", value: studioCaseAt(TAKEN) },
   },
   updateStudioSupportCase: {
+    noted: { summary: "An internal note added: the buyer never reads it", value: studioCaseAt(TAKEN) },
+  },
+  resolveStudioSupportCase: {
     resolved: {
-      summary: "Resolved: the reservation cancelled, its units free, its code invalid",
+      summary: "Resolved: the reservation released, its units free, its code invalid, nothing to pay",
       value: studioResolved(RESOLVED),
     },
   },
@@ -494,6 +491,26 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
         server_time: "2026-12-02T10:00:00Z",
       },
     },
+    decided: {
+      summary: "After the decision: removed",
+      value: {
+        items: [
+          {
+            intent_id: reportedIntentId,
+            title: familyTv43.title,
+            condition: "new",
+            quantity: 1,
+            buyer: debbyAccount.reference,
+            reasons: ["other"],
+            reports: 1,
+            state: "decided",
+            outcome: "removed",
+            first_reported_at: REPORTED,
+          },
+        ],
+        server_time: DECIDED,
+      },
+    },
     empty: { summary: "Aucun dossier à traiter", value: emptyPage("2026-12-02T10:00:00Z") },
   },
   getStudioIntent: {
@@ -502,7 +519,7 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       summary: "After its removal: Maison Awa's offer ended for it",
       value: {
         ...reportedIntent(DECIDED),
-        removed: true,
+        state: "removed",
         offers: [{ ...offerAwa, state: "ended" }],
         decisions: [removal],
       },
@@ -535,7 +552,7 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
         reason: "La demande décrit un produit du catalogue.",
         by: founder,
         decided_at: DECIDED,
-        server_time: DECIDED,
+        reports_decided: 2,
       },
     },
   },

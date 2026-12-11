@@ -1,7 +1,8 @@
 // Support cases, and Studio's support and moderation queues (spec §14, §17, §19, §20, §32; ux §19;
 // B30, S04, S05; T7, T8, T9, T13, T14). Declared in Stage 2's contract slice, part 4
 // (`docs/plans/stage-2-contract.md`), built in slice 8 (`docs/plans/stage-2-api.md` section 11).
-// A buyer's case answers its buyer alone, and another's answers NOT_FOUND (T7). Every Studio call
+// A buyer's case answers its buyer alone; another's, or one Studio opened for the account, answers
+// NOT_FOUND (T7). Studio's support role takes, notes and writes; only an admin decides (FQ71). Every Studio call
 // needs a Studio session and one of the roles it names; any other caller gets FORBIDDEN before
 // anything is looked up (T7). No answer here carries a budget (T8), a whole phone number or a pickup
 // code (T13).
@@ -21,18 +22,18 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/support-cases",
     summary: "Open a support case",
     description:
-      "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. A pickup_problem names a reservation still reserved and holds its purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14); a purchase_problem names a purchase handed over. Another kind of subject, or a subject in another state, answers INVALID_REQUEST naming `kind`; a subject with an open case, STATE_CONFLICT. A retry with the same key answers the case it opened.",
+      "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. In this order: a subject or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, or a subject that already has a case not resolved, STATE_CONFLICT: add to that case instead. A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
     idempotent: true,
     body: s.SupportCaseCreate,
     ok: { status: 201, json: s.SupportCase },
-    errors: ["STATE_CONFLICT"],
+    errors: ["STATE_CONFLICT", "MEDIA_NOT_READY"],
   },
   {
     id: "listMySupportCases",
     method: "get",
     path: "/v1/me/support-cases",
     summary: "List my support cases",
-    description: "The buyer's own cases (B30, Moi).",
+    description: "The cases the buyer opened (B30, Moi), never one Studio opened for the account.",
     query: Type.Object({ state: opt(s.SupportCaseState), ...pageQuery }),
     ok: { status: 200, json: s.SupportCasePage },
   },
@@ -42,7 +43,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/support-cases/{case_id}",
     summary: "Read a support case",
     description:
-      "For its buyer (B30): the case with its evidence through URLs signed for them (T14), its history without Studio's internal notes, its resolution and appeal.",
+      "For the buyer who opened it (B30): the case with its evidence through URLs signed for them (T14), its history without Studio's internal steps or who acted, its resolution and appeal. Another's case, or one Studio opened for the account, answers NOT_FOUND (T7).",
     ok: { status: 200, json: s.SupportCase },
   },
   {
@@ -51,11 +52,11 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/support-cases/{case_id}/messages",
     summary: "Add to a support case",
     description:
-      'For its buyer (B30 "Ajouter une précision", "Renvoyer cette photo"): a text, more evidence, or both, without opening another case. A resolved case answers STATE_CONFLICT: appeal it. A retry with the same key answers the case as it left it.',
+      'For the buyer who opened it (B30 "Ajouter une précision", "Renvoyer cette photo"): a text, more evidence, or both, without opening another case. An upload not theirs answers NOT_FOUND naming it; a photo not ready, MEDIA_NOT_READY; a resolved case, STATE_CONFLICT: appeal it. A retry with the same key answers the case as it left it.',
     idempotent: true,
     body: s.SupportCaseMessageCreate,
     ok: { status: 201, json: s.SupportCase },
-    errors: ["STATE_CONFLICT"],
+    errors: ["STATE_CONFLICT", "MEDIA_NOT_READY"],
   },
   {
     id: "appealSupportCase",
@@ -63,9 +64,8 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/support-cases/{case_id}/appeal",
     summary: "Contest a support case's resolution",
     description:
-      "For its buyer, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until Studio answers. A case not resolved, or already appealed, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled.",
+      "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). A retry with the same key answers the appeal it sent.",
     idempotent: true,
-    versioned: true,
     body: s.SupportCaseAppeal,
     ok: { status: 201, json: s.SupportCase },
     errors: ["STATE_CONFLICT"],
@@ -87,7 +87,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases",
     summary: "Open a case for an account",
     description:
-      "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for. A retry with the same key answers the case it opened.",
+      "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for, and Studio's alone: the account's buyer never lists or reads it. A retry with the same key answers the case it opened.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioSupportCaseCreate,
@@ -99,11 +99,12 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses",
     summary: "Open an account for a case",
     description:
-      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour and is the operator's own. A case not of that account answers INVALID_REQUEST naming `case_id`. Answers the account, still masked. A retry with the same key answers the access it opened.",
+      "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour and is the operator's own. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioAccountAccessCreate,
     ok: { status: 201, json: s.StudioAccountView },
+    errors: ["STATE_CONFLICT"],
   },
   {
     id: "getStudioAccount",
@@ -135,7 +136,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/account-accesses/{access_id}/account-requests",
     summary: "Record a recovery or deletion request",
     description:
-      "S04 / Récupération ou suppression: records a recovery (a lost or recycled number, more proof needed before the payment history) or a deletion request on the account opened, with the reason, in its case. Stage 2 records both; spec §32's recovery and deletion come with Stage 8. An access that ended answers STATE_CONFLICT. A retry with the same key answers what it recorded.",
+      "S04 / Récupération ou suppression: records a recovery (a lost or recycled number, more proof needed before the payment history) or a deletion request on the account opened, with the reason, in its case. Stage 2 records both; spec §32's recovery and deletion come with Stage 8. An access that ended, or a request the account already has recorded, answers STATE_CONFLICT. A retry with the same key answers what it recorded.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     body: s.StudioAccountRequestCreate,
@@ -149,7 +150,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     summary: "Review support cases",
     description: "S04's queue of cases, each with its account masked (T13). Finance's money cases come with Stage 4.",
     studioRoles: ["support", "admin"],
-    query: Type.Object({ state: opt(s.SupportCaseState), kind: opt(s.SupportCaseKind), ...pageQuery }),
+    query: Type.Object({ state: opt(s.SupportCaseState), kind: opt(s.StudioSupportCaseKind), ...pageQuery }),
     ok: { status: 200, json: s.StudioSupportCasePage },
   },
   {
@@ -168,11 +169,25 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/actions",
     summary: "Act on a support case",
     description:
-      "S04 (spec §17, §19): take a case, note it, write to the buyer, resolve it or answer its appeal, with `If-Match`. Resolving a held case releases its hold once: hold_lifted lets the handover go ahead (a new deadline when the old one passed), reservation_cancelled releases the reservation once (its units free, its code invalid; spec §14). A step the case's state doesn't allow answers STATE_CONFLICT. A retry with the same key answers the case as that step left it.",
+      "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     versioned: true,
     body: s.StudioSupportCaseAction,
+    ok: { status: 201, json: s.StudioSupportCase },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "resolveStudioSupportCase",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/resolution",
+    summary: "Resolve a support case or answer its appeal",
+    description:
+      "S04 (spec §14, §17, §19; FQ71): an admin resolves an open or in-review case, or answers an appealed one, with `If-Match`, what the buyer reads and the internal reason. Resolving a held case releases its hold once, in the same transaction: hold_lifted lets the handover go ahead by a new deadline (FQ73); reservation_cancelled releases the reservation once (it reads `resolved`, its units free, its code invalid, its purchase cancelled; T23). A held case resolves only with one of those two, and a case holding nothing only with closed (INVALID_REQUEST naming `outcome`). Answering an appeal undoes nothing (FQ72). A decision the case's state doesn't allow answers STATE_CONFLICT. A retry with the same key answers the case as that decision left it.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: s.StudioSupportCaseDecision,
     ok: { status: 201, json: s.StudioSupportCase },
     errors: ["STATE_CONFLICT"],
   },
@@ -196,7 +211,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/intents/{intent_id}",
     summary: "Read a reported request",
     description:
-      "S05 / Demande: a request that was reported, without its budget (T8), the buyer by a masked reference, its reports, open offers, threads and reservations counted, and its decisions. A request no one reported answers NOT_FOUND: Studio reads requests only through their reports.",
+      "S05 / Demande: a request that was reported, without its budget (T8), the buyer by a masked reference, its reports, its offers by branch with their totals, its threads and reservations counted, and its decisions. A request no one reported answers NOT_FOUND: Studio reads requests only through their reports.",
     studioRoles: ["support", "admin"],
     ok: { status: 200, json: s.StudioIntent },
   },
@@ -218,7 +233,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/intents/{intent_id}/report-dismissals",
     summary: "Dismiss a request's reports",
     description:
-      "S05 / Décision enregistrée (spec §19): the request's open reports dismissed, with the reason; the request stays as it is. A request with no open report, or removed, answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
+      "S05 / Décision enregistrée (spec §19): the request's open reports, named as the operator read them, dismissed with the reason; the request stays as it is. A request no one reported answers NOT_FOUND; one removed, with no open report, or whose open reports aren't exactly those named (one came since, or one named was decided), STATE_CONFLICT. A retry with the same key answers the decision it made.",
     studioRoles: ["admin"],
     idempotent: true,
     body: s.StudioIntentDismissal,
@@ -231,7 +246,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/intent-removals",
     summary: "Remove a reported request",
     description:
-      "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides its open reports. It leaves every branch's queue, its open offers are suspended (each reads ended for its branch, FQ69) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it. Answers the effect applied. A preview whose counts moved since, that expired, or whose request was removed meanwhile answers PREVIEW_STALE. A retry with the same key answers the removal it made.",
+      "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides every report open on it. It leaves every branch's queue, its open offers are suspended (each reads ended for its branch, FQ69) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it as removed by Mon Bro (FQ74). Answers the effect applied. A preview whose counts moved since, that expired, or whose request was removed meanwhile answers PREVIEW_STALE. A retry with the same key answers the removal it made.",
     studioRoles: ["admin"],
     idempotent: true,
     body: s.StudioIntentRemoval,

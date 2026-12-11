@@ -9705,7 +9705,7 @@
       "patch": {
         "operationId": "updateIntent",
         "summary": "Edit a request",
-        "description": "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those whose branch isn't eligible for the new terms are withdrawn (FQ69). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed or fulfilled one, STATE_CONFLICT.",
+        "description": "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those whose branch isn't eligible for the new terms are withdrawn (FQ69). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed, fulfilled or removed one (FQ74), STATE_CONFLICT.",
         "parameters": [
           {
             "name": "intent_id",
@@ -10065,7 +10065,7 @@
       "post": {
         "operationId": "closeIntent",
         "summary": "Close a request",
-        "description": "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). A retry with the same key answers the close it made; a reserved request answers STATE_CONFLICT until its reservation ends.",
+        "description": "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). A retry with the same key answers the close it made; a reserved request answers STATE_CONFLICT until its reservation ends, and a removed one (FQ74) always.",
         "parameters": [
           {
             "name": "intent_id",
@@ -10875,7 +10875,7 @@
       "post": {
         "operationId": "renewIntent",
         "summary": "Extend a request",
-        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved or closed one answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
+        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
         "parameters": [
           {
             "name": "intent_id",
@@ -12588,7 +12588,7 @@
       "get": {
         "operationId": "listMySupportCases",
         "summary": "List my support cases",
-        "description": "The buyer's own cases (B30, Moi).",
+        "description": "The cases the buyer opened (B30, Moi), never one Studio opened for the account.",
         "parameters": [
           {
             "name": "state",
@@ -16822,7 +16822,7 @@
       "post": {
         "operationId": "previewReservation",
         "summary": "Review a reservation before making it",
-        "description": "For the request's buyer (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined or reserved, a request reserved, closed or fulfilled, or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.",
+        "description": "For the request's buyer (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved, closed, fulfilled or removed (FQ74), or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -17095,7 +17095,7 @@
       "post": {
         "operationId": "createReservation",
         "summary": "Reserve an offer",
-        "description": "For the request's buyer (B22; spec §14, §28), signed in (T19): one transaction checks the offer's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves the request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined or reserved, a request reserved, closed or fulfilled, or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. Nothing is reserved on any error.",
+        "description": "For the request's buyer (B22; spec §14, §28), signed in (T19): one transaction checks the offer's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves the request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved, closed, fulfilled or removed (FQ74), or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. Nothing is reserved on any error.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -19567,7 +19567,7 @@
       "post": {
         "operationId": "openStudioAccount",
         "summary": "Open an account for a case",
-        "description": "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour and is the operator's own. A case not of that account answers INVALID_REQUEST naming `case_id`. Answers the account, still masked. A retry with the same key answers the access it opened. Studio roles: support, admin.",
+        "description": "S04 / Motif d'accès (spec §19, §32; T13): opens an account for one of its cases, with the reason, audited with the operator and the time before anything is shown; the access lasts an hour and is the operator's own. A case not of that account answers INVALID_REQUEST naming `case_id`; a resolved case, STATE_CONFLICT. Answers the account, still masked. A retry with the same key answers the access it opened. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -19718,7 +19718,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -19732,6 +19732,9 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -19863,7 +19866,6 @@
                       },
                       "allowed_actions": [
                         "revoke_sessions",
-                        "record_recovery",
                         "record_deletion"
                       ],
                       "server_time": "2026-12-04T09:12:00Z"
@@ -20003,7 +20005,7 @@
       "post": {
         "operationId": "recordStudioAccountRequest",
         "summary": "Record a recovery or deletion request",
-        "description": "S04 / Récupération ou suppression: records a recovery (a lost or recycled number, more proof needed before the payment history) or a deletion request on the account opened, with the reason, in its case. Stage 2 records both; spec §32's recovery and deletion come with Stage 8. An access that ended answers STATE_CONFLICT. A retry with the same key answers what it recorded. Studio roles: support, admin.",
+        "description": "S04 / Récupération ou suppression: records a recovery (a lost or recycled number, more proof needed before the payment history) or a deletion request on the account opened, with the reason, in its case. Stage 2 records both; spec §32's recovery and deletion come with Stage 8. An access that ended, or a request the account already has recorded, answers STATE_CONFLICT. A retry with the same key answers what it recorded. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -28082,7 +28084,7 @@
       "post": {
         "operationId": "removeStudioIntent",
         "summary": "Remove a reported request",
-        "description": "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides its open reports. It leaves every branch's queue, its open offers are suspended (each reads ended for its branch, FQ69) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it. Answers the effect applied. A preview whose counts moved since, that expired, or whose request was removed meanwhile answers PREVIEW_STALE. A retry with the same key answers the removal it made. Studio roles: admin.",
+        "description": "S05 / Décision enregistrée (spec §19): removes the request as previewed, with the reason, and decides every report open on it. It leaves every branch's queue, its open offers are suspended (each reads ended for its branch, FQ69) and its threads read-only; its reservations and receipts stay, and its buyer keeps reading it as removed by Mon Bro (FQ74). Answers the effect applied. A preview whose counts moved since, that expired, or whose request was removed meanwhile answers PREVIEW_STALE. A retry with the same key answers the removal it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -28126,12 +28128,28 @@
                         "user_id": "usr_founder"
                       },
                       "decided_at": "2026-12-02T10:15:00Z",
+                      "reports_decided": 1,
                       "applied": {
                         "offers_suspended": 1,
                         "threads_read_only": 1,
                         "reservations_kept": 0
                       },
-                      "server_time": "2026-12-02T10:15:00Z"
+                      "suspended_offers": [
+                        {
+                          "id": "off_tv43_r_awa",
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "state": "ended",
+                          "total_xof": 135000
+                        }
+                      ]
                     }
                   }
                 }
@@ -28354,6 +28372,28 @@
                       "server_time": "2026-12-02T10:00:00Z"
                     }
                   },
+                  "decided": {
+                    "summary": "After the decision: removed",
+                    "value": {
+                      "items": [
+                        {
+                          "intent_id": "int_tv43_r",
+                          "title": "Smart TV 43 pouces",
+                          "condition": "new",
+                          "quantity": 1,
+                          "buyer": "A8HV-2NZE",
+                          "reasons": [
+                            "other"
+                          ],
+                          "reports": 1,
+                          "state": "decided",
+                          "outcome": "removed",
+                          "first_reported_at": "2026-12-02T09:05:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T10:15:00Z"
+                    }
+                  },
                   "empty": {
                     "summary": "Aucun dossier à traiter",
                     "value": {
@@ -28455,7 +28495,7 @@
       "get": {
         "operationId": "getStudioIntent",
         "summary": "Read a reported request",
-        "description": "S05 / Demande: a request that was reported, without its budget (T8), the buyer by a masked reference, its reports, open offers, threads and reservations counted, and its decisions. A request no one reported answers NOT_FOUND: Studio reads requests only through their reports. Studio roles: support, admin.",
+        "description": "S05 / Demande: a request that was reported, without its budget (T8), the buyer by a masked reference, its reports, its offers by branch with their totals, its threads and reservations counted, and its decisions. A request no one reported answers NOT_FOUND: Studio reads requests only through their reports. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -28562,7 +28602,6 @@
                       "accepts_alternatives": false,
                       "warranty": "required",
                       "photos": [],
-                      "removed": false,
                       "reports": [
                         {
                           "id": "rpt_int_tv43_r",
@@ -28608,7 +28647,7 @@
                     "summary": "After its removal: Maison Awa's offer ended for it",
                     "value": {
                       "id": "int_tv43_r",
-                      "state": "active",
+                      "state": "removed",
                       "buyer": "A8HV-2NZE",
                       "product": {
                         "kind": "family",
@@ -28681,7 +28720,6 @@
                       "accepts_alternatives": false,
                       "warranty": "required",
                       "photos": [],
-                      "removed": true,
                       "reports": [
                         {
                           "id": "rpt_int_tv43_r",
@@ -28727,12 +28765,28 @@
                             "user_id": "usr_founder"
                           },
                           "decided_at": "2026-12-02T10:15:00Z",
+                          "reports_decided": 1,
                           "applied": {
                             "offers_suspended": 1,
                             "threads_read_only": 1,
                             "reservations_kept": 0
                           },
-                          "server_time": "2026-12-02T10:15:00Z"
+                          "suspended_offers": [
+                            {
+                              "id": "off_tv43_r_awa",
+                              "branch": {
+                                "id": "br_maison_awa_gounghin",
+                                "merchant_id": "mer_maison_awa",
+                                "name": "Maison Awa",
+                                "zone": {
+                                  "id": "zone_gounghin",
+                                  "name": "Gounghin"
+                                }
+                              },
+                              "state": "ended",
+                              "total_xof": 135000
+                            }
+                          ]
                         }
                       ],
                       "expires_at": "2026-12-09T08:00:00Z",
@@ -28854,7 +28908,7 @@
       "post": {
         "operationId": "dismissStudioIntentReports",
         "summary": "Dismiss a request's reports",
-        "description": "S05 / Décision enregistrée (spec §19): the request's open reports dismissed, with the reason; the request stays as it is. A request with no open report, or removed, answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "description": "S05 / Décision enregistrée (spec §19): the request's open reports, named as the operator read them, dismissed with the reason; the request stays as it is. A request no one reported answers NOT_FOUND; one removed, with no open report, or whose open reports aren't exactly those named (one came since, or one named was decided), STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -28907,7 +28961,7 @@
                         "user_id": "usr_founder"
                       },
                       "decided_at": "2026-12-02T10:15:00Z",
-                      "server_time": "2026-12-02T10:15:00Z"
+                      "reports_decided": 2
                     }
                   }
                 }
@@ -31397,7 +31451,7 @@
       "post": {
         "operationId": "createStudioSupportCase",
         "summary": "Open a case for an account",
-        "description": "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for. A retry with the same key answers the case it opened. Studio roles: support, admin.",
+        "description": "S04: a case for an account found, when the person asked another way: a lost or recycled number (spec §32), a deletion, another account matter. The case is what an access to the account is for, and Studio's alone: the account's buyer never lists or reads it. A retry with the same key answers the case it opened. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -31613,7 +31667,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/SupportCaseKind"
+              "$ref": "#/components/schemas/StudioSupportCaseKind"
             }
           },
           {
@@ -32010,7 +32064,7 @@
       "post": {
         "operationId": "updateStudioSupportCase",
         "summary": "Act on a support case",
-        "description": "S04 (spec §17, §19): take a case, note it, write to the buyer, resolve it or answer its appeal, with `If-Match`. Resolving a held case releases its hold once: hold_lifted lets the handover go ahead (a new deadline when the old one passed), reservation_cancelled releases the reservation once (its units free, its code invalid; spec §14). A step the case's state doesn't allow answers STATE_CONFLICT. A retry with the same key answers the case as that step left it. Studio roles: support, admin.",
+        "description": "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -32056,8 +32110,278 @@
                   "$ref": "#/components/schemas/StudioSupportCase"
                 },
                 "examples": {
+                  "noted": {
+                    "summary": "An internal note added: the buyer never reads it",
+                    "value": {
+                      "id": "cas_debby_a",
+                      "reference": "C2XL-9PDF",
+                      "kind": "pickup_problem",
+                      "state": "in_review",
+                      "account": {
+                        "account_id": "acc_debby",
+                        "reference": "A8HV-2NZE",
+                        "phone_suffix": "02"
+                      },
+                      "subject": {
+                        "type": "reservation",
+                        "id": "res_debby_a",
+                        "reference": "W4RT-6MHC",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "branch": {
+                          "id": "br_wend_electronique_pissy",
+                          "merchant_id": "mer_wend_electronique",
+                          "name": "Wend Électronique",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          }
+                        },
+                        "reservation_state": "reserved",
+                        "purchase_state": "ready",
+                        "total_xof": 160000,
+                        "amount_due_xof": 160000,
+                        "deadline": "2026-12-03T17:00:00Z"
+                      },
+                      "statement": "Le produit présenté ne correspond pas à l’offre. Je n’ai pas accepté la remise.",
+                      "evidence": [
+                        {
+                          "id": "upl_case_debby_1",
+                          "url": "https://storage.example.invalid/object/sign/private/cases/upl_case_debby_1?token=mock",
+                          "url_expires_at": "2026-12-03T12:30:00Z"
+                        }
+                      ],
+                      "on_hold": true,
+                      "assignee": {
+                        "user_id": "usr_founder"
+                      },
+                      "history": [
+                        {
+                          "kind": "opened",
+                          "at": "2026-12-03T11:10:00Z",
+                          "text": "Le produit présenté ne correspond pas à l’offre. Je n’ai pas accepté la remise."
+                        },
+                        {
+                          "kind": "evidence_added",
+                          "at": "2026-12-03T11:15:00Z",
+                          "photos": 1
+                        },
+                        {
+                          "kind": "taken",
+                          "at": "2026-12-03T11:30:00Z",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        },
+                        {
+                          "kind": "support_message",
+                          "at": "2026-12-03T11:30:00Z",
+                          "text": "Nous avons demandé des précisions à la boutique. La remise reste suspendue pendant l’examen.",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        },
+                        {
+                          "kind": "note",
+                          "at": "2026-12-03T11:30:00Z",
+                          "text": "Boutique appelée : le modèle offert n’est plus en rayon.",
+                          "by": {
+                            "user_id": "usr_founder"
+                          }
+                        }
+                      ],
+                      "version": 5,
+                      "opened_at": "2026-12-03T11:10:00Z",
+                      "updated_at": "2026-12-03T11:30:00Z",
+                      "server_time": "2026-12-03T11:30:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/support-cases/{case_id}/resolution": {
+      "post": {
+        "operationId": "resolveStudioSupportCase",
+        "summary": "Resolve a support case or answer its appeal",
+        "description": "S04 (spec §14, §17, §19; FQ71): an admin resolves an open or in-review case, or answers an appealed one, with `If-Match`, what the buyer reads and the internal reason. Resolving a held case releases its hold once, in the same transaction: hold_lifted lets the handover go ahead by a new deadline (FQ73); reservation_cancelled releases the reservation once (it reads `resolved`, its units free, its code invalid, its purchase cancelled; T23). A held case resolves only with one of those two, and a case holding nothing only with closed (INVALID_REQUEST naming `outcome`). Answering an appeal undoes nothing (FQ72). A decision the case's state doesn't allow answers STATE_CONFLICT. A retry with the same key answers the case as that decision left it. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSupportCaseDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Resolve a support case or answer its appeal",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSupportCase"
+                },
+                "examples": {
                   "resolved": {
-                    "summary": "Resolved: the reservation cancelled, its units free, its code invalid",
+                    "summary": "Resolved: the reservation released, its units free, its code invalid, nothing to pay",
                     "value": {
                       "id": "cas_debby_a",
                       "reference": "C2XL-9PDF",
@@ -32082,10 +32406,10 @@
                             "name": "Pissy"
                           }
                         },
-                        "reservation_state": "cancelled",
+                        "reservation_state": "resolved",
                         "purchase_state": "cancelled",
                         "total_xof": 160000,
-                        "amount_due_xof": 160000,
+                        "amount_due_xof": 0,
                         "deadline": "2026-12-03T17:00:00Z"
                       },
                       "statement": "Le produit présenté ne correspond pas à l’offre. Je n’ai pas accepté la remise.",
@@ -33393,7 +33717,7 @@
       "post": {
         "operationId": "createSupportCase",
         "summary": "Open a support case",
-        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. A pickup_problem names a reservation still reserved and holds its purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14); a purchase_problem names a purchase handed over. Another kind of subject, or a subject in another state, answers INVALID_REQUEST naming `kind`; a subject with an open case, STATE_CONFLICT. A retry with the same key answers the case it opened.",
+        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase or a request of their own, or their account, with the statement and evidence. In this order: a subject or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, or a subject that already has a case not resolved, STATE_CONFLICT: add to that case instead. A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -33455,7 +33779,6 @@
                           "text": "Le produit présenté ne correspond pas à l’offre. Je n’ai pas accepté la remise."
                         }
                       ],
-                      "version": 1,
                       "opened_at": "2026-12-03T11:10:00Z",
                       "updated_at": "2026-12-03T11:10:00Z",
                       "server_time": "2026-12-03T11:10:00Z"
@@ -33506,7 +33829,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, MEDIA_NOT_READY",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -33523,6 +33846,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
                   }
                 }
               }
@@ -33578,7 +33904,7 @@
       "get": {
         "operationId": "getSupportCase",
         "summary": "Read a support case",
-        "description": "For its buyer (B30): the case with its evidence through URLs signed for them (T14), its history without Studio's internal notes, its resolution and appeal.",
+        "description": "For the buyer who opened it (B30): the case with its evidence through URLs signed for them (T14), its history without Studio's internal steps or who acted, its resolution and appeal. Another's case, or one Studio opened for the account, answers NOT_FOUND (T7).",
         "parameters": [
           {
             "name": "case_id",
@@ -33656,7 +33982,6 @@
                           "text": "Nous avons demandé des précisions à la boutique. La remise reste suspendue pendant l’examen."
                         }
                       ],
-                      "version": 5,
                       "opened_at": "2026-12-03T11:10:00Z",
                       "updated_at": "2026-12-03T11:30:00Z",
                       "server_time": "2026-12-03T11:30:00Z"
@@ -33719,7 +34044,6 @@
                           "text": "Le produit ne correspondait pas à l’offre : ta réservation est annulée et l’achat n’a pas été remis."
                         }
                       ],
-                      "version": 6,
                       "opened_at": "2026-12-03T11:10:00Z",
                       "updated_at": "2026-12-03T12:30:00Z",
                       "server_time": "2026-12-03T12:30:00Z",
@@ -33802,7 +34126,6 @@
                           "text": "Nous avons réexaminé ton dossier : la décision est maintenue. Aucun paiement n’a été fait."
                         }
                       ],
-                      "version": 8,
                       "opened_at": "2026-12-03T11:10:00Z",
                       "updated_at": "2026-12-03T16:00:00Z",
                       "server_time": "2026-12-03T16:00:00Z",
@@ -33918,7 +34241,7 @@
       "post": {
         "operationId": "appealSupportCase",
         "summary": "Contest a support case's resolution",
-        "description": "For its buyer, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until Studio answers. A case not resolved, or already appealed, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled.",
+        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). A retry with the same key answers the appeal it sent.",
         "parameters": [
           {
             "name": "case_id",
@@ -33931,9 +34254,6 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "requestBody": {
@@ -34022,7 +34342,6 @@
                           "text": "Je souhaite que les différences avec l’offre soient réexaminées."
                         }
                       ],
-                      "version": 7,
                       "opened_at": "2026-12-03T11:10:00Z",
                       "updated_at": "2026-12-03T13:00:00Z",
                       "server_time": "2026-12-03T13:00:00Z",
@@ -34087,7 +34406,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -34101,9 +34420,6 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
-                  },
-                  "VERSION_CONFLICT": {
-                    "$ref": "#/components/examples/VERSION_CONFLICT"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
@@ -34162,7 +34478,7 @@
       "post": {
         "operationId": "addSupportCaseMessage",
         "summary": "Add to a support case",
-        "description": "For its buyer (B30 \"Ajouter une précision\", \"Renvoyer cette photo\"): a text, more evidence, or both, without opening another case. A resolved case answers STATE_CONFLICT: appeal it. A retry with the same key answers the case as it left it.",
+        "description": "For the buyer who opened it (B30 \"Ajouter une précision\", \"Renvoyer cette photo\"): a text, more evidence, or both, without opening another case. An upload not theirs answers NOT_FOUND naming it; a photo not ready, MEDIA_NOT_READY; a resolved case, STATE_CONFLICT: appeal it. A retry with the same key answers the case as it left it.",
         "parameters": [
           {
             "name": "case_id",
@@ -34244,7 +34560,6 @@
                           "photos": 1
                         }
                       ],
-                      "version": 2,
                       "opened_at": "2026-12-03T11:10:00Z",
                       "updated_at": "2026-12-03T11:15:00Z",
                       "server_time": "2026-12-03T11:15:00Z"
@@ -34295,7 +34610,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, MEDIA_NOT_READY",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -34312,6 +34627,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
                   }
                 }
               }
@@ -34452,6 +34770,44 @@
                         }
                       ],
                       "server_time": "2026-12-02T09:30:00Z"
+                    }
+                  },
+                  "hidden": {
+                    "summary": "Later, the branch's message hidden by Studio after a report: it stays, with no body",
+                    "value": {
+                      "thread": {
+                        "id": "thr_tv43_boutique_a",
+                        "intent_id": "int_tv43_a",
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "state": "open",
+                        "created_at": "2026-12-02T09:12:00Z",
+                        "last_message_at": "2026-12-02T09:25:00Z"
+                      },
+                      "items": [
+                        {
+                          "id": "msg_tv43_boutique_a_2",
+                          "author": "buyer",
+                          "body": "Merci, je passe demain matin.",
+                          "hidden": false,
+                          "sent_at": "2026-12-02T09:25:00Z"
+                        },
+                        {
+                          "id": "msg_tv43_boutique_a_1",
+                          "author": "branch",
+                          "body": "",
+                          "hidden": true,
+                          "sent_at": "2026-12-02T09:12:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T11:00:00Z"
                     }
                   }
                 }
@@ -37197,7 +37553,7 @@
         }
       },
       "BuyerOfferState": {
-        "description": "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved. Only active is reservable; the others stay readable with their action disabled (T27).",
+        "description": "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active is reservable; the others stay readable with their action disabled (T27).",
         "type": "string",
         "enum": [
           "active",
@@ -37205,7 +37561,8 @@
           "withdrawn",
           "expired",
           "declined",
-          "reserved"
+          "reserved",
+          "suspended"
         ]
       },
       "BuyerUpload": {
@@ -40588,14 +40945,15 @@
         }
       },
       "IntentState": {
-        "description": "active: open to offers; reserved: the buyer reserved an offer, no new solicitation; closed by the buyer; expired at its expiry (server time, T1); fulfilled once a purchase for it was handed over (spec §4).",
+        "description": "active: open to offers; reserved: the buyer reserved an offer, no new solicitation; closed by the buyer; expired at its expiry (server time, T1); fulfilled once a purchase for it was handed over (spec §4); removed by Mon Bro after a report (spec §19): out of every branch's queue, its offers suspended and its threads read-only, its reservations kept. Its buyer still reads a removed request, told it was removed by Mon Bro with a way to reach support, never the internal reason (FQ74); it can't be edited, renewed, closed or reserved (STATE_CONFLICT).",
         "type": "string",
         "enum": [
           "active",
           "reserved",
           "closed",
           "expired",
-          "fulfilled"
+          "fulfilled",
+          "removed"
         ]
       },
       "IntentSummary": {
@@ -42207,7 +42565,7 @@
         "additionalProperties": false
       },
       "PrivatePhoto": {
-        "description": "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, or an offer's photo of the actual item. Never cached, logged or shared; ask again once it expires.",
+        "description": "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, or a support case's evidence, for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
         "type": "object",
         "required": [
           "id",
@@ -44656,7 +45014,7 @@
         }
       },
       "StudioAccountAccessCreate": {
-        "description": "Open an account (S04 / Motif d'accès): the case it's for, which must be that account's (INVALID_REQUEST naming `case_id` otherwise), and the reason. The access is audited with the operator, the time and the reason, and lasts an hour (T13).",
+        "description": "Open an account (S04 / Motif d'accès): the case it's for, which must be that account's (INVALID_REQUEST naming `case_id` otherwise) and not resolved (STATE_CONFLICT otherwise), and the reason. The access is audited with the operator, the time and the reason, and lasts an hour (T13).",
         "type": "object",
         "required": [
           "account_id",
@@ -44791,7 +45149,7 @@
         }
       },
       "StudioAccountRequestCreate": {
-        "description": "Record a recovery or a deletion request on the account (S04 / Récupération ou suppression), with the reason.",
+        "description": "Record a recovery or a deletion request on the account (S04 / Récupération ou suppression), with the reason. Recording the state the account already has answers STATE_CONFLICT.",
         "type": "object",
         "required": [
           "kind",
@@ -44927,7 +45285,9 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StudioAccountActionKind"
-            }
+            },
+            "uniqueItems": true,
+            "description": "What may be done now: revoke_sessions always; record_recovery while the account isn't recovery_requested, record_deletion while it isn't deletion_requested."
           },
           "server_time": {
             "type": "string",
@@ -44964,7 +45324,7 @@
         }
       },
       "StudioCaseAnswerAppeal": {
-        "description": "Answer the appeal: what the buyer reads, and the internal reason. The resolution stands; a remedy agreed is recorded in the answer.",
+        "description": "Answer an appealed case: what the buyer reads, and the internal reason. The resolution stands and nothing done is undone; a remedy agreed is recorded in the answer (FQ72).",
         "type": "object",
         "required": [
           "action",
@@ -44994,7 +45354,7 @@
         "additionalProperties": false
       },
       "StudioCaseMessage": {
-        "description": "Write to the buyer: it shows in their case's history.",
+        "description": "Write to the buyer, on a case not resolved: it shows in their case's history.",
         "type": "object",
         "required": [
           "action",
@@ -45016,7 +45376,7 @@
         "additionalProperties": false
       },
       "StudioCaseNote": {
-        "description": "An internal note: never the buyer's.",
+        "description": "An internal note, in any state: never the buyer's.",
         "type": "object",
         "required": [
           "action",
@@ -45058,7 +45418,7 @@
             "description": "The case's reference. Random: it names nothing else and is never a secret (T13)."
           },
           "kind": {
-            "$ref": "#/components/schemas/SupportCaseKind"
+            "$ref": "#/components/schemas/StudioSupportCaseKind"
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
@@ -45066,7 +45426,7 @@
         }
       },
       "StudioCaseResolve": {
-        "description": "Resolve the case: the outcome, what the buyer reads, and the internal reason. hold_lifted and reservation_cancelled only for a case that holds a reservation (INVALID_REQUEST naming `outcome` otherwise); hold_lifted gives a new deadline when the old one passed, by FQ47's rule from the server's clock (T1).",
+        "description": "Resolve an open or in-review case: the outcome, what the buyer reads, and the internal reason. A case that holds a reservation resolves with hold_lifted or reservation_cancelled, one that holds nothing with closed (INVALID_REQUEST naming `outcome` otherwise); hold_lifted gives the reservation a new deadline by FQ73's rule from the server's clock (T1).",
         "type": "object",
         "required": [
           "action",
@@ -45100,7 +45460,7 @@
         "additionalProperties": false
       },
       "StudioCaseTake": {
-        "description": "Take the case: it reads in_review, assigned to the operator.",
+        "description": "Take the case: an open case reads in_review, assigned to the operator; an appealed case stays appealed, assigned to them.",
         "type": "object",
         "required": [
           "action"
@@ -45689,7 +46049,6 @@
           "accepts_alternatives",
           "warranty",
           "photos",
-          "removed",
           "reports",
           "offers",
           "threads",
@@ -45750,10 +46109,6 @@
               "$ref": "#/components/schemas/PrivatePhoto"
             }
           },
-          "removed": {
-            "type": "boolean",
-            "description": "Studio removed it: no branch's queue shows it (spec §19)."
-          },
           "reports": {
             "type": "array",
             "items": {
@@ -45805,7 +46160,7 @@
         }
       },
       "StudioIntentDecision": {
-        "description": "A decision on a reported request (S05 / Décision enregistrée): the outcome, the reason, who and when, and, for a removal, the effect it applied.",
+        "description": "A decision on a reported request (S05 / Décision enregistrée): the outcome, the reason, who and when, how many reports it decided, and, for a removal, the effect it applied and the offers it suspended.",
         "type": "object",
         "required": [
           "id",
@@ -45814,7 +46169,7 @@
           "reason",
           "by",
           "decided_at",
-          "server_time"
+          "reports_decided"
         ],
         "properties": {
           "id": {
@@ -45842,14 +46197,20 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When it took effect."
           },
+          "reports_decided": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The open reports it decided."
+          },
           "applied": {
             "$ref": "#/components/schemas/StudioIntentEffect"
           },
-          "server_time": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          "suspended_offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioIntentOffer"
+            },
+            "description": "With removed: the offers it suspended, by branch."
           }
         }
       },
@@ -45862,12 +46223,25 @@
         ]
       },
       "StudioIntentDismissal": {
-        "description": "Dismiss a request's open reports (S05), with the reason: the request stays as it is.",
+        "description": "Dismiss a request's open reports (S05), naming the ones the operator read, with the reason: the request stays as it is. A report that came since, or one named that's no longer open, answers STATE_CONFLICT: read the request again.",
         "type": "object",
         "required": [
+          "report_ids",
           "reason"
         ],
         "properties": {
+          "report_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true,
+            "description": "Every open report on the request, as the operator read them."
+          },
           "reason": {
             "type": "string",
             "minLength": 1,
@@ -46084,7 +46458,7 @@
         }
       },
       "StudioIntentReportSummary": {
-        "description": "A reported request in S05's queue: the product, the buyer by a masked reference, why it's reported and since when. No budget (T8), and no phone: a request carries none.",
+        "description": "A reported request in S05's queue: the product, the buyer by a masked reference, why it's reported and since when, and the last decision's outcome once decided. No budget (T8), and no phone: a request carries none.",
         "type": "object",
         "required": [
           "intent_id",
@@ -46135,6 +46509,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/StudioReportState"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/StudioIntentDecisionOutcome"
           },
           "first_reported_at": {
             "type": "string",
@@ -46796,7 +47173,7 @@
             "description": "The case's reference. Random: it names nothing else and is never a secret (T13)."
           },
           "kind": {
-            "$ref": "#/components/schemas/SupportCaseKind"
+            "$ref": "#/components/schemas/StudioSupportCaseKind"
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
@@ -46861,7 +47238,7 @@
         }
       },
       "StudioSupportCaseAction": {
-        "description": "One step on a case (S04), with `If-Match`: take it; add an internal note; write to the buyer; resolve it; answer its appeal. A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
+        "description": "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/StudioCaseTake"
@@ -46871,12 +47248,6 @@
           },
           {
             "$ref": "#/components/schemas/StudioCaseMessage"
-          },
-          {
-            "$ref": "#/components/schemas/StudioCaseResolve"
-          },
-          {
-            "$ref": "#/components/schemas/StudioCaseAnswerAppeal"
           }
         ],
         "discriminator": {
@@ -46884,14 +47255,12 @@
           "mapping": {
             "take": "#/components/schemas/StudioCaseTake",
             "note": "#/components/schemas/StudioCaseNote",
-            "message": "#/components/schemas/StudioCaseMessage",
-            "resolve": "#/components/schemas/StudioCaseResolve",
-            "answer_appeal": "#/components/schemas/StudioCaseAnswerAppeal"
+            "message": "#/components/schemas/StudioCaseMessage"
           }
         }
       },
       "StudioSupportCaseCreate": {
-        "description": "Open a case for an account found (S04): a lost or recycled number, a deletion asked for by another way, or another account matter, with what the person said. Support's and admin's.",
+        "description": "Open a case for an account found (S04): a lost or recycled number, a deletion asked for by another way, or another account matter, with what the person said. Studio's alone: the account's buyer never lists or reads it. Support's and admin's.",
         "type": "object",
         "required": [
           "account_id",
@@ -46921,6 +47290,35 @@
           }
         },
         "additionalProperties": false
+      },
+      "StudioSupportCaseDecision": {
+        "description": "Decide a case (S04), with `If-Match`: resolve it (open or in review); answer its appeal (appealed). A decision the case's state doesn't allow answers STATE_CONFLICT. Admin's (FQ71).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/StudioCaseResolve"
+          },
+          {
+            "$ref": "#/components/schemas/StudioCaseAnswerAppeal"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "action",
+          "mapping": {
+            "resolve": "#/components/schemas/StudioCaseResolve",
+            "answer_appeal": "#/components/schemas/StudioCaseAnswerAppeal"
+          }
+        }
+      },
+      "StudioSupportCaseKind": {
+        "description": "What a case is about, as Studio reads it: a buyer's four kinds (`SupportCaseKind`), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
+        "type": "string",
+        "enum": [
+          "pickup_problem",
+          "purchase_problem",
+          "account_recovery",
+          "deletion_request",
+          "other"
+        ]
       },
       "StudioSupportCasePage": {
         "description": "Studio's cases: holds first, then the oldest open, then id. Empty with no filter is \"Aucun dossier à traiter\"; empty with one, \"Aucun résultat pour ces filtres\" (ux §19).",
@@ -46975,7 +47373,7 @@
             "description": "The case's reference. Random: it names nothing else and is never a secret (T13)."
           },
           "kind": {
-            "$ref": "#/components/schemas/SupportCaseKind"
+            "$ref": "#/components/schemas/StudioSupportCaseKind"
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"
@@ -47016,7 +47414,7 @@
         ],
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/SupportEventKind"
+            "$ref": "#/components/schemas/StudioSupportEventKind"
           },
           "at": {
             "type": "string",
@@ -47036,6 +47434,22 @@
             "$ref": "#/components/schemas/Operator"
           }
         }
+      },
+      "StudioSupportEventKind": {
+        "description": "One step of a case's history, as Studio reads it: the buyer's eight (`SupportEventKind`), and note (internal, never the buyer's) and account_action (an access, a session revocation, a request recorded).",
+        "type": "string",
+        "enum": [
+          "opened",
+          "evidence_added",
+          "buyer_message",
+          "taken",
+          "support_message",
+          "resolved",
+          "appealed",
+          "appeal_answered",
+          "note",
+          "account_action"
+        ]
       },
       "StudioSupportResolution": {
         "description": "A resolution as Studio recorded it: what the buyer reads, and the internal reason.",
@@ -47072,7 +47486,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With hold_lifted, when the old deadline passed."
+            "description": "With hold_lifted: the reservation's new deadline (FQ73)."
           },
           "money": {
             "$ref": "#/components/schemas/SupportMoney"
@@ -47360,7 +47774,7 @@
         "additionalProperties": false
       },
       "SupportAppeal": {
-        "description": "The buyer's appeal and, once given, Studio's answer.",
+        "description": "The buyer's appeal and, once given, the admin's answer, which records any remedy agreed and leaves the resolution as it was (FQ72).",
         "type": "object",
         "required": [
           "statement",
@@ -47389,7 +47803,7 @@
         }
       },
       "SupportCase": {
-        "description": "A case, for its buyer alone (B30): its reference, what it's about, the statement and evidence (through short-lived URLs, T14), whether it holds the purchase, its history, its resolution and appeal.",
+        "description": "A case the buyer opened, for them alone (B30): its reference, what it's about, the statement and evidence (through short-lived URLs, T14), whether it holds the purchase, its history, its resolution and appeal.",
         "type": "object",
         "required": [
           "id",
@@ -47400,7 +47814,6 @@
           "evidence",
           "on_hold",
           "history",
-          "version",
           "opened_at",
           "updated_at",
           "server_time"
@@ -47451,11 +47864,6 @@
           "appeal": {
             "$ref": "#/components/schemas/SupportAppeal"
           },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "The record's version: send it back in `If-Match` to change the record."
-          },
           "opened_at": {
             "type": "string",
             "format": "date-time",
@@ -47477,7 +47885,7 @@
         }
       },
       "SupportCaseAppeal": {
-        "description": "Contest a resolution once (B30 \"Contester cette décision\"; spec §17: an appeal route), with why. The case and its evidence are kept.",
+        "description": "Contest a resolution once (B30 \"Contester cette décision\"; spec §17: an appeal route), with why. The case and its evidence are kept; nothing done is undone (FQ72).",
         "type": "object",
         "required": [
           "statement"
@@ -47494,7 +47902,7 @@
         "additionalProperties": false
       },
       "SupportCaseCreate": {
-        "description": "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready upload for `case_evidence` and attached nowhere else (T14). A pickup or purchase problem names its reservation or purchase; account_recovery is Studio's to open (`createStudioSupportCase`). A subject that already has an open case answers STATE_CONFLICT: add to that case instead.",
+        "description": "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready `case_evidence` upload, attached nowhere else (T14). pickup_problem names a reservation of theirs; purchase_problem, a purchase of theirs; deletion_request names nothing; other may name any of the three. account_recovery is Studio's to open (`createStudioSupportCase`).",
         "type": "object",
         "required": [
           "kind",
@@ -47502,13 +47910,7 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "enum": [
-              "pickup_problem",
-              "purchase_problem",
-              "deletion_request",
-              "other"
-            ]
+            "$ref": "#/components/schemas/SupportCaseKind"
           },
           "subject": {
             "$ref": "#/components/schemas/SupportSubjectInput"
@@ -47520,7 +47922,7 @@
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "What happened, in the buyer's words."
           },
-          "photo_ids": {
+          "photo_upload_ids": {
             "type": "array",
             "items": {
               "type": "string",
@@ -47536,18 +47938,17 @@
         "additionalProperties": false
       },
       "SupportCaseKind": {
-        "description": "What a case is about (spec §17, §19, §32): pickup_problem, a problem at the counter before the handover, which holds the purchase until the case resolves (spec §14); purchase_problem, after the handover (a defect, a mismatch); account_recovery, a lost or recycled number, opened by Studio for the account (spec §32); deletion_request, the account's deletion; other.",
+        "description": "What a buyer's case is about (spec §17, §32): pickup_problem, a problem at the counter before the handover, which holds the purchase until the case resolves (spec §14); purchase_problem, after the handover (a defect, a mismatch); deletion_request, the account's deletion; other. A case Studio opens for an account (`createStudioSupportCase`) is Studio's alone: its buyer never lists or reads it, since a lost or recycled number may be in someone else's hands (spec §32; T13).",
         "type": "string",
         "enum": [
           "pickup_problem",
           "purchase_problem",
-          "account_recovery",
           "deletion_request",
           "other"
         ]
       },
       "SupportCaseMessageCreate": {
-        "description": "Add to an open or appealed case (B30 \"Ajouter une précision\", \"Renvoyer cette photo\"): a text, photos, or both, the photos as `SupportCaseCreate` takes them. A resolved case answers STATE_CONFLICT: appeal it instead.",
+        "description": "Add to a case not resolved (open, in review or appealed; B30 \"Ajouter une précision\", \"Renvoyer cette photo\"): a text, photos, or both, the photos as `SupportCaseCreate` takes them. A resolved case answers STATE_CONFLICT: appeal it instead.",
         "type": "object",
         "properties": {
           "text": {
@@ -47557,7 +47958,7 @@
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "What the buyer adds."
           },
-          "photo_ids": {
+          "photo_upload_ids": {
             "type": "array",
             "items": {
               "type": "string",
@@ -47574,7 +47975,7 @@
         "minProperties": 1
       },
       "SupportCasePage": {
-        "description": "The buyer's cases: open, in review and appealed first, then by last change, then id.",
+        "description": "The cases the buyer opened: open, in review and appealed first, then by last change, then id. Never a case Studio opened for the account.",
         "type": "object",
         "required": [
           "items",
@@ -47602,7 +48003,7 @@
         }
       },
       "SupportCaseState": {
-        "description": "open: sent, not yet taken (\"Dossier envoyé\"); in_review: an operator took it (\"Pris en charge\"); resolved, with its resolution; appealed: the buyer contested the resolution (\"Recours en cours\"), until Studio answers, when it reads resolved again with the appeal's answer (spec §17).",
+        "description": "open: sent, not yet taken (\"Dossier envoyé\"); in_review: an operator took it (\"Pris en charge\"); resolved, with its resolution; appealed: the buyer contested the resolution (\"Recours en cours\"), until an admin answers, when it reads resolved again with the appeal's answer and the resolution unchanged (spec §17; FQ72).",
         "type": "string",
         "enum": [
           "open",
@@ -47689,7 +48090,7 @@
         }
       },
       "SupportEventKind": {
-        "description": "One step of a case's history: opened; evidence_added; buyer_message; taken (an operator took it); support_message (written to the buyer); resolved; appealed; appeal_answered. Studio's history adds note (internal, never the buyer's) and account_action (an access, a session revocation, a request recorded).",
+        "description": "One step of a case's history, as its buyer reads it: opened; evidence_added; buyer_message; taken (someone at Mon Bro took it); support_message (written to the buyer); resolved; appealed; appeal_answered. Never Studio's internal steps (`StudioSupportEventKind`).",
         "type": "string",
         "enum": [
           "opened",
@@ -47699,9 +48100,7 @@
           "support_message",
           "resolved",
           "appealed",
-          "appeal_answered",
-          "note",
-          "account_action"
+          "appeal_answered"
         ]
       },
       "SupportMoney": {
@@ -47734,7 +48133,7 @@
         }
       },
       "SupportOutcome": {
-        "description": "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline when the old one passed; reservation_cancelled, released once, its units free and its code invalid; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given).",
+        "description": "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline (FQ73); reservation_cancelled, the reservation released once and reading `resolved`, its units free, its code invalid and its purchase cancelled; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given). A case that holds a reservation resolves only with hold_lifted or reservation_cancelled; closed is for a case that holds nothing.",
         "type": "string",
         "enum": [
           "hold_lifted",
@@ -47768,7 +48167,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With hold_lifted: the reservation's new deadline, when the old one passed."
+            "description": "With hold_lifted: the reservation's new deadline (FQ73)."
           },
           "money": {
             "$ref": "#/components/schemas/SupportMoney"
