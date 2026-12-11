@@ -12,7 +12,7 @@ Written on 10 December 2026 by the api thread, which keeps this index, as it kep
 |---|---|---|---|
 | api | `docs/plans/stage-2-api.md` | Merged with PR #80; revised on `api/st2-plan-ai` | The contract; catalog v2's identity, Studio's catalog and search; catalog photographs; Mes produits and the eligibility predicate (T65); submissions v2 and buyers' suggestions; requests by catalog identity, revisions and dispatch by the predicate; offers from registrations, threads and matches; reservations and the pickup credential; redemption, receipts, reviews and Espace Pro's counts; the storefront; support cases, Studio's S04 and S05, and A14's rest |
 | app | `docs/plans/stage-2-app.md` | Merged with PR #81; the app lane revises it (`docs/plans/ai-catalog-r1.md` section 6.2) | Espace Pro's Mes produits (M07: shop types, the catalog's browse and search, variant and condition, the review, the list, submissions); B05 to B07, catalog first (the identity with its official photograph, the category's attributes, the honest count); Recherches (B08); comparison and thread (B09); reservations, pickup, receipt and review (B22 to B24); support (B30); storefront (B31); Espace Pro's dashboard (M04), Demandes (M05) and private offer (M06) with the matched registered product, reservations (M12), fulfilment board (M16), handover (M17); handoff 3 |
-| web | `docs/plans/stage-2-web.md` | Not on `main` yet; the web lane writes it (`docs/plans/ai-catalog-r1.md` section 6.3) | Studio's catalog (S02: the editor, the photo library with rights, the proposals queue with "needs information" and consent, the mobile card preview); buyer support (S04) and request moderation (S05); the public storefront (W03) |
+| web | `docs/plans/stage-2-web.md` | Merged with PR #87 (`8be0e66`), already for the December 10 specifications | Studio's catalog (S02: the editor, the photo library with rights, the proposals queue with "needs information" and consent, the mobile card preview); buyer support (S04) and request moderation (S05); the public storefront (W03) |
 
 ## 2. The order across lanes
 
@@ -36,7 +36,7 @@ The app and web lanes build on the contract's mock first, from the api lane's sl
 
 Each CI-configuration PR (T58) goes up under a freeze the coordinator declares (`docs/MILESTONES.md`, "Lanes"):
 - `api/st1-ci-checks`, Stage 1's owed checks: merged (PR #82, `dbe3516`);
-- the cross-lane thread's audit keys (`tools/ci/journal_check.py`'s `ROW_KEY` gains `AI-01` to `AI-08`, `CAT-01` to `CAT-11`, `ai §N` and `cat §N`: `docs/plans/ai-catalog-r1.md` section 5.9), declared on 11 December 2026; until it merges, new audit rows put the key alone in their first cell;
+- the cross-lane thread's audit keys (`tools/ci/journal_check.py`'s `ROW_KEY` gains `AI-01` to `AI-08`, `CAT-01` to `CAT-11`, `ai §N` and `cat §N`: `docs/plans/ai-catalog-r1.md` section 5.9), merged (PR #85, `4f05af2`, under a freeze from 00:46 to 01:05 UTC on 11 December 2026);
 - the privacy run's sharding, only if `ci` passes about 12 minutes as the matrix grows (`stage-2-api.md`, R8).
 
 The app and web lanes name theirs in their plans.
