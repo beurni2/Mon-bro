@@ -1,9 +1,12 @@
 // The projections (T9): only the whitelisted fields go out, nested ones by their own list.
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
-import { project, WHITELISTS } from "./projections.ts";
+import { project, UNIONS, WHITELISTS } from "./projections.ts";
 
-const schemas = openapi.components.schemas as Record<string, { properties?: Record<string, unknown> }>;
+const schemas = openapi.components.schemas as Record<
+  string,
+  { properties?: Record<string, unknown>; discriminator?: { propertyName: string; mapping: Record<string, string> } }
+>;
 const fieldsOf = (entries: readonly string[] | undefined) => (entries ?? []).map((entry) => entry.split(/[:[]/u)[0]);
 
 describe("project", () => {
@@ -114,5 +117,72 @@ describe("the storefront's preview (W03; T9, T16)", () => {
       published: false,
       server_time: "2026-12-02T08:40:00.000Z",
     });
+  });
+});
+
+describe("a tagged union (T9; cat §3.1's attributes)", () => {
+  const choice = {
+    type: "choice",
+    key: "resolution",
+    label: "Résolution",
+    required: false,
+    on_card: true,
+    comparison: "equal",
+    choices: [{ value: "hd", label: "HD", note: "planted" }],
+  };
+  const number = {
+    type: "number",
+    key: "ecran_pouces",
+    label: "Écran",
+    required: true,
+    on_card: true,
+    comparison: "at_least",
+    unit: "pouces",
+  };
+  const boolean = { type: "boolean", key: "wifi", label: "Wi-Fi", required: false, on_card: true, comparison: "equal" };
+
+  it("projects each value by its member's own list, chosen by its tag", () => {
+    const schema = project("everyone", "CategorySchema", {
+      category_id: "cat_a",
+      version: 2,
+      attributes: [
+        { ...choice, unit: "px" },
+        { ...number, choices: [{ value: "x", label: "y" }] },
+        { ...boolean, unit: "x", draft: true },
+      ],
+      draft: { number: 3 },
+    });
+    expect(schema).toEqual({
+      category_id: "cat_a",
+      version: 2,
+      attributes: [{ ...choice, choices: [{ value: "hd", label: "HD" }] }, number, boolean],
+    });
+  });
+
+  it("refuses a value whose tag isn't one of the union's", () => {
+    for (const attribute of [{ ...boolean, type: "text" }, { ...boolean, type: "constructor" }, { key: "wifi" }]) {
+      expect(() => project("everyone", "CategorySchema", { attributes: [attribute] })).toThrow(/no member/u);
+    }
+  });
+
+  it("agrees with the contract's discriminators, and names every union a whitelist carries", () => {
+    for (const [name, union] of Object.entries(UNIONS)) {
+      const declared = schemas[name]?.discriminator;
+      expect(declared?.propertyName).toBe(union.key);
+      expect(declared?.mapping).toEqual(
+        Object.fromEntries(
+          Object.entries(union.members).map(([tag, member]) => [tag, `#/components/schemas/${member}`]),
+        ),
+      );
+    }
+    for (const lists of Object.values(WHITELISTS)) {
+      for (const entries of Object.values(lists)) {
+        for (const entry of entries) {
+          const nested = /^[a-z_]+:([A-Za-z.]+)/u.exec(entry)?.[1];
+          if (nested !== undefined && schemas[nested]?.discriminator !== undefined)
+            expect(UNIONS[nested]).toBeDefined();
+        }
+      }
+    }
   });
 });

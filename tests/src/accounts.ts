@@ -148,6 +148,36 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`ALTER TABLE app.product ENABLE TRIGGER product_kept`;
 }
 
+/** The categories `roots` and every category under them, the deepest first. */
+export async function categoryTree(tx: TransactionSql, roots: readonly string[]): Promise<string[]> {
+  const rows = await tx<{ id: string }[]>`
+    WITH RECURSIVE tree (id, depth) AS (
+      SELECT id, depth FROM app.category WHERE id = ANY(${roots as string[]})
+      UNION
+      SELECT c.id, c.depth FROM app.category c JOIN tree ON c.parent_id = tree.id
+    )
+    SELECT id FROM tree ORDER BY depth DESC, id`;
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Removes the categories `roots` and every category under them (`categoryTree`): their catalog
+ * (`removeCatalog`), the interests naming them, and their schema versions, which migration 0014
+ * keeps, with its triggers disabled for the cleanup alone. The merchants that declared or proposed in
+ * them go first (`removeMerchants`), by the caller.
+ */
+export async function removeCategories(tx: TransactionSql, roots: readonly string[]): Promise<void> {
+  const ids = await categoryTree(tx, roots);
+  await removeCatalog(tx, ids);
+  await tx`DELETE FROM app.buyer_interest WHERE category_id = ANY(${ids})`;
+  await tx`LOCK TABLE app.category_schema IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.category_schema DISABLE TRIGGER category_schema_not_deleted`;
+  await tx`DELETE FROM app.category_schema WHERE category_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.category_schema ENABLE TRIGGER category_schema_not_deleted`;
+  // One statement: a parent and its children go together, the foreign key checked at its end.
+  await tx`DELETE FROM app.category WHERE id = ANY(${ids})`;
+}
+
 /**
  * Removes the accounts holding `phones`, their sessions, roles, second factors, zones, interests and
  * receipts, the merchants they own (`removeMerchants`) and their other grants, and the numbers' and

@@ -111,7 +111,7 @@ export async function variantsById(
 
 /**
  * The catalog's search (searchVariants; M07: search the exact pack): active variants in a category
- * that's offered (listCategories), each word of `q` starting a word of the variant's folded text, in
+ * that's offered (listCategories; with `category_id`, it or one under it), each word of `q` starting a word of the variant's folded text, in
  * any case and with or without accents ("parfum" finds "parfumé"); a number only as a whole number
  * ("5" finds "5 kg" and "5kg", never "25 kg"). More words matching a whole word first, then by label
  * in French order, then by id. The cursor is the last variant's id: its place is computed again for
@@ -144,11 +144,12 @@ export async function searchVariants(deps: Deps, request: FastifyRequest, reply:
                 WHERE pg_catalog.strpos(' ' || v.search_text || ' ', ' ' || w || ' ') > 0) AS rank
         FROM app.variant v
         JOIN app.product p ON p.id = v.product_id
-        JOIN app.category c ON c.id = p.category_id
-        LEFT JOIN app.category parent ON parent.id = c.parent_id
         WHERE v.status = 'active'
-          AND c.active AND (parent.id IS NULL OR parent.active)
-          AND (${category}::text IS NULL OR c.id = ${category} OR c.parent_id = ${category})
+          AND p.category_id IN (
+            -- Offered categories; with one named, it and the categories under it, three deep at most.
+            SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
+            WHERE app.category_offered(c.id)
+              AND (${category}::text IS NULL OR ${category} IN (c.id, c.parent_id, up.parent_id)))
           AND NOT EXISTS (
             SELECT 1 FROM unnest(${words}::text[]) w WHERE NOT app.starts_a_word(v.search_text, w)
           )
@@ -418,11 +419,10 @@ async function photosRefused(
   return undefined;
 }
 
-/** Whether the category is offered now (listCategories): active, under an active parent. */
+/** Whether the category is offered now (listCategories; app.category_offered). */
 export async function offeredCategory(tx: postgres.TransactionSql, categoryId: string): Promise<boolean> {
   const [row] = await tx`
-    SELECT 1 FROM app.category c LEFT JOIN app.category p ON p.id = c.parent_id
-    WHERE c.id = ${categoryId} AND c.active AND (p.id IS NULL OR p.active)
+    SELECT 1 WHERE app.category_offered(${categoryId})
   `;
   return row !== undefined;
 }

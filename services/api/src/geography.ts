@@ -54,13 +54,13 @@ export async function listZones(deps: Deps, request: FastifyRequest, reply: Fast
   });
 }
 
-/** Active categories under active parents (a subcategory of a closed category isn't offered), parents first. */
+/** The categories offered: each active under active ones (app.category_offered: a subcategory of a closed category isn't offered, at any depth), parents first. */
 export async function listCategories(deps: Deps, _request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const rows = await deps.sql<{ id: string; name: string; parent_id: string | null }[]>`
     SELECT c.id, c.name, c.parent_id
-    FROM app.category c LEFT JOIN app.category p ON p.id = c.parent_id
-    WHERE c.active AND (p.id IS NULL OR p.active)
-    ORDER BY c.parent_id IS NOT NULL, c.name COLLATE app.fr, c.id
+    FROM app.category c
+    WHERE app.category_offered(c.id)
+    ORDER BY c.depth, c.name COLLATE app.fr, c.id
   `;
   return send(reply, 200, "everyone", "CategoryList", {
     items: rows.map((row) => ({

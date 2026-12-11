@@ -27,7 +27,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/categories",
     summary: "Create a category",
     description:
-      "A new category, at most three deep (the journal's follow-up from PR #42's reviews); its schema starts as an empty draft. A parent four deep answers INVALID_REQUEST naming `parent_id`.",
+      "A new category, at most three deep (the journal's follow-up from PR #42's reviews), offered at once; its schema starts as an empty draft. A parent that isn't there answers NOT_FOUND naming `parent_id`; one already three deep, INVALID_REQUEST naming `parent_id`; a sibling with the same name, whatever its accents, case or punctuation, INVALID_REQUEST naming `name`.",
     studioRoles: ["admin"],
     idempotent: true,
     body: sc.StudioCategoryCreate,
@@ -48,7 +48,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/categories/{category_id}/schema-draft",
     summary: "Save a category's draft schema",
     description:
-      "Saves the next version of the category's attribute schema as its draft (cat §3.1). A key the published schema has keeps its type and its choices' values; changing them answers INVALID_REQUEST naming `attributes`, since a different meaning is a new key. The published schema stays what entries follow until the draft is published.",
+      "Saves the next version of the category's attribute schema as its draft (cat §3.1). A key any published version has keeps its type, its unit and every value its choices had; changing them answers INVALID_REQUEST naming `attributes`, since a different meaning is a new key, as does a key or a choice's value given twice. A key may be left out, and comes back only with its first meaning. The published schema stays what entries follow until the draft is published.",
     studioRoles: ["admin"],
     versioned: true,
     body: sc.CategorySchemaDraft,
@@ -60,7 +60,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/categories/{category_id}/schema-publications",
     summary: "Publish a category's schema",
     description:
-      "Publishes the draft schema as read: it never changes again (cat §3.1). Entries keep the version they follow until a new version of theirs follows this one. A draft that changed since it was read answers VERSION_CONFLICT; a category with no draft, STATE_CONFLICT.",
+      "Publishes the draft schema as read: it never changes again (cat §3.1). Entries keep the version they follow until a new version of theirs follows this one. A draft that changed since it was read answers VERSION_CONFLICT; a category with no draft, STATE_CONFLICT; a `draft_number` that isn't the draft's, INVALID_REQUEST naming `draft_number`.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

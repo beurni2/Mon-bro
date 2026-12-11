@@ -8,7 +8,9 @@
 // A whitelist entry is a field's name for a plain value; `name[]` for a list of plain values;
 // `name:Schema` for an object, projected by the same audience's list for `Schema`; `name:Schema[]`
 // for a list of them. A nested object declared inside its parent in the contract is named
-// `Parent.field`, as the leak scanner names it.
+// `Parent.field`, as the leak scanner names it. A tagged union (the contract's `tagged`: a `oneOf`
+// told apart by one field) is named by the union, and each value is projected by its member's own
+// list, chosen by its tag (UNIONS), as the leak scanner reads it; a tag the union doesn't have throws.
 
 /** The audiences of T9. Each later stage adds its own as its answers arrive. */
 export type Audience =
@@ -28,6 +30,27 @@ export type Audience =
   | "storefront"
   /** Studio's staff, through a Studio session (spec §19, §32). */
   | "studio";
+
+/** A category schema's attributes, the same for every audience that reads a schema (cat §3.1). */
+const ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
+  ChoiceAttribute: ["type", "key", "label", "required", "on_card", "comparison", "choices:AttributeChoice[]"],
+  NumberAttribute: ["type", "key", "label", "required", "on_card", "comparison", "unit"],
+  BooleanAttribute: ["type", "key", "label", "required", "on_card", "comparison"],
+  AttributeChoice: ["value", "label"],
+};
+
+/**
+ * The tagged unions the answers carry: the field that tells the members apart, and each tag's
+ * member. A unit test checks them against the contract's discriminators.
+ */
+export const UNIONS: Readonly<
+  Record<string, { readonly key: string; readonly members: Readonly<Record<string, string>> }>
+> = {
+  CatalogAttribute: {
+    key: "type",
+    members: { choice: "ChoiceAttribute", number: "NumberAttribute", boolean: "BooleanAttribute" },
+  },
+};
 
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
 export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, readonly string[]>>>> = {
@@ -59,6 +82,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
+    // A category's published schema (cat §3.1; the composer's manual form and the filters): never a
+    // draft, about no one.
+    CategorySchema: ["category_id", "version", "attributes:CatalogAttribute[]"],
+    ...ATTRIBUTES,
   },
   self: {
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
@@ -395,6 +422,29 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "second_factor_enrolled",
       "last_signed_in_at",
     ],
+    // Studio's categories and their schemas (S02; cat §3.1): the draft, the operators.
+    StudioCategoryList: ["items:StudioCategory[]"],
+    StudioCategory: [
+      "id",
+      "name",
+      "parent_id",
+      "depth",
+      "schema:CategorySchemaVersion",
+      "draft_schema:CategorySchemaVersion",
+      "entries",
+      "version",
+      "updated_at",
+    ],
+    CategorySchemaVersion: [
+      "number",
+      "state",
+      "attributes:CatalogAttribute[]",
+      "saved_at",
+      "saved_by:Operator",
+      "published_at",
+      "published_by:Operator",
+    ],
+    ...ATTRIBUTES,
   },
 };
 
@@ -414,6 +464,13 @@ export function project(
   schema: string,
   value: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
+  const union = UNIONS[schema];
+  if (union !== undefined) {
+    const tag = value[union.key];
+    const member = typeof tag === "string" && Object.hasOwn(union.members, tag) ? union.members[tag] : undefined;
+    if (member === undefined) throw new Error(`projections: ${schema} has no member for its ${union.key} (T9)`);
+    return project(audience, member, value);
+  }
   const entries = WHITELISTS[audience][schema];
   if (entries === undefined) throw new Error(`projections: ${audience} has no whitelist for ${schema} (T9)`);
   const out: Record<string, unknown> = {};

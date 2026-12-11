@@ -5,7 +5,7 @@
 import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
-import { removeCatalog, removeMerchants, removeSwitches } from "../accounts.ts";
+import { categoryTree, removeCategories, removeMerchants, removeSwitches } from "../accounts.ts";
 import { letters, randomId } from "../random.ts";
 import type { Kit, Json } from "../identity/kit.ts";
 
@@ -57,6 +57,11 @@ export class Places {
     return { id, name };
   }
 
+  /** Removes, with the rest, a category made through the API (createStudioCategory) and those under it. */
+  track(categoryId: string): void {
+    this.#categories.push(categoryId);
+  }
+
   /** Puts `zones` in the buyer's Mes zones directly, as the world's rows are planted. */
   async choose(userId: string, locality: string, zones: readonly string[]): Promise<void> {
     await this.#kit.sql`UPDATE app.app_user SET locality_id = ${locality} WHERE id = ${userId}`;
@@ -71,25 +76,23 @@ export class Places {
     // The merchants with a branch in these places, selling these categories or proposing a product
     // in one, go first; then the catalog's products and variants in these categories.
     await sql.begin(async (tx) => {
+      const categories = await categoryTree(tx, this.#categories);
       const merchants = await tx<{ id: string }[]>`
         SELECT merchant_id AS id FROM app.branch WHERE locality_id = ANY(${this.#localities})
-        UNION SELECT merchant_id FROM app.merchant_category WHERE category_id = ANY(${this.#categories})
-        UNION SELECT merchant_id FROM app.catalog_proposal WHERE category_id = ANY(${this.#categories})
+        UNION SELECT merchant_id FROM app.merchant_category WHERE category_id = ANY(${categories})
+        UNION SELECT merchant_id FROM app.catalog_proposal WHERE category_id = ANY(${categories})
       `;
       await removeMerchants(
         tx,
         merchants.map((row) => row.id),
       );
-      await removeCatalog(tx, this.#categories);
+      await removeCategories(tx, categories);
     });
     await sql.begin((tx) => removeSwitches(tx, this.#localities, []));
     await sql`DELETE FROM app.buyer_zone WHERE locality_id = ANY(${this.#localities})`;
     await sql`UPDATE app.app_user SET locality_id = NULL WHERE locality_id = ANY(${this.#localities})`;
     await sql`DELETE FROM app.zone WHERE locality_id = ANY(${this.#localities})`;
     await sql`DELETE FROM app.locality WHERE id = ANY(${this.#localities})`;
-    await sql`DELETE FROM app.buyer_interest WHERE category_id = ANY(${this.#categories})`;
-    await sql`UPDATE app.category SET parent_id = NULL WHERE id = ANY(${this.#categories})`;
-    await sql`DELETE FROM app.category WHERE id = ANY(${this.#categories})`;
   }
 }
 
