@@ -52,6 +52,22 @@ const isImage = (value: unknown) =>
   typeof value.url === "string" &&
   value.url.startsWith("https://");
 
+/** A card as the app wrote it, field by field: anything else in the note stays behind. */
+function cardOf(card: OwnCard): OwnCard {
+  return {
+    id: card.id,
+    title: card.title,
+    attributes: card.attributes.map((one) => ({
+      type: one.type,
+      label: one.label,
+      display: one.display,
+      on_card: one.on_card,
+      ...(one.yes === undefined ? {} : { yes: one.yes }),
+    })),
+    ...(card.image ? { image: { kind: card.image.kind, alt: card.image.alt, url: card.image.url } } : {}),
+  };
+}
+
 const isCard = (value: unknown): value is OwnCard =>
   isObject(value) &&
   isText(value.id) &&
@@ -69,7 +85,7 @@ function pickedOf(value: unknown): Picked | null {
   if (!isObject(value) || !isCard(value.card) || (value.condition !== "new" && value.condition !== "used")) return null;
   if (value.availability !== undefined && !AVAILABILITY.includes(value.availability)) return null;
   const availability = (value.availability ?? "unknown") as Availability;
-  return { card: value.card, condition: value.condition, availability };
+  return { card: cardOf(value.card), condition: value.condition, availability };
 }
 
 const isInFlight = (value: unknown): value is InFlight =>
@@ -188,9 +204,14 @@ export const unpick = (branchId: string, variantId: string) =>
 export const chooseTypes = (branchId: string, types: readonly string[]) =>
   update(branchId, (now) => ({ ...now, types: [...types] }));
 
-/** What a registration of the selection sends. */
+/** What a registration of the selection sends: an unknown availability is left out, as the
+ * contract reads it, so a body written before F06 asked for it is the same body, with its key. */
 export const selectionsOf = (items: readonly Picked[]): Selection[] =>
-  items.map((one) => ({ variant_id: one.card.id, condition: one.condition, availability: one.availability }));
+  items.map((one) => ({
+    variant_id: one.card.id,
+    condition: one.condition,
+    ...(one.availability === "unknown" ? {} : { availability: one.availability }),
+  }));
 
 /** The key for sending the selection now: the one in flight if it sent this same body, else a new
  * one, written with the body and the try's time before anything is sent. */

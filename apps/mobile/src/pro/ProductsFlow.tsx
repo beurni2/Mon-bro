@@ -33,6 +33,7 @@ import {
   entriesQuery,
   pagesOf,
   productsQuery,
+  sameBrand,
   registerProducts,
   shopTypesQuery,
   variantEntryQuery,
@@ -467,27 +468,29 @@ export function ProductsSearch() {
   };
   const filters: EntryFilters = { ...brandFilters, brand: brand ?? undefined };
   const filterKey = JSON.stringify(filters);
-  // New words or filters start again from the first page.
+  // Settled words or filters that change start again from the first page, and forget the pages
+  // reached, so coming back to earlier filters starts from their first page too.
+  if (paging.key !== filterKey) setPaging({ key: filterKey, cursors: [null] });
   const cursors = paging.key === filterKey ? paging.cursors : [null];
   const setCursors = (change: (now: (string | null)[]) => (string | null)[]) => {
     setPaging({ key: filterKey, cursors: change(cursors) });
   };
-  /** A change of words or filters forgets the pages reached, so coming back to earlier filters
-   * starts from their first page too. */
-  const restart = () => {
-    setPaging({ key: "", cursors: [null] });
-  };
+  // The brands are read when "Marque" opens, and while one is chosen, to check it still leaves a
+  // result: a brand the other filters exclude is dropped once their whole list says so, so the
+  // search never reads "Aucun produit trouvé" for a filter F11 doesn't show.
+  const brands = useQuery({
+    queryKey: keys.brands(JSON.stringify(brandFilters)),
+    queryFn: brandsQuery(send, brandFilters),
+    enabled: branchId !== "" && (open === "brand" || brand !== null),
+  });
+  const listed = brands.data?.data;
+  if (brand !== null && listed?.complete && !listed.items.some((one) => sameBrand(one, brand))) setBrand(null);
+  const checking = brand !== null && listed === undefined && brands.fetchStatus === "fetching";
   const cursor = cursors.at(-1) ?? null;
   const page = useQuery({
     queryKey: keys.entries(filterKey, cursor ?? ""),
     queryFn: entriesQuery(send, filters, cursor),
-    enabled: branchId !== "",
-  });
-  const brandKey = JSON.stringify(brandFilters);
-  const brands = useQuery({
-    queryKey: keys.brands(brandKey),
-    queryFn: brandsQuery(send, brandFilters),
-    enabled: branchId !== "",
+    enabled: branchId !== "" && !checking,
   });
 
   const opened = useOpenedFor(branchId);
@@ -503,30 +506,31 @@ export function ProductsSearch() {
       place={placeOf(context, context.active)}
       role={rolesLine(context.active.roles)}
       words={words}
-      onWords={(next) => {
-        setWords(next);
-        restart();
-      }}
+      onWords={setWords}
       subcategories={subcategories}
       subcategory={subcategory}
       onSubcategory={(id) => {
         setSubcategory(id);
         setOpen(null);
-        restart();
       }}
-      brands={brands.data?.data.items ?? null}
-      brandsFailed={brands.isError && !brands.isFetching}
+      brands={listed?.items ?? null}
+      brandsState={
+        listed
+          ? null
+          : brands.fetchStatus === "paused"
+            ? "offline"
+            : brands.error && brands.fetchStatus !== "fetching"
+              ? "failed"
+              : "loading"
+      }
+      onBrandsRetry={() => void brands.refetch()}
       brand={brand}
       onBrand={(name) => {
         setBrand(name);
         setOpen(null);
-        restart();
       }}
       open={open}
-      onOpen={(which) => {
-        if (which === "brand" && brands.isError) void brands.refetch();
-        setOpen(which);
-      }}
+      onOpen={setOpen}
       results={
         page.data
           ? page.data.data.items.map((card) => ({
@@ -542,7 +546,7 @@ export function ProductsSearch() {
         else router.push({ pathname: "/pro/boutique/produits/variante", params: { id } });
       }}
       page={cursors.length}
-      pages={pagesOf(page.data?.data.total ?? 0, cursors.length)}
+      pages={pagesOf(page.data?.data.total ?? 0, cursors.length, next !== null)}
       onPrevious={
         cursors.length > 1
           ? () => {
@@ -570,7 +574,6 @@ export function ProductsSearch() {
         setWords("");
         setBrand(null);
         setSubcategory(null);
-        restart();
       }}
     />
   );
@@ -605,6 +608,7 @@ export function ProductsVariant() {
       .filter((one) => one.variant.id === id && one.state !== "removed")
       .map((one) => one.condition),
   );
+  const held = condition !== null && registeredIn.has(condition);
   return (
     <VariantCheck
       header={header}
@@ -621,8 +625,9 @@ export function ProductsVariant() {
         setCondition(value);
         setError(undefined);
       }}
-      availability={availability}
+      availability={held ? "unknown" : availability}
       onAvailability={setAvailability}
+      held={held}
       error={error}
       stopped={entry.data ? null : stopOf(entry, () => void entry.refetch())}
       gone={variant?.archived ?? false}
@@ -638,7 +643,9 @@ export function ProductsVariant() {
           attributes: variant.attributes,
           image: variant.image,
         };
-        void pick(branchId, card, condition, availability).catch(() => undefined);
+        // A condition already registered changes nothing there, its availability included (the
+        // contract): Mes produits' own picker changes it, so nothing is said for it here.
+        void pick(branchId, card, condition, held ? "unknown" : availability).catch(() => undefined);
         router.back();
       }}
       onUnpick={
@@ -653,12 +660,21 @@ export function ProductsVariant() {
   );
 }
 
-const rowOf = (one: Picked, outcome?: RowView["outcome"]): RowView => ({
+/** A row of F07 or F08: its availability is the one chosen on F06, or, for a product the branch
+ * already holds in that condition, the one Mes produits shows (a registration again changes
+ * nothing there). */
+const rowOf = (one: Picked, outcome?: RowView["outcome"], held?: OwnProduct): RowView => ({
   ...cardOf(one.card),
   condition: conditionWord(one.condition),
-  availability: availabilityWord(one.availability),
+  availability: availabilityWord(held?.availability ?? one.availability),
   outcome,
 });
+
+/** The branch's registration of a picked product in its condition, active or paused, if any. */
+const heldOf = (items: readonly OwnProduct[] | undefined, one: Picked) =>
+  items?.find(
+    (each) => each.variant.id === one.card.id && each.condition === one.condition && each.state !== "removed",
+  );
 
 /** A registration's answer, as F09 shows it. */
 type Done = { rows: RowView[]; active: number | null; confirmed: number; rejected: number; at: string };
@@ -830,7 +846,7 @@ export function ProductsReview() {
       header={header}
       place={place}
       role={role}
-      rows={selection.items.map((one) => rowOf(one))}
+      rows={selection.items.map((one) => rowOf(one, undefined, heldOf(products.data?.data.items, one)))}
       onSend={() => {
         void register();
       }}

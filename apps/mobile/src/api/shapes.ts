@@ -8,6 +8,7 @@ import type {
   BranchProduct,
   BranchProductBatch,
   BranchProductPage,
+  BranchProductRegistration,
   CatalogBrandPage,
   CatalogEntry,
   CatalogEntryPage,
@@ -61,6 +62,8 @@ export type BranchProductBatchBody = Static<typeof BranchProductBatch>;
 export type CatalogEntryBody = Static<typeof CatalogEntry>;
 export type CatalogEntryPageBody = Static<typeof CatalogEntryPage>;
 export type CatalogBrandPageBody = Static<typeof CatalogBrandPage>;
+/** What `registerBranchProducts` sends (a request: checked at compile time, not by a guard). */
+export type BranchProductRegistrationBody = Static<typeof BranchProductRegistration>;
 export type ShopTypeListBody = Static<typeof ShopTypeList>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
@@ -500,9 +503,10 @@ export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBod
   isPageOf(value, isCatalogEntry) && isWhole((value as Fields).total, 0);
 
 /** `GET /v1/catalog/brands`: the brands among the variants a search's filters match (F05's
- * "Marque"), each with its count. */
+ * "Marque"), each with its count. A name the search couldn't take is left out where it's read
+ * (`brandsQuery`), not refused here: the contract sets it no length. */
 export const isCatalogBrandPage = (value: unknown): value is CatalogBrandPageBody =>
-  isPageOf(value, (brand) => isObject(brand) && isText(brand.name) && isWhole(brand.entries, 0));
+  isPageOf(value, (brand) => isObject(brand) && typeof brand.name === "string" && isWhole(brand.entries, 0));
 
 /** `GET /v1/shop-types`: a filter for choosing products, never a grant (T65). */
 export const isShopTypeList = (value: unknown): value is ShopTypeListBody =>

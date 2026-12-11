@@ -18,7 +18,7 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 
-import type { Availability } from "../api/products.ts";
+import { sameBrand, type Availability } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import { counted } from "../pro/productWords.ts";
 import { Button } from "../ui/Button.tsx";
@@ -129,7 +129,7 @@ function Picker<T extends string>({
   busy,
   disabled,
   spoken,
-  note,
+  foot,
   id,
 }: {
   label: string;
@@ -142,8 +142,9 @@ function Picker<T extends string>({
   disabled?: boolean | undefined;
   /** What a screen reader hears for the field, when the label is shared ("Disponibilité de …"). */
   spoken?: string | undefined;
-  /** A line under the open choices: the list still being read, or not read. */
-  note?: string | undefined;
+  /** Under the open choices, outside them: the list still being read, or not read, with its way
+   * to read it again. */
+  foot?: ReactNode;
   id: string;
 }) {
   const field = useRef<ComponentRef<typeof Pressable>>(null);
@@ -166,24 +167,22 @@ function Picker<T extends string>({
         <Txt style={styles.grow}>{busy ? tp("products.availabilityBusy") : shown}</Txt>
       </Pressable>
       {open ? (
-        <View accessibilityRole="radiogroup" accessibilityLabel={spoken ?? label} testID={`${id}-options`}>
-          {options.map((one) => (
-            <RadioRow
-              key={one.value}
-              label={one.label}
-              checked={one.value === value}
-              onPress={() => {
-                onChoose(one.value);
-              }}
-              testID={`${id}-${one.value}`}
-            />
-          ))}
-          {note ? (
-            <Txt variant="sub" testID={`${id}-note`}>
-              {note}
-            </Txt>
-          ) : null}
-        </View>
+        <>
+          <View accessibilityRole="radiogroup" accessibilityLabel={spoken ?? label} testID={`${id}-options`}>
+            {options.map((one) => (
+              <RadioRow
+                key={one.value}
+                label={one.label}
+                checked={one.value === value}
+                onPress={() => {
+                  onChoose(one.value);
+                }}
+                testID={`${id}-${one.value}`}
+              />
+            ))}
+          </View>
+          {foot}
+        </>
       ) : null}
     </View>
   );
@@ -539,8 +538,9 @@ export type ProductSearchProps = {
   /** The brands among the variants the words and other filters match (`listCatalogBrands`); null
    * while they're read or when they couldn't be. */
   brands: readonly string[] | null;
-  /** They couldn't be read: opening the field reads them again. */
-  brandsFailed?: boolean | undefined;
+  /** Why there's no list yet: still read, not read, or offline; null once it's there. */
+  brandsState?: "loading" | "failed" | "offline" | null | undefined;
+  onBrandsRetry?: (() => void) | undefined;
   /** The brand chosen; none is "Toutes". */
   brand: string | null;
   onBrand: (brand: string | null) => void;
@@ -720,9 +720,11 @@ const noop = () => undefined;
 /** F05's "Marque": "Toutes", then the brands the search's other filters leave, by name; a brand
  * chosen before the filters changed stays listed, so the field still says what's sent. */
 function BrandPicker(props: ProductSearchProps) {
+  const { brand } = props;
   const listed = props.brands ?? [];
-  const names = props.brand !== null && !listed.includes(props.brand) ? [...listed, props.brand] : listed;
-  const at = props.brand === null ? -1 : names.indexOf(props.brand);
+  const names = brand !== null && !listed.some((one) => sameBrand(one, brand)) ? [...listed, brand] : listed;
+  const at = brand === null ? -1 : names.findIndex((one) => sameBrand(one, brand));
+  const state = props.brandsState ?? null;
   return (
     <Picker
       label={tp("products.search.brand")}
@@ -738,7 +740,27 @@ function BrandPicker(props: ProductSearchProps) {
       onChoose={(value) => {
         props.onBrand(value === "all" ? null : (names[Number(value.slice("brand-".length))] ?? null));
       }}
-      note={props.brandsFailed ? tp("products.search.brandsFailed") : props.brands === null ? tp("loading") : undefined}
+      foot={
+        state === null ? null : (
+          <View style={styles.stack} testID="products-brand-state">
+            <Txt variant="sub" accessibilityLiveRegion="polite" testID="products-brand-note">
+              {state === "loading"
+                ? tp("loading")
+                : state === "offline"
+                  ? tp("stopped.offlineBody")
+                  : tp("products.search.brandsFailed")}
+            </Txt>
+            {state !== "loading" && props.onBrandsRetry ? (
+              <Button
+                kind="text"
+                label={tp("stopped.retry")}
+                onPress={props.onBrandsRetry}
+                testID="products-brand-retry"
+              />
+            ) : null}
+          </View>
+        )
+      }
       id="products-brand"
     />
   );
@@ -757,6 +779,9 @@ export type VariantCheckProps = {
   /** What the branch says of its stock now: unknown unless said (cat §5.1). */
   availability: Availability;
   onAvailability: (value: Availability) => void;
+  /** The condition chosen is already in Mes produits: registering it again changes nothing there,
+   * its availability included, so the choice waits and says where it changes. */
+  held?: boolean | undefined;
   error?: string | undefined;
   stopped?: Stopped | null | undefined;
   /** Studio archived it, or it's no longer published. */
@@ -857,14 +882,20 @@ export function VariantCheck(props: VariantCheckProps) {
                   <RadioRow
                     key={value}
                     label={tp(`products.availability.${value}`)}
-                    checked={props.availability === value}
+                    checked={!props.held && props.availability === value}
                     onPress={() => {
                       props.onAvailability(value);
                     }}
+                    disabled={props.held}
                     testID={`products-variant-availability-${value}`}
                   />
                 ))}
               </View>
+              {props.held ? (
+                <Txt variant="sub" testID="products-variant-held">
+                  {tp("products.variant.availabilityHeld")}
+                </Txt>
+              ) : null}
             </View>
           )}
           <Txt variant="sub">{tp("products.variant.note")}</Txt>

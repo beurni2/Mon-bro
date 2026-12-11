@@ -21,6 +21,7 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
+import { pagesOf } from "../src/api/products.ts";
 import { forgetSelections, restoreSelections, selectionAt } from "../src/pro/selection.ts";
 import { clearAccount, PRO_SELECTION } from "../src/session/storage.ts";
 import {
@@ -169,8 +170,8 @@ test("a product chosen with its condition is kept, and nothing is registered bef
   expect(sent("POST", PRODUCTS)).toHaveLength(1);
   expect(registration?.body).toEqual({
     selections: [
-      { variant_id: TCL.id, condition: "new", availability: "unknown" },
-      { variant_id: POLO_M.id, condition: "new", availability: "unknown" },
+      { variant_id: TCL.id, condition: "new" },
+      { variant_id: POLO_M.id, condition: "new" },
     ],
     confirmed: true,
   });
@@ -234,7 +235,37 @@ test("F06 says Inconnue unless told; the availability chosen is kept, shown on F
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toMatch(/Disponible$/u);
 });
 
-test("a selection kept before F06 asked for availability reads Inconnue, and is sent so", async () => {
+test("a condition already in Mes produits takes no availability on F06, and F07 shows the one the branch holds", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { condition: "new", availability: "available" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits/recherche" });
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`products-sell-${TCL.id}`));
+  expect(await screen.findByTestId("products-variant")).toBeTruthy();
+  expect(screen.queryByTestId("products-variant-held")).toBeNull();
+  await fireEvent.press(screen.getByTestId("products-condition-new"));
+  expect(screen.getByTestId("products-variant-held").props.children).toBe(tp("products.variant.availabilityHeld"));
+  expect(screen.getByTestId("products-variant-availability-unavailable").props.accessibilityState).toMatchObject({
+    checked: false,
+    disabled: true,
+  });
+  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+  expect(selectionAt(BRANCH).items.map((one) => one.availability)).toEqual(["unknown"]);
+  await fireEvent.press(screen.getByTestId("products-review"));
+  expect(await screen.findByTestId("products-review-screen")).toBeTruthy();
+  expect(screen.getByText("Disponible")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  expect(sent("POST", PRODUCTS)[0]?.body).toEqual({
+    selections: [{ variant_id: TCL.id, condition: "new" }],
+    confirmed: true,
+  });
+  expect(screen.getByText(tp("products.done.unchanged"))).toBeTruthy();
+});
+
+test("a selection kept before F06 asked for availability reads Inconnue, and its registration in flight keeps its key", async () => {
   await openAs("/pro/boutique/produits/recherche");
   await settle();
   await choose(TCL.id, "new");
@@ -243,14 +274,29 @@ test("a selection kept before F06 asked for availability reads Inconnue, and is 
   };
   const [row] = note.branches[BRANCH]?.items ?? [];
   expect(row?.availability).toBe("unknown");
+  // As slice 3a wrote it: no availability, and a registration in flight with its body.
+  const body = JSON.stringify([{ variant_id: TCL.id, condition: "new" }]);
+  const inFlight = { key: "key-from-3a", body, triedAt: "2026-12-02T09:05:00.000Z" };
   const older = {
     ...note,
-    branches: { [BRANCH]: { items: [{ ...row, availability: undefined }], types: [], inFlight: null } },
+    branches: { [BRANCH]: { items: [{ ...row, availability: undefined, extra: "x" }], types: [], inFlight } },
   };
   await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify(older));
   forgetSelections();
   await restoreSelections("tag-ben");
   expect(selectionAt(BRANCH).items.map((one) => one.availability)).toEqual(["unknown"]);
+  expect(selectionAt(BRANCH).inFlight).toEqual(inFlight);
+  // Only the card's own fields come back from the note.
+  expect(Object.keys(selectionAt(BRANCH).items[0]?.card ?? {}).sort()).toEqual(["attributes", "id", "title"]);
+  await act(() => {
+    navigation.replace("/pro/boutique/produits/verifier");
+  });
+  // The same body as in flight: F08, and its retry under the same key.
+  await fireEvent.press(await screen.findByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const [first] = sent("POST", PRODUCTS);
+  expect(first?.key).toBe("key-from-3a");
+  expect(first?.body).toEqual({ selections: [{ variant_id: TCL.id, condition: "new" }], confirmed: true });
   // An availability the app never wrote isn't trusted: that product is left out.
   await AsyncStorage.setItem(
     PRO_SELECTION,
@@ -263,78 +309,135 @@ test("a selection kept before F06 asked for availability reads Inconnue, and is 
   expect(selectionAt(BRANCH).items).toEqual([]);
 });
 
-test("F05's Marque lists the brands the other filters leave, the search sends the one chosen, and the page line counts the pages", async () => {
-  // Twelve televisions of one more brand: two pages of ten.
+test("an availability changed after a lost answer is another registration, with a new key", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  await act(() => {
+    navigation.push({ pathname: "/pro/boutique/produits/variante", params: { id: TCL.id } });
+  });
+  expect(await screen.findByTestId("products-variant")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-variant-availability-available"));
+  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
+  expect(await screen.findByTestId("products-review-screen")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const [first, second] = sent("POST", PRODUCTS);
+  expect(second?.key).not.toBe(first?.key);
+  expect(second?.body).toEqual({
+    selections: [{ variant_id: TCL.id, condition: "new", availability: "available" }],
+    confirmed: true,
+  });
+});
+
+const brandCalls = () =>
+  world.calls.filter((call) => call.path === "/v1/catalog/brands").map((call) => new URLSearchParams(call.query));
+const lastSearch = () =>
+  new URLSearchParams(world.calls.filter((call) => call.path === "/v1/catalog/entries").at(-1)?.query);
+const brandLabels = () =>
+  screen.getAllByTestId(/^products-brand-brand-\d+$/u).map((row) => row.props.accessibilityLabel as string);
+
+test("F05's Marque lists the brands the other filters leave, read when it opens, and the search sends the one chosen; the page line counts the pages", async () => {
+  // Twelve televisions of one more brand: two pages of ten. One spells a brand in capitals, one
+  // names a brand too long for the search's filter.
   for (let index = 0; index < 12; index += 1)
     world.entries.push({
       ...TCL,
       id: `var_sony_${String(index)}`,
       title: `Sony 50″ Smart TV ${String(index)}`,
-      brand: "Sony",
+      brand: index === 0 ? "SONY" : "Sony",
     });
+  world.entries.push({ ...TCL, id: "var_long", title: "Écran long", brand: "B".repeat(61) });
   await openAs("/pro/boutique/produits/recherche");
   await settle();
   expect(await screen.findByTestId("products-search")).toBeTruthy();
   expect(screen.getByTestId("products-page").props.children).toBe("Page 1 sur 2");
+  // Nothing asks for the brands before "Marque" opens.
+  expect(brandCalls()).toEqual([]);
   await fireEvent.press(screen.getByTestId("products-next"));
   await settle();
   expect(screen.getByTestId("products-page").props.children).toBe("Page 2 sur 2");
 
   await fireEvent.press(screen.getByTestId("products-brand"));
+  await settle();
   expect(screen.getByTestId("products-brand-all").props.accessibilityState).toMatchObject({ checked: true });
-  expect(
-    ["products-brand-brand-0", "products-brand-brand-1", "products-brand-brand-2"].map(
-      (id) => screen.getByTestId(id).props.accessibilityLabel as string,
-    ),
-  ).toEqual(["Hisense", "Sony", "TCL"]);
+  expect(brandLabels()).toEqual(["Hisense", "SONY", "TCL"]);
   // Brands are read with the search's words and filters, never its brand.
-  const [brands] = world.calls.filter((call) => call.path === "/v1/catalog/brands");
-  expect(new URLSearchParams(brands?.query).get("brand")).toBeNull();
+  expect(brandCalls().map((query) => query.get("brand"))).toEqual([null]);
   await fireEvent.press(screen.getByTestId("products-brand-brand-2"));
   await settle();
-  const searches = world.calls.filter((call) => call.path === "/v1/catalog/entries");
-  expect(new URLSearchParams(searches.at(-1)?.query).get("brand")).toBe("TCL");
+  expect(lastSearch().get("brand")).toBe("TCL");
   // A new filter starts again from the first page, with its own count.
   expect(screen.getByTestId("products-page").props.children).toBe("Page 1 sur 1");
   expect(screen.getByTestId(`products-result-${TCL.id}`)).toBeTruthy();
   expect(screen.queryByTestId(`products-result-${HISENSE.id}`)).toBeNull();
 
-  // Words that leave no Sony: the brand list is read again for them, and TCL, still chosen, stays
-  // listed so the field says what's sent.
+  // Words that leave no TCL: the brands are read again for them, TCL is dropped, and the search
+  // finds Hisense instead of saying nothing matches.
   await fireEvent.changeText(screen.getByTestId("products-search-field"), "Hisense");
   await settle();
-  expect(await screen.findByTestId("products-search-none")).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("products-change-search"));
+  await settle();
+  expect(brandCalls().at(-1)?.get("q")).toBe("Hisense");
+  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("products-search-none")).toBeNull();
+  expect(lastSearch().get("brand")).toBeNull();
+  expect(lastSearch().get("q")).toBe("Hisense");
+  expect(screen.getByTestId("products-brand").props.accessibilityLabel).toBe("Marque, Toutes");
+
+  // Back to no words: page 1 again, not the page reached before.
+  await fireEvent.changeText(screen.getByTestId("products-search-field"), "");
   await settle();
   expect(screen.getByTestId("products-page").props.children).toBe("Page 1 sur 2");
-  expect(
-    new URLSearchParams(world.calls.filter((call) => call.path === "/v1/catalog/entries").at(-1)?.query).get("brand"),
-  ).toBeNull();
 });
 
-test("a brand list that can't be read says so in the field, and opening it again reads it again", async () => {
-  // Each read and its two retries fail: the first at the screen's start, the second on opening.
+test("a brand list that can't be read says so under the open field, with Réessayer; offline, it says so too", async () => {
+  // The first read and its two retries fail.
   const failed = () => refusal(500, "INTERNAL");
-  reply("GET /v1/catalog/brands", ...Array.from({ length: 6 }, failed));
+  reply("GET /v1/catalog/brands", failed(), failed(), failed());
   const wait = () =>
     act(async () => {
       await jest.advanceTimersByTimeAsync(10_000);
     });
   await openAs("/pro/boutique/produits/recherche");
-  await wait();
+  await settle();
   expect(await screen.findByTestId("products-search")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("products-brand"));
   expect(screen.getByTestId("products-brand-note").props.children).toBe(tp("loading"));
+  expect(screen.getByTestId("products-brand-note").props.accessibilityLiveRegion).toBe("polite");
   await wait();
   expect(screen.getByTestId("products-brand-note").props.children).toBe(tp("products.search.brandsFailed"));
   expect(screen.queryByTestId("products-brand-brand-0")).toBeNull();
   // The search itself still works, with "Toutes".
   expect(screen.getByTestId(`products-result-${TCL.id}`)).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("products-brand"));
-  await fireEvent.press(screen.getByTestId("products-brand"));
+  await fireEvent.press(screen.getByTestId("products-brand-retry"));
   await wait();
   expect(screen.queryByTestId("products-brand-note")).toBeNull();
-  expect(screen.getByTestId("products-brand-brand-0").props.accessibilityLabel).toBe("Hisense");
+  expect(brandLabels()).toEqual(["Hisense", "TCL"]);
+
+  // Offline, with words not read yet: the field says so, not "Chargement…".
+  await fireEvent.press(screen.getByTestId("products-brand"));
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.changeText(screen.getByTestId("products-search-field"), "Polo");
+  await settle();
+  await fireEvent.press(screen.getByTestId("products-brand"));
+  expect(screen.getByTestId("products-brand-note").props.children).toBe(tp("stopped.offlineBody"));
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+});
+
+test("the page count never reads under the page reached, nor under one more while there's a next page", () => {
+  expect(pagesOf(14, 1, true)).toBe(2);
+  expect(pagesOf(0, 1, false)).toBe(1);
+  expect(pagesOf(8, 1, true)).toBe(2);
+  expect(pagesOf(8, 3, false)).toBe(3);
+  expect(pagesOf(31, 2, true)).toBe(4);
 });
 
 test("a lost answer keeps the selection and its key: F08 says what the server confirmed, and the retry sends the same body under the same key", async () => {
@@ -444,8 +547,8 @@ test("a selection changed after a failure is another registration, with a new ke
   expect(second?.key).not.toBe(first?.key);
   expect(second?.body).toEqual({
     selections: [
-      { variant_id: TCL.id, condition: "new", availability: "unknown" },
-      { variant_id: HISENSE.id, condition: "used", availability: "unknown" },
+      { variant_id: TCL.id, condition: "new" },
+      { variant_id: HISENSE.id, condition: "used" },
     ],
     confirmed: true,
   });

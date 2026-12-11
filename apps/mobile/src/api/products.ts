@@ -10,6 +10,7 @@
 // Every answer is kept field by field as the app reads it (a whitelist, as src/api/catalog.ts
 // `ownProposal`): a field the server adds later stays out of the cache, and so off the phone. A
 // catalog image's address is a public derivative (ADR-046), never a signed one, so it may be kept.
+import { folded } from "../prefs/search.ts";
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -23,6 +24,7 @@ import {
   type BranchProductBatchBody,
   type BranchProductBody,
   type BranchProductPageBody,
+  type BranchProductRegistrationBody,
   type CatalogBrandPageBody,
   type CatalogEntryBody,
   type CatalogEntryPageBody,
@@ -166,17 +168,29 @@ export const entriesQuery =
     };
   };
 
-/** The pages of F05's search for `total` entries, at least the page reached: the count is read with
- * each page, so it may move by a few while someone pages (the contract's `total`). */
-export const pagesOf = (total: number, page: number): number => Math.max(page, Math.ceil(total / ENTRIES_PER_PAGE), 1);
+/** The pages of F05's search for `total` entries, at least the page reached, and one more while
+ * there's a next page: the count is read with each page, so it may move by a few while someone
+ * pages (the contract's `total`). */
+export const pagesOf = (total: number, page: number, more: boolean): number =>
+  Math.max(page + (more ? 1 : 0), Math.ceil(total / ENTRIES_PER_PAGE), 1);
 
-/** The most pages of brands read for one search: a hundred brands a page. */
+/** The most pages of brands read for one search, a hundred brands a page: a catalog with more
+ * lists its first 300 by name (`complete` false), and a brand chosen is then kept as it is. */
 const MOST_BRAND_PAGES = 3;
 
+/** The longest brand `searchCatalog`'s `brand` filter takes. */
+const BRAND_LONGEST = 60;
+
+/** Two spellings of one brand: the contract treats brands alike whatever their accents and case. */
+export const sameBrand = (a: string, b: string): boolean => folded(a) === folded(b);
+
 /** `GET /v1/catalog/brands`: the brands of the published variants the search's words and filters
- * match, by name (F05's "Marque"; its `brand` filter takes the name). Public, like the search. */
+ * match, by name (F05's "Marque"; its `brand` filter takes the name), each spelling once, leaving
+ * out a name the filter couldn't take (empty, or past 60 characters). `complete`: every page was
+ * read. Public, like the search. */
 export const brandsQuery =
-  (send: Send, filters: Omit<EntryFilters, "brand">) => async (): Promise<Fetched<{ items: string[] }>> => {
+  (send: Send, filters: Omit<EntryFilters, "brand">) =>
+  async (): Promise<Fetched<{ items: string[]; complete: boolean }>> => {
     const items: string[] = [];
     let cursor: string | undefined;
     let at: string | null = null;
@@ -190,11 +204,13 @@ export const brandsQuery =
         isCatalogBrandPage,
       );
       at ??= answer.at;
-      items.push(...answer.data.items.map((brand) => brand.name));
+      for (const { name } of answer.data.items)
+        if (name.trim() !== "" && name.length <= BRAND_LONGEST && !items.some((one) => sameBrand(one, name)))
+          items.push(name);
       cursor = answer.data.next_cursor;
       if (!cursor) break;
     }
-    return { data: { items }, at };
+    return { data: { items, complete: cursor === undefined }, at };
   };
 
 /** `GET /v1/catalog/entries/{id}`: one variant (a family answers as unavailable here: it is never
@@ -278,8 +294,8 @@ function ownBatch(batch: BranchProductBatchBody, branchId: string): OwnBatch {
 }
 
 /** One row a registration sends: the variant, its condition, and what the branch says of its stock
- * (F06; unknown unless said, cat §5.1). */
-export type Selection = { variant_id: string; condition: Condition; availability: Availability };
+ * when it says something (F06); left out, it's unknown (cat §5.1). */
+export type Selection = { variant_id: string; condition: Condition; availability?: Availability };
 
 /** `POST /v1/branches/{id}/products`, idempotent: the products the branch sells, explicitly. */
 export async function registerProducts(
@@ -288,13 +304,14 @@ export async function registerProducts(
   key: string,
   selections: readonly Selection[],
 ): Promise<Fetched<OwnBatch>> {
+  const body = { selections: [...selections], confirmed: true } satisfies BranchProductRegistrationBody;
   const answer: Fetched<BranchProductBatchBody> = await fetched(
     send,
     {
       method: "POST",
       path: "/v1/branches/{branch_id}/products",
       params: { branch_id: branchId },
-      body: { selections, confirmed: true },
+      body,
       headers: commandHeaders(key),
     },
     isBranchProductBatch,

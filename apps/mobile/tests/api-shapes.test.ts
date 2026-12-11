@@ -258,7 +258,7 @@ test("a registration or a catalog entry missing what Mes produits relies on is r
   expect(isCatalogEntry({ ...variant, kind: "submission" })).toBe(false);
 });
 
-test("a search page without its count, or a brand without its name, is refused (F05)", () => {
+test("a search page without its count, or a brand without a name or a count, is refused (F05)", () => {
   const [search] = examples("searchCatalog") as Record<string, unknown>[];
   expect(isCatalogEntryPage(search)).toBe(true);
   expect(isCatalogEntryPage({ ...search, total: undefined })).toBe(false);
@@ -268,6 +268,8 @@ test("a search page without its count, or a brand without its name, is refused (
   const [brand] = brands?.items ?? [];
   expect(brand).toBeDefined();
   expect(isCatalogBrandPage({ items: [{ ...brand }] })).toBe(true);
-  expect(isCatalogBrandPage({ items: [{ ...brand, name: "" }] })).toBe(false);
+  // The contract sets a name no length: one the search couldn't take is left out where it's read.
+  expect(isCatalogBrandPage({ items: [{ ...brand, name: "" }] })).toBe(true);
+  expect(isCatalogBrandPage({ items: [{ ...brand, name: 3 }] })).toBe(false);
   expect(isCatalogBrandPage({ items: [{ ...brand, entries: "3" }] })).toBe(false);
 });
