@@ -49,7 +49,10 @@ for (const { path, title, state, pending } of PAGES) {
 test("an unknown address answers 404 with a way home", async ({ page }) => {
   const response = await page.goto("/plan-d-offre/inconnu");
   expect(response?.status()).toBe(404);
-  await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
+  // F14 (handoff 3's part 3): the same missing page at every address, W03's included.
+  await expect(page.getByRole("heading", { level: 1, name: "Page introuvable" })).toBeVisible();
+  await expect(page.getByText("Cette page n’existe pas ou n’est plus disponible.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Mon Bro" })).toHaveAttribute("href", "/");
   await accessible(page);
   await shoot(page, "site-introuvable");
 });

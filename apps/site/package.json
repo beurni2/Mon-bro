@@ -18,9 +18,12 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@fontsource/source-sans-3": "5.3.1",
+    "@monbro/contracts": "workspace:*",
     "@monbro/design-tokens": "workspace:*",
+    "@monbro/domain": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "typebox": "1.4.8"
   }
 }

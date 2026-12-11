@@ -1,0 +1,322 @@
+// W03 · the public storefront against a test double of the API (e2e/fake-api.ts; spec §21; ux §21,
+// W03; FQ42, FQ44; T7, T9, T16): handoff 3's F12 (Fiche), F13 (Restreinte ou fermée), F14
+// (Introuvable) and F15 (Sections vides), and the states built from their components (restricted,
+// photos, reviews or the whole API not answering). Only the model's fields reach the HTML; an
+// unknown, an unpublished and a malformed id answer the site's one missing page; the page reads
+// the same without JavaScript.
+import { ApiError, messageOf, OPERATIONS, standardErrors, statusOf, type ErrorCodeName } from "@monbro/contracts";
+import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import Schema from "typebox/schema";
+
+import { FIXTURES, SENTINEL, STORAGE, UNPUBLISHED, type Answer } from "./fixtures.ts";
+import { accessible, shoot } from "./helpers.ts";
+
+const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
+
+interface Seen {
+  readonly method: string;
+  readonly path: string;
+  readonly headers: readonly string[];
+}
+
+async function seenByApi(): Promise<Seen[]> {
+  return (await (await fetch(`${API}/__test/seen`)).json()) as Seen[];
+}
+
+async function resetSeen(): Promise<void> {
+  await fetch(`${API}/__test/reset`, { method: "POST" });
+}
+
+const heading = (page: Page, level: number, name: string | RegExp) => page.getByRole("heading", { level, name });
+
+test("every fixture is an answer its operation's contract allows", () => {
+  const check = (operationId: string, answer: Answer, name: string) => {
+    const operation = OPERATIONS.find((op) => op.id === operationId);
+    expect(operation, operationId).toBeDefined();
+    if (operation === undefined || !("json" in operation.ok)) throw new Error(`${operationId} answers no JSON`);
+    if (answer.status === operation.ok.status) {
+      const schema = Schema.Compile(operation.ok.json);
+      expect(schema.Check(answer.body), `${name}: ${JSON.stringify(schema.Errors(answer.body))}`).toBe(true);
+      return;
+    }
+    const error = Schema.Compile(ApiError);
+    expect(error.Check(answer.body), `${name}: ${JSON.stringify(error.Errors(answer.body))}`).toBe(true);
+    const code = (answer.body as { code: ErrorCodeName }).code;
+    expect([...standardErrors(operation), ...(operation.errors ?? [])], name).toContain(code);
+    expect(answer.status, name).toBe(statusOf(code));
+    expect((answer.body as { message: string }).message, name).toBe(messageOf(code));
+  };
+  for (const [id, fixture] of Object.entries(FIXTURES)) {
+    if (id === "sf_cassee") continue; // breaks the contract on purpose: the page must refuse it
+    check("getPublicStorefront", fixture.storefront, `${id} storefront`);
+    if (fixture.reviews !== undefined) check("listStorefrontReviews", fixture.reviews, `${id} reviews`);
+  }
+  expect(OPERATIONS.find((op) => op.id === "getPublicStorefront")?.path).toBe("/v1/storefronts/{public_id}");
+  expect(OPERATIONS.find((op) => op.id === "listStorefrontReviews")?.path).toBe("/v1/storefronts/{public_id}/reviews");
+});
+
+test("W03 / Fiche: the verified branch, its hours, empty sections and reviews from completed purchases", async ({
+  page,
+}) => {
+  const origins = new Set<string>();
+  page.on("request", (request) => origins.add(new URL(request.url()).origin));
+  await resetSeen();
+  const response = await page.goto("/boutique/sf_boutique_a");
+  expect(response?.status()).toBe(200);
+  const headers = response?.headers() ?? {};
+  expect(headers["content-security-policy"]).toContain(`img-src 'self' ${STORAGE};`);
+  expect(headers["cache-control"]).toContain("no-store");
+  await expect(page).toHaveTitle("Boutique A · Gounghin · Mon Bro");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "Boutique A · Gounghin");
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+    "content",
+    "Boutique vérifiée · Gounghin · Ouagadougou",
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
+
+  await expect(page.getByText("La boutique", { exact: true })).toBeVisible();
+  await expect(heading(page, 1, "Boutique A")).toBeVisible();
+  await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+  await expect(page.getByText("Adresse et façade examinées.")).toBeVisible();
+  await expect(page.getByText("Photo de la boutique · visuel non disponible")).toBeVisible();
+  await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
+  await expect(page.getByText("Avenue de la Liberté, secteur 4")).toBeVisible();
+  await expect(page.getByText("Face à la station-service")).toBeVisible();
+  await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
+  await expect(page.getByText("Dimanche · fermé")).toBeVisible();
+  await expect(heading(page, 3, "Aucun Plan d’offre actif")).toBeVisible();
+  await expect(heading(page, 3, "Aucun prix récent")).toBeVisible();
+
+  const reviews = page.getByRole("list").filter({ hasText: "Achat vérifié" });
+  await expect(reviews.getByRole("listitem")).toHaveCount(2);
+  const first = reviews.getByRole("listitem").first();
+  await expect(first.getByText("Novembre 2026")).toBeVisible();
+  await expect(first.getByRole("definition")).toHaveText([
+    /^5\s\/\s5$/u,
+    /^5\s\/\s5$/u,
+    /^4\s\/\s5$/u,
+    /^5\s\/\s5$/u,
+    /^4\s\/\s5$/u,
+  ]);
+  await expect(first.getByRole("term")).toHaveText([
+    "Respect du prix",
+    "Conformité du produit",
+    "Disponibilité",
+    "Service",
+    "Retrait",
+  ]);
+  await expect(first.getByText("Produit conforme, retrait bien organisé.")).toBeVisible();
+  await expect(first.getByRole("heading", { level: 3, name: "Réponse de la boutique" })).toBeVisible();
+  await expect(first.getByText("Merci pour votre retour.")).toBeVisible();
+  const second = reviews.getByRole("listitem").nth(1);
+  await expect(second.getByText("Octobre 2026")).toBeVisible();
+  await expect(second.getByText("Réponse de la boutique")).toHaveCount(0);
+  await expect(heading(page, 3, "24 avis")).toBeVisible();
+  await expect(page.getByText(/^4,8\s\/\s5$/u)).toBeVisible();
+  await expect(page.getByText("Les 2 avis les plus récents sont affichés.")).toBeVisible();
+  await expect(page.getByText(/^Informations actualisées le 2\sdécembre à 10\sh$/u)).toBeVisible();
+
+  // Only the model's fields: no planted sentinel, no other branch, no id, no response time (T9; FQ44).
+  const html = (await response?.text()) ?? "";
+  for (const absent of [
+    SENTINEL,
+    "sf_boutique_a_pissy",
+    "zone_gounghin",
+    "loc_ouagadougou",
+    "req_w03",
+    "2026-11-20",
+    "cursor_page_2",
+  ]) {
+    expect(html, absent).not.toContain(absent);
+  }
+  // The API heard nothing of the visitor: no cookie, token, referrer or forwarded address.
+  const sent = await seenByApi();
+  expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual([
+    "GET /v1/storefronts/sf_boutique_a",
+    "GET /v1/storefronts/sf_boutique_a",
+    "GET /v1/storefronts/sf_boutique_a/reviews",
+  ]);
+  for (const request of sent) {
+    for (const name of ["cookie", "authorization", "referer", "x-forwarded-for", "x-real-ip", "forwarded"]) {
+      expect(request.headers, name).not.toContain(name);
+    }
+  }
+  await page.waitForLoadState("networkidle");
+  expect([...origins]).toEqual(["http://localhost:3100"]);
+  await accessible(page);
+  await shoot(page, "W03-fiche");
+});
+
+test("W03 / Sections vides: no address, no review yet, and the two sections to come", async ({ page }) => {
+  await page.goto("/boutique/sf_vide");
+  await expect(page.getByText("Adresse détaillée et repère non renseignés.")).toBeVisible();
+  await expect(heading(page, 2, "Plans d’offre actifs")).toBeVisible();
+  await expect(page.getByText("Les prochains plans de cette boutique apparaîtront ici.")).toBeVisible();
+  await expect(heading(page, 2, "Le Prix du Jour")).toBeVisible();
+  await expect(page.getByText("Aucun prix confirmé dans les dernières 24 heures.")).toBeVisible();
+  await expect(heading(page, 3, "Aucun avis pour le moment")).toBeVisible();
+  await expect(page.getByText("Les avis issus d’achats vérifiés apparaîtront ici.")).toBeVisible();
+  await expect(page.getByText(/avis les plus récents/u)).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "W03-sections-vides");
+});
+
+test("W03 / Restreinte ou fermée: a restricted branch stays verified, with FQ42's line", async ({ page }) => {
+  await page.goto("/boutique/sf_restreinte");
+  await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+  await expect(
+    page.getByText("Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."),
+  ).toBeVisible();
+  await expect(page.getByText("Adresse et façade examinées.")).toHaveCount(0);
+  await expect(heading(page, 2, "Plans d’offre actifs")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "W03-restreinte");
+});
+
+test("W03 / Restreinte ou fermée: a closed branch explains itself and offers nothing", async ({ page }) => {
+  await resetSeen();
+  const response = await page.goto("/boutique/sf_fermee");
+  expect(response?.status()).toBe(200);
+  await expect(heading(page, 2, "Boutique indisponible")).toBeVisible();
+  await expect(page.getByText("La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment.")).toBeVisible();
+  await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
+  await expect(page.getByText(/^Informations actualisées le/u)).toBeVisible();
+  for (const absent of [
+    "Photo de la boutique · visuel non disponible",
+    "Plans d’offre actifs",
+    "Le Prix du Jour",
+    "Avis issus d’achats terminés",
+  ]) {
+    await expect(page.getByText(absent), absent).toHaveCount(0);
+  }
+  // Its reviews aren't even read.
+  expect((await seenByApi()).map((r) => r.path)).toEqual(["/v1/storefronts/sf_fermee", "/v1/storefronts/sf_fermee"]);
+  await accessible(page);
+  await shoot(page, "W03-fermee");
+});
+
+/** A missing page as served, with what differs on every response set aside: the nonce, the date,
+ * and the address itself where the router's state repeats it. */
+async function served(response: APIResponse) {
+  const csp = response.headers()["content-security-policy"] ?? "";
+  const nonce = /'nonce-([^']+)'/u.exec(csp)?.[1] ?? "(none)";
+  const headers = Object.fromEntries(
+    Object.entries(response.headers()).filter(
+      ([name]) => !["date", "content-security-policy", "x-middleware-rewrite"].includes(name),
+    ),
+  );
+  const body = (await response.text()).replaceAll(nonce, "NONCE").replace(/\\"c\\":\[[^\]]*\]/u, "ADDRESS");
+  return { status: response.status(), headers, body, csp: csp.replaceAll(nonce, "NONCE") };
+}
+
+test("W03 / Introuvable: an unknown, an unpublished and a malformed id answer the site's one missing page", async ({
+  page,
+  request,
+}) => {
+  await resetSeen();
+  const addresses = [
+    "/boutique/inconnu",
+    `/boutique/${UNPUBLISHED}`,
+    "/boutique/a.b",
+    "/boutique/a%2Fb",
+    "/boutique/%E9",
+  ];
+  const answers = await Promise.all(addresses.map(async (path) => served(await request.get(path))));
+  const reference = await served(await request.get("/plan-d-offre/inconnu"));
+  expect(reference.status).toBe(404);
+  for (const [index, answer] of answers.entries()) {
+    // The same status, headers and body as any missing address, the address itself set aside (T7).
+    expect(answer, addresses[index]).toEqual(reference);
+  }
+  // Only well-formed ids reach the API.
+  expect((await seenByApi()).map((r) => r.path)).toEqual([`/v1/storefronts/inconnu`, `/v1/storefronts/${UNPUBLISHED}`]);
+
+  const response = await page.goto(`/boutique/${UNPUBLISHED}`);
+  expect(response?.status()).toBe(404);
+  await expect(heading(page, 1, "Page introuvable")).toBeVisible();
+  await expect(page.getByText("Cette page n’existe pas ou n’est plus disponible.")).toBeVisible();
+  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/u);
+  await expect(page.getByRole("link", { name: "Mon Bro" })).toHaveAttribute("href", "/");
+  await accessible(page);
+  await shoot(page, "W03-introuvable");
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the storefront and the missing page read the same", async ({ page }) => {
+    await page.goto("/boutique/sf_boutique_a");
+    await expect(heading(page, 1, "Boutique A")).toBeVisible();
+    await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+    await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
+    await expect(page.getByText("Merci pour votre retour.")).toBeVisible();
+    await page.goto("/boutique/inconnu");
+    await expect(heading(page, 1, "Page introuvable")).toBeVisible();
+    await expect(page.getByText("Cette page n’existe pas ou n’est plus disponible.")).toBeVisible();
+  });
+});
+
+// A transparent pixel, a test's own answer for the photos' address: no imagery (T50).
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("photos load from the Storage prefix alone, and any other address is left out", async ({ page }) => {
+  const asked: string[] = [];
+  const refused: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/u.test(message.text())) refused.push(message.text());
+  });
+  await page.route(`${STORAGE}**`, async (route) => {
+    asked.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: "image/png", body: PIXEL });
+  });
+  await page.route("https://elsewhere.example/**", async (route) => {
+    asked.push(route.request().url());
+    await route.abort();
+  });
+  await page.goto("/boutique/sf_photos");
+  await expect(heading(page, 1, "Maison Awa")).toBeVisible();
+  await expect(page.getByText("Awa Commerce", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Lundi–vendredi · 08:30–12\sh, 15\sh–19\sh$/u)).toBeVisible();
+  await expect(page.getByText("Samedi–dimanche · fermé")).toBeVisible();
+  const photos = page.getByRole("img", { name: /^Photo \d sur 2 de Maison Awa$/u });
+  await expect(photos).toHaveCount(2);
+  await expect(photos.first()).toHaveAttribute("src", `${STORAGE}sign/branch-photos/front.webp?token=t1`);
+  await expect(photos.first()).toHaveAttribute("loading", "eager");
+  await expect(photos.nth(1)).toHaveAttribute("loading", "lazy");
+  await photos.nth(1).scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).naturalWidth)))
+    .toEqual([1, 1]);
+  await expect(page.getByText("Photo de la boutique · visuel non disponible")).toHaveCount(0);
+  expect(asked.every((url) => url.startsWith(STORAGE))).toBe(true);
+  expect(refused).toEqual([]);
+  await accessible(page);
+  await shoot(page, "W03-photos");
+});
+
+test("reviews that don't load say so, and the rest of the page stands", async ({ page }) => {
+  await page.goto("/boutique/sf_avis_indisponibles");
+  await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+  await expect(heading(page, 2, "Avis issus d’achats terminés")).toBeVisible();
+  await expect(heading(page, 3, "Avis indisponibles")).toBeVisible();
+  await expect(page.getByText("Réessaie plus tard.")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "W03-avis-indisponibles");
+});
+
+test("an API that refuses or breaks the contract shows Service indisponible, not indexed", async ({ page }) => {
+  for (const id of ["sf_indisponible", "sf_cassee"]) {
+    const response = await page.goto(`/boutique/${id}`);
+    expect(response?.status(), id).toBe(200);
+    await expect(heading(page, 1, "Service indisponible")).toBeVisible();
+    await expect(page.getByText("Réessaie plus tard.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", `/boutique/${id}`);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+    await expect(page.getByText("La boutique", { exact: true })).toBeVisible();
+  }
+  await accessible(page);
+  await shoot(page, "W03-indisponible");
+});

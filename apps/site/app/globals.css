@@ -1,6 +1,7 @@
 /* The public site's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css),
-   mobile first, one column (ux §02, "Layout across devices"). Built from spec until Stage 7's
-   public pages and their frames. */
+   mobile first, one column (ux §02, "Layout across devices"). The header, the not-found page and
+   W03 follow handoff 3's part 3 (F12 to F15; its editable/style.css); the home and the legal pages
+   are built from spec until Stage 7's public pages and their frames. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
    value is the token's pixels over 16; src/type-scale.test.ts fails if one drifts. */
@@ -39,12 +40,17 @@ body {
   font-family: var(--mon_bro-font-ui);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line-height);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
 }
 
 h1,
+h2,
+h3,
 p,
-ul {
+ul,
+dl,
+dd {
   margin: 0;
 }
 
@@ -52,6 +58,22 @@ h1 {
   font-size: var(--type-title-size);
   line-height: var(--type-title-line-height);
   font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+h2 {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  font-weight: 700;
+  letter-spacing: -0.014em;
+}
+
+h3,
+.strong {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: 700;
+  letter-spacing: normal;
 }
 
 a {
@@ -90,9 +112,10 @@ a {
   top: var(--mon_bro-space-4);
 }
 
-.site-head,
+.site-bar,
 .home,
 .legal,
+.page,
 .site-foot {
   width: 100%;
   max-width: 40rem;
@@ -101,8 +124,21 @@ a {
   padding-right: var(--mon_bro-space-4);
 }
 
+/* The header bar (F12 to F15): the surface, a hairline below, the wordmark and the page's kind. */
 .site-head {
-  padding-top: var(--mon_bro-space-6);
+  background: var(--mon_bro-surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--mon_bro-forest) 19%, transparent); /* #14533C30 */
+}
+
+.site-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-2);
+  min-height: 3.5rem;
+  padding-top: var(--mon_bro-space-1);
+  padding-bottom: var(--mon_bro-space-1);
 }
 
 .home-link {
@@ -112,8 +148,16 @@ a {
 }
 
 .wordmark {
-  height: 1.75rem;
+  height: 1.375rem;
   width: auto;
+}
+
+.site-context,
+.fine {
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
 }
 
 .home {
@@ -178,4 +222,175 @@ a {
   align-items: center;
   min-height: var(--mon_bro-touch-target);
   font-weight: 400;
+}
+
+/* W03 and the not-found page (F12 to F15): one column of cards. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-3);
+  padding-top: var(--mon_bro-space-4);
+  padding-bottom: var(--mon_bro-space-7);
+}
+
+.major {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sub {
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-2);
+  padding: var(--mon_bro-space-4);
+  background: var(--mon_bro-surface);
+  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
+  border-radius: var(--mon_bro-radius-card);
+}
+
+.card.confirmed {
+  border-left: 3px solid var(--mon_bro-forest);
+}
+
+.card.neutral {
+  border-left: 3px solid var(--mon_bro-control);
+}
+
+.status-head,
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* In rem, as the frames' 22 and 36 points at 100 %, so icons grow with the text (T51). */
+.icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+}
+
+.circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--mon_bro-forest);
+  background: var(--mon_bro-cream);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 50%;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  border-radius: var(--mon_bro-radius-control);
+}
+
+.photo.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mon_bro-space-2);
+  aspect-ratio: 4 / 3;
+  padding: 6px;
+  text-align: center;
+  color: var(--mon_bro-secondary);
+  background: var(--mon_bro-cream);
+  border: 1px dashed var(--mon_bro-control);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.photo.missing .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* No frame draws a shown photo (F12 draws the missing state): each takes the placeholder's 4:3 box,
+ * whole and uncropped; the first spans the width, the others pair up below it. */
+.photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--mon_bro-space-3);
+}
+
+.photos > :first-child {
+  grid-column: 1 / -1;
+}
+
+.photo.shown {
+  aspect-ratio: 4 / 3;
+  height: auto;
+  object-fit: contain;
+  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 14%, transparent);
+  background: var(--mon_bro-surface);
+}
+
+.section,
+.reviews {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-3);
+}
+
+.reviews {
+  list-style: none;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-3);
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--mon_bro-forest) 14%, transparent); /* #14533C24 */
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row dt {
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.row dd {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px 10px;
+  color: var(--mon_bro-ink);
+  background: var(--mon_bro-cream);
+  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 20%, transparent); /* #14533C33 */
+  border-radius: 99px;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--mon_bro-touch-target);
 }

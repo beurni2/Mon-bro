@@ -31,6 +31,90 @@
   },
   "notFound": {
     "title": "Page introuvable",
-    "back": "Retour à l’accueil"
+    "body": "Cette page n’existe pas ou n’est plus disponible."
+  },
+  "storefront": {
+    "context": "La boutique",
+    "title": "{name} · {zone}",
+    "description": "{standing} · {place}",
+    "place": "{zone} · {locality}",
+    "standing": {
+      "verified": {
+        "title": "Boutique vérifiée",
+        "line": "Adresse et façade examinées."
+      },
+      "restricted": {
+        "title": "Boutique vérifiée",
+        "line": "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."
+      },
+      "closed": {
+        "title": "Boutique indisponible",
+        "line": "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment."
+      }
+    },
+    "photoMissing": "Photo de la boutique · visuel non disponible",
+    "photoAlt": "Photo de {name}",
+    "photoAltOf": "Photo {n} sur {count} de {name}",
+    "addressTitle": "Adresse et repère",
+    "addressNone": "Adresse détaillée et repère non renseignés.",
+    "hoursTitle": "Horaires",
+    "hoursNone": "Horaires non renseignés",
+    "hoursRun": "{days} · {periods}",
+    "hoursClosedRun": "{days} · fermé",
+    "daysRange": "{from}–{to}",
+    "period": "{opens}–{closes}",
+    "hour": "{hour} h",
+    "plansTitle": "Plans d’offre actifs",
+    "plansNone": "Aucun Plan d’offre actif",
+    "plansNoneBody": "Les prochains plans de cette boutique apparaîtront ici.",
+    "pricesTitle": "Le Prix du Jour",
+    "pricesNone": "Aucun prix récent",
+    "pricesNoneBody": "Aucun prix confirmé dans les dernières 24 heures.",
+    "reviewsTitle": "Avis issus d’achats terminés",
+    "reviewsNone": "Aucun avis pour le moment",
+    "reviewsNoneBody": "Les avis issus d’achats vérifiés apparaîtront ici.",
+    "reviewsUnavailable": "Avis indisponibles",
+    "reviewsUnavailableBody": "Réessaie plus tard.",
+    "reviewsCount": "{count} avis",
+    "reviewsAverages": "Moyenne de chaque note",
+    "reviewsNewest": "Les {shown} avis les plus récents sont affichés.",
+    "verified": "Achat vérifié",
+    "month": "{month} {year}",
+    "rating": "{value} / 5",
+    "ratings": {
+      "price_compliance": "Respect du prix",
+      "accuracy": "Conformité du produit",
+      "availability": "Disponibilité",
+      "service": "Service",
+      "collection": "Retrait"
+    },
+    "response": "Réponse de la boutique",
+    "refreshed": "Informations actualisées le {when}",
+    "unavailableTitle": "Service indisponible",
+    "unavailableBody": "Réessaie plus tard.",
+    "retry": "Réessayer",
+    "days": {
+      "monday": "lundi",
+      "tuesday": "mardi",
+      "wednesday": "mercredi",
+      "thursday": "jeudi",
+      "friday": "vendredi",
+      "saturday": "samedi",
+      "sunday": "dimanche"
+    },
+    "months": {
+      "m01": "Janvier",
+      "m02": "Février",
+      "m03": "Mars",
+      "m04": "Avril",
+      "m05": "Mai",
+      "m06": "Juin",
+      "m07": "Juillet",
+      "m08": "Août",
+      "m09": "Septembre",
+      "m10": "Octobre",
+      "m11": "Novembre",
+      "m12": "Décembre"
+    }
   }
 }

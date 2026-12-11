@@ -11,8 +11,8 @@ const config: NextConfig = {
   // the smoke tests. Traced from the repository's root, where pnpm keeps its store.
   output: "standalone",
   outputFileTracingRoot: join(import.meta.dirname, "../.."),
-  // The workspace's packages are TypeScript sources (packages/design-tokens).
-  transpilePackages: ["@monbro/design-tokens"],
+  // The workspace's packages are TypeScript sources (packages/design-tokens, packages/domain).
+  transpilePackages: ["@monbro/design-tokens", "@monbro/domain"],
 };
 
 export default config;

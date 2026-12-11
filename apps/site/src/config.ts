@@ -1,0 +1,32 @@
+// Where the site's server finds the API and the photos (docs/TECH-DESIGN.md section 5). Only the
+// server calls the API, for the public pages, with no cookie and no token: the site holds no session
+// and writes nothing. Both settings are public (T57).
+
+/** The contract's Prism mock (`pnpm --filter @monbro/contracts mock`), the default outside production. */
+export const MOCK_API_URL = "http://127.0.0.1:4010";
+
+/** The API's base URL: MONBRO_API_URL, or the mock outside production. Null in production without
+ * it: the site still starts and serves its other pages, and a public page shows "Service
+ * indisponible". */
+export function apiUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const configured = env["MONBRO_API_URL"];
+  if (configured) return configured.replace(/\/+$/u, "");
+  return env["NODE_ENV"] === "production" ? null : MOCK_API_URL;
+}
+
+/** The one place photos load from (spec §21; T14): the project's Storage objects,
+ * `https://<ref>.supabase.co/storage/v1/object/`, from SUPABASE_URL. Null when it isn't an HTTPS
+ * address of its own: then the CSP allows no photo, and each reads as missing. */
+export function storagePrefix(env: NodeJS.ProcessEnv = process.env): string | null {
+  const configured = env["SUPABASE_URL"];
+  if (!configured) return null;
+  let url: URL;
+  try {
+    url = new URL(configured);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "") return null;
+  if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return null;
+  return `${url.origin}/storage/v1/object/`;
+}

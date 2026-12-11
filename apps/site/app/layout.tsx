@@ -1,6 +1,7 @@
 // The public site's root (docs/TECH-DESIGN.md section 5): French, the founder's tokens as CSS
 // variables, Source Sans 3 served from the site itself, and nothing from another origin. Every page
-// is rendered per request, so each gets the proxy's nonce (proxy.ts).
+// is rendered per request, so each gets the proxy's nonce (proxy.ts), and a public page reads the
+// API afresh (W03: a closure shows on the next load).
 // Latin covers French, the narrow no-break space and the F CFA amounts; nothing else is served.
 import "@fontsource/source-sans-3/latin-400.css";
 import "@fontsource/source-sans-3/latin-600.css";
@@ -33,13 +34,7 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
         <a className="skip-link" href="#contenu">
           {t("app.skip")}
         </a>
-        <header className="site-head">
-          <Link href="/" className="home-link">
-            {/* The founder's SVG as it is: next/image doesn't optimise SVGs, so it would add nothing. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="wordmark" src="/Mon_Bro_Wordmark_Forest.svg" alt={t("app.brand")} width={126} height={25} />
-          </Link>
-        </header>
+        {/* Each page renders its own header (app/site-header.tsx), with its kind of page or none. */}
         {children}
         <footer className="site-foot">
           <nav aria-label={t("footer.label")}>
