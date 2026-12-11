@@ -798,3 +798,6 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     },
   },
 };
+
+// For Trouve-moi ça's examples (fixtures/intents.ts).
+export { ecranorCard, familyTv43, imageTv43, regEcranorNew, value43, wifiYes };

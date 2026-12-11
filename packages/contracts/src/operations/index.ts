@@ -3,6 +3,7 @@ import type { Operation } from "../operation.ts";
 import { CATALOG_OPERATIONS, CATALOG_V2_OPERATIONS } from "./catalog.ts";
 import { GEOGRAPHY_OPERATIONS } from "./geography.ts";
 import { IDENTITY_OPERATIONS } from "./identity.ts";
+import { INTENT_OPERATIONS } from "./intents.ts";
 import { PRO_OPERATIONS } from "./pro.ts";
 import { STUDIO_CATALOG_OPERATIONS } from "./studio-catalog.ts";
 import { STUDIO_OPERATIONS } from "./studio.ts";
@@ -15,4 +16,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...STUDIO_OPERATIONS,
   ...CATALOG_V2_OPERATIONS,
   ...STUDIO_CATALOG_OPERATIONS,
+  ...INTENT_OPERATIONS,
 ];
