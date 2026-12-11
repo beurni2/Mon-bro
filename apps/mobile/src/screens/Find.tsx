@@ -55,7 +55,7 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" |
           accessible
           accessibilityLabel={alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind })}
         />
-        {/* The photo's label says its kind already: the badge isn't read twice. */}
+        {/* The photo's label says its kind already: the badge isn't read twice. Its box centres it. */}
         <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <Badge label={kind} />
         </View>
@@ -73,7 +73,10 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" |
       <Txt variant="fine" tone="ink" style={styles.centred}>
         {tb("find.photo")}
       </Txt>
-      <Badge label={kind} />
+      {/* A badge sits at its row's start; in its own box it's centred, as on F02 and F03. */}
+      <View>
+        <Badge label={kind} />
+      </View>
       <Txt variant="fine" style={styles.centred}>
         {tb("find.photoNone")}
       </Txt>
