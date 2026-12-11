@@ -1,15 +1,17 @@
 // W03 · the public storefront (spec §18, §21; ux §21, §27; FQ42, FQ44; T7, T9, T16): a branch's page
 // at its stable opaque id, as handoff 3's part 3 draws it (F12, F13, F15), rendered per request on
 // the server with no script of its own, so it reads without JavaScript and a closure shows on the
-// next load. An unknown, an unpublished or a malformed id is the site's one missing page (F14);
-// an API that doesn't answer, "Service indisponible".
+// next load. An unknown, an unpublished or a malformed id is the site's one missing page (F14),
+// rewritten so by proxy.ts; an API that doesn't answer, "Service indisponible".
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { readReviews, readStorefront } from "../../../src/api.ts";
+import { PROBE_HEADER, readReviews, readStorefront, type Read } from "../../../src/api.ts";
+import type { Storefront } from "../../../src/storefront.ts";
 import { t } from "../../../src/strings.ts";
 import { SiteHeader } from "../../site-header.tsx";
 import { StatusCard } from "../../status-card.tsx";
@@ -17,8 +19,12 @@ import { Details, EmptySection, Photos, ReviewsSection, Standing } from "./parts
 
 type Props = { readonly params: Promise<{ public_id: string }> };
 
-/** One read per request, shared by the metadata and the page. */
-const storefrontOf = cache((publicId: string) => readStorefront(publicId));
+/** One read per request, shared by the metadata and the page; none when proxy.ts's own read of
+ * this request got no usable answer, so "Service indisponible" doesn't wait twice. */
+const storefrontOf = cache(async (publicId: string): Promise<Read<Storefront>> => {
+  if ((await headers()).get(PROBE_HEADER) === "unavailable") return { kind: "unavailable" };
+  return readStorefront(publicId);
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const read = await storefrontOf((await params).public_id);

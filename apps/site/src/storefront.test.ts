@@ -128,19 +128,19 @@ describe("pickedStorefront", () => {
     expect([picked?.address, picked?.landmark]).toEqual([null, null]);
   });
 
-  it("leaves out a period that breaks the contract, one by one", () => {
-    const hours = [
-      { day: "monday", opens: "08:00", closes: "12:00" },
+  it("leaves the whole week unsaid when one period breaks the contract, so no open day reads closed", () => {
+    const monday = { day: "monday", opens: "08:00", closes: "12:00" };
+    expect(pickedStorefront(view({ hours: [monday] }), STORAGE)?.hours).toEqual([monday]);
+    for (const broken of [
       { day: "lundi", opens: "08:00", closes: "12:00" },
       { day: "tuesday", opens: "8:00", closes: "12:00" },
       { day: "wednesday", opens: "12:00", closes: "12:00" },
       { day: "thursday", opens: "18:00", closes: "08:00" },
       { day: "friday", opens: "24:00", closes: "25:00" },
       "monday",
-    ];
-    expect(pickedStorefront(view({ hours }), STORAGE)?.hours).toEqual([
-      { day: "monday", opens: "08:00", closes: "12:00" },
-    ]);
+    ]) {
+      expect(pickedStorefront(view({ hours: [monday, broken] }), STORAGE)?.hours, JSON.stringify(broken)).toEqual([]);
+    }
   });
 
   it("shows only photos at the Storage prefix the CSP allows, over HTTPS, with their size", () => {
@@ -152,9 +152,14 @@ describe("pickedStorefront", () => {
       { url: `${STORAGE}public/c.jpg`, width: 800.5, height: 600 },
       { url: `${STORAGE}public/d.jpg` },
       `${STORAGE}public/e.jpg`,
+      // Under the prefix as written, outside it once the browser resolves the dots, as the CSP does.
+      { url: `${STORAGE}../../auth/v1/x.jpg`, width: 800, height: 600 },
+      { url: `${STORAGE}%2e%2e/%2E%2E/auth/v1/y.jpg`, width: 800, height: 600 },
+      { url: `${STORAGE}public/./f.jpg`, width: 800, height: 600 },
     ];
     expect(pickedStorefront(view({ photos }), STORAGE)?.photos).toEqual([
       { url: `${STORAGE}public/a.jpg`, width: 800, height: 600 },
+      { url: `${STORAGE}public/f.jpg`, width: 800, height: 600 },
     ]);
     expect(pickedStorefront(view({ photos }), null)?.photos).toEqual([]);
   });
@@ -199,15 +204,20 @@ describe("pickedReviews", () => {
     });
   });
 
-  it("leaves out a review that breaks the contract, and refuses a broken page", () => {
-    const broken = [
+  it("refuses a page with a review that breaks the contract, or that disagrees with its count", () => {
+    for (const broken of [
       review({ accuracy: 6 }),
       review({ service: 4.5 }),
       review({ collection: undefined }),
       review({ purchase_month: "2026-11-20" }),
       review({ purchase_month: "2026-13" }),
-    ];
-    expect(pickedReviews(reviews([review(), ...broken]))?.items).toHaveLength(1);
+    ]) {
+      expect(pickedReviews(reviews([review(), broken])), JSON.stringify(broken)).toBeNull();
+    }
+    // 24 reviews counted and none given would read "Aucun avis pour le moment"; more given than counted.
+    expect(pickedReviews(reviews([], { summary: { reviews: 24 } }))).toBeNull();
+    expect(pickedReviews(reviews([review(), review()], { summary: { reviews: 1 } }))).toBeNull();
+    expect(pickedReviews(reviews([review(), review()], { summary: { reviews: 24 } }))?.items).toHaveLength(2);
     expect(pickedReviews(null)).toBeNull();
     expect(pickedReviews({ summary: { reviews: -1 }, items: [] })).toBeNull();
     expect(pickedReviews({ summary: { reviews: 1 } })).toBeNull();

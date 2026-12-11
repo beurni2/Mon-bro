@@ -1,10 +1,11 @@
-// The proxy's part in W03 (proxy.ts, src/api.ts storefrontIsMissing): which addresses are
-// storefronts, and which answers send one to the site's missing page. Anything but a definite
-// "doesn't exist for the public" leaves the page to answer.
+// The proxy's part in W03 (proxy.ts, src/api.ts probeStorefront): which addresses are storefronts,
+// and which answers send one to the site's missing page. Only the contract's own word for a
+// storefront the public can't see does; an outage is passed on to the page as unavailable.
+import { statusOf } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
 import { storefrontId } from "../proxy.ts";
-import { storefrontIsMissing } from "./api.ts";
+import { probeStorefront } from "./api.ts";
 
 const ENV = { NODE_ENV: "production", MONBRO_API_URL: "https://api.example" } as unknown as NodeJS.ProcessEnv;
 
@@ -29,28 +30,32 @@ describe("storefrontId", () => {
   });
 });
 
-describe("storefrontIsMissing", () => {
+describe("probeStorefront", () => {
   it("is missing for an id outside the pattern, without a call", async () => {
     const { urls, fetch } = answering(() => Promise.resolve(new Response("{}", { status: 200 })));
-    for (const id of ["", "a/b", "é"]) expect(await storefrontIsMissing(id, { env: ENV, fetch }), id).toBe(true);
+    for (const id of ["", "a/b", "é"]) expect(await probeStorefront(id, { env: ENV, fetch }), id).toBe("missing");
     expect(urls).toEqual([]);
   });
 
-  it("is missing on NOT_FOUND or INVALID_REQUEST alone", async () => {
-    const cases: [number, boolean][] = [
-      [404, true],
-      [400, true],
-      [200, false],
-      [429, false],
-      [500, false],
-      [503, false],
+  it("is missing on the contract's NOT_FOUND or INVALID_REQUEST naming the id alone", async () => {
+    const error = (code: "NOT_FOUND" | "INVALID_REQUEST" | "RATE_LIMITED", extra: object = {}) =>
+      new Response(JSON.stringify({ code, message: "x", request_id: "r", ...extra }), { status: statusOf(code) });
+    const cases: [() => Response, string][] = [
+      [() => error("NOT_FOUND"), "missing"],
+      [() => error("INVALID_REQUEST", { param: "public_id" }), "missing"],
+      [() => new Response("{}", { status: 404 }), "unavailable"],
+      [() => error("INVALID_REQUEST", { param: "accept" }), "unavailable"],
+      [() => new Response("{}", { status: 200 }), "ok"],
+      [() => error("RATE_LIMITED", { retry_after_seconds: 30 }), "unavailable"],
+      [() => new Response("{}", { status: 500 }), "unavailable"],
+      [() => new Response("{}", { status: 503 }), "unavailable"],
     ];
-    for (const [status, missing] of cases) {
-      const { urls, fetch } = answering(() => Promise.resolve(new Response("{}", { status })));
-      expect(await storefrontIsMissing("sf_1", { env: ENV, fetch }), String(status)).toBe(missing);
+    for (const [answer, outcome] of cases) {
+      const { urls, fetch } = answering(() => Promise.resolve(answer()));
+      expect(await probeStorefront("sf_1", { env: ENV, fetch }), outcome).toBe(outcome);
       expect(urls).toEqual(["https://api.example/v1/storefronts/sf_1"]);
     }
     const { fetch } = answering(() => Promise.reject(new TypeError("fetch failed")));
-    expect(await storefrontIsMissing("sf_1", { env: ENV, fetch })).toBe(false);
+    expect(await probeStorefront("sf_1", { env: ENV, fetch })).toBe("unavailable");
   });
 });

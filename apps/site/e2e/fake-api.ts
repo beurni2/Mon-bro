@@ -1,9 +1,9 @@
 // A test double of the v1 API for the site's smoke tests (playwright.config.ts): it answers W03's
 // two operations from e2e/fixtures.ts by `public_id`, NOT_FOUND for any other id, and 404 for any
-// other path. It remembers each request's method, path and header names, which a test reads at
-// GET /__test/seen (and clears with POST /__test/reset), so a test can show what the site's server
-// sent: nothing but Accept. It listens on 127.0.0.1 only and runs only under Playwright; nothing in
-// the site knows it exists.
+// other path; an answer with `delayMs` waits that long first. It remembers each request's method,
+// path, header names and header values, which a test reads at GET /__test/seen (and clears with
+// POST /__test/reset), so a test can show what the site's server sent: nothing of the visitor's. It
+// listens on 127.0.0.1 only and runs only under Playwright; nothing in the site knows it exists.
 import { createServer, type ServerResponse } from "node:http";
 
 import { error, FIXTURES, type Answer } from "./fixtures.ts";
@@ -14,13 +14,19 @@ interface Seen {
   readonly method: string;
   readonly path: string;
   readonly headers: readonly string[];
+  /** Every header's value, joined, for a test to look for what a visitor planted. */
+  readonly values: string;
 }
 
 let seen: Seen[] = [];
 
 function send(response: ServerResponse, answer: Answer): void {
-  response.writeHead(answer.status, { "content-type": "application/json" });
-  response.end(JSON.stringify(answer.body));
+  const reply = () => {
+    response.writeHead(answer.status, { "content-type": "application/json" });
+    response.end(JSON.stringify(answer.body));
+  };
+  if (answer.delayMs === undefined) reply();
+  else setTimeout(reply, answer.delayMs);
 }
 
 const STOREFRONT = /^\/v1\/storefronts\/([^/]+)(\/reviews)?$/u;
@@ -40,6 +46,7 @@ createServer((request, response) => {
     method: request.method ?? "",
     path: `${url.pathname}${url.search}`,
     headers: Object.keys(request.headers).sort(),
+    values: request.rawHeaders.filter((_, index) => index % 2 === 1).join("\n"),
   });
   const match = request.method === "GET" ? STOREFRONT.exec(url.pathname) : null;
   if (match === null) {

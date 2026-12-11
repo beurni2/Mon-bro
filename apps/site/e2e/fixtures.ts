@@ -16,6 +16,8 @@ export const SERVER_TIME = "2026-12-02T10:00:00Z";
 export interface Answer {
   readonly status: number;
   readonly body: unknown;
+  /** How long the double waits before it answers. */
+  readonly delayMs?: number;
 }
 
 export interface StorefrontFixture {
@@ -155,7 +157,11 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   sf_indisponible: { storefront: error("RATE_LIMITED", { retry_after_seconds: 30 }) },
   // An answer that breaks the contract where the page needs it (the standing).
   sf_cassee: { storefront: storefront("sf_cassee", { standing: undefined }) },
+  // NOT_FOUND from an API slow to answer, as `dev`'s waking from idle (src/api.ts TIMEOUT_MS).
+  sf_lente: { storefront: { ...error("NOT_FOUND"), delayMs: 4000 } },
 };
 
-/** A storefront the API holds but hasn't published: NOT_FOUND, as any unknown id. */
+/** A storefront the API holds but hasn't published. The double answers it NOT_FOUND as any unknown
+ * id, so the tests show only that the site treats NOT_FOUND alike; that the API answers NOT_FOUND
+ * for an unpublished branch is the api lane's to prove (its privacy matrix, T7). */
 export const UNPUBLISHED = "sf_non_publiee";

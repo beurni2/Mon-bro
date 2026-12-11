@@ -1,6 +1,7 @@
 // The site's reads of W03's two operations (src/api.ts) and its settings (src/config.ts): nothing sent
 // but `Accept`, an unknown, an unpublished and a malformed id alike (T7, T16), and every other
 // answer, a broken one or none in time, "Service indisponible".
+import { statusOf } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
 import { readReviews, readStorefront } from "./api.ts";
@@ -64,14 +65,45 @@ describe("readStorefront", () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("reads NOT_FOUND and INVALID_REQUEST alike, as missing", async () => {
-    for (const [status, code] of [
-      [404, "NOT_FOUND"],
-      [400, "INVALID_REQUEST"],
+  it("reads NOT_FOUND, and INVALID_REQUEST naming the public_id, alike, as missing", async () => {
+    for (const body of [
+      { code: "NOT_FOUND", message: "x", request_id: "r" },
+      { code: "INVALID_REQUEST", message: "x", request_id: "r", param: "public_id" },
     ] as const) {
-      const { fetch } = fake(() => json(status, { code, message: "x", request_id: "r" }));
-      expect(await readStorefront("sf_1", { env: ENV, fetch }), code).toEqual({ kind: "missing" });
+      const { fetch } = fake(() => json(statusOf(body.code), body));
+      expect(await readStorefront("sf_1", { env: ENV, fetch }), body.code).toEqual({ kind: "missing" });
+      expect(await readReviews("sf_1", { env: ENV, fetch }), body.code).toEqual({ kind: "missing" });
     }
+  });
+
+  it("reads a 404 or 422 without that word as unavailable, so an outage never reads as missing", async () => {
+    const answers = [
+      json(404, {}),
+      json(404, { message: "Not a route" }),
+      new Response("Not Found", { status: 404 }),
+      json(404, { code: "INVALID_REQUEST", param: "public_id" }),
+      json(422, { code: "INVALID_REQUEST", param: "accept" }),
+      json(422, { code: "INVALID_REQUEST" }),
+      json(422, { code: "NOT_FOUND" }),
+      json(400, { code: "INVALID_REQUEST", param: "public_id" }),
+      json(410, { code: "NOT_FOUND" }),
+    ];
+    for (const answer of answers) {
+      const { fetch } = fake(() => answer);
+      expect(await readStorefront("sf_1", { env: ENV, fetch }), String(answer.status)).toEqual({ kind: "unavailable" });
+    }
+  });
+
+  it("lets go of a body it doesn't read", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const { fetch } = fake(() => new Response(body, { status: 503 }));
+    expect(await readStorefront("sf_1", { env: ENV, fetch })).toEqual({ kind: "unavailable" });
+    expect(cancelled).toBe(true);
   });
 
   it("sends no id outside the contract's pattern", async () => {

@@ -17,6 +17,7 @@ interface Seen {
   readonly method: string;
   readonly path: string;
   readonly headers: readonly string[];
+  readonly values: string;
 }
 
 async function seenByApi(): Promise<Seen[]> {
@@ -55,13 +56,25 @@ test("every fixture is an answer its operation's contract allows", () => {
   expect(OPERATIONS.find((op) => op.id === "listStorefrontReviews")?.path).toBe("/v1/storefronts/{public_id}/reviews");
 });
 
+/** What a visitor sends that the API must never hear (T16). */
+const PLANTED = "PLANTED-by-the-visitor";
+
 test("W03 / Fiche: the verified branch, its hours, empty sections and reviews from completed purchases", async ({
   page,
 }) => {
   const origins = new Set<string>();
   page.on("request", (request) => origins.add(new URL(request.url()).origin));
+  await page.context().addCookies([{ name: "session", value: PLANTED, url: "http://localhost:3100" }]);
+  await page.setExtraHTTPHeaders({
+    authorization: `Bearer ${PLANTED}`,
+    "x-forwarded-for": "203.0.113.7",
+    "x-real-ip": "203.0.113.7",
+    forwarded: "for=203.0.113.7",
+    // Only the site's proxy says whether its read went unanswered: a visitor's word is dropped.
+    "x-monbro-storefront": "unavailable",
+  });
   await resetSeen();
-  const response = await page.goto("/boutique/sf_boutique_a");
+  const response = await page.goto("/boutique/sf_boutique_a", { referer: `https://wa.me/${PLANTED}` });
   expect(response?.status()).toBe(200);
   const headers = response?.headers() ?? {};
   expect(headers["content-security-policy"]).toContain(`img-src 'self' ${STORAGE};`);
@@ -90,7 +103,7 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   const reviews = page.getByRole("list").filter({ hasText: "Achat vérifié" });
   await expect(reviews.getByRole("listitem")).toHaveCount(2);
   const first = reviews.getByRole("listitem").first();
-  await expect(first.getByText("Novembre 2026")).toBeVisible();
+  await expect(first.getByRole("heading", { level: 3, name: "Novembre 2026" })).toBeVisible();
   await expect(first.getByRole("definition")).toHaveText([
     /^5\s\/\s5$/u,
     /^5\s\/\s5$/u,
@@ -106,7 +119,7 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
     "Retrait",
   ]);
   await expect(first.getByText("Produit conforme, retrait bien organisé.")).toBeVisible();
-  await expect(first.getByRole("heading", { level: 3, name: "Réponse de la boutique" })).toBeVisible();
+  await expect(first.getByRole("heading", { level: 4, name: "Réponse de la boutique" })).toBeVisible();
   await expect(first.getByText("Merci pour votre retour.")).toBeVisible();
   const second = reviews.getByRole("listitem").nth(1);
   await expect(second.getByText("Octobre 2026")).toBeVisible();
@@ -129,7 +142,7 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   ]) {
     expect(html, absent).not.toContain(absent);
   }
-  // The API heard nothing of the visitor: no cookie, token, referrer or forwarded address.
+  // The API heard nothing of the visitor's cookie, token, referrer or address.
   const sent = await seenByApi();
   expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual([
     "GET /v1/storefronts/sf_boutique_a",
@@ -137,9 +150,19 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
     "GET /v1/storefronts/sf_boutique_a/reviews",
   ]);
   for (const request of sent) {
-    for (const name of ["cookie", "authorization", "referer", "x-forwarded-for", "x-real-ip", "forwarded"]) {
+    for (const name of [
+      "cookie",
+      "authorization",
+      "referer",
+      "x-forwarded-for",
+      "x-real-ip",
+      "forwarded",
+      "x-monbro-storefront",
+    ]) {
       expect(request.headers, name).not.toContain(name);
     }
+    expect(request.values).not.toContain(PLANTED);
+    expect(request.values).not.toContain("203.0.113.7");
   }
   await page.waitForLoadState("networkidle");
   expect([...origins]).toEqual(["http://localhost:3100"]);
@@ -241,6 +264,16 @@ test("W03 / Introuvable: an unknown, an unpublished and a malformed id answer th
   await shoot(page, "W03-introuvable");
 });
 
+test("W03 / Introuvable: NOT_FOUND from a slow API still answers the missing page rendered on the server", async ({
+  request,
+}) => {
+  // The proxy waits as long as the page would, so the page never meets NOT_FOUND itself, whose
+  // notFound() Next 16 renders without a body (docs/LIMITATIONS.md).
+  const answer = await served(await request.get("/boutique/sf_lente"));
+  expect(answer).toEqual(await served(await request.get("/plan-d-offre/inconnu")));
+  expect(answer.body).toContain("Page introuvable");
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
@@ -308,8 +341,18 @@ test("reviews that don't load say so, and the rest of the page stands", async ({
 });
 
 test("an API that refuses or breaks the contract shows Service indisponible, not indexed", async ({ page }) => {
-  for (const id of ["sf_indisponible", "sf_cassee"]) {
+  // After the proxy's read got no usable answer, the page doesn't ask again; an answer the proxy
+  // could read but the page can't is read twice.
+  for (const [id, reads] of [
+    ["sf_indisponible", 1],
+    ["sf_cassee", 2],
+  ] as const) {
+    await resetSeen();
     const response = await page.goto(`/boutique/${id}`);
+    expect(
+      (await seenByApi()).map((r) => r.path),
+      id,
+    ).toEqual(Array<string>(reads).fill(`/v1/storefronts/${id}`));
     expect(response?.status(), id).toBe(200);
     await expect(heading(page, 1, "Service indisponible")).toBeVisible();
     await expect(page.getByText("Réessaie plus tard.")).toBeVisible();

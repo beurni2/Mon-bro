@@ -136,12 +136,13 @@ function ReviewCard({ review }: { readonly review: Review }) {
   return (
     <li className="card">
       <span className="badge">{t("storefront.verified")}</span>
-      <p className="fine">{monthWords(review.month)}</p>
+      {/* Each review's own heading, so its response (h4) reads as that review's. */}
+      <h3 className="fine">{monthWords(review.month)}</h3>
       <Rows values={review.ratings} words={ratingWords} />
       {review.text === null ? null : <p>{review.text}</p>}
       {review.response === null ? null : (
         <>
-          <h3 className="strong">{t("storefront.response")}</h3>
+          <h4 className="strong">{t("storefront.response")}</h4>
           <p>{review.response}</p>
         </>
       )}
@@ -187,7 +188,13 @@ export function ReviewsSection({ read }: { readonly read: Read<Reviews> }) {
           <ReviewCard key={index} review={review} />
         ))}
       </ul>
-      {more ? <p className="sub">{t("storefront.reviewsNewest", { shown: items.length })}</p> : null}
+      {more ? (
+        <p className="sub">
+          {items.length === 1
+            ? t("storefront.reviewsNewestOne")
+            : t("storefront.reviewsNewest", { shown: items.length })}
+        </p>
+      ) : null}
     </section>
   );
 }

@@ -1,7 +1,8 @@
 // W03's model (spec §21; ux §21, W03; FQ42, FQ44; T9, T16): the fields the public storefront shows,
 // picked one by one from the API's answers and checked, so that a field the contract adds later never
-// reaches the page unread, and an answer that breaks the contract shows "Service indisponible" rather
-// than half a page. Nothing here is an id: not the branch's, a review's or a category's.
+// reaches the page unread, and an answer that breaks the contract shows "Service indisponible" (or
+// "Avis indisponibles") rather than half a page that says something false. Nothing here is an id:
+// not the branch's, a review's or a category's.
 import type { PublicReviewPage, PublicStorefront, PublicStorefrontView, RatingSummary } from "@monbro/contracts";
 import type { Static } from "typebox";
 
@@ -112,25 +113,30 @@ function periodOf(value: unknown): Period | null {
 
 const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
-/** A photo at the storage prefix the site's CSP allows (src/headers.ts), and nowhere else. */
+/** A photo at the storage prefix the site's CSP allows (src/headers.ts), and nowhere else. The
+ * address is checked and kept as the browser will ask for it, its "." and ".." segments resolved,
+ * since that is what the CSP checks; the prefix starts "https://" (src/config.ts storagePrefix). */
 function photoOf(value: unknown, storage: string | null): Photo | null {
   const one = record(value);
   if (one === null || storage === null) return null;
   const { url, width, height } = one;
-  if (typeof url !== "string" || !url.startsWith(storage) || !isSize(width) || !isSize(height)) return null;
+  if (typeof url !== "string" || !isSize(width) || !isSize(height)) return null;
+  let href: string;
   try {
-    if (new URL(url).protocol !== "https:") return null;
+    href = new URL(url).href;
   } catch {
     return null;
   }
-  return { url, width, height };
+  return href.startsWith(storage) ? { url: href, width, height } : null;
 }
 
 const isStanding = (value: unknown): value is Standing =>
   typeof value === "string" && (STANDINGS as readonly string[]).includes(value);
 
 /** The storefront's model from `getPublicStorefront`'s answer, or null when the answer breaks the
- * contract where the page needs it. Hours and photos that break it are left out one by one. */
+ * contract where the page needs it. A photo that breaks it is left out, the others shown; a period
+ * that breaks it leaves the whole week unsaid ("Horaires non renseignés."), so no open day ever
+ * reads as closed. */
 export function pickedStorefront(answer: unknown, storage: string | null): Storefront | null {
   const view = record(answer);
   if (view === null) return null;
@@ -147,6 +153,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
   if (name === null || zone === null || locality === null || !isStanding(standing)) return null;
   if (!Array.isArray(hours) || !Array.isArray(photos)) return null;
   const business = words(read("business_name"));
+  const periods = hours.map(periodOf);
   return {
     name,
     businessName: business === null || business === name ? null : business,
@@ -154,7 +161,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
     locality,
     address: words(read("address")),
     landmark: words(read("landmark")),
-    hours: hours.map(periodOf).filter((one): one is Period => one !== null),
+    hours: periods.every((one): one is Period => one !== null) ? periods : [],
     photos: photos.map((one) => photoOf(one, storage)).filter((one): one is Photo => one !== null),
     standing,
     serverTime,
@@ -194,7 +201,7 @@ const isAverage = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 5;
 
 /** The reviews' model from `listStorefrontReviews`' first page, or null when the answer breaks the
- * contract. A review that breaks it is left out; no field of a review beyond FQ44's is read. */
+ * contract, even in one review. No field of a review beyond FQ44's is read. */
 export function pickedReviews(answer: unknown): Reviews | null {
   const page = record(answer);
   if (page === null) return null;
@@ -204,10 +211,16 @@ export function pickedReviews(answer: unknown): Reviews | null {
   const count = field(summary, "reviews" satisfies keyof SummaryBody);
   if (!Number.isInteger(count) || (count as number) < 0) return null;
   const next = field(page, "next_cursor" satisfies keyof ReviewPageBody);
+  const reviews = items.map(reviewOf);
+  // A review left out would make the count, or "Aucun avis pour le moment", say something false,
+  // and an unfavourable review never disappears (spec §20): one that breaks the contract, or a page
+  // that disagrees with its own count, makes the reviews unavailable instead.
+  if (!reviews.every((one): one is Review => one !== null)) return null;
+  if (reviews.length > (count as number) || (reviews.length === 0 && count !== 0)) return null;
   return {
     count: count as number,
     averages: count === 0 ? null : ratingsOf(summary, isAverage),
-    items: items.map(reviewOf).filter((one): one is Review => one !== null),
+    items: reviews,
     more: typeof next === "string" && next !== "",
   };
 }
