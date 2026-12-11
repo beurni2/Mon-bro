@@ -1,0 +1,455 @@
+// S02 / Schémas de catégorie (F23; cat §3.1; T9, T64): what reaches a page from a category, the tree,
+// F23's words, a draft's changes, and the draft's body from the editor's form, with what the published
+// version fixes (the api lane's services/api/src/category-schema.ts).
+import { describe, expect, it } from "vitest";
+
+import {
+  blankForm,
+  categoryIdOf,
+  choicesLine,
+  draftBody,
+  fixedOf,
+  formsFrom,
+  formsOf,
+  invalidWords,
+  keyFrom,
+  nameOf,
+  parentChoices,
+  pickedCategory,
+  ruleWords,
+  sameAttributes,
+  schemaChanges,
+  stillInvalid,
+  treeOf,
+  typeWords,
+  type AttributeForm,
+  type PickedAttribute,
+  type StudioCategory,
+} from "./schemas.ts";
+
+const founder = { user_id: "usr_founder", display_name: "Ben" };
+const ecran: PickedAttribute = {
+  type: "number",
+  key: "ecran_pouces",
+  label: "Écran",
+  required: true,
+  on_card: true,
+  comparison: "equal",
+  unit: "pouces",
+};
+const wifi: PickedAttribute = {
+  type: "boolean",
+  key: "wifi",
+  label: "Wi-Fi",
+  required: false,
+  on_card: true,
+  comparison: "equal",
+};
+const resolution: PickedAttribute = {
+  type: "choice",
+  key: "resolution",
+  label: "Résolution",
+  required: false,
+  on_card: false,
+  comparison: "equal",
+  choices: [
+    { value: "hd", label: "HD" },
+    { value: "full_hd", label: "Full HD" },
+    { value: "uhd_4k", label: "4K" },
+  ],
+};
+const hdr: PickedAttribute = {
+  type: "boolean",
+  key: "hdr",
+  label: "HDR",
+  required: false,
+  on_card: false,
+  comparison: "equal",
+};
+
+const poids: PickedAttribute = {
+  type: "number",
+  key: "poids",
+  label: "Poids",
+  required: false,
+  on_card: false,
+  comparison: "equal",
+};
+
+const televiseurs: StudioCategory = {
+  id: "cat_televiseurs",
+  name: "Téléviseurs",
+  parent_id: "cat_electronique",
+  depth: 2,
+  schema: {
+    number: 1,
+    state: "published",
+    attributes: [ecran, wifi, resolution],
+    saved_at: "2026-12-01T09:00:00Z",
+    saved_by: founder,
+    published_at: "2026-12-01T09:05:00Z",
+    published_by: founder,
+  },
+  draft_schema: {
+    number: 2,
+    state: "draft",
+    attributes: [ecran, wifi, resolution, hdr],
+    saved_at: "2026-12-02T08:30:00Z",
+    saved_by: founder,
+  },
+  entries: 5,
+  version: 4,
+  updated_at: "2026-12-02T08:30:00Z",
+};
+const electronique: StudioCategory = {
+  id: "cat_electronique",
+  name: "Électronique",
+  depth: 1,
+  entries: 1,
+  version: 1,
+  updated_at: "2026-11-30T10:00:00Z",
+};
+const category = (id: string, name: string, depth: number, parent?: string): StudioCategory => ({
+  id,
+  name,
+  depth,
+  ...(parent === undefined ? {} : { parent_id: parent }),
+  entries: 0,
+  version: 1,
+  updated_at: "2026-11-30T10:00:00Z",
+});
+
+const form = (fields: Partial<AttributeForm> = {}): AttributeForm => ({ ...blankForm(), ...fields });
+
+describe("categoryIdOf", () => {
+  it("takes an id the contract's pattern allows, nothing else", () => {
+    expect(categoryIdOf("cat_televiseurs")).toBe("cat_televiseurs");
+    expect(categoryIdOf("../etc")).toBeNull();
+    expect(categoryIdOf("")).toBeNull();
+    expect(categoryIdOf(12)).toBeNull();
+    expect(categoryIdOf("a".repeat(65))).toBeNull();
+  });
+});
+
+describe("pickedCategory", () => {
+  it("keeps only what the schema's pages show: never an operator (T9)", () => {
+    const picked = pickedCategory(televiseurs);
+    expect(picked).toEqual({
+      id: "cat_televiseurs",
+      name: "Téléviseurs",
+      parentId: "cat_electronique",
+      depth: 2,
+      entries: 5,
+      version: 4,
+      published: { number: 1, attributes: [ecran, wifi, resolution], at: "2026-12-01T09:05:00Z" },
+      draft: { number: 2, attributes: [ecran, wifi, resolution, hdr], at: "2026-12-02T08:30:00Z" },
+    });
+    expect(JSON.stringify(picked)).not.toContain("usr_founder");
+    expect(JSON.stringify(picked)).not.toContain("Ben");
+  });
+
+  it("drops an attribute's fields the pages don't read, should the contract add some", () => {
+    const widened = {
+      ...televiseurs,
+      schema: { ...televiseurs.schema, attributes: [{ ...ecran, sentinel: "SENTINEL-SCHEMA" }] },
+    } as unknown as StudioCategory;
+    expect(JSON.stringify(pickedCategory(widened))).not.toContain("SENTINEL-SCHEMA");
+  });
+
+  it("reads a category with neither version", () => {
+    const picked = pickedCategory(electronique);
+    expect(picked.published).toBeNull();
+    expect(picked.draft).toBeNull();
+    expect(picked.parentId).toBeNull();
+  });
+});
+
+describe("treeOf", () => {
+  it("nests children under their parent, in the API's order, and marks a draft", () => {
+    const tree = treeOf([
+      electronique,
+      category("cat_vetements", "Vêtements", 1),
+      televiseurs,
+      category("cat_polos", "Polos", 2, "cat_vetements"),
+    ]);
+    expect(tree.map((node) => node.name)).toEqual(["Électronique", "Vêtements"]);
+    expect(tree[0]?.children.map((node) => [node.name, node.draft, node.entries])).toEqual([["Téléviseurs", true, 5]]);
+    expect(tree[1]?.children.map((node) => node.name)).toEqual(["Polos"]);
+  });
+
+  it("keeps a category whose parent isn't listed, at the top", () => {
+    expect(treeOf([category("cat_orphan", "Orpheline", 2, "cat_missing")]).map((node) => node.id)).toEqual([
+      "cat_orphan",
+    ]);
+  });
+});
+
+describe("parentChoices", () => {
+  it("offers categories at most two deep, by their path", () => {
+    const choices = parentChoices([electronique, televiseurs, category("cat_oled", "OLED", 3, "cat_televiseurs")]);
+    expect(choices).toEqual([
+      { id: "cat_electronique", path: "Électronique" },
+      { id: "cat_televiseurs", path: "Électronique · Téléviseurs" },
+    ]);
+  });
+});
+
+describe("F23's words", () => {
+  it("says each attribute's type and unit", () => {
+    expect(typeWords(ecran)).toBe("Nombre · pouces");
+    expect(typeWords(poids)).toBe("Nombre");
+    expect(typeWords(wifi)).toBe("Oui / non");
+    expect(typeWords(resolution)).toBe("Liste de choix");
+  });
+
+  it("says whether it's required, and how a request is compared", () => {
+    expect(ruleWords(ecran)).toBe("Oui · égalité");
+    expect(ruleWords(wifi)).toBe("Non · égalité");
+    expect(ruleWords({ ...ecran, comparison: "at_least" })).toBe("Oui · au moins");
+    expect(ruleWords({ ...ecran, required: false, comparison: "at_most" })).toBe("Non · au plus");
+  });
+
+  it("lists a choice's labels", () => {
+    expect(choicesLine(resolution)).toBe("HD · Full HD · 4K");
+    expect(choicesLine(wifi)).toBeNull();
+  });
+});
+
+describe("schemaChanges", () => {
+  it("names what the draft adds, changes and leaves out", () => {
+    expect(schemaChanges([ecran, wifi, resolution], [ecran, wifi, resolution, hdr])).toEqual(["Ajouté\u00a0: HDR"]);
+    expect(
+      schemaChanges(
+        [ecran, wifi, resolution],
+        [
+          { ...ecran, required: false, comparison: "at_least" },
+          { ...resolution, label: "Définition", choices: [...resolution.choices, { value: "uhd_8k", label: "8K" }] },
+        ],
+      ),
+    ).toEqual([
+      "Modifié\u00a0: Écran (requis, comparaison)",
+      "Modifié\u00a0: Définition (libellé, choix)",
+      "Retiré\u00a0: Wi-Fi",
+    ]);
+  });
+
+  it("says when only the order changed, and when nothing did", () => {
+    expect(schemaChanges([ecran, wifi], [wifi, ecran])).toEqual(["Ordre des attributs modifié"]);
+    expect(schemaChanges([ecran, wifi], [ecran, wifi])).toEqual([]);
+  });
+
+  it("says a first version is the first", () => {
+    expect(schemaChanges(null, [ecran])).toEqual(["Première version du schéma."]);
+  });
+});
+
+describe("sameAttributes", () => {
+  it("compares what versions say, in order", () => {
+    expect(sameAttributes([ecran, wifi], [{ ...ecran }, { ...wifi }])).toBe(true);
+    expect(sameAttributes([ecran, wifi], [wifi, ecran])).toBe(false);
+    expect(sameAttributes([ecran], [{ ...ecran, label: "Taille" }])).toBe(false);
+  });
+});
+
+describe("formsFrom", () => {
+  it("reads the editor's attributes back", () => {
+    const forms = formsOf([ecran, resolution]);
+    expect(formsFrom(JSON.stringify(forms))).toEqual(forms);
+  });
+
+  it("refuses anything the editor wouldn't send", () => {
+    expect(formsFrom("not json")).toBeNull();
+    expect(formsFrom("{}")).toBeNull();
+    expect(formsFrom(JSON.stringify([{ ...form(), type: "text" }]))).toBeNull();
+    expect(formsFrom(JSON.stringify([{ ...form(), comparison: "near" }]))).toBeNull();
+    expect(formsFrom(JSON.stringify([{ ...form(), required: "yes" }]))).toBeNull();
+    expect(formsFrom(JSON.stringify([{ ...form(), label: "x".repeat(201) }]))).toBeNull();
+    expect(formsFrom(JSON.stringify(Array.from({ length: 41 }, () => form())))).toBeNull();
+    expect(formsFrom(JSON.stringify([{ ...form(), choices: [{ value: 1, label: "Un" }] }]))).toBeNull();
+  });
+});
+
+describe("keyFrom", () => {
+  it("suggests a key from a label", () => {
+    expect(keyFrom("Taille d’écran")).toBe("taille_d_ecran");
+    expect(keyFrom("Wi-Fi")).toBe("wi_fi");
+    expect(keyFrom("4K")).toBe("k");
+    expect(keyFrom("  ")).toBe("");
+    expect(keyFrom("Référence fabricant très longue pour une clé de quarante lettres")).toBe(
+      "reference_fabricant_tres_longue_pour_une",
+    );
+    expect(keyFrom("Référence fabricant très longue pour un x")).toBe("reference_fabricant_tres_longue_pour_un");
+  });
+});
+
+describe("draftBody", () => {
+  const fixed = fixedOf([ecran, wifi, resolution]);
+
+  it("sends the version's attributes, in order, as the contract writes them", () => {
+    const built = draftBody(formsOf([ecran, wifi, resolution, hdr]), fixed);
+    expect(built).toEqual({ body: { attributes: [ecran, wifi, resolution, hdr] } });
+  });
+
+  it("trims what was typed and joins its spaces; an empty unit is left out", () => {
+    const built = draftBody(
+      [form({ key: " poids ", label: "  Poids   net ", unit: "  ", comparison: "at_most", required: true })],
+      {},
+    );
+    expect(built).toEqual({
+      body: {
+        attributes: [
+          { type: "number", key: "poids", label: "Poids net", required: true, on_card: false, comparison: "at_most" },
+        ],
+      },
+    });
+  });
+
+  it("sends a choice's choices only for a choice, and equality for any type but a number", () => {
+    const built = draftBody(
+      [form({ key: "hdr", label: "HDR", type: "boolean", comparison: "at_least", unit: "x" })],
+      {},
+    );
+    expect(built).toEqual({
+      body: {
+        attributes: [
+          { type: "boolean", key: "hdr", label: "HDR", required: false, on_card: false, comparison: "equal" },
+        ],
+      },
+    });
+  });
+
+  it("marks a missing label, a key out of format and a key twice", () => {
+    expect(
+      draftBody(
+        [form({ key: "Ecran" }), form({ key: "poids", label: "Poids" }), form({ key: "poids", label: "P" })],
+        {},
+      ),
+    ).toEqual({ invalid: { "0.label": "missing", "0.key": "format", "2.key": "duplicate" } });
+    expect(draftBody([form({ label: "Poids" })], {})).toEqual({ invalid: { "0.key": "missing" } });
+  });
+
+  it("marks a label or unit too long, and text with a control character", () => {
+    expect(draftBody([form({ key: "a", label: "x".repeat(61), unit: "u".repeat(17) })], {})).toEqual({
+      invalid: { "0.label": "tooLong", "0.unit": "tooLong" },
+    });
+    expect(draftBody([form({ key: "a", label: "Écran\u202e" })], {})).toEqual({ invalid: { "0.label": "format" } });
+    expect(draftBody([form({ key: "a", label: "\u200bÉcran" })], {})).toEqual({ invalid: { "0.label": "format" } });
+  });
+
+  it("needs two to fifty choices, each value once and in format, each with a label", () => {
+    const one = form({ key: "taille", label: "Taille", type: "choice", choices: [{ value: "s", label: "S" }] });
+    expect(draftBody([one], {})).toEqual({ invalid: { "0.choices": "fewChoices" } });
+    const bad = form({
+      key: "taille",
+      label: "Taille",
+      type: "choice",
+      choices: [
+        { value: "s", label: "S" },
+        { value: "s", label: "Petit" },
+        { value: "XL", label: "" },
+      ],
+    });
+    expect(draftBody([bad], {})).toEqual({
+      invalid: { "0.choices.1.value": "duplicate", "0.choices.2.value": "format", "0.choices.2.label": "missing" },
+    });
+  });
+
+  it("keeps what the published version fixes: a key's type, its unit, its choices' values", () => {
+    expect(draftBody([form({ ...formsOf([ecran])[0], type: "boolean" })], fixed)).toEqual({
+      invalid: { "0.type": "fixed" },
+    });
+    expect(draftBody([form({ ...formsOf([ecran])[0], unit: "cm" })], fixed)).toEqual({
+      invalid: { "0.unit": "fixed" },
+    });
+    const dropped = formsOf([{ ...resolution, choices: resolution.choices.slice(0, 2) }]);
+    expect(draftBody(dropped, fixed)).toEqual({ invalid: { "0.choices": "fixed" } });
+  });
+
+  it("lets a published key change its label, requirement, comparison and cards, and gain choices", () => {
+    const changed: readonly PickedAttribute[] = [
+      { ...ecran, label: "Taille d’écran", required: false, on_card: false, comparison: "at_least" },
+      { ...resolution, choices: [...resolution.choices, { value: "uhd_8k", label: "8K" }] },
+    ];
+    expect(draftBody(formsOf(changed), fixed)).toEqual({ body: { attributes: changed } });
+  });
+
+  it("lets a published key be left out, and a new key take any meaning", () => {
+    expect(draftBody(formsOf([hdr]), fixed)).toEqual({ body: { attributes: [hdr] } });
+  });
+
+  it("refuses more than forty attributes", () => {
+    const many = Array.from({ length: 41 }, (_, index) => form({ key: `a${String(index)}`, label: "A" }));
+    expect(draftBody(many, {})).toEqual({ invalid: { form: "tooMany" } });
+  });
+
+  it("takes an empty schema", () => {
+    expect(draftBody([], fixed)).toEqual({ body: { attributes: [] } });
+  });
+});
+
+describe("invalidWords", () => {
+  it("says what each refusal needs", () => {
+    expect(invalidWords("format", "0.key")).toContain("Lettres minuscules");
+    expect(invalidWords("format", "0.choices.1.value")).toContain("Lettres minuscules");
+    expect(invalidWords("format", "0.label")).toContain("Texte non valable");
+    expect(invalidWords("tooLong", "0.unit")).toBe("16 caractères au plus.");
+    expect(invalidWords("tooLong", "0.label")).toBe("60 caractères au plus.");
+    expect(invalidWords("duplicate", "0.choices.1.value")).toBe("Cette valeur est déjà prise dans cette liste.");
+    expect(invalidWords("fewChoices", "0.choices")).toBe("Une liste de choix compte de 2 à 50 choix.");
+  });
+});
+
+describe("nameOf", () => {
+  it("checks a new category's name as the contract takes it", () => {
+    expect(nameOf("  Réfrigérateurs ")).toEqual({ name: "Réfrigérateurs" });
+    expect(nameOf("")).toEqual({ invalid: "missing" });
+    expect(nameOf("x".repeat(61))).toEqual({ invalid: "tooLong" });
+  });
+});
+
+describe("stillInvalid", () => {
+  const sent = [form({ key: "poids", label: "" }), form({ key: "poids", label: "Poids" })];
+
+  it("keeps a refusal while its field is as sent", () => {
+    const invalid = { "0.label": "missing", "1.key": "duplicate" } as const;
+    expect(stillInvalid(invalid, sent, sent)).toEqual(invalid);
+  });
+
+  it("drops a refusal once its field changed, or a key once any key did", () => {
+    const invalid = { "0.label": "missing", "1.key": "duplicate" } as const;
+    const typed = [form({ key: "poids", label: "Poids net" }), sent[1] ?? form()];
+    expect(stillInvalid(invalid, sent, typed)).toEqual({ "1.key": "duplicate" });
+    const renamed = [form({ key: "masse", label: "" }), sent[1] ?? form()];
+    expect(stillInvalid(invalid, sent, renamed)).toEqual({ "0.label": "missing" });
+  });
+
+  it("drops what a removed or moved row said", () => {
+    const invalid = { "1.key": "duplicate" } as const;
+    expect(stillInvalid(invalid, sent, [sent[0] ?? form()])).toEqual({});
+    expect(stillInvalid({ "0.label": "missing" }, sent, [sent[1] ?? form(), sent[0] ?? form()])).toEqual({});
+  });
+
+  it("follows a choice and the list it's in", () => {
+    const choices = [form({ key: "t", label: "T", type: "choice", choices: [{ value: "s", label: "S" }] })];
+    const invalid = { "0.choices": "fewChoices", "0.choices.0.label": "missing" } as const;
+    expect(stillInvalid(invalid, choices, choices)).toEqual(invalid);
+    const more = [
+      {
+        ...(choices[0] ?? form()),
+        choices: [
+          { value: "s", label: "S" },
+          { value: "m", label: "M" },
+        ],
+      },
+    ];
+    expect(stillInvalid(invalid, choices, more)).toEqual({ "0.choices.0.label": "missing" });
+  });
+
+  it("holds too many attributes while there are, and nothing before a send", () => {
+    const many = Array.from({ length: 41 }, () => form());
+    expect(stillInvalid({ form: "tooMany" }, many, many)).toEqual({ form: "tooMany" });
+    expect(stillInvalid({ form: "tooMany" }, many, many.slice(1))).toEqual({});
+    expect(stillInvalid({ "0.label": "missing" }, null, sent)).toEqual({});
+    expect(stillInvalid(undefined, sent, sent)).toEqual({});
+  });
+});
