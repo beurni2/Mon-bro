@@ -1,0 +1,3 @@
+14,15d13
+< COPY --from=sessionca ca-bundle.crt /session-ca.crt
+< ENV NODE_EXTRA_CA_CERTS=/session-ca.crt npm_config_cafile=/session-ca.crt

@@ -1,0 +1,164 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 5.65kB done
+#1 DONE 0.0s
+
+#2 [context sessionca] load .dockerignore
+#2 transferring sessionca:
+#2 transferring sessionca: 2B 0.3s done
+#2 DONE 0.3s
+
+#3 [internal] load metadata for docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+#3 DONE 0.3s
+
+#4 [build  1/22] FROM docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+#4 resolve docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 0.0s done
+#4 DONE 0.0s
+
+#5 [build  2/22] WORKDIR /app
+#5 CACHED
+
+#6 [internal] load build context
+#6 transferring context: 5.50kB done
+#6 DONE 0.1s
+
+#7 [context sessionca] load from client
+#7 transferring sessionca: 184.10kB 0.1s done
+#7 DONE 0.1s
+
+#8 [build  3/22] COPY --from=sessionca ca-bundle.crt /session-ca.crt
+#8 DONE 0.0s
+
+#9 [build  4/22] RUN npm pack --silent pnpm@12.26.0 @pnpm/exe.linux-x64@12.26.0 > /dev/null     && printf '%s\n'         "5b4e5e08e703dcbc8bfe091e747d1cf70b3449d96da39137b050cb4904f3eaa4ce3cf9e45fb09a3290a64f03d8e8b370f95b90ef9a937fd00fb39f83348345a9  pnpm-12.26.0.tgz"         "31988c493902f1bb87dc419f903a28b5cd96bc4ff9b54cd786b33a855702803592ed66d4ec079f8cb029ee1123070ef813cf095e0969eddf80d0149b46df75c8  pnpm-exe.linux-x64-12.26.0.tgz"         | sha512sum --check --strict --quiet     && npm install --global --offline ./pnpm-12.26.0.tgz ./pnpm-exe.linux-x64-12.26.0.tgz     && rm pnpm-12.26.0.tgz pnpm-exe.linux-x64-12.26.0.tgz
+#9 5.912 
+#9 5.912 added 2 packages in 3s
+#9 5.913 npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+#9 5.913 npm warn install-scripts   pnpm@12.26.0 (preinstall: node install.js; postinstall: node install.js)
+#9 5.913 npm warn install-scripts
+#9 5.913 npm warn install-scripts Run `npm install -g --allow-scripts=pnpm` to allow these scripts once, or `npm config set allow-scripts=pnpm --location=user` to allow them for all global installs.
+#9 DONE 6.2s
+
+#10 [build  5/22] COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+#10 DONE 0.2s
+
+#11 [build  6/22] COPY packages/contracts/package.json packages/contracts/
+#11 DONE 0.0s
+
+#12 [build  7/22] COPY packages/design-tokens/package.json packages/design-tokens/
+#12 DONE 0.0s
+
+#13 [build  8/22] COPY packages/domain/package.json packages/domain/
+#13 DONE 0.0s
+
+#14 [build  9/22] COPY apps/site/package.json apps/site/
+#14 DONE 0.0s
+
+#15 [build 10/22] RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --filter monbro --filter "@monbro/site..."
+#15 0.541 Update available! 12.26.0 → 12.29.0.
+#15 0.541 Changelog: https://pnpm.io/v/12.29.0
+#15 0.541 To update, run: curl -fsSL https://get.pnpm.io/install.sh | sh -
+#15 3.602 Progress: resolved 1, reused 0, downloaded 0, added 0
+#15 3.737 Packages are hard linked from the content-addressable store to the virtual store.
+#15 3.737   Content-addressable store is at: /root/.local/share/pnpm/store/v11
+#15 3.737   Virtual store is at:             node_modules/.pnpm
+#15 4.699 Downloading @img/sharp-libvips-linux-x64@1.3.5: 8.32 MB/8.32 MB, done
+#15 4.793 Downloading @rolldown/binding-linux-x64-gnu@1.3.4: 9.44 MB/9.44 MB, done
+#15 5.875 Downloading @next/swc-linux-x64-gnu@16.5.0: 37.30 MB/37.30 MB, done
+#15 6.471 Downloading next@16.5.0: 45.50 MB/45.50 MB, done
+#15 6.548 Progress: resolved 451, reused 0, downloaded 451, added 451, done
+#15 6.548 Packages: +451 (100% downloaded)
+#15 6.548 ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+#15 6.616 
+#15 6.616 ✓ Lockfile passes supply-chain policies
+#15 6.616 · Lockfile is up to date, resolution step is skipped
+#15 6.616 
+#15 6.616 Done in 6.5s using pnpm v12.26.0
+#15 DONE 8.0s
+
+#16 [build 11/22] COPY packages/contracts/src packages/contracts/src
+#16 DONE 0.3s
+
+#17 [build 12/22] COPY packages/contracts/strings packages/contracts/strings
+#17 DONE 0.0s
+
+#18 [build 13/22] COPY packages/design-tokens/generated packages/design-tokens/generated
+#18 DONE 0.0s
+
+#19 [build 14/22] COPY packages/domain/src packages/domain/src
+#19 DONE 0.0s
+
+#20 [build 15/22] COPY apps/site/next.config.ts apps/site/next.config.ts
+#20 DONE 0.0s
+
+#21 [build 16/22] COPY apps/site/tsconfig.json apps/site/tsconfig.json
+#21 DONE 0.0s
+
+#22 [build 17/22] COPY apps/site/proxy.ts apps/site/proxy.ts
+#22 DONE 0.0s
+
+#23 [build 18/22] COPY apps/site/app apps/site/app
+#23 DONE 0.0s
+
+#24 [build 19/22] COPY apps/site/public apps/site/public
+#24 DONE 0.0s
+
+#25 [build 20/22] COPY apps/site/src apps/site/src
+#25 DONE 0.0s
+
+#26 [build 21/22] COPY apps/site/strings apps/site/strings
+#26 DONE 0.0s
+
+#27 [build 22/22] RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm --filter @monbro/site build     && cp -R apps/site/public apps/site/.next/standalone/apps/site/public     && cp -R apps/site/.next/static apps/site/.next/standalone/apps/site/.next/static     && find apps/site/.next/standalone -name '.env*' -exec rm -f {} +
+#27 0.129 $ NEXT_TELEMETRY_DISABLED=1 next build
+#27 0.467 ▲ Next.js 16.5.0 (Turbopack)
+#27 0.509 ✓ Running next.config.ts took 42ms
+#27 0.531 
+#27 0.559   Creating an optimized production build ...
+#27 3.413 ✓ Compiled successfully in 2.8s
+#27 3.575   Running TypeScript ...
+#27 5.220   Finished TypeScript in 1643ms ...
+#27 5.222   Collecting page data using 3 workers ...
+#27 5.611   Generating static pages using 3 workers (0/5) ...
+#27 5.694   Generating static pages using 3 workers (1/5) 
+#27 5.694   Generating static pages using 3 workers (2/5) 
+#27 5.694   Generating static pages using 3 workers (3/5) 
+#27 5.721 ✓ Generating static pages using 3 workers (5/5) in 111ms
+#27 5.726   Finalizing page optimization ...
+#27 5.871 
+#27 5.874 Route (app)
+#27 5.874 ┌ ƒ /
+#27 5.874 ├ ƒ /_not-found
+#27 5.874 ├ ƒ /aide
+#27 5.874 ├ ○ /apple-icon.png
+#27 5.874 ├ ƒ /conditions
+#27 5.874 ├ ƒ /confidentialite
+#27 5.874 ├ ○ /icon.svg
+#27 5.874 └ ○ /robots.txt
+#27 5.874 
+#27 5.874 
+#27 5.874 ƒ Proxy (Middleware)
+#27 5.874 
+#27 5.874 ○  (Static)   prerendered as static content
+#27 5.874 ƒ  (Dynamic)  server-rendered on demand
+#27 5.874 
+#27 DONE 6.7s
+
+#28 [stage-1 3/4] COPY --from=build /app/apps/site/.next/standalone ./
+#28 DONE 0.1s
+
+#29 [stage-1 4/4] WORKDIR /app/apps/site
+#29 DONE 0.0s
+
+#30 exporting to image
+#30 exporting layers
+#30 exporting layers 1.7s done
+#30 exporting manifest sha256:37bfcbabca047e6b19c81750c4808314a1968924876c1f97bb20e8b338a06813 done
+#30 exporting config sha256:1ef1825e5c85e54234d3f6e622f6db5fbd2dd542985c1c1a082847d655d357ea done
+#30 exporting attestation manifest sha256:565c5e10206420e5d04e45813a7eb905715a6f5a3f866fc4a86a4d6b0b7380c1 done
+#30 exporting manifest list sha256:dc42a71506b62530766994bf036eb6778c3582d7b7ed804f48d92a0c7542dc00 done
+#30 naming to docker.io/library/monbro-site-check:latest done
+#30 unpacking to docker.io/library/monbro-site-check:latest
+#30 unpacking to docker.io/library/monbro-site-check:latest 0.4s done
+#30 DONE 2.1s
+exit 0
