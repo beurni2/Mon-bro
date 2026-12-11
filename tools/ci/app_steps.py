@@ -32,9 +32,15 @@ the scripts it runs, and by hand):
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
   for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
   state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
-  a screenshot, `shots/<id>-<variant>.png`.
-- `sheets`: one labelled contact sheet per variant, and each state's 390 screenshot beside its
-  `reference` (a render or final frame under design/reference/), with ImageMagick.
+  a screenshot, `shots/<id>-<variant>.png`. The status bar is in Android's demo mode (DEMO), its
+  clock alone showing, set once SystemUI's first-start clear of its settings is over
+  (`settle`), so that a state that didn't change can make the same file byte for byte, which
+  `evidence` stores once.
+- `sheets`: labelled contact sheets, one per screen (a state's id up to its first "-", `family`)
+  and display, `contact-<screen>-<variant>.jpg`, cut into pages under 24 000 pixels when one would
+  be taller (`-p<n>`, tools/ci/web_evidence.py `pages`); and each state's 390 screenshot beside its
+  `reference` (a render or final frame under design/reference/), with ImageMagick. When the other
+  screens' screenshots repeat byte for byte, a run that changes one screen changes only its sheets.
 - `publish`, the one job that may write: checks the folder, writes the README, and puts it under
   `<branch>/<short-sha>/app/` on `evidence`, keeping an `expo-go.md` that `app-preview` put there.
 
@@ -104,7 +110,11 @@ PACKAGE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+")
 # The app's name as Android shows it, quoted into a Maestro pattern: no backslash or quote.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 '.-]{0,59}")
 SHOT = re.compile(rf"({STATE.pattern})-({'|'.join(re.escape(v) for v in sorted(VARIANTS, key=len, reverse=True))})\.png")
-SHEET = re.compile(rf"contact-({'|'.join(re.escape(v) for v in VARIANTS)})\.jpg")
+# A screen's sheet at a display: `contact-<screen>-<variant>.jpg`, or its pages (`-p1`, `-p2`, ...).
+FAMILY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]*")
+SHEET = re.compile(rf"contact-({FAMILY.pattern})-({'|'.join(re.escape(v) for v in sorted(VARIANTS, key=len, reverse=True))})"
+                   r"(?:-p([1-9][0-9]?))?\.jpg")
+SHEET_WIDTH, SHEET_COLUMNS = 390, 6
 BESIDE = re.compile(rf"beside-({STATE.pattern})\.jpg")
 PREVIEW = "expo-go.md"
 # What the update job hands to the publishing job: ids only; the Markdown is written by publish.
@@ -113,13 +123,16 @@ MAX_PREVIEW_BYTES = 4 * 1024
 RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # Time limits, each below its step's, so a command that hangs is stopped with its output in the
 # log and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only). On GitHub's runners
-# (run 47933369346) Maestro takes 12 to 22 s to start and 5 to 7 s a state; a display gets 60 s
-# and 10 s a state. MAX_STATES keeps the three displays, one after another, inside the emulator
-# step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab needs the
-# displays split across jobs, in a CI-configuration PR. 150 states make about 450 screenshots of
-# 50 to 150 KB, 25 to 70 MB a run on `evidence`.
-MAX_STATES = 150
-DISPLAY_START, PER_STATE = 60, 10
+# (run 48631509584, 106 states; docs/LIMITATIONS.md, 2026-12-10) Maestro takes 26 to 43 s to open
+# a display's first state, then 1.9 to 2.8 s a state on average (6.7 s at most); a display gets
+# 90 s and 4.5 s a state. MAX_STATES keeps `settle` and the three displays, one after another,
+# inside the emulator step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab
+# needs the displays split across jobs, in a CI-configuration PR. A screenshot is 85 to 260 KB:
+# 300 states make 900 of them, about 150 MB, but a state that didn't change since an earlier run
+# can make the same file (DEMO), which `evidence` holds once, when nothing else on the screen moves
+# (docs/LIMITATIONS.md, 2026-12-11: scroll bars and the emulator's anti-aliasing still do).
+MAX_STATES = 300
+DISPLAY_START, PER_STATE = 90, 4.5
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
 RETRY_ROOM = 15 * 60  # a whole build took 10 to 14 minutes on GitHub's runners
@@ -218,7 +231,7 @@ def parse_states(text, root="."):
         raise StepError("lab:states printed no state")
     if len(items) > MAX_STATES:
         raise StepError(f"lab:states printed {len(items)} states, more than {MAX_STATES}")
-    states, seen = [], set()
+    states, seen, screens = [], set(), {}
     for item in items:
         if not isinstance(item, dict) or set(item) - {"id", "reference"}:
             raise StepError(f"a state is an object with an id and, if any, a reference: {item!r}")
@@ -228,6 +241,10 @@ def parse_states(text, root="."):
         if state.lower() in seen:
             raise StepError(f"the state {state} is listed twice")
         seen.add(state.lower())
+        screen = family(state)
+        if screens.setdefault(screen.lower(), screen) != screen:
+            # Their sheets' names would differ only in case.
+            raise StepError(f"the screens {screens[screen.lower()]} and {screen} differ only in case")
         if reference is not None:
             if not isinstance(reference, str) or not REFERENCE.fullmatch(reference) or ".." in reference:
                 raise StepError(f"{state}'s reference isn't an image under design/reference/: {reference!r}")
@@ -392,7 +409,58 @@ def build(out, run=subprocess.run, env=None, *, retry_mirror=False):
 # new ones (`hide_error_dialogs`), and each flow first closes one already up. The app's own dialog
 # is left alone: the app then fails, as it would on a phone.
 OTHERS_NOT_RESPONDING = "(?!\\Q{name}\\E isn't).* isn't responding"
-HIDE_ERROR_DIALOGS = ["adb", "shell", "settings", "put", "global", "hide_error_dialogs", "1"]
+# Before the app is installed: other apps' error dialogs hidden.
+PREPARE = ["adb", "shell", "settings put global hide_error_dialogs 1"]
+# SystemUI's tuner, the first time it starts on a new emulator, writes `sysui_tuner_version` and 5 s
+# later clears every tuner setting: demo mode ended and no longer allowed (`sysui_demo_allowed` 0),
+# `icon_blacklist` emptied (AOSP's TunerServiceImpl `upgradeTuner` and `clearAllFromUser`). The shots
+# begin a second after boot, so that clear undid the first display's demo mode: its real clock, Wi-Fi
+# and signal in every shot (`app` runs 48680600987 on `2f73c62` and 48685326094 on `3034d28`;
+# docs/LIMITATIONS.md, 2026-12-10). `settle` waits for it before anything is set.
+TUNER_CHECK = ["adb", "shell", "echo version=$(settings get secure sysui_tuner_version)"
+                                " allowed=$(settings get global sysui_demo_allowed)"]
+# Seconds, by the clock: for the tuner's version, then for its clear once the version is there.
+# `settle` never takes more than SETTLE_LIMIT (and a second's wait) however slow adb is.
+TUNER_START, TUNER_CLEAR = 60, 30
+SETTLE_LIMIT = TUNER_START + TUNER_CLEAR
+
+
+def tuner_facts(text):
+    """`TUNER_CHECK`'s answer, each value by its name: "null" for one not printed."""
+    facts = dict(word.split("=", 1) for word in text.split() if "=" in word)
+    return facts.get("version") or "null", facts.get("allowed") or "null"
+
+
+def settle(run, wait=time.sleep, now=time.monotonic):
+    """Waits, after boot, for SystemUI's tuner to clear its settings once, so that the demo mode set
+    after it holds. Only that clear writes `sysui_demo_allowed` 0 before `DEMO` sets it; on an
+    emulator whose tuner was set up before (no clear to come), it waits `TUNER_CLEAR` seconds. Each
+    look gets at most the time left, so a hanging adb can't stretch it."""
+    start = now()
+    seen = None
+    while True:
+        deadline = start + (TUNER_START if seen is None else min(seen + TUNER_CLEAR, SETTLE_LIMIT))
+        left = deadline - now()
+        try:
+            text = run(TUNER_CHECK, capture_output=True, text=True, check=False,
+                       timeout=max(1, min(ADB_TIMEOUT, left))).stdout
+        except subprocess.TimeoutExpired:
+            text = ""
+        version, allowed = tuner_facts(text)
+        elapsed = now() - start
+        if allowed == "0":
+            say(f"SystemUI's tuner cleared its settings ({elapsed:.0f} s)")
+            return
+        if seen is None and version != "null":
+            seen = elapsed
+            continue
+        if seen is not None and now() >= start + min(seen + TUNER_CLEAR, SETTLE_LIMIT):
+            say(f"SystemUI's tuner set up, no clear in {now() - start - seen:.0f} s: none to come")
+            return
+        if seen is None and now() >= start + TUNER_START:
+            say(f"SystemUI's tuner not seen in {elapsed:.0f} s: demo mode may not hold on the first display")
+            return
+        wait(1)
 
 
 def flow(package, scheme, name, states, variant):
@@ -426,7 +494,39 @@ def display(variant):
             ["adb", "shell", "settings", "put", "system", "font_scale", font]]
 
 
-RESET = [["adb", "shell", "wm", "size", "reset"], ["adb", "shell", "wm", "density", "reset"],
+# Android's demo mode for the status bar (SystemUI), set after each display change: the same clock
+# (8:40, as the fixtures' "now") and no notification icon, with every icon on the right hidden by
+# its slot (`icon_blacklist`, which SystemUI reads whatever demo mode says), so that only the app's
+# own pixels change between runs. Without it every screenshot differed in its status bar, and
+# `evidence` kept a new copy of every state on every run. Demo mode's own network command didn't
+# hold the mobile icon on API 35: the emulator's radio still showed, its bars and "3G" changing
+# within a run (`c0c3919`, `85fa5cd`). With the network slots hidden, each display had one status
+# bar in a run, but the first display's satellite icon sat 7 pixels apart from one run to the next
+# (`dd099c1`, `efaecae`, and again after `1e3534d` hid the "satellite" slot, which doesn't reach
+# it). SystemUI shows that icon (its opportunistic satellite icon) once every connection has been
+# out of service for 10 seconds, unless Wi-Fi is active or the phone is in airplane mode. Real
+# airplane mode would tell the app it's offline (src/api/online.ts), so demo mode shows a full,
+# connected Wi-Fi instead, which SystemUI alone sees, and its slot hides it: the right side shows
+# nothing. The battery is still set full, in case its slot ever shows (docs/LIMITATIONS.md,
+# 2026-12-10).
+HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync,battery"
+DEMO_BROADCAST = "am broadcast -a com.android.systemui.demo -e command"
+DEMO = ["adb", "shell", " && ".join([
+    "settings put global sysui_demo_allowed 1",
+    f"settings put secure icon_blacklist {HIDDEN_ICONS}",
+    f"{DEMO_BROADCAST} enter",
+    f"{DEMO_BROADCAST} clock -e hhmm 0840",
+    f"{DEMO_BROADCAST} battery -e level 100 -e plugged false",
+    f"{DEMO_BROADCAST} network -e wifi show -e level 4 -e fully true -e mobile hide -e airplane hide",
+    f"{DEMO_BROADCAST} notifications -e visible false",
+])]
+# A failed or slow DEMO costs only the byte-for-byte repeat: the screenshots stay true, so `shoot`
+# says so and goes on. Its five broadcasts each wait to be delivered (the first took 8 s once).
+DEMO_TIMEOUT = 60
+# Demo mode ended and the hidden icons shown again, each even if the other fails. On a phone run by
+# hand, `sysui_demo_allowed` and `hide_error_dialogs` stay 1: `settings put` them back to 0.
+RESET = [["adb", "shell", f"{DEMO_BROADCAST} exit; settings delete secure icon_blacklist"],
+         ["adb", "shell", "wm", "size", "reset"], ["adb", "shell", "wm", "density", "reset"],
          ["adb", "shell", "settings", "put", "system", "font_scale", "1.0"]]
 
 
@@ -480,7 +580,7 @@ def diagnose(run, folder, variant, lines=150):
         say(f"{variant}: {line}")
 
 
-def shoot(apk, out, run=subprocess.run, maestro="maestro"):
+def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
     config = app_config(run)
     package, scheme = android_facts(config)
     name = app_name(config)
@@ -489,7 +589,8 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
     os.makedirs(shots, exist_ok=True)
     with open(os.path.join(out, "states.json"), "w", encoding="utf-8") as f:
         json.dump(states, f)
-    run(HIDE_ERROR_DIALOGS, check=True, timeout=ADB_TIMEOUT)
+    settle(run, wait)
+    run(PREPARE, check=True, timeout=ADB_TIMEOUT)
     run(["adb", "install", "-r", apk], check=True, timeout=INSTALL_TIMEOUT)
     work = tempfile.mkdtemp(prefix="app-shots-")
     failed = []
@@ -498,17 +599,21 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
             for command in display(variant):
                 run(command, check=True, timeout=ADB_TIMEOUT)
             run(["adb", "shell", "am", "force-stop", package], check=True, timeout=ADB_TIMEOUT)
-            name = os.path.join(work, f"lab-{variant}.yaml")
-            with open(name, "w", encoding="utf-8") as f:
+            try:
+                run(DEMO, check=True, timeout=DEMO_TIMEOUT)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as stopped:
+                say(f"demo mode not set at {variant} ({type(stopped).__name__}): its status bar may differ")
+            flow_file = os.path.join(work, f"lab-{variant}.yaml")
+            with open(flow_file, "w", encoding="utf-8") as f:
                 f.write(flow(package, scheme, name, states, variant))
             output = os.path.join(work, f"output-{variant}")
             say(f"{len(states)} states at {variant}")
             limit = display_timeout(len(states))
             try:
-                passed = run([maestro, "test", "--test-output-dir", output, name], cwd=work,
+                passed = run([maestro, "test", "--test-output-dir", output, flow_file], cwd=work,
                              timeout=limit).returncode == 0
             except subprocess.TimeoutExpired:
-                say(f"Maestro was still running at {variant} after {limit} s")
+                say(f"Maestro was still running at {variant} after {limit:g} s")
                 passed = False
             if not passed:
                 failed.append(variant)
@@ -545,20 +650,41 @@ def image(path):
     return ("png:" if path.lower().endswith(".png") else "jpg:") + path
 
 
+def family(state):
+    """The screen a state belongs to: its id up to the first "-" ("B02" for
+    "B02-code-indisponible", "components" for "components-boutons")."""
+    return state.split("-")[0]
+
+
+def sheet_name(screen, variant, page=None):
+    return f"contact-{screen}-{variant}{f'-p{page}' if page else ''}.jpg"
+
+
 def sheets(folder, run=subprocess.run):
-    """A contact sheet per display, and each state's 390 screenshot beside its reference."""
+    """Each screen's contact sheet at each display, in pages when one would be too tall, and each
+    state's 390 screenshot beside its reference."""
     with open(os.path.join(folder, "states.json"), encoding="utf-8") as f:
         states = parse_states(f.read())
     os.remove(os.path.join(folder, "states.json"))
     shots = os.path.join(folder, "shots")
     label = ["-font", "DejaVu-Sans", "-pointsize", "14", "-background", "#FAF8F2", "-quality", "82"]
-    for variant in VARIANTS:
-        files = [os.path.join(shots, f"{item['id']}-{variant}.png") for item in states]
-        # The label settings come before the images they name.
-        run(["montage", "-label", "%t", *label[:4], *(image(p) for p in files),
-             "-tile", f"{min(6, len(files))}x", "-geometry", "390x+8+8", *label[4:],
-             f"jpg:{os.path.join(folder, f'contact-{variant}.jpg')}"],
-            check=True)
+    screens = {}
+    for item in states:  # each screen's states in the Lab's order
+        screens.setdefault(family(item["id"]), []).append(item["id"])
+    for screen, ids in screens.items():
+        for variant in VARIANTS:
+            files = [os.path.join(shots, f"{state}-{variant}.png") for state in ids]
+            columns = min(SHEET_COLUMNS, len(files))
+            cut = evidence.pages(files, columns, SHEET_WIDTH)
+            if len(cut) > evidence.MAX_PAGES:
+                raise StepError(f"{len(cut)} pages of {screen}'s {variant} screenshots: more than {evidence.MAX_PAGES}")
+            for number, page in enumerate(cut, 1):
+                name = sheet_name(screen, variant, number if len(cut) > 1 else None)
+                # The label settings come before the images they name.
+                run(["montage", "-label", "%t", *label[:4], *(image(p) for p in page),
+                     "-tile", f"{columns}x", "-geometry", f"{SHEET_WIDTH}x+8+8", *label[4:],
+                     f"jpg:{os.path.join(folder, name)}"],
+                    check=True)
     for item in states:
         if item["reference"]:
             shot = os.path.join(shots, f"{item['id']}-390.png")
@@ -595,12 +721,31 @@ def check(folder):
                      if f"{state}-{variant}.png" not in shots)
     if missing:
         raise ValueError(f"screenshots missing: {', '.join(missing[:10])}")
-    if sheet_names != sorted(f"contact-{variant}.jpg" for variant in VARIANTS):
-        raise ValueError(f"not a contact sheet for each display: {', '.join(sheet_names) or 'none'}")
+    # Each screen's sheet at each display, whole or in pages numbered from 1, and no other sheet.
+    pages = {}
+    for name in sheet_names:
+        screen, variant, page = SHEET.fullmatch(name).groups()
+        pages.setdefault((screen, variant), []).append(int(page) if page else 0)
+    wanted = {(family(state), variant) for state in states for variant in VARIANTS}
+    for key in sorted(wanted | set(pages)):
+        numbers = sorted(pages.get(key, []))
+        whole_or_pages = numbers == [0] or (len(numbers) > 1 and numbers == list(range(1, len(numbers) + 1)))
+        if key not in wanted or not whole_or_pages:
+            raise ValueError(f"not a contact sheet for each screen and display: {key[0]} at {key[1]} has "
+                             f"{', '.join(sheet_name(*key, n or None) for n in numbers) or 'none'}")
     for name in beside:
         if BESIDE.fullmatch(name).group(1) not in states:
             raise ValueError(f"a side-by-side for a state with no screenshot: {name}")
     return shots, sheet_names, beside
+
+
+DISPLAYS = {"390": "390 points", "320": "320 points", "390-200": "390 points with 200 % text"}
+
+
+def sheet_order(name):
+    """A sheet's place in the README: by screen, display, then page number (`-p2` before `-p10`)."""
+    screen, variant, page = SHEET.fullmatch(name).groups()
+    return screen, list(VARIANTS).index(variant), int(page or 0)
 
 
 def readme(branch, sha, run_url, shots, sheet_names, beside):
@@ -609,9 +754,13 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
              "(`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the "
              "Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with "
-             "200 % text.", "",
+             "200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says "
+             "when it couldn't be.", "",
              f"- `shots/`: {len(shots)} screenshots of {states} states."]
-    lines += [f"- `{name}`: a contact sheet." for name in sheet_names]
+    for name in sorted(sheet_names, key=sheet_order):
+        screen, variant, page = SHEET.fullmatch(name).groups()
+        lines.append(f"- `{name}`: {screen}'s contact sheet at {DISPLAYS[variant]}"
+                     f"{f', page {page}' if page else ''}.")
     lines += [f"- `{name}`: the state at 390 points beside its reference." for name in beside]
     lines.append(f"- `{PREVIEW}`, when there: the branch's Expo Go link, from the `app-preview` workflow.")
     return "\n".join(lines) + "\n"
