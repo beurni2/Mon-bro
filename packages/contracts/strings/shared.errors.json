@@ -16,7 +16,7 @@
     "MATERIAL_CHANGE": "Ce changement en ferait un autre produit. Créer une nouvelle fiche au catalogue.",
     "NO_ELIGIBLE_BRANCH": "Aucun produit correspondant n’a encore été trouvé dans ces zones.",
     "INTENT_EXPIRED": "Cette recherche a expiré. La prolonger pour continuer.",
-    "OFFER_STALE": "Cette offre n’est plus à jour. Recharger pour voir la dernière version.",
+    "OFFER_STALE": "L’offre ou la recherche a changé entre-temps. Recharger pour voir la dernière version.",
     "CODE_INVALID": "Ce code est incorrect.",
     "CODE_EXPIRED": "Ce code n’est plus valable. Un nouveau code peut être demandé.",
     "TOTP_INVALID": "Ce code de vérification est incorrect.",

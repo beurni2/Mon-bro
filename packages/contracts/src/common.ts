@@ -111,6 +111,19 @@ export function page<T extends TSchema>(name: string, description: string, item:
   );
 }
 
+/** A cursor-paged list of timed items: `server_time` beside them, so every countdown runs from it (T1). */
+export function timedPage<T extends TSchema>(name: string, description: string, item: T) {
+  return named(
+    name,
+    description,
+    Type.Object({
+      items: Type.Array(item),
+      next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+      server_time: serverTime(),
+    }),
+  );
+}
+
 export const LocalityRef = named(
   "LocalityRef",
   "A locality (a city or a town), by id and name.",

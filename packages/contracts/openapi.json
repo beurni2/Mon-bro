@@ -1142,7 +1142,7 @@
       "get": {
         "operationId": "listLeads",
         "summary": "Read a branch's Demandes",
-        "description": "For the branch's staff (M05 / Demandes): the requests the eligibility predicate admits the branch to, checked at this read whatever a notification said (T65), with no budget, buyer name or phone (T8; FQ48).",
+        "description": "For the branch's staff holding `answer_requests` (M05 / Demandes; spec §18): the requests the eligibility predicate admits the branch to, checked at this read whatever a notification said (T65), and those it offered on that ended or no longer reach it, ended, as of the revision its offer answered; never a lead it hadn't answered once it ended. The full current set, paged, never a delta. No budget, buyer name or phone (T8; FQ48). Other staff of the branch get FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1159,6 +1159,17 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/LeadState"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this category's (ux M05).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
             }
           },
           {
@@ -1204,7 +1215,7 @@
                     "value": {
                       "items": [
                         {
-                          "id": "int_ben_tv_43",
+                          "id": "int_tv43_a",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -1247,15 +1258,104 @@
                               }
                             ]
                           },
-                          "answered": true
+                          "requirements": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "display": "43 pouces",
+                              "value": 43,
+                              "importance": "required",
+                              "source": "explicit",
+                              "comparison": "equal"
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "display": "Oui",
+                              "value": true,
+                              "importance": "required",
+                              "source": "explicit"
+                            }
+                          ],
+                          "matches": [
+                            {
+                              "registration_id": "bpr_boutique_a_ecranor_new",
+                              "variant": {
+                                "id": "var_ecranor_43ex1",
+                                "title": "Écranor 43EX1 · 43 pouces",
+                                "brand": "Écranor",
+                                "model": "43EX1",
+                                "generic": false,
+                                "pack": {
+                                  "count": 1
+                                },
+                                "attributes": [
+                                  {
+                                    "type": "number",
+                                    "key": "ecran_pouces",
+                                    "label": "Écran",
+                                    "value": 43,
+                                    "display": "43 pouces",
+                                    "on_card": true
+                                  },
+                                  {
+                                    "type": "boolean",
+                                    "key": "wifi",
+                                    "label": "Wi-Fi",
+                                    "value": true,
+                                    "display": "Oui",
+                                    "on_card": true
+                                  },
+                                  {
+                                    "type": "choice",
+                                    "key": "resolution",
+                                    "label": "Résolution",
+                                    "value": "full_hd",
+                                    "display": "Full HD",
+                                    "on_card": false
+                                  }
+                                ],
+                                "image": {
+                                  "id": "img_ecranor_43ex1",
+                                  "kind": "exact",
+                                  "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                                  "sizes": [
+                                    {
+                                      "width": 160,
+                                      "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                    },
+                                    {
+                                      "width": 320,
+                                      "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                    },
+                                    {
+                                      "width": 640,
+                                      "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                    },
+                                    {
+                                      "width": 1200,
+                                      "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                    }
+                                  ]
+                                }
+                              },
+                              "condition": "new",
+                              "alternative": false
+                            }
+                          ],
+                          "offer_state": "sent"
                         }
-                      ]
+                      ],
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   },
                   "empty": {
                     "summary": "No request for this branch now",
                     "value": {
-                      "items": []
+                      "items": [],
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -1277,6 +1377,26 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -1352,7 +1472,7 @@
       "get": {
         "operationId": "getLead",
         "summary": "Read a lead",
-        "description": "For the branch's staff (M06): the request as the branch may read it, with its matching registrations and its own offers (ai §7.2). A request the predicate doesn't admit the branch to answers NOT_FOUND, like one that doesn't exist (T7, T65); a lead that ended stays readable to a branch that answered it, ended.",
+        "description": "For the branch's staff holding `answer_requests` (M06): the request as the branch may read it, with its matching registrations and its own offers (ai §7.2). A request the predicate doesn't admit the branch to answers NOT_FOUND, like one that doesn't exist (T7, T65); a lead that ended, or a revision the branch isn't eligible for, stays readable to a branch that offered on it, ended, as of the revision its offer answered. Other staff of the branch get FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1390,7 +1510,7 @@
                   "open": {
                     "summary": "Ben's request as Boutique A reads it: no budget, name or phone",
                     "value": {
-                      "id": "int_ben_tv_43",
+                      "id": "int_tv43_a",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -1466,9 +1586,9 @@
                       "warranty": "required",
                       "photos": [
                         {
-                          "id": "upl_ben_tv_photo",
-                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
                       "matches": [
@@ -1539,13 +1659,13 @@
                       ],
                       "offers": [
                         {
-                          "id": "off_boutique_a_ben_tv",
+                          "id": "off_tv43_boutique_a",
                           "version": 1,
                           "state": "sent"
                         }
                       ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -1567,6 +1687,26 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -1642,7 +1782,7 @@
       "post": {
         "operationId": "reportIntent",
         "summary": "Report a request",
-        "description": "For the branch's staff, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it.",
+        "description": "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1694,7 +1834,7 @@
                     "summary": "Report received",
                     "value": {
                       "id": "rep_mock_1",
-                      "received_at": "2026-12-02T08:40:00Z"
+                      "received_at": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -1716,6 +1856,26 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -1807,11 +1967,281 @@
         }
       }
     },
+    "/v1/branches/{branch_id}/offers": {
+      "get": {
+        "operationId": "listBranchOffers",
+        "summary": "List the branch's offers",
+        "description": "For the branch's staff holding `answer_requests` (Espace Pro's Offres): the branch's own private offers, by state, never whether the buyer sees one (T8). Other staff of the branch get FORBIDDEN.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BranchOfferState"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the branch's offers",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchOfferPage"
+                },
+                "examples": {
+                  "sent": {
+                    "summary": "Boutique A's offers",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "off_tv43_boutique_a",
+                          "version": 1,
+                          "intent_id": "int_tv43_a",
+                          "intent_revision": 1,
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "product": {
+                            "variant": {
+                              "id": "var_ecranor_43ex1",
+                              "title": "Écranor 43EX1 · 43 pouces",
+                              "brand": "Écranor",
+                              "model": "43EX1",
+                              "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": [
+                                {
+                                  "type": "number",
+                                  "key": "ecran_pouces",
+                                  "label": "Écran",
+                                  "value": 43,
+                                  "display": "43 pouces",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "boolean",
+                                  "key": "wifi",
+                                  "label": "Wi-Fi",
+                                  "value": true,
+                                  "display": "Oui",
+                                  "on_card": true
+                                },
+                                {
+                                  "type": "choice",
+                                  "key": "resolution",
+                                  "label": "Résolution",
+                                  "value": "full_hd",
+                                  "display": "Full HD",
+                                  "on_card": false
+                                }
+                              ],
+                              "image": {
+                                "id": "img_ecranor_43ex1",
+                                "kind": "exact",
+                                "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                                "sizes": [
+                                  {
+                                    "width": 160,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                  },
+                                  {
+                                    "width": 320,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                  },
+                                  {
+                                    "width": 640,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                  },
+                                  {
+                                    "width": 1200,
+                                    "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                  }
+                                ]
+                              }
+                            },
+                            "catalog_version": 1,
+                            "condition": "new",
+                            "alternative": false
+                          },
+                          "quantity": 1,
+                          "total_xof": 170000,
+                          "valid_until": "2026-12-05T18:00:00Z",
+                          "state": "sent",
+                          "sent_at": "2026-12-02T09:10:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:30:00Z"
+                    }
+                  },
+                  "empty": {
+                    "summary": "No offer yet",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-02T09:30:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/branches/{branch_id}/offers/{offer_id}": {
       "get": {
         "operationId": "getBranchOffer",
         "summary": "Read the branch's offer",
-        "description": "For the branch's staff: its own offer and its state, never whether the buyer sees it (T8). Another branch's offer answers NOT_FOUND (T7, T10).",
+        "description": "For the branch's staff holding `answer_requests`: its own offer and its state, never whether the buyer sees it (T8), nor a read URL of its photos (T71). Another branch's offer answers NOT_FOUND (T7, T10); other staff of the branch, FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1847,11 +2277,11 @@
                 },
                 "examples": {
                   "sent": {
-                    "summary": "Boutique A's offer, as its staff read it",
+                    "summary": "Boutique A's offer, as its staff read it: its photos by id, no URL",
                     "value": {
-                      "id": "off_boutique_a_ben_tv",
+                      "id": "off_tv43_boutique_a",
                       "version": 1,
-                      "intent_id": "int_ben_tv_43",
+                      "intent_id": "int_tv43_a",
                       "intent_revision": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -1938,15 +2368,11 @@
                       "valid_until": "2026-12-05T18:00:00Z",
                       "warranty_months": 12,
                       "note": "Carton neuf, télécommande et piles incluses.",
-                      "photos": [
-                        {
-                          "id": "upl_boutique_a_tv_carton",
-                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
-                        }
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "photo_ids": [
+                        "upl_boutique_a_tv_carton"
                       ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
                       "state": "sent",
                       "sent_at": "2026-12-02T09:10:00Z"
                     }
@@ -1954,9 +2380,9 @@
                   "to_reconfirm": {
                     "summary": "Waiting for reconfirmation after Ben's revision",
                     "value": {
-                      "id": "off_boutique_a_ben_tv",
+                      "id": "off_tv43_boutique_a",
                       "version": 1,
-                      "intent_id": "int_ben_tv_43",
+                      "intent_id": "int_tv43_a",
                       "intent_revision": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -2043,15 +2469,11 @@
                       "valid_until": "2026-12-05T18:00:00Z",
                       "warranty_months": 12,
                       "note": "Carton neuf, télécommande et piles incluses.",
-                      "photos": [
-                        {
-                          "id": "upl_boutique_a_tv_carton",
-                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
-                        }
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T10:00:00Z",
+                      "photo_ids": [
+                        "upl_boutique_a_tv_carton"
                       ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
                       "state": "to_reconfirm",
                       "sent_at": "2026-12-02T09:10:00Z"
                     }
@@ -2080,6 +2502,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -2095,6 +2537,589 @@
                 "examples": {
                   "NOT_FOUND": {
                     "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/offers/{offer_id}/revisions": {
+      "post": {
+        "operationId": "reviseOffer",
+        "summary": "Revise or reconfirm an offer",
+        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; stock short, STOCK_CONFLICT.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "offer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferRevise"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Revise or reconfirm an offer",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchOffer"
+                },
+                "examples": {
+                  "reconfirmed": {
+                    "summary": "Reconfirmed for revision 2, at a lower price",
+                    "value": {
+                      "id": "off_tv43_boutique_a",
+                      "version": 2,
+                      "intent_id": "int_tv43_a",
+                      "intent_revision": 2,
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "unit_price_xof": 160000,
+                      "fees": [
+                        {
+                          "label": "Installation",
+                          "amount_xof": 5000
+                        }
+                      ],
+                      "total_xof": 165000,
+                      "valid_until": "2026-12-05T18:00:00Z",
+                      "warranty_months": 12,
+                      "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T10:20:00Z",
+                      "photo_ids": [
+                        "upl_boutique_a_tv_carton"
+                      ],
+                      "state": "sent",
+                      "sent_at": "2026-12-02T10:20:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT, OFFER_STALE, STOCK_CONFLICT, MEDIA_NOT_READY",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "OFFER_STALE": {
+                    "$ref": "#/components/examples/OFFER_STALE"
+                  },
+                  "STOCK_CONFLICT": {
+                    "$ref": "#/components/examples/STOCK_CONFLICT"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/offers/{offer_id}/withdrawal": {
+      "post": {
+        "operationId": "withdrawOffer",
+        "summary": "Withdraw an offer",
+        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "offer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Withdraw an offer",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchOffer"
+                },
+                "examples": {
+                  "withdrawn": {
+                    "summary": "Withdrawn by Boutique A: still version 1",
+                    "value": {
+                      "id": "off_tv43_boutique_a",
+                      "version": 1,
+                      "intent_id": "int_tv43_a",
+                      "intent_revision": 1,
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "unit_price_xof": 165000,
+                      "fees": [
+                        {
+                          "label": "Installation",
+                          "amount_xof": 5000
+                        }
+                      ],
+                      "total_xof": 170000,
+                      "valid_until": "2026-12-05T18:00:00Z",
+                      "warranty_months": 12,
+                      "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "photo_ids": [
+                        "upl_boutique_a_tv_carton"
+                      ],
+                      "state": "withdrawn",
+                      "sent_at": "2026-12-02T09:10:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -6065,7 +7090,7 @@
                   "published": {
                     "summary": "Ben's request, published",
                     "value": {
-                      "id": "int_ben_tv_43",
+                      "id": "int_tv43_a",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -6137,13 +7162,13 @@
                       "warranty": "required",
                       "photos": [
                         {
-                          "id": "upl_ben_tv_photo",
-                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
                           "url_expires_at": "2026-12-02T09:40:00Z"
                         }
                       ],
                       "eligible_branches": 3,
-                      "offers_received": 1,
+                      "offers_received": 0,
                       "version": 1,
                       "expires_at": "2026-12-09T08:40:00Z",
                       "created_at": "2026-12-02T08:40:00Z",
@@ -6303,7 +7328,7 @@
                   "active": {
                     "summary": "Ben's request, with its private budget",
                     "value": {
-                      "id": "int_ben_tv_43",
+                      "id": "int_tv43_a",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -6375,9 +7400,9 @@
                       "warranty": "required",
                       "photos": [
                         {
-                          "id": "upl_ben_tv_photo",
-                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
                       "eligible_branches": 3,
@@ -6386,13 +7411,13 @@
                       "expires_at": "2026-12-09T08:40:00Z",
                       "created_at": "2026-12-02T08:40:00Z",
                       "updated_at": "2026-12-02T08:40:00Z",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   },
                   "archived_product": {
                     "summary": "Its product archived since: no branch becomes eligible; revise or close",
                     "value": {
-                      "id": "int_ben_tv_43",
+                      "id": "int_tv43_a",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -6464,9 +7489,9 @@
                       "warranty": "required",
                       "photos": [
                         {
-                          "id": "upl_ben_tv_photo",
-                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
                       "eligible_branches": 0,
@@ -6475,7 +7500,7 @@
                       "expires_at": "2026-12-09T08:40:00Z",
                       "created_at": "2026-12-02T08:40:00Z",
                       "updated_at": "2026-12-02T08:40:00Z",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -6613,7 +7638,7 @@
                     "summary": "Wi-Fi now preferred: a new revision, Boutique A's offer to reconfirm",
                     "value": {
                       "intent": {
-                        "id": "int_ben_tv_43",
+                        "id": "int_tv43_a",
                         "state": "active",
                         "revision": 2,
                         "product": {
@@ -6685,9 +7710,9 @@
                         "warranty": "required",
                         "photos": [
                           {
-                            "id": "upl_ben_tv_photo",
-                            "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                            "url_expires_at": "2026-12-02T09:40:00Z"
+                            "id": "upl_tv43_reference",
+                            "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                            "url_expires_at": "2026-12-02T11:00:00Z"
                           }
                         ],
                         "eligible_branches": 4,
@@ -6696,21 +7721,21 @@
                         "expires_at": "2026-12-09T08:40:00Z",
                         "created_at": "2026-12-02T08:40:00Z",
                         "updated_at": "2026-12-02T10:00:00Z",
-                        "server_time": "2026-12-02T08:40:00Z"
+                        "server_time": "2026-12-02T10:00:00Z"
                       },
                       "material": true,
                       "reconfirm_offer_ids": [
-                        "off_boutique_a_ben_tv"
+                        "off_tv43_boutique_a"
                       ],
                       "withdrawn_offer_ids": [],
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T10:00:00Z"
                     }
                   },
                   "budget": {
-                    "summary": "A lower budget: no revision, no shop told",
+                    "summary": "A lower budget: no revision, no shop told; Boutique A's offer now above it, left out",
                     "value": {
                       "intent": {
-                        "id": "int_ben_tv_43",
+                        "id": "int_tv43_a",
                         "state": "active",
                         "revision": 1,
                         "product": {
@@ -6782,9 +7807,9 @@
                         "warranty": "required",
                         "photos": [
                           {
-                            "id": "upl_ben_tv_photo",
-                            "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                            "url_expires_at": "2026-12-02T09:40:00Z"
+                            "id": "upl_tv43_reference",
+                            "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                            "url_expires_at": "2026-12-02T11:00:00Z"
                           }
                         ],
                         "eligible_branches": 3,
@@ -6792,13 +7817,13 @@
                         "version": 2,
                         "expires_at": "2026-12-09T08:40:00Z",
                         "created_at": "2026-12-02T08:40:00Z",
-                        "updated_at": "2026-12-02T08:40:00Z",
-                        "server_time": "2026-12-02T08:40:00Z"
+                        "updated_at": "2026-12-02T10:00:00Z",
+                        "server_time": "2026-12-02T10:00:00Z"
                       },
                       "material": false,
                       "reconfirm_offer_ids": [],
                       "withdrawn_offer_ids": [],
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T10:00:00Z"
                     }
                   }
                 }
@@ -6930,7 +7955,7 @@
       "post": {
         "operationId": "closeIntent",
         "summary": "Close a request",
-        "description": "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). Closing a closed request answers it as it is; a reserved one answers STATE_CONFLICT until its reservation ends.",
+        "description": "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). A retry with the same key answers the close it made; a reserved request answers STATE_CONFLICT until its reservation ends.",
         "parameters": [
           {
             "name": "intent_id",
@@ -6942,11 +7967,14 @@
             }
           },
           {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
             "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Close a request",
             "headers": {
               "Cache-Control": {
@@ -6960,9 +7988,9 @@
                 },
                 "examples": {
                   "closed": {
-                    "summary": "Closed by Ben",
+                    "summary": "Closed by Ben: no branch is eligible for a closed request",
                     "value": {
-                      "id": "int_ben_tv_43",
+                      "id": "int_tv43_a",
                       "state": "closed",
                       "revision": 1,
                       "product": {
@@ -7034,18 +8062,18 @@
                       "warranty": "required",
                       "photos": [
                         {
-                          "id": "upl_ben_tv_photo",
-                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-03T13:00:00Z"
                         }
                       ],
-                      "eligible_branches": 3,
+                      "eligible_branches": 0,
                       "offers_received": 1,
                       "version": 2,
                       "expires_at": "2026-12-09T08:40:00Z",
                       "created_at": "2026-12-02T08:40:00Z",
-                      "updated_at": "2026-12-02T08:40:00Z",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "updated_at": "2026-12-03T12:00:00Z",
+                      "server_time": "2026-12-03T12:00:00Z"
                     }
                   }
                 }
@@ -7093,7 +8121,7 @@
             }
           },
           "409": {
-            "description": "VERSION_CONFLICT, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -7105,6 +8133,9 @@
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
                   "VERSION_CONFLICT": {
                     "$ref": "#/components/examples/VERSION_CONFLICT"
                   },
@@ -7165,7 +8196,7 @@
       "get": {
         "operationId": "listIntentMatches",
         "summary": "Compare a request's offers",
-        "description": "For its buyer (B09): the request's private offers alone (FQ51; T66), each checked again at this read: an offer above the budget, from a branch no longer eligible, or for an old revision isn't reservable, and the first two aren't listed (spec §5; T8, T65). Every card has the same fields in the same order (T73). In receipt order by default (FQ61), or by comparable total or recency, then id (T28). Anyone else gets NOT_FOUND (T7).",
+        "description": "For its buyer (B09): the request's private offers alone (FQ51; T66), current and past, each checked again at this read (spec §5): only an active one is reservable; one waiting for reconfirmation, withdrawn (by its shop, for a revision its branch isn't eligible for, or with its registration paused, removed or unavailable), expired or declined stays listed with its action disabled (T27); an offer above the budget is never listed (T8). Every card has the same fields in the same order (T73). In receipt order by default (FQ61), or by comparable total or recency, then id (T28). Anyone else gets NOT_FOUND (T7).",
         "parameters": [
           {
             "name": "intent_id",
@@ -7180,7 +8211,7 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "description": "received (the default), total (lowest first) or recent (newest change first).",
+            "description": "received (the default), total (lowest first) or recent (the newest `revised_at` or `received_at` first).",
             "schema": {
               "type": "string",
               "enum": [
@@ -7241,9 +8272,9 @@
                     "value": {
                       "items": [
                         {
-                          "id": "off_boutique_a_ben_tv",
+                          "id": "off_tv43_boutique_a",
                           "version": 1,
-                          "intent_id": "int_ben_tv_43",
+                          "intent_id": "int_tv43_a",
                           "intent_revision": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
@@ -7330,28 +8361,28 @@
                           "valid_until": "2026-12-05T18:00:00Z",
                           "warranty_months": 12,
                           "note": "Carton neuf, télécommande et piles incluses.",
+                          "thread_id": "thr_tv43_boutique_a",
+                          "server_time": "2026-12-02T09:30:00Z",
                           "photos": [
                             {
                               "id": "upl_boutique_a_tv_carton",
                               "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                              "url_expires_at": "2026-12-02T09:40:00Z"
+                              "url_expires_at": "2026-12-02T10:30:00Z"
                             }
                           ],
-                          "thread_id": "thr_ben_boutique_a",
-                          "server_time": "2026-12-02T08:40:00Z",
                           "state": "active",
                           "storefront_id": "boutique-a-gounghin",
                           "received_at": "2026-12-02T09:10:00Z"
                         }
                       ],
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   },
                   "none": {
                     "summary": "No offer yet",
                     "value": {
                       "items": [],
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -7448,7 +8479,7 @@
       "post": {
         "operationId": "createOffer",
         "summary": "Answer a lead with an offer",
-        "description": "For staff of the branch named holding `answer_requests` (spec §5, §18): a private offer from one of the lead's matching registrations, answering its current revision (T26), with the catalog snapshot (T72). It answers the same whether or not the offer is within the buyer's budget: one above it is left out of the buyer's results and reads like any other here (T8). A branch the predicate doesn't admit gets NOT_FOUND (T7, T65); a lead no longer open, STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; more units than the branch's free stock of that variant and condition, STOCK_CONFLICT with `available`; a photo not ready, MEDIA_NOT_READY.",
+        "description": "For staff of the branch named holding `answer_requests` (spec §5, §18): a private offer from one of the lead's matching registrations, for the quantity its current revision asks (T26), with the catalog snapshot (T72); the server computes its total. It answers the same whether or not the offer is within the buyer's budget: one above it is left out of the buyer's results and reads like any other here (T8). The predicate is asked first: a branch it doesn't admit gets NOT_FOUND (T7, T65) and never learns of a newer revision; then a lead no longer open, STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; more units than the branch's free stock of that variant and condition, STOCK_CONFLICT with `available`; a photo not ready, MEDIA_NOT_READY.",
         "parameters": [
           {
             "name": "intent_id",
@@ -7490,9 +8521,9 @@
                   "sent": {
                     "summary": "Boutique A's offer, sent",
                     "value": {
-                      "id": "off_boutique_a_ben_tv",
+                      "id": "off_tv43_boutique_a",
                       "version": 1,
-                      "intent_id": "int_ben_tv_43",
+                      "intent_id": "int_tv43_a",
                       "intent_revision": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -7579,15 +8610,11 @@
                       "valid_until": "2026-12-05T18:00:00Z",
                       "warranty_months": 12,
                       "note": "Carton neuf, télécommande et piles incluses.",
-                      "photos": [
-                        {
-                          "id": "upl_boutique_a_tv_carton",
-                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
-                        }
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:10:00Z",
+                      "photo_ids": [
+                        "upl_boutique_a_tv_carton"
                       ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
                       "state": "sent",
                       "sent_at": "2026-12-02T09:10:00Z"
                     }
@@ -7771,9 +8798,9 @@
                 },
                 "examples": {
                   "renewed": {
-                    "summary": "Seven more days from now",
+                    "summary": "Seven more days from the renewal, on 8 December at 10:00",
                     "value": {
-                      "id": "int_ben_tv_43",
+                      "id": "int_tv43_a",
                       "state": "active",
                       "revision": 1,
                       "product": {
@@ -7845,18 +8872,18 @@
                       "warranty": "required",
                       "photos": [
                         {
-                          "id": "upl_ben_tv_photo",
-                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_ben_tv_photo?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-08T11:00:00Z"
                         }
                       ],
                       "eligible_branches": 3,
                       "offers_received": 1,
                       "version": 2,
-                      "expires_at": "2026-12-09T08:40:00Z",
+                      "expires_at": "2026-12-15T10:00:00Z",
                       "created_at": "2026-12-02T08:40:00Z",
-                      "updated_at": "2026-12-02T08:40:00Z",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "updated_at": "2026-12-08T10:00:00Z",
+                      "server_time": "2026-12-08T10:00:00Z"
                     }
                   }
                 }
@@ -8013,8 +9040,8 @@
                     "value": {
                       "items": [
                         {
-                          "id": "thr_ben_boutique_a",
-                          "intent_id": "int_ben_tv_43",
+                          "id": "thr_tv43_boutique_a",
+                          "intent_id": "int_tv43_a",
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -8123,7 +9150,7 @@
       "post": {
         "operationId": "openLeadThread",
         "summary": "Open a thread on a lead",
-        "description": "For staff of the branch named, through the predicate (T65): opens the branch's one thread with the buyer, or answers the one it has (spec §5: the same thread on retries). A lead no longer open answers STATE_CONFLICT.",
+        "description": "For staff of the branch named holding `answer_requests`, through the predicate (T65): opens the branch's one thread with the buyer, or answers the one it has (spec §5: the same thread on retries). A lead no longer open answers STATE_CONFLICT; other staff of the branch, FORBIDDEN.",
         "parameters": [
           {
             "name": "intent_id",
@@ -8165,8 +9192,8 @@
                   "opened": {
                     "summary": "Boutique A's thread with Ben",
                     "value": {
-                      "id": "thr_ben_boutique_a",
-                      "intent_id": "int_ben_tv_43",
+                      "id": "thr_tv43_boutique_a",
+                      "intent_id": "int_tv43_a",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -8199,6 +9226,26 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -8787,7 +9834,7 @@
                     "value": {
                       "items": [
                         {
-                          "id": "int_ben_tv_43",
+                          "id": "int_tv43_a",
                           "state": "active",
                           "title": "Smart TV 43 pouces",
                           "image": {
@@ -8818,13 +9865,15 @@
                           "expires_at": "2026-12-09T08:40:00Z",
                           "updated_at": "2026-12-02T08:40:00Z"
                         }
-                      ]
+                      ],
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   },
                   "empty": {
                     "summary": "No request yet",
                     "value": {
-                      "items": []
+                      "items": [],
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -9156,8 +10205,8 @@
                   "ticket": {
                     "summary": "A signed URL for Ben's photo",
                     "value": {
-                      "upload_id": "upl_ben_tv_photo",
-                      "upload_url": "https://storage.example.invalid/upload/sign/pending/upl_ben_tv_photo?token=mock",
+                      "upload_id": "upl_tv43_reference",
+                      "upload_url": "https://storage.example.invalid/upload/sign/pending/upl_tv43_reference?token=mock",
                       "headers": [
                         {
                           "name": "Content-Type",
@@ -9168,8 +10217,8 @@
                           "value": "no-store"
                         }
                       ],
-                      "expires_at": "2026-12-02T08:50:00Z",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "expires_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:30:00Z"
                     }
                   }
                 }
@@ -9318,7 +10367,7 @@
                   "ready": {
                     "summary": "Ready to attach",
                     "value": {
-                      "id": "upl_ben_tv_photo",
+                      "id": "upl_tv43_reference",
                       "purpose": "request_photo",
                       "content_type": "image/jpeg",
                       "status": "ready",
@@ -11302,9 +12351,9 @@
                   "active": {
                     "summary": "Boutique A's offer, as Ben reads it",
                     "value": {
-                      "id": "off_boutique_a_ben_tv",
+                      "id": "off_tv43_boutique_a",
                       "version": 1,
-                      "intent_id": "int_ben_tv_43",
+                      "intent_id": "int_tv43_a",
                       "intent_revision": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -11391,18 +12440,203 @@
                       "valid_until": "2026-12-05T18:00:00Z",
                       "warranty_months": 12,
                       "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z",
                       "photos": [
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
                       "state": "active",
                       "storefront_id": "boutique-a-gounghin",
                       "received_at": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "revised": {
+                    "summary": "Revised by Boutique A: the earlier terms beside, for Comparer les changements",
+                    "value": {
+                      "id": "off_tv43_boutique_a",
+                      "version": 2,
+                      "intent_id": "int_tv43_a",
+                      "intent_revision": 2,
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "unit_price_xof": 160000,
+                      "fees": [
+                        {
+                          "label": "Installation",
+                          "amount_xof": 5000
+                        }
+                      ],
+                      "total_xof": 165000,
+                      "valid_until": "2026-12-05T18:00:00Z",
+                      "warranty_months": 12,
+                      "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T10:20:00Z",
+                      "photos": [
+                        {
+                          "id": "upl_boutique_a_tv_carton",
+                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "url_expires_at": "2026-12-02T11:20:00Z"
+                        }
+                      ],
+                      "state": "active",
+                      "storefront_id": "boutique-a-gounghin",
+                      "received_at": "2026-12-02T09:10:00Z",
+                      "revised_at": "2026-12-02T10:20:00Z",
+                      "previous": {
+                        "version": 1,
+                        "product": {
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "catalog_version": 1,
+                          "condition": "new",
+                          "alternative": false
+                        },
+                        "unit_price_xof": 165000,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
+                        "total_xof": 170000,
+                        "valid_until": "2026-12-05T18:00:00Z",
+                        "warranty_months": 12,
+                        "note": "Carton neuf, télécommande et piles incluses."
+                      }
                     }
                   }
                 }
@@ -11499,7 +12733,7 @@
       "post": {
         "operationId": "declineOffer",
         "summary": "Decline an offer",
-        "description": "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). Declining a declined offer answers it as it is; a reserved one answers STATE_CONFLICT.",
+        "description": "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "offer_id",
@@ -11509,10 +12743,16 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Decline an offer",
             "headers": {
               "Cache-Control": {
@@ -11528,9 +12768,9 @@
                   "declined": {
                     "summary": "Declined by Ben",
                     "value": {
-                      "id": "off_boutique_a_ben_tv",
+                      "id": "off_tv43_boutique_a",
                       "version": 1,
-                      "intent_id": "int_ben_tv_43",
+                      "intent_id": "int_tv43_a",
                       "intent_revision": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
@@ -11617,15 +12857,15 @@
                       "valid_until": "2026-12-05T18:00:00Z",
                       "warranty_months": 12,
                       "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z",
                       "photos": [
                         {
                           "id": "upl_boutique_a_tv_carton",
                           "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
+                          "url_expires_at": "2026-12-02T10:30:00Z"
                         }
                       ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
                       "state": "declined",
                       "storefront_id": "boutique-a-gounghin",
                       "received_at": "2026-12-02T09:10:00Z"
@@ -11676,288 +12916,7 @@
             }
           },
           "409": {
-            "description": "STATE_CONFLICT",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "STATE_CONFLICT": {
-                    "$ref": "#/components/examples/STATE_CONFLICT"
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "INVALID_REQUEST",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "INVALID_REQUEST": {
-                    "$ref": "#/components/examples/INVALID_REQUEST"
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "RATE_LIMITED",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "RATE_LIMITED": {
-                    "$ref": "#/components/examples/RATE_LIMITED"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/offers/{offer_id}/revisions": {
-      "post": {
-        "operationId": "reviseOffer",
-        "summary": "Revise or reconfirm an offer",
-        "description": "For staff of its branch holding `answer_requests`: a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26). The buyer accepts the new version afresh before reserving. Its branch no longer eligible answers NOT_FOUND (T65); the lead no longer open, a withdrawn or reserved offer, STATE_CONFLICT; an old revision, OFFER_STALE; stock short, STOCK_CONFLICT.",
-        "parameters": [
-          {
-            "name": "offer_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OfferRevise"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Revise or reconfirm an offer",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchOffer"
-                },
-                "examples": {
-                  "reconfirmed": {
-                    "summary": "Reconfirmed for revision 2",
-                    "value": {
-                      "id": "off_boutique_a_ben_tv",
-                      "version": 2,
-                      "intent_id": "int_ben_tv_43",
-                      "intent_revision": 2,
-                      "branch": {
-                        "id": "br_boutique_a_gounghin",
-                        "merchant_id": "mer_boutique_a",
-                        "name": "Boutique A",
-                        "zone": {
-                          "id": "zone_gounghin",
-                          "name": "Gounghin"
-                        }
-                      },
-                      "product": {
-                        "variant": {
-                          "id": "var_ecranor_43ex1",
-                          "title": "Écranor 43EX1 · 43 pouces",
-                          "brand": "Écranor",
-                          "model": "43EX1",
-                          "generic": false,
-                          "pack": {
-                            "count": 1
-                          },
-                          "attributes": [
-                            {
-                              "type": "number",
-                              "key": "ecran_pouces",
-                              "label": "Écran",
-                              "value": 43,
-                              "display": "43 pouces",
-                              "on_card": true
-                            },
-                            {
-                              "type": "boolean",
-                              "key": "wifi",
-                              "label": "Wi-Fi",
-                              "value": true,
-                              "display": "Oui",
-                              "on_card": true
-                            },
-                            {
-                              "type": "choice",
-                              "key": "resolution",
-                              "label": "Résolution",
-                              "value": "full_hd",
-                              "display": "Full HD",
-                              "on_card": false
-                            }
-                          ],
-                          "image": {
-                            "id": "img_ecranor_43ex1",
-                            "kind": "exact",
-                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
-                            "sizes": [
-                              {
-                                "width": 160,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
-                              },
-                              {
-                                "width": 320,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
-                              },
-                              {
-                                "width": 640,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
-                              },
-                              {
-                                "width": 1200,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
-                              }
-                            ]
-                          }
-                        },
-                        "catalog_version": 1,
-                        "condition": "new",
-                        "alternative": false
-                      },
-                      "quantity": 1,
-                      "unit_price_xof": 165000,
-                      "fees": [
-                        {
-                          "label": "Installation",
-                          "amount_xof": 5000
-                        }
-                      ],
-                      "total_xof": 170000,
-                      "valid_until": "2026-12-05T18:00:00Z",
-                      "warranty_months": 12,
-                      "note": "Carton neuf, télécommande et piles incluses.",
-                      "photos": [
-                        {
-                          "id": "upl_boutique_a_tv_carton",
-                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
-                        }
-                      ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
-                      "state": "sent",
-                      "sent_at": "2026-12-02T10:20:00Z"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UNAUTHENTICATED",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "UNAUTHENTICATED": {
-                    "$ref": "#/components/examples/UNAUTHENTICATED"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "FORBIDDEN": {
-                    "$ref": "#/components/examples/FORBIDDEN"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "NOT_FOUND": {
-                    "$ref": "#/components/examples/NOT_FOUND"
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT, OFFER_STALE, STOCK_CONFLICT, MEDIA_NOT_READY",
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -11977,15 +12936,6 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
-                  },
-                  "OFFER_STALE": {
-                    "$ref": "#/components/examples/OFFER_STALE"
-                  },
-                  "STOCK_CONFLICT": {
-                    "$ref": "#/components/examples/STOCK_CONFLICT"
-                  },
-                  "MEDIA_NOT_READY": {
-                    "$ref": "#/components/examples/MEDIA_NOT_READY"
                   }
                 }
               }
@@ -12037,11 +12987,11 @@
         }
       }
     },
-    "/v1/offers/{offer_id}/withdrawal": {
+    "/v1/offers/{offer_id}/threads": {
       "post": {
-        "operationId": "withdrawOffer",
-        "summary": "Withdraw an offer",
-        "description": "For staff of its branch holding `answer_requests`: the buyer can no longer reserve it, and sees it withdrawn (spec §5). Withdrawing a withdrawn offer answers it as it is; a reserved one answers STATE_CONFLICT (its reservation decides).",
+        "operationId": "openOfferThread",
+        "summary": "Ask an offer's shop privately",
+        "description": "For the request's buyer (B09: ask privately): opens the one thread between the request and the offer's branch, or answers the one it has (spec §5: the same thread on retries). An offer above the budget, and anyone else's, answer NOT_FOUND (T7, T8); a request closed, expired or fulfilled, STATE_CONFLICT.",
         "parameters": [
           {
             "name": "offer_id",
@@ -12053,12 +13003,12 @@
             }
           },
           {
-            "$ref": "#/components/parameters/IfMatch"
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "responses": {
-          "200": {
-            "description": "Withdraw an offer",
+          "201": {
+            "description": "Ask an offer's shop privately",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -12067,16 +13017,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BranchOffer"
+                  "$ref": "#/components/schemas/Thread"
                 },
                 "examples": {
-                  "withdrawn": {
-                    "summary": "Withdrawn by Boutique A",
+                  "opened": {
+                    "summary": "Ben asks Boutique A about its offer",
                     "value": {
-                      "id": "off_boutique_a_ben_tv",
-                      "version": 2,
-                      "intent_id": "int_ben_tv_43",
-                      "intent_revision": 1,
+                      "id": "thr_tv43_boutique_a",
+                      "intent_id": "int_tv43_a",
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -12086,93 +13034,8 @@
                           "name": "Gounghin"
                         }
                       },
-                      "product": {
-                        "variant": {
-                          "id": "var_ecranor_43ex1",
-                          "title": "Écranor 43EX1 · 43 pouces",
-                          "brand": "Écranor",
-                          "model": "43EX1",
-                          "generic": false,
-                          "pack": {
-                            "count": 1
-                          },
-                          "attributes": [
-                            {
-                              "type": "number",
-                              "key": "ecran_pouces",
-                              "label": "Écran",
-                              "value": 43,
-                              "display": "43 pouces",
-                              "on_card": true
-                            },
-                            {
-                              "type": "boolean",
-                              "key": "wifi",
-                              "label": "Wi-Fi",
-                              "value": true,
-                              "display": "Oui",
-                              "on_card": true
-                            },
-                            {
-                              "type": "choice",
-                              "key": "resolution",
-                              "label": "Résolution",
-                              "value": "full_hd",
-                              "display": "Full HD",
-                              "on_card": false
-                            }
-                          ],
-                          "image": {
-                            "id": "img_ecranor_43ex1",
-                            "kind": "exact",
-                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
-                            "sizes": [
-                              {
-                                "width": 160,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
-                              },
-                              {
-                                "width": 320,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
-                              },
-                              {
-                                "width": 640,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
-                              },
-                              {
-                                "width": 1200,
-                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
-                              }
-                            ]
-                          }
-                        },
-                        "catalog_version": 1,
-                        "condition": "new",
-                        "alternative": false
-                      },
-                      "quantity": 1,
-                      "unit_price_xof": 165000,
-                      "fees": [
-                        {
-                          "label": "Installation",
-                          "amount_xof": 5000
-                        }
-                      ],
-                      "total_xof": 170000,
-                      "valid_until": "2026-12-05T18:00:00Z",
-                      "warranty_months": 12,
-                      "note": "Carton neuf, télécommande et piles incluses.",
-                      "photos": [
-                        {
-                          "id": "upl_boutique_a_tv_carton",
-                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
-                          "url_expires_at": "2026-12-02T09:40:00Z"
-                        }
-                      ],
-                      "thread_id": "thr_ben_boutique_a",
-                      "server_time": "2026-12-02T08:40:00Z",
-                      "state": "withdrawn",
-                      "sent_at": "2026-12-02T09:10:00Z"
+                      "state": "open",
+                      "created_at": "2026-12-02T09:12:00Z"
                     }
                   }
                 }
@@ -12199,26 +13062,6 @@
               }
             }
           },
-          "403": {
-            "description": "FORBIDDEN",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "FORBIDDEN": {
-                    "$ref": "#/components/examples/FORBIDDEN"
-                  }
-                }
-              }
-            }
-          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -12240,7 +13083,7 @@
             }
           },
           "409": {
-            "description": "VERSION_CONFLICT, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -12252,8 +13095,8 @@
                   "$ref": "#/components/schemas/Error"
                 },
                 "examples": {
-                  "VERSION_CONFLICT": {
-                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
@@ -22468,7 +23311,7 @@
       "get": {
         "operationId": "listThreadMessages",
         "summary": "Read a thread",
-        "description": "For its buyer and its branch's staff alone (spec §5): a branch's staff through the predicate, or through its offer on that revision (T65). Anyone else gets NOT_FOUND (T7, T10).",
+        "description": "For its buyer and its branch's staff holding `answer_requests` alone (spec §5): a branch's staff through the predicate, or through its offer on that revision (T65). The newest messages first. Anyone else gets NOT_FOUND (T7, T10).",
         "parameters": [
           {
             "name": "thread_id",
@@ -22518,11 +23361,11 @@
                 },
                 "examples": {
                   "two": {
-                    "summary": "Two messages",
+                    "summary": "Two messages, the newest first",
                     "value": {
                       "thread": {
-                        "id": "thr_ben_boutique_a",
-                        "intent_id": "int_ben_tv_43",
+                        "id": "thr_tv43_boutique_a",
+                        "intent_id": "int_tv43_a",
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -22538,19 +23381,19 @@
                       },
                       "items": [
                         {
-                          "id": "msg_ben_boutique_a_1",
-                          "author": "branch",
-                          "body": "Bonjour, le téléviseur est en boutique, vous pouvez passer le voir.",
-                          "sent_at": "2026-12-02T09:12:00Z"
-                        },
-                        {
-                          "id": "msg_ben_boutique_a_2",
+                          "id": "msg_tv43_boutique_a_2",
                           "author": "buyer",
                           "body": "Merci, je passe demain matin.",
                           "sent_at": "2026-12-02T09:25:00Z"
+                        },
+                        {
+                          "id": "msg_tv43_boutique_a_1",
+                          "author": "branch",
+                          "body": "Bonjour, le téléviseur est en boutique, vous pouvez passer le voir.",
+                          "sent_at": "2026-12-02T09:12:00Z"
                         }
                       ],
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -22645,7 +23488,7 @@
       "post": {
         "operationId": "sendThreadMessage",
         "summary": "Send a message",
-        "description": "For its buyer or its branch's staff. The app sends the message's delivery id as the `Idempotency-Key`, so a retried send returns the same message, once (spec §5). A read-only thread answers STATE_CONFLICT.",
+        "description": "For its buyer, or its branch's staff holding `answer_requests` with the branch named (T20). The app sends the message's delivery id as the `Idempotency-Key`, so a retried send returns the same message, once (spec §5). A read-only thread answers STATE_CONFLICT; other staff of the branch, FORBIDDEN.",
         "parameters": [
           {
             "name": "thread_id",
@@ -22687,7 +23530,7 @@
                   "sent": {
                     "summary": "Ben's reply",
                     "value": {
-                      "id": "msg_ben_boutique_a_2",
+                      "id": "msg_tv43_boutique_a_2",
                       "author": "buyer",
                       "body": "Merci, je passe demain matin.",
                       "sent_at": "2026-12-02T09:25:00Z"
@@ -22712,6 +23555,26 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -22810,7 +23673,7 @@
       "post": {
         "operationId": "reportThreadMessage",
         "summary": "Report a message",
-        "description": "For the thread's other party: reports a message to Studio with a reason (spec §19). Its author isn't told who reported it.",
+        "description": "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19). Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN.",
         "parameters": [
           {
             "name": "thread_id",
@@ -22839,7 +23702,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReportCreate"
+                "$ref": "#/components/schemas/ThreadReportCreate"
               }
             }
           }
@@ -22862,7 +23725,7 @@
                     "summary": "Report received",
                     "value": {
                       "id": "rep_mock_1",
-                      "received_at": "2026-12-02T08:40:00Z"
+                      "received_at": "2026-12-02T09:30:00Z"
                     }
                   }
                 }
@@ -22884,6 +23747,26 @@
                 "examples": {
                   "UNAUTHENTICATED": {
                     "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
                   }
                 }
               }
@@ -23965,8 +24848,8 @@
           "total_xof",
           "valid_until",
           "warranty_months",
-          "photos",
           "server_time",
+          "photo_ids",
           "state",
           "sent_at"
         ],
@@ -23979,7 +24862,7 @@
           "version": {
             "type": "integer",
             "minimum": 1,
-            "description": "The offer's version: a revision makes a new one."
+            "description": "The offer's version: only a revision makes a new one, and `If-Match` sends the version its sender saw."
           },
           "intent_id": {
             "type": "string",
@@ -23998,7 +24881,8 @@
           },
           "quantity": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "The quantity the revision asks for: every offer is for it (spec §5)."
           },
           "unit_price_xof": {
             "type": "integer",
@@ -24016,7 +24900,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The comparable total for the quantity: the price times the quantity, plus the fees (spec §5). In whole F CFA."
+            "description": "The comparable total for the requested quantity: the price times the quantity, plus the fees (spec §5), computed by the server. In whole F CFA."
           },
           "valid_until": {
             "type": "string",
@@ -24031,13 +24915,6 @@
           "note": {
             "type": "string"
           },
-          "photos": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PrivatePhoto"
-            },
-            "description": "The actual item, apart from the catalog's official image, which never stands for it (T71)."
-          },
           "thread_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
@@ -24049,6 +24926,15 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "description": "The uploads the branch attached, without a read URL: an offer's actual-item photos are read by the buyer and Studio alone (T71)."
+          },
           "state": {
             "$ref": "#/components/schemas/BranchOfferState"
           },
@@ -24056,7 +24942,35 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When it was sent."
+            "description": "When this version was sent."
+          }
+        }
+      },
+      "BranchOfferPage": {
+        "description": "The branch's offers: the newest sent first, then id.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchOfferSummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },
@@ -24072,6 +24986,75 @@
           "ended",
           "reserved"
         ]
+      },
+      "BranchOfferSummary": {
+        "description": "One of the branch's offers in its list (Espace Pro's Offres).",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "intent_id",
+          "intent_revision",
+          "branch",
+          "product",
+          "quantity",
+          "total_xof",
+          "valid_until",
+          "state",
+          "sent_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The record's version: send it back in `If-Match` to change the record."
+          },
+          "intent_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The request's reference (FQ48)."
+          },
+          "intent_revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "product": {
+            "$ref": "#/components/schemas/OfferProduct"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "The comparable total. In whole F CFA."
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it lapses."
+          },
+          "state": {
+            "$ref": "#/components/schemas/BranchOfferState"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When this version was sent."
+          }
+        }
       },
       "BranchProduct": {
         "description": "A branch's registration of a variant in one condition (cat §5.1): one per branch, variant and condition. Once Studio archives the variant (`variant_status`), it grants nothing and can only be removed; a merge moves it to the variant merged into (slice 2c).",
@@ -24601,7 +25584,7 @@
         }
       },
       "BuyerOffer": {
-        "description": "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it.",
+        "description": "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it. Reserving names the version reviewed, so a newer one needs the buyer's fresh acceptance (T27).",
         "type": "object",
         "required": [
           "id",
@@ -24616,8 +25599,8 @@
           "total_xof",
           "valid_until",
           "warranty_months",
-          "photos",
           "server_time",
+          "photos",
           "state",
           "received_at"
         ],
@@ -24630,7 +25613,7 @@
           "version": {
             "type": "integer",
             "minimum": 1,
-            "description": "The offer's version: a revision makes a new one."
+            "description": "The offer's version: only a revision makes a new one, and `If-Match` sends the version its sender saw."
           },
           "intent_id": {
             "type": "string",
@@ -24649,7 +25632,8 @@
           },
           "quantity": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "The quantity the revision asks for: every offer is for it (spec §5)."
           },
           "unit_price_xof": {
             "type": "integer",
@@ -24667,7 +25651,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The comparable total for the quantity: the price times the quantity, plus the fees (spec §5). In whole F CFA."
+            "description": "The comparable total for the requested quantity: the price times the quantity, plus the fees (spec §5), computed by the server. In whole F CFA."
           },
           "valid_until": {
             "type": "string",
@@ -24682,13 +25666,6 @@
           "note": {
             "type": "string"
           },
-          "photos": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PrivatePhoto"
-            },
-            "description": "The actual item, apart from the catalog's official image, which never stands for it (T71)."
-          },
           "thread_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
@@ -24699,6 +25676,13 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivatePhoto"
+            },
+            "description": "The actual item, read by the buyer and Studio alone (T71), apart from the catalog's official image, which never stands for it."
           },
           "state": {
             "$ref": "#/components/schemas/BuyerOfferState"
@@ -24713,11 +25697,20 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When the buyer could first see it: the default order (FQ61)."
+          },
+          "revised_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When its shop last revised it: the `recent` sort's time, with `received_at` before any."
+          },
+          "previous": {
+            "$ref": "#/components/schemas/OfferVersion"
           }
         }
       },
       "BuyerOfferState": {
-        "description": "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, or for a revision its branch isn't eligible for (FQ69); expired; declined by the buyer; reserved.",
+        "description": "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved. Only active is reservable; the others stay readable with their action disabled (T27).",
         "type": "string",
         "enum": [
           "active",
@@ -24748,7 +25741,11 @@
             "$ref": "#/components/schemas/BuyerUploadPurpose"
           },
           "content_type": {
-            "$ref": "#/components/schemas/UploadContentType"
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/UploadStatus"
@@ -27662,7 +28659,7 @@
         }
       },
       "IntentChange": {
-        "description": "Edit a request (spec §4, §28), with `If-Match`. A material edit (the product, requirements, condition or quantity) makes a new revision, and earlier offers wait for their shop's reconfirmation (T26). Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
+        "description": "Edit a request (spec §4, §28), with `If-Match`. A material edit makes a new revision, and earlier offers wait for their shop's reconfirmation (T26): the product, requirements, condition or quantity (spec §4), and the warranty or whether alternatives are welcome, since both decide which offers comply. The description and photos aren't material: shops read the current ones. Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
         "type": "object",
         "properties": {
           "product": {
@@ -27838,7 +28835,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 512,
-            "description": "The next page's cursor."
+            "description": "The next page's cursor; absent on the last page."
           },
           "server_time": {
             "type": "string",
@@ -27852,7 +28849,8 @@
         "description": "The buyer's requests: active and reserved first, then by last change, then id.",
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "server_time"
         ],
         "properties": {
           "items": {
@@ -27866,6 +28864,12 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },
@@ -28028,7 +29032,7 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$",
               "description": "An opaque id."
             },
-            "description": "Shown \"À reconfirmer\" until their shop answers (T26)."
+            "description": "Offers the buyer can see, shown \"À reconfirmer\" until their shop answers (T26). An offer above the budget is never named (T8)."
           },
           "withdrawn_offer_ids": {
             "type": "array",
@@ -28037,7 +29041,7 @@
               "pattern": "^[A-Za-z0-9_-]{1,64}$",
               "description": "An opaque id."
             },
-            "description": "\"Cette offre n’est plus disponible pour ta recherche modifiée.\" (FQ69)."
+            "description": "Offers the buyer could see, now \"Cette offre n’est plus disponible pour ta recherche modifiée.\" (FQ69). An offer above the budget is never named (T8)."
           },
           "server_time": {
             "type": "string",
@@ -28185,7 +29189,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When it leaves the branch's queue."
+            "description": "When it leaves the branch's queue. Kept as it was when the lead ended for the branch, so a later renewal shows nowhere it doesn't reach."
           },
           "received_at": {
             "type": "string",
@@ -28196,7 +29200,7 @@
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "description": "The revision an offer answers."
+            "description": "The revision the branch may read and an offer answers: the current one while the predicate admits the branch, else the one its offer answered (T65)."
           },
           "product": {
             "$ref": "#/components/schemas/IntentProduct"
@@ -28302,7 +29306,8 @@
         "description": "A branch's leads: open first, then the newest received, then id.",
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "server_time"
         ],
         "properties": {
           "items": {
@@ -28316,6 +29321,12 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },
@@ -28329,7 +29340,7 @@
         ]
       },
       "LeadSummary": {
-        "description": "A request in a branch's Demandes: no budget, buyer name or phone (T8; FQ48).",
+        "description": "A request in a branch's Demandes (M05): the product, its requirements, the branch's registrations it matched and its own offer's state; no budget, buyer name or phone (T8; FQ48).",
         "type": "object",
         "required": [
           "id",
@@ -28341,7 +29352,8 @@
           "expires_at",
           "received_at",
           "title",
-          "answered"
+          "requirements",
+          "matches"
         ],
         "properties": {
           "id": {
@@ -28369,7 +29381,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When it leaves the branch's queue."
+            "description": "When it leaves the branch's queue. Kept as it was when the lead ended for the branch, so a later renewal shows nowhere it doesn't reach."
           },
           "received_at": {
             "type": "string",
@@ -28384,9 +29396,20 @@
           "image": {
             "$ref": "#/components/schemas/CatalogImage"
           },
-          "answered": {
-            "type": "boolean",
-            "description": "The branch has an offer on it."
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            }
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeadMatch"
+            }
+          },
+          "offer_state": {
+            "$ref": "#/components/schemas/BranchOfferState"
           }
         }
       },
@@ -28993,7 +30016,6 @@
           "branch_id",
           "registration_id",
           "intent_revision",
-          "quantity",
           "unit_price_xof",
           "fees",
           "valid_until",
@@ -29008,24 +30030,18 @@
           "registration_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "One of the lead's `matches`: another answers INVALID_REQUEST naming it."
+            "description": "One of the lead's `matches`: another, or an alternative the request doesn't welcome, answers INVALID_REQUEST naming it."
           },
           "intent_revision": {
             "type": "integer",
             "minimum": 1,
             "description": "The request's revision answered; an older one answers OFFER_STALE (T26)."
           },
-          "quantity": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000,
-            "description": "Units offered, at most the request's."
-          },
           "unit_price_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The price of one unit. In whole F CFA."
+            "description": "The price of one unit. The offer is for the revision's quantity, so its total, the price times that quantity plus the fees, may not pass 1 000 000 000: a larger one answers INVALID_REQUEST naming `unit_price_xof`. In whole F CFA."
           },
           "fees": {
             "type": "array",
@@ -29044,7 +30060,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 60,
-            "description": "0 for no warranty."
+            "description": "0 for no warranty, which a request requiring one refuses: INVALID_REQUEST naming `warranty_months`."
           },
           "note": {
             "type": "string",
@@ -29062,7 +30078,7 @@
             },
             "maxItems": 6,
             "uniqueItems": true,
-            "description": "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer through short-lived URLs; each must be ready."
+            "description": "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer and Studio alone through short-lived URLs; each must be ready."
           }
         },
         "additionalProperties": false
@@ -29138,11 +30154,10 @@
         }
       },
       "OfferRevise": {
-        "description": "A new version of the offer, restating every term: a reconfirmation answers the request's current revision. The buyer accepts it afresh before reserving (spec §5).",
+        "description": "A new version of the offer, restating every term but its registration: a reconfirmation answers the request's current revision. The buyer accepts it afresh before reserving (spec §5; T27).",
         "type": "object",
         "required": [
           "intent_revision",
-          "quantity",
           "unit_price_xof",
           "fees",
           "valid_until",
@@ -29154,17 +30169,11 @@
             "minimum": 1,
             "description": "The request's revision answered; an older one answers OFFER_STALE (T26)."
           },
-          "quantity": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000,
-            "description": "Units offered, at most the request's."
-          },
           "unit_price_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The price of one unit. In whole F CFA."
+            "description": "The price of one unit. The offer is for the revision's quantity, so its total, the price times that quantity plus the fees, may not pass 1 000 000 000: a larger one answers INVALID_REQUEST naming `unit_price_xof`. In whole F CFA."
           },
           "fees": {
             "type": "array",
@@ -29183,7 +30192,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 60,
-            "description": "0 for no warranty."
+            "description": "0 for no warranty, which a request requiring one refuses: INVALID_REQUEST naming `warranty_months`."
           },
           "note": {
             "type": "string",
@@ -29201,10 +30210,63 @@
             },
             "maxItems": 6,
             "uniqueItems": true,
-            "description": "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer through short-lived URLs; each must be ready."
+            "description": "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer and Studio alone through short-lived URLs; each must be ready."
           }
         },
         "additionalProperties": false
+      },
+      "OfferVersion": {
+        "description": "An earlier version of an offer's terms, for \"Comparer les changements\" (B09 / Offre modifiée; T27).",
+        "type": "object",
+        "required": [
+          "version",
+          "product",
+          "unit_price_xof",
+          "fees",
+          "total_xof",
+          "valid_until",
+          "warranty_months"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "product": {
+            "$ref": "#/components/schemas/OfferProduct"
+          },
+          "unit_price_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "One unit's price. In whole F CFA."
+          },
+          "fees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferFee"
+            }
+          },
+          "total_xof": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "The comparable total then. In whole F CFA."
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it would have lapsed."
+          },
+          "warranty_months": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          }
+        }
       },
       "OpeningHours": {
         "description": "One opening period, in branch time. A day with no period is closed; a day can have two.",
@@ -32069,12 +33131,17 @@
             "maxLength": 1000,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "The message."
+          },
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Staff name the thread's branch (T20) and write as it; the buyer leaves it out. Another branch answers NOT_FOUND."
           }
         },
         "additionalProperties": false
       },
       "ThreadMessagePage": {
-        "description": "A thread's messages, the oldest first, then id.",
+        "description": "A thread's messages, the newest first, then id; each next page goes further back.",
         "type": "object",
         "required": [
           "thread",
@@ -32095,7 +33162,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 512,
-            "description": "The next page's cursor."
+            "description": "The cursor of the older messages; absent once the first is in."
           },
           "server_time": {
             "type": "string",
@@ -32104,6 +33171,31 @@
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
+      },
+      "ThreadReportCreate": {
+        "description": "Report a message to Studio, with a reason.",
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What the reporter adds."
+          },
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Staff name the thread's branch (T20); the buyer leaves it out."
+          }
+        },
+        "additionalProperties": false
       },
       "ThreadState": {
         "description": "open; read_only once the request ended for this branch, or Studio removed the request (spec §19).",
@@ -33043,7 +34135,7 @@
         }
       },
       "NO_ELIGIBLE_BRANCH": {
-        "summary": "No branch is eligible for these terms now (T65; ai §7.2): nothing was published or sent, and the draft stays on the phone. Edit the terms, add zones, or keep the draft.",
+        "summary": "No branch is eligible for these terms now (T65; ai §7.2): nothing was published, changed or sent. Edit the terms or add zones; an unpublished draft stays on the phone.",
         "value": {
           "code": "NO_ELIGIBLE_BRANCH",
           "message": "Aucun produit correspondant n’a encore été trouvé dans ces zones.",
@@ -33062,7 +34154,7 @@
         "summary": "The offer no longer answers the request as it stands: the request's revision moved, or the offer's version changed or lapsed (T26). Read both again; nothing was written.",
         "value": {
           "code": "OFFER_STALE",
-          "message": "Cette offre n’est plus à jour. Recharger pour voir la dernière version.",
+          "message": "L’offre ou la recherche a changé entre-temps. Recharger pour voir la dernière version.",
           "request_id": "req_mock_0001",
           "param": "intent_revision"
         }

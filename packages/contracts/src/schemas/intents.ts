@@ -9,19 +9,20 @@ import {
   amountXof,
   BranchRef,
   count,
+  cursor,
   displayText,
   id,
   input,
   instant,
   noteText,
-  page,
   serverTime,
+  timedPage,
   version,
   ZoneRef,
 } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogEntryKind, CatalogImage, CatalogVariantSummary, ItemCondition, Pack } from "./catalog.ts";
-import { UploadContentType, UploadStatus } from "./uploads.ts";
+import { UploadStatus } from "./uploads.ts";
 
 const ATTRIBUTE_KEY = "^[a-z][a-z0-9_]{0,39}$";
 
@@ -250,7 +251,7 @@ export const IntentSummary = named(
   }),
 );
 
-export const IntentPage = page(
+export const IntentPage = timedPage(
   "IntentPage",
   "The buyer's requests: active and reserved first, then by last change, then id.",
   IntentSummary,
@@ -258,7 +259,7 @@ export const IntentPage = page(
 
 export const IntentChange = named(
   "IntentChange",
-  "Edit a request (spec §4, §28), with `If-Match`. A material edit (the product, requirements, condition or quantity) makes a new revision, and earlier offers wait for their shop's reconfirmation (T26). Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
+  "Edit a request (spec §4, §28), with `If-Match`. A material edit makes a new revision, and earlier offers wait for their shop's reconfirmation (T26): the product, requirements, condition or quantity (spec §4), and the warranty or whether alternatives are welcome, since both decide which offers comply. The description and photos aren't material: shops read the current ones. Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
   input(
     {
       product: opt(IntentProductInput),
@@ -282,9 +283,13 @@ export const IntentRevision = named(
   Type.Object({
     intent: Intent,
     material: Type.Boolean({ description: "A new revision: earlier offers need their shop's reconfirmation." }),
-    reconfirm_offer_ids: Type.Array(id(), { description: 'Shown "À reconfirmer" until their shop answers (T26).' }),
+    reconfirm_offer_ids: Type.Array(id(), {
+      description:
+        'Offers the buyer can see, shown "À reconfirmer" until their shop answers (T26). An offer above the budget is never named (T8).',
+    }),
     withdrawn_offer_ids: Type.Array(id(), {
-      description: '"Cette offre n’est plus disponible pour ta recherche modifiée." (FQ69).',
+      description:
+        'Offers the buyer could see, now "Cette offre n’est plus disponible pour ta recherche modifiée." (FQ69). An offer above the budget is never named (T8).',
     }),
     server_time: serverTime(),
   }),
@@ -330,22 +335,26 @@ const leadFields = {
   quantity: Type.Integer({ minimum: 1 }),
   condition: IntentCondition,
   zone: ZoneRef,
-  expires_at: instant("When it leaves the branch's queue."),
+  expires_at: instant(
+    "When it leaves the branch's queue. Kept as it was when the lead ended for the branch, so a later renewal shows nowhere it doesn't reach.",
+  ),
   received_at: instant("When the branch first became eligible for it."),
 };
 
 export const LeadSummary = named(
   "LeadSummary",
-  "A request in a branch's Demandes: no budget, buyer name or phone (T8; FQ48).",
+  "A request in a branch's Demandes (M05): the product, its requirements, the branch's registrations it matched and its own offer's state; no budget, buyer name or phone (T8; FQ48).",
   Type.Object({
     ...leadFields,
     title: Type.String({ description: "The product's title." }),
     image: opt(CatalogImage),
-    answered: Type.Boolean({ description: "The branch has an offer on it." }),
+    requirements: Type.Array(Requirement),
+    matches: Type.Array(LeadMatch),
+    offer_state: opt(BranchOfferState),
   }),
 );
 
-export const LeadPage = page(
+export const LeadPage = timedPage(
   "LeadPage",
   "A branch's leads: open first, then the newest received, then id.",
   LeadSummary,
@@ -356,7 +365,11 @@ export const Lead = named(
   "A request as an eligible branch's staff read it (spec §5; ai §7.2): the product, requirements, condition, quantity, the branch's zone among the request's, the description and photos, the branch's matching registrations and its own offers. Never the budget, a buyer's name or phone, the other zones or another shop's offer (T8, T10; FQ48).",
   Type.Object({
     ...leadFields,
-    revision: Type.Integer({ minimum: 1, description: "The revision an offer answers." }),
+    revision: Type.Integer({
+      minimum: 1,
+      description:
+        "The revision the branch may read and an offer answers: the current one while the predicate admits the branch, else the one its offer answered (T65).",
+    }),
     product: IntentProduct,
     requirements: Type.Array(Requirement),
     description: Type.String(),
@@ -409,18 +422,24 @@ const offerTermFields = {
     minimum: 1,
     description: "The request's revision answered; an older one answers OFFER_STALE (T26).",
   }),
-  quantity: Type.Integer({ minimum: 1, maximum: 1000, description: "Units offered, at most the request's." }),
-  unit_price_xof: amountXof("The price of one unit.", 1),
+  unit_price_xof: amountXof(
+    "The price of one unit. The offer is for the revision's quantity, so its total, the price times that quantity plus the fees, may not pass 1 000 000 000: a larger one answers INVALID_REQUEST naming `unit_price_xof`.",
+    1,
+  ),
   fees: Type.Array(OfferFeeInput, { maxItems: 5 }),
   valid_until: instant("When the offer lapses: at most the request's expiry."),
-  warranty_months: Type.Integer({ minimum: 0, maximum: 60, description: "0 for no warranty." }),
+  warranty_months: Type.Integer({
+    minimum: 0,
+    maximum: 60,
+    description: "0 for no warranty, which a request requiring one refuses: INVALID_REQUEST naming `warranty_months`.",
+  }),
   note: opt(noteText(500, "What the shop adds: the item's state, what's included.")),
   photo_upload_ids: opt(
     Type.Array(id(), {
       maxItems: 6,
       uniqueItems: true,
       description:
-        "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer through short-lived URLs; each must be ready.",
+        "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer and Studio alone through short-lived URLs; each must be ready.",
     }),
   ),
 };
@@ -430,14 +449,16 @@ export const OfferCreate = named(
   "Answer a lead from one of the branch's matching registrations (spec §5; cat §7): its stock, price, fees, validity, warranty and photos of the actual item.",
   input({
     branch_id: id(),
-    registration_id: id("One of the lead's `matches`: another answers INVALID_REQUEST naming it."),
+    registration_id: id(
+      "One of the lead's `matches`: another, or an alternative the request doesn't welcome, answers INVALID_REQUEST naming it.",
+    ),
     ...offerTermFields,
   }),
 );
 
 export const OfferRevise = named(
   "OfferRevise",
-  "A new version of the offer, restating every term: a reconfirmation answers the request's current revision. The buyer accepts it afresh before reserving (spec §5).",
+  "A new version of the offer, restating every term but its registration: a reconfirmation answers the request's current revision. The buyer accepts it afresh before reserving (spec §5; T27).",
   input(offerTermFields),
 );
 
@@ -454,46 +475,103 @@ export const OfferProduct = named(
 
 const offerFields = {
   id: id(),
-  version: version("The offer's version: a revision makes a new one."),
+  version: version(
+    "The offer's version: only a revision makes a new one, and `If-Match` sends the version its sender saw.",
+  ),
   intent_id: id(),
   intent_revision: Type.Integer({ minimum: 1 }),
   branch: BranchRef,
   product: OfferProduct,
-  quantity: Type.Integer({ minimum: 1 }),
+  quantity: Type.Integer({
+    minimum: 1,
+    description: "The quantity the revision asks for: every offer is for it (spec §5).",
+  }),
   unit_price_xof: amountXof("One unit's price."),
   fees: Type.Array(OfferFee),
-  total_xof: amountXof("The comparable total for the quantity: the price times the quantity, plus the fees (spec §5)."),
+  total_xof: amountXof(
+    "The comparable total for the requested quantity: the price times the quantity, plus the fees (spec §5), computed by the server.",
+  ),
   valid_until: instant("When it lapses."),
   warranty_months: Type.Integer({ minimum: 0 }),
   note: opt(Type.String()),
-  photos: Type.Array(PrivatePhoto, {
-    description: "The actual item, apart from the catalog's official image, which never stands for it (T71).",
-  }),
   thread_id: opt(id("The thread between the buyer and this branch, once open.")),
   server_time: serverTime(),
 };
 
 export const BuyerOfferState = named(
   "BuyerOfferState",
-  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, or for a revision its branch isn't eligible for (FQ69); expired; declined by the buyer; reserved.",
+  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision its branch isn't eligible for (FQ69), or because its registration was paused, removed or made unavailable (cat §5.3); expired; declined by the buyer; reserved. Only active is reservable; the others stay readable with their action disabled (T27).",
   Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved"]),
+);
+
+export const OfferVersion = named(
+  "OfferVersion",
+  'An earlier version of an offer\'s terms, for "Comparer les changements" (B09 / Offre modifiée; T27).',
+  Type.Object({
+    version: Type.Integer({ minimum: 1 }),
+    product: OfferProduct,
+    unit_price_xof: amountXof("One unit's price."),
+    fees: Type.Array(OfferFee),
+    total_xof: amountXof("The comparable total then."),
+    valid_until: instant("When it would have lapsed."),
+    warranty_months: Type.Integer({ minimum: 0 }),
+    note: opt(Type.String()),
+  }),
 );
 
 export const BuyerOffer = named(
   "BuyerOffer",
-  "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it.",
+  "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it. Reserving names the version reviewed, so a newer one needs the buyer's fresh acceptance (T27).",
   Type.Object({
     ...offerFields,
+    photos: Type.Array(PrivatePhoto, {
+      description:
+        "The actual item, read by the buyer and Studio alone (T71), apart from the catalog's official image, which never stands for it.",
+    }),
     state: BuyerOfferState,
     storefront_id: opt(id("The branch's public storefront, for B31, once published.")),
     received_at: instant("When the buyer could first see it: the default order (FQ61)."),
+    revised_at: opt(instant("When its shop last revised it: the `recent` sort's time, with `received_at` before any.")),
+    previous: opt(OfferVersion),
   }),
 );
 
 export const BranchOffer = named(
   "BranchOffer",
   "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8).",
-  Type.Object({ ...offerFields, state: BranchOfferState, sent_at: instant("When it was sent.") }),
+  Type.Object({
+    ...offerFields,
+    photo_ids: Type.Array(id(), {
+      description:
+        "The uploads the branch attached, without a read URL: an offer's actual-item photos are read by the buyer and Studio alone (T71).",
+    }),
+    state: BranchOfferState,
+    sent_at: instant("When this version was sent."),
+  }),
+);
+
+export const BranchOfferSummary = named(
+  "BranchOfferSummary",
+  "One of the branch's offers in its list (Espace Pro's Offres).",
+  Type.Object({
+    id: id(),
+    version: version(),
+    intent_id: id("The request's reference (FQ48)."),
+    intent_revision: Type.Integer({ minimum: 1 }),
+    branch: BranchRef,
+    product: OfferProduct,
+    quantity: Type.Integer({ minimum: 1 }),
+    total_xof: amountXof("The comparable total."),
+    valid_until: instant("When it lapses."),
+    state: BranchOfferState,
+    sent_at: instant("When this version was sent."),
+  }),
+);
+
+export const BranchOfferPage = timedPage(
+  "BranchOfferPage",
+  "The branch's offers: the newest sent first, then id.",
+  BranchOfferSummary,
 );
 
 export const IntentMatchPage = named(
@@ -501,7 +579,7 @@ export const IntentMatchPage = named(
   "The request's private offers alone (FQ51; T66), in the order asked, then id: a page.",
   Type.Object({
     items: Type.Array(BuyerOffer),
-    next_cursor: opt(Type.String({ minLength: 1, maxLength: 512, description: "The next page's cursor." })),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
     server_time: serverTime(),
   }),
 );
@@ -546,11 +624,11 @@ export const ThreadMessage = named(
 
 export const ThreadMessagePage = named(
   "ThreadMessagePage",
-  "A thread's messages, the oldest first, then id.",
+  "A thread's messages, the newest first, then id; each next page goes further back.",
   Type.Object({
     thread: Thread,
     items: Type.Array(ThreadMessage),
-    next_cursor: opt(Type.String({ minLength: 1, maxLength: 512, description: "The next page's cursor." })),
+    next_cursor: opt(cursor("The cursor of the older messages; absent once the first is in.")),
     server_time: serverTime(),
   }),
 );
@@ -558,7 +636,24 @@ export const ThreadMessagePage = named(
 export const ThreadMessageCreate = named(
   "ThreadMessageCreate",
   "A message.",
-  input({ body: noteText(1000, "The message.") }),
+  input({
+    body: noteText(1000, "The message."),
+    branch_id: opt(
+      id(
+        "Staff name the thread's branch (T20) and write as it; the buyer leaves it out. Another branch answers NOT_FOUND.",
+      ),
+    ),
+  }),
+);
+
+export const ThreadReportCreate = named(
+  "ThreadReportCreate",
+  "Report a message to Studio, with a reason.",
+  input({
+    reason: ReportReason,
+    note: opt(noteText(500, "What the reporter adds.")),
+    branch_id: opt(id("Staff name the thread's branch (T20); the buyer leaves it out.")),
+  }),
 );
 
 export const LeadThreadOpen = named(
@@ -591,7 +686,7 @@ export const BuyerUpload = named(
   Type.Object({
     id: id(),
     purpose: BuyerUploadPurpose,
-    content_type: UploadContentType,
+    content_type: Type.Enum(["image/jpeg", "image/png"]),
     status: UploadStatus,
     rejection: opt(Type.Enum(["type", "size", "unreadable"], { description: "With rejected: why." })),
     created_at: instant("When the URL was issued."),

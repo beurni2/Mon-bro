@@ -83,9 +83,10 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/closure",
     summary: "Close a request",
     description:
-      "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). Closing a closed request answers it as it is; a reserved one answers STATE_CONFLICT until its reservation ends.",
+      "For its buyer: no new lead or offer from now; its leads end for their branches, who aren't told why, and its threads become read-only (spec §4). A retry with the same key answers the close it made; a reserved request answers STATE_CONFLICT until its reservation ends.",
+    idempotent: true,
     versioned: true,
-    ok: { status: 200, json: i.Intent },
+    ok: { status: 201, json: i.Intent },
     errors: ["STATE_CONFLICT"],
   },
   {
@@ -94,9 +95,14 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/leads",
     summary: "Read a branch's Demandes",
     description:
-      "For the branch's staff (M05 / Demandes): the requests the eligibility predicate admits the branch to, checked at this read whatever a notification said (T65), with no budget, buyer name or phone (T8; FQ48).",
-    query: Type.Object({ state: opt(i.LeadState), ...pageQuery }),
+      "For the branch's staff holding `answer_requests` (M05 / Demandes; spec §18): the requests the eligibility predicate admits the branch to, checked at this read whatever a notification said (T65), and those it offered on that ended or no longer reach it, ended, as of the revision its offer answered; never a lead it hadn't answered once it ended. The full current set, paged, never a delta. No budget, buyer name or phone (T8; FQ48). Other staff of the branch get FORBIDDEN.",
+    query: Type.Object({
+      state: opt(i.LeadState),
+      category_id: opt(Type.String({ minLength: 1, maxLength: 64, description: "Only this category's (ux M05)." })),
+      ...pageQuery,
+    }),
     ok: { status: 200, json: i.LeadPage },
+    errors: ["FORBIDDEN"],
   },
   {
     id: "getLead",
@@ -104,8 +110,9 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/leads/{intent_id}",
     summary: "Read a lead",
     description:
-      "For the branch's staff (M06): the request as the branch may read it, with its matching registrations and its own offers (ai §7.2). A request the predicate doesn't admit the branch to answers NOT_FOUND, like one that doesn't exist (T7, T65); a lead that ended stays readable to a branch that answered it, ended.",
+      "For the branch's staff holding `answer_requests` (M06): the request as the branch may read it, with its matching registrations and its own offers (ai §7.2). A request the predicate doesn't admit the branch to answers NOT_FOUND, like one that doesn't exist (T7, T65); a lead that ended, or a revision the branch isn't eligible for, stays readable to a branch that offered on it, ended, as of the revision its offer answered. Other staff of the branch get FORBIDDEN.",
     ok: { status: 200, json: i.Lead },
+    errors: ["FORBIDDEN"],
   },
   {
     id: "reportIntent",
@@ -113,10 +120,11 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/leads/{intent_id}/reports",
     summary: "Report a request",
     description:
-      "For the branch's staff, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it.",
+      "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it.",
     idempotent: true,
     body: i.ReportCreate,
     ok: { status: 201, json: i.ReportReceipt },
+    errors: ["FORBIDDEN"],
   },
   {
     id: "createOffer",
@@ -124,7 +132,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/offers",
     summary: "Answer a lead with an offer",
     description:
-      "For staff of the branch named holding `answer_requests` (spec §5, §18): a private offer from one of the lead's matching registrations, answering its current revision (T26), with the catalog snapshot (T72). It answers the same whether or not the offer is within the buyer's budget: one above it is left out of the buyer's results and reads like any other here (T8). A branch the predicate doesn't admit gets NOT_FOUND (T7, T65); a lead no longer open, STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; more units than the branch's free stock of that variant and condition, STOCK_CONFLICT with `available`; a photo not ready, MEDIA_NOT_READY.",
+      "For staff of the branch named holding `answer_requests` (spec §5, §18): a private offer from one of the lead's matching registrations, for the quantity its current revision asks (T26), with the catalog snapshot (T72); the server computes its total. It answers the same whether or not the offer is within the buyer's budget: one above it is left out of the buyer's results and reads like any other here (T8). The predicate is asked first: a branch it doesn't admit gets NOT_FOUND (T7, T65) and never learns of a newer revision; then a lead no longer open, STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; more units than the branch's free stock of that variant and condition, STOCK_CONFLICT with `available`; a photo not ready, MEDIA_NOT_READY.",
     idempotent: true,
     body: i.OfferCreate,
     ok: { status: 201, json: i.BranchOffer },
@@ -133,10 +141,10 @@ export const INTENT_OPERATIONS: Operation[] = [
   {
     id: "reviseOffer",
     method: "post",
-    path: "/v1/offers/{offer_id}/revisions",
+    path: "/v1/branches/{branch_id}/offers/{offer_id}/revisions",
     summary: "Revise or reconfirm an offer",
     description:
-      "For staff of its branch holding `answer_requests`: a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26). The buyer accepts the new version afresh before reserving. Its branch no longer eligible answers NOT_FOUND (T65); the lead no longer open, a withdrawn or reserved offer, STATE_CONFLICT; an old revision, OFFER_STALE; stock short, STOCK_CONFLICT.",
+      "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; stock short, STOCK_CONFLICT.",
     idempotent: true,
     versioned: true,
     body: i.OfferRevise,
@@ -146,12 +154,13 @@ export const INTENT_OPERATIONS: Operation[] = [
   {
     id: "withdrawOffer",
     method: "post",
-    path: "/v1/offers/{offer_id}/withdrawal",
+    path: "/v1/branches/{branch_id}/offers/{offer_id}/withdrawal",
     summary: "Withdraw an offer",
     description:
-      "For staff of its branch holding `answer_requests`: the buyer can no longer reserve it, and sees it withdrawn (spec §5). Withdrawing a withdrawn offer answers it as it is; a reserved one answers STATE_CONFLICT (its reservation decides).",
+      "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides).",
+    idempotent: true,
     versioned: true,
-    ok: { status: 200, json: i.BranchOffer },
+    ok: { status: 201, json: i.BranchOffer },
     errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
   {
@@ -160,8 +169,20 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/offers/{offer_id}",
     summary: "Read the branch's offer",
     description:
-      "For the branch's staff: its own offer and its state, never whether the buyer sees it (T8). Another branch's offer answers NOT_FOUND (T7, T10).",
+      "For the branch's staff holding `answer_requests`: its own offer and its state, never whether the buyer sees it (T8), nor a read URL of its photos (T71). Another branch's offer answers NOT_FOUND (T7, T10); other staff of the branch, FORBIDDEN.",
     ok: { status: 200, json: i.BranchOffer },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "listBranchOffers",
+    method: "get",
+    path: "/v1/branches/{branch_id}/offers",
+    summary: "List the branch's offers",
+    description:
+      "For the branch's staff holding `answer_requests` (Espace Pro's Offres): the branch's own private offers, by state, never whether the buyer sees one (T8). Other staff of the branch get FORBIDDEN.",
+    query: Type.Object({ state: opt(i.BranchOfferState), ...pageQuery }),
+    ok: { status: 200, json: i.BranchOfferPage },
+    errors: ["FORBIDDEN"],
   },
   {
     id: "getOffer",
@@ -178,8 +199,10 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/offers/{offer_id}/decline",
     summary: "Decline an offer",
     description:
-      "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). Declining a declined offer answers it as it is; a reserved one answers STATE_CONFLICT.",
-    ok: { status: 200, json: i.BuyerOffer },
+      "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT.",
+    idempotent: true,
+    versioned: true,
+    ok: { status: 201, json: i.BuyerOffer },
     errors: ["STATE_CONFLICT"],
   },
   {
@@ -188,11 +211,12 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/matches",
     summary: "Compare a request's offers",
     description:
-      "For its buyer (B09): the request's private offers alone (FQ51; T66), each checked again at this read: an offer above the budget, from a branch no longer eligible, or for an old revision isn't reservable, and the first two aren't listed (spec §5; T8, T65). Every card has the same fields in the same order (T73). In receipt order by default (FQ61), or by comparable total or recency, then id (T28). Anyone else gets NOT_FOUND (T7).",
+      "For its buyer (B09): the request's private offers alone (FQ51; T66), current and past, each checked again at this read (spec §5): only an active one is reservable; one waiting for reconfirmation, withdrawn (by its shop, for a revision its branch isn't eligible for, or with its registration paused, removed or unavailable), expired or declined stays listed with its action disabled (T27); an offer above the budget is never listed (T8). Every card has the same fields in the same order (T73). In receipt order by default (FQ61), or by comparable total or recency, then id (T28). Anyone else gets NOT_FOUND (T7).",
     query: Type.Object({
       sort: opt(
         Type.Enum(["received", "total", "recent"], {
-          description: "received (the default), total (lowest first) or recent (newest change first).",
+          description:
+            "received (the default), total (lowest first) or recent (the newest `revised_at` or `received_at` first).",
         }),
       ),
       state: opt(i.BuyerOfferState),
@@ -214,9 +238,20 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/threads",
     summary: "Open a thread on a lead",
     description:
-      "For staff of the branch named, through the predicate (T65): opens the branch's one thread with the buyer, or answers the one it has (spec §5: the same thread on retries). A lead no longer open answers STATE_CONFLICT.",
+      "For staff of the branch named holding `answer_requests`, through the predicate (T65): opens the branch's one thread with the buyer, or answers the one it has (spec §5: the same thread on retries). A lead no longer open answers STATE_CONFLICT; other staff of the branch, FORBIDDEN.",
     idempotent: true,
     body: i.LeadThreadOpen,
+    ok: { status: 201, json: i.Thread },
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
+  },
+  {
+    id: "openOfferThread",
+    method: "post",
+    path: "/v1/offers/{offer_id}/threads",
+    summary: "Ask an offer's shop privately",
+    description:
+      "For the request's buyer (B09: ask privately): opens the one thread between the request and the offer's branch, or answers the one it has (spec §5: the same thread on retries). An offer above the budget, and anyone else's, answer NOT_FOUND (T7, T8); a request closed, expired or fulfilled, STATE_CONFLICT.",
+    idempotent: true,
     ok: { status: 201, json: i.Thread },
     errors: ["STATE_CONFLICT"],
   },
@@ -226,7 +261,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/threads/{thread_id}/messages",
     summary: "Read a thread",
     description:
-      "For its buyer and its branch's staff alone (spec §5): a branch's staff through the predicate, or through its offer on that revision (T65). Anyone else gets NOT_FOUND (T7, T10).",
+      "For its buyer and its branch's staff holding `answer_requests` alone (spec §5): a branch's staff through the predicate, or through its offer on that revision (T65). The newest messages first. Anyone else gets NOT_FOUND (T7, T10).",
     query: Type.Object({ ...pageQuery }),
     ok: { status: 200, json: i.ThreadMessagePage },
   },
@@ -236,11 +271,11 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/threads/{thread_id}/messages",
     summary: "Send a message",
     description:
-      "For its buyer or its branch's staff. The app sends the message's delivery id as the `Idempotency-Key`, so a retried send returns the same message, once (spec §5). A read-only thread answers STATE_CONFLICT.",
+      "For its buyer, or its branch's staff holding `answer_requests` with the branch named (T20). The app sends the message's delivery id as the `Idempotency-Key`, so a retried send returns the same message, once (spec §5). A read-only thread answers STATE_CONFLICT; other staff of the branch, FORBIDDEN.",
     idempotent: true,
     body: i.ThreadMessageCreate,
     ok: { status: 201, json: i.ThreadMessage },
-    errors: ["STATE_CONFLICT"],
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
   {
     id: "reportThreadMessage",
@@ -248,10 +283,11 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/threads/{thread_id}/messages/{message_id}/reports",
     summary: "Report a message",
     description:
-      "For the thread's other party: reports a message to Studio with a reason (spec §19). Its author isn't told who reported it.",
+      "For the thread's other party, staff naming the branch (T20): reports a message to Studio with a reason (spec §19). Its author isn't told who reported it. Staff of the branch without `answer_requests` get FORBIDDEN.",
     idempotent: true,
-    body: i.ReportCreate,
+    body: i.ThreadReportCreate,
     ok: { status: 201, json: i.ReportReceipt },
+    errors: ["FORBIDDEN"],
   },
   {
     id: "createMyUpload",

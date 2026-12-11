@@ -63,7 +63,7 @@ export const ERRORS = {
   ],
   NO_ELIGIBLE_BRANCH: [
     409,
-    "No branch is eligible for these terms now (T65; ai §7.2): nothing was published or sent, and the draft stays on the phone. Edit the terms, add zones, or keep the draft.",
+    "No branch is eligible for these terms now (T65; ai §7.2): nothing was published, changed or sent. Edit the terms or add zones; an unpublished draft stays on the phone.",
   ],
   INTENT_EXPIRED: [
     409,

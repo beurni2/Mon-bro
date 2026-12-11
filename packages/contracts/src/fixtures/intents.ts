@@ -1,17 +1,27 @@
 // Trouve-moi ça's examples (Stage 2, slice 2, part 2): Ben's request for a 43-inch Smart TV with
 // Wi-Fi, in Gounghin and Pissy, answered by Boutique A in Gounghin. Boutique A never reads Ben's
-// budget, name or phone (T8; FQ48), and no other shop reads its offer (T10). Every photo is
-// synthetic and its URL points nowhere (T60).
+// budget, name or phone (T8; FQ48), and no other shop reads its offer (T10): the ids a shop reads
+// carry no name. Every photo is synthetic and its URL points nowhere (T60). One timeline, on
+// 2 December: published at 08:40, the offer at 09:10, the thread from 09:12, read back at 09:30;
+// the edit at 10:00 and the reconfirmation at 10:20.
 import { ecranorCard, familyTv43, imageTv43, regEcranorNew, value43, wifiYes } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { branches, SERVER_TIME, zones } from "./world.ts";
 
 const signed = (path: string) => `https://storage.example.invalid/object/sign/private/${path}?token=mock`;
-const photo = (photoId: string, path: string) => ({
+// A signed URL lasts an hour from the answer's own time (T14).
+const hourAfter = (instant: string) => new Date(Date.parse(instant) + 3_600_000).toISOString().replace(".000Z", "Z");
+const photo = (photoId: string, path: string, now: string) => ({
   id: photoId,
   url: signed(path),
-  url_expires_at: "2026-12-02T09:40:00Z",
+  url_expires_at: hourAfter(now),
 });
+
+const PUBLISHED = SERVER_TIME; // 08:40
+const OFFERED = "2026-12-02T09:10:00Z";
+const NOW = "2026-12-02T09:30:00Z";
+const EDITED = "2026-12-02T10:00:00Z";
+const RECONFIRMED = "2026-12-02T10:20:00Z";
 
 const product = {
   kind: "family",
@@ -33,10 +43,12 @@ const requirements = [
   { ...shown(value43), importance: "required", source: "explicit", comparison: "equal" },
   { ...shown(wifiYes), importance: "required", source: "explicit" },
 ];
-const requestPhoto = photo("upl_ben_tv_photo", "requests/upl_ben_tv_photo");
+const requestPhotoId = "upl_tv43_reference";
+const requestPhoto = (now: string) => photo(requestPhotoId, `requests/${requestPhotoId}`, now);
 
-const intentId = "int_ben_tv_43";
-const ben = {
+const intentId = "int_tv43_a";
+const threadId = "thr_tv43_boutique_a";
+const intentAt = (now: string) => ({
   id: intentId,
   state: "active",
   revision: 1,
@@ -49,19 +61,22 @@ const ben = {
   description: "Pour le salon, avec la télécommande. Livraison pas nécessaire.",
   accepts_alternatives: false,
   warranty: "required",
-  photos: [requestPhoto],
+  photos: [requestPhoto(now)],
   eligible_branches: 3,
-  offers_received: 1,
+  offers_received: 0,
   version: 1,
   expires_at: "2026-12-09T08:40:00Z",
-  created_at: SERVER_TIME,
-  updated_at: SERVER_TIME,
-  server_time: SERVER_TIME,
-};
+  created_at: PUBLISHED,
+  updated_at: PUBLISHED,
+  server_time: now,
+});
+const published = intentAt(PUBLISHED);
+const ben = { ...intentAt(NOW), offers_received: 1 };
 
 const ecranorProduct = { variant: ecranorCard, catalog_version: 1, condition: "new", alternative: false };
-const offerId = "off_boutique_a_ben_tv";
-const offerTerms = {
+const offerId = "off_tv43_boutique_a";
+const offerPhotoId = "upl_boutique_a_tv_carton";
+const offerTerms = (now: string) => ({
   id: offerId,
   version: 1,
   intent_id: intentId,
@@ -75,18 +90,49 @@ const offerTerms = {
   valid_until: "2026-12-05T18:00:00Z",
   warranty_months: 12,
   note: "Carton neuf, télécommande et piles incluses.",
-  photos: [photo("upl_boutique_a_tv_carton", "offers/upl_boutique_a_tv_carton")],
-  thread_id: "thr_ben_boutique_a",
-  server_time: SERVER_TIME,
-};
+  thread_id: threadId,
+  server_time: now,
+});
 const buyerOffer = {
-  ...offerTerms,
+  ...offerTerms(NOW),
+  photos: [photo(offerPhotoId, `offers/${offerPhotoId}`, NOW)],
   state: "active",
   storefront_id: "boutique-a-gounghin",
-  received_at: "2026-12-02T09:10:00Z",
+  received_at: OFFERED,
 };
-const branchOffer = { ...offerTerms, state: "sent", sent_at: "2026-12-02T09:10:00Z" };
+const branchOfferAt = (now: string) => ({
+  ...offerTerms(now),
+  photo_ids: [offerPhotoId],
+  state: "sent",
+  sent_at: OFFERED,
+});
+const branchOffer = branchOfferAt(NOW);
+const reconfirmed = {
+  ...branchOfferAt(RECONFIRMED),
+  version: 2,
+  intent_revision: 2,
+  unit_price_xof: 160_000,
+  total_xof: 165_000,
+  sent_at: RECONFIRMED,
+};
+// Version 1's terms, as "Comparer les changements" shows them beside version 2.
+const previousTerms = {
+  version: 1,
+  product: ecranorProduct,
+  unit_price_xof: 165_000,
+  fees: [{ label: "Installation", amount_xof: 5_000 }],
+  total_xof: 170_000,
+  valid_until: "2026-12-05T18:00:00Z",
+  warranty_months: 12,
+  note: "Carton neuf, télécommande et piles incluses.",
+};
 
+const match = {
+  registration_id: regEcranorNew.id,
+  variant: regEcranorNew.variant,
+  condition: "new",
+  alternative: false,
+};
 const leadBase = {
   id: intentId,
   branch: branches.boutiqueAGounghin,
@@ -94,33 +140,34 @@ const leadBase = {
   quantity: 1,
   condition: "new",
   zone: zones.gounghin,
-  expires_at: ben.expires_at,
-  received_at: SERVER_TIME,
+  expires_at: published.expires_at,
+  received_at: PUBLISHED,
 };
 const lead = {
   ...leadBase,
   revision: 1,
   product,
   requirements,
-  description: ben.description,
+  description: published.description,
   accepts_alternatives: false,
   warranty: "required",
-  photos: [requestPhoto],
-  matches: [
-    {
-      registration_id: regEcranorNew.id,
-      variant: regEcranorNew.variant,
-      condition: "new",
-      alternative: false,
-    },
-  ],
+  photos: [requestPhoto(NOW)],
+  matches: [match],
   offers: [{ id: offerId, version: 1, state: "sent" }],
-  thread_id: "thr_ben_boutique_a",
-  server_time: SERVER_TIME,
+  thread_id: threadId,
+  server_time: NOW,
+};
+const leadSummary = {
+  ...leadBase,
+  title: familyTv43.title,
+  image: imageTv43,
+  requirements,
+  matches: [match],
+  offer_state: "sent",
 };
 
 const openedThread = {
-  id: "thr_ben_boutique_a",
+  id: threadId,
   intent_id: intentId,
   branch: branches.boutiqueAGounghin,
   state: "open",
@@ -129,20 +176,20 @@ const openedThread = {
 const thread = { ...openedThread, last_message_at: "2026-12-02T09:25:00Z" };
 const messages = [
   {
-    id: "msg_ben_boutique_a_1",
-    author: "branch",
-    body: "Bonjour, le téléviseur est en boutique, vous pouvez passer le voir.",
-    sent_at: "2026-12-02T09:12:00Z",
-  },
-  {
-    id: "msg_ben_boutique_a_2",
+    id: "msg_tv43_boutique_a_2",
     author: "buyer",
     body: "Merci, je passe demain matin.",
     sent_at: "2026-12-02T09:25:00Z",
   },
+  {
+    id: "msg_tv43_boutique_a_1",
+    author: "branch",
+    body: "Bonjour, le téléviseur est en boutique, vous pouvez passer le voir.",
+    sent_at: "2026-12-02T09:12:00Z",
+  },
 ];
 
-const report = { id: "rep_mock_1", received_at: SERVER_TIME };
+const report = { id: "rep_mock_1", received_at: NOW };
 const ticket = (uploadId: string) => ({
   upload_id: uploadId,
   upload_url: `https://storage.example.invalid/upload/sign/pending/${uploadId}?token=mock`,
@@ -150,22 +197,22 @@ const ticket = (uploadId: string) => ({
     { name: "Content-Type", value: "image/jpeg" },
     { name: "Cache-Control", value: "no-store" },
   ],
-  expires_at: "2026-12-02T08:50:00Z",
-  server_time: SERVER_TIME,
+  expires_at: "2026-12-02T08:40:00Z",
+  server_time: "2026-12-02T08:30:00Z",
 });
 
 export const INTENT_EXAMPLES: Record<string, Examples> = {
   previewIntent: {
     three: {
       summary: "Three branches in Gounghin and Pissy registered a matching television",
-      value: { eligible_branches: 3, server_time: SERVER_TIME },
+      value: { eligible_branches: 3, server_time: PUBLISHED },
     },
     none: {
       summary: "None eligible: publishing would reach nobody",
-      value: { eligible_branches: 0, server_time: SERVER_TIME },
+      value: { eligible_branches: 0, server_time: PUBLISHED },
     },
   },
-  createIntent: { published: { summary: "Ben's request, published", value: ben } },
+  createIntent: { published: { summary: "Ben's request, published", value: published } },
   getIntent: {
     active: { summary: "Ben's request, with its private budget", value: ben },
     archived_product: {
@@ -186,96 +233,149 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
             quantity: 1,
             offers_received: 1,
             expires_at: ben.expires_at,
-            updated_at: SERVER_TIME,
+            updated_at: PUBLISHED,
           },
         ],
+        server_time: NOW,
       },
     },
-    empty: { summary: "No request yet", value: { items: [] } },
+    empty: { summary: "No request yet", value: { items: [], server_time: NOW } },
   },
   updateIntent: {
     material: {
       summary: "Wi-Fi now preferred: a new revision, Boutique A's offer to reconfirm",
       value: {
         intent: {
-          ...ben,
+          ...intentAt(EDITED),
           revision: 2,
           requirements: [requirements[0], { ...requirements[1], importance: "preferred" }],
           eligible_branches: 4,
+          offers_received: 1,
           version: 2,
-          updated_at: "2026-12-02T10:00:00Z",
+          updated_at: EDITED,
         },
         material: true,
         reconfirm_offer_ids: [offerId],
         withdrawn_offer_ids: [],
-        server_time: SERVER_TIME,
+        server_time: EDITED,
       },
     },
     budget: {
-      summary: "A lower budget: no revision, no shop told",
+      summary: "A lower budget: no revision, no shop told; Boutique A's offer now above it, left out",
       value: {
-        intent: { ...ben, max_total_xof: 160_000, offers_received: 0, version: 2 },
+        intent: { ...intentAt(EDITED), max_total_xof: 160_000, version: 2, updated_at: EDITED },
         material: false,
         reconfirm_offer_ids: [],
         withdrawn_offer_ids: [],
-        server_time: SERVER_TIME,
+        server_time: EDITED,
       },
     },
   },
   renewIntent: {
     renewed: {
-      summary: "Seven more days from now",
-      value: { ...ben, expires_at: "2026-12-09T08:40:00Z", version: 2, updated_at: SERVER_TIME },
+      summary: "Seven more days from the renewal, on 8 December at 10:00",
+      value: {
+        ...intentAt("2026-12-08T10:00:00Z"),
+        offers_received: 1,
+        expires_at: "2026-12-15T10:00:00Z",
+        version: 2,
+        updated_at: "2026-12-08T10:00:00Z",
+      },
     },
   },
   closeIntent: {
-    closed: { summary: "Closed by Ben", value: { ...ben, state: "closed", version: 2, updated_at: SERVER_TIME } },
+    closed: {
+      summary: "Closed by Ben: no branch is eligible for a closed request",
+      value: {
+        ...intentAt("2026-12-03T12:00:00Z"),
+        state: "closed",
+        eligible_branches: 0,
+        offers_received: 1,
+        version: 2,
+        updated_at: "2026-12-03T12:00:00Z",
+      },
+    },
   },
   listLeads: {
-    open: {
-      summary: "Boutique A's Demandes",
-      value: { items: [{ ...leadBase, title: familyTv43.title, image: imageTv43, answered: true }] },
-    },
-    empty: { summary: "No request for this branch now", value: { items: [] } },
+    open: { summary: "Boutique A's Demandes", value: { items: [leadSummary], server_time: NOW } },
+    empty: { summary: "No request for this branch now", value: { items: [], server_time: NOW } },
   },
   getLead: { open: { summary: "Ben's request as Boutique A reads it: no budget, name or phone", value: lead } },
   reportIntent: { received: { summary: "Report received", value: report } },
-  createOffer: { sent: { summary: "Boutique A's offer, sent", value: branchOffer } },
+  createOffer: { sent: { summary: "Boutique A's offer, sent", value: branchOfferAt(OFFERED) } },
   reviseOffer: {
-    reconfirmed: {
-      summary: "Reconfirmed for revision 2",
-      value: { ...branchOffer, version: 2, intent_revision: 2, sent_at: "2026-12-02T10:20:00Z" },
-    },
+    reconfirmed: { summary: "Reconfirmed for revision 2, at a lower price", value: reconfirmed },
   },
   withdrawOffer: {
-    withdrawn: { summary: "Withdrawn by Boutique A", value: { ...branchOffer, version: 2, state: "withdrawn" } },
+    withdrawn: { summary: "Withdrawn by Boutique A: still version 1", value: { ...branchOffer, state: "withdrawn" } },
   },
   getBranchOffer: {
-    sent: { summary: "Boutique A's offer, as its staff read it", value: branchOffer },
+    sent: { summary: "Boutique A's offer, as its staff read it: its photos by id, no URL", value: branchOffer },
     to_reconfirm: {
       summary: "Waiting for reconfirmation after Ben's revision",
-      value: { ...branchOffer, state: "to_reconfirm" },
+      value: { ...branchOfferAt(EDITED), state: "to_reconfirm" },
     },
   },
-  getOffer: { active: { summary: "Boutique A's offer, as Ben reads it", value: buyerOffer } },
+  listBranchOffers: {
+    sent: {
+      summary: "Boutique A's offers",
+      value: {
+        items: [
+          {
+            id: offerId,
+            version: 1,
+            intent_id: intentId,
+            intent_revision: 1,
+            branch: branches.boutiqueAGounghin,
+            product: ecranorProduct,
+            quantity: 1,
+            total_xof: 170_000,
+            valid_until: branchOffer.valid_until,
+            state: "sent",
+            sent_at: OFFERED,
+          },
+        ],
+        server_time: NOW,
+      },
+    },
+    empty: { summary: "No offer yet", value: { items: [], server_time: NOW } },
+  },
+  getOffer: {
+    active: { summary: "Boutique A's offer, as Ben reads it", value: buyerOffer },
+    revised: {
+      summary: "Revised by Boutique A: the earlier terms beside, for Comparer les changements",
+      value: {
+        ...buyerOffer,
+        ...offerTerms(RECONFIRMED),
+        photos: [photo(offerPhotoId, `offers/${offerPhotoId}`, RECONFIRMED)],
+        version: 2,
+        intent_revision: 2,
+        unit_price_xof: 160_000,
+        total_xof: 165_000,
+        revised_at: RECONFIRMED,
+        previous: previousTerms,
+      },
+    },
+  },
   declineOffer: { declined: { summary: "Declined by Ben", value: { ...buyerOffer, state: "declined" } } },
   listIntentMatches: {
-    received: { summary: "Ben's offers, in receipt order", value: { items: [buyerOffer], server_time: SERVER_TIME } },
-    none: { summary: "No offer yet", value: { items: [], server_time: SERVER_TIME } },
+    received: { summary: "Ben's offers, in receipt order", value: { items: [buyerOffer], server_time: NOW } },
+    none: { summary: "No offer yet", value: { items: [], server_time: NOW } },
   },
   listIntentThreads: { one: { summary: "Boutique A's thread", value: { items: [thread] } } },
   openLeadThread: { opened: { summary: "Boutique A's thread with Ben", value: openedThread } },
+  openOfferThread: { opened: { summary: "Ben asks Boutique A about its offer", value: openedThread } },
   listThreadMessages: {
-    two: { summary: "Two messages", value: { thread, items: messages, server_time: SERVER_TIME } },
+    two: { summary: "Two messages, the newest first", value: { thread, items: messages, server_time: NOW } },
   },
-  sendThreadMessage: { sent: { summary: "Ben's reply", value: messages[1] } },
+  sendThreadMessage: { sent: { summary: "Ben's reply", value: messages[0] } },
   reportThreadMessage: { received: { summary: "Report received", value: report } },
-  createMyUpload: { ticket: { summary: "A signed URL for Ben's photo", value: ticket("upl_ben_tv_photo") } },
+  createMyUpload: { ticket: { summary: "A signed URL for Ben's photo", value: ticket(requestPhotoId) } },
   getMyUpload: {
     ready: {
       summary: "Ready to attach",
       value: {
-        id: "upl_ben_tv_photo",
+        id: requestPhotoId,
         purpose: "request_photo",
         content_type: "image/jpeg",
         status: "ready",
