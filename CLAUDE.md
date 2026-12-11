@@ -204,7 +204,7 @@ Put your ambition into craft: the privacy proofs, the money and stock races, the
         - Push each in its own CI-configuration PR (T58), under a freeze (`docs/MILESTONES.md`, "Lanes").
         - If GitHub refuses one, send it to me instead (`docs/GITHUB.md`, "Workflow files").
     - Plugins turned on in my claude.ai account sync into cloud sessions. Mon Bro doesn't use CodeRabbit, so `.claude/settings.json` turns its plugin off; if its skills appear anyway, ignore them.
-    - If a host you need is blocked, tell me which one; I can add it to the environment's allowed domains. Stage 2A's AI work needs `api.cloudflare.com` and `developers.cloudflare.com`; ask for them when that stage starts (`docs/TECH-DESIGN.md` section 11).
+    - If a host you need is blocked, tell me which one; I can add it to the environment's allowed domains. Stage 2A's AI work needs `api.cloudflare.com` and `developers.cloudflare.com`, added on 11 December 2026 with FQ59's answer (`docs/TECH-DESIGN.md` section 11).
 - **Secrets.** Keys live in GitHub secrets, Fly secrets and Supabase settings (`docs/TECH-DESIGN.md` section 11). Never commit, print or paste them; ask me to add one, naming it exactly. Anything in an `EXPO_PUBLIC_` or `NEXT_PUBLIC_` variable is public.
 
 ## Git
