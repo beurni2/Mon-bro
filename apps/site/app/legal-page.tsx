@@ -4,6 +4,7 @@
 import Link from "next/link";
 
 import { t, type StringKey } from "../src/strings.ts";
+import { SiteHeader } from "./site-header.tsx";
 
 export function LegalPage({
   titleKey,
@@ -13,10 +14,13 @@ export function LegalPage({
   readonly pendingKey?: StringKey;
 }) {
   return (
-    <main id="contenu" className="legal">
-      <h1>{t(titleKey)}</h1>
-      <p className="pending">{t(pendingKey)}</p>
-      <Link href="/">{t("legal.back")}</Link>
-    </main>
+    <>
+      <SiteHeader />
+      <main id="contenu" className="legal">
+        <h1>{t(titleKey)}</h1>
+        <p className="pending">{t(pendingKey)}</p>
+        <Link href="/">{t("legal.back")}</Link>
+      </main>
+    </>
   );
 }

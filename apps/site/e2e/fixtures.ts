@@ -1,0 +1,167 @@
+// The API's answers W03's smoke tests read (docs/plans/stage-2-web.md, slice 5), served by the test
+// double e2e/fake-api.ts by `public_id`: each storefront's `getPublicStorefront` answer and its
+// `listStorefrontReviews` page. Any other id answers NOT_FOUND, as an unknown or an unpublished id
+// does (T7, T16). e2e/storefront.spec.ts's first test checks every answer against its operation's
+// schema in packages/contracts, or against the contract's Error body, so none can drift from it.
+// The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
+// 2 December 2026, Ouagadougou, synthetic names (T60). SENTINEL sits in every field the page must
+// never show; the spec fails if it reaches the HTML.
+import { messageOf, statusOf, type ErrorCodeName } from "@monbro/contracts";
+
+export const SENTINEL = "SENTINEL-W03-must-not-show";
+/** The Storage prefix the site's CSP allows (playwright.config.ts SUPABASE_URL). */
+export const STORAGE = "https://abcdefghijklmnopqrstu.supabase.co/storage/v1/object/";
+export const SERVER_TIME = "2026-12-02T10:00:00Z";
+
+export interface Answer {
+  readonly status: number;
+  readonly body: unknown;
+  /** How long the double waits before it answers. */
+  readonly delayMs?: number;
+}
+
+export interface StorefrontFixture {
+  readonly storefront: Answer;
+  /** Absent: the page mustn't read the reviews (a closed branch). */
+  readonly reviews?: Answer;
+}
+
+export const error = (code: ErrorCodeName, fields: Record<string, unknown> = {}): Answer => ({
+  status: statusOf(code),
+  body: { code, message: messageOf(code), request_id: "req_w03_fixture", ...fields },
+});
+
+const gounghin = { id: "zone_gounghin", name: "Gounghin" };
+const ouagadougou = { id: "loc_ouagadougou", name: "Ouagadougou" };
+const WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].map((day) => ({
+  day,
+  opens: "08:00",
+  closes: "18:00",
+}));
+
+function storefront(publicId: string, fields: Record<string, unknown> = {}): Answer {
+  return {
+    status: 200,
+    body: {
+      storefront: {
+        public_id: publicId,
+        business_name: "Boutique A",
+        name: "Boutique A",
+        locality: ouagadougou,
+        zone: gounghin,
+        address: "Avenue de la Liberté, secteur 4",
+        landmark: "Face à la station-service",
+        hours: WEEK,
+        photos: [],
+        category_ids: [SENTINEL],
+        standing: "verified",
+        // A field the contract's open answer could gain: never shown (T9).
+        merchant_phone: SENTINEL,
+        ...fields,
+      },
+      other_branches: [
+        {
+          public_id: "sf_boutique_a_pissy",
+          name: SENTINEL,
+          zone: { id: "zone_pissy", name: SENTINEL },
+          standing: "verified",
+        },
+      ],
+      server_time: SERVER_TIME,
+    },
+  };
+}
+
+const RATINGS = { price_compliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 };
+
+const review = (fields: Record<string, unknown> = {}) => ({
+  id: SENTINEL,
+  ...RATINGS,
+  text: "Produit conforme, retrait bien organisé.",
+  purchase_month: "2026-11",
+  response: { text: "Merci pour votre retour.", responded_at: "2026-11-20T09:15:00Z" },
+  // Fields the contract's open answer could gain: never shown (FQ44).
+  buyer_name: SENTINEL,
+  purchase_id: SENTINEL,
+  reservation_id: SENTINEL,
+  ...fields,
+});
+
+const NO_REVIEWS: Answer = { status: 200, body: { summary: { reviews: 0 }, items: [] } };
+
+export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
+  // W03 / Fiche (F12): verified, two reviews of 24, older ones beyond the page.
+  sf_boutique_a: {
+    storefront: storefront("sf_boutique_a"),
+    reviews: {
+      status: 200,
+      body: {
+        summary: {
+          reviews: 24,
+          price_compliance: 4.8,
+          accuracy: 4.6,
+          availability: 4.2,
+          service: 4.9,
+          collection: 4.5,
+        },
+        items: [
+          review(),
+          review({
+            price_compliance: 4,
+            accuracy: 5,
+            availability: 3,
+            service: 4,
+            collection: 5,
+            text: undefined,
+            response: undefined,
+            purchase_month: "2026-10",
+          }),
+        ],
+        next_cursor: "cursor_page_2",
+      },
+    },
+  },
+  // W03 / Sections vides (F15): no address or landmark, no review yet.
+  sf_vide: {
+    storefront: storefront("sf_vide", { address: "", landmark: undefined }),
+    reviews: NO_REVIEWS,
+  },
+  // W03 / Restreinte ou fermée (F13), restricted: "Boutique vérifiée" with FQ42's line.
+  sf_restreinte: { storefront: storefront("sf_restreinte", { standing: "restricted" }), reviews: NO_REVIEWS },
+  // W03 / Restreinte ou fermée (F13), closed: nothing offered, the reviews not read.
+  sf_fermee: { storefront: storefront("sf_fermee", { standing: "closed" }) },
+  // Photos at the Storage prefix, and one elsewhere that the page leaves out; a business name of
+  // its own; two periods a day; no hours on Saturday and Sunday.
+  sf_photos: {
+    storefront: storefront("sf_photos", {
+      business_name: "Awa Commerce",
+      name: "Maison Awa",
+      hours: ["monday", "tuesday", "wednesday", "thursday", "friday"].flatMap((day) => [
+        { day, opens: "08:30", closes: "12:00" },
+        { day, opens: "15:00", closes: "19:00" },
+      ]),
+      photos: [
+        { url: `${STORAGE}sign/branch-photos/front.webp?token=t1`, width: 1200, height: 900 },
+        { url: "https://elsewhere.example/storage/v1/object/inside.webp", width: 1200, height: 900 },
+        { url: `${STORAGE}sign/branch-photos/inside.webp?token=t2`, width: 900, height: 1200 },
+      ],
+    }),
+    reviews: NO_REVIEWS,
+  },
+  // The storefront read, its reviews refused (any answer but the page's reads as unavailable).
+  sf_avis_indisponibles: {
+    storefront: storefront("sf_avis_indisponibles"),
+    reviews: error("RATE_LIMITED", { retry_after_seconds: 30 }),
+  },
+  // The API answering an error other than NOT_FOUND or INVALID_REQUEST.
+  sf_indisponible: { storefront: error("RATE_LIMITED", { retry_after_seconds: 30 }) },
+  // An answer that breaks the contract where the page needs it (the standing).
+  sf_cassee: { storefront: storefront("sf_cassee", { standing: undefined }) },
+  // NOT_FOUND from an API slow to answer, as `dev`'s waking from idle (src/api.ts TIMEOUT_MS).
+  sf_lente: { storefront: { ...error("NOT_FOUND"), delayMs: 4000 } },
+};
+
+/** A storefront the API holds but hasn't published. The double answers it NOT_FOUND as any unknown
+ * id, so the tests show only that the site treats NOT_FOUND alike; that the API answers NOT_FOUND
+ * for an unpublished branch is the api lane's to prove (its privacy matrix, T7). */
+export const UNPUBLISHED = "sf_non_publiee";

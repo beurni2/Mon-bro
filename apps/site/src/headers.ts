@@ -1,13 +1,14 @@
 // The headers every page of the public site carries (docs/TECH-DESIGN.md section 5): a strict
 // content security policy with a fresh nonce for Next's own scripts and no third-party script,
-// no referrer, no framing.
+// no referrer, no framing. Images come from the site itself and, for W03's photos, from the one
+// Storage prefix src/config.ts storagePrefix reads, and from nowhere else.
 
-export function contentSecurityPolicy(nonce: string, dev: boolean): string {
+export function contentSecurityPolicy(nonce: string, dev: boolean, storage: string | null = null): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self'${dev ? " 'unsafe-inline'" : ` 'nonce-${nonce}'`}`,
-    "img-src 'self'",
+    `img-src 'self'${storage === null ? "" : ` ${storage}`}`,
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",
