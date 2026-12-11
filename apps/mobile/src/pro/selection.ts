@@ -1,5 +1,5 @@
 // Mes produits' selection on the phone (M07, F05 to F08; cat §5.2; T52, T54): for each branch, the
-// products the person ticked with the condition chosen, the shop types picked (a navigation aid,
+// products the person ticked with the condition and availability chosen, the shop types picked (a navigation aid,
 // which never preselects a product, T65), and the registration in flight: its idempotency key, the
 // body it sent and the phone's time of its last try. A retry of the same body reuses the key, so a
 // lost answer never registers twice; a changed selection gets a new key, which is safe since the
@@ -16,13 +16,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
 import { newCommand } from "../api/commands.ts";
-import type { Condition, OwnCard, Selection } from "../api/products.ts";
+import type { Availability, Condition, OwnCard, Selection } from "../api/products.ts";
 import { PRO_SELECTION } from "../session/storage.ts";
 
 /** The most products one registration sends (the contract's `maxItems`). */
 export const MOST_SELECTED = 100;
 
-export type Picked = { card: OwnCard; condition: Condition };
+export type Picked = { card: OwnCard; condition: Condition; availability: Availability };
 
 /** A registration sent whose answer hasn't come: its key and body, and when it was last tried. */
 export type InFlight = { key: string; body: string; triedAt: string };
@@ -52,6 +52,22 @@ const isImage = (value: unknown) =>
   typeof value.url === "string" &&
   value.url.startsWith("https://");
 
+/** A card as the app wrote it, field by field: anything else in the note stays behind. */
+function cardOf(card: OwnCard): OwnCard {
+  return {
+    id: card.id,
+    title: card.title,
+    attributes: card.attributes.map((one) => ({
+      type: one.type,
+      label: one.label,
+      display: one.display,
+      on_card: one.on_card,
+      ...(one.yes === undefined ? {} : { yes: one.yes }),
+    })),
+    ...(card.image ? { image: { kind: card.image.kind, alt: card.image.alt, url: card.image.url } } : {}),
+  };
+}
+
 const isCard = (value: unknown): value is OwnCard =>
   isObject(value) &&
   isText(value.id) &&
@@ -61,8 +77,16 @@ const isCard = (value: unknown): value is OwnCard =>
   value.attributes.every(isAttribute) &&
   (value.image === undefined || isImage(value.image));
 
-const isPicked = (value: unknown): value is Picked =>
-  isObject(value) && isCard(value.card) && (value.condition === "new" || value.condition === "used");
+const AVAILABILITY: readonly unknown[] = ["unknown", "available", "unavailable"];
+
+/** A product as kept: a note written before F06 asked for availability has none, which is unknown,
+ * as the registration reads a row that leaves it out (cat §5.1). */
+function pickedOf(value: unknown): Picked | null {
+  if (!isObject(value) || !isCard(value.card) || (value.condition !== "new" && value.condition !== "used")) return null;
+  if (value.availability !== undefined && !AVAILABILITY.includes(value.availability)) return null;
+  const availability = (value.availability ?? "unknown") as Availability;
+  return { card: cardOf(value.card), condition: value.condition, availability };
+}
 
 const isInFlight = (value: unknown): value is InFlight =>
   isObject(value) &&
@@ -78,7 +102,9 @@ const isType = (value: unknown): value is string => isText(value) && ID.test(val
  * says nothing was. */
 function selectionOf(value: unknown): { read: BranchSelection; whole: boolean } | null {
   if (!isObject(value)) return null;
-  const items = Array.isArray(value.items) ? value.items.filter(isPicked).slice(0, MOST_SELECTED) : [];
+  const items = Array.isArray(value.items)
+    ? value.items.flatMap((one) => pickedOf(one) ?? []).slice(0, MOST_SELECTED)
+    : [];
   const types = Array.isArray(value.types) ? value.types.filter(isType) : [];
   const inFlight = isInFlight(value.inFlight) ? value.inFlight : null;
   const whole =
@@ -158,14 +184,15 @@ async function update(branchId: string, change: (now: BranchSelection) => Branch
 
 const sameRow = (one: Picked, variantId: string) => one.card.id === variantId;
 
-/** Ticks a product with its condition, or changes its condition; past `MOST_SELECTED`, nothing. */
-export const pick = (branchId: string, card: OwnCard, condition: Condition) =>
+/** Ticks a product with its condition and availability, or changes them; past `MOST_SELECTED`,
+ * nothing. */
+export const pick = (branchId: string, card: OwnCard, condition: Condition, availability: Availability) =>
   update(branchId, (now) => {
     const at = now.items.findIndex((one) => sameRow(one, card.id));
     if (at === -1 && now.items.length >= MOST_SELECTED) return now;
     const items = [...now.items];
-    if (at === -1) items.push({ card, condition });
-    else items[at] = { card, condition };
+    if (at === -1) items.push({ card, condition, availability });
+    else items[at] = { card, condition, availability };
     return { ...now, items };
   });
 
@@ -177,9 +204,14 @@ export const unpick = (branchId: string, variantId: string) =>
 export const chooseTypes = (branchId: string, types: readonly string[]) =>
   update(branchId, (now) => ({ ...now, types: [...types] }));
 
-/** What a registration of the selection sends. */
+/** What a registration of the selection sends: an unknown availability is left out, as the
+ * contract reads it, so a body written before F06 asked for it is the same body, with its key. */
 export const selectionsOf = (items: readonly Picked[]): Selection[] =>
-  items.map((one) => ({ variant_id: one.card.id, condition: one.condition }));
+  items.map((one) => ({
+    variant_id: one.card.id,
+    condition: one.condition,
+    ...(one.availability === "unknown" ? {} : { availability: one.availability }),
+  }));
 
 /** The key for sending the selection now: the one in flight if it sent this same body, else a new
  * one, written with the body and the try's time before anything is sent. */

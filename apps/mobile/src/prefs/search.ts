@@ -1,7 +1,7 @@
 // The zone search in B03 and Mes zones: as typed, without regard to accents, case, the apostrophe's
 // form or extra spaces (ux §04: "Search tolerates accents"): "patte d'oie" and "PATTE D’OIE" both
 // find "Patte d’Oie", "pelegre" finds "Pélégré".
-const folded = (text: string) =>
+export const folded = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")

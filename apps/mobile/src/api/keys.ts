@@ -21,6 +21,8 @@ export const keys = {
   shopTypes: () => ["shop-types"] as const,
   /** A page of catalog v2's variants, by its filters and cursor: kept in memory only. */
   entries: (filters: string, cursor: string) => ["entries", filters, cursor] as const,
+  /** The brands among the variants a search's filters match (F05's "Marque"): memory only. */
+  brands: (filters: string) => ["brands", filters] as const,
   /** One catalog v2 variant (F06): memory only. */
   entry: (entryId: string) => ["entry", entryId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
