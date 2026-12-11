@@ -1,0 +1,313 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon Bro · Notes du handoff 3, partie 2</title><style>@font-face{font-family:SS3;src:url('fonts/SourceSans3-Regular.ttf')}@font-face{font-family:SS3;src:url('fonts/SourceSans3-Bold.ttf');font-weight:700}*{box-sizing:border-box}body{margin:0;background:#FAF8F2;color:#172D25;font:17px/1.5 SS3,sans-serif}main{max-width:1060px;margin:auto;padding:24px 24px 64px}h1{font-size:clamp(32px,5vw,48px);line-height:1.1;margin:22px 0 8px}h2{font-size:25px;padding-top:20px;margin:20px 0 6px}header{border-bottom:2px solid #14533C;padding-bottom:18px}header svg{display:block;max-width:126px;height:auto}a{color:#14533C;text-underline-offset:3px}a:focus-visible{outline:2px solid #14533C;outline-offset:2px}nav,.files{display:flex;gap:16px;align-items:center;flex-wrap:wrap}nav a,.files a{min-height:48px;display:inline-flex;align-items:center}.board{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #14533c38;padding:8px 0}.files{gap:12px;font-size:15px}.dim{font-size:14px;color:#4C6255}article{max-width:900px}code{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:10px;border:1px solid #718577;text-align:left;vertical-align:top}@media(max-width:600px){main{padding:16px}.board{align-items:flex-start;flex-direction:column;gap:0}.files{gap:16px}td,th{padding:6px}}</style></head><body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 505 101" width="505" height="101" role="img"><title>Mon Bro wordmark</title><g fill="#14533C" fill-rule="evenodd" transform=""><path d="M38.64 100 20.5 27.98H19.96Q21.23 46.37 21.23 56.57V100H0V0H31.91L50.41 71H50.89L69.03 0H101V100H78.98V56.16Q78.98 52.74 79.07 48.56Q79.16 44.39 79.89 28.11H79.34L61.45 100Z"/><path d="M146 29.5C169 29.5 182 44.3 182 65C182 86 167.7 101 146 101C124.5 101 110 86.8 110 66C110 44.7 124 29.5 146 29.5ZM146 47C136.5 47 131.5 54.3 131.5 65.5C131.5 77.4 136.6 84 146 84C155.6 84 161 77 161 65.5C161 54.6 155.4 47 146 47Z"/><path d="M233.02 100V62.21Q233.02 55.3 231.11 51.79Q229.2 48.27 224.97 48.27Q219.15 48.27 216.57 53.1Q213.98 57.93 213.98 69.67V100H191V30.72H208.34L211.22 39.28H212.57Q215.51 34.39 220.71 31.95Q225.91 29.5 232.67 29.5Q243.72 29.5 249.86 36.16Q256 42.83 256 54.94V100Z"/><path d="M292 0H345Q348 0 350 2L364 16Q366 18 366 21V27Q366 29 364 31L349 46H354Q358 46 361 49L377 65Q379 67 379 70V78Q379 81 377 83L362 98Q360 100 356 100H292Q285 100 285 93V7Q285 0 292 0ZM312 14H338Q343.5 14 343.5 19.5V32Q343.5 38 338 38H312Q307 38 307 32V19.5Q307 14 312 14ZM313 56H343Q351 56 351 64V79Q351 87.5 343 87.5H313Q305.5 87.5 305.5 80V64Q305.5 56 313 56Z"/><path d="M386 31H403Q405 31 405 33V42Q411 30.5 425 30.5H432L429 49H424Q407 49 407 69V100H386V31Z"/><path d="M469 29.5C492 29.5 505 44.3 505 65C505 86 490.7 101 469 101C447.5 101 433 86.8 433 66C433 44.7 447 29.5 469 29.5ZM469 47C459.5 47 454.5 54.3 454.5 65.5C454.5 77.4 459.6 84 469 84C478.6 84 484 77 484 65.5C484 54.6 478.4 47 469 47Z"/></g></svg><nav><a href="index.html">Revenir aux écrans</a></nav></header><article><h1 id="mon-bro-design-handoff-3-partie-2">Mon Bro — Design handoff 3,
+partie 2</h1>
+<p>Version catalogue · Espace Pro · 38 écrans et états</p>
+<h2 id="contenu-du-pack">Contenu du pack</h2>
+<ul>
+<li><code>Mon_Bro_Handoff_3_Part_2_Catalog.pdf</code> contient les 38
+états, dans l’ordre exact du nouveau brief. Le texte est sélectionnable
+et les titres sont repris dans les signets.</li>
+<li><code>png/frames/</code> contient un PNG à 2× par état. Le titre
+exact est aussi conservé dans les métadonnées du PNG.</li>
+<li><code>editable/</code> contient les compositions HTML/CSS avec du
+texte modifiable. Les deux états de recherche du catalogue ont une
+sélection locale interactive. Les autres actions représentent les états
+à implémenter.</li>
+<li><code>fonts/</code> contient Source Sans 3 Regular, Semibold, Bold
+et la licence OFL.</li>
+<li><code>index.html</code> ouvre la liste des écrans et leurs liens.
+<code>notes.html</code> reprend ce document.</li>
+<li><code>manifest.json</code>, <code>source-manifest.json</code>,
+<code>fixtures.json</code> et <code>qa-summary.json</code> précisent les
+dimensions, les sources, les exemples et les contrôles réalisés.</li>
+</ul>
+<p>Chaque composition mesure 390 points de large et au moins 844 points
+de haut. Les écrans longs se parcourent verticalement. F37 et F38
+agrandissent le texte à 200 % sans réduire les caractères pour les faire
+tenir.</p>
+<h2 id="deux-décisions-de-conception">Deux décisions de conception</h2>
+<h3 id="code-de-retrait">Code de retrait</h3>
+<p>Un seul champ natif reçoit les six chiffres, saisis ou collés
+ensemble. Les chiffres restent visibles, y compris les zéros initiaux.
+Un collage comme <code>00 00 27</code> devient <code>000027</code>. Le
+clavier demandé est numérique et la longueur est limitée à six chiffres.
+La validation métier reste côté serveur.</p>
+<p>Les états « Code invalide » et « Mauvaise boutique » ont le même
+contenu et le même rendu. Ils ne montrent ni référence de commande, ni
+produit, ni montant, ni information sur un acheteur. La recherche
+alternative porte uniquement sur les réservations de la boutique
+active.</p>
+<h3 id="vente-et-remboursement">Vente et remboursement</h3>
+<p>Dans F32, une référence commune, « Réservation R-3218 », précède deux
+cartes distinctes. La première affiche « Vente · Remise confirmée » et
+permet de consulter le reçu. La seconde affiche « Remboursement · À
+examiner », le montant demandé et le montant effectivement retourné.
+L’ouverture d’un dossier ne transforme pas la vente en remboursement et
+ne masque pas la remise enregistrée.</p>
+<p>L’exemple concerne un règlement au comptoir. Il ne présente aucun
+remboursement mobile money comme exécuté. Le rôle Caisse consulte le
+dossier, sans disposer d’un bouton qui autoriserait un
+remboursement.</p>
+<h2 id="catalogue-et-inscription-par-boutique">Catalogue et inscription
+par boutique</h2>
+<p>Le type de boutique sert uniquement à parcourir les premières
+catégories. F04 montre deux choix faits par le commerçant. Aucun produit
+n’est inscrit et aucune demande n’est ouverte par ce choix.</p>
+<p>Dans le navigateur F05/F38, tous les produits sont décochés au
+premier lancement sans sélection sauvegardée. L’export montre le
+résultat de deux choix volontaires : le TCL sur la première page et le
+polo M sur la seconde. Le compteur distingue le total conservé et les
+choix de la page visible. Les cases, le changement de page et la
+restauration après rechargement fonctionnent dans le HTML.</p>
+<p>La sélection est conservée dans le stockage local du navigateur de
+cet exemple, avec une clé propre à Maison Awa · Gounghin. Une reprise
+sur un autre appareil n’est pas simulée. L’implémentation devra
+réconcilier les identifiants avec le catalogue et l’autorisation de la
+boutique avant toute inscription. La présence d’un choix sur le
+téléphone ne prouve jamais une inscription côté serveur.</p>
+<p>F06 ne demande ni prix ni quantité de stock. La disponibilité peut
+rester inconnue. F07 permet de vérifier la variante, l’état et la
+boutique avant l’enregistrement. F08 illustre une réponse partielle : le
+TCL est confirmé par le serveur, tandis que le polo M attend encore une
+confirmation. Une seule action vérifie et reprend l’opération initiale.
+En production, elle doit réutiliser sa clé d’idempotence et vérifier
+l’état réel avant de renvoyer les éléments non confirmés.</p>
+<p>Seule la confirmation du serveur permet d’afficher « enregistré ».
+F09 montre les deux confirmations reçues. Aucun choix n’est
+automatiquement inscrit parce qu’il figure dans le catalogue.</p>
+<p>Les produits actifs et compatibles peuvent apporter des demandes. Une
+disponibilité inconnue ne signifie pas « en stock » et doit être
+confirmée avant l’offre. Un produit indisponible, en pause ou en attente
+de revue ne reçoit aucune nouvelle demande.</p>
+<p>La confirmation groupée F10 montre l’action « Mettre en pause »
+choisie parmi pause, retrait et reconfirmation. Elle distingue l’arrêt
+des nouvelles demandes et offres de la conservation des offres,
+réservations et engagements existants. L’historique conservé n’ouvre pas
+l’accès à de nouvelles données d’une demande devenue inéligible.</p>
+<h2 id="proposition-dun-produit-manquant">Proposition d’un produit
+manquant</h2>
+<p>Les téléviseurs Hisense et TCL et les polos S et M constituent le
+catalogue publié au début de cet exemple. Le polo L est proposé, puis
+publié après revue. Cette succession permet de représenter une absence
+réelle du catalogue sans inventer un autre produit.</p>
+<p>F12 propose les variantes S et M comme références proches, avec leur
+photo officielle étiquetée. Elles ne remplacent pas automatiquement la
+taille L. La photo de référence jointe reste une preuve privée réservée
+à l’équipe catalogue. Elle n’est jamais convertie en image publique.</p>
+<p>La case « Enregistrer dans cette boutique si le produit est approuvé
+tel que décrit » est décochée dans le HTML initial. Le PNG et le PDF
+montrent l’état après consentement explicite. L’envoi de la proposition
+ne vaut pas inscription. F13 et F14 le rappellent pendant la revue et la
+demande de précision.</p>
+<p>F15 représente l’approbation sans changement matériel. Le produit,
+l’état, la boutique et le consentement correspondent encore ;
+l’inscription est confirmée une seule fois. L’application doit revalider
+ces éléments et les droits du commerçant à l’approbation.</p>
+<p>Les autres issues de F15 suivent les règles suivantes, sans
+inscription implicite :</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Issue</th>
+<th>Comportement à implémenter</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Identité approuvée, état vendu ou boutique différents</td>
+<td>Présenter le produit approuvé et demander un nouveau choix
+explicite.</td>
+</tr>
+<tr class="even">
+<td>Fusion avec un produit existant équivalent</td>
+<td>Réutiliser l’identité publiée, conserver le lien avec la proposition
+et éviter une double inscription.</td>
+</tr>
+<tr class="odd">
+<td>Fusion avec différence matérielle</td>
+<td>Demander confirmation avant d’inscrire la référence de
+destination.</td>
+</tr>
+<tr class="even">
+<td>Refus</td>
+<td>Montrer le motif et permettre une proposition corrigée en conservant
+l’historique. Aucun accès aux demandes.</td>
+</tr>
+<tr class="odd">
+<td>Consentement retiré ou droits devenus insuffisants</td>
+<td>Ne pas inscrire automatiquement le produit.</td>
+</tr>
+</tbody>
+</table>
+<p>L’approbation occupe le frame demandé. L’issue de refus n’a pas été
+ajoutée à côté, faute de place à 390 points ; elle reste spécifiée
+ici.</p>
+<h2 id="demandes-et-offres-privées">Demandes et offres privées</h2>
+<p>L’accès est fondé sur les produits effectivement inscrits à la
+boutique, actifs, compatibles et autorisés. Une catégorie ou un type de
+boutique ne donne jamais accès aux demandes. L’éligibilité doit être
+vérifiée à chaque lecture et avant l’envoi d’une offre.</p>
+<p>F16 associe la demande à son produit inscrit correspondant. F17
+sépare la famille demandée, accompagnée d’une photo « représentative »,
+du modèle TCL inscrit, accompagné d’une photo « exacte ». La description
+et la photo de référence de l’acheteur restent limitées au contexte
+autorisé de cette recherche.</p>
+<p>Le budget, le nom, le numéro de téléphone de l’acheteur et les offres
+concurrentes ne figurent dans aucun écran Pro. La conversation identifie
+l’acheteur par la référence de recherche.</p>
+<p>La résolution n’est pas exigée et aucune garantie minimale n’a été
+précisée. Ces absences ne deviennent pas des caractéristiques inventées
+du TCL. Smart TV, Wi-Fi, 43 pouces, état neuf et quantité demandée
+restent explicites.</p>
+<p>Quand une demande change, l’ancienne offre est suspendue. F18 et F26
+montrent une demande version 2 passée à deux articles, avec le brouillon
+précédent conservé et une reconfirmation sans modification désactivée.
+Le commerçant doit réviser la quantité et confirmer le stock avant un
+nouvel envoi.</p>
+<p>La version d’une demande et celle d’une offre sont des identifiants
+distincts. F24 représente une offre version 2 acceptée pour la demande
+version 1, à un article. Les variantes d’état du pack ne constituent pas
+toutes une seule chronologie continue.</p>
+<p>F21 utilise la même phrase si l’acheteur a clos la demande ou si la
+boutique n’y est plus éligible : « Cette demande n’est plus disponible
+pour votre boutique. » Aucun motif ni nouveau contenu de la demande
+n’est révélé. L’offre propre à la boutique reste consultable. Une
+demande sans réponse disparaît simplement de sa liste.</p>
+<p>F22 demande une confirmation du stock réel avant l’offre. Le stock
+illustré est de 50 unités physiques, 5 réservées hors plan et 30
+allouées au Plan d’offre, laissant 15 unités libres. Il s’agit d’un
+affichage des données d’inventaire existantes, sans seconde source de
+stock. La photo du catalogue reste séparée des photos de l’article
+proposé, obligatoires pour un article d’occasion ou un défaut
+visible.</p>
+<h2 id="réservations-vente-et-comptoir">Réservations, vente et
+comptoir</h2>
+<p>F28 montre une réservation active, une réservation expirée et zéro
+confirmation en attente. Chaque ligne existante conserve son échéance et
+son montant. Aucun délai de cinq minutes propre aux paiements de plans
+n’est appliqué à la réservation ordinaire.</p>
+<p>F29 montre une libération déjà enregistrée après expiration. L’unité
+revient au stock libre une seule fois. Aucun bouton ne permet à la
+boutique d’annuler avant l’échéance.</p>
+<p>Le reçu enregistré indique l’heure, la boutique et un identifiant
+interne de personnel, « CA-27 · Caisse ». Le nom de l’acheteur ne sert
+jamais à identifier ce membre du personnel.</p>
+<p>Après une remise dont la réponse réseau est incertaine, F36 affiche
+exactement « Remise non confirmée. Vérifiez la vente avant de
+recommencer. » Le bouton de remise est désactivé. La prochaine action
+vérifie l’état serveur de la vente avant toute nouvelle tentative et
+réutilise l’identité de l’opération lorsque nécessaire. Une remise déjà
+enregistrée mène au reçu existant.</p>
+<p>F01 et les écrans de comptoir utilisent le rôle « Caisse ». Leur
+navigation est limitée à Accueil, Ventes et Boutique ; aucune action de
+prix, de demande ou de création d’offre n’est présentée.</p>
+<h2 id="exemples-conservés">Exemples conservés</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Élément</th>
+<th>Valeur</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Boutique active</td>
+<td>Maison Awa · Gounghin</td>
+</tr>
+<tr class="even">
+<td>Date de référence</td>
+<td>Mercredi 2 décembre 2026, Africa/Ouagadougou</td>
+</tr>
+<tr class="odd">
+<td>Recherche</td>
+<td>RCH-4827 · Téléviseur 43 pouces · toutes marques · neuf · quantité
+1</td>
+</tr>
+<tr class="even">
+<td>Produit de l’offre</td>
+<td>TCL 43″ Smart TV Wi-Fi</td>
+</tr>
+<tr class="odd">
+<td>Prix unitaire et total initial</td>
+<td>135 000 F CFA · frais obligatoires 0 F CFA</td>
+</tr>
+<tr class="even">
+<td>Garantie de l’offre</td>
+<td>12 mois</td>
+</tr>
+<tr class="odd">
+<td>Fin de validité de l’offre</td>
+<td>4 décembre à 18 h</td>
+</tr>
+<tr class="even">
+<td>Fin de validité de la recherche</td>
+<td>9 décembre à 10 h</td>
+</tr>
+<tr class="odd">
+<td>Réservation au comptoir</td>
+<td>R-3218 · Polo en coton · taille M · quantité 1</td>
+</tr>
+<tr class="even">
+<td>Montant au comptoir</td>
+<td>2 500 F CFA · déjà payé en ligne 0 F CFA</td>
+</tr>
+<tr class="odd">
+<td>Échéance de la réservation active</td>
+<td>3 décembre à 14 h</td>
+</tr>
+<tr class="even">
+<td>Reçu de remise</td>
+<td>A-3218 · 2 décembre à 14:10 · CA-27 · Caisse</td>
+</tr>
+</tbody>
+</table>
+<p>Les références techniques et les heures intermédiaires illustrent les
+états. Elles ne représentent pas des transactions réelles. L’état expiré
+se place explicitement le 9 décembre à 10:01. Les décisions de revue et
+les états de vente sont des variantes de démonstration, avec leurs dates
+affichées.</p>
+<h2 id="présentation-et-vérification">Présentation et vérification</h2>
+<p>Les composants des handoffs 0 à 2 et les valeurs de marque sont
+repris. Aucun token supplémentaire n’est ajouté. Les ajouts sont des
+compositions et des sélecteurs de mise en page, sans modification des
+masters.</p>
+<p>Toutes les images de produits sont des emplacements étiquetés. Les
+photos officielles portent toujours « exacte » ou « représentative ».
+Les photos d’article proposé et les preuves privées ont leurs propres
+blocs. Aucune photographie réelle, de stock ou générée n’est
+incluse.</p>
+<p>Source Sans 3 est incorporée au PDF et fournie au pack. Les chiffres
+ont une chasse tabulaire. Les montants utilisent une espace fine
+insécable entre groupes de chiffres et une espace insécable avant F ;
+les ponctuations françaises et les heures suivent le brief. Le corail ne
+porte aucun texte courant. Les actions ont des cibles d’au moins 48
+points. Le retour Android est indiqué au pied de chaque état, sans barre
+de statut du téléphone.</p>
+<p>Les contrôles portent sur les 38 titres et leur ordre, les
+dimensions, les PNG à 2×, le texte PDF natif, les polices, le
+débordement horizontal, les cibles, les règles de confidentialité et les
+interactions locales présentes. La sélection persistée, le consentement
+réversible et le collage de code sont vérifiés dans Chromium. Les deux
+erreurs neutres du comptoir sont comparées pixel par pixel.</p>
+<p>Ce pack est un livrable de conception avec un prototype HTML local.
+Les autorisations, les inscriptions, les paiements et les opérations
+d’inventaire restent à implémenter et tester dans l’application. Aucun
+code du dépôt ni aucune donnée métier n’a été modifié.</p>
+<h2 id="sources-et-priorité">Sources et priorité</h2>
+<p>Le nouveau brief de cette partie 2 remplace l’ancienne partie 2 du
+handoff 3. Les deux spécifications de décembre prévalent sur les règles
+anciennes de catalogue, de photographie et d’accès aux demandes. Les
+documents V1, les masters de marque et les handoffs 0 à 2 restent les
+références pour le reste.</p>
+<p>Les sources consultées et leurs empreintes Git figurent dans
+<code>source-manifest.json</code>. Les compositions suivent également
+les étiquettes d’image de la nouvelle partie 1 catalogue. L’ancien
+handoff 3 n’est pas une source de cette version.</p>
+</article></main></body></html>

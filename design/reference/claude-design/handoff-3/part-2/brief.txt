@@ -1,0 +1,66 @@
+Design handoff 3, part 2: Espace Pro's products, leads, offers and counter
+
+Sources: the linked Mon-bro repository: docs/mon-bro-uiux-spec-v1.md, docs/mon-bro-build-spec-v1.md, docs/mon-bro-brand-guide-v1.md, and the founder's two specifications of 10 December 2026, docs/mon-bro-catalog-ai-spec-v1.md and docs/mon-bro-ai-shopping-spec-v1.1.md (the catalog Mon Bro runs, the products each branch registers, who may see a request, and the three features kept apart); the brand in design/reference/brand/ (tokens/mon_bro.json, logos/, icons/, templates/), the renders in design/reference/ux-v1/, the component sheet in design/reference/components/, and your frames of handoffs 0, 1 and 2 in design/reference/screens/. If the repository isn't linked: the attached Mon Bro UI/UX specification PDF, build specification PDF, brand guide PDF, the two December specifications' PDFs, the brand folder, and your handoff 0, 1 and 2 work in this project. Use the brand's tokens and the component sheet as they are. Where the December specifications and the earlier ones differ on the catalog, a request's product, its photographs or who sees it, the December ones win.
+
+What to design: one frame per state, 390×844 points, each titled with the state's exact name below, in the order listed (if an export loses the titles, the order identifies the frames). None of these states has a render. Build each from the component sheet and your frames of the same screen: your F19 (M04 / Tableau de bord) and F21 (M17 / Retrait / Acquittement), and for Mes produits your F33, F34 and F35 of handoff 1 and F15 of handoff 2 (M07), which these states redraw for the catalog.
+
+The story: on Wednesday 2 December 2026, Maison Awa · Gounghin has registered the products it sells in Mes produits, among them the TCL 43″ Smart TV Wi-Fi, new. Ben's request for a "Téléviseur 43 pouces", any brand, Smart TV and Wi-Fi required, new, quantity 1, reaches only the branches in his zones that registered a matching product, Maison Awa among them. It answers with its TCL at 135 000 F CFA, 12 months' warranty, valid until 4 décembre à 18 h; the request itself expires on 9 décembre à 10 h. A shop never sees the buyer's budget, name or phone, or another shop's offer: requests and reservations read by their reference, as your F21's "Réservation R-3218". At the counter, the cashier hands over reservation R-3218, Polo en coton taille M, 2 500 F CFA to collect, as in your F21.
+
+Espace Pro (UI/UX spec §16, §17, §18, §22; build spec §5, §9, §14, §18; cat §4.1, §5, §6, §8; ai §7.2), vous with the shop; the header shows the business and the active branch, Maison Awa · Gounghin:
+1. "M04 / Caissier": the dashboard for the Caisse role: pickups and the counter first, and none of the commercial actions this role can't take (build spec §18).
+2. "M07 / Mes produits": the branch's registered products, each with its catalog photo labelled, its exact name, its condition, its state (active, paused, pending) and its availability (available, unknown or unavailable, set here; an unavailable product brings no request); filters by those; "Ajouter des produits". Only these products bring the branch requests (cat §5.1).
+3. "M07 / Aucun produit": Mes produits before any registration: requests reach the branch only for the products it registers, and the way to add them.
+4. "M07 / Type de boutique": « Quel type de boutique avez-vous ? », several choices: a shop type only shows a first set of products; it registers nothing and opens no request (cat §5.2).
+5. "M07 / Recherche": redraws your F33 of handoff 1: « Quels produits vendez-vous ? », the catalog by subcategory, with search and brand filters; each product with its photo labelled, exact name and variant, and a checkbox; the selection's count, kept across pages and a lost connection.
+6. "M07 / Variante et état": one product chosen: its exact variant and the condition sold at this branch; its availability may stay unknown, and no price or stock is asked.
+7. "M07 / Vérifier la sélection": « Enregistrer mes produits »: the branch and each selection reviewed before saving; nothing preselected.
+8. "M07 / Enregistrement à reprendre": the connection failed while saving: the selection kept on the phone and sent again by the same action; only what the server confirmed reads as registered.
+9. "M07 / Produits enregistrés": the products now active at this branch, and the way back to Mes produits.
+10. "M07 / Mettre en pause": several products paused, removed or re-confirmed together: the confirmation says what stops (new requests and offers) and what stays (offers and reservations already made).
+11. "M07 / Aucun résultat": redraws your F15 of handoff 2: the search finds nothing, and « Mon produit n’est pas dans le catalogue » opens the submission.
+12. "M07 / Produit proposé": redraws your F34 of handoff 1: « Ajouter un produit non répertorié »: name, reference, category and the category's attributes, close catalog products to pick instead, optional reference photos marked private evidence (never public), and the consent « Enregistrer dans cette boutique si le produit est approuvé tel que décrit ».
+13. "M07 / En revue": redraws your F35 of handoff 1: the submission waiting for Mon Bro's review, shown in Mes produits as pending; it brings no request in the meantime.
+14. "M07 / Informations demandées": Mon Bro asks for missing identity, specification or rights details: the message, and the reply with the submission kept.
+15. "M07 / Ma proposition": Mon Bro's answer: approved, and the product registered once at this branch (or, when the approved identity, the condition or the branch no longer matches, a request to choose again); merged with an existing product, confirmed first if it differs materially; or refused, with the reason and a corrected resubmission. Draw the approval, and the refusal beside if it fits.
+16. "M05 / Liste": Demandes for the active branch: only requests for products this branch registered, each with the registered product it matched (its catalog photo labelled, its exact name), the quantity, condition, required attributes and expiry; never a budget, a buyer's name or a phone number.
+17. "M05 / Détail": one request: what the buyer shared (the product as the request names it, here the family with its representative photo, the required attributes and preferences, condition, quantity, the buyer's description and photo), your registered product that matched, and the way to answer it from this branch.
+18. "M05 / À reconfirmer": the buyer changed the request after your offer: your offer is suspended until you reconfirm or revise it.
+19. "M05 / Expirée": a request that expires while it's open: no longer answerable; it then leaves the list (build spec §4).
+20. "M05 / Déjà répondu": you've already answered: your offer's status and the way to it.
+21. "M05 / Demande close": a request you answered that the buyer closed, or that no longer reaches this branch: one neutral line, the same in both cases and with no reason; your offer still readable. A request you hadn't answered simply leaves the list.
+22. "M06 / Rédaction": the private offer, started from your registered product that matched (choose one if several did): confirm the actual stock, the unit price, mandatory charges, the total for the requested quantity, condition, warranty and validity; the catalog photo labelled, apart from your photos of the actual item (needed for a used item or a visible defect; the missing-photo state), labelled as the item offered; the branch named just above the action.
+23. "M06 / Aperçu acheteur": what the buyer will see of this offer: the official photo and your photos of the actual item apart, each labelled.
+24. "M06 / Révision acceptée": a revised offer the buyer has accepted: the version in force.
+25. "M06 / Refusée": the buyer declined the offer: stated neutrally.
+26. "M06 / À reconfirmer": the request changed: reconfirm or revise, your draft kept.
+27. "M06 / Conversation": the private thread with the buyer about this offer, from this branch.
+28. "M12 / Liste": the branch's reservations, held, reserved and expired, each with its deadline and amount.
+29. "M12 / Libérée": a reservation released once its deadline passed: its units back in stock, once. A shop doesn't cancel a buyer's reservation before its deadline.
+30. "M16 / À remettre": Ventes: the orders ready to hand over.
+31. "M16 / Remis": the orders handed over, with their receipts.
+32. "M16 / Contestés": disputed orders, the sale and any refund kept as separate states.
+33. "M17 / Retrait / Code invalide": the code doesn't match: a neutral error that shows nothing about any buyer or order, and the way to try again.
+34. "M17 / Retrait / Mauvaise boutique": a code from another branch: word for word the same neutral error as Code invalide, so nothing says the code exists elsewhere (build spec §14), with the way to find this branch's own order without the code.
+35. "M17 / Retrait / Déjà remis": the order already handed over: the recorded receipt, with its time, the staff and the branch.
+36. "M17 / Retrait / Remise non confirmée": the answer didn't come back: "Remise non confirmée. Vérifiez la vente avant de recommencer.", and the order refreshed before any new attempt.
+
+Narrow and large-text frames:
+37. "M17 / Retrait / Acquittement / 200 %": your F21 at 200 % text.
+38. "M07 / Recherche / 200 %".
+
+Content: the specs' fixtures only. Ben (zones Gounghin, Pissy, Patte d'Oie). Shops: Boutique A · Gounghin, Wend Électronique · Pissy, Maison Awa · Gounghin, Alimentation Wend · Pissy, Comptoir Issa · Patte d'Oie, Boutique Issa · Ouaga 2000. The catalog Maison Awa · Gounghin registers from: the televisions of your F03 (Hisense 43″ Smart TV Wi-Fi, TCL 43″ Smart TV Wi-Fi) and its Polo en coton in sizes S to L. Today is Wednesday 2 December 2026 in Ouagadougou. Phone numbers visibly fictional and masked where the specification masks them. The cashier's role reads "Caisse". Catalog photographs: the component sheet's labelled placeholder, marked "exacte" or "représentative" (the same words in every frame), until Studio approves real images; an official photo never stands for the actual item. A shop's photos of the actual item and a buyer's or shop's reference photo are drawn apart from it, each in the labelled missing-photo state and labelled for what it is. Never a real, stock or generated photograph.
+
+Rules that apply: UI/UX spec §16 to §18, §22 and the screen index §26; build spec §5, §9, §14 and §18; cat §4.1, §5, §6 and §8; ai §7.2. Vous with shops. The specs' exact strings. A no-break space (U+00A0) before "F", "!", "?", ":" and ";" and between an hour and its "h"; the narrow no-break space (U+202F) only between digit groups ("15 000 F CFA"). Dates and times with the day and hour, a whole hour as "18 h", any other time as "08:40". A shop never sees a buyer's budget, name or phone, or another shop's offer; a refused screen at the counter reveals no buyer or order. A shop type registers nothing and opens no request; only products the server confirmed read as registered, and a pending product brings no request. Touch targets of at least 48 points. Source Sans 3 with tabular figures for amounts, included in the export. Meaning never by colour alone. Coral #E05C48 never carries body-size text. No phone status bar; mark where Android's Back applies.
+
+Questions I need answered in the design:
+1. M17's code entry: six cells, or one field taking the code pasted or typed as one value? Your F21 shows "• • •   • • •"; say whether the digits show as they are typed.
+2. M16 / Contestés: where the sale's state and the refund's state sit when both exist for one order.
+
+Export: a .zip holding a PNG at 2× of every frame, a PDF or SVG with editable text of the same, and the fonts used. If you add any token, a JSON naming it, kept apart from the brand's tokens.
+
+Notes from handoffs 1 and 2's checks:
+- An ordinary space before "F", "!" or "?" becomes a no-break space in the build.
+- Opening hours read "8 h" and "18 h", not "08:00".
+- A mockup caption ("Numéro fictif…", "Démonstration") is left out of the build; there's no need to draw one.
+- Roles are named without assuming a gender: "Propriétaire", "Responsable", "Vente", "Caisse", "Finance".
+- Full-length frames are welcome.
