@@ -641,13 +641,16 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
   // The empty field is announced as invalid once it was left empty or sent empty.
   const [touched, setTouched] = useState(false);
   const left = useSecondsLeft(preview);
+  // Which button sent the step that's running: only a change on its way keeps the preview past its
+  // time; a new preview asked from "Aperçu périmé" keeps that view while it runs.
+  const [sending, setSending] = useState<"apply" | "preview" | null>(null);
   const hydrated = useHydrated();
   const field = useRef<HTMLTextAreaElement>(null);
   const expired = left <= 0;
   // Out of time, the preview shows "Aperçu périmé" in the page, unless a change is on its way or
   // an attempt got no answer: then only an answer to the same key can tell whether it was made, so
   // the preview stays, with its retry (T54).
-  const outOfTime = expired && !pending && state.unanswered === undefined;
+  const outOfTime = expired && !(pending && sending === "apply") && state.unanswered === undefined;
   useEffect(() => {
     if (state.reasonMissing === true) field.current?.focus();
   }, [state]);
@@ -656,7 +659,20 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
   }, [outOfTime, titleRef]);
 
   const pick = pickFrom(preview.body);
-  if (outOfTime) return <StaleView {...shared} pick={pick} preview={preview} reason={reason} problem={undefined} />;
+  if (outOfTime) {
+    return (
+      <StaleView
+        {...shared}
+        pick={pick}
+        preview={preview}
+        reason={reason}
+        problem={undefined}
+        onSend={() => {
+          setSending("preview");
+        }}
+      />
+    );
+  }
 
   const body = preview.body;
   const words = scopeWords(places, body.scope, body.scope_id, body.scope_name, body.scope_zone);
@@ -694,7 +710,14 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
           <section className="card" aria-labelledby="review">
             <h2 id="review">{t("switches.preview.review")}</h2>
             <p>{t("switches.preview.reviewBody")}</p>
-            <form action={act} className="decision" noValidate>
+            <form
+              action={act}
+              onSubmit={() => {
+                setSending("apply");
+              }}
+              className="decision"
+              noValidate
+            >
               <label htmlFor="reason" className="card-lead">
                 {t("switches.preview.reason")}
               </label>
@@ -763,6 +786,7 @@ function StaleView({
   reason,
   problem,
   unchanged = false,
+  onSend,
   ...shared
 }: Shared & {
   readonly pick: Pick;
@@ -770,6 +794,8 @@ function StaleView({
   readonly reason: string;
   readonly problem: Problem | undefined;
   readonly unchanged?: boolean;
+  /** Called when its form is sent: the preview it's shown for keeps this view while it runs. */
+  readonly onSend?: () => void;
 }) {
   const done = unchanged || inPlace(shared.list, pick);
   // Already so with no switch at that scope: the API's no-op for a locality closed by having none,
@@ -814,7 +840,7 @@ function StaleView({
         <div className="stack">
           <section className="card" aria-labelledby="stale-actions">
             <h2 id="stale-actions">{t("switches.stale.actions")}</h2>
-            <form action={shared.act} className="decision">
+            <form action={shared.act} onSubmit={onSend} className="decision">
               {none ? null : done ? (
                 <Link className="secondary-button" href="/parametres/interrupteurs/historique" prefetch={false}>
                   {t("switches.historyLink")}

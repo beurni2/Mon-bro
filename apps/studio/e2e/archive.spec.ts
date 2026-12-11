@@ -59,6 +59,7 @@ test("“Archiver l’entrée” previews what archiving touches, and the archiv
   }
   await expect(card).not.toContainText("Variantes publiées de la famille");
   await expect(card).toContainText("Nouvelles inscriptions, nouvelles demandes et découverte de cette entrée.");
+  await expect(card).toContainText("Les enregistrements actifs des boutiques ne donnent plus accès aux demandes.");
   await expect(card).toContainText("Références, offres et plans convenus, réservations et dossiers de litige.");
   await expect(
     page.getByText(
@@ -114,7 +115,7 @@ test("a family’s preview counts its published variants, which stay published o
   // The merge is for a duplicate variant: a family isn't pointed there.
   await expect(page.getByText("Pour rattacher un doublon, utiliser le parcours Fusion.")).toHaveCount(0);
   await accessible(page);
-  await shoot(page, "S02-archivage-famille", ["1280", "390"]);
+  await shoot(page, "S02-archivage-famille");
 });
 
 test("the archive isn’t sent without a reason, and the field says so", async ({ page, context }) => {
@@ -140,7 +141,7 @@ test("a preview the API no longer takes is out of date, nothing archived, and a 
   await expect(stale).toContainText(/Dernier aperçu · 2\s+décembre à 08:40/u);
   await expect(confirm(page)).toBeDisabled();
   await accessible(page);
-  await shoot(page, "S02-archivage-perime", ["1280", "390"]);
+  await shoot(page, "S02-archivage-perime");
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
   await expect(title(page)).toHaveText("Archiver une entrée");
   await expect(reason(page)).toHaveValue(REASON);
@@ -159,10 +160,28 @@ test("a preview’s time runs on the API’s clock, and the page shows it out of
   await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
     "Rien n’a été archivé.",
   );
-  // The new preview is asked from the page's own out-of-date step, with the reason typed.
+  // The new preview is asked from the page's own out-of-date step, with the reason typed. While it
+  // runs (held here for a moment), the page stays "Aperçu périmé": it never says an archive is on
+  // its way.
   await mock(context, TELESAHEL);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === ARCHIVE,
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeDisabled();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(page.getByText("Archivage en cours…")).toHaveCount(0);
+  release();
   await expect(title(page)).toHaveText("Archiver une entrée");
+  await expect(title(page)).toBeFocused();
   await expect(reason(page)).toHaveValue(REASON);
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   expect(await sent(PREVIEWS)).toHaveLength(2);
@@ -185,7 +204,22 @@ test("an archive that got no answer may have been made: its retry sends the same
   const keys = (await sent(ARCHIVES)).map((r) => r.idempotencyKey);
   expect(keys[0]).toMatch(UUID);
   expect(keys[1]).toBe(keys[0]);
+  // The attempts ran no new preview: the page's first one is still the one shown.
+  expect(await sent(PREVIEWS)).toHaveLength(1);
   await shoot(page, "S02-archivage-sans-reponse", ["1280", "390"]);
+  // A refusal of an edited reason says nothing about the first attempt: it may still have been made.
+  await mock(context, { ...TELESAHEL, archiveCatalogEntry: "code=422, example=INVALID_REQUEST" });
+  await reason(page).fill("Retiré.");
+  await confirm(page).click();
+  const refused = page.getByRole("alert").filter({ hasText: "Archivage non fait" });
+  await expect(refused).toContainText("l’entrée a peut-être été archivée");
+  await expect(refused).not.toContainText("Rien n’a été modifié");
+  // Sent without a reason: nothing goes out, and the doubt is still said.
+  await reason(page).fill("");
+  await confirm(page).click();
+  await expect(reason(page)).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "l’entrée a peut-être été archivée" })).toBeVisible();
+  expect(await sent(ARCHIVES)).toHaveLength(3);
   // The reason edited, a new key: an out-of-date answer to it can't say the first went nowhere.
   await mock(context, { ...TELESAHEL, archiveCatalogEntry: "code=409, example=PREVIEW_STALE" });
   await reason(page).fill("Modèle retiré par le fabricant.");
@@ -194,9 +228,10 @@ test("an archive that got no answer may have been made: its retry sends the same
   const stale = page.getByRole("region", { name: "L’aperçu n’est plus valable" });
   await expect(stale).toContainText("l’entrée a peut-être été archivée. Vérifiez l’entrée avant de recommencer.");
   await expect(stale).not.toContainText("Rien n’a été archivé.");
+  await expect(stale.getByRole("link", { name: "Revenir à l’entrée" })).toHaveAttribute("href", ENTRY);
   const later = (await sent(ARCHIVES)).map((r) => r.idempotencyKey);
-  expect(later).toHaveLength(3);
-  expect(later[2]).not.toBe(keys[0]);
+  expect(later).toHaveLength(4);
+  expect(later[3]).not.toBe(keys[0]);
 });
 
 test("an entry archived meanwhile can’t be archived from here; an archived or never published entry has nothing to archive", async ({
@@ -217,6 +252,7 @@ test("an entry archived meanwhile can’t be archived from here; an archived or 
   await page.goto(ARCHIVE);
   await expect(title(page)).toHaveText("Entrée déjà archivée");
   await expect(page.getByRole("link", { name: "Revenir à l’entrée" })).toHaveAttribute("href", ENTRY);
+  await shoot(page, "S02-archivage-deja-archivee", ["1280", "390"]);
   await page.goto(ENTRY);
   await expect(page.getByText(/Cette entrée est archivée/u)).toBeVisible();
   await expect(page.getByRole("link", { name: "Archiver l’entrée" })).toHaveCount(0);
@@ -225,6 +261,7 @@ test("an entry archived meanwhile can’t be archived from here; an archived or 
   await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32" });
   await page.goto("/catalogue/produits/var_telesahel_32ts/archiver");
   await expect(title(page)).toHaveText("Entrée jamais publiée");
+  await shoot(page, "S02-archivage-jamais-publiee", ["1280", "390"]);
   await page.goto("/catalogue/produits/var_telesahel_32ts");
   await expect(page.getByRole("button", { name: "Abandonner le brouillon" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Archiver l’entrée" })).toHaveCount(0);
@@ -244,6 +281,12 @@ test("a preview that couldn’t be made is asked again from the page; a missing 
   await expect(reason(page)).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Aperçu indisponible" })).toHaveCount(0);
 
+  await signIn(context, { ...TELESAHEL, previewCatalogArchive: "code=404, example=NOT_FOUND" });
+  await page.goto(ARCHIVE);
+  await expect(title(page)).toHaveText("Entrée introuvable");
+  await expect(confirm(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toHaveCount(0);
+
   await signIn(context, { getStudioCatalogEntry: "example=web-entry-missing" });
   await page.goto(ARCHIVE);
   await expect(title(page)).toHaveText("Entrée introuvable");
@@ -260,6 +303,14 @@ test("support is refused the archive, and the entry’s page offers it only to a
   await page.goto(ARCHIVE);
   await expect(title(page)).toHaveText("Accès refusé");
   expect(await sent(PREVIEWS)).toEqual([]);
+  await page.goto(ENTRY);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Archiver l’entrée" })).toHaveCount(0);
+  // The page's own preview refused by the API: the page is refused, with its reference.
+  await signIn(context, { ...TELESAHEL, previewCatalogArchive: "code=403, example=FORBIDDEN" });
+  await page.goto(ARCHIVE);
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(confirm(page)).toHaveCount(0);
   // The archive refused by the API to this account: the refused state, without signing out.
   await signIn(context, { ...TELESAHEL, archiveCatalogEntry: "code=403, example=FORBIDDEN" });
   await page.goto(ARCHIVE);

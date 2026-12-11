@@ -25,7 +25,13 @@ import { randomUUID } from "node:crypto";
 
 import { formatDateTime } from "@monbro/domain/format";
 
-import { call, type ApiResult, type ArchiveBody, type ArchivePreviewBody } from "../../../../../../src/api.ts";
+import {
+  call,
+  type ApiResult,
+  type ArchiveBody,
+  type ArchivePreviewBody,
+  type CatalogEntryBody,
+} from "../../../../../../src/api.ts";
 import { idOf } from "../../../../../../src/catalog.ts";
 import {
   cleanReason,
@@ -38,7 +44,7 @@ import {
   unansweredOf,
   type CommandKey,
 } from "../../../../../../src/command.ts";
-import { entryIdOf } from "../../../../../../src/entries.ts";
+import { entryIdOf, photoKind, versionLine } from "../../../../../../src/entries.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 
@@ -49,7 +55,40 @@ export type Problem =
   /** The entry isn't there any more, or this account can't see it (T7). */
   | { readonly kind: "gone" };
 
-/** A preview as the page shows it, with the time it was made in words ("2 décembre à 8 h 40"). */
+/** The entry as F22's card shows it, picked by the page from what the API answered, so nothing
+ * else of the entry reaches the browser (T9): its published version's title, line and photograph's
+ * label, since the published version is what archiving takes out of new activity. */
+export interface ArchiveEntry {
+  readonly id: string;
+  readonly kind: "family" | "variant";
+  readonly title: string;
+  readonly line: string;
+  readonly photo: "exact" | "representative" | "placeholder" | null;
+}
+
+/** The card's entry, or null for an entry never published (nothing to archive). */
+export function archiveEntryOf(entry: CatalogEntryBody): ArchiveEntry | null {
+  const version = entry.published;
+  if (version === undefined) return null;
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    title: version.title,
+    line: versionLine(entry.kind, version),
+    photo: photoKind(version),
+  };
+}
+
+/** The archive made, as the page shows it: the entry, the reason, who made it and when, in words. */
+export interface Archived {
+  readonly entry: { readonly id: string; readonly title: string };
+  readonly reason: string;
+  /** The operator's name, when the API gives one. */
+  readonly name: string | null;
+  readonly at: string;
+}
+
+/** A preview as the page shows it, with the time it was made in words ("2 décembre à 08:40"). */
 export interface Previewed {
   readonly body: ArchivePreviewBody;
   readonly at: string;
@@ -85,12 +124,7 @@ export type ArchiveState =
   /** The entry takes no archive from here: archived meanwhile, or never published (its draft is
    * discarded instead). */
   | { readonly view: "decided"; readonly entryId: string; readonly uncertain?: true }
-  | {
-      readonly view: "archived";
-      readonly archive: ArchiveBody;
-      /** When it took effect, in words. */
-      readonly at: string;
-    }
+  | { readonly view: "archived"; readonly archive: Archived }
   | {
       readonly view: "refused";
       readonly entryId: string;
@@ -218,12 +252,13 @@ export async function previewArchive(
   });
   const doubt = from.view === "stale" && from.uncertain === true;
   if (result.ok) {
-    // A preview for another entry than the one asked for opens nothing.
-    if (result.data.entry.id !== entryId) return next({ view: "start", entryId, problem: { kind: "unreachable" } });
-    const preview = {
-      body: result.data,
-      at: formatDateTime(result.data.server_time, { now: result.data.server_time }),
-    };
+    // Only the fields the page shows go on (T9); a preview for another entry than the one asked
+    // for, or one Studio can't read, opens nothing.
+    const at = isText(result.data.server_time, 64)
+      ? formatDateTime(result.data.server_time, { now: result.data.server_time })
+      : "";
+    const preview = previewedOf({ body: result.data, at });
+    if (preview?.body.entry.id !== entryId) return next({ view: "start", entryId, problem: { kind: "unreachable" } });
     return next({ view: "preview", preview, command: { key: randomUUID(), sentFor: null }, reason });
   }
   if (result.kind === "error") {
@@ -268,10 +303,20 @@ export async function applyArchive(
       const unanswered = unansweredAfter(from.unanswered, command.key, false);
       return next({ ...kept, ...unansweredOf(unanswered), command, problem: { kind: "unreachable" } });
     }
-    const at = formatDateTime(result.data.archived_at, { now: result.answeredAt ?? result.data.archived_at });
-    return next({ view: "archived", archive: result.data, at });
+    const { entry, reason: recorded, by, archived_at: archivedAt } = result.data;
+    const at = formatDateTime(archivedAt, { now: result.answeredAt ?? archivedAt });
+    const archive = {
+      entry: { id: entry.id, title: entry.title },
+      reason: recorded,
+      name: by.display_name ?? null,
+      at,
+    };
+    return next({ view: "archived", archive });
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  // An answer to this key settles it, but IDEMPOTENCY_MISMATCH: the key was taken with another
+  // body, which may have been applied, so it stays in doubt.
+  const answered = result.kind === "error" && result.error.code !== "IDEMPOTENCY_MISMATCH";
+  const unanswered = unansweredAfter(from.unanswered, command.key, answered);
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {

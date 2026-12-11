@@ -424,8 +424,25 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   await shoot(page, "S14-apercu-perime");
   // The new preview is asked from the page's own out-of-date step, with the reason typed; focus
   // moves to the new step's title.
+  // While it runs (held here for a moment), the page stays "Aperçu périmé": it never says a change
+  // is on its way.
   await mock(context, SWITCHES);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/parametres/interrupteurs",
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeDisabled();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(page.getByText("Enregistrement…")).toHaveCount(0);
+  release();
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
   await expect(title(page)).toBeFocused();
   await expect(reasonField(page)).toHaveValue("Vérification.");

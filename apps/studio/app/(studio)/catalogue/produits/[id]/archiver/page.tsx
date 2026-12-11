@@ -20,7 +20,7 @@ import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { ArchiveFlow } from "./flow.tsx";
-import { previewArchive } from "./steps.ts";
+import { archiveEntryOf, previewArchive } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("catalog.entries.archive.pageTitle") };
 
@@ -105,8 +105,10 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   }
 
   const entry = result.data;
+  // Only what F22's card shows goes to the browser (T9); none for an entry never published.
+  const card = archiveEntryOf(entry);
   // Archived already, or never published: nothing to archive from here.
-  if (entry.state === "archived" || entry.published === undefined) {
+  if (entry.state === "archived" || card === null) {
     const archived = entry.state === "archived";
     const titleKey = archived ? "catalog.entries.archive.alreadyTitle" : "catalog.entries.archive.unpublishedTitle";
     return (
@@ -123,5 +125,19 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   }
   const outcome = await previewArchive({ view: "start", entryId: entry.id }, entry.id, "", token, mock);
   if (outcome.ended) redirect("/deconnexion?motif=session");
-  return <ArchiveFlow entry={entry} badge={badge} roles={roles} initial={outcome.state} />;
+  // The page's own preview refused: the page is refused, as for a role that lacks it.
+  if (outcome.state.view === "refused") {
+    return (
+      <>
+        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <Refused
+          operation="previewCatalogArchive"
+          scope="page"
+          roles={outcome.state.roles}
+          reference={outcome.state.reference}
+        />
+      </>
+    );
+  }
+  return <ArchiveFlow entry={card} badge={badge} roles={roles} initial={outcome.state} />;
 }

@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { archiveStep } from "../app/(studio)/catalogue/produits/[id]/archiver/actions.ts";
 import {
   applyArchive,
+  archiveEntryOf,
   previewArchive,
   staleFrom,
   stateOf,
@@ -17,7 +18,7 @@ import {
   type Outcome,
   type Previewed,
 } from "../app/(studio)/catalogue/produits/[id]/archiver/steps.ts";
-import { call, type ApiResult, type ArchiveBody, type ArchivePreviewBody } from "./api.ts";
+import { call, type ApiResult, type ArchiveBody, type ArchivePreviewBody, type CatalogEntryBody } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
 import { endSession } from "./sign-out.ts";
 
@@ -52,6 +53,14 @@ const ARCHIVED: ArchiveBody = {
   reason: "Retirer cette référence des nouvelles activités.",
   by: { user_id: "usr_founder", display_name: "Ben" },
   archived_at: "2026-12-02T08:41:00Z",
+};
+
+// The archive as the page keeps it: the entry by id and title, the reason, the name, the time.
+const SHOWN = {
+  entry: { id: ENTRY, title: "TCL 43″ Smart TV Wi-Fi" },
+  reason: "Retirer cette référence des nouvelles activités.",
+  name: "Ben",
+  at: `2${NB}décembre à 08:41`,
 };
 
 const previewing = (fields: Partial<Extract<ArchiveState, { view: "preview" }>> = {}) =>
@@ -181,7 +190,7 @@ describe("an archive", () => {
     });
     expect(outcome).toEqual({
       ended: false,
-      state: { view: "archived", archive: ARCHIVED, at: `2${NB}décembre à 08:41` },
+      state: { view: "archived", archive: SHOWN },
     });
   });
 
@@ -301,6 +310,16 @@ describe("an archive that got no answer", () => {
     });
   });
 
+  it("keeps the doubt after IDEMPOTENCY_MISMATCH, which says the key was taken with another body", async () => {
+    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
+    const state = stateIn(await applyArchive(previewing({ unanswered: KEY }), "Doublon retiré", "tok", undefined));
+    expect(state).toMatchObject({ view: "preview", unanswered: KEY });
+    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
+    expect(stateIn(await applyArchive(previewing(), "Doublon retiré", "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+    });
+  });
+
   it("keeps the doubt through a refusal, and as * once two keys went unanswered", async () => {
     called.mockResolvedValueOnce(unreachable);
     const doubtful = stateIn(await applyArchive(previewing(), "Doublon retiré", "tok", undefined));
@@ -313,6 +332,74 @@ describe("an archive that got no answer", () => {
     expect(stateIn(await applyArchive(refused, "Autre motif", "tok", undefined))).toMatchObject({
       unanswered: "*",
     });
+  });
+});
+
+describe("what goes to the browser (T9)", () => {
+  it("keeps only the preview's and the archive's fields the page shows", async () => {
+    called.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: { ...PREVIEW, note: "x", entry: { ...PREVIEW.entry, aliases: ["tv"] } },
+    });
+    const previewed = stateIn(await previewArchive(START, ENTRY, "", "tok", undefined));
+    if (previewed.view !== "preview") throw new Error("the preview");
+    expect(previewed.preview).toEqual(PREVIEWED);
+    called.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      data: { ...ARCHIVED, by: { ...ARCHIVED.by, phone: "70000000" }, extra: 1 },
+      answeredAt: "2026-12-02T08:41:01Z",
+    });
+    expect(stateIn(await applyArchive(previewing(), "Retirer.", "tok", undefined))).toEqual({
+      view: "archived",
+      archive: SHOWN,
+    });
+    called.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      data: { ...ARCHIVED, by: { user_id: "usr_founder" } },
+      answeredAt: "2026-12-02T08:41:01Z",
+    });
+    expect(stateIn(await applyArchive(previewing(), "Retirer.", "tok", undefined))).toMatchObject({
+      archive: { name: null },
+    });
+  });
+
+  it("opens nothing from a preview Studio can't read", async () => {
+    called.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: { ...PREVIEW, affected: { ...PREVIEW.affected, open_offers: -1 } },
+    });
+    expect(stateIn(await previewArchive(START, ENTRY, "", "tok", undefined))).toEqual({
+      view: "start",
+      entryId: ENTRY,
+      problem: { kind: "unreachable" },
+    });
+  });
+
+  it("gives F22's card the published version's title, line and photograph's label, and none for an entry never published", () => {
+    const version = {
+      number: 1,
+      title: "TCL 43″ Smart TV Wi-Fi",
+      brand: "TCL",
+      model: "43S5400",
+      attributes: [],
+      placeholder: true,
+    };
+    const entry = {
+      id: ENTRY,
+      kind: "variant",
+      state: "published",
+      published: version,
+      draft: { ...version, number: 2, title: "TCL 43 pouces (brouillon)" },
+    } as unknown as CatalogEntryBody;
+    const card = archiveEntryOf(entry);
+    expect(card).toMatchObject({ id: ENTRY, kind: "variant", title: "TCL 43″ Smart TV Wi-Fi", photo: "placeholder" });
+    expect(Object.keys(card ?? {}).sort()).toEqual(["id", "kind", "line", "photo", "title"]);
+    expect(card?.line).toMatch(/^TCL\s·\s43S5400$/u);
+    expect(archiveEntryOf({ ...entry, published: undefined } as unknown as CatalogEntryBody)).toBeNull();
   });
 });
 
@@ -377,7 +464,10 @@ describe("the state the browser sends back", () => {
       { view: "preview" },
       previewing({ reason: 5 as never }),
       { ...previewing(), command: { key: "x", sentFor: null } },
-      { ...previewing(), preview: { ...PREVIEWED, body: { ...PREVIEW, entry: { ...PREVIEW.entry, id: "var_autre" } } } },
+      {
+        ...previewing(),
+        preview: { ...PREVIEWED, body: { ...PREVIEW, entry: { ...PREVIEW.entry, id: "var_autre" } } },
+      },
       { ...previewing(), preview: { ...PREVIEWED, body: { ...PREVIEW, entry: { ...PREVIEW.entry, kind: "brand" } } } },
       { ...previewing(), preview: { ...PREVIEWED, body: { ...PREVIEW, entry: { ...PREVIEW.entry, id: "../x" } } } },
       {
@@ -390,7 +480,7 @@ describe("the state the browser sends back", () => {
       },
       { ...previewing(), reason: "x".repeat(601) },
       { view: "stale", entryId: "var_autre", preview: null, reason: "" },
-      { view: "archived", archive: ARCHIVED, at: "now" },
+      { view: "archived", archive: SHOWN },
       { view: "decided", entryId: ENTRY },
       { view: "refused", entryId: ENTRY, operation: "archiveCatalogEntry", roles: ["admin"], reference: "r" },
     ]) {
@@ -454,7 +544,7 @@ describe("the server action", () => {
     called.mockResolvedValueOnce({ ok: true, status: 201, data: ARCHIVED });
     expect(
       await archiveStep(previewing(), formData({ intent: "archive", entry: ENTRY, reason: "Doublon retiré" })),
-    ).toMatchObject({ view: "archived", archive: ARCHIVED });
+    ).toMatchObject({ view: "archived", archive: { entry: SHOWN.entry, reason: SHOWN.reason, name: "Ben" } });
     expect(called).toHaveBeenCalledTimes(1);
     // A preview of another entry is the start for this one: the archive isn't sent.
     const previous = previewing();
@@ -465,7 +555,7 @@ describe("the server action", () => {
   });
 
   it("does nothing for a form that no longer fits the step", async () => {
-    const archived = { view: "archived", archive: ARCHIVED, at: "maintenant" } as const;
+    const archived = { view: "archived", archive: SHOWN } as const;
     expect(await archiveStep(archived, formData({ intent: "archive", entry: ENTRY, reason: "x" }))).toBe(archived);
     const decided = { view: "decided", entryId: ENTRY } as const;
     expect(await archiveStep(decided, formData({ intent: "other", entry: ENTRY }))).toBe(decided);
