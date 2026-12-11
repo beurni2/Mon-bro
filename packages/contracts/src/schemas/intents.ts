@@ -422,8 +422,14 @@ const offerTermFields = {
     minimum: 1,
     description: "The request's revision answered; an older one answers OFFER_STALE (T26).",
   }),
+  quantity: Type.Integer({
+    minimum: 1,
+    maximum: 1000,
+    description:
+      "The quantity offered, as spec §28 lists it: the revision's quantity, which every offer is for (spec §5: a comparable total for the requested quantity). Another answers INVALID_REQUEST naming `quantity`.",
+  }),
   unit_price_xof: amountXof(
-    "The price of one unit. The offer is for the revision's quantity, so its total, the price times that quantity plus the fees, may not pass 1 000 000 000: a larger one answers INVALID_REQUEST naming `unit_price_xof`.",
+    "The price of one unit. Its total, the price times the quantity plus the fees, may not pass 1 000 000 000: a larger one answers INVALID_REQUEST naming `unit_price_xof`.",
     1,
   ),
   fees: Type.Array(OfferFeeInput, { maxItems: 5 }),

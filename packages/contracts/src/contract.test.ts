@@ -1031,6 +1031,7 @@ describe("the request schemas", () => {
     const create = Schema.Compile(OfferCreate);
     const terms = {
       intent_revision: 1,
+      quantity: 1,
       unit_price_xof: 165000,
       fees: [{ label: "Installation", amount_xof: 5000 }],
       valid_until: "2026-12-12T18:00:00Z",
@@ -1045,8 +1046,11 @@ describe("the request schemas", () => {
     expect(create.Check({ ...offer, fees: [{ label: "Livraison", amount_xof: 0 }] })).toBe(false);
     expect(create.Check({ ...offer, fees: Array.from({ length: 6 }, () => terms.fees[0]) })).toBe(false);
     expect(create.Check({ ...offer, total_xof: 170000 })).toBe(false);
-    // Every offer is for the revision's quantity (spec §5: a comparable total for the requested quantity).
-    expect(create.Check({ ...offer, quantity: 1 })).toBe(false);
+    // The quantity is stated, as spec §28 lists it; the server holds it to the revision's (spec §5).
+    const unstated: Record<string, unknown> = { ...offer };
+    delete unstated.quantity;
+    expect(create.Check(unstated)).toBe(false);
+    expect(create.Check({ ...offer, quantity: 0 })).toBe(false);
     // A revision restates every term, for the request's current revision; it can't move branch.
     const revise = Schema.Compile(OfferRevise);
     expect(revise.Check({ ...terms, intent_revision: 2 })).toBe(true);
