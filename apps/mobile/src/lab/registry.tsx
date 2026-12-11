@@ -42,6 +42,18 @@ import {
   type ProposalFields,
   type ResultItem,
 } from "../screens/Catalog.tsx";
+import {
+  ProductChanges,
+  Products,
+  ProductSearch,
+  RegistrationDone,
+  RegistrationResume,
+  SelectionReview,
+  ShopTypes,
+  VariantCheck,
+  type ProductView,
+  type RowView,
+} from "../screens/Products.tsx";
 import { AllocationRefused, StockCount, StockGap, StockHistory, StockList } from "../screens/Stock.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
 import {
@@ -69,7 +81,9 @@ import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
-import { fixtures, labCatalog, labMerchant, labServerTime } from "../../fixtures/lab.ts";
+import { fixtures, labCatalog, labMerchant, labProducts, labServerTime } from "../../fixtures/lab.ts";
+import { cardOf } from "../pro/ProductsFlow.tsx";
+import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
@@ -247,6 +261,97 @@ const search = (atFoot: boolean) =>
       onProposal={noop}
     />,
   );
+/** M07 · Mes produits for Maison Awa · Gounghin (slice 3a), as handoff 3's part 2 F02 to F11 draw
+ * it, in the Boutique tab. */
+const mine3 = labProducts.registered.map((one): ProductView => ({
+  ...cardOf(one.variant),
+  registration: one.id,
+  state: one.state,
+  condition: conditionWord(one.condition),
+  availability: one.availability,
+  archived: one.archived,
+}));
+const products = (offline: boolean, none = false) =>
+  shop(
+    <Products
+      header={awaHeader}
+      place={awaPlace}
+      items={none ? [] : mine3}
+      none={none}
+      stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
+      stateFilter="all"
+      availabilityFilter="all"
+      onStateFilter={noop}
+      onAvailabilityFilter={noop}
+      open={null}
+      onOpen={noop}
+      editable
+      onAvailability={noop}
+      busy={null}
+      error={null}
+      selected={null}
+      onSelecting={noop}
+      onToggle={noop}
+      onManage={noop}
+      onAdd={noop}
+      offline={offline}
+    />,
+  );
+const { tcl, poloM, poloS, hisense } = labProducts.cards;
+const productSearch = (none: boolean) =>
+  shop(
+    <ProductSearch
+      header={awaHeader}
+      place={awaPlace}
+      words={none ? "Polo en coton · taille L" : ""}
+      onWords={noop}
+      subcategories={labProducts.subcategories}
+      subcategory={null}
+      onSubcategory={noop}
+      brand=""
+      onBrand={noop}
+      open={null}
+      onOpen={noop}
+      results={
+        none ? [] : [hisense, tcl, poloS, poloM].map((card) => ({ ...cardOf(card), picked: false, registered: [] }))
+      }
+      onTick={noop}
+      page={1}
+      onNext={noop}
+      selected={0}
+      full={false}
+      onReview={noop}
+      onNotListed={noop}
+      onChangeSearch={noop}
+    />,
+  );
+const rowsOf = (outcome?: (index: number) => RowView["outcome"]): RowView[] =>
+  [
+    { card: tcl, availability: "unknown" as const },
+    { card: poloM, availability: "available" as const },
+  ].map((one, index) => ({
+    ...cardOf(one.card),
+    condition: conditionWord("new"),
+    availability: availabilityWord(one.availability),
+    outcome: outcome?.(index),
+  }));
+const productChanges = shop(
+  <ProductChanges
+    header={awaHeader}
+    place={awaPlace}
+    chosen={[
+      { id: "bpr_tcl", title: tcl.title },
+      { id: "bpr_polo_m", title: "Polo en coton · taille M" },
+    ]}
+    actions={["pause", "remove", "confirm"]}
+    action="pause"
+    onAction={noop}
+    onGo={noop}
+    onCancel={noop}
+    busy={false}
+    offline={false}
+  />,
+);
 const proposalFields: ProposalFields = {
   category: "cat_alimentation",
   product: "Riz parfumé",
@@ -595,20 +700,89 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />
     </WithTabs>
   ),
-  "M07-recherche": () => search(false),
-  "M07-recherche-bas": () => atEnd(search(true)),
-  "M07-aucun-resultat": () =>
-    offers(
-      <CatalogSearch
+  // Stage 1's shared catalog stays for M11's stock count until slice 3b (search(true): Mes
+  // propositions at its foot).
+  "M07-catalogue-partage": () => atEnd(search(true)),
+  "M07-mes-produits": () => products(false),
+  "M07-mes-produits-bas": () => atEnd(products(false)),
+  "M07-mes-produits-hors-connexion": () => products(true),
+  "M07-aucun-produit": () => products(false, true),
+  "M07-type-de-boutique": () =>
+    shop(
+      <ShopTypes
         header={awaHeader}
-        words={labCatalog.tv.label}
-        onWords={noop}
-        state={{ kind: "none" }}
-        onNotFound={noop}
-        proposals={null}
-        onProposal={noop}
+        place={awaPlace}
+        types={labProducts.types}
+        chosen={[]}
+        onToggle={noop}
+        onGo={noop}
       />,
     ),
+  "M07-recherche": () => productSearch(false),
+  "M07-recherche-bas": () => atEnd(productSearch(false)),
+  "M07-aucun-resultat": () => productSearch(true),
+  "M07-variante-et-etat": () =>
+    shop(
+      <VariantCheck
+        header={awaHeader}
+        place={awaPlace}
+        card={{ ...cardOf(tcl), exact: exactLine(tcl) }}
+        conditions={[
+          { value: "new", label: conditionWord("new"), registered: false },
+          { value: "used", label: conditionWord("used"), registered: false },
+        ]}
+        condition="new"
+        onCondition={noop}
+        gone={false}
+        onConfirm={noop}
+      />,
+    ),
+  "M07-verifier-la-selection": () =>
+    shop(
+      <SelectionReview
+        header={awaHeader}
+        place={awaPlace}
+        rows={rowsOf()}
+        onSend={noop}
+        onChange={noop}
+        busy={false}
+        offline={false}
+      />,
+    ),
+  "M07-enregistrement-a-reprendre": () =>
+    shop(
+      <RegistrationResume
+        header={awaHeader}
+        place={awaPlace}
+        rows={rowsOf((index) =>
+          index === 0
+            ? { label: tp("products.resume.received"), done: true }
+            : { label: tp("products.resume.notReceived"), line: tp("products.resume.notShown"), done: false },
+        )}
+        confirmed={1}
+        waiting={1}
+        triedAt={labProducts.triedAt}
+        now={labProducts.doneAt}
+        onRetry={noop}
+        busy={false}
+        offline={false}
+      />,
+    ),
+  "M07-produits-enregistres": () =>
+    shop(
+      <RegistrationDone
+        header={awaHeader}
+        place={awaPlace}
+        rows={rowsOf(() => ({ label: tp("products.done.registered"), done: true }))}
+        active={2}
+        confirmed={2}
+        rejected={0}
+        at={labProducts.doneAt}
+        onSee={noop}
+      />,
+    ),
+  "M07-mettre-en-pause": () => productChanges,
+  "M07-mettre-en-pause-bas": () => atEnd(productChanges),
   "M07-produit-propose": () => proposalForm,
   "M07-produit-propose-bas": () => atEnd(proposalForm),
   "M07-en-revue": () =>

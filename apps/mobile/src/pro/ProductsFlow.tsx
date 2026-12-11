@@ -1,0 +1,910 @@
+// M07 · Mes produits as a person uses it, in the Boutique tab (cat §5, §12.1; T20, T52, T54, T65;
+// docs/plans/stage-2-app-mes-produits.md):
+// - `ProductsHome`: the active branch's registrations (`listBranchProducts`, every page, kept for
+//   reading offline), filtered on the phone by state and availability (removed ones only when asked
+//   for); for a role holding a catalog task (FQ41: `CATALOG_TASKS`), each one's availability, sent
+//   as one change under its own key and shown only as the server answers it, "Gérer" for one or
+//   several, and "Ajouter des produits". Anyone else at the branch reads the list, and the server
+//   decides again (T20).
+// - `ProductsTypes` (F04), `ProductsSearch` (F05, F11) and `ProductsVariant` (F06): the catalog
+//   browsed for registration, every choice kept on the phone for the branch at once
+//   (src/pro/selection.ts), a family never offered (FQ53), nothing preselected (cat §5.2).
+// - `ProductsReview`: F07, then the registration under the key the note holds (T54), and F09 with
+//   the server's answer row by row, or F08 when no answer came: the selection and its key kept, a
+//   row said registered only once a fresh list shows it active.
+// - `ProductsChange` (F10): pause, resume, removal or re-confirm of the chosen registrations, each
+//   with the version read, under one key, what stops and what stays said first (cat §5.3).
+// Every command names the branch in its path; a branch chosen meanwhile closes the screen's work for
+// the old one (each branch keeps its own selection). Offline, Mes produits reads from the phone with
+// the time of its last answer, and nothing is sent: no command is queued (T52).
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+
+import { useApi } from "../api/ApiContext.tsx";
+import { useCommand } from "../api/commands.ts";
+import type { Failure } from "../api/failures.ts";
+import { keys } from "../api/keys.ts";
+import { useOnline } from "../api/online.ts";
+import {
+  changeProducts,
+  entriesQuery,
+  productsQuery,
+  registerProducts,
+  shopTypesQuery,
+  variantEntryQuery,
+  type Availability,
+  type Change,
+  type EntryFilters,
+  type OwnBatch,
+  type OwnCard,
+  type OwnProduct,
+} from "../api/products.ts";
+import { categoriesQuery } from "../api/profile.ts";
+import { FailureError, type Fetched } from "../api/query.ts";
+import { tp } from "../copy/index.ts";
+import { ProWaiting } from "../screens/Pro.tsx";
+import {
+  ProductChanges,
+  Products,
+  ProductSearch,
+  RegistrationDone,
+  RegistrationResume,
+  SelectionReview,
+  ShopTypes,
+  VariantCheck,
+  type AvailabilityFilter,
+  type CardView,
+  type ChangeAction,
+  type ProductView,
+  type RowView,
+  type StateFilter,
+} from "../screens/Products.tsx";
+import type { Stopped } from "../screens/Register.tsx";
+import { CATALOG_TASKS } from "./CatalogFlow.tsx";
+import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { useProHeader } from "./header.tsx";
+import { availabilityWord, cardLine, conditionWord, counted, exactLine } from "./productWords.ts";
+import {
+  chooseTypes,
+  dropInFlight,
+  holdRegistration,
+  keepBranches,
+  MOST_SELECTED,
+  pick,
+  selectionsOf,
+  settleRegistration,
+  unpick,
+  useSelection,
+  type Picked,
+} from "./selection.ts";
+import { hasCapability } from "./words.ts";
+
+/** How long the typing rests before the search is sent. */
+const SETTLE_MS = 350;
+
+const HOME = "/pro/boutique/produits";
+
+const failureOf = (error: unknown): Failure =>
+  error instanceof FailureError ? error.failure : { kind: "unavailable" };
+const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
+
+/** Why a read isn't there yet, if it has stopped: its failure, or the phone offline. */
+function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
+  if (query.error) return { kind: stopKind(query.error), retry };
+  if (query.fetchStatus === "paused") return { kind: "offline", retry };
+  return null;
+}
+
+/** The value once it has stopped changing for `ms`. */
+function useSettled(value: string, ms: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSettled(value);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [value, ms]);
+  return settled;
+}
+
+/** Whether the role at the branch holds a catalog task (FQ41; the server's `catalog.propose`). */
+export const mayRegister = (access: BranchAccess | null) =>
+  access !== null && CATALOG_TASKS.some((task) => hasCapability(access.capabilities, task));
+
+/** "Maison Awa · Gounghin". */
+const placeOf = (context: ProContextState, active: BranchAccess) =>
+  tp("scope", { business: context.merchant?.business_name ?? active.branch.name, branch: active.branch.zone.name });
+
+export const cardOf = (card: OwnCard): CardView => ({
+  id: card.id,
+  title: card.title,
+  line: cardLine(card),
+  photo: card.image ?? null,
+});
+
+const productOf = (product: OwnProduct): ProductView => ({
+  ...cardOf(product.variant),
+  registration: product.id,
+  state: product.state,
+  condition: conditionWord(product.condition),
+  availability: product.availability,
+  archived: product.archived,
+});
+
+type ProductList = Fetched<{ items: OwnProduct[] }>;
+
+/** The active branch's registrations, read for anyone at the branch (and kept for offline). */
+function useProducts(branchId: string) {
+  const send = useApi();
+  return useQuery({
+    queryKey: keys.branch(branchId, "products"),
+    queryFn: productsQuery(send, branchId),
+    enabled: branchId !== "",
+  });
+}
+
+/** The server's order: by the variant's title, then condition, then id. */
+const byTitle = (a: OwnProduct, b: OwnProduct) =>
+  a.variant.title.localeCompare(b.variant.title, "fr") ||
+  a.condition.localeCompare(b.condition) ||
+  a.id.localeCompare(b.id);
+
+/** A batch's answer put into the list at once, with its time (the server's, T1). */
+/** Folds a batch's answer into the branch's list; says how many are active after it, when the
+ * whole list was known before (otherwise null: F09 then leaves its count out). */
+function applyBatch(client: QueryClient, branchId: string, batch: OwnBatch): number | null {
+  const known = client.getQueryData<ProductList>(keys.branch(branchId, "products")) !== undefined;
+  const next = client.setQueryData<ProductList>(keys.branch(branchId, "products"), (old) => {
+    const byId = new Map((old?.data.items ?? []).map((one) => [one.id, one]));
+    for (const result of batch.results) if (result.outcome !== "rejected") byId.set(result.product.id, result.product);
+    return { data: { items: [...byId.values()].sort(byTitle) }, at: batch.server_time };
+  });
+  return known && next ? next.data.items.filter((one) => one.state === "active").length : null;
+}
+
+// What a change did, said on Mes produits once the person is back there (F10's answer).
+let said: { branchId: string; text: string } | null = null;
+const hearers = new Set<() => void>();
+function say(next: { branchId: string; text: string } | null) {
+  said = next;
+  for (const hear of hearers) hear();
+}
+function useSaid(branchId: string): string | null {
+  const now = useSyncExternalStore(
+    (hear) => {
+      hearers.add(hear);
+      return () => {
+        hearers.delete(hear);
+      };
+    },
+    () => said,
+    () => null,
+  );
+  return now?.branchId === branchId ? now.text : null;
+}
+
+/** The branch a screen opened for, once known: another chosen since closes its work (T20). */
+function useOpenedFor(branchId: string): string {
+  const [opened, setOpened] = useState("");
+  if (opened === "" && branchId !== "") setOpened(branchId);
+  return opened || branchId;
+}
+
+/** What every M07 screen shows before its own: the wait for the context, or no branch. */
+function useGate(context: ProContextState, testID: string): ReactNode | null {
+  const header = useProHeader(context);
+  if (context.pro && !context.reading && !context.active) return <Redirect href="/pro/boutique" />;
+  if (!context.active)
+    return (
+      <ProWaiting
+        header={header}
+        testID={testID}
+        stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
+      />
+    );
+  return null;
+}
+
+/** A read refused because the right or the branch is gone: Espace Pro's context is read again. */
+function useLost(error: unknown) {
+  const client = useQueryClient();
+  const kind = error ? failureOf(error).kind : null;
+  const lost = kind === "forbidden" || kind === "missing";
+  useEffect(() => {
+    if (lost) void client.invalidateQueries({ queryKey: keys.pro(), exact: true }, { cancelRefetch: false });
+  }, [lost, client]);
+}
+
+const shown = (product: OwnProduct, state: StateFilter, availability: AvailabilityFilter) =>
+  (state === "all" ? product.state !== "removed" : product.state === state) &&
+  (availability === "all" || product.availability === availability);
+
+/** F02 · Mes produits and F03 · Aucun produit. */
+export function ProductsHome() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const command = useCommand();
+  const branchId = context.active?.branch.id ?? "";
+  const products = useProducts(branchId);
+  useLost(products.error);
+  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
+  const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>("all");
+  const [open, setOpen] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<{ registration: string; text: string } | null>(null);
+  const notice = useSaid(branchId);
+  const listed = context.pro?.branches.map((one) => one.branch.id).join(",");
+
+  // A branch Espace Pro no longer lists loses its selection on the phone.
+  useEffect(() => {
+    if (listed !== undefined) void keepBranches(listed.split(",").filter(Boolean)).catch(() => undefined);
+  }, [listed]);
+  // Another branch: its own list, nothing chosen, nothing open.
+  const [shownFor, setShownFor] = useState(branchId);
+  if (shownFor !== branchId) {
+    setShownFor(branchId);
+    setSelected(null);
+    setOpen(null);
+    setError(null);
+  }
+  // What a change said is for the visit it followed: leaving or another branch forgets it.
+  useEffect(
+    () => () => {
+      say(null);
+    },
+    [branchId],
+  );
+
+  const gate = useGate(context, "products-waiting");
+  if (gate || !context.active) return gate;
+  const active = context.active;
+  const editable = mayRegister(active);
+  const read = products.data;
+  if (!read)
+    return (
+      <ProWaiting header={header} testID="products-waiting" stopped={stopOf(products, () => void products.refetch())} />
+    );
+  const all = read.data.items;
+
+  async function setAvailability(registration: string, availability: Availability) {
+    setOpen(null);
+    const product = all.find((one) => one.id === registration);
+    if (!product || product.availability === availability || busy !== null) return;
+    const change: Change = {
+      action: "set_availability",
+      registration_id: registration,
+      expected_version: product.version,
+      availability,
+    };
+    setBusy(registration);
+    setError(null);
+    try {
+      const answer = await changeProducts(send, branchId, command.key(JSON.stringify({ branchId, change })), [change]);
+      command.settle();
+      applyBatch(client, branchId, answer.data);
+      if (answer.data.results.some((one) => one.outcome === "rejected")) {
+        setError({ registration, text: counted("products.conflictOne", "products.conflictMany", 1) });
+        void products.refetch();
+      }
+    } catch (failed) {
+      command.settle(failed);
+      setError({ registration, text: tp("products.availabilityFailed") });
+      const kind = failureOf(failed).kind;
+      if (kind === "forbidden" || kind === "missing")
+        void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const items = all.filter((one) => shown(one, stateFilter, availabilityFilter)).map(productOf);
+  return (
+    <Products
+      header={header}
+      place={placeOf(context, active)}
+      items={items}
+      none={all.length === 0}
+      stale={!online || products.isError ? { refreshedAt: read.at, onRetry: () => void products.refetch() } : null}
+      stateFilter={stateFilter}
+      availabilityFilter={availabilityFilter}
+      onStateFilter={(value) => {
+        setStateFilter(value);
+        setOpen(null);
+        say(null);
+      }}
+      onAvailabilityFilter={(value) => {
+        setAvailabilityFilter(value);
+        setOpen(null);
+        say(null);
+      }}
+      open={open}
+      onOpen={setOpen}
+      editable={editable}
+      onAvailability={(registration, value) => {
+        void setAvailability(registration, value);
+      }}
+      busy={busy}
+      error={error}
+      selected={selected}
+      onSelecting={(on) => {
+        setSelected(on ? [] : null);
+      }}
+      onToggle={(registration) => {
+        setSelected((now) =>
+          now === null
+            ? now
+            : now.includes(registration)
+              ? now.filter((one) => one !== registration)
+              : [...now, registration],
+        );
+      }}
+      onManage={(registrations) => {
+        say(null);
+        router.push({ pathname: "/pro/boutique/produits/gerer", params: { ids: registrations.join(",") } });
+        setSelected(null);
+      }}
+      notice={notice}
+      onAdd={() => {
+        say(null);
+        router.push("/pro/boutique/produits/types");
+      }}
+      offline={!online}
+    />
+  );
+}
+
+/** F04 · Type de boutique. */
+export function ProductsTypes() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const branchId = context.active?.branch.id ?? "";
+  const selection = useSelection(branchId || null);
+  const types = useQuery({ queryKey: keys.shopTypes(), queryFn: shopTypesQuery(send) });
+  const gate = useGate(context, "products-waiting");
+  if (gate || !context.active) return gate;
+  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  const chosen = selection.types;
+  return (
+    <ShopTypes
+      header={header}
+      place={placeOf(context, context.active)}
+      types={types.data?.data.items ?? null}
+      chosen={chosen}
+      onToggle={(id) => {
+        void chooseTypes(branchId, chosen.includes(id) ? chosen.filter((one) => one !== id) : [...chosen, id]).catch(
+          () => undefined,
+        );
+      }}
+      stopped={types.data ? null : stopOf(types, () => void types.refetch())}
+      onGo={() => {
+        router.push("/pro/boutique/produits/recherche");
+      }}
+    />
+  );
+}
+
+/** The conditions each variant is registered in at the branch, active or paused. */
+function registeredOf(items: readonly OwnProduct[] | undefined): Map<string, string[]> {
+  const registered = new Map<string, string[]>();
+  for (const one of items ?? [])
+    if (one.state !== "removed")
+      registered.set(one.variant.id, [...(registered.get(one.variant.id) ?? []), conditionWord(one.condition)]);
+  return registered;
+}
+
+/** F05 · Recherche and F11 · Aucun résultat. */
+export function ProductsSearch() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const branchId = context.active?.branch.id ?? "";
+  const selection = useSelection(branchId || null);
+  const products = useProducts(branchId);
+  const types = useQuery({ queryKey: keys.shopTypes(), queryFn: shopTypesQuery(send) });
+  const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
+  const [words, setWords] = useState("");
+  const [brand, setBrand] = useState("");
+  const [subcategory, setSubcategory] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  /** The cursors of the pages reached for the search's words and filters: the first page has none. */
+  const [paging, setPaging] = useState<{ key: string; cursors: (string | null)[] }>({ key: "", cursors: [null] });
+  const settledWords = useSettled(words.trim(), SETTLE_MS);
+  const settledBrand = useSettled(brand.trim(), SETTLE_MS);
+
+  const chosenTypes = selection.types;
+  const typeCategories = new Set(
+    (types.data?.data.items ?? []).filter((one) => chosenTypes.includes(one.id)).flatMap((one) => one.category_ids),
+  );
+  const allCategories = categories.data?.data.items ?? [];
+  const subcategories =
+    typeCategories.size === 0
+      ? allCategories
+      : allCategories.filter(
+          (one) => typeCategories.has(one.id) || (one.parent_id !== undefined && typeCategories.has(one.parent_id)),
+        );
+  const filters: EntryFilters = {
+    q: settledWords || undefined,
+    category_id: subcategory ?? undefined,
+    shop_type_id: subcategory === null && chosenTypes.length === 1 ? chosenTypes[0] : undefined,
+    brand: settledBrand || undefined,
+  };
+  const filterKey = JSON.stringify(filters);
+  // New words or filters start again from the first page.
+  const cursors = paging.key === filterKey ? paging.cursors : [null];
+  const setCursors = (change: (now: (string | null)[]) => (string | null)[]) => {
+    setPaging({ key: filterKey, cursors: change(cursors) });
+  };
+  const cursor = cursors.at(-1) ?? null;
+  const page = useQuery({
+    queryKey: keys.entries(filterKey, cursor ?? ""),
+    queryFn: entriesQuery(send, filters, cursor),
+    enabled: branchId !== "",
+  });
+
+  const gate = useGate(context, "products-waiting");
+  if (gate || !context.active) return gate;
+  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  const picked = new Set(selection.items.map((one) => one.card.id));
+  const registered = registeredOf(products.data?.data.items);
+  const next = page.data?.data.next ?? null;
+  return (
+    <ProductSearch
+      header={header}
+      place={placeOf(context, context.active)}
+      words={words}
+      onWords={setWords}
+      subcategories={subcategories}
+      subcategory={subcategory}
+      onSubcategory={(id) => {
+        setSubcategory(id);
+        setOpen(null);
+      }}
+      brand={brand}
+      onBrand={setBrand}
+      open={open}
+      onOpen={setOpen}
+      results={
+        page.data
+          ? page.data.data.items.map((card) => ({
+              ...cardOf(card),
+              picked: picked.has(card.id),
+              registered: registered.get(card.id) ?? [],
+            }))
+          : null
+      }
+      stopped={page.data ? null : stopOf(page, () => void page.refetch())}
+      onTick={(id) => {
+        if (picked.has(id)) void unpick(branchId, id).catch(() => undefined);
+        else router.push({ pathname: "/pro/boutique/produits/variante", params: { id } });
+      }}
+      page={cursors.length}
+      onPrevious={
+        cursors.length > 1
+          ? () => {
+              setCursors((now) => now.slice(0, -1));
+            }
+          : undefined
+      }
+      onNext={
+        next
+          ? () => {
+              setCursors((now) => [...now, next]);
+            }
+          : undefined
+      }
+      selected={selection.items.length}
+      full={selection.items.length >= MOST_SELECTED}
+      onReview={() => {
+        router.push("/pro/boutique/produits/verifier");
+      }}
+      onNotListed={() => {
+        // Stage 1's proposal form, until slice 3b's "Ajouter un produit non répertorié".
+        router.navigate("/pro/offres/proposer");
+      }}
+      onChangeSearch={() => {
+        setWords("");
+        setBrand("");
+        setSubcategory(null);
+      }}
+    />
+  );
+}
+
+/** F06 · Variante et état. */
+export function ProductsVariant() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const { id = "" } = useLocalSearchParams<{ id?: string }>();
+  const branchId = context.active?.branch.id ?? "";
+  const selection = useSelection(branchId || null);
+  const products = useProducts(branchId);
+  const entry = useQuery({ queryKey: keys.entry(id), queryFn: variantEntryQuery(send, id), enabled: id !== "" });
+  const inSelection = selection.items.find((one) => one.card.id === id);
+  const [chosen, setCondition] = useState<"new" | "used" | null>(inSelection?.condition ?? null);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const conditions = entry.data?.data.conditions;
+  // A variant sold in one condition only has it chosen already; with two, nothing is (cat §5.2).
+  const condition = chosen ?? (conditions?.length === 1 ? (conditions[0] ?? null) : null);
+
+  const gate = useGate(context, "products-waiting");
+  if (gate || !context.active) return gate;
+  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  const variant = entry.data?.data ?? null;
+  const registeredIn = new Set(
+    (products.data?.data.items ?? [])
+      .filter((one) => one.variant.id === id && one.state !== "removed")
+      .map((one) => one.condition),
+  );
+  return (
+    <VariantCheck
+      header={header}
+      place={placeOf(context, context.active)}
+      card={variant ? { ...cardOf(variant), exact: exactLine(variant) } : null}
+      conditions={(conditions ?? []).map((value) => ({
+        value,
+        label: conditionWord(value),
+        registered: registeredIn.has(value),
+      }))}
+      condition={condition}
+      onCondition={(value) => {
+        setCondition(value);
+        setError(undefined);
+      }}
+      error={error}
+      stopped={entry.data ? null : stopOf(entry, () => void entry.refetch())}
+      gone={variant?.archived ?? false}
+      onConfirm={() => {
+        if (!variant) return;
+        if (condition === null || !variant.conditions.includes(condition)) {
+          setError(tp("products.variant.conditionError"));
+          return;
+        }
+        const card: OwnCard = {
+          id: variant.id,
+          title: variant.title,
+          attributes: variant.attributes,
+          image: variant.image,
+        };
+        void pick(branchId, card, condition).catch(() => undefined);
+        router.back();
+      }}
+      onUnpick={
+        inSelection
+          ? () => {
+              void unpick(branchId, id).catch(() => undefined);
+              router.back();
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+const rowOf = (one: Picked, outcome?: RowView["outcome"]): RowView => ({
+  ...cardOf(one.card),
+  condition: conditionWord(one.condition),
+  availability: availabilityWord("unknown"),
+  outcome,
+});
+
+/** A registration's answer, as F09 shows it. */
+type Done = { rows: RowView[]; active: number | null; confirmed: number; rejected: number; at: string };
+
+/** `active`: the branch's active registrations once the answer is folded in (F09's first line,
+ * "2 produits actifs dans cette boutique"); `confirmed`: this answer's rows held by the branch. */
+function doneOf(sent: readonly Picked[], batch: OwnBatch, active: number | null): Done {
+  let confirmed = 0;
+  let rejected = 0;
+  const rows = batch.results.map((result, index) => {
+    if (result.outcome === "rejected") {
+      rejected += 1;
+      const one = sent.find((each) => each.card.id === result.variant_id) ?? sent[index];
+      const reason = result.reason as keyof typeof REASONS;
+      return {
+        ...(one
+          ? rowOf(one)
+          : { id: result.variant_id ?? String(index), title: "", line: "", photo: null, condition: "" }),
+        outcome: { label: tp("products.done.rejected"), line: REASONS[reason](), done: false },
+      };
+    }
+    confirmed += 1;
+    const product = result.product;
+    return {
+      ...cardOf(product.variant),
+      condition: conditionWord(product.condition),
+      availability: availabilityWord(product.availability),
+      outcome: {
+        label: result.outcome === "unchanged" ? tp("products.done.unchanged") : tp("products.done.registered"),
+        done: true,
+      },
+    };
+  });
+  return { rows, active, confirmed, rejected, at: batch.server_time };
+}
+
+const REASONS = {
+  not_published: () => tp("products.done.reasons.not_published"),
+  archived: () => tp("products.done.reasons.archived"),
+  family: () => tp("products.done.reasons.family"),
+  condition_not_allowed: () => tp("products.done.reasons.condition_not_allowed"),
+  version_conflict: () => tp("products.done.reasons.version_conflict"),
+  removed: () => tp("products.done.reasons.removed"),
+} as const;
+
+/** F07 · Vérifier la sélection, the registration, then F09 or F08. */
+export function ProductsReview() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const branchId = context.active?.branch.id ?? "";
+  const selection = useSelection(branchId || null);
+  const products = useProducts(branchId);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [done, setDone] = useState<Done | null>(null);
+  /** A try on its way: a second tap before the screen redraws sends nothing. */
+  const flying = useRef(false);
+  // Another branch chosen meanwhile: this screen's work was for the old one.
+  const opened = useOpenedFor(branchId);
+
+  const gate = useGate(context, "products-waiting");
+  if (gate || !context.active) return gate;
+  if (opened !== branchId) return <Redirect href={HOME} />;
+  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  const place = placeOf(context, context.active);
+
+  async function register() {
+    if (flying.current) return;
+    flying.current = true;
+    setBusy(true);
+    setRefusal(undefined);
+    const sent = [...selectionAtSend()];
+    try {
+      const held = await holdRegistration(branchId, new Date().toISOString());
+      const answer = await registerProducts(send, branchId, held.key, held.body);
+      const settled = answer.data.results.flatMap((one) =>
+        one.outcome === "rejected" ? [] : [one.product.variant.id],
+      );
+      await settleRegistration(branchId, settled).catch(() => undefined);
+      const active = applyBatch(client, branchId, answer.data);
+      setDone(doneOf(sent, answer.data, active));
+    } catch (failed) {
+      const failure = failureOf(failed);
+      switch (failure.kind) {
+        case "offline":
+        case "unavailable":
+          // Nobody knows whether the server did it: the key stays with the body (F08), and the list
+          // is read again to see what it holds.
+          void products.refetch();
+          break;
+        case "forbidden":
+          await dropInFlight(branchId).catch(() => undefined);
+          setRefusal(tp("products.review.forbidden"));
+          void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+          break;
+        case "missing":
+          await dropInFlight(branchId).catch(() => undefined);
+          setRefusal(tp("products.review.gone"));
+          void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+          break;
+        default:
+          await dropInFlight(branchId).catch(() => undefined);
+          setRefusal(tp("products.review.invalid"));
+      }
+    } finally {
+      flying.current = false;
+      setBusy(false);
+    }
+  }
+  function selectionAtSend(): Picked[] {
+    return selection.items;
+  }
+
+  if (done)
+    return (
+      <RegistrationDone
+        header={header}
+        place={place}
+        rows={done.rows}
+        active={done.active}
+        confirmed={done.confirmed}
+        rejected={done.rejected}
+        at={done.at}
+        onSee={() => {
+          router.dismissTo(HOME);
+        }}
+      />
+    );
+  const body = JSON.stringify(selectionsOf(selection.items));
+  const inFlight = selection.inFlight?.body === body ? selection.inFlight : null;
+  if (inFlight && selection.items.length > 0) {
+    const listed = products.data?.data.items ?? [];
+    const confirmed = (one: Picked) =>
+      listed.some(
+        (each) => each.variant.id === one.card.id && each.condition === one.condition && each.state === "active",
+      );
+    const rows = selection.items.map((one) =>
+      confirmed(one)
+        ? rowOf(one, { label: tp("products.resume.received"), done: true })
+        : rowOf(one, { label: tp("products.resume.notReceived"), line: tp("products.resume.notShown"), done: false }),
+    );
+    const count = rows.filter((one) => one.outcome?.done).length;
+    return (
+      <RegistrationResume
+        header={header}
+        place={place}
+        rows={rows}
+        confirmed={count}
+        waiting={rows.length - count}
+        triedAt={inFlight.triedAt}
+        now={products.data?.at ?? new Date().toISOString()}
+        onRetry={() => {
+          void register();
+        }}
+        busy={busy}
+        offline={!online}
+      />
+    );
+  }
+  return (
+    <SelectionReview
+      header={header}
+      place={place}
+      rows={selection.items.map((one) => rowOf(one))}
+      onSend={() => {
+        void register();
+      }}
+      onChange={() => {
+        router.back();
+      }}
+      busy={busy}
+      refusal={refusal}
+      offline={!online}
+    />
+  );
+}
+
+/** The actions F10 offers for the chosen registrations. */
+function actionsFor(chosen: readonly OwnProduct[]): ChangeAction[] {
+  const live = chosen.filter((one) => !one.archived);
+  return [
+    ...(live.some((one) => one.state === "active") ? (["pause"] as const) : []),
+    ...(live.some((one) => one.state === "paused") ? (["resume"] as const) : []),
+    "remove",
+    ...(live.length > 0 ? (["confirm"] as const) : []),
+  ];
+}
+
+/** The changes an action sends: each registration it applies to, with the version read. */
+function changesFor(action: ChangeAction, chosen: readonly OwnProduct[]): Change[] {
+  const target = chosen.filter((one) => {
+    if (action === "remove") return true;
+    if (one.archived) return false;
+    if (action === "pause") return one.state === "active";
+    if (action === "resume") return one.state === "paused";
+    return true;
+  });
+  return target.map((one) => ({ action, registration_id: one.id, expected_version: one.version }));
+}
+
+/** F10 · Mettre en pause. */
+export function ProductsChange() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const command = useCommand();
+  const { ids = "" } = useLocalSearchParams<{ ids?: string }>();
+  const branchId = context.active?.branch.id ?? "";
+  const products = useProducts(branchId);
+  const [action, setAction] = useState<ChangeAction | null>(null);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const flying = useRef(false);
+  const opened = useOpenedFor(branchId);
+
+  const gate = useGate(context, "products-waiting");
+  if (gate || !context.active) return gate;
+  if (opened !== branchId || !mayRegister(context.active)) return <Redirect href={HOME} />;
+  const wanted = ids.split(",").filter(Boolean);
+  const chosen = (products.data?.data.items ?? []).filter((one) => wanted.includes(one.id) && one.state !== "removed");
+  if (products.data && chosen.length === 0) return <Redirect href={HOME} />;
+  const actions = actionsFor(chosen);
+
+  async function go() {
+    if (action === null) {
+      setError(tp("products.change.choose"));
+      return;
+    }
+    const changes = changesFor(action, chosen);
+    if (changes.length === 0 || flying.current) return;
+    flying.current = true;
+    setBusy(true);
+    setStopped(null);
+    setRefusal(undefined);
+    try {
+      const answer = await changeProducts(send, branchId, command.key(JSON.stringify({ branchId, changes })), changes);
+      command.settle();
+      applyBatch(client, branchId, answer.data);
+      const changed = answer.data.results.filter((one) => one.outcome !== "rejected").length;
+      const conflicts = answer.data.results.filter((one) => one.outcome === "rejected").length;
+      if (conflicts > 0) void products.refetch();
+      say({
+        branchId,
+        text: [
+          ...(changed > 0 ? [counted("products.changedOne", "products.changedMany", changed)] : []),
+          ...(conflicts > 0 ? [counted("products.conflictOne", "products.conflictMany", conflicts)] : []),
+        ].join(" "),
+      });
+      router.dismissTo(HOME);
+    } catch (failed) {
+      command.settle(failed);
+      const failure = failureOf(failed);
+      if (failure.kind === "offline" || failure.kind === "unavailable") setStopped(failure.kind);
+      else if (failure.kind === "forbidden" || failure.kind === "missing") {
+        setRefusal(tp(failure.kind === "forbidden" ? "products.review.forbidden" : "products.review.gone"));
+        void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+      } else setRefusal(tp("products.review.invalid"));
+    } finally {
+      flying.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ProductChanges
+      header={header}
+      place={placeOf(context, context.active)}
+      chosen={chosen.map((one) => ({
+        id: one.id,
+        title: tp("products.withCondition", { title: one.variant.title, condition: conditionWord(one.condition) }),
+      }))}
+      actions={actions}
+      action={action}
+      onAction={(next) => {
+        setAction(next);
+        setError(undefined);
+      }}
+      error={error}
+      onGo={() => {
+        void go();
+      }}
+      onCancel={() => {
+        router.back();
+      }}
+      busy={busy}
+      refusal={refusal}
+      stopped={
+        stopped
+          ? {
+              kind: stopped,
+              retry: () => {
+                void go();
+              },
+            }
+          : null
+      }
+      offline={!online}
+    />
+  );
+}

@@ -1056,7 +1056,7 @@ describe("M07 and M11 (slice 6)", () => {
   const NNBSP = "\u202F";
 
   test("a result's Choisir cette référence says which reference it chooses; the missing photo is labelled (FQ19)", async () => {
-    await show("M07-recherche");
+    await show("M07-catalogue-partage");
     const choose = screen.getByTestId("catalog-choose-var_riz_parfume_marque_du_marche_25kg");
     expect(choose.props.accessibilityHint).toBe(
       tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · sac de 25${NBSP}kg` }),
@@ -1079,7 +1079,7 @@ describe("M07 and M11 (slice 6)", () => {
     await show("M07-en-revue");
     expect(screen.getByText(tp("catalog.sentAt", { when: "2 décembre à 09:05" }))).toBeTruthy();
     expect(screen.getByLabelText(tp("catalog.sentAt", { when: "mercredi 2 décembre 2026 à 09:05" }))).toBeTruthy();
-    await show("M07-recherche-bas");
+    await show("M07-catalogue-partage");
     expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
     expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
       `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,

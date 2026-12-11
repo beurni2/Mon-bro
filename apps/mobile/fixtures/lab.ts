@@ -204,3 +204,60 @@ export const labCatalog = {
     { id: "prp_1", product: "Huile de palme · bidon de 5 l", status: "accepted" as const },
   ],
 };
+
+/** Mes produits' data (slice 3a), as handoff 3's part 2 F02 to F10 draw it at Maison Awa ·
+ * Gounghin: the TCL and Hisense 43″ televisions and the cotton polo in sizes M and S, each with no
+ * approved photograph yet (the labelled placeholder, FQ56), in the shapes src/api/products.ts keeps. */
+const screen43 = { type: "number" as const, label: "Écran", display: "43 pouces", on_card: true };
+const smartTv = { type: "boolean" as const, label: "Smart TV", display: "Oui", on_card: true, yes: true };
+const wifiYes = { type: "boolean" as const, label: "Wi-Fi", display: "Oui", on_card: true, yes: true };
+const poloSize = (size: string) => ({
+  type: "choice" as const,
+  label: "Taille",
+  display: `Taille ${size}`,
+  on_card: true,
+});
+const cotton = { type: "choice" as const, label: "Matière", display: "coton", on_card: true };
+const tcl = { id: "var_tcl_43", title: "TCL 43″ Smart TV Wi-Fi", attributes: [screen43, smartTv, wifiYes] };
+const hisense = { id: "var_hisense_43", title: "Hisense 43″ Smart TV Wi-Fi", attributes: [screen43, smartTv, wifiYes] };
+const poloM = { id: "var_polo_m", title: "Polo en coton", attributes: [poloSize("M"), cotton] };
+const poloS = { id: "var_polo_s", title: "Polo en coton", attributes: [poloSize("S"), cotton] };
+const registration = (
+  id: string,
+  variant: typeof tcl | typeof poloM,
+  state: "active" | "paused",
+  availability: "available" | "unknown" | "unavailable",
+) => ({
+  id,
+  variant,
+  archived: false,
+  condition: "new" as const,
+  state,
+  availability,
+  confirmed_at: "2026-12-02T09:10:00.000Z",
+  version: 1,
+});
+
+export const labProducts = {
+  cards: { tcl, hisense, poloM, poloS },
+  /** F02's four, in its order. */
+  registered: [
+    registration("bpr_tcl", tcl, "active", "available"),
+    registration("bpr_hisense", hisense, "paused", "unknown"),
+    registration("bpr_polo_m", poloM, "active", "available"),
+    registration("bpr_polo_s", poloS, "active", "unavailable"),
+  ],
+  types: [
+    { id: "sht_electronique", name: "Électronique" },
+    { id: "sht_vetements", name: "Vêtements" },
+    { id: "sht_maison", name: "Maison" },
+    { id: "sht_alimentation", name: "Alimentation" },
+  ],
+  subcategories: [
+    { id: "cat_tv", name: "Téléviseurs" },
+    { id: "cat_vetements", name: "Vêtements" },
+  ],
+  /** F08's last try and F09's answer, as the frames write them. */
+  triedAt: "2026-12-02T09:05:00.000Z",
+  doneAt: "2026-12-02T09:10:00.000Z",
+};

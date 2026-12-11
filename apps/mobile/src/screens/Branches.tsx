@@ -143,6 +143,8 @@ export type RoleProps = {
   settlements: boolean;
   onContinue: () => void;
   /** M11 · Stock de la boutique, for the active branch (slice 6). */
+  /** M07 · Mes produits (slice 3a), before the stock. */
+  onProducts?: (() => void) | undefined;
   onStock?: (() => void) | undefined;
   /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
   onFiche?: (() => void) | undefined;
@@ -167,6 +169,7 @@ export function ActiveRole({
   capabilities,
   settlements,
   onContinue,
+  onProducts,
   onStock,
   onFiche,
   onAddBranch,
@@ -207,6 +210,7 @@ export function ActiveRole({
       {onAddBranch ? (
         <Link label={tp("storefront.addBranch")} onPress={onAddBranch} chevron testID="role-add-branch" />
       ) : null}
+      {onProducts ? <Link label={tp("products.entry")} onPress={onProducts} chevron testID="role-products" /> : null}
       {onStock ? <Link label={tp("stock.entry")} onPress={onStock} chevron testID="role-stock" /> : null}
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>

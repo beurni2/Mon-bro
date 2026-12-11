@@ -254,6 +254,28 @@
     "reference": "design/reference/screens/M06-aucune-offre.png"
   },
   {
+    "id": "M07-catalogue-partage"
+  },
+  {
+    "id": "M07-mes-produits",
+    "reference": "design/reference/screens/M07-mes-produits.png"
+  },
+  {
+    "id": "M07-mes-produits-bas",
+    "reference": "design/reference/screens/M07-mes-produits.png"
+  },
+  {
+    "id": "M07-mes-produits-hors-connexion"
+  },
+  {
+    "id": "M07-aucun-produit",
+    "reference": "design/reference/screens/M07-aucun-produit.png"
+  },
+  {
+    "id": "M07-type-de-boutique",
+    "reference": "design/reference/screens/M07-type-de-boutique.png"
+  },
+  {
     "id": "M07-recherche",
     "reference": "design/reference/screens/M07-recherche.png"
   },
@@ -264,6 +286,30 @@
   {
     "id": "M07-aucun-resultat",
     "reference": "design/reference/screens/M07-aucun-resultat.png"
+  },
+  {
+    "id": "M07-variante-et-etat",
+    "reference": "design/reference/screens/M07-variante-et-etat.png"
+  },
+  {
+    "id": "M07-verifier-la-selection",
+    "reference": "design/reference/screens/M07-verifier-la-selection.png"
+  },
+  {
+    "id": "M07-enregistrement-a-reprendre",
+    "reference": "design/reference/screens/M07-enregistrement-a-reprendre.png"
+  },
+  {
+    "id": "M07-produits-enregistres",
+    "reference": "design/reference/screens/M07-produits-enregistres.png"
+  },
+  {
+    "id": "M07-mettre-en-pause",
+    "reference": "design/reference/screens/M07-mettre-en-pause.png"
+  },
+  {
+    "id": "M07-mettre-en-pause-bas",
+    "reference": "design/reference/screens/M07-mettre-en-pause.png"
   },
   {
     "id": "M07-produit-propose",

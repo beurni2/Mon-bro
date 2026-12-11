@@ -219,6 +219,10 @@ export const world: {
   preview: Record<string, unknown>;
   /** Slice 7b: every merchant's staff grants, as the server keeps them (the owners' own included). */
   grants: Grant[];
+  /** Slice 3a (catalog v2, M07): the published variants, the shop types, each branch's registrations. */
+  entries: Entry[];
+  shopTypes: { id: string; name: string; category_ids: string[]; family_ids: string[] }[];
+  products: Map<string, Registration[]>;
 } = {
   profile: newAccount(),
   open: {},
@@ -238,6 +242,9 @@ export const world: {
   movements: [],
   preview: {},
   grants: [],
+  entries: [],
+  shopTypes: [],
+  products: new Map(),
 };
 
 const branchBody = (branch: Branch) => ({
@@ -812,6 +819,253 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
   return json(201, movement);
 }
 
+// Slice 3a: catalog v2 and Mes produits (M07), as the contract describes them (schemas/catalog.ts,
+// schemas/assortment.ts) and services/api will serve them (slices 2b and 2c).
+export type Entry = {
+  kind: "variant";
+  id: string;
+  title: string;
+  brand?: string;
+  model?: string;
+  generic: boolean;
+  pack: { count: number };
+  attributes: { type: string; key: string; label: string; value: unknown; display: string; on_card: boolean }[];
+  image?: unknown;
+  status: "published" | "archived";
+  version: number;
+  category_id: string;
+  schema_version: number;
+  family: { id: string; title: string };
+  conditions: ("new" | "used")[];
+};
+export type Registration = {
+  id: string;
+  branch: Branch["ref"];
+  variant: Record<string, unknown>;
+  variant_status: "published" | "archived";
+  condition: "new" | "used";
+  state: "active" | "paused" | "removed";
+  availability: "unknown" | "available" | "unavailable";
+  confirmed_at: string;
+  version: number;
+  registered_at: string;
+  updated_at: string;
+};
+
+const screen43 = (value: number) => ({
+  type: "number",
+  key: "ecran_pouces",
+  label: "Écran",
+  value,
+  display: `${String(value)} pouces`,
+  on_card: true,
+});
+const smart = { type: "boolean", key: "smart_tv", label: "Smart TV", value: true, display: "Oui", on_card: true };
+const wifi = { type: "boolean", key: "wifi", label: "Wi-Fi", value: true, display: "Oui", on_card: true };
+const size = (label: string) => ({
+  type: "choice",
+  key: "taille",
+  label: "Taille",
+  value: label.toLowerCase(),
+  display: `Taille ${label}`,
+  on_card: true,
+});
+const cotton = { type: "choice", key: "matiere", label: "Matière", value: "coton", display: "coton", on_card: true };
+const tvEntry = (id: string, brand: string): Entry => ({
+  kind: "variant",
+  id,
+  title: `${brand} 43″ Smart TV Wi-Fi`,
+  brand,
+  model: "43",
+  generic: false,
+  pack: { count: 1 },
+  attributes: [screen43(43), smart, wifi],
+  status: "published",
+  version: 1,
+  category_id: "cat_tv",
+  schema_version: 1,
+  family: { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" },
+  conditions: ["new", "used"],
+});
+const poloEntry = (id: string, label: string): Entry => ({
+  kind: "variant",
+  id,
+  title: "Polo en coton",
+  generic: true,
+  pack: { count: 1 },
+  attributes: [size(label), cotton],
+  status: "published",
+  version: 1,
+  category_id: "cat_vetements",
+  schema_version: 1,
+  family: { id: "prd_polo_coton", title: "Polo en coton" },
+  conditions: ["new"],
+});
+export const TCL = tvEntry("var_tcl_43", "TCL");
+export const HISENSE = tvEntry("var_hisense_43", "Hisense");
+export const POLO_M = poloEntry("var_polo_m", "M");
+export const POLO_S = poloEntry("var_polo_s", "S");
+const ENTRIES = [HISENSE, TCL, POLO_M, POLO_S];
+export const SHOP_TYPES = [
+  { id: "sht_electronique", name: "Électronique", category_ids: ["cat_electronique", "cat_tv"], family_ids: [] },
+  { id: "sht_vetements", name: "Vêtements", category_ids: ["cat_vetements"], family_ids: [] },
+];
+
+const cardOfEntry = (entry: Entry) => ({
+  id: entry.id,
+  title: entry.title,
+  ...(entry.brand === undefined ? {} : { brand: entry.brand }),
+  ...(entry.model === undefined ? {} : { model: entry.model }),
+  generic: entry.generic,
+  pack: entry.pack,
+  attributes: entry.attributes,
+  ...(entry.image === undefined ? {} : { image: entry.image }),
+});
+
+/** A registration at a branch, as a test sets it up. */
+export function registered(branchId: string, entry: Entry, more: Partial<Registration> = {}): Registration {
+  const branch = world.branches.get(branchId)?.ref ?? accessAt(branchId)?.branch;
+  if (!branch) throw new Error(`no branch ${branchId}`);
+  const rows = world.products.get(branchId) ?? [];
+  const row: Registration = {
+    id: `bpr_${String(rows.length + 1)}_${entry.id}`,
+    branch,
+    variant: cardOfEntry(entry),
+    variant_status: entry.status,
+    condition: "new",
+    state: "active",
+    availability: "unknown",
+    confirmed_at: "2026-12-08T10:00:00.000Z",
+    version: 1,
+    registered_at: "2026-12-08T10:00:00.000Z",
+    updated_at: "2026-12-08T10:00:00.000Z",
+    ...more,
+  };
+  world.products.set(branchId, [...rows, row]);
+  return row;
+}
+
+const PAGE = (query: URLSearchParams, fallback: number) => {
+  const limit = Number(query.get("limit") ?? fallback);
+  const start = Number(query.get("cursor") ?? 0);
+  return { limit, start };
+};
+function paged<T>(items: readonly T[], query: URLSearchParams, fallback = 20) {
+  const { limit, start } = PAGE(query, fallback);
+  const next = start + limit < items.length ? String(start + limit) : undefined;
+  return { items: items.slice(start, start + limit), ...(next === undefined ? {} : { next_cursor: next }) };
+}
+
+const CATALOG_TASK_LIST = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"];
+const sortedProducts = (rows: readonly Registration[]) =>
+  [...rows].sort(
+    (a, b) =>
+      String(a.variant.title).localeCompare(String(b.variant.title), "fr") ||
+      a.condition.localeCompare(b.condition) ||
+      a.id.localeCompare(b.id),
+  );
+
+function productsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  if (method === "GET" && path === "/v1/shop-types") return json(200, { items: world.shopTypes });
+  if (method === "GET" && path === "/v1/catalog/entries") {
+    const words = fold(query.get("q") ?? "")
+      .split(/\s+/)
+      .filter(Boolean);
+    const type = world.shopTypes.find((one) => one.id === query.get("shop_type_id"));
+    const category = query.get("category_id");
+    const brand = query.get("brand");
+    const items = world.entries.filter(
+      (entry) =>
+        entry.status === "published" &&
+        words.every((word) => fold(entry.title).includes(word)) &&
+        (type === undefined || type.category_ids.includes(entry.category_id)) &&
+        (category === null || entry.category_id === category) &&
+        (brand === null || fold(entry.brand ?? "") === fold(brand)),
+    );
+    return json(200, paged(items, query));
+  }
+  const entry = /^\/v1\/catalog\/entries\/([^/]+)$/.exec(path);
+  if (method === "GET" && entry) {
+    const found = world.entries.find((one) => one.id === entry[1]);
+    return found ? json(200, found) : refusal(404, "NOT_FOUND");
+  }
+  const products = /^\/v1\/branches\/([^/]+)\/(products|product-changes)$/.exec(path);
+  if (!products) return null;
+  const [, branchId = "", sub] = products;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  const rows = world.products.get(branchId) ?? [];
+  if (method === "GET" && sub === "products") {
+    const state = query.get("state");
+    const availability = query.get("availability");
+    const items = sortedProducts(rows).filter(
+      (one) => (state === null || one.state === state) && (availability === null || one.availability === availability),
+    );
+    return json(200, paged(items, query));
+  }
+  if (method !== "POST") return null;
+  if (!access.capabilities.some((capability) => CATALOG_TASK_LIST.includes(capability)))
+    return refusal(403, "FORBIDDEN");
+  const batch = (results: unknown[]) =>
+    json(201, { id: `bpb_${String(world.calls.length)}`, branch: access.branch, results, server_time: SERVER_TIME });
+  if (sub === "products") {
+    const sent = body as { selections: { variant_id: string; condition: "new" | "used" }[]; confirmed?: unknown };
+    if (sent.confirmed !== true || sent.selections.length === 0)
+      return refusal(422, "INVALID_REQUEST", { param: "confirmed" });
+    const results = sent.selections.map(({ variant_id, condition }) => {
+      const found = world.entries.find((one) => one.id === variant_id);
+      if (!found) return { outcome: "rejected", variant_id, condition, reason: "not_published" };
+      if (found.status === "archived") return { outcome: "rejected", variant_id, condition, reason: "archived" };
+      if (!found.conditions.includes(condition))
+        return { outcome: "rejected", variant_id, condition, reason: "condition_not_allowed" };
+      const now = world.products.get(branchId) ?? [];
+      const held = now.find(
+        (one) => one.variant.id === variant_id && one.condition === condition && one.state !== "removed",
+      );
+      if (held) return { outcome: "unchanged", variant_id, condition, registration: held };
+      const row = registered(branchId, found, {
+        condition,
+        registered_at: SERVER_TIME,
+        confirmed_at: SERVER_TIME,
+        updated_at: SERVER_TIME,
+      });
+      return { outcome: "registered", variant_id, condition, registration: row };
+    });
+    return batch(results);
+  }
+  const sent = body as {
+    changes: { action: string; registration_id: string; expected_version: number; availability?: string }[];
+    confirmed: boolean;
+  };
+  const ids = sent.changes.map((one) => one.registration_id);
+  if (new Set(ids).size !== ids.length) return refusal(422, "INVALID_REQUEST", { param: "changes" });
+  const results = sent.changes.map((change) => {
+    const row = rows.find((one) => one.id === change.registration_id);
+    const id = change.registration_id;
+    if (!row) return { outcome: "rejected", registration_id: id, reason: "not_published" };
+    if (row.version !== change.expected_version)
+      return { outcome: "rejected", registration_id: id, reason: "version_conflict" };
+    if (row.state === "removed") return { outcome: "rejected", registration_id: id, reason: "removed" };
+    if (row.variant_status === "archived" && change.action !== "remove")
+      return { outcome: "rejected", registration_id: id, reason: "archived" };
+    const next: Partial<Registration> =
+      change.action === "pause"
+        ? { state: "paused" }
+        : change.action === "resume"
+          ? { state: "active" }
+          : change.action === "remove"
+            ? { state: "removed" }
+            : change.action === "confirm"
+              ? { confirmed_at: SERVER_TIME }
+              : { availability: change.availability as Registration["availability"] };
+    const same = Object.entries(next).every(([name, value]) => row[name as keyof Registration] === value);
+    if (same && change.action !== "confirm") return { outcome: "unchanged", registration_id: id, registration: row };
+    Object.assign(row, next, { version: row.version + 1, updated_at: SERVER_TIME });
+    return { outcome: "changed", registration_id: id, registration: { ...row } };
+  });
+  return batch(results);
+}
+
 function saved(change: Partial<Profile>): Response {
   const profile = { ...world.profile, ...change, version: world.profile.version + 1 };
   profile.profile_complete = Boolean(profile.display_name && profile.locality && profile.zones.length > 0);
@@ -831,6 +1085,7 @@ export function answer(
 ): Response {
   const pro =
     staffAnswer(method, path, body) ??
+    productsAnswer(method, path, query, body) ??
     catalogAnswer(method, path, query, body) ??
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body);
@@ -912,6 +1167,9 @@ export async function installFakeApi(): Promise<void> {
   world.movements = [];
   world.preview = {};
   world.grants = [];
+  world.entries = ENTRIES.map((one) => ({ ...one }));
+  world.shopTypes = SHOP_TYPES.map((one) => ({ ...one }));
+  world.products = new Map();
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

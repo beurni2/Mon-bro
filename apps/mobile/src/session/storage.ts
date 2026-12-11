@@ -3,7 +3,9 @@
 // a verification in progress until its code expires, the tokens of a session signed out while
 // the server couldn't be reached, until it ends it, and Espace Pro's notes for the account (the
 // branch last chosen, M01's first step until its merchant exists: src/pro/kept.ts; the product
-// proposals kept as drafts: src/pro/proposalDrafts.ts). An entry that isn't what the app wrote is
+// proposals kept as drafts: src/pro/proposalDrafts.ts). Mes produits' selection alone is in
+// AsyncStorage, since it passes secure storage's 2 KB and holds nothing personal
+// (src/pro/selection.ts); it goes with the account too. An entry that isn't what the app wrote is
 // deleted, never trusted. On iOS every entry stays on this phone: never in a backup, never on a new
 // phone, so the installation a session is bound to can't move with it. Sign-out clears the
 // account's part (T13).
@@ -12,6 +14,7 @@
 // new generation: a refresh's tokens are saved only into the session they renew, still stored and
 // of the same generation, so a sign-out during a refresh is never undone and another account's
 // session is never written over (src/api/session.ts).
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
@@ -26,7 +29,12 @@ export const PRO_BRANCH = "mb.pro.branch.v1";
 export const PRO_DRAFT = "mb.pro.draft.v1";
 /** The product proposals kept as drafts, by branch (src/pro/proposalDrafts.ts). */
 export const PRO_PROPOSALS = "mb.pro.proposals.v1";
+/** Mes produits' selection, by branch, in AsyncStorage (src/pro/selection.ts). */
+export const PRO_SELECTION = "mb.pro.selection.v1";
 const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT, PRO_PROPOSALS];
+/** Deletes the account's notes: secure storage's, and the selection's in AsyncStorage. */
+const deleteAccount = () =>
+  Promise.all([...ACCOUNT_KEYS.map((key) => SecureStore.deleteItemAsync(key)), AsyncStorage.removeItem(PRO_SELECTION)]);
 
 /** Kept on this phone only, readable after its first unlock (expo-secure-store's iOS option). */
 export const KEEP: SecureStore.SecureStoreOptions = {
@@ -174,7 +182,7 @@ export const endSession = (ended: number, sent: string) =>
     const stored = await read(SESSION, isStoredSession);
     if (!stored || stored.refresh_token !== sent) return false;
     generation += 1;
-    await Promise.all(ACCOUNT_KEYS.map((key) => SecureStore.deleteItemAsync(key)));
+    await deleteAccount();
     return true;
   });
 
@@ -209,5 +217,5 @@ export const clearRevocation = () => SecureStore.deleteItemAsync(REVOKE);
 export const clearAccount = () =>
   locked(async () => {
     generation += 1;
-    await Promise.all(ACCOUNT_KEYS.map((key) => SecureStore.deleteItemAsync(key)));
+    await deleteAccount();
   });

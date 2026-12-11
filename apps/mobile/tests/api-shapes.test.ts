@@ -5,6 +5,11 @@ import openapi from "@monbro/contracts/openapi.json";
 
 import {
   isBranch,
+  isBranchProductBatch,
+  isBranchProductPage,
+  isCatalogEntry,
+  isCatalogEntryPage,
+  isShopTypeList,
   isCatalogProposal,
   isCatalogProposalPage,
   isCategoryList,
@@ -203,4 +208,50 @@ test("slice 7b: the staff grants' examples pass their guards, and one missing wh
   expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: "confirm_pickups" }] })).toBe(false);
   expect(isProContext({ ...pro, invitations: [{ ...invitation, capabilities: undefined }] })).toBe(false);
   expect(isProContext({ ...pro, invitations: [{ ...invitation, invited_at: undefined }] })).toBe(false);
+});
+
+test("every example of catalog v2's reads and Mes produits passes its guard (slice 3a)", () => {
+  const cases: [string, (value: unknown) => boolean][] = [
+    ["listShopTypes", isShopTypeList],
+    ["searchCatalog", isCatalogEntryPage],
+    ["getCatalogEntry", isCatalogEntry],
+    ["listBranchProducts", isBranchProductPage],
+    ["registerBranchProducts", isBranchProductBatch],
+    ["updateBranchProducts", isBranchProductBatch],
+  ];
+  for (const [operation, guard] of cases) {
+    expect(examples(operation).length).toBeGreaterThan(0);
+    for (const value of examples(operation)) expect([operation, guard(value)]).toEqual([operation, true]);
+  }
+});
+
+test("a registration or a catalog entry missing what Mes produits relies on is refused", () => {
+  const [page] = examples("listBranchProducts") as { items: Record<string, unknown>[] }[];
+  const [row] = page?.items ?? [];
+  expect(row).toBeDefined();
+  const pageOf = (item: Record<string, unknown>) => ({ items: [item] });
+  expect(isBranchProductPage(pageOf({ ...row }))).toBe(true);
+  expect(isBranchProductPage(pageOf({ ...row, state: "pending" }))).toBe(false);
+  expect(isBranchProductPage(pageOf({ ...row, availability: "maybe" }))).toBe(false);
+  expect(isBranchProductPage(pageOf({ ...row, condition: "refurbished" }))).toBe(false);
+  expect(isBranchProductPage(pageOf({ ...row, version: 0 }))).toBe(false);
+  expect(isBranchProductPage(pageOf({ ...row, variant: { ...(row?.variant as object), title: "" } }))).toBe(false);
+  expect(
+    isBranchProductPage(
+      pageOf({
+        ...row,
+        variant: { ...(row?.variant as object), image: { id: "i", kind: "exact", alt_text: "", sizes: [] } },
+      }),
+    ),
+  ).toBe(false);
+  const [batch] = examples("registerBranchProducts") as Record<string, unknown>[];
+  expect(isBranchProductBatch({ ...batch, results: [{ outcome: "rejected", reason: "maybe" }] })).toBe(false);
+  expect(isBranchProductBatch({ ...batch, results: [{ outcome: "registered" }] })).toBe(false);
+  expect(isBranchProductBatch({ ...batch, server_time: undefined })).toBe(false);
+  const entries = examples("getCatalogEntry") as Record<string, unknown>[];
+  const variant = entries.find((one) => one.kind === "variant");
+  expect(variant).toBeDefined();
+  expect(isCatalogEntry({ ...variant, conditions: [] })).toBe(false);
+  expect(isCatalogEntry({ ...variant, status: "draft" })).toBe(false);
+  expect(isCatalogEntry({ ...variant, kind: "submission" })).toBe(false);
 });
