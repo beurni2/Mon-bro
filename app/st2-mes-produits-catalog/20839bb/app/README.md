@@ -1,0 +1,160 @@
+# app/st2-mes-produits-catalog at 20839bb: the app's screenshots
+
+Taken by the `app` workflow (https://github.com/beurni2/Mon-bro/actions/runs/48845100609) at commit `20839bbba3eb4a3bacc27e59fdf6081e6afbd894`: a standalone Android build (`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with 200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says when it couldn't be.
+
+- `shots/`: 363 screenshots of 121 states.
+- `contact-B01-390.jpg`: B01's contact sheet at 390 points.
+- `contact-B01-320.jpg`: B01's contact sheet at 320 points.
+- `contact-B01-390-200.jpg`: B01's contact sheet at 390 points with 200 % text.
+- `contact-B02-390.jpg`: B02's contact sheet at 390 points.
+- `contact-B02-320.jpg`: B02's contact sheet at 320 points.
+- `contact-B02-390-200.jpg`: B02's contact sheet at 390 points with 200 % text.
+- `contact-B03-390.jpg`: B03's contact sheet at 390 points.
+- `contact-B03-320.jpg`: B03's contact sheet at 320 points.
+- `contact-B03-390-200.jpg`: B03's contact sheet at 390 points with 200 % text.
+- `contact-B04-390.jpg`: B04's contact sheet at 390 points.
+- `contact-B04-320.jpg`: B04's contact sheet at 320 points.
+- `contact-B04-390-200.jpg`: B04's contact sheet at 390 points with 200 % text.
+- `contact-B08-390.jpg`: B08's contact sheet at 390 points.
+- `contact-B08-320.jpg`: B08's contact sheet at 320 points.
+- `contact-B08-390-200.jpg`: B08's contact sheet at 390 points with 200 % text.
+- `contact-B15-390.jpg`: B15's contact sheet at 390 points.
+- `contact-B15-320.jpg`: B15's contact sheet at 320 points.
+- `contact-B15-390-200.jpg`: B15's contact sheet at 390 points with 200 % text.
+- `contact-B29-390.jpg`: B29's contact sheet at 390 points.
+- `contact-B29-320.jpg`: B29's contact sheet at 320 points.
+- `contact-B29-390-200.jpg`: B29's contact sheet at 390 points with 200 % text.
+- `contact-M01-390.jpg`: M01's contact sheet at 390 points.
+- `contact-M01-320.jpg`: M01's contact sheet at 320 points.
+- `contact-M01-390-200.jpg`: M01's contact sheet at 390 points with 200 % text.
+- `contact-M02-390.jpg`: M02's contact sheet at 390 points.
+- `contact-M02-320.jpg`: M02's contact sheet at 320 points.
+- `contact-M02-390-200.jpg`: M02's contact sheet at 390 points with 200 % text.
+- `contact-M03-390.jpg`: M03's contact sheet at 390 points.
+- `contact-M03-320.jpg`: M03's contact sheet at 320 points.
+- `contact-M03-390-200.jpg`: M03's contact sheet at 390 points with 200 % text.
+- `contact-M04-390.jpg`: M04's contact sheet at 390 points.
+- `contact-M04-320.jpg`: M04's contact sheet at 320 points.
+- `contact-M04-390-200.jpg`: M04's contact sheet at 390 points with 200 % text.
+- `contact-M05-390.jpg`: M05's contact sheet at 390 points.
+- `contact-M05-320.jpg`: M05's contact sheet at 320 points.
+- `contact-M05-390-200.jpg`: M05's contact sheet at 390 points with 200 % text.
+- `contact-M06-390.jpg`: M06's contact sheet at 390 points.
+- `contact-M06-320.jpg`: M06's contact sheet at 320 points.
+- `contact-M06-390-200.jpg`: M06's contact sheet at 390 points with 200 % text.
+- `contact-M07-390.jpg`: M07's contact sheet at 390 points.
+- `contact-M07-320.jpg`: M07's contact sheet at 320 points.
+- `contact-M07-390-200.jpg`: M07's contact sheet at 390 points with 200 % text.
+- `contact-M11-390.jpg`: M11's contact sheet at 390 points.
+- `contact-M11-320.jpg`: M11's contact sheet at 320 points.
+- `contact-M11-390-200.jpg`: M11's contact sheet at 390 points with 200 % text.
+- `contact-M16-390.jpg`: M16's contact sheet at 390 points.
+- `contact-M16-320.jpg`: M16's contact sheet at 320 points.
+- `contact-M16-390-200.jpg`: M16's contact sheet at 390 points with 200 % text.
+- `contact-M20-390.jpg`: M20's contact sheet at 390 points.
+- `contact-M20-320.jpg`: M20's contact sheet at 320 points.
+- `contact-M20-390-200.jpg`: M20's contact sheet at 390 points with 200 % text.
+- `contact-M21-390.jpg`: M21's contact sheet at 390 points.
+- `contact-M21-320.jpg`: M21's contact sheet at 320 points.
+- `contact-M21-390-200.jpg`: M21's contact sheet at 390 points with 200 % text.
+- `contact-components-390.jpg`: components's contact sheet at 390 points.
+- `contact-components-320.jpg`: components's contact sheet at 320 points.
+- `contact-components-390-200.jpg`: components's contact sheet at 390 points with 200 % text.
+- `beside-B01-invite-de-retour-bas.jpg`: the state at 390 points beside its reference.
+- `beside-B01-invite-de-retour.jpg`: the state at 390 points beside its reference.
+- `beside-B01-lien-conserve-bas.jpg`: the state at 390 points beside its reference.
+- `beside-B01-lien-conserve.jpg`: the state at 390 points beside its reference.
+- `beside-B01-nouvel-invite-bas.jpg`: the state at 390 points beside its reference.
+- `beside-B01-nouvel-invite.jpg`: the state at 390 points beside its reference.
+- `beside-B02-code-indisponible.jpg`: the state at 390 points beside its reference.
+- `beside-B02-code-invalide.jpg`: the state at 390 points beside its reference.
+- `beside-B02-code.jpg`: the state at 390 points beside its reference.
+- `beside-B02-numero-bas.jpg`: the state at 390 points beside its reference.
+- `beside-B02-numero-hors-ligne.jpg`: the state at 390 points beside its reference.
+- `beside-B02-numero-perdu.jpg`: the state at 390 points beside its reference.
+- `beside-B02-numero-trop-d-essais.jpg`: the state at 390 points beside its reference.
+- `beside-B02-numero.jpg`: the state at 390 points beside its reference.
+- `beside-B02-renvoi-en-attente.jpg`: the state at 390 points beside its reference.
+- `beside-B02-verification-interrompue-sans-lien.jpg`: the state at 390 points beside its reference.
+- `beside-B02-verification-interrompue.jpg`: the state at 390 points beside its reference.
+- `beside-B03-aucune-zone.jpg`: the state at 390 points beside its reference.
+- `beside-B03-choix-d-invite-restaures.jpg`: the state at 390 points beside its reference.
+- `beside-B03-interets.jpg`: the state at 390 points beside its reference.
+- `beside-B03-localite-inactive.jpg`: the state at 390 points beside its reference.
+- `beside-B03-nom-et-ville.jpg`: the state at 390 points beside its reference.
+- `beside-B03-zones.jpg`: the state at 390 points beside its reference.
+- `beside-B04-donnees-anciennes.jpg`: the state at 390 points beside its reference.
+- `beside-B04-peu-d-offres-bas.jpg`: the state at 390 points beside its reference.
+- `beside-B04-peu-d-offres.jpg`: the state at 390 points beside its reference.
+- `beside-B08-aucune-recherche.jpg`: the state at 390 points beside its reference.
+- `beside-B15-aucun-plan-d-achat.jpg`: the state at 390 points beside its reference.
+- `beside-B15-aucun-plan-dans-tes-zones.jpg`: the state at 390 points beside its reference.
+- `beside-B29-mes-zones.jpg`: the state at 390 points beside its reference.
+- `beside-B29-modifications-non-enregistrees.jpg`: the state at 390 points beside its reference.
+- `beside-B29-moi-invite.jpg`: the state at 390 points beside its reference.
+- `beside-B29-moi.jpg`: the state at 390 points beside its reference.
+- `beside-B29-recuperation-necessaire.jpg`: the state at 390 points beside its reference.
+- `beside-M01-dossier-incomplet-pieces.jpg`: the state at 390 points beside its reference.
+- `beside-M01-dossier-incomplet.jpg`: the state at 390 points beside its reference.
+- `beside-M01-entreprise.jpg`: the state at 390 points beside its reference.
+- `beside-M01-photo-refusee.jpg`: the state at 390 points beside its reference.
+- `beside-M01-pieces-demandees.jpg`: the state at 390 points beside its reference.
+- `beside-M01-premiere-boutique-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M01-premiere-boutique.jpg`: the state at 390 points beside its reference.
+- `beside-M02-approuvee.jpg`: the state at 390 points beside its reference.
+- `beside-M02-en-examen.jpg`: the state at 390 points beside its reference.
+- `beside-M02-informations-demandees-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M02-informations-demandees-envoi.jpg`: the state at 390 points beside its reference.
+- `beside-M02-informations-demandees.jpg`: the state at 390 points beside its reference.
+- `beside-M02-plans-d-offre-en-attente-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M02-plans-d-offre-en-attente.jpg`: the state at 390 points beside its reference.
+- `beside-M02-refusee.jpg`: the state at 390 points beside its reference.
+- `beside-M02-restreinte.jpg`: the state at 390 points beside its reference.
+- `beside-M03-acces-refuse-demandes.jpg`: the state at 390 points beside its reference.
+- `beside-M03-acces-refuse-equipe.jpg`: the state at 390 points beside its reference.
+- `beside-M03-acces-refuse.jpg`: the state at 390 points beside its reference.
+- `beside-M03-changer-de-boutique.jpg`: the state at 390 points beside its reference.
+- `beside-M03-garder-le-brouillon.jpg`: the state at 390 points beside its reference.
+- `beside-M03-role-actif.jpg`: the state at 390 points beside its reference.
+- `beside-M04-rien-a-traiter.jpg`: the state at 390 points beside its reference.
+- `beside-M05-aucune-demande.jpg`: the state at 390 points beside its reference.
+- `beside-M06-aucune-offre.jpg`: the state at 390 points beside its reference.
+- `beside-M07-aucun-produit.jpg`: the state at 390 points beside its reference.
+- `beside-M07-aucun-resultat.jpg`: the state at 390 points beside its reference.
+- `beside-M07-en-revue.jpg`: the state at 390 points beside its reference.
+- `beside-M07-enregistrement-a-reprendre.jpg`: the state at 390 points beside its reference.
+- `beside-M07-mes-produits-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M07-mes-produits.jpg`: the state at 390 points beside its reference.
+- `beside-M07-mettre-en-pause-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M07-mettre-en-pause.jpg`: the state at 390 points beside its reference.
+- `beside-M07-produit-propose-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M07-produit-propose.jpg`: the state at 390 points beside its reference.
+- `beside-M07-produits-enregistres.jpg`: the state at 390 points beside its reference.
+- `beside-M07-recherche-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M07-recherche.jpg`: the state at 390 points beside its reference.
+- `beside-M07-type-de-boutique.jpg`: the state at 390 points beside its reference.
+- `beside-M07-variante-et-etat.jpg`: the state at 390 points beside its reference.
+- `beside-M07-verifier-la-selection.jpg`: the state at 390 points beside its reference.
+- `beside-M11-allocation-refusee.jpg`: the state at 390 points beside its reference.
+- `beside-M11-aucun-article.jpg`: the state at 390 points beside its reference.
+- `beside-M11-comptage.jpg`: the state at 390 points beside its reference.
+- `beside-M11-ecart.jpg`: the state at 390 points beside its reference.
+- `beside-M11-historique-bas.jpg`: the state at 390 points beside its reference.
+- `beside-M11-historique.jpg`: the state at 390 points beside its reference.
+- `beside-M16-aucune-vente.jpg`: the state at 390 points beside its reference.
+- `beside-M20-ajouter-une-boutique.jpg`: the state at 390 points beside its reference.
+- `beside-M20-apercu-public.jpg`: the state at 390 points beside its reference.
+- `beside-M20-aucune-entreprise.jpg`: the state at 390 points beside its reference.
+- `beside-M20-entreprise-sur-ce-telephone.jpg`: the state at 390 points beside its reference.
+- `beside-M20-fiche.jpg`: the state at 390 points beside its reference.
+- `beside-M20-horaires.jpg`: the state at 390 points beside its reference.
+- `beside-M21-acces-retire.jpg`: the state at 390 points beside its reference.
+- `beside-M21-droits-par-boutique.jpg`: the state at 390 points beside its reference.
+- `beside-M21-invitation-recue.jpg`: the state at 390 points beside its reference.
+- `beside-M21-inviter.jpg`: the state at 390 points beside its reference.
+- `beside-M21-seul-membre.jpg`: the state at 390 points beside its reference.
+- `beside-components-boutons.jpg`: the state at 390 points beside its reference.
+- `beside-components-champs.jpg`: the state at 390 points beside its reference.
+- `beside-components-navigation.jpg`: the state at 390 points beside its reference.
+- `beside-components-retours.jpg`: the state at 390 points beside its reference.
+- `expo-go.md`, when there: the branch's Expo Go link, from the `app-preview` workflow.
