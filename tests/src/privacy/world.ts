@@ -48,7 +48,7 @@ import {
   type VariantFacts,
 } from "@monbro/api/testing";
 import type { Sql, TransactionSql } from "postgres";
-import { removeAccounts, removeCatalog, removeSwitches } from "../accounts.ts";
+import { removeAccounts, removeCategories, removeSwitches } from "../accounts.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -287,6 +287,22 @@ export interface PlantedWorld extends World {
   mergeable(): Promise<{ source: string; target: string }>;
   /** A live merge preview of a new pair, made by an operator who isn't one of the world's. */
   foreignMergePreview(): Promise<string>;
+  /**
+   * The categories (S02; cat §3.1), each at version 1. The world's own has schema version 1
+   * published and version 2 a draft, whose attribute's label is planted for Studio's admin alone;
+   * under it, a subcategory (`taken`, its name) and a category under that (`leaf`, three deep);
+   * `closed`, a closed category, its schema published; `unpublished`, its version 1 a draft. And one
+   * for each change the admin's cells make: `saved` (published, with a draft), and `publishing`'s,
+   * each with a draft to publish.
+   */
+  readonly categories: {
+    readonly leaf: string;
+    readonly taken: string;
+    readonly closed: string;
+    readonly unpublished: string;
+    readonly saved: string;
+    readonly publishing: Readonly<Record<"fresh" | "replay" | "mismatch", string>>;
+  };
 }
 
 /** The branches with stock: the merchant's first and second, and the competitor's. */
@@ -379,6 +395,38 @@ const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
 type StudioWorldRole = (typeof STUDIO)[number];
 
 /**
+ * A category's schema versions, saved and published by an operator who isn't one of the world's:
+ * version 1 a draft, or published, or published with version 2 a draft (`both`). A draft's attribute
+ * is labelled `draftLabel` when one is given.
+ */
+async function plantSchema(
+  tx: TransactionSql,
+  categoryId: string,
+  schema: "draft" | "published" | "both",
+  draftLabel = "Wi-Fi",
+): Promise<void> {
+  const screen = {
+    type: "number",
+    key: "ecran_pouces",
+    label: "Écran",
+    required: true,
+    on_card: true,
+    comparison: "at_least",
+    unit: "pouces",
+  };
+  const wifi = { type: "boolean", key: "wifi", label: draftLabel, required: false, on_card: true, comparison: "equal" };
+  const by = random("usr");
+  await tx`INSERT INTO app.category_schema (category_id, number, state, attributes, saved_at, saved_by)
+           VALUES (${categoryId}, 1, 'draft', ${tx.json(schema === "draft" ? [screen, wifi] : [screen])}, ${AT}, ${by})`;
+  if (schema === "draft") return;
+  await tx`UPDATE app.category_schema SET state = 'published', published_at = ${AT}, published_by = ${by}
+           WHERE category_id = ${categoryId} AND number = 1`;
+  if (schema === "published") return;
+  await tx`INSERT INTO app.category_schema (category_id, number, state, attributes, saved_at, saved_by)
+           VALUES (${categoryId}, 2, 'draft', ${tx.json([screen, wifi])}, ${AT}, ${by})`;
+}
+
+/**
  * Plants the world. `codes` is the SMS adapter's own map of test numbers (the app's `auth.testCodes`),
  * where each number the world signs in with gets its code before it's asked for.
  */
@@ -439,6 +487,15 @@ export async function plantWorld(
   const closed = random("loc");
   const changes = random("loc");
   const category = random("cat");
+  const subcategory = random("cat");
+  const subcategoryName = random("Rayon");
+  const leaf = random("cat");
+  const closedCategory = random("cat");
+  const unpublished = random("cat");
+  const saved = random("cat");
+  const publishing = { fresh: random("cat"), replay: random("cat"), mismatch: random("cat") };
+  // The world's draft schema's attribute, read only by Studio's admin (S02); never the public read.
+  const draftLabel = nameSentinel("a draft schema's attribute label", ["studio.admin"]);
   const phones: string[] = [ownerPhone.e164, otherPhone.e164];
   const installations: string[] = [];
   const sentinels: Sentinel[] = [
@@ -449,6 +506,7 @@ export async function plantWorld(
     ownerId,
     otherId,
     ...Object.values(ownZones).flatMap((own) => [own.open.name, own.archived.name]),
+    draftLabel,
   ];
   const studioUsers = {} as Record<StudioWorldRole, string>;
 
@@ -480,7 +538,25 @@ export async function plantWorld(
              VALUES (${random("zon")}, ${listed}, ${random("Zone")}, true, ${AT}, ${AT}),
                     (${random("zon")}, ${closed}, ${random("Zone")}, true, ${AT}, ${AT})`;
     await tx`INSERT INTO app.category (id, name, active, created_at, updated_at)
-             VALUES (${category}, ${random("Rayon")}, true, ${AT}, ${AT})`;
+             VALUES (${category}, ${random("Rayon")}, true, ${AT}, ${AT}),
+                    (${closedCategory}, ${random("Rayon")}, false, ${AT}, ${AT})`;
+    await tx`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
+             VALUES (${subcategory}, ${subcategoryName}, ${category}, true, ${AT}, ${AT})`;
+    await tx`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
+             VALUES (${leaf}, ${random("Rayon")}, ${subcategory}, true, ${AT}, ${AT})`;
+    await plantSchema(tx, category, "both", draftLabel.name);
+    await plantSchema(tx, closedCategory, "published");
+    for (const [id, schema] of [
+      [unpublished, "draft"],
+      [saved, "both"],
+      [publishing.fresh, "both"],
+      [publishing.replay, "draft"],
+      [publishing.mismatch, "draft"],
+    ] as const) {
+      await tx`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
+               VALUES (${id}, ${random("Rayon")}, ${category}, true, ${AT}, ${AT})`;
+      await plantSchema(tx, id, schema);
+    }
     for (const [id, name, phone, own] of [
       [owner, ownerName.name, ownerPhone.e164, ownZones.owner],
       [other, otherName.name, otherPhone.e164, ownZones.other],
@@ -1405,14 +1481,14 @@ export async function plantWorld(
                 pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },
+    categories: { leaf, taken: subcategoryName, closed: closedCategory, unpublished, saved, publishing },
     async remove() {
       await removeAccounts(sql, phones, installations);
       const localities = [locality, listed, closed, changes];
       await sql.begin(async (tx) => {
-        await tx`DELETE FROM app.buyer_interest WHERE category_id = ${category}`;
-        // The world's variants, and those Studio's accepts made from its proposals (removed above).
-        await removeCatalog(tx, [category]);
-        await tx`DELETE FROM app.category WHERE id = ${category}`;
+        // The world's categories (its own and those cells made under it), their schema versions, its
+        // variants, and those Studio's accepts made from its proposals (removed above).
+        await removeCategories(tx, [category, closedCategory]);
         await removeSwitches(tx, localities, []);
         await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
         await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;

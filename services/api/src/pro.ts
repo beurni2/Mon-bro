@@ -151,11 +151,11 @@ export async function branchFacts(
   return row ? { id: branchId, merchantId: row.merchant_id } : null;
 }
 
-/** The ids among `ids` of categories offered now (listCategories): active, under an active parent. */
+/** Whether every id among `ids` names a category offered now (listCategories; app.category_offered). */
 async function offered(tx: postgres.TransactionSql, ids: readonly string[]): Promise<boolean> {
   const rows = await tx<{ id: string }[]>`
-    SELECT c.id FROM app.category c LEFT JOIN app.category p ON p.id = c.parent_id
-    WHERE c.id = ANY(${ids as string[]}) AND c.active AND (p.id IS NULL OR p.active)
+    SELECT c.id FROM app.category c
+    WHERE c.id = ANY(${ids as string[]}) AND app.category_offered(c.id)
   `;
   return rows.length === ids.length;
 }
@@ -174,8 +174,7 @@ export async function categoriesOf(tx: postgres.TransactionSql, merchantId: stri
   const rows = await tx<{ id: string }[]>`
     SELECT c.id FROM app.merchant_category mc
     JOIN app.category c ON c.id = mc.category_id
-    LEFT JOIN app.category p ON p.id = c.parent_id
-    WHERE mc.merchant_id = ${merchantId} AND c.active AND (p.id IS NULL OR p.active)
+    WHERE mc.merchant_id = ${merchantId} AND app.category_offered(c.id)
     ORDER BY c.name COLLATE app.fr, c.id
   `;
   return rows.map((row) => row.id);

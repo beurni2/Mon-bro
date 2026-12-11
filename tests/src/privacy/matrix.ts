@@ -1179,6 +1179,95 @@ function switchPreviewRequest(target: "fresh" | "suspended" | "unknown" | "uncha
   };
 }
 
+/**
+ * A category the cell's caller creates under the world's (S02), after the steps `kind` names: the
+ * same key and body the admin sent before (a replay), the same key with another name, or no key; or
+ * under a parent that isn't there, under one already three deep, or with its sibling's name written
+ * otherwise. A category's name is public once made (listCategories), so none is planted.
+ */
+function categoryCreateRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "unknown" | "deep" | "taken") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const parent = kind === "unknown" ? random("cat") : kind === "deep" ? w.categories.leaf : world.ids.category;
+    const body = { name: kind === "taken" ? w.categories.taken.toUpperCase() : random("Rayon"), parent_id: parent };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/categories",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, name: random("Rayon") },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's category answered ${answer.body}`);
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A draft schema the cell's caller saves (S02): the world's screen size, in `unit`, and a yes-or-no
+ * whose label is planted for Studio's admin, who alone reads a draft; under the version read
+ * (`current`), another (`stale`) or none (`unmatched`); `retyped` gives the published screen size
+ * another unit, which a published key keeps.
+ */
+function schemaSaveRequest(kind: "current" | "stale" | "unmatched" | "retyped") {
+  return (): Promise<Prepared> => {
+    const label = nameSentinel(`a draft attribute's label sent (${kind})`, ["studio.admin"]);
+    const attributes = [
+      {
+        type: "number",
+        key: "ecran_pouces",
+        label: "Écran",
+        required: true,
+        on_card: true,
+        comparison: "at_least",
+        unit: kind === "retyped" ? "cm" : "pouces",
+      },
+      { type: "boolean", key: "wifi", label: label.name, required: false, on_card: false, comparison: "equal" },
+    ];
+    return Promise.resolve({
+      body: { attributes },
+      headers: kind === "unmatched" ? {} : { "if-match": kind === "stale" ? '"7"' : '"1"' },
+      sentinels: [label],
+    });
+  };
+}
+
+/**
+ * A publication of a category's draft schema by the cell's caller (S02), with a reason no answer
+ * carries (the audit keeps it), after the steps `kind` names: the admin's same key and body before (a
+ * replay), or the same key with another reason; or under another version (`stale`), with no key, with
+ * a number that isn't the draft's (`unnumbered`), or naming `draft` (the draft's number as planted).
+ */
+function schemaPublishRequest(
+  kind: "fresh" | "replay" | "mismatch" | "stale" | "keyless" | "unnumbered" | "undrafted",
+  categoryOf: (w: ReturnType<typeof planted>) => string,
+  draft: number,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const reason = nameSentinel(`a schema's publication reason (${kind})`, []);
+    const body = { draft_number: kind === "unnumbered" ? draft - 1 : draft, reason: reason.name };
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": kind === "stale" ? '"7"' : '"1"' };
+    const sentinels: Sentinel[] = [reason];
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const first = nameSentinel("the first publication's reason under the key", []);
+      sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/categories/${categoryOf(w)}/schema-publications`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: kind === "replay" ? body : { ...body, reason: first.name },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's publication answered ${answer.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels };
+  };
+}
+
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
 export const MATRIX: readonly Row[] = [
   {
@@ -3076,5 +3165,184 @@ export const MATRIX: readonly Row[] = [
     // Studio's operators (S14), masked (T13): their names and their numbers' last two digits.
     operationId: "listStudioStaff",
     states: [{ name: "the operators", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
+  },
+  {
+    // S02's categories (cat §3.1): each with its published schema, its draft and their operators, to
+    // Studio's admin alone.
+    operationId: "listStudioCategories",
+    states: [{ name: "the categories", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
+  },
+  {
+    operationId: "getStudioCategory",
+    states: [
+      {
+        name: "the world's category, its schema published and a draft",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+    ],
+  },
+  {
+    // The admin's command (T54): its receipt, the parent and its depth, then a sibling's name.
+    operationId: "createStudioCategory",
+    states: [
+      {
+        name: "a category under the world's",
+        database: "answers",
+        request: categoryCreateRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: categoryCreateRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another name",
+        database: "answers",
+        request: categoryCreateRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: categoryCreateRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a parent that isn't there",
+        database: "answers",
+        request: categoryCreateRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "a parent already three deep",
+        database: "answers",
+        request: categoryCreateRequest("deep"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a sibling's name in capitals",
+        database: "answers",
+        request: categoryCreateRequest("taken"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A draft's save (T54): under the category's version; a published key keeps its meaning.
+    operationId: "saveCategorySchemaDraft",
+    states: [
+      {
+        name: "a category's draft under the version read",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.saved }),
+        request: schemaSaveRequest("current"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        request: schemaSaveRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        request: schemaSaveRequest("unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a published key in another unit",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        request: schemaSaveRequest("retyped"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A publication (T54, T55): its receipt, the version, the draft as read; then never changed.
+    operationId: "publishCategorySchema",
+    states: [
+      {
+        name: "a category's draft as read",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.publishing.fresh }),
+        request: schemaPublishRequest("fresh", (w) => w.categories.publishing.fresh, 2),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.publishing.replay }),
+        request: schemaPublishRequest("replay", (w) => w.categories.publishing.replay, 1),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.publishing.mismatch }),
+        request: schemaPublishRequest("mismatch", (w) => w.categories.publishing.mismatch, 1),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        request: schemaPublishRequest("stale", () => "", 2),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a category with no draft",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.closed }),
+        request: schemaPublishRequest("undrafted", () => "", 2),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        request: schemaPublishRequest("keyless", () => "", 2),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a number that isn't the draft's",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        request: schemaPublishRequest("unnumbered", () => "", 2),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Public (cat §3.1): the latest published schema, never the draft, whose label is planted for
+    // Studio's admin alone; a category not offered, or with nothing published, as none.
+    operationId: "getCategorySchema",
+    states: [
+      {
+        name: "the world's category, its schema published and a draft",
+        database: "answers",
+        params: (world) => ({ category_id: world.ids.category }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a closed category, its schema published",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.closed }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "a category with only a draft",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.unpublished }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
   },
 ];

@@ -51,8 +51,7 @@ async function readMe(tx: postgres.TransactionSql, userId: string): Promise<Reco
   const interests = await tx<{ id: string }[]>`
     SELECT c.id FROM app.buyer_interest i
     JOIN app.category c ON c.id = i.category_id
-    LEFT JOIN app.category p ON p.id = c.parent_id
-    WHERE i.user_id = ${userId} AND c.active AND (p.id IS NULL OR p.active)
+    WHERE i.user_id = ${userId} AND app.category_offered(c.id)
     ORDER BY c.name COLLATE app.fr, c.id
   `;
   return {
@@ -141,8 +140,8 @@ export async function updateMe(deps: Deps, request: FastifyRequest, reply: Fasti
     const interests = body.interest_category_ids;
     if (interests !== undefined && interests.length > 0) {
       const offered = await tx<{ id: string }[]>`
-        SELECT c.id FROM app.category c LEFT JOIN app.category p ON p.id = c.parent_id
-        WHERE c.id = ANY(${interests}) AND c.active AND (p.id IS NULL OR p.active)
+        SELECT c.id FROM app.category c
+        WHERE c.id = ANY(${interests}) AND app.category_offered(c.id)
       `;
       if (offered.length !== interests.length)
         return { refusal: "NOT_FOUND", facts: { param: "interest_category_ids" } };

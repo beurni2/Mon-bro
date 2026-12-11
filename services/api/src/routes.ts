@@ -13,6 +13,14 @@ import {
   verifySecondFactorStep,
   verifySignInCode,
 } from "./auth/handlers.ts";
+import {
+  createStudioCategory,
+  getCategorySchema,
+  getStudioCategory,
+  listStudioCategories,
+  publishCategorySchema,
+  saveCategorySchemaDraft,
+} from "./categories.ts";
 import type { Deps } from "./deps.ts";
 import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
@@ -115,9 +123,18 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listFeatureSwitchChanges,
   listStudioMerchants,
   listStudioStaff,
+  listStudioCategories,
+  createStudioCategory,
+  getStudioCategory,
+  saveCategorySchemaDraft,
+  publishCategorySchema,
+  getCategorySchema,
 };
 
-const SLICE_2B = "Stage 2, slice 2b (api/st2-catalog): the catalog's identity (docs/plans/stage-2-api.md section 4.1)";
+const SLICE_2B_ENTRIES =
+  "Stage 2, slice 2b part 2 (api/st2-catalog-entries): families and variants in versions (docs/plans/stage-2-catalog.md section 2)";
+const SLICE_2B_SEARCH =
+  "Stage 2, slice 2b part 3 (api/st2-catalog-search): shop types and search (docs/plans/stage-2-catalog.md section 3)";
 const SLICE_2P =
   "Stage 2, slice 2p (api/st2-catalog-photos): catalog photographs (docs/plans/stage-2-api.md section 4.2)";
 const SLICE_2C =
@@ -138,30 +155,24 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listStudioCategories: SLICE_2B,
-  createStudioCategory: SLICE_2B,
-  getStudioCategory: SLICE_2B,
-  saveCategorySchemaDraft: SLICE_2B,
-  publishCategorySchema: SLICE_2B,
-  listStudioShopTypes: SLICE_2B,
-  createShopType: SLICE_2B,
-  updateShopType: SLICE_2B,
-  previewShopType: SLICE_2B,
-  listStudioCatalog: SLICE_2B,
-  getStudioCatalogEntry: SLICE_2B,
-  createCatalogFamily: SLICE_2B,
-  createCatalogVariant: SLICE_2B,
-  saveCatalogVersion: SLICE_2B,
-  previewCatalogPublish: SLICE_2B,
-  publishCatalogEntry: SLICE_2B,
-  discardCatalogDraft: SLICE_2B,
-  previewCatalogArchive: SLICE_2B,
-  archiveCatalogEntry: SLICE_2B,
-  listShopTypes: SLICE_2B,
-  searchCatalog: SLICE_2B,
-  listCatalogBrands: SLICE_2B,
-  getCatalogEntry: SLICE_2B,
-  getCategorySchema: SLICE_2B,
+  listStudioShopTypes: SLICE_2B_SEARCH,
+  createShopType: SLICE_2B_SEARCH,
+  updateShopType: SLICE_2B_SEARCH,
+  previewShopType: SLICE_2B_SEARCH,
+  listStudioCatalog: SLICE_2B_ENTRIES,
+  getStudioCatalogEntry: SLICE_2B_ENTRIES,
+  createCatalogFamily: SLICE_2B_ENTRIES,
+  createCatalogVariant: SLICE_2B_ENTRIES,
+  saveCatalogVersion: SLICE_2B_ENTRIES,
+  previewCatalogPublish: SLICE_2B_ENTRIES,
+  publishCatalogEntry: SLICE_2B_ENTRIES,
+  discardCatalogDraft: SLICE_2B_ENTRIES,
+  previewCatalogArchive: SLICE_2B_ENTRIES,
+  archiveCatalogEntry: SLICE_2B_ENTRIES,
+  listShopTypes: SLICE_2B_SEARCH,
+  searchCatalog: SLICE_2B_SEARCH,
+  listCatalogBrands: SLICE_2B_SEARCH,
+  getCatalogEntry: SLICE_2B_ENTRIES,
   createStudioCatalogUpload: SLICE_2P,
   listStudioCatalogImages: SLICE_2P,
   getStudioCatalogImage: SLICE_2P,

@@ -25537,7 +25537,7 @@
       "post": {
         "operationId": "createStudioCategory",
         "summary": "Create a category",
-        "description": "A new category, at most three deep (the journal's follow-up from PR #42's reviews); its schema starts as an empty draft. A parent four deep answers INVALID_REQUEST naming `parent_id`. Studio roles: admin.",
+        "description": "A new category, at most three deep (the journal's follow-up from PR #42's reviews), offered at once; its schema starts as an empty draft. A parent already three deep answers INVALID_REQUEST naming `parent_id`; a sibling with the same name, whatever its accents, case or punctuation, INVALID_REQUEST naming `name`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -25933,7 +25933,7 @@
       "put": {
         "operationId": "saveCategorySchemaDraft",
         "summary": "Save a category's draft schema",
-        "description": "Saves the next version of the category's attribute schema as its draft (cat §3.1). A key the published schema has keeps its type and its choices' values; changing them answers INVALID_REQUEST naming `attributes`, since a different meaning is a new key. The published schema stays what entries follow until the draft is published. Studio roles: admin.",
+        "description": "Saves the next version of the category's attribute schema as its draft (cat §3.1). A key any published version has keeps its type, its unit and every value its choices had; changing them answers INVALID_REQUEST naming `attributes`, since a different meaning is a new key, as does a key or a choice's value given twice. A key may be left out, and comes back only with its first meaning. The published schema stays what entries follow until the draft is published. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],

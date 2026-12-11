@@ -64,6 +64,14 @@ const STAFF_GRANT_FIELDS = [
   "revoked_at",
 ];
 
+/** A category schema's attributes, by the union's members (the contract's CatalogAttribute; cat §3.1). */
+const SCANNED_ATTRIBUTES = {
+  ChoiceAttribute: ["type", "key", "label", "required", "on_card", "comparison", "choices"],
+  NumberAttribute: ["type", "key", "label", "required", "on_card", "comparison", "unit"],
+  BooleanAttribute: ["type", "key", "label", "required", "on_card", "comparison"],
+  AttributeChoice: ["value", "label"],
+} as const;
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
@@ -95,6 +103,9 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
+    // A category's published schema (cat §3.1): never a draft, about no one.
+    CategorySchema: ["category_id", "version", "attributes"],
+    ...SCANNED_ATTRIBUTES,
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -359,6 +370,11 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
       "last_signed_in_at",
     ],
     Error: ERROR_FIELDS,
+    // Studio's categories and their schemas (S02; cat §3.1): the draft and the operators.
+    StudioCategoryList: ["items"],
+    StudioCategory: ["id", "name", "parent_id", "depth", "schema", "draft_schema", "entries", "version", "updated_at"],
+    CategorySchemaVersion: ["number", "state", "attributes", "saved_at", "saved_by", "published_at", "published_by"],
+    ...SCANNED_ATTRIBUTES,
   },
 };
 

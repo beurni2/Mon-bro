@@ -507,7 +507,7 @@ Alternatives:
 Consequences: `CLAUDE.md`, `docs/INVARIANTS.md` (T64 to T73 and five amended rules), `docs/TECH-DESIGN.md`, `docs/MILESTONES.md` and the journal's section 0 cite the new specs; FQ14 is answered by them. Each lane re-plans Stage 2 from `docs/plans/ai-catalog-r1.md`. To undo: revert the rulebook PR, which restores ADR-017 alone.
 Links: `docs/plans/ai-catalog-r1.md` sections 1 to 4; ADR-017; spec §41.
 
-## ADR-044 · Catalog v2, grown from Stage 1's catalog · 2026-12-10 · proposed
+## ADR-044 · Catalog v2, grown from Stage 1's catalog · 2026-12-10 · approved
 Context: The catalog spec asks for families and exact variants in versions, category attribute schemas, aliases, shop types, approved media, branch registrations and reviewed submissions (cat §2, §3, §5, §6, §11). Stage 1 built `app.product` (what a variant is a pack of, in one category, its name and category fixed), `app.variant` (brand or grade, pack, net amount, unit, the unique `equivalence_key`, status `active`, `merged` or `archived`), `app.catalog_proposal` with its photos (accept, match or reject, FQ33) and `app.merchant_category` (a shop's declared categories) in migrations 0006 and 0010, with the merges of migration 0011. Spec §26 already lists `category_schema` and `alias`.
 Decision:
 - **Kept and reused:** `app.product` is the family and `app.variant` the exact or generic saleable entry; the variant's `equivalence_key` stays the comparison identity of Le Prix du Jour (cat §9.3).
@@ -519,6 +519,7 @@ Alternatives:
 - **Registration by category or family.** The specs forbid it (cat §2.3, §16.2; FQ53).
 Consequences: The api lane's Stage 2 gains two slices before its requests (`docs/plans/ai-catalog-r1.md` section 6.1). Stage 1's statuses keep their meaning; the lifecycle's columns come first, their checks after a backfill.
 Links: cat §2, §3, §5, §6, §11, §14.2; spec §26; `db/migrations/0006_merchants.sql`, `0010_catalog.sql`, `0011_stock.sql`; ADR-040.
+Update 2026-12-11 (api lane, `api/st2-catalog`): approved by the founder by decision card in the api thread (16:19 UTC), after Stage 2's contract merged (PR #96, `d059a8b`). Slice 2b builds on it in three PRs (`docs/plans/stage-2-catalog.md`), migrations 0014 to 0016.
 
 ## ADR-045 · The eligibility predicate in the authorization module · 2026-12-10 · proposed
 Context: Spec §4 routes a request "once per eligible category/branch pair", and Stage 2's api plan dispatches to "a branch in one of the request's zones that sells its category" (`docs/plans/stage-2-api.md`, slice 3). The catalog spec replaces that with a predicate over registered products, with "no category-only fallback", applied at notification, list, search, detail, offer draft and submission, and rechecked on every change (cat §8; AI-04).
