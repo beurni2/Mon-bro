@@ -340,9 +340,15 @@ importers:
       '@fontsource/source-sans-3':
         specifier: 5.3.1
         version: 5.3.1
+      '@monbro/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@monbro/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@monbro/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
