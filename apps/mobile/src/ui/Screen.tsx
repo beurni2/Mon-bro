@@ -4,7 +4,7 @@
 // keyboard and large text (ux §02, "Sticky actions respect safe areas, keyboard and large text").
 // Expo's Android apps are edge-to-edge, so the window doesn't resize for the keyboard: the padding
 // behaviour lifts the dock on both platforms (Expo's keyboard-handling guide).
-import { createContext, useContext, useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -15,6 +15,16 @@ import { Txt } from "./Txt.tsx";
 /** Set by the Lab for its "-bas" states: the body opens scrolled to its end, so the `app`
  * workflow's viewport shots show the foot of a long screen too. Nothing else sets it. */
 export const OpensAtEnd = createContext(false);
+
+/** Set by the Lab around each state (app/lab/[state].tsx): it holds the state's ready mark until
+ * every hold is let go. Android shows a scrollable body's bar for a moment as it appears and after
+ * each scroll, and a "-bas" body could be shot before its scroll to the end, so each run made a
+ * new screenshot (docs/LIMITATIONS.md, 2026-12-10). In the Lab the body shows no bar, as it is at
+ * rest, and a "-bas" body holds the mark until it has stayed at its end for `STILL_MS`. Nothing
+ * else sets it. */
+export type LabHold = () => () => void;
+export const InLab = createContext<LabHold | null>(null);
+export const STILL_MS = 600;
 
 type Props = {
   title?: string;
@@ -33,7 +43,9 @@ type Props = {
 export function Screen({ title, onBack, backLabel, header, dock, children, testID, tabbed, backRef }: Props) {
   const insets = useSafeAreaInsets();
   const atEnd = useContext(OpensAtEnd);
+  const hold = useContext(InLab);
   const scroll = useRef<ScrollViewInstance>(null);
+  const still = useStill(atEnd ? hold : null);
   return (
     <KeyboardAvoidingView testID={testID} style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       {header}
@@ -64,10 +76,12 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         style={styles.scroll}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={hold === null}
         onContentSizeChange={
           atEnd
             ? () => {
                 scroll.current?.scrollToEnd({ animated: false });
+                still?.();
               }
             : undefined
         }
@@ -81,6 +95,34 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
       ) : null}
     </KeyboardAvoidingView>
   );
+}
+
+/** For a "-bas" body in the Lab: a hold on the ready mark from the body's first effect, let go
+ * once `STILL_MS` have passed since the last scroll to the end; the returned function restarts
+ * that wait. Outside the Lab, nothing. */
+function useStill(hold: LabHold | null): (() => void) | null {
+  const restart = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (hold === null) return;
+    let release: (() => void) | null = hold();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = () => {
+      release ??= hold();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        release?.();
+        release = null;
+      }, STILL_MS);
+    };
+    restart.current = wait;
+    wait();
+    return () => {
+      clearTimeout(timer);
+      restart.current = null;
+      release?.();
+    };
+  }, [hold]);
+  return hold === null ? null : () => restart.current?.();
 }
 
 /** Space that pushes what follows to the foot of a short body (handoff 1's `.spacer`). */
