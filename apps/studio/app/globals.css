@@ -1542,6 +1542,23 @@ h3 {
   gap: var(--mon_bro-space-3);
 }
 
+/* F22's card: its photograph's box goes under the title once the card is narrow, at 320 points or
+ * at 200 % text, so the title keeps whole words (the query's rem follows the text size). */
+.entrycard {
+  container-type: inline-size;
+}
+
+@container (max-width: 18rem) {
+  .entrycard .mediahead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entrycard .mediahead > :last-child {
+    justify-self: start;
+    width: 7rem;
+  }
+}
+
 /* F19's checks, one a line with its pictogram and its result. */
 .checklist {
   list-style: none;

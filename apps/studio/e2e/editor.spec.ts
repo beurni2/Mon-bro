@@ -257,11 +257,14 @@ test("a family is created in a category, from its published schema, under one ke
   await accessible(page);
   await shoot(page, "S02-nouvelle-famille");
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page).toHaveURL(/\/catalogue\/produits\/prd_smart_tv_32\?cree=1$/u);
   await expect(title(page)).toHaveText("Éditer la famille");
   await expect(page.getByRole("status", { name: "Brouillon créé" })).toContainText(
     "La version 1 est enregistrée comme brouillon",
   );
+  // The creation led to the new draft with `?cree=1`, which the page then drops, so a reload doesn't
+  // say "Brouillon créé" again; the address is checked once it has (the transient one can't be
+  // caught reliably).
+  await expect(page).toHaveURL(/\/catalogue\/produits\/prd_smart_tv_32$/u);
   const posts = await sent("/v1/studio/catalog-families", "POST");
   expect(posts).toHaveLength(1);
   expect(posts[0]?.idempotencyKey).toMatch(UUID);
@@ -332,8 +335,8 @@ test("a variant is created in its family, stating the family's values; one with 
   await form.getByRole("textbox", { name: "Référence fabricant" }).fill("43TW");
   await mock(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page).toHaveURL(/\/catalogue\/produits\/var_telesahel_32ts\?cree=1$/u);
   await expect(page.getByRole("status", { name: "Brouillon créé" })).toBeVisible();
+  await expect(page).toHaveURL(/\/catalogue\/produits\/var_telesahel_32ts$/u);
   const posts = await sent("/v1/studio/catalog-variants", "POST");
   expect(posts).toHaveLength(2);
   expect(posts[0]?.idempotencyKey).toMatch(UUID);

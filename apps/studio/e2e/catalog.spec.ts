@@ -652,10 +652,28 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
     "Rien n’a été fusionné.",
   );
-  // The new preview is asked from the page's own out-of-date step, with the reason typed.
+  // The new preview is asked from the page's own out-of-date step, with the reason typed. While it
+  // runs (held here for a moment), the page stays "Aperçu périmé": it never says a merge is on its
+  // way; the new preview takes the focus.
   await mock(context, { getVariant: "example=web-tv-pair" });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/catalogue/fusion",
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
+  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeDisabled();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(page.getByText("Fusion en cours…")).toHaveCount(0);
+  release();
   await expect(title(page)).toHaveText("Fusionner deux références");
+  await expect(title(page)).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Motif de la décision" })).toHaveValue("Même téléviseur.");
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   expect(await sent(PREVIEWS)).toHaveLength(2);

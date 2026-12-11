@@ -5,6 +5,8 @@
 import type { Static } from "typebox";
 import type {
   ApiError,
+  CatalogArchive,
+  CatalogArchivePreview,
   CatalogPublishPreview,
   CategoryList,
   CodeChallenge,
@@ -70,6 +72,8 @@ export type StudioCategoryListBody = Static<typeof StudioCategoryList>;
 export type CatalogEntryBody = Static<typeof StudioCatalogEntry>;
 export type CatalogPageBody = Static<typeof StudioCatalogPage>;
 export type PublishPreviewBody = Static<typeof CatalogPublishPreview>;
+export type ArchivePreviewBody = Static<typeof CatalogArchivePreview>;
+export type ArchiveBody = Static<typeof CatalogArchive>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -110,7 +114,9 @@ export type OperationId =
   | "discardCatalogDraft"
   | "saveCatalogVersion"
   | "createCatalogFamily"
-  | "createCatalogVariant";
+  | "createCatalogVariant"
+  | "previewCatalogArchive"
+  | "archiveCatalogEntry";
 
 export type ApiResult<T> =
   | {

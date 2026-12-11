@@ -78,16 +78,18 @@ export function MergeFlow({
 }) {
   const [state, act, pending] = useActionState(mergeStep, CHOOSE);
   const title = useRef<HTMLHeadingElement>(null);
-  const shown = useRef<MergeState["view"]>("choose");
+  // The step shown, a preview by its id: a new preview from one whose time ran out is a new step.
+  const step = state.view === "preview" ? `preview:${state.preview.body.preview_id}` : state.view;
+  const shown = useRef(step);
   useEffect(() => {
     const failed = "problem" in state; // a state carries `problem` only when one happened
-    const moved = shown.current !== state.view;
-    shown.current = state.view;
+    const moved = shown.current !== step;
+    shown.current = step;
     // The button pressed was disabled while the step ran, so focus would be lost: a step that
     // failed and stayed shows what went wrong, a new step its title.
     if (failed) document.getElementById("problem-title")?.focus();
     else if (moved) title.current?.focus();
-  }, [state]);
+  }, [state, step]);
 
   const shared: Shared = { badge, roles, act, pending, titleRef: title };
   switch (state.view) {
@@ -432,6 +434,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
   // that lack say so too.
   const [touched, setTouched] = useState(false);
   const left = useSecondsLeft(preview);
+  // Which button sent the step that's running: only a merge on its way keeps the preview past its
+  // time; a new preview asked from "Aperçu périmé" keeps that view while it runs.
+  const [sending, setSending] = useState<"merge" | "preview" | null>(null);
   const hydrated = useHydrated();
   const expired = left <= 0;
   const checked = mergeBody(preview.body.preview_id, checks, reason);
@@ -446,7 +451,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
   // Out of time, the preview shows "Aperçu périmé" in the page, unless a merge is on its way or an
   // attempt is in doubt: then only an answer to the same key can tell whether it was made, so the
   // preview stays, with its retry (T54).
-  const outOfTime = expired && !pending && state.unanswered === undefined;
+  const outOfTime = expired && !(pending && sending === "merge") && state.unanswered === undefined;
   useEffect(() => {
     if (outOfTime) titleRef.current?.focus();
   }, [outOfTime, titleRef]);
@@ -462,6 +467,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
           preview,
           reason,
         }}
+        onSend={() => {
+          setSending("preview");
+        }}
       />
     );
   }
@@ -475,7 +483,14 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
       >
         <p className="secondary">{t("catalog.merge.previewSubtitle")}</p>
       </PageHead>
-      <form action={act} className="recordgrid" noValidate>
+      <form
+        action={act}
+        onSubmit={() => {
+          setSending("merge");
+        }}
+        className="recordgrid"
+        noValidate
+      >
         <div className="stack">
           <VariantCard id="source" title={t("catalog.merge.sourceSelected")} variant={preview.body.source} />
           <VariantCard id="target" title={t("catalog.merge.main")} variant={preview.body.target} kept />
@@ -553,7 +568,11 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
 }
 
 /** "Aperçu périmé": nothing was merged; preview again, with the reason kept, before merging. */
-function StaleView({ state, ...shared }: Shared & { readonly state: Extract<MergeState, { view: "stale" }> }) {
+function StaleView({
+  state,
+  onSend,
+  ...shared
+}: Shared & { readonly state: Extract<MergeState, { view: "stale" }>; readonly onSend?: () => void }) {
   const { preview } = state;
   return (
     <>
@@ -587,7 +606,7 @@ function StaleView({ state, ...shared }: Shared & { readonly state: Extract<Merg
         <div className="stack">
           <section className="card" aria-labelledby="stale-actions">
             <h2 id="stale-actions">{t("catalog.merge.actions")}</h2>
-            <form action={shared.act} className="decision">
+            <form action={shared.act} onSubmit={onSend} className="decision">
               <input type="hidden" name="source" value={state.source} />
               <input type="hidden" name="target" value={state.target} />
               <input type="hidden" name="reason" value={state.reason} />

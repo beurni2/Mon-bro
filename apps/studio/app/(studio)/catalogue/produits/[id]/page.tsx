@@ -157,6 +157,7 @@ export default async function EntryPage({
       now={result.answeredAt ?? null}
       canPublish={roles === null || allows(roles, "publishCatalogEntry")}
       canDiscard={roles === null || allows(roles, "discardCatalogDraft")}
+      canArchive={roles === null || allows(roles, "archiveCatalogEntry")}
       canEdit={roles === null || allows(roles, "saveCatalogVersion")}
       editor={known === null || family === null ? null : { schema: schemaOf(known, entry.category_id), family }}
       created={cree === "1"}
