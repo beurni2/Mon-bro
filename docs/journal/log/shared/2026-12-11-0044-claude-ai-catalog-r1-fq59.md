@@ -1,0 +1,8 @@
+#### 2026-12-11 00:44 UTC · shared · claude/ai-catalog-r1-fq59 · PR none
+
+**Did:** Recorded FQ59's answer. The founder wrote "Yes to cloudflare" in the thread "Apply AI and catalog specs" at 00:38 UTC on 2026-12-11, read as FQ59's proposal: Cloudflare Workers AI approved for evaluation on `dev` with synthetic text and recordings only; real people's text or voice, the founder's included, only after counsel's review (FQ22) and a check of retention, location and terms; Studio shows the model in use; `prod` needs its own yes. Updated `docs/QUESTIONS.md` (answer line under FQ59), the hub's section 0 (the two FQ59 lines in 0.6 and 0.7), T63 in `docs/INVARIANTS.md`, `docs/TECH-DESIGN.md` sections 6 and 11, `docs/MILESTONES.md`'s Stage 2A needs, and `CLAUDE.md`'s hosts line. On the founder's approval of the change, the cloud environment's allowed hosts gained `api.cloudflare.com` and `developers.cloudflare.com`.
+**Why:** T63: a provider that sees personal data needs the founder's yes; the CI-configuration PR's review said the answer can't ride in that PR (T58).
+**Verified:** `python3 tools/ci/log_numbers.py`; `python3 tools/ci/journal_check.py --branch`; `grep -rn FQ59` over the rulebook for lines left saying the provider waits (the ADRs and the applied plan keep their wording as history).
+**Not verified:** a call to Cloudflare (no account or token yet; none made).
+**Decisions and questions:** FQ59 answered. The reading chosen is the narrowest one offered; a wider one (the founder's own voice and text on `dev`) needs the founder to say so.
+**Next:** `ci`, a fresh review, the PR, the founder's card.
