@@ -462,7 +462,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
 - **T63. No third party sees personal data without approval.**
     - Each service or SDK that would see personal data needs the founder's approval first: crash reporting, analytics, SMS, push, maps, the AI provider. `docs/TECH-DESIGN.md` section 11 lists the approved ones and what each sees.
     - AI guidance and voice keep a manual path, and never authorize publication, spending, refunds or stock changes (T67).
-    - The AI provider (Cloudflare Workers AI, the specs' candidate) waits for the founder's approval (FQ59). No real person's text or voice reaches it before that approval and counsel's review of its retention, processing location and terms (FQ22; ai §16.1).
+    - The AI provider, Cloudflare Workers AI, is approved by the founder for `dev` with synthetic text and recordings only (FQ59, 11 December 2026). No real person's text or voice reaches it before counsel's review of its retention, processing location and terms (FQ22; ai §16.1), and `prod` needs the founder's own yes.
 
     (spec §25; ai §16.1; FQ11 to FQ14; FQ22; FQ59)
 
@@ -515,7 +515,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - **Caches and logs:** caches are scoped to the user and the session, never shared across people; logs, analytics and usage events keep sanitized measures, never raw input text, transcripts or audio (T13).
     - **The leak scanner** reads what the fake adapter received in every test, for the fixtures' sentinels (a phone, another buyer's budget, a pickup code, a document reference).
     - **Studio's usage and unmet-demand pages** (S02, S13) show aggregates only: no individual search, transcript, budget or buyer (ai §17; cat §3.1). Its quality pages (user corrections, unresolved categories, policy rejects, regression samples) show de-identified records to Studio admin only, and a real person's sample only with that person's consent (ai §17, §18.1).
-    - **The provider** isn't approved by a default: it needs the founder's explicit yes (FQ59), and no real person's text or voice reaches it before counsel's review (FQ22).
+    - **The provider** isn't approved by a default: it needs the founder's explicit yes (FQ59, given for `dev` with synthetic data on 11 December 2026), and no real person's text or voice reaches it before counsel's review (FQ22).
 
     (ai §2.2, §15.1, §16, §17; cat §13.1; T8, T13, T63)
 - **T69. One model per role, and AI can be switched off.**

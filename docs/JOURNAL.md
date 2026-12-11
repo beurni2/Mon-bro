@@ -218,10 +218,10 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
     - "paiements confirmés" on every Plan d'offre (FQ7);
     - Studio's menu from ux §01 (FQ8), and sunshine only for Plans d'offre and provisional prices (FQ9);
     - no paid Pro in the pilot (FQ10);
-    - no SMS provider, push provider or crash SDK until approved (FQ11 to FQ13); AI guidance and voice are in V1 by the founder's December 10 specs (FQ14, answered with the rulebook PR), and the AI provider waits for approval (FQ59);
+    - no SMS provider, push provider or crash SDK until approved (FQ11 to FQ13); AI guidance and voice are in V1 by the founder's December 10 specs (FQ14, answered with the rulebook PR), and the AI provider, Cloudflare Workers AI, is approved for `dev` with synthetic text and recordings only, real people's data only after counsel (FQ59, answered 11 December 2026; FQ22);
     - Fly's hosts until a domain exists (FQ15);
     - light only (FQ18), and the missing-photo state instead of product photographs in fixtures (FQ19, reopened by FQ56);
-    - FQ51 to FQ68, the December 10 specs' proposals, whose defaults the founder accepted on 11 December 2026 ("Defaults OK"; FQ59's approves no provider) (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
+    - FQ51 to FQ68, the December 10 specs' proposals, whose defaults the founder accepted on 11 December 2026 ("Defaults OK"; FQ59's default approved no provider, and the founder's own yes followed: FQ59) (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
     - the simulated partner until a contract (FQ21), and no `prod` data or pilot before counsel's review (FQ22).
 
 ### 0.8 Where the build departs from its sources

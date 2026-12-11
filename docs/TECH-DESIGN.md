@@ -113,7 +113,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - `partner`: the simulated partner, then the contracted one (FQ21);
     - `push`: FCM and APNs, from Stage 5 (FQ12);
     - `storage`: signed upload URLs and short-lived read URLs;
-    - `ai`: the language, embedding and cloud speech roles, the fake in every test, Cloudflare Workers AI once approved (FQ59).
+    - `ai`: the language, embedding and cloud speech roles, the fake in every test, Cloudflare Workers AI on `dev`, with synthetic data only until counsel's review (FQ59, FQ22).
 - **The simulated partner** (ADR-009) lives in `dev` and in tests only. It implements every adapter operation of spec §15: create and look up a collection, request and look up a refund, instruct and look up a settlement, import a statement, ingest an event. Scripted outcomes cover F01 to F16:
     - success, decline and an unknown status;
     - a success after the hold expired, duplicate and out-of-order events, timeouts;
@@ -283,7 +283,7 @@ The founder creates these, and adds the keys when you ask, naming exactly which 
     - an SMS provider (FQ11);
     - FCM and APNs (FQ12);
     - any crash reporting (FQ13);
-    - the AI provider, Cloudflare Workers AI, the specs' candidate (FQ59). It would see buyers' and merchants' query text and short recordings, with phone numbers and contact details removed, never identities, payments or documents, and a budget only in its buyer's own session (T8, T68). Not approved until the founder says yes (FQ59); the proposal is `dev` with synthetic text and recordings only, and no real person's text or voice before counsel's review (FQ22). Its secrets, an account id and a token limited to Workers AI, go in Fly's secrets under the names Stage 2A's plan gives. Its hosts: `api.cloudflare.com`, and `developers.cloudflare.com` for the documentation, added to the environment when Stage 2A starts.
+    - the AI provider, Cloudflare Workers AI, the specs' candidate (FQ59). It would see buyers' and merchants' query text and short recordings, with phone numbers and contact details removed, never identities, payments or documents, and a budget only in its buyer's own session (T8, T68). Approved by the founder on 11 December 2026 for `dev` with synthetic text and recordings only, and no real person's text or voice before counsel's review (FQ22); `prod` needs its own yes (FQ59). Its secrets, an account id and a token limited to Workers AI, go in Fly's secrets under the names Stage 2A's plan gives. Its hosts: `api.cloudflare.com`, and `developers.cloudflare.com` for the documentation, added to the cloud environment's allowed hosts on 11 December 2026.
 
 **The Claude Code cloud environment.** The founder sets up a Mon Bro environment once, from his guide:
 - the Claude GitHub App installed on `beurni2/Mon-bro`;
