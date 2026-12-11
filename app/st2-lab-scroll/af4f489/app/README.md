@@ -1,6 +1,6 @@
 # app/st2-lab-scroll at af4f489: the app's screenshots
 
-Taken by the `app` workflow (https://github.com/beurni2/Mon-bro/actions/runs/48862941065) at commit `af4f4895a9e58cb9aa59d8a98f5a5b67bb8a9057`: a standalone Android build (`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with 200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says when it couldn't be.
+Taken by the `app` workflow (https://github.com/beurni2/Mon-bro/actions/runs/48874214841) at commit `af4f4895a9e58cb9aa59d8a98f5a5b67bb8a9057`: a standalone Android build (`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with 200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says when it couldn't be.
 
 - `shots/`: 363 screenshots of 121 states.
 - `contact-B01-390.jpg`: B01's contact sheet at 390 points.
