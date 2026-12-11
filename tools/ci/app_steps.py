@@ -39,8 +39,8 @@ the scripts it runs, and by hand):
 - `sheets`: labelled contact sheets, one per screen (a state's id up to its first "-", `family`)
   and display, `contact-<screen>-<variant>.jpg`, cut into pages under 24 000 pixels when one would
   be taller (`-p<n>`, tools/ci/web_evidence.py `pages`); and each state's 390 screenshot beside its
-  `reference` (a render or final frame under design/reference/), with ImageMagick. A run that
-  changes one screen changes only that screen's sheets.
+  `reference` (a render or final frame under design/reference/), with ImageMagick. When the other
+  screens' screenshots repeat byte for byte, a run that changes one screen changes only its sheets.
 - `publish`, the one job that may write: checks the folder, writes the README, and puts it under
   `<branch>/<short-sha>/app/` on `evidence`, keeping an `expo-go.md` that `app-preview` put there.
 
@@ -125,13 +125,14 @@ RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # log and the diagnosis runs (docs/LIMITATIONS.md: sessions read logs only). On GitHub's runners
 # (run 48631509584, 106 states; docs/LIMITATIONS.md, 2026-12-10) Maestro takes 26 to 43 s to open
 # a display's first state, then 1.9 to 2.8 s a state on average (6.7 s at most); a display gets
-# 90 s and 4.8 s a state. MAX_STATES keeps the three displays, one after another, inside the
-# emulator step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab
+# 90 s and 4.5 s a state. MAX_STATES keeps `settle` and the three displays, one after another,
+# inside the emulator step's timeout (`test_the_emulator_step_has_time_for_the_largest_lab`); a larger Lab
 # needs the displays split across jobs, in a CI-configuration PR. A screenshot is 85 to 260 KB:
 # 300 states make 900 of them, about 150 MB, but a state that didn't change since an earlier run
-# can make the same file (DEMO), which `evidence` holds once.
+# can make the same file (DEMO), which `evidence` holds once, when nothing else on the screen moves
+# (docs/LIMITATIONS.md, 2026-12-11: scroll bars and the emulator's anti-aliasing still do).
 MAX_STATES = 300
-DISPLAY_START, PER_STATE = 90, 4.8
+DISPLAY_START, PER_STATE = 90, 4.5
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
 RETRY_ROOM = 15 * 60  # a whole build took 10 to 14 minutes on GitHub's runners
@@ -416,34 +417,50 @@ PREPARE = ["adb", "shell", "settings put global hide_error_dialogs 1"]
 # begin a second after boot, so that clear undid the first display's demo mode: its real clock, Wi-Fi
 # and signal in every shot (`app` runs 48680600987 on `2f73c62` and 48685326094 on `3034d28`;
 # docs/LIMITATIONS.md, 2026-12-10). `settle` waits for it before anything is set.
-TUNER_CHECK = ["adb", "shell", "settings get secure sysui_tuner_version; settings get global sysui_demo_allowed"]
-TUNER_START, TUNER_CLEAR = 60, 30  # one look a second: for the tuner's version, then for its clear
+TUNER_CHECK = ["adb", "shell", "echo version=$(settings get secure sysui_tuner_version)"
+                                " allowed=$(settings get global sysui_demo_allowed)"]
+# Seconds, by the clock: for the tuner's version, then for its clear once the version is there.
+# `settle` never takes more than SETTLE_LIMIT (and a second's wait) however slow adb is.
+TUNER_START, TUNER_CLEAR = 60, 30
+SETTLE_LIMIT = TUNER_START + TUNER_CLEAR
 
 
-def settle(run, wait=time.sleep):
+def tuner_facts(text):
+    """`TUNER_CHECK`'s answer, each value by its name: "null" for one not printed."""
+    facts = dict(word.split("=", 1) for word in text.split() if "=" in word)
+    return facts.get("version") or "null", facts.get("allowed") or "null"
+
+
+def settle(run, wait=time.sleep, now=time.monotonic):
     """Waits, after boot, for SystemUI's tuner to clear its settings once, so that the demo mode set
     after it holds. Only that clear writes `sysui_demo_allowed` 0 before `DEMO` sets it; on an
-    emulator whose tuner was set up before (no clear to come), it waits `TUNER_CLEAR` seconds."""
+    emulator whose tuner was set up before (no clear to come), it waits `TUNER_CLEAR` seconds. Each
+    look gets at most the time left, so a hanging adb can't stretch it."""
+    start = now()
     seen = None
-    for look in range(TUNER_START + TUNER_CLEAR + 1):
+    while True:
+        deadline = start + (TUNER_START if seen is None else min(seen + TUNER_CLEAR, SETTLE_LIMIT))
+        left = deadline - now()
         try:
-            words = run(TUNER_CHECK, capture_output=True, text=True, check=False, timeout=ADB_TIMEOUT).stdout.split()
+            text = run(TUNER_CHECK, capture_output=True, text=True, check=False,
+                       timeout=max(1, min(ADB_TIMEOUT, left))).stdout
         except subprocess.TimeoutExpired:
-            words = []
-        version, allowed = (words + ["null", "null"])[:2]
+            text = ""
+        version, allowed = tuner_facts(text)
+        elapsed = now() - start
         if allowed == "0":
-            say(f"SystemUI's tuner cleared its settings ({look} s)")
+            say(f"SystemUI's tuner cleared its settings ({elapsed:.0f} s)")
             return
-        if seen is None:
-            if version != "null":
-                seen = look
-            elif look >= TUNER_START:
-                break
-        if seen is not None and look - seen >= TUNER_CLEAR:
-            say(f"SystemUI's tuner set up, no clear in {TUNER_CLEAR} s: none to come")
+        if seen is None and version != "null":
+            seen = elapsed
+            continue
+        if seen is not None and now() >= start + min(seen + TUNER_CLEAR, SETTLE_LIMIT):
+            say(f"SystemUI's tuner set up, no clear in {now() - start - seen:.0f} s: none to come")
+            return
+        if seen is None and now() >= start + TUNER_START:
+            say(f"SystemUI's tuner not seen in {elapsed:.0f} s: demo mode may not hold on the first display")
             return
         wait(1)
-    say(f"SystemUI's tuner not seen in {TUNER_START} s: demo mode may not hold on the first display")
 
 
 def flow(package, scheme, name, states, variant):
@@ -503,7 +520,12 @@ DEMO = ["adb", "shell", " && ".join([
     f"{DEMO_BROADCAST} network -e wifi show -e level 4 -e fully true -e mobile hide -e airplane hide",
     f"{DEMO_BROADCAST} notifications -e visible false",
 ])]
-RESET = [["adb", "shell", f"{DEMO_BROADCAST} exit && settings delete secure icon_blacklist"],
+# A failed or slow DEMO costs only the byte-for-byte repeat: the screenshots stay true, so `shoot`
+# says so and goes on. Its five broadcasts each wait to be delivered (the first took 8 s once).
+DEMO_TIMEOUT = 60
+# Demo mode ended and the hidden icons shown again, each even if the other fails. On a phone run by
+# hand, `sysui_demo_allowed` and `hide_error_dialogs` stay 1: `settings put` them back to 0.
+RESET = [["adb", "shell", f"{DEMO_BROADCAST} exit; settings delete secure icon_blacklist"],
          ["adb", "shell", "wm", "size", "reset"], ["adb", "shell", "wm", "density", "reset"],
          ["adb", "shell", "settings", "put", "system", "font_scale", "1.0"]]
 
@@ -577,7 +599,10 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
             for command in display(variant):
                 run(command, check=True, timeout=ADB_TIMEOUT)
             run(["adb", "shell", "am", "force-stop", package], check=True, timeout=ADB_TIMEOUT)
-            run(DEMO, check=True, timeout=ADB_TIMEOUT)
+            try:
+                run(DEMO, check=True, timeout=DEMO_TIMEOUT)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as stopped:
+                say(f"demo mode not set at {variant} ({type(stopped).__name__}): its status bar may differ")
             flow_file = os.path.join(work, f"lab-{variant}.yaml")
             with open(flow_file, "w", encoding="utf-8") as f:
                 f.write(flow(package, scheme, name, states, variant))
@@ -729,7 +754,8 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
              "(`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the "
              "Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with "
-             "200 % text. The status bar is in Android's demo mode: 8:40, and no other icon.", "",
+             "200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says "
+             "when it couldn't be.", "",
              f"- `shots/`: {len(shots)} screenshots of {states} states."]
     for name in sorted(sheet_names, key=sheet_order):
         screen, variant, page = SHEET.fullmatch(name).groups()

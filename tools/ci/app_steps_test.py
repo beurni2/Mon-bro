@@ -117,9 +117,10 @@ class Workflows(unittest.TestCase):
         step = text[text.index("      - name: the Lab's states on the emulator\n"):]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
         n, variants = app_steps.MAX_STATES, app_steps.VARIANTS
-        worst = (2 * app_steps.TOOL_TIMEOUT + app_steps.ADB_TIMEOUT + app_steps.INSTALL_TIMEOUT
-                 + sum((len(app_steps.display(v)) + 2) * app_steps.ADB_TIMEOUT + app_steps.display_timeout(n)
-                       + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
+        settle = app_steps.SETTLE_LIMIT + 2  # its last look gets at least 1 s, then a 1 s wait
+        worst = (2 * app_steps.TOOL_TIMEOUT + settle + app_steps.ADB_TIMEOUT + app_steps.INSTALL_TIMEOUT
+                 + sum((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.DEMO_TIMEOUT
+                       + app_steps.display_timeout(n) + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
                  + len(app_steps.RESET) * app_steps.ADB_TIMEOUT)
         boot = 5 * 60  # the emulator ready in about 1.3 minutes on GitHub (run 47933369346)
         self.assertLessEqual(worst + boot, minutes * 60)
@@ -446,12 +447,17 @@ class FakeDevice:
     """adb, Maestro and the app's scripts: Maestro writes each screenshot where 2.13 does, under its
     output folder's takeScreenshot/, or in its working folder."""
 
-    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None):
+    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None, demo_fails=None):
         self.states, self.fail_at, self.in_cwd, self.skip, self.hang_at = states, fail_at, in_cwd, skip, hang_at
+        self.demo_fails = demo_fails
         self.commands = []
 
     def __call__(self, args, **kwargs):
         self.commands.append(list(args))
+        if args == app_steps.DEMO:
+            self.demo_timeouts = getattr(self, "demo_timeouts", []) + [kwargs.get("timeout")]
+            if self.demo_fails is not None:
+                raise self.demo_fails
         if args[:5] == ["pnpm", "--dir", "apps/mobile", "exec", "expo"]:
             return done(out=json.dumps(CONFIG))
         if args[-1] == "lab:states":
@@ -459,7 +465,7 @@ class FakeDevice:
         if args[:3] == ["adb", "exec-out", "cat"]:
             return done(out=WINDOW)
         if args == app_steps.TUNER_CHECK:
-            return done(out="4\n0\n")
+            return done(out="version=4 allowed=0\n")
         if args[:2] == ["adb", "logcat"]:
             return done(out="\n".join(f"log line {i}" for i in range(300)))
         if args[:4] == ["adb", "shell", "dumpsys", "activity"]:
@@ -516,7 +522,7 @@ class Shoot(Scratch):
                                  [*app_steps.display(variant), ["adb", "shell", "am", "force-stop", "com.monbro.app"],
                                   app_steps.DEMO])
 
-    def test_the_status_bar_is_the_same_in_every_run(self):
+    def test_demo_mode_commands(self):
         self.assertEqual(app_steps.DEMO[:2], ["adb", "shell"])
         steps = app_steps.DEMO[2].split(" && ")
         demo = "am broadcast -a com.android.systemui.demo -e command"
@@ -528,52 +534,74 @@ class Shoot(Scratch):
                                  f"{demo} notifications -e visible false"])
         # Demo mode ends with the run, its hidden icons shown again, before the display is reset.
         self.assertEqual(app_steps.PREPARE, ["adb", "shell", "settings put global hide_error_dialogs 1"])
-        self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit && settings delete secure icon_blacklist"])
-        self.assertEqual(app_steps.TUNER_CHECK, ["adb", "shell", "settings get secure sysui_tuner_version; "
-                                                                 "settings get global sysui_demo_allowed"])
+        self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit; settings delete secure icon_blacklist"])
+        self.assertEqual(app_steps.TUNER_CHECK, ["adb", "shell", "echo version=$(settings get secure sysui_tuner_version)"
+                                                                 " allowed=$(settings get global sysui_demo_allowed)"])
+        self.assertEqual(app_steps.tuner_facts("version=4 allowed=0\n"), ("4", "0"))
+        self.assertEqual(app_steps.tuner_facts("version= allowed=1"), ("null", "1"))
+        self.assertEqual(app_steps.tuner_facts(""), ("null", "null"))
 
     def settle(self, answers):
         """`settle` against a device that answers the tuner check with each of `answers` in turn
-        (the last one again once they run out); what it printed and how many seconds it waited."""
-        seen, waits = [], []
+        (the last one again once they run out), on a fake clock: a wait moves it by its seconds, a
+        look that times out by its whole timeout. What it printed, and the seconds it took."""
+        clock, seen = [0.0], []
 
         def device(args, **kwargs):
             self.assertEqual(args, app_steps.TUNER_CHECK)
-            self.assertEqual(kwargs.get("timeout"), app_steps.ADB_TIMEOUT)
+            self.assertTrue(1 <= kwargs["timeout"] <= app_steps.ADB_TIMEOUT)
             answer = answers[min(len(seen), len(answers) - 1)]
             seen.append(args)
             if answer is TimeoutError:
-                raise subprocess.TimeoutExpired(args, app_steps.ADB_TIMEOUT)
+                clock[0] += kwargs["timeout"]
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
             return done(out=answer)
+
+        def wait(seconds):
+            clock[0] += seconds
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            app_steps.settle(device, wait=waits.append)
-        return printed.getvalue().strip(), len(waits)
+            app_steps.settle(device, wait=wait, now=lambda: clock[0])
+        return printed.getvalue().strip(), clock[0]
+
+    NO_TUNER, SET_UP, CLEARED, = "version=null allowed=null\n", "version=4 allowed=null\n", "version=4 allowed=0\n"
 
     def test_settle_waits_for_systemuis_first_clear(self):
-        # A new emulator: no tuner yet, then its version, then its clear 5 s later.
-        said, waited = self.settle(["null\nnull\n", TimeoutError, "4\nnull\n", "4\nnull\n", "4\nnull\n",
-                                    "4\nnull\n", "4\nnull\n", "4\nnull\n", "4\n0\n"])
-        self.assertEqual((said, waited), ("app-steps: SystemUI's tuner cleared its settings (8 s)", 8))
+        # A new emulator: no tuner yet, a look that hangs, then its version, then its clear.
+        said, took = self.settle([self.NO_TUNER, TimeoutError] + [self.SET_UP] * 6 + [self.CLEARED])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner cleared its settings (37 s)", 37))
         # Already cleared before the first look.
-        self.assertEqual(self.settle(["4\n0\n"]), ("app-steps: SystemUI's tuner cleared its settings (0 s)", 0))
+        self.assertEqual(self.settle([self.CLEARED]), ("app-steps: SystemUI's tuner cleared its settings (0 s)", 0))
 
     def test_settle_doesnt_wait_forever(self):
         # A tuner set up on an earlier boot: no clear comes, and demo mode may already be allowed.
-        said, waited = self.settle(["4\n1\n"])
-        self.assertEqual((said, waited),
-                         ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come", app_steps.TUNER_CLEAR))
+        said, took = self.settle(["version=4 allowed=1\n"])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come",
+                                        app_steps.TUNER_CLEAR))
         # The version seen late: 30 s from then.
-        said, waited = self.settle(["null\nnull\n"] * 10 + ["4\nnull\n"])
-        self.assertEqual(waited, 10 + app_steps.TUNER_CLEAR)
+        self.assertEqual(self.settle([self.NO_TUNER] * 10 + [self.SET_UP])[1], 10 + app_steps.TUNER_CLEAR)
         # The version seen at the last look for it: still 30 s from then.
-        said, waited = self.settle(["null\nnull\n"] * app_steps.TUNER_START + ["4\nnull\n"])
-        self.assertEqual((said, waited), ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come",
-                                          app_steps.TUNER_START + app_steps.TUNER_CLEAR))
+        said, took = self.settle([self.NO_TUNER] * app_steps.TUNER_START + [self.SET_UP])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come",
+                                        app_steps.SETTLE_LIMIT))
         # No tuner at all: the shots go on, and the log says the first display may differ.
-        said, waited = self.settle(["null\nnull\n"])
-        self.assertEqual((said, waited), ("app-steps: SystemUI's tuner not seen in 60 s: demo mode may not hold "
-                                          "on the first display", app_steps.TUNER_START))
+        said, took = self.settle([self.NO_TUNER])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner not seen in 60 s: demo mode may not hold "
+                                        "on the first display", app_steps.TUNER_START))
         self.assertEqual(self.settle([""])[1], app_steps.TUNER_START)
+
+    def test_settle_keeps_to_its_time_when_adb_hangs(self):
+        # Every look hangs: each gets only the time left, so it ends at 60 s, not 61 looks of 30 s.
+        said, took = self.settle([TimeoutError])
+        self.assertEqual(said, "app-steps: SystemUI's tuner not seen in 60 s: demo mode may not hold on the first display")
+        self.assertEqual(took, app_steps.TUNER_START)
+        # Hanging once the version is there: it ends 30 s after it.
+        said, took = self.settle([self.SET_UP, TimeoutError])
+        self.assertEqual(said, "app-steps: SystemUI's tuner set up, no clear in 30 s: none to come")
+        self.assertEqual(took, app_steps.TUNER_CLEAR)
+        # A look that hangs at the end of the wait for the version gets only the second left.
+        self.assertEqual(self.settle([self.NO_TUNER] * 59 + [TimeoutError, self.SET_UP])[1], app_steps.TUNER_START)
+        # The version seen at 59 s, then adb hanging: never past SETTLE_LIMIT.
+        self.assertEqual(self.settle([self.NO_TUNER] * 59 + [self.SET_UP, TimeoutError])[1], 59 + app_steps.TUNER_CLEAR)
 
     def test_a_failure_resets_the_display_keeps_maestros_output_and_names_whats_missing(self):
         out = os.path.join(self.root, "out")
@@ -604,9 +632,22 @@ class Shoot(Scratch):
             with self.assertRaisesRegex(app_steps.StepError, "Maestro failed at 390;"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
         self.assertEqual(device.timeouts, [app_steps.display_timeout(2)] * 3)
-        self.assertEqual(app_steps.display_timeout(2), 99.6)
-        self.assertIn("still running at 390 after 99.6 s", printed.getvalue())
+        self.assertEqual(app_steps.display_timeout(2), 99.0)
+        self.assertIn("still running at 390 after 99 s", printed.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-390.txt")))
+
+    def test_demo_mode_failing_costs_only_the_repeat(self):
+        # Demo mode gets its own time; if it fails or hangs, the log says so and every state is still shot.
+        for failure in (subprocess.CalledProcessError(1, app_steps.DEMO),
+                        subprocess.TimeoutExpired(app_steps.DEMO, app_steps.DEMO_TIMEOUT)):
+            device = FakeDevice(self.STATES, demo_fails=failure)
+            out = os.path.join(self.root, f"out-{type(failure).__name__}")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_steps.shoot("/tmp/app.apk", out, run=device)
+            self.assertEqual(device.demo_timeouts, [app_steps.DEMO_TIMEOUT] * 3)
+            self.assertIn(f"demo mode not set at 390 ({type(failure).__name__}): its status bar may differ",
+                          printed.getvalue())
+            self.assertEqual(len(os.listdir(os.path.join(out, "shots"))), 6)
 
     def test_a_diagnosis_never_hides_the_failure(self):
         folder = os.path.join(self.root, "d")
@@ -1123,7 +1164,7 @@ class Publish(Scratch):
             text = f.read()
         self.assertIn("`shots/`: 6 screenshots of 2 states.", text)
         self.assertIn("- `contact-B01-390-200.jpg`: B01's contact sheet at 390 points with 200 % text.", text)
-        self.assertIn("demo mode: 8:40", text)
+        self.assertIn("demo mode (8:40, and no other icon)", text)
         self.assertIn("https://example.invalid/run/2", text)
         log = self.sh("git", "log", "--format=%an|%s", "-1", cwd=clone).strip()
         self.assertEqual(log, "github-actions[bot]|api/st0-app-check 0123456: app screenshots")
