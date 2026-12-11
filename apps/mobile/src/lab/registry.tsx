@@ -761,7 +761,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-recherche-marques-erreur": () => productSearch(false, "failed"),
   "M07-aucun-resultat": () => productSearch(true),
   "M07-variante-et-etat": () => variantCheck(false),
-  "M07-variante-deja-enregistree": () => variantCheck(true),
+  // At its foot, where the held condition's line sits under the availability rows.
+  "M07-variante-deja-enregistree": () => atEnd(variantCheck(true)),
   "M07-verifier-la-selection": () =>
     shop(
       <SelectionReview
