@@ -266,7 +266,7 @@ After Gate A, with its own plan, `docs/plans/stage-2a.md` (ADR-050; ai §19.1 st
 - **app:** guided composing (processing, clarification, catalog photo choices, review, no match, the manual form); voice in Expo Go through cloud transcription (permission, consent, recording, the editable transcript, unclear speech, denial, retry, typing instead); Mes produits' text and voice search; M06's guidance from the shop's compatible registered products.
 - **web:** S13's AI usage, cost, latency and errors by mode, and searches without results; S14's model and prompt versions, kill switches and budgets; S02's vocabulary and the index's status.
 
-There's no gate: the founder tries each flow on `dev` as it lands, and Gate B's report carries Stage 2A's evaluation results.
+There's no gate: the founder tries each flow on `dev` as it lands, on the fake adapter until FQ59's yes, then with synthetic text and recordings only until counsel's review (FQ22); Gate B's report carries Stage 2A's evaluation results.
 
 ## Stage 3: Le Prix du Jour, alerts and favourites → part of Gate B
 
@@ -345,7 +345,7 @@ The spec's milestone 4 exit: "Demonstrate 47 interests, three proposals, zero au
     - Memberships with their zones, replaced with a version check (T18); the branch's zone demand (T12).
     - Linked proposals through `origin_buying_plan_id`; the proposals list, flagged in or out of the member's zones; Mes plans (`GET /v1/me/plans`).
     - Closing and moderation; proposal alerts to members who accepted the zone.
-    - Guided Plan d'achat creation with the similar-plans check, never joining automatically (ai §9.1, §9.2; cat §10.1); per-participant eligibility with distinct counts (T65; ai §9.3); plan embeddings inside Les bons plans; share cards with approved images (T71).
+    - Guided Plan d'achat creation with the similar-plans check, never joining automatically (ai §9.1, §9.2; cat §10.1); per-participant eligibility with distinct counts (T65; ai §9.3); plan embeddings inside Les bons plans; share cards with approved images (T71); ai §18.2's fifth item (similar plans never joined, overlapping zones counted once, no double commitment).
     - Tests: P01 to P07, and spec §8's zone checks (19 of 47 to 20 of 47; leaving gives 46).
 - **app:** the Plans d'achat tab (B15); creating, joining, comparing proposals and Mes plans (B32 to B35); Espace Pro's answer to a buying plan (M23); sharing through the system's share sheet.
 - **web:** the public buying plan (W04) with its share image, and Studio's moderation of buyer-authored plans (S05).

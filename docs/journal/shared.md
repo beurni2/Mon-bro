@@ -4,7 +4,7 @@ Shared's part of the journal (ADR-037). Who edits it: the api lane, which keeps 
 
 ## 1. State
 
-**Updated:** 2026-12-10 23:59 UTC, claude/ai-catalog-r1
+**Updated:** 2026-12-11 00:06 UTC, claude/ai-catalog-r1
 
 - **The AI and catalog amendment (cross-lane thread "Apply AI and catalog specs", 2026-12-10, branch `claude/ai-catalog-r1`, from `main` at `da008d7`):** the founder's two specifications of 10 December 2026, "Founder-managed product catalog & AI integration" V1.0 and "AI Shopping Intelligence" V1.1, are brought in with their PDFs (`docs/reference/ai-catalog-v1/`, both hashes checked against `MANIFEST-ai-catalog-v1.sha256`), their Markdown editions (`docs/mon-bro-catalog-ai-spec-v1.md`, `docs/mon-bro-ai-shopping-spec-v1.1.md`) and the plan that applies them (`docs/plans/ai-catalog-r1.md`). The rulebook PR writes T64 to T73 and amends T28, T50, T61, T62 and T63; ADR-043 to ADR-050 (proposed); FQ51 to FQ68 with their defaults, FQ14 answered by the specs, FQ19 and FQ33 reopened; `CLAUDE.md`, `docs/TECH-DESIGN.md` (sections 6, 7, 9, 11, 12, 13), `docs/MILESTONES.md` (Stage 2's catalog part, Stage 2A, Stages 3 and 5 to 8), `docs/DESIGN-HANDOFF.md`'s photograph rule, two `docs/LIMITATIONS.md` rows and the hub's section 0 (0.4, 0.6, 0.7, 0.8). The numbers were reserved through the coordinator (FQ51 to FQ68, ADR-043 to ADR-050). Until it merges and each lane has revised its Stage 2 plan, nothing that depends on requests, dispatch, offers, search, M07 or handoff 3's B05 to B07, M05 and M06 frames merges (the coordinator's instruction to the lanes, 2026-12-10). Stage 2 is planned (PRs #80, #81) and not started.
 
@@ -76,16 +76,16 @@ This lane's rows since the split, by the same keys as `docs/JOURNAL.md` section 
 
 | Rule | Enforced in | Tested by | Status | Notes |
 |---|---|---|---|---|
-| T64 | Nowhere yet: written by the rulebook PR (`claude/ai-catalog-r1`); the api lane's catalog v2 slices (ADR-044) build it | Nothing yet; CAT-04 and CAT-07 planned | written | The catalog names what is bought |
-| T65 | Nowhere yet: one predicate in `services/api/src/authz/` (ADR-045), Stage 2's slice 2c | Nothing yet; CAT-01 to CAT-03 and the privacy matrix's seven new roles planned | written | Only a registered, compatible product opens demand |
-| T66 | Nowhere yet: each feature's routes and screens, from Stage 2 | Nothing yet; CAT-09 and ai §18.2's first item planned | written | Three features, three scopes |
-| T67 | Nowhere yet: the AI module (ADR-047), Stage 2A | Nothing yet; ai §18.2's fourth and seventh items planned | written | AI proposes; the server decides |
-| T68 | Nowhere yet: the AI module and its adapters (ADR-047), Stage 2A | Nothing yet; the leak scanner over prompts planned | written | AI sees only what its task needs |
-| T69 | Nowhere yet: models, switches and budgets, Stage 2A (S14) | Nothing yet | written | One model per role; AI can be switched off |
-| T70 | Nowhere yet: cloud transcription, Stage 2A (ADR-049); on-device, Stage 5 | Nothing yet | written | Voice is consented, editable speech-to-text |
-| T71 | Nowhere yet: catalog media (ADR-046), Stage 2's slice 2b | Nothing yet; CAT-04 and CAT-08 planned | written | Catalog photographs approved, labelled, honest |
-| T72 | Nowhere yet: offer and quote snapshots from Stage 2's slice 4; Plans d'offre in Stage 6 | Nothing yet; CAT-08 and CAT-11 planned | written | Commitments keep their snapshot |
-| T73 | Nowhere yet: proposal cards, Stage 2's B09 and Stage 6 | Nothing yet | written | Proposals stay factual |
+| T64 | Nowhere yet: written by the rulebook PR (`claude/ai-catalog-r1`); the api lane's catalog v2 slices (ADR-044) build it | Nothing yet; CAT-04 and CAT-07 planned | planned | The catalog names what is bought |
+| T65 | Nowhere yet: one predicate in `services/api/src/authz/` (ADR-045), Stage 2's slice 2c | Nothing yet; CAT-01 to CAT-03 and the privacy matrix's seven new roles planned | planned | Only a registered, compatible product opens demand |
+| T66 | Nowhere yet: each feature's routes and screens, from Stage 2 | Nothing yet; CAT-09 and ai §18.2's first item planned | planned | Three features, three scopes |
+| T67 | Nowhere yet: the AI module (ADR-047), Stage 2A | Nothing yet; ai §18.2's fourth and seventh items planned | planned | AI proposes; the server decides |
+| T68 | Nowhere yet: the AI module and its adapters (ADR-047), Stage 2A | Nothing yet; the leak scanner over prompts planned | planned | AI sees only what its task needs |
+| T69 | Nowhere yet: models, switches and budgets, Stage 2A (S14) | Nothing yet | planned | One model per role; AI can be switched off |
+| T70 | Nowhere yet: cloud transcription, Stage 2A (ADR-049); on-device, Stage 5 | Nothing yet | planned | Voice is consented, editable speech-to-text |
+| T71 | Nowhere yet: catalog media (ADR-046), Stage 2's slice 2b | Nothing yet; CAT-04 and CAT-08 planned | planned | Catalog photographs approved, labelled, honest |
+| T72 | Nowhere yet: offer and quote snapshots from Stage 2's slice 4; Plans d'offre in Stage 6 | Nothing yet; CAT-08 and CAT-11 planned | planned | Commitments keep their snapshot |
+| T73 | Nowhere yet: proposal cards, Stage 2's B09 and Stage 6 | Nothing yet | planned | Proposals stay factual |
 
 ## 4. Pull requests
 
@@ -93,7 +93,7 @@ Newest first. Before GitHub gives a PR its number, its row says `to open`.
 
 | PR | Branch | What it changed | Review findings | Evidence |
 |---|---|---|---|---|
-| to open | `claude/ai-catalog-r1` | The rulebook PR for the founder's two December 10 specifications: the PDFs, editions and plan; T64 to T73 and five amended invariants; ADR-043 to ADR-050; FQ51 to FQ68; `CLAUDE.md`, `TECH-DESIGN`, `MILESTONES` (Stage 2A), `DESIGN-HANDOFF`, `LIMITATIONS`; the hub's section 0 | Not yet reviewed | `sha256sum -c` of both PDFs; the editions' words counted against `pdftotext` (`docs/reference/README.md`) |
+| to open | `claude/ai-catalog-r1` | The rulebook PR for the founder's two December 10 specifications: the PDFs, editions and plan; T64 to T73 and five amended invariants; ADR-043 to ADR-050; FQ51 to FQ68; `CLAUDE.md`, `TECH-DESIGN`, `MILESTONES` (Stage 2A), `DESIGN-HANDOFF`, `LIMITATIONS`; the hub's section 0 | Fresh review: 1 high (T46 not amended), 4 medium (T8 against T68; consented data before counsel and a default approving the provider; pending submissions' readers; T12 against T65), 5 low, 4 nits. Privacy and security review: 1 high (the provider approved by a default; real voice before counsel), 10 medium or low (T8, contact details to the model, raw text in logs, model ids, T65's surfaces and triggers, offer holders' access, the matrix's roles, Studio's AI pages, push content, actual-item photos, revocation, provider deletion). All fixed in the commit that records them, none answered without a fix | `sha256sum -c` of both PDFs; the editions' words counted against `pdftotext` (`docs/reference/README.md`) |
 | [#52](https://github.com/beurni2/Mon-bro/pull/52) | `claude/lane-split-17968486232453` | ADR-037's move: the journal as a hub and one file per lane with one file per entry, `docs/progress/<lane>.md`, the inventory's counts by script, `merge=union` for the three logs, the rules in `CLAUDE.md`, `MILESTONES`, `GITHUB`, `TECH-DESIGN`, `INVARIANTS` T58, `DESIGN-HANDOFF`, `README` | One fresh review of `c10ac2a`: 1 must-fix, 8 should-fix, 4 nits; fixed or answered in the entry after the first | None: documents only |
 | [#50](https://github.com/beurni2/Mon-bro/pull/50) | `claude/journal-fixture-179684929611126` | `journal_check_test.py`'s old-mode fixture frozen as `tools/ci/testdata/JOURNAL-before-split.md`, so the move can empty the hub's section 1 (CI configuration; its entry is in the hub's log, section 3.1) | One fresh review of `ffa8f27`: no findings | None: tools only |
 

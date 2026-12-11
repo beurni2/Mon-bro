@@ -94,7 +94,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The spec allows optional AI extraction from a photo or voice, always with a manual path (spec §4, §25). Voice input needs either a native speech module, which Expo Go doesn't have, or a speech service, which sees recordings.
     - **Default:** both off. Requests are typed, with an optional reference photo.
     - Needed by: Stage 5 at the earliest.
-    - Decided by the founder's two specifications of 10 December 2026 (AI-01, AI-05; ADR-043), which the rulebook PR on `claude/ai-catalog-r1` brings in, and confirmed by the founder's approval of that PR: AI guidance for typed and spoken searches, and voice search, are in V1, each with a manual path. Cloud transcription comes in Stage 2A, through the AI provider once approved (FQ59); on-device recognition with Stage 5's store builds (ADR-049).
+    - Decided by the founder's two specifications of 10 December 2026 (AI-01, AI-05; ADR-043), which the rulebook PR on `claude/ai-catalog-r1` brings in, once the founder approves that PR: AI guidance for typed and spoken searches, and voice search, are in V1, each with a manual path. Cloud transcription comes in Stage 2A, through the AI provider once approved (FQ59); on-device recognition with Stage 5's store builds (ADR-049).
 - **FQ15. The domain.**
     - The public pages, links that open the app, and the API's and Studio's hosts need one.
     - **Default:** Fly's own `*.fly.dev` hosts until the founder registers a domain of his choice. It must exist before Stage 5's app links, and its name shows in every shared link.
@@ -320,8 +320,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 8.
 - **FQ59. The AI provider** (T63).
     - The AI spec's candidates for all three roles run on Cloudflare Workers AI: Granite 4.0 H Micro (language), EmbeddingGemma 2 at 768 dimensions (embedding), Whisper Large V3 Turbo (cloud speech) (ai §2.2). The provider would see buyers' and merchants' query text and short recordings, processed outside Paris; its "retention, processing location, contract … must be reviewed before launch" (ai §16.1). ADR-003 keeps the data in Paris, and FQ22 asks counsel before real data.
-    - **Default:** Cloudflare Workers AI is approved for evaluation on `dev`, with synthetic or consented data only. A real person's text or voice reaches it only after counsel's review (FQ22) and a check of its retention, processing location and terms. Founder Studio shows the model in use. The founder supplies a Cloudflare account and a token limited to Workers AI before Stage 2A, and the hosts `api.cloudflare.com` and `developers.cloudflare.com` are added to the environment.
-    - The other readings: no provider until counsel's review; or another provider.
+    - **Default:** not approved. A third party that sees personal data needs the founder's explicit yes (T63), so this default never approves it; "defaults OK" doesn't either. Until the founder says yes, the AI routes run on the fake adapter and the manual paths. The proposal for that yes: Cloudflare Workers AI for evaluation on `dev`, with synthetic text and synthetic recordings only; a real person's text or voice, the founder's own included, reaches it only after counsel's review (FQ22) and a check of its retention, processing location and terms; Founder Studio shows the model in use. With the yes, the founder supplies a Cloudflare account and a token limited to Workers AI, and adds `api.cloudflare.com` and `developers.cloudflare.com` to the environment.
+    - The other readings: approve it for `dev` with the founder's own voice and text as well, knowing they leave Paris; no provider until counsel's review; or another provider. Before use, check which EmbeddingGemma Cloudflare lists (`embeddinggemma-300m` and an `embeddinggemma-2` both appeared in its documentation on 10 December 2026).
     - Needed by: Stage 2A.
 - **FQ60. Voice limits.**
     - The AI spec proposes recordings of typically 5 to 20 seconds and at most 30, no daily quota, audio deleted after processing and within 24 hours after a failure, and transcripts kept only for their draft's or request's life (ai §11.2, §16.1).
@@ -335,7 +335,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: the api lane's Stage 2 offers slice.
 - **FQ62. The evaluation dataset.**
     - The AI spec proposes 1,000 labelled French cases and a consented voice corpus, with acceptance targets as a release gate (ai §18.1).
-    - **Default:** Claude Code writes the harness and the synthetic part of the 1,000 cases; the founder supplies consented real text and voice samples before Stage 8's release gate; ai §18.1's targets are that gate.
+    - **Default:** Claude Code writes the harness and the synthetic part of the 1,000 cases; the founder supplies consented real text and voice samples before Stage 8's release gate, sent to the provider only after counsel's review (FQ22, FQ59); ai §18.1's targets are that gate.
     - The other readings: a smaller set for the pilot; or real samples from the start.
     - Needed by: Stage 2A (the harness), Stage 8 (the gate).
 - **FQ63. The AI budget.**

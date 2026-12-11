@@ -7,6 +7,8 @@ Written on 10 December 2026, in the founder's chat, from his two specifications 
 - **Their proposals** (cat §16.2; ai §19.2; every "proposed" in either) stand as the defaults of the questions in section 5.4 until he answers.
 - **Numbers:** the coordinator reserved FQ51 to FQ68 and ADR-043 to ADR-050 for this work on 10 December 2026 (`docs/MILESTONES.md`, "Numbers"). The pack's placeholders were replaced in the rulebook PR (`claude/ai-catalog-r1`): ADR-a to ADR-h are ADR-043 to ADR-050 in order, and Q-a to Q-r are FQ51 to FQ68 in order. `docs/INVARIANTS.md` ended at T63, so T64 to T73 keep their numbers.
 
+- **The rulebook as merged wins over section 5's drafts.** The rulebook PR's independent and privacy reviews tightened several rules (T8, T12, T46, T64, T65, T67, T68, T70, T71, FQ59's default, the privacy matrix's roles); where section 5 here reads differently, `docs/INVARIANTS.md`, `docs/QUESTIONS.md` and `docs/TECH-DESIGN.md` are right.
+
 ## 1. What arrived and where it goes
 
 | The founder's file | In the repository |
@@ -273,7 +275,7 @@ Each is written in the file's form: Context, Decision, Alternatives, Consequence
         - branch registrations (branch, variant, condition; active; availability; confirmed at);
         - submissions that extend `app.catalog_proposal` with consent, "needs information", withdrawal and buyers' suggestions.
     - **`app.merchant_category`** stays as the shop's declared scope, shown and verified, and never gates demand.
-    - **There's no `prod` yet** (`docs/TECH-DESIGN.md` section 11: `monbro-prod` comes later), so cat §14.2's migration applies only to `dev`, which is reseeded.
+    - **There's no `prod` yet** (`docs/TECH-DESIGN.md` section 8: `monbro-prod` is made at Gate D), so cat §14.2's migration applies only to `dev`, which is reseeded.
 - **ADR-045 · The eligibility predicate in the authorization module.**
     - It replaces Stage 2's planned category dispatch.
     - One SQL function and its TypeScript caller, used by dispatch, Demandes, notifications, search, detail and offer routes.
@@ -303,7 +305,7 @@ Each is written in the file's form: Context, Decision, Alternatives, Consequence
 - **New questions, each with its default.** Each entry follows the file's form: the context, **Default:**, the other readings and "Needed by".
     - **Needed by:**
         - **the Stage 2 plans' revision:** FQ51, FQ52, FQ55, FQ64, FQ65 and FQ66;
-        - **slices 2b and 2c:** FQ53, FQ54 and FQ56;
+        - **slices 2b and 2c:** FQ53 (both), FQ54 (2c and S02) and FQ56 (2b);
         - **slice 4, the offers:** FQ61;
         - **Stage 2A:** FQ59, FQ60, FQ63 and the harness part of FQ62;
         - **later stages:** FQ68 in Stage 3, FQ67 in Stage 6, and FQ57, FQ58 and FQ62's gate in Stage 8.
@@ -386,7 +388,8 @@ The order follows the catalog spec's delivery phases and the AI spec's build ord
 - **Stage 7 gains:**
     - guided Plan d'achat creation with the similar-plans check (no automatic joining);
     - per-participant eligibility with distinct counts (ai §9.3);
-    - plan embeddings inside Les bons plans.
+    - plan embeddings inside Les bons plans, which never hold a member's private strict maximum (T8);
+    - ai §18.2's fifth item: similar plans offered but never joined, overlapping zones counted once, pending and confirmed payments preventing a double commitment.
 - **Stage 8 gains:**
     - the AI release gate: ai §18.1's targets on the evaluation set and the consented voice corpus;
     - bulk import, cost and feature controls, and the provider's terms and retention reviewed with counsel;
@@ -432,14 +435,14 @@ The order follows the catalog spec's delivery phases and the AI spec's build ord
     - an offer comes from an active registration at the branch, with stock confirmed (T22 to T24);
     - it snapshots the catalog version and approved image (T72), with actual-item photos apart (T71).
 - **Slice 7, search:** B05 per FQ52, from exact, alias and full-text retrieval. Semantic retrieval comes in Stage 2A.
-- **Tests:** CAT-01 to CAT-07, CAT-10 and CAT-11 (their deterministic parts), with fake clocks where timed, and ai §18.2's second, third (without reindexing) and sixth items.
+- **Tests:** CAT-01 to CAT-07, CAT-10 and CAT-11 (their deterministic parts), with fake clocks where timed, and ai §18.2's second, third (without reindexing) and sixth items, and the first item's Trouve-moi ça part (a request's results are its private offers alone); the item completes as each feature lands (Stages 3, 6 and 7).
 
 ### 6.2 app (`docs/plans/stage-2-app.md`, revised by the app lane)
 
 - **M07 becomes Mes produits** (cat §5.2):
     - shop types ("Quel type de boutique avez-vous ?"), browsing and search, variant and condition, then the review ("Enregistrer mes produits");
     - the list with filters, pause and re-confirm;
-    - "Mon produit n'est pas dans le catalogue" with consent, and the submission's states;
+    - « Mon produit n’est pas dans le catalogue » with consent, and the submission's states;
     - a retry under the same key.
 - **B05 to B07, the composer, catalog first:**
     - search, then candidates with official photos, then the identity confirmed;
@@ -485,7 +488,9 @@ From ai §19.1's order (steps 1, 3's semantic part, 4 and 5's cloud part), with 
     - usage and cost events, kill switches as feature switches, and budget alerts (FQ63);
     - cloud transcription: format, size and duration checks, consent, cleanup;
     - the evaluation harness and its synthetic Trouve-moi ça, vocabulary, ambiguity, numeric, registration and isolation cases (FQ62);
-    - ai §18.2's first, fourth and seventh items.
+    - ai §18.2's fourth and seventh items, and the first item's guidance part (navigation during inference leaks no response);
+    - ai §13.1's error codes, ai §16.2's input and concurrency limits and its audit of policy rejects and admin changes;
+    - cat §13.3's measures, aggregated in S13: irrelevant-request reports from merchants and denied eligibility attempts beside coverage, unmatched searches and the submissions' backlog.
 - **app:**
     - guided composing: processing, clarification, catalog photo choices, review, no match and the manual form;
     - voice in Expo Go through cloud transcription: permission, consent, recording, processing, the editable transcript, unclear speech, denial, retry and the switch to typing;

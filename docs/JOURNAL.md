@@ -24,7 +24,7 @@ This is the one record that tells a reader everything about Mon Bro: what it is,
 
 0. **Orientation** (here): what Mon Bro is, how it's built, where everything is, who does what, the rules that matter most, the decisions in force, and where the build departs from its sources. It changes rarely; a commit that changes anything it describes updates it.
 1. **State** (`docs/journal/<lane>.md`, section 1): rewritten, not appended, at every commit: where things are, what works and was verified, what's in progress, what's next in order, what's blocked, and how to run and check everything. A reader who stops here knows where the project stands.
-2. **Audit map** (section 2 here, as at the split; then each lane file's section 2): one row per invariant (T1 to T63), per acceptance test (A01 to A14, P01 to P07, F01 to F16), per prototype scenario (UX01 to UX13) and per spec section with code: where it's enforced, where it's tested, and its status. An auditor starts here.
+2. **Audit map** (section 2 here, as at the split; then each lane file's section 2): one row per invariant (T1 to T73), per acceptance test (A01 to A14, P01 to P07, F01 to F16, and the catalog spec's CAT-01 to CAT-11), per AI requirement (AI-01 to AI-08), per prototype scenario (UX01 to UX13) and per spec section with code (spec §N, ux §N, and cat §N and ai §N once `tools/ci/journal_check.py` names those keys): where it's enforced, where it's tested, and its status. An auditor starts here.
 3. **Log** (section 3 here, up to the split; then `docs/journal/log/<lane>/`): one entry per commit, append-only: what changed, why, what was verified and how, what wasn't, the decisions, and the next step.
 4. **Pull requests, gates and evidence** (each lane file's section 4; the gates and the evidence in `shared.md`): one row per PR and per gate, and where every kind of evidence lives.
 5. **How to audit this project** (here): the steps for an independent reviewer who has never seen it.
@@ -168,7 +168,7 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
 - **Checks only get stronger,** and CI configuration changes alone (T58).
 - **Only a registered, compatible product opens demand:** one predicate in the authorization module, no category fallback, rechecked at every read and write (T65).
 - **Three features, three scopes:** no cross-feature result, suggestion or notification; Home's search starts Trouve-moi ça (T66).
-- **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes, no personal data to a model (T67, T68).
+- **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes; no phone, payment detail, document, competing offer or other person's data reaches a model, and the provider waits for the founder's explicit yes (T67, T68).
 
 ### 0.7 Decisions in force
 

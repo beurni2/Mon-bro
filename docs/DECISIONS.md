@@ -524,7 +524,7 @@ Context: Spec §4 routes a request "once per eligible category/branch pair", and
 Decision:
 - One SQL function, written once in a migration, and one TypeScript caller in `services/api/src/authz/`, answer `eligible(branch, demand)` as cat §8.1 writes it. Dispatch, Demandes, notifications, search, detail, offer drafts and offer submission all ask it; nothing re-implements it (T6, T65).
 - An ineligible branch's read answers NOT_FOUND, exactly like a missing object (T7). A branch's eligibility is recomputed through the outbox when a registration, zone, demand or catalog version changes, and access never waits for that job: the predicate runs at read time (T55).
-- **The privacy matrix gains roles,** each denied on list, detail, notification payload and offer: `seller.category_only`, `seller.registration_pending`, `seller.registration_paused`, `seller.unavailable`, `seller.attribute_unknown`, `seller.wrong_condition` and `seller.wrong_zone`.
+- **The privacy matrix gains roles,** each denied on list, detail, notification payload and offer: `seller.category_only`, `seller.registration_pending`, `seller.registration_paused`, `seller.unavailable`, `seller.attribute_unknown`, `seller.wrong_condition` and `seller.wrong_zone`, with the further roles, AI-session and submission audiences that `docs/TECH-DESIGN.md` section 9 lists (an ineligible catalog version, an unapproved merchant, eligibility lost after a notification, an offer holder that lost it, unknown stock, plan zones matched only by committed or withdrawn participants).
 Alternatives:
 - **A dispatch table written once at publication.** Faster to read, but stale when a registration or zone changes, and the spec says never to rely on a cached notification.
 - **The predicate in each module.** Breaks T6.
@@ -536,8 +536,8 @@ Context: ADR-010 puts merchandising derivatives in one public bucket, and ADR-00
 Decision:
 - A catalog image is uploaded in Studio, checked by the worker (actual type, dimensions, size, malformed content), stripped of its metadata (EXIF and GPS), and kept private as the original. Its square derivatives (160, 320, 640 and 1200 px, FQ56) go to ADR-010's public bucket only once Studio approves it, at paths versioned per image version.
 - Each image records its checksum, rights basis and source, uploader, approver and time, its classification (exact or representative), its French alt text and its version.
-- A revoked image is unpublished at once, and every record that showed it falls back to another approved image or the labelled placeholder (T71, T72).
-- Shops' and buyers' reference photos stay in the private buckets; an offer's actual-item photos stay private to the request's buyer and are shown apart from the official image.
+- A revocation is Studio's own action, by the founder or an admin, recorded with its reason: the API stops serving the version's URL at once and every record that showed it falls back to another approved image or the labelled placeholder (T71, T72); the worker then removes the public derivative, and the private original is kept for the audit. Deleting any other storage object stays on `CLAUDE.md`'s ask-first list. A preview a chat app already fetched from a shared link can't be recalled.
+- Shops' and buyers' reference photos stay in the private buckets, read by their submitter and Studio only; an offer's actual-item photos are read by the request's buyer and Studio only, through short-lived URLs (T14), shown apart from the official image. A shop's or buyer's photo becomes an official image only through Studio's approval with its own rights basis.
 Alternatives: **Serve catalog images through the API.** Costs bandwidth on weak networks for images that are public by design.
 Consequences: ADR-006's photograph line and T50 are amended. The pilot's catalog needs real photographs the founder has the right to use (FQ56).
 Links: cat §4; ADR-006, ADR-010; T14, T50, T71, T72.
@@ -565,7 +565,7 @@ Links: ai §6.2, §6.3; cat §7.2, §11.2; ADR-023; T15, T65.
 ## ADR-049 · Voice in two steps · 2026-12-10 · proposed
 Context: The AI spec wants on-device recognition where the device proves support, and consented cloud transcription otherwise (ai §11.1). T61 keeps the app to Expo Go's modules until Stage 5. Expo Go includes `expo-audio`, which records (Expo's documentation, read on 10 December 2026); speech recognition needs a native module Expo Go lacks (`expo-speech-recognition` needs a development build; FQ14 said so).
 Decision:
-- **From Stage 2A:** cloud transcription through the API (Whisper Large V3 Turbo, the spec's candidate, FQ59), recorded with `expo-audio` in Expo Go, after disclosure and consent.
+- **From Stage 2A:** cloud transcription through the API (Whisper Large V3 Turbo, the spec's candidate, once the founder approves the provider, FQ59), recorded with `expo-audio` in Expo Go, after disclosure and consent; on the fake adapter until then, and with synthetic recordings only until counsel's review (FQ22).
 - **From Stage 5's store builds:** on-device recognition through a native module, used only where the device reports on-device support (T61, T63), falling back to the cloud with consent.
 Alternatives: **Wait for Stage 5 for all voice.** Leaves voice untested until the store switch, and the founder can't try it in Expo Go.
 Consequences: `docs/LIMITATIONS.md` records the platforms' limits. T61 and T70 say so.

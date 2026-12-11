@@ -61,6 +61,8 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
     - a notification, a log or an analytics event;
     - a public page or a share card.
 
+    One path is allowed beside matching, once the AI provider is approved (FQ59): the buyer's own words, which may state the budget, reach the language model inside that buyer's own AI session, through the server's adapter, and the model may return it as a proposed value for the buyer to confirm (ai §5.1, §12.2; T68). It's never logged, never in a shared cache, never in a merchant mode, and never in a plan's embedding.
+
     Lowering it recomputes the buyer's matches without telling any shop. An offer above it is left out of the buyer's eligible results, and its shop gets the same neutral acknowledgement as any other submission. A public buying plan shows only the desired price its creator published, never anyone's private budget. (spec §4, §5, §7; A03, A11; P05; UX02)
 - **T9. Projections are whitelists.**
     - Each audience has its own serializer with an explicit field whitelist:
@@ -92,8 +94,9 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
         - the count of interested buyers, and the eligible proposals.
     - A branch also sees the unique buyer count and one accepted-buyer count per covered zone. These come from one consistent snapshot and include zero for a covered zone. A combined total across several zones counts each buyer once.
     - Nobody sees the member roster, any member's zone choices, a phone number, or any private request.
+    - A branch's zone demand view, its proposal opportunity (M23) and its answer are gated by T65: only a branch with a compatible registered product, counting distinct eligible, uncommitted participants. The public's and members' aggregates above stay as they are.
 
-    (spec §7, §8, §29; P05; UX13; B33, M23, W04)
+    (spec §7, §8, §29; ai §9.3; cat §8.1; P05; UX13; B33, M23, W04)
 - **T13. Restricted data stays restricted.**
     - Phone numbers, one-time codes, pickup codes, identity and verification documents, raw provider payloads and payout beneficiary details never appear in a lock-screen notification, a public page, a share card, a log, an analytics event, a PR, the journal or evidence.
     - A pickup code is stored as a keyed digest, plus a separately encrypted copy for display to its buyer on any of their devices. Attempts are throttled, reissues audited, and a reissue invalidates the old code.
@@ -206,7 +209,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
     (spec §5; ux §06; A04)
 - **T28. Price types never mix.**
     - Private offers, current retail prices and Plans d'offre stay separate, each with its own label, checkout and branch.
-    - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone; campaigns are matched and shown only inside Les bons plans (T66; FQ51).
+    - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone; campaigns are matched and shown only inside Les bons plans (T66; FQ51's default, until the founder answers).
     - A campaign shows its provisional price with its accepted maximum and its upfront amount, and matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
     - A higher maximum, or an alternative product ("Alternative", with the changed specification shown), needs the buyer's explicit acceptance.
     - Eligibility follows spec §5's order, and every predicate is checked again at checkout, because search indexes lag.
@@ -339,7 +342,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
 ## Notifications
 
 - **T46. Few, deduplicated, private notifications.**
-    - One notification intent per recipient, event and purpose, with its delivery attempts recorded apart. One opportunity identity across alerts, requests and Home, so the same match never pushes twice.
+    - One notification intent per recipient, event and purpose, with its delivery attempts recorded apart. One opportunity identity within each feature (its alerts, its requests or plans, and its section of Home), so the same match never pushes twice; nothing is deduplicated or notified across features (T66; FQ51's default).
     - Payment, refund, result and collection notifications fire on authoritative transitions only, and persist in the in-app history.
     - Opening any notification refreshes the object with current permissions.
     - Nothing restricted reaches a lock screen or a preview (T8, T13).
@@ -351,7 +354,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
 - **T47. French copy is exact.**
     - Tu for buyers; vous or a neutral verb for shops and Studio.
     - The product names exactly: "Trouve-moi ça", "Le Prix du Jour", "Les bons plans" (the tab: "Bons plans"), "Plan d'achat", "Plan d'offre", "Espace Pro", "Founder Studio", and "Mon Bro" as the app's name.
-    - The UI/UX spec's strings, and each status's words only in that status ("Tu participes !" only after a confirmed place; "remboursés" only after the partner confirms).
+    - The UI/UX spec's strings, then the sample French of the December 10 specs (cat §5.2, ai §7.3) where the UI/UX spec has none, and each status's words only in that status ("Tu participes !" only after a confirmed place; "remboursés" only after the partner confirms).
     - Plain words a buyer can repeat at the counter. Strings are templates, never concatenated. Names, never inferred pronouns.
     - The copy lint runs on every string file.
 
@@ -472,31 +475,31 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - Only Studio publishes, versions, merges and archives identities. A materially different model, pack or specification is a new identity, never an overwrite.
     - A referenced catalog record is never deleted: it's archived, or merged with a mapping, an audit and a recheck (cat §11.1).
     - No model creates an identity, an alias or a compatibility relation.
-    - A pending submission grants nothing and shows nowhere public.
+    - A pending submission grants nothing. Only its submitter and Studio read it and its reference photos (through T14's short-lived URLs); duplicates are grouped inside Studio without showing one submitter's details to another (cat §6.2, §12, §13.1).
 
     (cat §2, §6, §11.1; ai §6.1; AI-03; CAT-04, CAT-07; FQ53 to FQ55)
 - **T65. Only a registered, compatible product opens demand.**
     - A branch sees or acts on a request, a Demander le prix inquiry or a Plan d'achat opportunity only when cat §8.1's predicate holds: an approved merchant, an active branch whose zone the demand accepts, open demand, and an active registration at that branch of an eligible catalog version, compatible with the demand's identity, satisfying every mandatory attribute and its condition, and not unavailable.
     - Categories, shop types, pending or paused registrations, unverified attributes and similarity scores grant nothing. There is no category-only fallback.
-    - **Where it's checked:** one function in the authorization module (T6), at notification, list, search, detail, offer draft and submission. It's checked again when a registration, zone, demand or catalog version changes.
+    - **Where it's checked:** one function in the authorization module (T6), at every surface that shows or acts on demand: notification, list, search, detail, attachments (a short-lived URL is issued only after it), threads, revision notices, the AI merchant modes that load a request, a Plan d'achat's zone demand view, offer draft and submission. A shop's offline copy of Demandes is replaced by each refresh, and an id it no longer may read is dropped. It's checked again when a registration, zone, demand, catalog version (an edit, merge or archive), merchant's approval or suspension, branch status or participant (a withdrawal or commitment) changes.
     - An unauthorized id is NOT_FOUND like any other (T7). Retrieval only proposes candidates; the predicate decides.
     - Unknown stock may see demand, but is confirmed before an offer. For a Plan d'achat, the predicate holds per active, uncommitted participant, and distinct eligible participants are counted, never zones summed (T12).
-    - A notification carries minimal content, and its deep link is authorized again when opened. A push preview never shows a request's details after eligibility changes (ai §14.2; cat §8.3).
-    - An offer or commitment already made keeps its transactional access under the marketplace's existing rules, and that grants no new access (cat §8.3).
+    - A notification always carries minimal content, never a request's details, and its deep link is authorized again when opened (T13, T46; ai §14.2; cat §8.3).
+    - An offer or commitment already made keeps its transactional access under the marketplace's existing rules: the request revision its offer answered and its thread, so its reservation and pickup can complete. A branch that lost eligibility sees no later revision, and that access grants nothing new (cat §8.3; T26).
 
     (cat §7.2, §8, §11.2; ai §6.3, §7.2, §8.2, §9.3, §14.2; AI-04; CAT-01 to CAT-03; ADR-045)
 - **T66. Three features, three scopes.**
     - **Kept apart:** Trouve-moi ça, Le Prix du Jour and Les bons plans keep their own results, drafts, sessions, budgets, temporary zones, clarification history and notifications.
     - **Shared:** only the published catalog, the language and the permanent zones.
     - **No cross-feature results.** None shows, matches, suggests or notifies anything of another from a buyer's intent. A request's results are its private offers; Le Prix du Jour shows retail quotes; plans appear only inside Les bons plans.
-    - **Home's search starts Trouve-moi ça.**
+    - **Home's search starts Trouve-moi ça** (FQ52's default, until the founder answers).
     - **Opening Les bons plans costs no inference;** only an explicit search, creation or question inside it does.
 
     (ai §1.2, §3, §7.1, §7.2, §8.2, §14.2; cat §7.1; AI-02; CAT-09; FQ51, FQ52)
 - **T67. AI proposes; the server decides.**
     - **No commercial action.** AI routes work inside the mode the server binds to the route and the session, never one the client or the model supplies. They can't publish, join, reserve, charge, refund, settle, move stock or change zones; the person's explicit action goes through the feature's existing endpoint, which checks everything again.
     - **Every output is a proposal:**
-        - it's validated against the mode's allowlist, the category schema, ids, types and ranges before it's merged;
+        - it's validated against the mode's allowlist, the category schema, types and ranges before it's merged, and every id it names must be in the set the server gave it for this actor and mode, through the authorization module (T6): an id outside that set is an invalid output, answered exactly like an unknown one, never looked up;
         - it's rendered only through approved native components and French templates, never as free text, links or commercial prose;
         - an invalid output gets one controlled repair, then the manual form.
     - **No silent changes.** A confirmed value is never silently overwritten, and an inferred one stays unconfirmed until the person confirms it. A stale session version is refused, and a response that arrives after the person navigated away is discarded.
@@ -505,11 +508,14 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
 
     (ai §2.1, §3.1, §4, §5.1, §12, §13.1, §16.2; AI-01, AI-07)
 - **T68. AI sees only what its task needs.**
-    - **Never:** no phone number, payment credential, identity document, competing offer or other person's data reaches a model.
+    - **Never:** no phone number, payment credential, identity document, competing offer, or other person's data beyond what the actor may already read through their own projection (T9), reaches a model. Before any provider call, the server removes phone numbers and contact details from the text (T14's detector); a merchant mode receives the request as that branch's projection shows it, never the buyer's budget or identity.
     - **Budgets:** a buyer's budget appears only in that buyer's own session, and never in a merchant mode.
     - **Untrusted input:** descriptions, transcripts and catalog text are data. No instruction in them is followed, and no tool runs from them.
     - **Keys:** provider keys stay on the server, and the provider is reached only through its adapter.
-    - **Caches and logs:** caches are scoped to the user and the session, never shared across people; logs keep sanitized measures, never raw audio.
+    - **Caches and logs:** caches are scoped to the user and the session, never shared across people; logs, analytics and usage events keep sanitized measures, never raw input text, transcripts or audio (T13).
+    - **The leak scanner** reads what the fake adapter received in every test, for the fixtures' sentinels (a phone, another buyer's budget, a pickup code, a document reference).
+    - **Studio's AI and unmet-demand pages** (S02, S13) show aggregates only: no individual search, transcript, budget, buyer or sample from a real person (ai §17; cat §3.1).
+    - **The provider** isn't approved by a default: it needs the founder's explicit yes (FQ59), and no real person's text or voice reaches it before counsel's review (FQ22).
 
     (ai §2.2, §15.1, §16, §17; cat §13.1; T8, T13, T63)
 - **T69. One model per role, and AI can be switched off.**
@@ -520,14 +526,14 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     (ai §2.2, §15, §17; cat §13.2; AI-05, AI-06)
 - **T70. Voice is consented, editable speech-to-text.**
     - **Where it runs:** on-device recognition only where the device proves support; otherwise cloud transcription, after disclosure and consent.
-    - **Recordings:** 30 seconds at most. Deleted after processing, and within 24 hours after a failure (FQ60).
+    - **Recordings:** 30 seconds at most (FQ60's default). Kept in private storage (T14) only while processed, deleted after processing, and within 24 hours after a failure; deleting Mon Bro's copy is not proof of the provider's deletion, which counsel checks with the provider's terms (ai §16.1; FQ22). A transcript is read only by its owner and the server, for its draft's or request's life.
     - **The transcript** is editable. Price, quantity, units, brand and reference are confirmed before use; ambiguous speech never becomes a critical filter.
     - **Speech-to-text only:** no voice assistant, no spoken answers, no translation.
 
     (ai §1.2, §11, §16.1; AI-01, AI-05; ADR-049)
 - **T71. Catalog photographs are approved, labelled and honest.**
     - **Public images:** catalog, plan, share and link surfaces show only Studio-approved images with a recorded rights basis, labelled exact or representative.
-    - **Private evidence:** a shop's or buyer's upload stays private, except an offer's actual-item photos, shown apart and labelled.
+    - **Private evidence:** a shop's or buyer's upload stays private. An offer's actual-item photos are read only by the request's buyer and Studio, through T14's short-lived URLs, shown apart from the official image and labelled. A shop's or buyer's photo becomes an official image only through Studio's approval with its own rights basis.
     - **Not a guarantee:** an official photo never stands for the actual item's condition, stock or warranty.
     - **Never** scraped, generated or drawn (T50).
 
@@ -539,7 +545,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     (cat §4.3, §11.1; T59; CAT-08, CAT-11)
 - **T73. Proposals stay factual.**
     - Offer and plan proposal cards are uniform: the same fields in the same order, and no "Ce qu'il faut savoir", AI summary, preferred merchant, badge or subjective brand ranking.
-    - Sorting is the buyer's, in receipt order by default (FQ61).
+    - Sorting is the buyer's, in receipt order by default (FQ61's default).
     - The lowest price shown is called that, never a nationwide lowest; its French words follow T47. A count says what it counts and comes from records.
 
     (ai §7.3, §8.3, §9.3, §10.2; AI-08)
