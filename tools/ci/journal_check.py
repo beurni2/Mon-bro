@@ -58,7 +58,8 @@ HEADING = re.compile(r"^#### \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2} UTC)? · (shared|a
                      r" · \S+ · PR (?:#\d+|none)$")
 FIELD_LINE = re.compile(r"^\*\*(" + "|".join(re.escape(f) for f in FIELDS) + r"):\*\*(.*)$")
 FENCE = re.compile(r"^\s*```")
-ROW_KEY = re.compile(r"^(T\d+|A\d{2}|P\d{2}|F\d{2}|UX\d{2}|spec §\d+(?:\.\d+)?|ux §\d+)\b")
+ROW_KEY = re.compile(r"^(T\d+|A\d{2}|P\d{2}|F\d{2}|UX\d{2}|AI-\d{2}|CAT-\d{2}"
+                     r"|spec §\d+(?:\.\d+)?|ux §\d+|ai §\d+(?:\.\d+)?|cat §\d+(?:\.\d+)?)\b")
 LANE_BLOCKS = {"shared": "### 1.1", "api": "### 1.2", "app": "### 1.3", "web": "### 1.4"}
 WEB_COMMITTER = "noreply@github.com"  # commits made on GitHub's website
 JOURNAL_DIR = "docs/journal"
@@ -176,8 +177,8 @@ def entry_problems(heading, body):
 
 
 def audit_rows(text):
-    """The key of every audit-map row: T1, A01, P01, F01, UX01, spec §12, spec §10.3, ux §11,
-    or else the whole first cell."""
+    """The key of every audit-map row: T1, A01, P01, F01, UX01, AI-01, CAT-01, spec §12, spec §10.3,
+    ux §11, ai §7.2, cat §8.1, or else the whole first cell."""
     keys = []
     for line, fenced in section(text, "## 2. Audit map"):
         if fenced or not line.startswith("|") or set(line) <= set("|-: "):
