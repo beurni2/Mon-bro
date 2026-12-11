@@ -484,10 +484,15 @@ def display(variant):
 # `evidence` kept a new copy of every state on every run. Demo mode's own network command didn't
 # hold the mobile icon on API 35: the emulator's radio still showed, its bars and "3G" changing
 # within a run (`c0c3919`, `85fa5cd`). With the network slots hidden, each display had one status
-# bar in a run, but the first display's satellite and battery icons sat 7 pixels apart from one
-# run to the next (`dd099c1`, `efaecae`), so the right side shows nothing; the battery is still
-# set full, in case its slot ever shows (docs/LIMITATIONS.md, 2026-12-10).
-HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync,satellite,battery"
+# bar in a run, but the first display's satellite icon sat 7 pixels apart from one run to the next
+# (`dd099c1`, `efaecae`, and again after `1e3534d` hid the "satellite" slot, which doesn't reach
+# it). SystemUI shows that icon (its opportunistic satellite icon) once every connection has been
+# out of service for 10 seconds, unless Wi-Fi is active or the phone is in airplane mode. Real
+# airplane mode would tell the app it's offline (src/api/online.ts), so demo mode shows a full,
+# connected Wi-Fi instead, which SystemUI alone sees, and its slot hides it: the right side shows
+# nothing. The battery is still set full, in case its slot ever shows (docs/LIMITATIONS.md,
+# 2026-12-10).
+HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync,battery"
 DEMO_BROADCAST = "am broadcast -a com.android.systemui.demo -e command"
 DEMO = ["adb", "shell", " && ".join([
     "settings put global sysui_demo_allowed 1",
@@ -495,7 +500,7 @@ DEMO = ["adb", "shell", " && ".join([
     f"{DEMO_BROADCAST} enter",
     f"{DEMO_BROADCAST} clock -e hhmm 0840",
     f"{DEMO_BROADCAST} battery -e level 100 -e plugged false",
-    f"{DEMO_BROADCAST} network -e wifi hide -e mobile hide -e airplane hide",
+    f"{DEMO_BROADCAST} network -e wifi show -e level 4 -e fully true -e mobile hide -e airplane hide",
     f"{DEMO_BROADCAST} notifications -e visible false",
 ])]
 RESET = [["adb", "shell", f"{DEMO_BROADCAST} exit && settings delete secure icon_blacklist"],
