@@ -1,0 +1,27 @@
+{
+  "frames": 38,
+  "order": "Exact replacement brief order",
+  "png_scale": 2,
+  "pdf_native_text": true,
+  "fonts": [
+    "SourceSans3-Bold",
+    "SourceSans3-Regular",
+    "SourceSans3-Semibold"
+  ],
+  "horizontal_overflow": false,
+  "minimum_touch_target_pt": 48,
+  "catalog_selection_persists_across_pages_and_reload": true,
+  "no_automatic_product_selection": true,
+  "partial_registration_confirmation_distinguished": true,
+  "conditional_consent_reversible": true,
+  "request_access_product_based": true,
+  "merchant_privacy_checked": true,
+  "photos_classified_and_separate": true,
+  "neutral_counter_errors_identical_pixels": true,
+  "single_visible_code_input_preserves_leading_zeros_and_paste": true,
+  "sale_and_refund_separate": true,
+  "brand_source_hashes_checked": true,
+  "javascript_errors": [],
+  "new_tokens": [],
+  "scope": "Visual exports and local HTML checks. No repository or real transaction changes."
+}

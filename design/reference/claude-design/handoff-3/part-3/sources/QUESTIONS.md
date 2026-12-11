@@ -1,0 +1,393 @@
+# Open questions for the founder
+
+Each question has a default. Claude Code builds on the default until the founder answers, then records the answer here and in `docs/DECISIONS.md`.
+
+Add new questions at the end, each with a default and the stage that needs the answer. The questions are numbered FQ1 onwards, because the sources already use A01 to A14, P01 to P07, F01 to F16 and the screen ids.
+
+**The spec's own defaults.** Where the build spec writes "proposed default", "build default" or "test default", that value is in force until the founder changes it (spec §1). For example:
+- the creator counts as a buying plan's first interested buyer (spec §7; P01);
+- closing a buying plan stops new joins and new proposals (spec §7);
+- a plan's core product and desired price lock once outside interest or a proposal arrives (spec §29).
+
+FQ25 gathers the operating values that need calibrating before the pilot.
+
+## Decided
+
+- **FQ1. The stack.**
+    - Decided by the founder on 2 December 2026 ("The spec's stack"): an Expo React Native app for Android and iOS with Espace Pro inside it, Next.js for Studio and the public pages, a Fastify API and worker, and PostgreSQL (spec §25, §40).
+    - The spec calls these "replaceable implementation choices", and asks the founder to commit before engineering does. This is that commitment (ADR-001).
+- **FQ2. Where the servers live.**
+    - Decided by the founder on 2 December 2026 ("Fly.io + Supabase"): Fly.io for the API, the worker and the web apps, and Supabase for Postgres and file storage, in Paris (Fly `cdg`, Supabase `eu-west-3`), for `dev` now and for `prod` at Gate D (ADR-003).
+    - Hosting outside Burkina Faso is cross-border processing of personal data: counsel checks it before production (spec §32; FQ22).
+    - A Supabase project can't move region, only be recreated.
+- **FQ3. The brand.**
+    - Decided by the founder on 2 December 2026, by sending his V1 handoff, and renewed when he renamed the product, from Faso Bro to Allo Bro on 3 December 2026 and to Mon Bro on 5 December, sending the handoff again under each name: the brand guide V1 and its files (outlined logos, app icons for iOS, Android and the web, tokens, share templates) are the brand, as delivered (`docs/reference/v1-handoff/`, copied in `design/reference/brand/`).
+    - Claude Design uses the brand as it is, and doesn't make another (ADR-006).
+- **FQ4. How many lanes.**
+    - Decided by the founder on 2 December 2026 ("Three lanes"): an api thread, an app thread and a web thread, plus the project's coordinator.
+    - The api thread starts alone. The web thread starts when the contract and its mock are on `main`, and the app thread once the `app` workflow has run green (ADR-014).
+- **FQ5. How the founder sees the app.**
+    - Decided by the founder on 2 December 2026 ("i want to use expo go for this"): he previews each branch in Expo Go, through EAS Updates that CI publishes.
+    - Expo Go can't do push notifications (since SDK 53), the app's own icon and name, links that open the app, or testers outside the founder's Expo organization (since 12 May 2026). So the app switches to store builds in Stage 5, before Gate C's pilot rehearsal (ADR-007).
+    - He has an Apple Developer account, so iOS builds are uploaded to App Store Connect from Stage 0. His builds don't reach TestFlight yet (FQ26).
+- **FQ6. Who designs.**
+    - Decided: the founder's standing rule, as in Tadayo and Yuvli. Claude Design does the UI and UX design, from his brand and the UI/UX specification. Claude Code implements and never designs, and no stock or generated imagery enters the product (ADR-006, T50).
+- **FQ16. The bundle id and the Android package.**
+    - Decided by the founder on 6 December 2026, in the api thread ("yes it is the bundle id i want"), answering his guide's question, which proposed `com.monbro.app` for iOS and Android: `com.monbro.app` is the iOS bundle id and the Android package (ADR-027).
+    - Both are permanent once the app is published.
+    - The founder registers the bundle id and creates the app record "Mon Bro" in App Store Connect before the first upload (`docs/plans/stage-0.md`, section 5, item 6).
+    - Needed by: Stage 0's App Store Connect upload.
+- **FQ27. Product names in running text.**
+    - Decided by the founder on 7 December 2026, in the api thread: always capitalise. "Plan d’achat", "Plan d’offre" and "Prix du Jour" are capitalised wherever they stand in a sentence, even where the UI/UX spec, the build spec (§3, §18) or T53 write them in lower case (ADR-030).
+    - The question was: T47 lists the names capitalised, and the specs' own strings write some in lower case mid-sentence: "Créer un plan d’offre" and "Confirmer mes prix du jour" (M04, spec §18), "Créer un plan d’achat" (B15, spec §3) and "Publier le plan d’achat" (B32), "Les plans d’offre" and "Les plans d’achat" (B15, T53), "Une boutique a proposé un plan d’offre" (ux §15). The default had followed the UI/UX spec.
+    - The copy lint accepts only the capitalised forms. "bons plans" takes its capital at the start of a sentence, and the other names (Trouve-moi ça, Espace Pro, Founder Studio, Mon Bro) keep their one form.
+- **FQ31. The iPhone app's export-compliance declaration.**
+    - Decided by the founder on 8 December 2026, in the app thread, by approving PR #30 (merged as `5f6c737`), whose approval this question said would answer it: `apps/mobile/app.json` sets `ios.config.usesNonExemptEncryption` to `false`, so iPhone builds from `5f6c737` on carry `ITSAppUsesNonExemptEncryption` NO and App Store Connect should stop asking for each build: `expo config --type introspect` shows the key, and the next upload confirms it (none since). Recorded in ADR-036's update line.
+    - Why: the app uses only the system's encryption (HTTPS through iOS, the keychain through `expo-secure-store`) and integrity checks (`expo-updates`); `expo-crypto` serves only `randomUUID`. Apple calls the system's own encryption exempt ("Complying with Encryption Export Regulations", read 8 December 2026).
+    - It reopens if a library with encryption of its own arrives. Build 2.1, uploaded before the key, still needs the answer by hand in App Store Connect ("None of the algorithms mentioned above").
+    - Apple's year-end self-classification report, which an app using exempt encryption "might alternatively be required to submit": for counsel, with FQ22.
+
+## Open
+
+- **FQ7. The count on a Plan d'offre.**
+    - The sources disagree for a deposit campaign:
+        - "paiements confirmés": the B16 render and ux §11's text ("show '17/30 paiements confirmés'"), and ux §10 ("The count on an offering plan measures confirmed payments");
+        - "acomptes confirmés": the Home and B15 renders, spec §3 ("24/30 confirmed deposits") and the offering plan's share template.
+    - **Default:** "paiements confirmés" on every Plan d'offre, whatever its payment model. It's the UI/UX spec's explicit text, which governs copy (ADR-017), and it's true of deposits and prepayments alike.
+    - The other reading would say "acomptes confirmés" for deposit campaigns and "paiements confirmés" for full prepayment.
+    - Needed by: Stage 6.
+- **FQ8. Founder Studio's menu.**
+    - ux §01 lists Studio's destinations as Marchés, Catalogue, Boutiques, Demandes et offres, Finances, Litiges, Paramètres. The S10 render's rail has Vue d'ensemble, Marchés, Catalogue, Plans d'offre, Paiements, Remboursements, Règlements, Litiges. Spec §19 organizes the work as seven queues.
+    - **Default:** ux §01's list, with each queue of spec §19 and each screen S01 to S14 placed under it. Handoff 0 asks Claude Design to propose the rail within ux §01 and §19.
+    - Needed by: Stage 1.
+- **FQ9. Sunshine outside Plans d'offre.**
+    - The brand guide gives sunshine to "Collective offers" (brand p3), and the UI/UX spec to "Campaign highlights and provisional pricing" (ux §02). Its token picture labels sunshine "Plan d'offre" and pale coral "Plan d'achat".
+    - The renders also use sunshine for:
+        - a price range (B11);
+        - a buyer's desired price (B33);
+        - a notice (B34);
+        - a refund (B21);
+        - a status badge (S10);
+        - a selected chip (B35).
+    - **Default:** the token semantics. Sunshine marks only Plans d'offre and provisional prices, and pale coral buyer-authored plans and interest. Handoff 0 asks Claude Design for one treatment of notices and money statuses with the existing tokens.
+    - Needed by: handoff 0's design PR.
+- **FQ10. Pro, the merchants' subscription.**
+    - Spec §35 proposes trying an optional Pro at 2 500 to 5 000 F CFA a month after merchants see value, with limits and pricing for the founder to approve. M22 shows entitlements and billing. Neither spec says how a merchant pays for Pro.
+    - **Default:** no paid Pro in the pilot. The founder grants entitlements in Studio (S13), M22 shows them, and no subscription payment is built.
+    - Needed by: Stage 8.
+- **FQ11. The SMS provider for sign-in codes.**
+    - Sign-in sends a one-time code to a phone number (spec §2, §32). A provider sees the phone numbers and the codes, so it needs the founder's approval (T63).
+    - **Default:** none yet.
+        - `dev` uses listed test numbers whose codes come from a secret; a `prod` configuration refuses them.
+        - The founder's own phone can sign in to `dev` only through a test number, until he approves a provider. Claude Code then compares providers that deliver to Burkina Faso's +226 numbers, for price and delivery, in a short report.
+        - The provider's slice also adds what slice 6 left for it (docs/plans/stage-0-identity.md, "What these limits don't stop"): a limit per caller address at the API's edge, with Studio's server exempt through a credential of its own, and a guard on the SMS spend.
+    - Needed by: Stage 5 for real testers; Gate D for the pilot.
+- **FQ12. The push providers.**
+    - From Stage 5: FCM for Android and APNs for iOS, sent directly by the worker, without Expo's push service.
+    - Google and Apple see the device tokens and each notification's text, which never holds a budget, a code or a phone number (T13, T46).
+    - **Default:** both, once approved. Until then, the in-app history is the only channel.
+    - Needed by: Stage 5.
+- **FQ13. Crash and error reporting.**
+    - **Default:** first-party only: the server's logs, which hold no personal data, and the app's crash counts sent to the API. No third-party crash or analytics SDK (ADR-022).
+    - Needed by: Stage 8.
+- **FQ14. AI extraction and voice search.**
+    - The spec allows optional AI extraction from a photo or voice, always with a manual path (spec §4, §25). Voice input needs either a native speech module, which Expo Go doesn't have, or a speech service, which sees recordings.
+    - **Default:** both off. Requests are typed, with an optional reference photo.
+    - Needed by: Stage 5 at the earliest.
+    - Decided by the founder's two specifications of 10 December 2026 (AI-01, AI-05; ADR-043), which the rulebook PR on `claude/ai-catalog-r1-rulebook` brings in, once the founder approves that PR: AI guidance for typed and spoken searches, and voice search, are in V1, each with a manual path. Cloud transcription comes in Stage 2A, through the AI provider once approved (FQ59); on-device recognition with Stage 5's store builds (ADR-049).
+- **FQ15. The domain.**
+    - The public pages, links that open the app, and the API's and Studio's hosts need one.
+    - **Default:** Fly's own `*.fly.dev` hosts until the founder registers a domain of his choice. It must exist before Stage 5's app links, and its name shows in every shared link.
+    - Needed by: Stage 5.
+- **FQ17. The oldest phones the app supports.**
+    - **Default:** what the pinned Expo SDK supports. For SDK 58, that's Android 7 and later and iOS 16.4 and later.
+    - Before the pilot, the founder or the field team checks that the target merchants' and shoppers' phones qualify (spike SP2 measures a 2 GB Android).
+    - Needed by: Stage 0.
+- **FQ18. Dark mode.**
+    - The brand and the specs define one light palette.
+    - **Default:** light only: the app and the web apps ignore the system's dark setting.
+    - Needed by: Stage 0.
+- **FQ19. Product photographs in fixtures.**
+    - The renders' fan photograph is a real brand's product picture (ux §29), and Mon Bro's photos must come from shops (ux §03; T50).
+    - **Default:** fixtures, snapshots and Claude Design's frames use the labelled missing-photo state. The founder can supply his own photographs of products, with the rights to use them, for the Lab and demos.
+    - Needed by: Stage 1.
+    - Reopened on 10 December 2026 by FQ56: the catalog spec makes catalog photographs Studio-approved images with their rights (cat §4; T71). This default holds for fixtures until FQ56 is answered.
+- **FQ20. The pilot's zones and catalog.**
+    - The spec's milestone 0 is the founder's field work (spec §34): choosing the test zones, recruiting branches, inspecting stock, seeding only products that merchants can reconfirm, and naming who owns the evidence.
+    - **Default:** `dev` uses the specs' illustrative Ouagadougou zones (Gounghin, Pissy, Patte d'Oie, Ouaga 2000) and products as fixtures only. The real zones, branches and catalog come from the founder before Stage 8.
+    - Needed by: Stage 8.
+- **FQ21. The payment partner.**
+    - A launch dependency (spec §15, §40): no provider or network is selected. The partner must be an authorized entity for Burkina Faso, with:
+        - protected collections, and full and partial returns;
+        - conditional settlement and statements;
+        - written terms, sandbox scenarios, and a controlled live debit, refund, partial refund and settlement.
+    - **Default:** the simulated partner in `dev`, and paid joins off everywhere else (T44, ADR-009). Claude Code can help the founder with the technical due diligence when he has candidates.
+    - Needed by: Stage 8 for the adapter; Gate E for the pilot.
+- **FQ22. Counsel's review.**
+    - Before production and the pilot, local counsel reviews:
+        - Burkina Faso's personal-data law (Law 037-2026/ALP) and its regulator (Organic Law 038-2026/ALP);
+        - cross-border processing (the servers are in Paris), rights requests and retention;
+        - buyer eligibility and age, consumer remedies, the no-show policy and refund timelines;
+        - the terms and privacy notices;
+        - which merchant documents are required (spec §18, §32, §40).
+    - **Default:** no `prod` data and no pilot before that review; the legal pages stay without their texts until counsel's.
+    - Needed by: Gate D.
+- **FQ23. Exceptional manual release of money.**
+    - Spec §19 requires an independent approver for an exceptional manual money release. In a solo-founder pilot, that's an agreed partner operator, or the release stays disabled and goes to the provider.
+    - **Default:** disabled; exceptions go to the partner (T43). Routine rule-based refunds run automatically.
+    - Needed by: Gate E.
+- **FQ24. Google Play Console.**
+    - Internal testing on Google Play needs a Play Console developer account.
+    - **Default:** Android test builds are APKs attached to the `app-release` run, which the founder installs directly, until he has the account.
+    - Needed by: Stage 5.
+- **FQ25. The operating values to calibrate.**
+    - Spec §40's defaults, kept and snapshotted per transaction until the founder and the pilot merchants calibrate them with real shops and networks:
+        - seven-day requests, 24-hour quotes;
+        - five-minute holds, a ten-minute verification window, cancellation at the close;
+        - a 24-hour ordinary pickup, a 24-hour inquiry window;
+        - a seven-day share-attribution window (spec §39);
+        - deposits of 20 to 30% under the hard cap.
+    - **Default:** the spec's values.
+    - Needed by: Gate D.
+- **FQ26. TestFlight builds that never appear.**
+    - The founder reports that on his Apple account an upload succeeds but the build never shows in TestFlight.
+    - **Default:** until it's fixed, `app-release` only uploads to App Store Connect, then reads the build's processing state through App Store Connect's API and prints Apple's reason if Apple holds the build. Nothing before Stage 5 needs TestFlight.
+    - Apple usually emails the account holder the reason, as an "ITMS" code.
+    - Apple's developer forums show two faults on Apple's side that match his report (read on 2 December 2026):
+        - uploads that succeed but never appear, not even as "Processing", with no email (https://developer.apple.com/forums/thread/799015);
+        - through 2026, builds that process but can't reach testers, where App Store Connect answers `ENTITY_UNPROCESSABLE.BETA_CONTRACT_MISSING` (HTTP 422) although every agreement is active. Apple's staff ask for a TestFlight report in Feedback Assistant (https://developer.apple.com/forums/thread/826046).
+    - `app-release` prints whichever state or error it meets, so the founder can quote it in his report to Apple.
+    - Needed by: Stage 5.
+- **FQ28. The public site's legal and support pages.**
+    - The sources ask for "the legal pages' places" on the site (`docs/MILESTONES.md`, Stage 0) and for counsel's texts before the pilot (FQ22), but name no page and no title.
+    - **Default:** three pages, "Conditions d’utilisation" (`/conditions`), "Politique de confidentialité" (`/confidentialite`) and "Aide et contact" (`/aide`), linked from every page's footer. The two legal pages say "Texte en préparation. Il sera publié après sa revue juridique." until counsel's text arrives. "Aide et contact" needs no legal review but needs the ways to reach Mon Bro (a WhatsApp number, a phone, an email, hours), which are the founder's to give: until then it says "Les moyens de nous contacter seront publiés ici avant l’ouverture du pilote."
+    - The other readings: more pages (a separate notice for shops, cookies, the mobile-money partner's terms), other titles, or the pages in the app only.
+    - Needed by: Gate D, with counsel's texts (FQ22).
+- **FQ29. The time of day in dates.**
+    - T4 and ux §23 ask for "an explicit day and hour" in branch time, and give two examples only: "4 décembre à 18 h" and, for a confirmation made that day, "Aujourd'hui à 09:05". Neither says how a time that isn't on the hour reads beside a date.
+    - **Default:** a whole hour reads "18 h" (or "8 h", "0 h"); any other time reads "08:40", as in the spec's "09:05". So "4 décembre à 18 h", "2 décembre à 08:40" and "Aujourd’hui à 09:05". `packages/domain/src/format/date.ts` holds the rule in one function (`timeOfDay`). With it:
+        - "9 h" and "09:05" differ in their leading zero;
+        - midnight reads "0 h", which on a deadline some read as the end of the day (the specs' deadlines fall at "18 h");
+        - the year shows only when it isn't the server's current year ("1er janvier 2027 à 0 h");
+        - seconds are dropped, never rounded up, so a time never reads later than it is.
+    - The other reading would write every time in the "h" form: "2 décembre à 8 h 40", "Aujourd’hui à 9 h 05".
+    - Needed by: Stage 1, when the first dates reach a screen.
+- **FQ30. The French name for a Plan d'offre's stock pool.**
+    - Spec §09 sets units aside for a Plan d'offre from a branch's stock ("30 allocated to a merchant offering plan"), and M11 shows them beside the ordinary reservations and the free units. Handoff 1's M11 frames (F36 to F39) call them "Pool du Plan d'offre", an English word; the specs give no French label (`docs/design/handoff-1/check.md`, D4).
+    - **Default:** "Alloué au Plan d’offre" for the count's label, as spec §09 says "allocated" and the frames already say "Allocation refusée"; "Stock du Plan d’offre" where a heading names the units themselves. The copy lint keeps the product name capitalised (ADR-030).
+    - The other readings: "Réservé au Plan d’offre" (close to the frames' "Réservations ordinaires" beside it), "Lot du Plan d’offre", "Stock dédié", or the founder's own words.
+    - Needed by: Stage 1, when M11 is built.
+- **FQ32. The Android phone that measures the performance targets.**
+    - Spec §33 measures its targets "on a nominated affordable Android device, representative iPhone and a throttled network", and its first, a useful Home within 3 seconds at p75, on a 2 GB Android. The founder has no Android phone (an iPhone only) and no tester has been found yet, so SP2 timed Home on GitHub's Android emulator alone, whose times are a floor: within 3 seconds at p75 on the four emulators timed from the tap, but no proof for a real 2 GB phone (`docs/spikes/SP2.md`).
+    - **Default:** until a phone is named, the emulator stands in, its times read as a floor and never as passing a target, and against its slowest configuration measured (Android 15 with 2 cores, 2933 ms at p75 in SP2's run 2) as well as the only one with 2 GB (Android 12, 1544 ms). Before Stage 8 at the latest, and ideally by the store builds of Stage 5 so that each gate's device checks can use it, the founder or the field team names one affordable Android phone with 2 GB that the pilot's shoppers and shops in Ouagadougou carry, and gets one to someone who can install an APK; Claude Code then gives the steps to time Home on it.
+    - The other readings: a tester's own phone in Ouagadougou, timed by hand; a real phone in a cloud device lab (Firebase Test Lab or AWS Device Farm), which needs an account and may cost, and sees only the fixtures (a third-party service, T63); or the emulator alone until the pilot.
+    - Needed by: Stage 8, whose app lane measures speed on a 2 GB Android before Gate D (its checks run "on budget Android and on iOS"); sooner if Home's API reads (Stage 1 or 2) bring it near 3 seconds on the emulator.
+- **FQ33. Asking a shop for more information about a proposed product.**
+    - Handoff 1's frame F50, "S02 / Variantes manquantes" (`design/reference/screens/S02-variantes-manquantes.png`), has a panel "Informations à demander", with "Variante exacte", "Conditionnement et unité", a message to the shop and "Demander ces informations". The specs don't ask for it: spec §19's catalog queue reviews missing products and merges duplicates, and the UI/UX spec's S02 reviews missing variants, packaging and duplicate suggestions. Only a merchant's verification has a "needs information" state (spec §18). The contract's `CatalogDecision` is accept, match or reject. Raised by the web lane's Stage 1 plan; reserved through the coordinator, 2026-12-08.
+    - **Default:** Stage 1 keeps accept, match and reject. A rejection carries the operator's reason, which says what's missing ("Précisez la variante et le conditionnement exacts."); the shop reads it in M07, where the proposal shows as refused ("Refusée", FQ34's default), and proposes again. Studio builds F50's panel as a rejection with a reason. A fourth outcome can be added later without changing the other three.
+    - The other reading: a fourth outcome now, `request_information`, with the items asked for; the proposal waits for the shop's answer, and M07 shows the request, which needs a frame from Claude Design.
+    - Needed by: the api lane's Stage 1 catalog slice (`api/st1-catalog-stock`), before its PR merges.
+    - Decided by the founder on 10 December 2026, in the api thread, by approving PR #70 at `9d9e602` (decision card, 14:47 UTC), whose card asked it: the default, accept, match or reject with a reason, as built in `services/api/src/studio-catalog.ts` `decideCatalogProposal`. PR #70 merged as `e991cb7`.
+    - Reopened on 10 December 2026 by FQ54: the catalog spec proposes a "needs information" state (cat §6.1). This answer stands until FQ54 is answered.
+- **FQ34. Words for the statuses and labels the specs and handoff 1 don't name.**
+    - Espace Pro and Founder Studio show the same contract statuses and labels, so each takes one set of words (T47: a status's words only in that status). Handoff 1's frames name most of them, and both lanes use those: the verification statuses "Dossier incomplet" (draft, F23), "En examen" (F24), "Informations demandées" (F25, F53), "Approuvée" (F26), "Restreinte" (F27) and "Refusée" (F28); a catalog proposal "En revue" (F35, F50); the items "Nom commercial", "Zone" (F52), "Adresse de retrait" (F25), "Horaires" and "Photo de la façade" (F23); the Plans d’offre eligibility "Non évalués" (F24), "En attente" (F29) and "Éligibles" (F26), with "Identité de règlement", "Préparation opérationnelle" and "Activation du service" (F29); the activities "Répondre aux recherches" and "Confirmer les Prix du Jour" (F26).
+    - **Default** for the rest, agreed by the app and web lanes on 8 December 2026: a proposal accepted "Ajoutée au catalogue", matched "Rattachée à une référence existante", rejected "Refusée"; the items "Téléphone de la boutique", "Catégories", "Pièce d’identité" and "Justificatif de la boutique"; the eligibility suspended "Suspendus" (F27's "Publications suspendues" stays the restricted shop's line); the activity "Proposer des Plans d’offre". The copy lint keeps the product names capitalised (ADR-030).
+    - The other readings: the founder's own words for any of them.
+    - Needed by: Stage 1, when M02, M07, S02 and S03 are built.
+    - Added to the default by the app lane on 10 December 2026 (`app/st1-pro-staff`, M21; handoff 2's D5): the cashier's capability `confirm_pickups` reads as F20's three lines, "Vérifier les codes de retrait", "Confirmer la remise des produits" and "Enregistrer les paiements au comptoir", wherever Espace Pro lists capabilities (M03 / Rôle actif, M21 / Droits par boutique, M21 / Invitation reçue), in place of FQ36's "Confirmer les retraits"; Founder Studio shows no staff capabilities in Stage 1 (the web lane's answer to D5). M21 / Inviter gives each invitable role one line, from spec §18 and FQ35's default ("Peut répondre aux recherches et confirmer les Prix du Jour de la boutique." for Vente); the grant's own capabilities, as the server resolves them, show once it exists. A grant that ended reads "Accès retiré" (with "Retrait · <date>") or "Accès expiré" ("Fin · <date>") in place of its rights; an invitation never accepted is withdrawn as "Retirer cette invitation", "Retirer l’invitation de … ?" and "Invitation retirée", never as an access removed.
+- **FQ35. What a manager may do at their branch.**
+    - Spec §18 says that "managers can adjust inventory or publish offers within scope". The other roles are plain: the owner may do everything; a sales clerk quotes for an assigned branch (`answer_requests`, `confirm_prices`); a cashier confirms pickups and counter payments (`confirm_pickups`); finance staff see authorized settlements (`view_settlements`).
+    - **Default:** a manager holds `answer_requests`, `confirm_prices`, `publish_offers`, `adjust_stock` and `manage_branches` at their branch: the sales clerk's tasks, the stock and Plans d’offre, and their branch's details, which the contract's `updateBranch` already lets them change. A manager doesn't confirm pickups (the cashier's), see settlements (finance's) or manage staff (the owner's). A person given two roles at one branch holds both roles' capabilities.
+    - The other readings: a manager also confirms pickups at the counter; or a manager publishes offers and moves stock only, without answering requests.
+    - Needed by: the api lane's slice 4 (`api/st1-merchants`), whose `decide` resolves capabilities, and the app lane's slice 7 (M21), which shows them.
+- **FQ36. The French names of Espace Pro's roles.**
+    - Spec §18 names five roles at a merchant: the owner, a manager, a sales clerk, a cashier and finance staff; the contract's `StaffRole` has them as `owner`, `manager`, `sales_clerk`, `cashier` and `finance`. Neither spec gives French names. Handoff 1's frames use "Responsable" (F30, F32), "Vendeur" (F30), "Caissière" and "Vendeuse" (F43, F44); handoff 2's F11 and F20 use "Caisse" (`docs/design/handoff-2/check.md`, D7). "Vendeur", "Vendeuse" and "Caissière" assume a gender (T47: names, never inferred pronouns or genders).
+    - **Default:** a word for each that doesn't assume a gender: "Propriétaire" (owner), "Responsable" (manager), "Vente" (sales clerk), "Caisse" (cashier) and "Finance" (finance staff), as M03 / Rôle actif's chip and "Rôle · Vente" read them. The capabilities that follow from a role (spec §18; FQ35) read "Répondre aux recherches", "Confirmer les Prix du Jour", "Gérer le stock" (F32's words), "Publier des Plans d’offre", "Confirmer les retraits", "Voir les règlements", "Gérer la boutique" and "Gérer l’équipe". Founder Studio uses the same words if it shows a role (FQ34's shared words).
+    - The other readings: the person's own title chosen at the invitation; or gendered forms chosen by the person in their profile, which the contract doesn't hold.
+    - Needed by: Stage 1, the app lane's slice 5 (`app/st1-pro-setup`, M03), before its PR merges.
+- **FQ37. A verification document's PDF, kept as it came.**
+    - T14 says the worker "strips metadata from images"; spec §18 takes identity and business documents for a merchant's verification, and `UploadContentType` allows a PDF for `verification_document` alone. A PDF can carry its author, its software, its dates and other text in its own metadata, and rewriting one safely needs a PDF library the API doesn't have. Raised by the api lane's slice 5u (`api/st1-uploads`, `docs/plans/stage-1-uploads.md` section 3); reserved through the coordinator, 2026-12-10.
+    - **Default:** the worker checks a PDF's size, its first bytes (`%PDF-`) and its end (`%%EOF` in its last kilobyte), and keeps it byte for byte, its metadata included. It stays in the private bucket and is never copied to a public one; only Studio's admin reads it, through a signed read URL minutes long, served as an attachment with `X-Content-Type-Options: nosniff` (slice 5v). A photo of a document, as a JPEG or PNG, is stripped like any image.
+    - The other readings: rewrite every PDF without its metadata (a new dependency in the worker, such as a PDF library, which must refuse scripts and embedded files); or take documents as images only, which the contract would need to change.
+    - Needed by: the api lane's slice 5v (`api/st1-verification`), when Studio first reads a submitted document.
+- **FQ38. The camera and photo prompts in the store builds before Stage 5.**
+    - Slice 5b (`app/st1-pro-documents`) adds `expo-image-picker`, which Expo Go contains (T61). `expo prebuild`, which the `app-release` workflow runs for the App Store Connect uploads and the Android APK, applies that module's config plugin on its own (`@expo/prebuild-config`'s automatic plugins), though `app.json` names no plugin. `npx expo config --type introspect` in `apps/mobile` shows what it writes: in iOS's Info.plist, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription` and `NSMicrophoneUsageDescription`, each in English ("Allow $(PRODUCT_NAME) to access your camera"); in Android's manifest, `RECORD_AUDIO`. The app records no sound. Expo Go, where the founder previews the app, shows its own prompts and is unaffected. Reserved through the coordinator, 2026-12-10.
+    - **Default:** nothing changes before the store switch. The store builds aren't distributed before Stage 5 (FQ26), and setting the prompts is native configuration, which T61 keeps for the store builds. At the store switch, the plugin is named in `app.json` with French prompts in Mon Bro's voice (vous for a shop, tu for a buyer if a buyer ever adds a photo) and `microphonePermission: false`, which also drops `RECORD_AUDIO`.
+    - The other readings: name the plugin now with French prompts and no microphone (a config plugin before Stage 5, a departure from T61 needing an ADR); or set `ios.infoPlist` in `app.json` now (static configuration, but `app.json` holds only the scheme and package until Stage 5, per the journal's section 0.2).
+    - Needed by: the first TestFlight build sent to a tester (FQ26), and Stage 5's store switch at the latest.
+- **FQ39. The documents a shop sends with its first verification submission.**
+    - Spec §18 says to "submit identity/branch documentation only as required", without saying who requires it or when. Handoff 1's F23 (M01 / Dossier incomplet) lists what a first submission still lacks: the address, the façade photo, the hours, and no document. F25 (M02 / Informations demandées) asks for a piece when Studio wants one. The contract's `VerificationItem` holds `identity_document` and `branch_document`, and `submitVerification` answers `VERIFICATION_INCOMPLETE` naming what's missing. An identity document is among the most private things Mon Bro holds (CLAUDE.md, "Private means private"). Raised by the api lane's slice 5v (`api/st1-verification`, `docs/plans/stage-1-verification.md`); reserved through the coordinator, 2026-12-10.
+    - **Default:** a first submission needs no document. A document is required only when Studio asks for it (`request_information` naming `identity_document` or `branch_document`), and then the resubmission must include at least one document of each kind asked for. A shop may still send documents with a first submission; they're kept like any other.
+    - The other readings: an identity document with every first submission; or an identity document and a branch document for each branch.
+    - Needed by: the api lane's slice 5v, before it merges; the app lane's M02 already follows the server's `missing` list.
+- **FQ40. How long a ready upload that nothing attached is kept.**
+    - A shop's photo or document becomes a ready upload once the worker has checked it (slice 5u), and it's used only when a command attaches it: a branch's photos (`createBranch`, `updateBranch`) or a verification submission's documents (`submitVerification`). One never attached (a photo picked and then not kept, a document sent and then not submitted, an app that stopped between the two) would stay in the private bucket for ever. Spec §32 ("Data handling and account lifecycle") says to "limit retention by purpose, partner agreement and applicable law", and an identity document nobody submitted has no purpose left. Raised by the api lane's `api/st1-upload-retention` (`docs/plans/stage-1-upload-retention.md`); reserved through the coordinator, 2026-12-10.
+    - **Default:** 24 hours after it became ready, at least: the worker looks hourly, so it goes between 24 and 25 hours. Then the worker marks it discarded, so nothing can attach it any more (`getUpload` and an attach answer NOT_FOUND, and the app asks for the file again), and removes its files from Storage. The row stays, with its type, size and times, and no file. Attached photos, detached ones (the history, F25) and submitted documents are never touched by this.
+    - The other readings: 7 days, for a shop that prepares its dossier over several sittings (the app attaches on the screen that sent the file, so it doesn't need it today); or 1 hour, the least a slow connection needs.
+    - Needed by: `api/st1-upload-retention`, before it merges.
+    - Decided by the founder on 10 December 2026, in the api thread, by approving PR #68 at `5c8c631` (decision card, 12:57 UTC), whose card asked it: the default, 24 hours at least (between 24 and 25 hours), as built in `services/api/src/upload-retention.ts` `UNATTACHED_KEEP_MS`. PR #68 merged as `6df05cd`.
+- **FQ41. Whether a shop may propose missing catalog products before Studio verifies it, or while it's restricted.**
+    - A shop proposes a product the shared catalog lacks from one of its branches (M07; `proposeVariant`), and Studio accepts, matches or rejects each proposal (S02). Spec §6 says "Merchants propose missing catalog entries for review" and gates it on nothing; spec §18's verification permits activities (`answer_requests`, `confirm_daily_prices`, `offer_plans`), none of which names the catalog. A shop setting up its catalog while its dossier waits would want to propose; a shop Studio hasn't checked could fill the queue.
+    - **Default:** any merchant's owner, manager or sales clerk may propose from their branch, verified or not, restricted or not; every proposal waits for Studio's review, and nothing proposed is public until Studio accepts it.
+    - The other readings: only a verified merchant proposes; or a merchant proposes once it has submitted its dossier; or a restricted merchant can't.
+    - Needed by: `api/st1-catalog`, before it merges.
+    - Decided by the founder on 10 December 2026, in the api thread, by approving PR #70 at `9d9e602` (decision card, 14:47 UTC), whose card asked it: the default, any merchant's owner, manager or sales clerk proposes from their branch, verified or not, and Studio reviews each, as built in `services/api/src/authz/decide.ts` `catalog.propose`. PR #70 merged as `e991cb7`.
+- **FQ42. What a public storefront says for a restricted or closed branch.**
+    - W03 (the public shop page) and M20 / Aperçu public (F42) show a branch's standing. The contract's `PublicStorefront.standing` is `verified`, `restricted` or `closed` (`packages/contracts/src/schemas/pro.ts`), and F42 draws only the verified card: "Boutique vérifiée", "Adresse et façade examinées." Neither spec gives the words for the other two. Spec §18 lets Studio restrict a verified merchant to some activities, and a restriction is Studio's decision, not a public accusation; a closed branch takes no buyers. Raised by the app lane's slice 7a (`app/st1-pro-storefront`, `docs/plans/stage-1-app-pro-storefront.md`); reserved through the coordinator, 2026-12-10.
+    - **Default:** `restricted` keeps the verified title, "Boutique vérifiée", with the line "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro." (the branch was verified; the line says what changed without naming why); `closed` reads "Boutique indisponible", "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment." No reason, note or date from Studio is ever public. The words are in `apps/mobile/strings/pro.json` (`standing`), and W03 uses the same when the web lane builds it.
+    - The other readings: a restricted branch shows no standing card at all, only the verified one when it's unrestricted; or it names the activities that remain ("Répond aux recherches", "Confirme les Prix du Jour"); or a closed branch's page isn't public at all, which is the api lane's projection to change.
+    - Needed by: `app/st1-pro-storefront`, before it merges; the web lane's W03.
+    - Raised by the independent review of `app/st1-pro-storefront` (2026-12-10): the server's projection says `verified` for a branch whose merchant is still in review or was refused, and F42 draws "Boutique vérifiée" under "Aperçu · visible avant publication". **Default, added:** before publication (`published` false), the preview claims no standing and reads "Fiche pas encore publiée", "Les acheteurs verront cette fiche une fois la boutique vérifiée par l’équipe Mon Bro."; F42's card shows only once the fiche is public.
+- **FQ43. Whether a staff invitation lapses if nobody accepts it, whether the invitee can decline it, and whether pending invitations are capped.**
+    - An owner invites a phone number to a role at a branch (M21; `inviteStaff`), and the account signed in with that number sees it in Espace Pro and accepts it (`getMyPro`, `acceptStaffGrant`). The contract gives an invitation no lifetime of its own (its `expires_at` is the grant's own end, if the owner sets one) and no way to decline; spec §18 names neither. The owner sees the invited number by its last two digits only, so a mistyped digit stays open until the owner revokes it; anyone who holds or later registers that number sees the shop's name and the role, and can accept. A newly registered merchant, verified or not, can invite any number, and a person's Espace Pro lists every invitation waiting for them. A fresh privacy review raised it on `api/st1-staff`.
+    - **Default:** no lapse of its own (an invitation waits until it's accepted, the owner revokes it, or the grant's own end passes), no decline (the owner revokes; the contract has no operation), and no cap. On `dev` invitations go only to the founder's test numbers (T60).
+    - The other readings: an invitation lapses after a set time (for example 7 days), shown as `expired`; the invitee can decline it (a new operation in the contract); a cap on the invitations one merchant has waiting, or one number receives, and on the list `getMyPro` answers.
+    - Needed by: Stage 3's notifications at the latest, when an invitation first reaches a person outside Espace Pro; `api/st1-staff` builds the default.
+- **FQ49. Whether a request carries a private note.**
+    - Spec §4 keeps "the entered budget, phone and private notes outside the merchant projection", but neither its composer list (category, description, budget, quantity, condition, category-specific requirements, warranty, alternatives, media) nor `POST /intents` (spec §28) nor B06's screen (ux §06) names a note field, and a request carries no phone. Raised by the app lane's Stage 2 plan (`app/st2-plan`, `docs/plans/stage-2-app.md`); reserved through the coordinator, 2026-12-10.
+    - **Default:** no private note field. "Visible uniquement par toi" (B07 / Aperçu boutique) holds the budget alone, and the request carries no phone.
+    - The other readings: an optional note only the buyer sees, kept in the owner's view like the budget and never in a shop's projection (a field in the contract and the leak scanner's sentinels).
+    - Needed by: the app lane's Stage 2 slice 3 (`app/st2-requests`) and the api lane's Stage 2 contract.
+- **FQ50. The pickup code when the buyer's phone loses its connection at the counter.**
+    - T13 keeps the pickup code from the buyer's own reads alone, and the app keeps it out of its saved cache (`docs/plans/stage-2-app.md`, R3). A buyer whose connection drops at the counter could then be unable to show it. Spec §14 keeps "a separately encrypted copy for authorized buyer display across devices" on the server and says nothing of an offline copy on the phone. Raised by the app lane's Stage 2 plan (`app/st2-plan`); reserved through the coordinator, 2026-12-10.
+    - **Default:** the code is held in memory while B23 stays open, so a connection that drops after it opened still shows it; it is never saved on the phone. B23 opened without a connection shows the reservation as last refreshed, with that time, and no code (B23 / Hors connexion).
+    - The other readings: the code kept in the phone's secure storage until the hold ends, deleted at sign-out (it would then survive a restart, and be on the phone for up to 24 hours); or no code at all without a connection, even one already on screen.
+    - Needed by: the app lane's Stage 2 slice 7 (`app/st2-pickup`).
+- **FQ44. What a review shows on a public storefront.**
+    - Spec §20 fixes the review's shape: "Review eligibility follows completed verified handover. Allow one review per purchase, a merchant response and a report/appeal path. Keep price compliance, accuracy, availability, service and collection experience separately attributable. Merchant staff cannot delete an unfavorable review." The public storefront shows "verified reviews" or "reviews linked to completed purchases" (ux W03, B31). Neither spec says what of a review is public: whether its author is named, with what date, and whether a text shows. A buyer's name on a public page is personal data, and a shop could guess from a date who wrote what. Raised by the api lane's Stage 2 plan (`docs/plans/stage-2-api.md`, slices 6 and 7); reserved through the coordinator, 2026-12-10.
+    - **Default:** public: the five ratings (each from 1 to 5), an optional short text (refusing phone numbers, T13), "Achat vérifié" with the month of the purchase (never the day, the purchase or its price), and the branch's one response; never the buyer's name. The branch can report a review to Studio, which keeps or hides it with a reason (it stays recorded); appeals of Studio's decision come with Stage 8's appeals.
+    - The other readings: the buyer's first name and initial; ratings without text; reviews shown only after Studio reads them; a time limit for reviewing.
+    - Needed by: the api lane's Stage 2 slice 6 (`api/st2-handover`), and W03 and B31 in slice 7.
+- **FQ45. Whether a shop may cancel a buyer's ordinary reservation before its deadline.**
+    - M12 lets a branch "release" reservations (ux M12), and spec §17 opens a case when a merchant "lacks goods or asks more". Neither says whether a shop may end a buyer's reservation on its own before the deadline, which would leave a buyer travelling to the counter for nothing. Raised by the api lane's Stage 2 plan (slice 5); reserved through the coordinator, 2026-12-10.
+    - **Default:** no. The buyer cancels from B22, the deadline lapses it, or a support case resolves it (spec §17); M12's release acts only on a reservation whose deadline has passed. A shop that finds the unit broken records a discrepancy (spec §9), which opens an operations exception for the promise; nothing is cancelled silently.
+    - The other readings: the shop may cancel with a reason from a fixed list, and the buyer sees it at once; or only within a short time after the reservation.
+    - Needed by: the api lane's Stage 2 slice 5 (`api/st2-reservations`) and the app lane's M12.
+- **FQ46. Whether a reservation made before its branch's suspension can still be collected.**
+    - A14 asks that a suspended branch "suppress applicable new activity, preserve existing support and transaction access"; spec §17 says a suspension "blocks new sales while preserving receipt access and service for existing buyers". A handover records a sale, but completes a reservation the buyer already holds; the buyer pays at the counter after checking the goods (spec §14). Raised by the api lane's Stage 2 plan (slice 6); reserved through the coordinator, 2026-12-10.
+    - **Default:** yes. A reservation made before the suspension can be collected until its deadline; nothing new starts at that branch (no lead, offer or reservation); the buyer sees the branch's standing and can open a support case.
+    - The other readings: the suspension cancels every open reservation there and releases the units, with the buyer told and offered support; or Studio decides per suspension.
+    - Needed by: the api lane's Stage 2 slice 6 (`api/st2-handover`).
+- **FQ47. The pickup window of an ordinary reservation.**
+    - Spec §14: "The proposed ordinary hold lasts 24 hours. Let the branch configure a suitable pickup window and display it before reservation", and "If a deadline would fall outside opening hours, offer an eligible pickup window." FQ25 keeps the 24 hours until calibration. Neither spec says how long a branch's own window may be, nor which window is offered when 24 hours would end while the shop is closed. Raised by the independent review of the api lane's Stage 2 plan (slice 5); reserved through the coordinator, 2026-12-10.
+    - **Default:** no window of the branch's own in Stage 2. The deadline is 24 hours after the reservation (FQ25); if that instant falls while the branch is closed by its hours, the deadline moves to the end of the branch's next opening period after it, so a hold is never shorter than 24 hours. The buyer sees the deadline and the branch's hours before reserving, and the deadline is snapshotted with the reservation.
+    - The other readings: the branch sets its own window in M20 (for example 12 to 72 hours); the deadline moves earlier, to the last closing time before the 24 hours end; the buyer chooses a slot within the branch's hours.
+    - Needed by: the api lane's Stage 2 slice 5 (`api/st2-reservations`) and the app lane's B22.
+- **FQ48. What shops see of a buyer: a name, a phone.**
+    - A shop meets a buyer on a lead (M05), in a thread (M06, B09), on a reservation (M12) and at the counter (M16, M17). Spec §5 and A03 keep the budget and the phone from shops; the UI/UX spec says "Threads name the branch and request" (ux §06, "Privacy and expiry"); neither spec says whether the shop sees the buyer's name, which `CLAUDE.md` lists among the fields that can leak. Raised by the independent review of the api lane's Stage 2 plan (slices 3 to 6), and by the app lane's Stage 2 plan for the same screens; reserved through the coordinator, 2026-12-10.
+    - **Default:** no name and no phone. A shop sees a short reference for a request and for a purchase, which the buyer shows at the counter with the code; a thread names the branch and the request. The buyer's name and phone stay in the buyer's own projections and Studio's masked ones.
+    - The other readings: the buyer's first name on reservations and at the counter only, to help the cashier; or the display name everywhere a shop deals with the buyer.
+    - Needed by: the api lane's Stage 2 contract slice (`api/st2-contract`).
+- **FQ51. Whether the three features' isolation also removes the build spec's mixed results.**
+    - The AI spec keeps Trouve-moi ça, Le Prix du Jour and Les bons plans apart: no feature shows, matches, suggests or notifies anything of another (ai §3; AI-02; T66). The build spec mixes them: a request lists retail quotes and Plans d'offre beside its private offers (spec §5 "Presentation", §28 `GET /intents/{id}/matches`; A11; T28's campaign lines), Le Prix du Jour shows an eligible campaign beside a retail price (spec §6), and Stage 3 plans "one opportunity identity across alerts, requests and Home". Reserved through the coordinator for the rulebook PR (`claude/ai-catalog-r1-rulebook`), 2026-12-10.
+    - **Default:** yes. Each feature shows its own records: a request's results are its private offers alone; Le Prix du Jour shows retail quotes alone; A11's budget-against-campaign case is checked only inside Les bons plans, against a plan's maximum payable amount (ai §10.2); deduplication works within one feature.
+    - The other readings: keep the build spec's mixed results beside the isolated AI guidance; or keep only spec §6's campaign beside a retail price.
+    - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ52. Home's search.**
+    - The AI spec: "Home search entry belongs to Trouve-moi ça" (ai §7.1), and no "public general-purpose merchant listings" (ai §1.2). The UI/UX spec's B05 is a global search, and Stage 2's api plan returns "a catalog entry or a shop in the buyer's zones" (`docs/plans/stage-2-api.md`, slice 7).
+    - **Default:** B05 becomes Trouve-moi ça's entry. Its results are catalog entries with their official photographs and the honest count of eligible branches in the buyer's zones (ai §7.3). Shops aren't results; a storefront stays reachable from an offer, a pickup or a link.
+    - The other readings: B05 stays global, with a separate entry for Trouve-moi ça; or shops stay among the results.
+    - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ53. Generic saleable entries.**
+    - The catalog spec lets a branch register an exact variant, or a generic saleable entry for unbranded goods with a precise attribute set ("local millet, 50 kg, defined grade"), and calls the family and variant hierarchy proposed (cat §2.2, §16.2).
+    - **Default:** the spec's: a family and variant hierarchy, and generic saleable entries only with precise category attributes. No category-only or family-only registration.
+    - The other readings: exact variants only; or broader generic entries for some categories.
+    - Needed by: the api lane's catalog v2 slices (2b and 2c).
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ54. Missing products** (reopens FQ33).
+    - The catalog spec proposes a review workflow for shops' missing products: draft, pending, needs information, approved, merged, rejected or withdrawn, with the shop's explicit consent "register at this branch if approved as described", which registers the product once on approval if everything still holds (cat §6.1, §6.2, §16.2). FQ33 decided accept, match or reject with a reason.
+    - **Default:** the spec's. Studio reviews each before activation, with those seven states; the shop's conditional consent registers the product once, atomically, only if the approved identity and condition match, the branch is still authorized and the consent still holds. A pending product unlocks nothing (T64, T65).
+    - The other readings: keep FQ33's three outcomes, with registration always a separate step by the shop.
+    - Needed by: the api lane's slice 2c and the web lane's S02.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ55. A buyer's product that isn't in the catalog.**
+    - The catalog spec proposes that a buyer can describe an unlisted product, keep a private draft and send a catalog suggestion; nothing is published to category merchants (cat §6.3). It calls this proposed, "not yet an explicit founder decision". A request then can't be published without a catalog identity (T64).
+    - **Default:** the spec's. A private draft and a catalog suggestion; once Studio approves an identity, the buyer reviews it and publishes. A Plan d'achat may wait as a draft with a clean category placeholder. Trouve-moi ça works only for products in the catalog and registered by a branch in the buyer's zones.
+    - The other readings: publish the request to branches registered for the product's family; or let Studio publish it on the buyer's behalf once approved.
+    - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ56. Catalog photographs, the pilot's and `dev`'s** (reopens FQ19).
+    - The catalog spec proposes square images on a neutral background, sanitized, with 160, 320, 640 and 1200 px derivatives and rights records (cat §4.2, §16.2). T50 forbids drawn, generated or stock images; T60 keeps `dev` synthetic.
+    - **Default:** the spec's pipeline. The pilot's photographs come from the founder: the founder's own pictures, or images the founder has permission to use, with the basis recorded. On `dev`, synthetic entries carry the design system's labelled placeholder, approved as representative and marked synthetic; `prod` refuses a placeholder on a published entry.
+    - The other readings: photographs from shops, approved by Studio; or no image required on `dev`.
+    - Needed by: the api lane's slice 2b.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ57. Bulk import.**
+    - The catalog spec asks for CSV with an image manifest, a dry run, duplicate detection and idempotent batches (cat §3.1, §3.3).
+    - **Default:** built in Stage 8, before the pilot's seeding; until then Studio adds entries one by one.
+    - The other readings: build it in Stage 2 with the editor.
+    - Needed by: Stage 8.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ58. The pilot's catalog depth.**
+    - The catalog spec proposes seeding high-demand families and variants in a few categories, then growing by shops' submissions and failed searches, with no exhaustive catalog before launch (cat §3.3, §14.3, §16.2).
+    - **Default:** the spec's, read with FQ20: the founder chooses the pilot's categories and seed list; Studio's "Recherches sans résultat" and the submissions' backlog guide the growth.
+    - The other readings: a broad catalog before the pilot.
+    - Needed by: Stage 8.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ59. The AI provider** (T63).
+    - The AI spec's candidates for all three roles run on Cloudflare Workers AI: Granite 4.0 H Micro (language), EmbeddingGemma 2 at 768 dimensions (embedding), Whisper Large V3 Turbo (cloud speech) (ai §2.2). The provider would see buyers' and merchants' query text and short recordings, processed outside Paris; its "retention, processing location, contract … must be reviewed before launch" (ai §16.1). ADR-003 keeps the data in Paris, and FQ22 asks counsel before real data.
+    - **Default:** not approved. A third party that sees personal data needs the founder's explicit yes (T63), so this default never approves it; "defaults OK" doesn't either. Until the founder says yes, the AI routes run on the fake adapter and the manual paths. The proposal for that yes: Cloudflare Workers AI for evaluation on `dev`, with synthetic text and synthetic recordings only; a real person's text or voice, the founder's own included, reaches it only after counsel's review (FQ22) and a check of its retention, processing location and terms; Founder Studio shows the model in use. With the yes, the founder supplies a Cloudflare account and a token limited to Workers AI, and adds `api.cloudflare.com` and `developers.cloudflare.com` to the environment.
+    - The other readings: approve it for `dev` with the founder's own voice and text as well, knowing they leave Paris; no provider until counsel's review; or another provider. Before use, check which EmbeddingGemma Cloudflare lists (`embeddinggemma-300m` and an `embeddinggemma-2` both appeared in its documentation on 10 December 2026).
+    - Needed by: Stage 2A.
+    - Answered by the founder on 11 December 2026 ("Defaults OK" for FQ51 to FQ68, 00:07 UTC): the default, which approves nothing. The provider still needs the founder's own yes before Stage 2A.
+    - Answered by the founder on 11 December 2026, in the thread "Apply AI and catalog specs" ("Yes to cloudflare", 00:38 UTC), read as the proposal above, as the thread told the founder at 00:39 UTC: Cloudflare Workers AI is approved for evaluation on `dev` with synthetic text and synthetic recordings only; a real person's text or voice, the founder's own included, reaches it only after counsel's review (FQ22) and a check of its retention, processing location and terms; Founder Studio shows the model in use; `prod` needs its own yes. On the founder's approval of the change, the cloud environment's allowed hosts gained `api.cloudflare.com` and `developers.cloudflare.com`. Still to come: the founder's Cloudflare account id and a token limited to Workers AI, as Fly secrets under the names Stage 2A's plan gives; and the check of which EmbeddingGemma Cloudflare lists.
+- **FQ60. Voice limits.**
+    - The AI spec proposes recordings of typically 5 to 20 seconds and at most 30, no daily quota, audio deleted after processing and within 24 hours after a failure, and transcripts kept only for their draft's or request's life (ai §11.2, §16.1).
+    - **Default:** the spec's.
+    - The other readings: a shorter limit; or no cloud transcription at all.
+    - Needed by: Stage 2A.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ61. The default order of proposal cards.**
+    - The AI spec asks for buyer-controlled sorting with a neutral default, "receipt order proposed" (ai §10.2; AI-08). T28 asks for transparent sorting with a stable id as tie-break.
+    - **Default:** receipt order, with the buyer's own sorts (comparable total, recency).
+    - The other readings: comparable total first.
+    - Needed by: the api lane's Stage 2 offers slice.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ62. The evaluation dataset.**
+    - The AI spec proposes 1,000 labelled French cases and a consented voice corpus, with acceptance targets as a release gate (ai §18.1).
+    - **Default:** Claude Code writes the harness and the synthetic part of the 1,000 cases; the founder supplies consented real text and voice samples before Stage 8's release gate, sent to the provider only after counsel's review (FQ22, FQ59); ai §18.1's targets are that gate.
+    - The other readings: a smaller set for the pilot; or real samples from the start.
+    - Needed by: Stage 2A (the harness), Stage 8 (the gate).
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ63. The AI budget.**
+    - The AI spec asks for budget alerts at 50, 80 and 100 % and a kill switch per workflow (ai §15.3); its own estimate is US$0.47 a month at 1,000 monthly users (ai §15.2).
+    - **Default:** US$25 a month across `dev` and the pilot; alerts at 50, 80 and 100 %; at 100 % inference switches off and the manual path stays.
+    - The other readings: another amount; or alerts only.
+    - Needed by: Stage 2A.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ64. Where the work lands.**
+    - **Default:** ADR-050: catalog v2, Mes produits and the predicate in Stage 2, before Gate A; AI guidance and cloud voice for Trouve-moi ça in a new Stage 2A after Gate A; each feature's guidance in its own stage; the evaluation gate in Stage 8. Gate A comes a few slices later.
+    - The other readings: everything in Stage 2; or the catalog after Gate A.
+    - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ65. Where the new states go.**
+    - The specs list new states (ai §19; cat §15) that the UI/UX spec's screen ids don't name.
+    - **Default:** in existing families, with no new screen ids: M07 becomes Mes produits; S02 holds the catalog editor, photos, import, shop types, schemas, vocabulary and indexing; S13 AI usage, quality and searches without results; S14 models, prompts, switches and budgets; B05 to B07 Trouve-moi ça's guidance and voice; later, in their stages, B10 to B12, B15, B16, B32 to B34, M08, M13 and M23.
+    - The other readings: new screen ids for Mes produits and Studio's AI pages.
+    - Needed by: each lane's Stage 2 plan revision and handoff 3.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ66. The request's description.**
+    - Spec §4's composer takes a category and a description; the AI spec's requirements name a catalog identity and structured attributes (ai §5.1).
+    - **Default:** the description is kept (spec §4); the catalog identity and the requirements are added; shops read the buyer's description and photos as spec §4 says, never the budget (T8).
+    - The other readings: structured requirements only.
+    - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ67. A Plan d'offre without a catalog identity or image.**
+    - The catalog spec: "Missing catalog identity or image blocks new Offering Plan publication until approved; proposed for V1" (cat §10.3).
+    - **Default:** the spec's: its publication waits for Studio's approval.
+    - The other readings: publish with the labelled placeholder.
+    - Needed by: Stage 6.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ68. Demander le prix for a product that isn't in the catalog.**
+    - The catalog spec: "Prix du Jour requires a published comparable variant; no invented price quote" (cat §6.3, §9.3).
+    - **Default:** the spec's: Le Prix du Jour needs a published comparable variant; no inquiry is made otherwise, and the buyer can suggest the product.
+    - The other readings: an inquiry by family, answered by registered branches.
+    - Needed by: Stage 3.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ69. An offer whose branch lost eligibility before the buyer revises the request.**
+    - T26 suspends an offer for an older revision until its shop reconfirms ("À reconfirmer"). T65 keeps an offer holder to the revision its offer answered: a branch that lost eligibility (a registration paused or removed, its zone dropped, its merchant suspended) sees no later revision, so it can never reconfirm, and the buyer would see an offer that can't come back. cat §8.3 keeps "lawful transactional access" for sent offers without settling this. Raised by the rulebook PR's second review (`claude/ai-catalog-r1-rulebook`); reserved through the coordinator, 2026-12-11.
+    - **Default:** when the buyer publishes a revision and the offer's branch isn't eligible for it, the offer is withdrawn from the buyer's comparison with a neutral line ("Cette offre n'est plus disponible pour ta recherche modifiée."), stays readable in the buyer's history with its action disabled (T27), and the shop sees the same neutral end as any withdrawn lead, with no reason. A reservation already made keeps its snapshot (T26).
+    - The other readings: keep it suspended until the request expires; or let the branch see the revision once, only to reconfirm or withdraw.
+    - Needed by: the api lane's Stage 2 requests slice (revisions).

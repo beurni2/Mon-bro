@@ -1,0 +1,90 @@
+{
+  "purpose": "Synthetic visual fixtures, not real merchant availability",
+  "products": {
+    "hisense43": {
+      "label": "Hisense 43″ Smart TV Wi-Fi",
+      "brand": "Hisense",
+      "family": "tv43",
+      "screen_inches": 43,
+      "smart_tv": true,
+      "wifi": true,
+      "resolution": null
+    },
+    "tcl43": {
+      "label": "TCL 43″ Smart TV Wi-Fi",
+      "brand": "TCL",
+      "family": "tv43",
+      "screen_inches": 43,
+      "smart_tv": true,
+      "wifi": true,
+      "resolution": null
+    }
+  },
+  "branch_registrations": [
+    {
+      "branch": "Wend Électronique · Pissy",
+      "zone": "Pissy",
+      "product": "hisense43",
+      "active": true,
+      "condition": "new",
+      "availability": "unknown"
+    },
+    {
+      "branch": "Maison Awa · Gounghin",
+      "zone": "Gounghin",
+      "product": "hisense43",
+      "active": true,
+      "condition": "new",
+      "availability": "unknown"
+    },
+    {
+      "branch": "Maison Awa · Gounghin",
+      "zone": "Gounghin",
+      "product": "tcl43",
+      "active": true,
+      "condition": "new",
+      "availability": "available"
+    },
+    {
+      "branch": "Boutique A · Gounghin",
+      "zone": "Gounghin",
+      "product": "tcl43",
+      "active": true,
+      "condition": "new",
+      "availability": "unknown"
+    },
+    {
+      "branch": "Boutique Issa · Ouaga 2000",
+      "zone": "Ouaga 2000",
+      "product": "tcl43",
+      "active": true,
+      "condition": "new",
+      "availability": "unknown"
+    }
+  ],
+  "buyer_requirements": {
+    "family": "tv43",
+    "condition": "new",
+    "quantity": 1,
+    "maximum_total_xof": 150000,
+    "required": {
+      "screen_inches": 43,
+      "smart_tv": true,
+      "wifi": true
+    },
+    "preferred_resolution": null,
+    "minimum_warranty_months": null,
+    "accepted_zones": [
+      "Gounghin",
+      "Pissy",
+      "Patte d’Oie"
+    ]
+  },
+  "counts": {
+    "family": 3,
+    "hisense43": 2,
+    "tcl43": 2,
+    "with_ouaga_2000": 4,
+    "required_4k": 0
+  }
+}

@@ -53,6 +53,14 @@ export const ERRORS = {
     "Paid joins stay off outside `dev` until a contracted partner's evidence is recorded: nothing was previewed or switched (T44).",
   ],
   MEDIA_NOT_READY: [409, "An upload it names isn't ready: still being checked, or refused. `param` names the field."],
+  CATALOG_CHECKS_FAILED: [
+    409,
+    "The draft can't be published: a check before publishing failed (cat §3.2). `failed_checks` names each; nothing was published.",
+  ],
+  MATERIAL_CHANGE: [
+    422,
+    "A materially different model, pack or specification is a new catalog entry, never an edit of this one (T64): create one. `param` names the field.",
+  ],
   CODE_INVALID: [
     422,
     "The sign-in code is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",
@@ -113,6 +121,13 @@ export const VerificationItem = named(
   ]),
 );
 
+/** The checks before publishing a catalog entry, which `CATALOG_CHECKS_FAILED` can name (cat §3.2). */
+export const CatalogCheckName = named(
+  "CatalogCheckName",
+  "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes; at least one allowed condition; with a variant, its family is published and the variant states each attribute the family states, with the family's value.",
+  Type.Enum(["schema", "required_attributes", "image", "duplicates", "conditions", "family"]),
+);
+
 export const ApiError = named(
   "Error",
   "Every error's body. `message` is safe to show as it is; the fields after it appear only with the codes that use them.",
@@ -134,6 +149,9 @@ export const ApiError = named(
     available: opt(count("With STOCK_CONFLICT: the free stock now.")),
     missing: opt(
       Type.Array(VerificationItem, { minItems: 1, description: "With VERIFICATION_INCOMPLETE: what's missing." }),
+    ),
+    failed_checks: opt(
+      Type.Array(CatalogCheckName, { minItems: 1, description: "With CATALOG_CHECKS_FAILED: the checks that failed." }),
     ),
   }),
 );

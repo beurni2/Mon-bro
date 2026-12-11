@@ -1,0 +1,60 @@
+{
+  "reference_date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "operator": "Ben · Administration",
+  "customer_masked_reference": "CL-••27",
+  "customer_masked_phone": "+226 •• •• •• 27",
+  "support_case": "AS-4827",
+  "moderated_request": {
+    "id": "RCH-4827",
+    "family": "Téléviseur 43 pouces",
+    "condition": "new",
+    "quantity": 1,
+    "open_offers": 1,
+    "open_threads": 1,
+    "existing_reservations": 0,
+    "own_merchant_offer": {
+      "branch": "Maison Awa · Gounghin",
+      "product": "TCL 43″ Smart TV Wi-Fi",
+      "total_xof": 135000
+    }
+  },
+  "catalog": {
+    "family": "CAT-TV43",
+    "hisense_variant": "CAT-H43",
+    "tcl_variant": "CAT-T43",
+    "polo_l_variant": "CAT-POLO-L",
+    "manufacturer_reference": null,
+    "resolution": null
+  },
+  "polo_l_proposal_group": {
+    "reference": "CAT-4827",
+    "submission_count": 2,
+    "merchant_source": "Maison Awa · Gounghin",
+    "buyer_source": "CL-••27"
+  },
+  "public_storefront": {
+    "branch": "Boutique A · Gounghin",
+    "address": "Gounghin · Ouagadougou",
+    "landmark": null,
+    "fan_plan": {
+      "provisional_xof": 13500,
+      "maximum_xof": 15000,
+      "upfront_xof": 3000,
+      "target_xof": 10000,
+      "confirmed": 17,
+      "capacity": 30,
+      "close_local": "2026-12-04T18:00:00"
+    },
+    "rice_quote": {
+      "brand": "Marque du Marché",
+      "pack_kg": 25,
+      "amount_xof": 14000,
+      "confirmed_local": "2026-12-02T08:40:00"
+    },
+    "review_month": "2026-11"
+  },
+  "retention_final_date": null,
+  "paid_joins_outside_dev": false,
+  "illustrative_identifiers": true
+}

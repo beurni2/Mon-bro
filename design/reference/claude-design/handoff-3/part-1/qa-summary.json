@@ -1,0 +1,21 @@
+{
+  "frames": 63,
+  "order": "Exact updated brief order",
+  "png_scale": 2,
+  "pdf_native_text": true,
+  "fonts": [
+    "SourceSans3-Bold",
+    "SourceSans3-Regular",
+    "SourceSans3-Semibold"
+  ],
+  "horizontal_overflow": false,
+  "minimum_touch_target_pt": 48,
+  "catalog_only_search": true,
+  "deduplicated_branch_counts": true,
+  "unlisted_product_draft_only": true,
+  "private_budget_excluded_from_merchant_preview": true,
+  "photos_classified_and_separate": true,
+  "pickup_code_gate_checked": true,
+  "new_tokens": [],
+  "scope": "Visual and local HTML checks. No repository, model-provider or real transaction changes."
+}
