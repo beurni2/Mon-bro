@@ -5,6 +5,7 @@
 // packages/contracts/src/fixtures/examples.ts (beurni2/tadayo at 9e4fda0, ADR-018).
 import { messageOf, type ErrorCodeName } from "../errors.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
+import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
 import {
   branches,
@@ -210,6 +211,25 @@ const storefrontOf = (
   photos: [],
   category_ids: fields.category_ids,
   standing: fields.standing,
+});
+const maisonAwaStorefront = storefrontOf(maisonAwaGounghin, {
+  public_id: "bq_7Rk2Lm9Xa4",
+  business_name: merchants.maisonAwa.business_name,
+  category_ids: maisonAwa.category_ids,
+  standing: "verified",
+  landmark: "Repère fictif",
+});
+const boutiqueAwaStorefront = storefrontOf(boutiqueAwaPissy, {
+  public_id: "bq_5Tn4Vd2Ye8",
+  business_name: merchants.maisonAwa.business_name,
+  category_ids: maisonAwa.category_ids,
+  standing: "closed",
+});
+const linkTo = (storefront: typeof maisonAwaStorefront) => ({
+  public_id: storefront.public_id,
+  name: storefront.name,
+  zone: storefront.zone,
+  standing: storefront.standing,
 });
 
 const studioProposal = {
@@ -472,13 +492,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     maison_awa: {
       summary: "Maison Awa · Gounghin as guests see it",
       value: {
-        storefront: storefrontOf(maisonAwaGounghin, {
-          public_id: "bq_7Rk2Lm9Xa4",
-          business_name: merchants.maisonAwa.business_name,
-          category_ids: maisonAwa.category_ids,
-          standing: "verified",
-          landmark: "Repère fictif",
-        }),
+        storefront: maisonAwaStorefront,
         published: true,
         server_time: SERVER_TIME,
       },
@@ -486,12 +500,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
     closed: {
       summary: "Boutique Awa · Pissy after Pissy was archived: published, and closed",
       value: {
-        storefront: storefrontOf(boutiqueAwaPissy, {
-          public_id: "bq_5Tn4Vd2Ye8",
-          business_name: merchants.maisonAwa.business_name,
-          category_ids: maisonAwa.category_ids,
-          standing: "closed",
-        }),
+        storefront: boutiqueAwaStorefront,
         published: true,
         server_time: SERVER_TIME,
       },
@@ -506,6 +515,24 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           standing: "verified",
         }),
         published: false,
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getPublicStorefront: {
+    maison_awa: {
+      summary: "Maison Awa · Gounghin, as its preview shows it, with its other branch",
+      value: {
+        storefront: maisonAwaStorefront,
+        other_branches: [linkTo(boutiqueAwaStorefront)],
+        server_time: SERVER_TIME,
+      },
+    },
+    closed: {
+      summary: "Boutique Awa · Pissy, closed: the link still explains it and offers nothing",
+      value: {
+        storefront: boutiqueAwaStorefront,
+        other_branches: [linkTo(maisonAwaStorefront)],
         server_time: SERVER_TIME,
       },
     },
@@ -892,6 +919,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   },
   ...CATALOG_V2_EXAMPLES,
   ...INTENT_EXAMPLES,
+  ...COUNTER_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {

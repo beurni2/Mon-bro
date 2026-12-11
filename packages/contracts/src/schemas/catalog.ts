@@ -5,6 +5,7 @@ import Type from "typebox";
 import {
   BranchRef,
   count,
+  cursor,
   displayText,
   id,
   input,
@@ -441,10 +442,36 @@ export const CatalogEntry = tagged(
   [CatalogFamilyEntry, CatalogVariantEntry],
 );
 
-export const CatalogEntryPage = page(
+export const CatalogEntryPage = named(
   "CatalogEntryPage",
   "A page of published entries: exact identifiers first, then aliases, then words, then by title, then id (cat §3.3).",
-  CatalogEntry,
+  Type.Object({
+    items: Type.Array(CatalogEntry),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+    total: count(
+      'The published entries matching the query, counted at this read: a later page may count a few more or fewer if Studio publishes or archives in between. Paging stays by cursor (spec §28): "Page 2 sur 3" is the client\'s arithmetic from `limit` and `total`.',
+    ),
+  }),
+);
+
+export const CatalogBrand = named(
+  "CatalogBrand",
+  "A brand among the published variants matching a search's filters, with how many there are (M07 / Recherche's \"Marque\"). It names no shop, price or stock.",
+  Type.Object({
+    name: Type.String({
+      description:
+        'As most of its variants spell it: "Marque du Marché". Spellings that differ only by accents or case are one brand, as `searchCatalog`\'s `brand` filter treats them; that filter takes this name.',
+    }),
+    entries: count(
+      "The published variants of that brand matching the filters: what `searchCatalog` counts with this `brand`.",
+    ),
+  }),
+);
+
+export const CatalogBrandPage = page(
+  "CatalogBrandPage",
+  "The brands of the published variants matching the filters, by name, accents and case aside. A generic entry has none, so none is listed for it.",
+  CatalogBrand,
 );
 
 export const ShopType = named(

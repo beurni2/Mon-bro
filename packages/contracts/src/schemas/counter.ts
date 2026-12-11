@@ -1,0 +1,472 @@
+// The counter (spec §14, §17, §20; ux B22 to B24, B31, M04, M12, M16, M17, W03; T13, T22 to T25, T27,
+// T72): a reservation of a private offer, its pickup code, the purchase it makes, the handover and its
+// receipt, a purchase's review, and the public storefront that shows reviews. A pickup code is in
+// `PickupCode` alone, the answer of `getPickupCode` to the reservation's buyer (T13): never in a list,
+// a receipt, an idempotency record or a shop's answer. A shop sees a reservation and a purchase by
+// their reference, never a buyer's name or phone (FQ48), and never the request's budget (T8).
+import Type from "typebox";
+
+import {
+  amountXof,
+  BranchRef,
+  count,
+  cursor,
+  displayText,
+  id,
+  input,
+  instant,
+  noteText,
+  serverTime,
+  timedPage,
+  version,
+  ZoneRef,
+} from "../common.ts";
+import { named, opt } from "../registry.ts";
+import { OfferFee, OfferProduct } from "./intents.ts";
+import { OpeningHours, PublicStorefront } from "./pro.ts";
+
+const PICKUP_DIGITS = "^[0-9]{6}$";
+
+const reference = (description: string) =>
+  Type.String({
+    pattern: "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
+    description: `${description} It names nothing else and is never a secret: the code is (FQ48; T13).`,
+  });
+
+const quantity = () => Type.Integer({ minimum: 1, maximum: 1000 });
+
+// Reservations.
+
+export const OfferReservationSource = named(
+  "OfferReservationSource",
+  "Reserve a private offer, at the version the buyer reviewed (T27). Stage 3 adds a current retail price as another source.",
+  input({
+    type: Type.Literal("offer"),
+    offer_id: id(),
+    offer_version: Type.Integer({
+      minimum: 1,
+      description:
+        "The version reviewed: a newer one, a revision of the request since, or an offer that lapsed answers OFFER_STALE, and the buyer reviews it again (T26, T27).",
+    }),
+  }),
+);
+
+export const ReservationCreate = named(
+  "ReservationCreate",
+  "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw, each as that version states it, else INVALID_REQUEST naming the field. The server checks the offer's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
+  input({
+    source: OfferReservationSource,
+    branch_id: id("The offer's branch, as reviewed."),
+    variant_id: id("The offer's variant, as reviewed."),
+    quantity: Type.Integer({ minimum: 1, maximum: 1000, description: "The offer's quantity, as reviewed." }),
+    accepted_total_xof: amountXof(
+      'The total the buyer accepted, as "À payer au retrait" showed it: the offer version\'s total.',
+      1,
+    ),
+  }),
+);
+
+export const ReservationState = named(
+  "ReservationState",
+  "reserved: held until its deadline; collected: handed over (spec §14); cancelled by the buyer; expired at its deadline, by the server's clock at every read (T1), whatever the sweep has done, unless a case holds it (`on_hold`); resolved by a support case (spec §17). Each but reserved has released its units once (A05), or handed them over. A shop never ends a buyer's reservation (FQ45): one past its deadline is already expired and its units free, so there's nothing for the branch to release.",
+  Type.Enum(["reserved", "collected", "cancelled", "expired", "resolved"]),
+);
+
+export const PickupPlace = named(
+  "PickupPlace",
+  "Where and when to collect, from the branch's own details: shown before reserving and kept with the reservation (spec §14).",
+  Type.Object({
+    address: Type.String(),
+    landmark: opt(Type.String()),
+    hours: Type.Array(OpeningHours),
+  }),
+);
+
+export const ReservationPreview = named(
+  "ReservationPreview",
+  "What reserving now would hold (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept.",
+  Type.Object({
+    branch: BranchRef,
+    product: OfferProduct,
+    quantity: quantity(),
+    total_xof: amountXof("The offer version's total."),
+    amount_due_xof: amountXof('"À payer au retrait".'),
+    deadline: instant("The deadline a reservation made now would have."),
+    pickup: PickupPlace,
+    server_time: serverTime(),
+  }),
+);
+
+const reservedTerms = {
+  id: id(),
+  reference: reference("Its purchase's reference, which the buyer shows at the counter beside the code."),
+  state: ReservationState,
+  branch: BranchRef,
+  product: OfferProduct,
+  quantity: quantity(),
+  total_xof: amountXof("The accepted total, kept as reserved (T72)."),
+  amount_due_xof: amountXof('"À payer au retrait": what the counter collects. Nothing is paid upfront (spec §14).'),
+  deadline: instant(
+    "When the hold ends (FQ47's default: 24 hours after reserving, moved to the end of the branch's next opening period if that falls while it's closed; never shorter), snapshotted. While a case holds it, it waits: the case's resolution releases the reservation once or sets a new deadline (slice 8).",
+  ),
+  on_hold: Type.Boolean({
+    description:
+      "A support case holds it (spec §14, §17): it can't be handed over, and doesn't lapse, until the case resolves; the buyer can still cancel it. Nothing is cancelled silently.",
+  }),
+  stock_exception: Type.Boolean({
+    description:
+      "The branch's count found fewer units of this line than it holds (spec §9): the reservation stays counted and can still be collected at its accepted terms or cancelled, while operations follow up. It holds nothing by itself.",
+  }),
+  purchase_id: id("The purchase it makes, which the handover completes."),
+  created_at: instant("When it was reserved."),
+};
+
+export const Reservation = named(
+  "Reservation",
+  "A reservation, for its buyer (B22, B23): the offer's terms as reserved (T72), the branch and where to collect, the deadline and what the counter collects. Never the pickup code itself (T13): `getPickupCode` reads it.",
+  Type.Object({
+    ...reservedTerms,
+    version: version(),
+    intent_id: id("The request it reserves for."),
+    offer_id: id(),
+    offer_version: Type.Integer({ minimum: 1, description: "The offer version reserved." }),
+    unit_price_xof: amountXof("One unit's price."),
+    fees: Type.Array(OfferFee),
+    pickup: PickupPlace,
+    branch_standing: Type.Enum(["active", "suspended"], {
+      description:
+        "suspended: the branch was suspended after the reservation, which can still be collected until its deadline (FQ46); nothing new starts there.",
+    }),
+    storefront_id: opt(id("The branch's public storefront (B31), once published.")),
+    thread_id: opt(id("The thread with the branch about the offer, still linked (spec §14).")),
+    server_time: serverTime(),
+  }),
+);
+
+export const ReservationSummary = named(
+  "ReservationSummary",
+  "A reservation in the buyer's list (B22 / Mes réservations; B04's pickup due).",
+  Type.Object({
+    id: id(),
+    reference: reference("Its purchase's reference."),
+    state: ReservationState,
+    branch: BranchRef,
+    title: Type.String({ description: "The product's title, as reserved." }),
+    quantity: quantity(),
+    amount_due_xof: amountXof("What the counter collects."),
+    deadline: instant("When the hold ends."),
+    on_hold: Type.Boolean(),
+    stock_exception: Type.Boolean(),
+  }),
+);
+
+export const ReservationPage = timedPage(
+  "ReservationPage",
+  "The buyer's reservations, each state as of this read (T1): À retirer first (reserved, the nearest deadline first), then the history, the newest first; then id.",
+  ReservationSummary,
+);
+
+export const PickupCode = named(
+  "PickupCode",
+  "The buyer's pickup code (B23): shown only to the reservation's buyer, on any of their devices, from the server's encrypted copy (T13), while the reservation is reserved. Shown at the counter only after the buyer has checked the goods and the cashier the amount (spec §14). What to do at the counter is the app's own copy (ux B23), not the branch's.",
+  Type.Object({
+    reservation_id: id(),
+    code: Type.String({
+      pattern: PICKUP_DIGITS,
+      description: "Six digits. Never logged, cached, notified or sent anywhere else (T13).",
+    }),
+    expires_at: instant("When it stops working: the reservation's deadline."),
+    server_time: serverTime(),
+  }),
+);
+
+export const PickupCodeReissue = named(
+  "PickupCodeReissue",
+  "A new pickup code issued and the old one void (spec §14; T13), audited. It carries no code, since a command's answer is kept for its retries: the buyer reads the new one through `getPickupCode`.",
+  Type.Object({
+    reservation_id: id(),
+    reissued_at: instant("When the old code stopped working."),
+    server_time: serverTime(),
+  }),
+);
+
+export const BranchReservation = named(
+  "BranchReservation",
+  "A reservation at the branch, for its staff (M12): its reference, product, quantity, what the counter collects and its deadline, its state as of this read (T1); no code, buyer name or phone (T13; FQ48), and nothing of the request but what was reserved (T8).",
+  Type.Object(reservedTerms),
+);
+
+export const BranchReservationPage = timedPage(
+  "BranchReservationPage",
+  "The branch's reservations (M12), each state as of this read (T1): reserved first, the nearest deadline first, then the others, the newest first; then id.",
+  BranchReservation,
+);
+
+// Reviews (spec §20; FQ44).
+
+const rating = (description: string) => Type.Integer({ minimum: 1, maximum: 5, description });
+
+const ratingFields = {
+  price_compliance: rating("The price charged was the price agreed."),
+  accuracy: rating("The item was as described."),
+  availability: rating("The item was there."),
+  service: rating("The welcome and the help."),
+  collection: rating("The pickup itself."),
+};
+
+export const ReviewCreate = named(
+  "ReviewCreate",
+  "Review a purchase once it was handed over (spec §20): five ratings kept apart, each from 1 to 5, and an optional short text, which refuses phone numbers where it's written (T13).",
+  input({ ...ratingFields, text: opt(noteText(500, "What the buyer adds.")) }),
+);
+
+export const ReviewResponse = named(
+  "ReviewResponse",
+  "The branch's one response to a review (spec §20).",
+  Type.Object({ text: Type.String(), responded_at: instant("When it was written.") }),
+);
+
+const reviewFields = {
+  id: id(),
+  ...ratingFields,
+  text: opt(Type.String()),
+  purchase_month: Type.String({
+    pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$",
+    description:
+      '"Achat vérifié" with the month of the purchase (FQ44): never its day, the purchase, its price or the buyer.',
+  }),
+  response: opt(ReviewResponse),
+};
+
+export const PublicReview = named(
+  "PublicReview",
+  "A review as anyone reads it (W03, B31; FQ44): the ratings, the text, the purchase's month and the branch's response; never the buyer's name, the purchase or its price. A review Studio hid is never one.",
+  Type.Object(reviewFields),
+);
+
+const hidden = Type.Boolean({ description: "Hidden by Studio, its reason kept: no longer public (FQ44)." });
+
+export const MyReview = named(
+  "MyReview",
+  "A review, for its author (B24): as public, with when it was written and whether Studio hid it; never who reported it (spec §20).",
+  Type.Object({ ...reviewFields, hidden, created_at: instant("When it was written.") }),
+);
+
+export const BranchReview = named(
+  "BranchReview",
+  "A review, for the branch reviewed: as public, with whether it reported it and whether Studio hid it (spec §20: a shop can report a review, never edit or remove it). No time beyond the purchase's month, so a shop can't match it to a handover (FQ44).",
+  Type.Object({
+    ...reviewFields,
+    branch: BranchRef,
+    hidden,
+    reported: Type.Boolean({ description: "The branch reported it and Studio hasn't decided yet." }),
+  }),
+);
+
+export const BranchReviewPage = timedPage(
+  "BranchReviewPage",
+  "The branch's reviews, for its staff: the newest first, then id.",
+  BranchReview,
+);
+
+export const ReviewResponseCreate = named(
+  "ReviewResponseCreate",
+  "The branch's one response (spec §20), the branch named by the path (T20). It refuses phone numbers where it's written (T13).",
+  input({ text: noteText(500, "The response.") }),
+);
+
+// Rounded to one decimal by the server; no `multipleOf`, which binary fractions would fail (4.3 / 0.1).
+const average = (description: string) => opt(Type.Number({ minimum: 1, maximum: 5, description }));
+
+export const RatingSummary = named(
+  "RatingSummary",
+  "The branch's visible reviews, counted, and averaged per rating to one decimal (W03). With none, the averages are absent.",
+  Type.Object({
+    reviews: count("Visible reviews."),
+    price_compliance: average("Price compliance's average."),
+    accuracy: average("Accuracy's average."),
+    availability: average("Availability's average."),
+    service: average("Service's average."),
+    collection: average("Collection's average."),
+  }),
+);
+
+export const PublicReviewPage = named(
+  "PublicReviewPage",
+  "A storefront's verified-purchase reviews (W03, B31; FQ44), the newest first, then id, with their summary as of this read.",
+  Type.Object({
+    summary: RatingSummary,
+    items: Type.Array(PublicReview),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+  }),
+);
+
+// Purchases and the handover.
+
+export const PurchaseState = named(
+  "PurchaseState",
+  "ready: to hand over, once the buyer has checked the goods; collected: handed over, with its receipt; cancelled: its reservation ended without a handover, its deadline passing included, as of each read (T1). A case's hold is `on_hold`, beside the state, as a refund's state will be (spec §27; M16: sale and refund stay apart).",
+  Type.Enum(["ready", "collected", "cancelled"]),
+);
+
+export const Receipt = named(
+  "Receipt",
+  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, what was paid at the counter and through the partner, what remains, and when it was handed over.",
+  Type.Object({
+    product: OfferProduct,
+    quantity: quantity(),
+    branch: BranchRef,
+    total_xof: amountXof("The accepted total."),
+    paid_at_counter_xof: amountXof("Collected at the counter."),
+    paid_online_xof: amountXof("Collected through the payment partner: 0 for an ordinary reservation."),
+    outstanding_xof: amountXof(
+      "What the buyer still owes after the handover: 0 in Stage 2, where the counter collects the whole balance; B24's line (ux B22, B24).",
+    ),
+    counter_receipt_reference: opt(Type.String({ description: "The shop's own receipt number, when money was due." })),
+    handed_over_at: instant("When the handover was recorded, by the server's clock (T1)."),
+  }),
+);
+
+const purchaseFields = {
+  id: id(),
+  reference: reference("The reference the buyer shows at the counter."),
+  state: PurchaseState,
+  branch: BranchRef,
+  product: OfferProduct,
+  quantity: quantity(),
+  amount_due_xof: amountXof("What the counter collects now: 0 once handed over."),
+  on_hold: Type.Boolean({ description: "A support case holds it: not handed over until the case resolves." }),
+  reservation_id: id(),
+  deadline: instant("Its reservation's deadline: after it, nothing is handed over unless a case held it."),
+  receipt: opt(Receipt),
+  server_time: serverTime(),
+};
+
+export const Purchase = named(
+  "Purchase",
+  "A purchase, for its buyer (B23, B24): its state, its receipt once handed over, and its review once given.",
+  Type.Object({
+    ...purchaseFields,
+    review: opt(MyReview),
+    reviewable: Type.Boolean({ description: "Handed over and not yet reviewed: one review per purchase (spec §20)." }),
+  }),
+);
+
+export const PurchaseSummary = named(
+  "PurchaseSummary",
+  "A purchase in the buyer's history.",
+  Type.Object({
+    id: id(),
+    reference: reference("Its reference."),
+    state: PurchaseState,
+    branch: BranchRef,
+    title: Type.String({ description: "The product's title, as reserved." }),
+    total_xof: amountXof("The accepted total."),
+    handed_over_at: opt(instant("When it was handed over.")),
+    on_hold: Type.Boolean(),
+    reviewable: Type.Boolean(),
+  }),
+);
+
+export const PurchasePage = timedPage(
+  "PurchasePage",
+  "The buyer's purchases, the newest first, then id.",
+  PurchaseSummary,
+);
+
+export const BranchPurchase = named(
+  "BranchPurchase",
+  "A purchase at the branch, for its staff at the counter (M16, M17): the reference, the product, the quantity and what to collect, the receipt once handed over, and the role of the staff member who confirmed it. No code, buyer name or phone (T13; FQ48).",
+  Type.Object({
+    ...purchaseFields,
+    handed_over_by: opt(
+      Type.Enum(["owner", "cashier"], {
+        description:
+          "The role of the staff member who confirmed the handover, kept for audit; never on the buyer's receipt.",
+      }),
+    ),
+  }),
+);
+
+export const BranchPurchaseSummary = named(
+  "BranchPurchaseSummary",
+  "A purchase in the branch's fulfilment board (M16).",
+  Type.Object({
+    id: id(),
+    reference: reference("Its reference."),
+    state: PurchaseState,
+    title: Type.String({ description: "The product's title, as reserved." }),
+    quantity: quantity(),
+    amount_due_xof: amountXof("What the counter collects now."),
+    on_hold: Type.Boolean(),
+    deadline: instant("Its reservation's deadline."),
+    handed_over_at: opt(instant("When it was handed over.")),
+  }),
+);
+
+export const BranchPurchasePage = timedPage(
+  "BranchPurchasePage",
+  "The branch's purchases (M16), each state as of this read (T1): ready first, the nearest deadline first, then the others, the newest first; then id.",
+  BranchPurchaseSummary,
+);
+
+export const Redemption = named(
+  "Redemption",
+  "\"Confirmer la remise\" (M17; spec §14, §28): the branch, the code the buyer presents, the amount the cashier confirmed received or verified, and the shop's receipt number when money was due. The code is compared and never kept: the record of the request for its retries digests the body with the code replaced by its keyed digest (`PICKUP_KEY`'s), so no unkeyed hash of six digits is kept (T13).",
+  input({
+    branch_id: id("The branch whose counter it is (T20)."),
+    code: Type.String({ pattern: PICKUP_DIGITS, description: "The six digits the buyer presents." }),
+    expected_balance_xof: amountXof(
+      "The amount to collect the cashier confirmed: another answers BALANCE_CHANGED, and nothing is recorded.",
+    ),
+    counter_receipt_reference: opt(
+      displayText(
+        40,
+        "The shop's receipt number, as written: required when money is due, else INVALID_REQUEST naming it.",
+      ),
+    ),
+  }),
+);
+
+export const BranchDashboard = named(
+  "BranchDashboard",
+  "Espace Pro's Accueil for the active branch (M04): its counts, each only for a task the caller's capabilities there allow (T20); a count the caller can't act on is absent, never zero.",
+  Type.Object({
+    branch: BranchRef,
+    pickups_due: opt(count("With `confirm_pickups`: reservations to hand over before their deadline.")),
+    on_hold: opt(count("With `confirm_pickups`: purchases a case holds.")),
+    stock_exceptions: opt(count("With `adjust_stock`: lines whose count found fewer units than they hold (spec §9).")),
+    unanswered_leads: opt(
+      count(
+        "With `answer_requests`: open leads without the branch's offer, as the eligibility predicate admits them now (T65; FQ69).",
+      ),
+    ),
+    offers_to_reconfirm: opt(
+      count("With `answer_requests`: offers waiting for reconfirmation after a revision (T26)."),
+    ),
+    server_time: serverTime(),
+  }),
+);
+
+// The public storefront (W03, B31; spec §18; FQ42, FQ44).
+
+export const StorefrontLink = named(
+  "StorefrontLink",
+  "Another published branch of the same merchant, for B31's toggle between branches: its storefront's public id, name, zone and standing, as its own storefront shows them, and nothing else (T9, T16).",
+  Type.Object({
+    public_id: id(),
+    name: Type.String(),
+    zone: ZoneRef,
+    standing: Type.Enum(["verified", "restricted", "closed"], { description: "As `PublicStorefront.standing`." }),
+  }),
+);
+
+export const PublicStorefrontView = named(
+  "PublicStorefrontView",
+  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". It lists no registered product, stock or price (ai §1.2): fresh prices and Plans d'offre come with Stages 3 and 6. Its reviews are `listStorefrontReviews`'.",
+  Type.Object({
+    storefront: PublicStorefront,
+    other_branches: Type.Array(StorefrontLink, { description: "Empty when the merchant has one published branch." }),
+    server_time: serverTime(),
+  }),
+);

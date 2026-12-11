@@ -8,6 +8,7 @@ export { pathParameters, standardErrors } from "./operation.ts";
 export { OPERATIONS } from "./operations/index.ts";
 export * from "./schemas/assortment.ts";
 export * from "./schemas/catalog.ts";
+export * from "./schemas/counter.ts";
 export * from "./schemas/geography.ts";
 export * from "./schemas/identity.ts";
 export * from "./schemas/intents.ts";

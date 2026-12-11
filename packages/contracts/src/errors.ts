@@ -73,6 +73,18 @@ export const ERRORS = {
     409,
     "The offer no longer answers the request as it stands: the request's revision moved, or the offer's version changed or lapsed (T26). Read both again; nothing was written.",
   ],
+  PICKUP_CODE_REFUSED: [
+    422,
+    "The pickup code isn't accepted: wrong, or replaced by a reissue (T25). The same answer for each, saying nothing about any buyer or purchase; nothing was recorded. Attempts are throttled (RATE_LIMITED).",
+  ],
+  BALANCE_CHANGED: [
+    409,
+    "The amount to collect isn't the one the cashier confirmed (spec §28): read the purchase again before confirming. Nothing was recorded.",
+  ],
+  PURCHASE_ON_HOLD: [
+    409,
+    "A support case holds the purchase (spec §14, §17): it isn't handed over until the case resolves. Nothing was written.",
+  ],
   CODE_INVALID: [
     422,
     "The sign-in code is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",

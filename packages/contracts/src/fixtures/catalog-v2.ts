@@ -694,10 +694,29 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   searchCatalog: {
     televisions: {
       summary: '"télé 43": the family, then its variants',
-      value: { items: [familyTv43Entry, ecranorEntry, telesahelEntry] },
+      value: { items: [familyTv43Entry, ecranorEntry, telesahelEntry], total: 3 },
     },
-    model: { summary: 'A model reference, "43EX1": the exact variant first', value: { items: [ecranorEntry] } },
-    nothing: { summary: "No match", value: { items: [] } },
+    first_page: {
+      summary: "The first page of two: 2 of 3 matching entries, read with limit=2",
+      value: { items: [familyTv43Entry, ecranorEntry], next_cursor: "cur_mock_catalog_2", total: 3 },
+    },
+    model: {
+      summary: 'A model reference, "43EX1": the exact variant first',
+      value: { items: [ecranorEntry], total: 1 },
+    },
+    nothing: { summary: "No match", value: { items: [], total: 0 } },
+  },
+  listCatalogBrands: {
+    televisions: {
+      summary: "The brands of the matching 43-inch televisions",
+      value: {
+        items: [
+          { name: "Écranor", entries: 1 },
+          { name: "Télésahel", entries: 1 },
+        ],
+      },
+    },
+    none: { summary: "No branded variant matches", value: { items: [] } },
   },
   getCatalogEntry: {
     family: {
@@ -745,6 +764,22 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     empty: { summary: "Nothing registered yet", value: { items: [] } },
   },
   registerBranchProducts: {
+    unknown: {
+      summary: "Écranor 43EX1 registered new, its availability left out: unknown",
+      value: {
+        id: "bpb_boutique_a_0",
+        branch: branches.boutiqueAGounghin,
+        results: [
+          {
+            outcome: "registered",
+            variant_id: ecranorCard.id,
+            condition: "new",
+            registration: { ...regEcranorNew, availability: "unknown" },
+          },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
     partial: {
       summary: "One registered, one already there, a family refused",
       value: {

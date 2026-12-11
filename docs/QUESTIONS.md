@@ -391,3 +391,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** when the buyer publishes a revision and the offer's branch isn't eligible for it, the offer is withdrawn from the buyer's comparison with a neutral line ("Cette offre n'est plus disponible pour ta recherche modifiée."), stays readable in the buyer's history with its action disabled (T27), and the shop sees the same neutral end as any withdrawn lead, with no reason. A reservation already made keeps its snapshot (T26).
     - The other readings: keep it suspended until the request expires; or let the branch see the revision once, only to reconfirm or withdraw.
     - Needed by: the api lane's Stage 2 requests slice (revisions).
+- **FQ70. Who on a merchant's staff responds to and reports a review.**
+    - Spec §20: "Allow one review per purchase, a merchant response and a report/appeal path… Merchant staff cannot delete an unfavorable review." It doesn't say which roles respond or report, and FQ35's capabilities name none for reviews. Raised by the api lane's Stage 2 contract, part 3 (`api/st2-contract-counter`); reserved through the coordinator, 2026-12-11.
+    - **Default:** the owner and a manager at the branch, through `manage_branches`, as for M20's preview of the public storefront; a sales clerk, a cashier and finance staff can't, and get FORBIDDEN. The branch's response is public under the review (FQ44); its report goes to Studio.
+    - The other readings: any staff member of the branch; the owner alone.
+    - Needed by: the api lane's Stage 2 slice 6 (`api/st2-handover`) and the app lane's review screens.

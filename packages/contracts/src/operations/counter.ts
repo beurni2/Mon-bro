@@ -1,0 +1,243 @@
+// The counter's operations (spec §14, §17, §18, §20, §28; ux B22 to B24, B31, M04, M12, M16, M17, W03;
+// T13, T20, T22 to T25, T27, T54, T72): reserving a private offer, the buyer's pickup code, the
+// branch's reservations and purchases, the handover, the buyer's purchases, reviews and the public
+// storefront. A branch's operations name the branch (T20): the caller's capability there is checked
+// before the record is looked up, so FORBIDDEN says nothing of what exists, and another branch's
+// record answers NOT_FOUND, exactly as one that doesn't exist (T7). Every state is as of the read,
+// by the server's clock (T1). Built by Stage 2's slices 5 (reservations, the code, M12), 6 (the
+// handover, purchases, reviews, M04) and 7 (the storefront).
+import Type from "typebox";
+
+import { pageQuery } from "../common.ts";
+import type { Operation } from "../operation.ts";
+import { opt } from "../registry.ts";
+import * as c from "../schemas/counter.ts";
+import { ReportCreate, ReportReceipt } from "../schemas/intents.ts";
+
+const RESERVE_CHECKS =
+  "In this order: an offer the caller can't see (another buyer's, or one above the budget) answers NOT_FOUND before any term is compared (T7, T8); a branch, variant, quantity or total other than the version's, INVALID_REQUEST naming it; a newer version, a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined or reserved, a request reserved, closed or fulfilled, or a branch suspended or its zone closed since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
+
+export const COUNTER_OPERATIONS: Operation[] = [
+  {
+    id: "previewReservation",
+    method: "post",
+    path: "/v1/reservation-previews",
+    summary: "Review a reservation before making it",
+    description: `For the request's buyer (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as \`createReservation\`: ${RESERVE_CHECKS}`,
+    body: c.ReservationCreate,
+    ok: { status: 200, json: c.ReservationPreview },
+    errors: ["OFFER_STALE", "STOCK_CONFLICT", "STATE_CONFLICT", "INTENT_EXPIRED"],
+  },
+  {
+    id: "createReservation",
+    method: "post",
+    path: "/v1/reservations",
+    summary: "Reserve an offer",
+    description: `For the request's buyer (B22; spec §14, §28), signed in (T19): one transaction checks the offer's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves the request to reserved and issues one pickup code (T23, T24). "À payer au retrait": nothing is paid upfront. ${RESERVE_CHECKS} Nothing is reserved on any error.`,
+    idempotent: true,
+    body: c.ReservationCreate,
+    ok: { status: 201, json: c.Reservation },
+    errors: ["OFFER_STALE", "STOCK_CONFLICT", "STATE_CONFLICT", "INTENT_EXPIRED"],
+  },
+  {
+    id: "getReservation",
+    method: "get",
+    path: "/v1/reservations/{reservation_id}",
+    summary: "Read a reservation",
+    description:
+      "For its buyer alone (B22, B23): the terms as reserved, where and when to collect, what the counter collects and `server_time` for the deadline (T1). A reservation past its deadline reads expired at this read, whatever the sweep has done, unless a case holds it. Never the code (T13). Anyone else gets NOT_FOUND (T7).",
+    ok: { status: 200, json: c.Reservation },
+  },
+  {
+    id: "listMyReservations",
+    method: "get",
+    path: "/v1/me/reservations",
+    summary: "List the buyer's reservations",
+    description:
+      "The signed-in buyer's reservations (B22 / Mes réservations; B04's pickup due), by state as of this read (T1).",
+    query: Type.Object({ state: opt(c.ReservationState), ...pageQuery }),
+    ok: { status: 200, json: c.ReservationPage },
+  },
+  {
+    id: "cancelReservation",
+    method: "post",
+    path: "/v1/reservations/{reservation_id}/cancellation",
+    summary: "Cancel a reservation",
+    description:
+      "For its buyer (B22): the units return to free stock once (A05), the code stops working, the request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved answers STATE_CONFLICT.",
+    idempotent: true,
+    versioned: true,
+    ok: { status: 201, json: c.Reservation },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "getPickupCode",
+    method: "get",
+    path: "/v1/reservations/{reservation_id}/pickup-code",
+    summary: "Show the pickup code",
+    description:
+      "For the reservation's buyer alone, on any of their devices (B23; spec §14; T13): the code, from its encrypted copy, with `Cache-Control: no-store` as every answer. The only answer that carries it: never a list, a receipt, a command's answer, an outbox event or a log. A reservation no longer reserved answers STATE_CONFLICT. While a case holds it the code is shown, and the handover refuses it until the case resolves. Anyone else gets NOT_FOUND (T7).",
+    ok: { status: 200, json: c.PickupCode },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "reissuePickupCode",
+    method: "post",
+    path: "/v1/reservations/{reservation_id}/pickup-code-reissues",
+    summary: "Issue a new pickup code",
+    description:
+      "For its buyer (B23): a new code, the old one void at once, the reissue audited and throttled (spec §14; T13): too many answer RATE_LIMITED. The answer carries no code; `getPickupCode` reads the new one. A redemption racing it decides with the code current when it takes the credential's lock. A reservation no longer reserved answers STATE_CONFLICT.",
+    idempotent: true,
+    ok: { status: 201, json: c.PickupCodeReissue },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "listBranchReservations",
+    method: "get",
+    path: "/v1/branches/{branch_id}/reservations",
+    summary: "List the branch's reservations",
+    description:
+      "For staff of the branch holding `confirm_pickups` (M12; T20): its reservations by reference, product, quantity, amount to collect and deadline, by state as of this read (T1); never a code, a buyer's name or phone (T13; FQ48), nor anything of the request but what was reserved (T8). A lapsed one reads expired, its units already free: a shop never ends a buyer's reservation (FQ45). Other staff there get FORBIDDEN.",
+    query: Type.Object({ state: opt(c.ReservationState), ...pageQuery }),
+    ok: { status: 200, json: c.BranchReservationPage },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "listBranchPurchases",
+    method: "get",
+    path: "/v1/branches/{branch_id}/purchases",
+    summary: "List the branch's purchases",
+    description:
+      "For staff of the branch holding `confirm_pickups` (M16): its purchases by M16's filters, as of this read (T1), or the one with the reference the buyer shows (spec §14: an authorized cashier looks up the branch's order without the secret). A reference from another branch lists nothing. Never a code, a buyer's name or phone (T13; FQ48). Other staff there get FORBIDDEN.",
+    query: Type.Object({
+      view: opt(
+        Type.Enum(["ready", "on_hold", "collected", "cancelled"], {
+          description: "M16's filters: ready and not held; held by a case; collected; cancelled.",
+        }),
+      ),
+      reference: opt(
+        Type.String({ pattern: "^[A-Z0-9]{4}-[A-Z0-9]{4}$", description: "Only the purchase with this reference." }),
+      ),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: c.BranchPurchasePage },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "getBranchPurchase",
+    method: "get",
+    path: "/v1/branches/{branch_id}/purchases/{purchase_id}",
+    summary: "Read a purchase at the counter",
+    description:
+      "For staff of the branch holding `confirm_pickups` (M17): what to hand over and collect, and its state now, which the app reads again after a timeout before showing any action (spec §14: recover by fetching its current state). Other staff there get FORBIDDEN; another branch's, NOT_FOUND (T7).",
+    ok: { status: 200, json: c.BranchPurchase },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "redeemPurchase",
+    method: "post",
+    path: "/v1/purchases/{purchase_id}/redeem",
+    summary: "Confirm the handover",
+    description:
+      "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; the request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it; an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. Attempts are throttled per purchase and per session (RATE_LIMITED) and audited. Nothing is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46).",
+    idempotent: true,
+    body: c.Redemption,
+    ok: { status: 201, json: c.BranchPurchase },
+    errors: ["FORBIDDEN", "PICKUP_CODE_REFUSED", "STATE_CONFLICT", "PURCHASE_ON_HOLD", "BALANCE_CHANGED"],
+  },
+  {
+    id: "getPurchase",
+    method: "get",
+    path: "/v1/purchases/{purchase_id}",
+    summary: "Read a purchase",
+    description:
+      "For its buyer alone (B23, B24): its state, its receipt once handed over, and its review. Anyone else gets NOT_FOUND (T7).",
+    ok: { status: 200, json: c.Purchase },
+  },
+  {
+    id: "listMyPurchases",
+    method: "get",
+    path: "/v1/me/purchases",
+    summary: "List the buyer's purchases",
+    description: "The signed-in buyer's purchases (B24 / Mes achats), by state as of this read (T1).",
+    query: Type.Object({ state: opt(c.PurchaseState), ...pageQuery }),
+    ok: { status: 200, json: c.PurchasePage },
+  },
+  {
+    id: "getBranchDashboard",
+    method: "get",
+    path: "/v1/branches/{branch_id}/dashboard",
+    summary: "Read the branch's dashboard",
+    description:
+      "For staff of the branch (M04): its counts, each only for a capability the caller holds there (T20): a count they can't act on is absent. Counts only, naming no buyer (T8, T13).",
+    ok: { status: 200, json: c.BranchDashboard },
+  },
+  {
+    id: "createReview",
+    method: "post",
+    path: "/v1/purchases/{purchase_id}/review",
+    summary: "Review a purchase",
+    description:
+      "For the purchase's buyer, once it was handed over (spec §20; B24): five ratings kept apart and an optional text. One review per purchase: a retry with the same key answers the review it made; a purchase not handed over or already reviewed answers STATE_CONFLICT. It's public at once as FQ44 says, without the buyer's name.",
+    idempotent: true,
+    body: c.ReviewCreate,
+    ok: { status: 201, json: c.MyReview },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "listBranchReviews",
+    method: "get",
+    path: "/v1/branches/{branch_id}/reviews",
+    summary: "List the branch's reviews",
+    description:
+      "For the branch's owner or a manager there, holding `manage_branches` (spec §20; FQ70): every review of it, those Studio hid included, with its response, to respond or report. Never the buyer, the purchase or a time beyond the purchase's month (FQ44). Other staff there get FORBIDDEN.",
+    query: Type.Object({ ...pageQuery }),
+    ok: { status: 200, json: c.BranchReviewPage },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "respondToReview",
+    method: "post",
+    path: "/v1/branches/{branch_id}/reviews/{review_id}/response",
+    summary: "Respond to a review",
+    description:
+      "For the branch's owner or a manager there, holding `manage_branches` (FQ70): its one public response (spec §20). Other staff there get FORBIDDEN. A retry with the same key answers the response it made; a second response, or one to a review Studio hid, answers STATE_CONFLICT. A shop never edits or removes a review.",
+    idempotent: true,
+    body: c.ReviewResponseCreate,
+    ok: { status: 201, json: c.BranchReview },
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
+  },
+  {
+    id: "reportReview",
+    method: "post",
+    path: "/v1/branches/{branch_id}/reviews/{review_id}/reports",
+    summary: "Report a review",
+    description:
+      "For the branch's owner or a manager there, holding `manage_branches` (FQ70): to Studio, which keeps or hides it with a reason (spec §20; FQ44); it stays public until then, and its author isn't told who reported it. Other staff there get FORBIDDEN. A retry with the same key answers the report it made; reporting again changes nothing.",
+    idempotent: true,
+    body: ReportCreate,
+    ok: { status: 201, json: ReportReceipt },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "getPublicStorefront",
+    method: "get",
+    path: "/v1/storefronts/{public_id}",
+    summary: "Read a public storefront",
+    description:
+      "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
+    public: true,
+    ok: { status: 200, json: c.PublicStorefrontView },
+  },
+  {
+    id: "listStorefrontReviews",
+    method: "get",
+    path: "/v1/storefronts/{public_id}/reviews",
+    summary: "Read a storefront's reviews",
+    description:
+      "The branch's visible reviews, each linked to a completed purchase (W03, B31; spec §20; FQ44): the ratings, the text, the purchase's month and the branch's response, never the buyer's name, the purchase or its price; with their summary. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
+    public: true,
+    query: Type.Object({ ...pageQuery }),
+    ok: { status: 200, json: c.PublicReviewPage },
+  },
+];
