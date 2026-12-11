@@ -1,6 +1,7 @@
 // Every operation of the contract, in the order the document lists them: Stage 0's, Stage 1's, then Stage 2's.
 import type { Operation } from "../operation.ts";
 import { CATALOG_OPERATIONS, CATALOG_V2_OPERATIONS } from "./catalog.ts";
+import { COUNTER_OPERATIONS } from "./counter.ts";
 import { GEOGRAPHY_OPERATIONS } from "./geography.ts";
 import { IDENTITY_OPERATIONS } from "./identity.ts";
 import { INTENT_OPERATIONS } from "./intents.ts";
@@ -17,4 +18,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...CATALOG_V2_OPERATIONS,
   ...STUDIO_CATALOG_OPERATIONS,
   ...INTENT_OPERATIONS,
+  ...COUNTER_OPERATIONS,
 ];

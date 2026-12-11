@@ -47,8 +47,12 @@ export const BranchProductPage = page(
 
 export const BranchProductSelection = named(
   "BranchProductSelection",
-  "One product the branch says it sells: a published variant, never a family, in a condition the variant allows.",
-  input({ variant_id: id(), condition: ItemCondition }),
+  "One product the branch says it sells: a published variant, never a family, in a condition the variant allows, with what it says of its stock now (M07 / Variante et état): unknown when left out (cat §5.1); unavailable registers it without granting demand until it's available or unknown again (cat §8.1). A row naming an active registration again changes nothing, its availability included: `updateBranchProducts`' `set_availability` changes it.",
+  input({
+    variant_id: id(),
+    condition: ItemCondition,
+    availability: opt(Availability),
+  }),
 );
 
 export const BranchProductRegistration = named(
@@ -73,7 +77,7 @@ const rowOf = {
 };
 export const BranchProductRegistered = named(
   "BranchProductRegistered",
-  "The row registered the variant in that condition, active.",
+  "The row registered the variant in that condition, active, with the availability sent.",
   Type.Object({
     outcome: Type.Literal("registered"),
     variant_id: id(),

@@ -97,7 +97,7 @@ const buyerOffer = {
   ...offerTerms(NOW),
   photos: [photo(offerPhotoId, `offers/${offerPhotoId}`, NOW)],
   state: "active",
-  storefront_id: "boutique-a-gounghin",
+  storefront_id: "bq_3Hd8Kw6Pz1",
   received_at: OFFERED,
 };
 const branchOfferAt = (now: string) => ({

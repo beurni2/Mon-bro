@@ -15,6 +15,7 @@ import {
   RegistrationState,
 } from "../schemas/assortment.ts";
 import {
+  CatalogBrandPage,
   CatalogCounts,
   CatalogCountsRequest,
   CatalogEntry,
@@ -161,6 +162,23 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
       ...pageQuery,
     }),
     ok: { status: 200, json: CatalogEntryPage },
+  },
+  {
+    id: "listCatalogBrands",
+    method: "get",
+    path: "/v1/catalog/brands",
+    summary: "List the catalog's brands",
+    description:
+      "The brands of the published variants matching `searchCatalog`'s filters (`kind` aside: only variants have a brand), each with its count, for M07 / Recherche's \"Marque\" picker (cat §5.2); \"Toutes\" is the app's own, sending no `brand`. Never a draft, a shop, a price or stock (FQ52). The query's text is never logged (T68). Public.",
+    public: true,
+    query: Type.Object({
+      q: opt(Type.String({ minLength: 1, maxLength: 100, description: "As `searchCatalog`'s." })),
+      category_id: opt(id("Only this category and its subcategories.")),
+      shop_type_id: opt(id("Only what this shop type shows.")),
+      family_id: opt(id("Only this family's variants.")),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: CatalogBrandPage },
   },
   {
     id: "getCatalogEntry",

@@ -124,6 +124,11 @@ const SLICE_2C =
   "Stage 2, slice 2c (api/st2-registrations): Mes produits and the predicate (docs/plans/stage-2-api.md section 5.1)";
 const SLICE_3 = "Stage 2, slice 3 (api/st2-requests): requests and Demandes (docs/plans/stage-2-api.md section 6)";
 const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
+const SLICE_5 =
+  "Stage 2, slice 5 (api/st2-reservations): reservations and the pickup code (docs/plans/stage-2-api.md section 8)";
+const SLICE_6 =
+  "Stage 2, slice 6 (api/st2-handover): the handover, purchases, reviews and M04 (docs/plans/stage-2-api.md section 9)";
+const SLICE_7 = "Stage 2, slice 7 (api/st2-storefront): the public storefront (docs/plans/stage-2-api.md section 10)";
 
 /**
  * The operations not built yet, and what builds each: Stage 2's, which its contract slice declared
@@ -152,6 +157,7 @@ export const PLANNED: Readonly<Record<string, string>> = {
   archiveCatalogEntry: SLICE_2B,
   listShopTypes: SLICE_2B,
   searchCatalog: SLICE_2B,
+  listCatalogBrands: SLICE_2B,
   getCatalogEntry: SLICE_2B,
   getCategorySchema: SLICE_2B,
   createStudioCatalogUpload: SLICE_2P,
@@ -190,6 +196,26 @@ export const PLANNED: Readonly<Record<string, string>> = {
   listThreadMessages: SLICE_4,
   sendThreadMessage: SLICE_4,
   reportThreadMessage: SLICE_4,
+  previewReservation: SLICE_5,
+  createReservation: SLICE_5,
+  getReservation: SLICE_5,
+  listMyReservations: SLICE_5,
+  cancelReservation: SLICE_5,
+  getPickupCode: SLICE_5,
+  reissuePickupCode: SLICE_5,
+  listBranchReservations: SLICE_5,
+  listBranchPurchases: SLICE_6,
+  getBranchPurchase: SLICE_6,
+  redeemPurchase: SLICE_6,
+  getPurchase: SLICE_6,
+  listMyPurchases: SLICE_6,
+  getBranchDashboard: SLICE_6,
+  createReview: SLICE_6,
+  listBranchReviews: SLICE_6,
+  respondToReview: SLICE_6,
+  reportReview: SLICE_6,
+  getPublicStorefront: SLICE_7,
+  listStorefrontReviews: SLICE_7,
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

@@ -18,8 +18,10 @@ import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } f
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
 import { CatalogCountsRequest } from "./schemas/catalog.ts";
+import { Redemption, ReservationCreate, ReviewCreate, ReviewResponseCreate } from "./schemas/counter.ts";
 import {
   BuyerUploadCreate,
+  ReportCreate,
   IntentChange,
   IntentCreate,
   OfferCreate,
@@ -98,7 +100,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(114);
+    expect(OPERATIONS.length).toBe(135);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -259,6 +261,37 @@ describe("the answers", () => {
     expect(closed).toEqual([]);
   });
 
+  it("add up in every example: an offer's or a reservation's total, a receipt's payments, nothing left to collect once handed over (spec §5, §14; T32)", () => {
+    let checked = 0;
+    const walk = (node: unknown, where: string): void => {
+      if (Array.isArray(node)) {
+        node.forEach((item, index) => {
+          walk(item, `${where}[${String(index)}]`);
+        });
+        return;
+      }
+      if (!isObject(node)) return;
+      const n = (key: string) => node[key] as number;
+      if ("unit_price_xof" in node && "quantity" in node && Array.isArray(node.fees) && "total_xof" in node) {
+        const fees = (node.fees as JsonObject[]).reduce((sum, fee) => sum + (fee.amount_xof as number), 0);
+        expect(n("total_xof"), where).toBe(n("unit_price_xof") * n("quantity") + fees);
+        checked += 1;
+      }
+      if ("paid_at_counter_xof" in node) {
+        expect(n("total_xof"), where).toBe(n("paid_at_counter_xof") + n("paid_online_xof") + n("outstanding_xof"));
+        checked += 1;
+      }
+      if (node.state === "collected" && "amount_due_xof" in node) {
+        expect(n("amount_due_xof"), where).toBe(0);
+        checked += 1;
+      }
+      for (const [key, child] of Object.entries(node)) walk(child, `${where}.${key}`);
+    };
+    for (const [id, examples] of Object.entries(SUCCESS_EXAMPLES))
+      for (const [name, example] of Object.entries(examples)) walk(example.value, `${id}/${name}`);
+    expect(checked).toBeGreaterThan(10);
+  });
+
   it("show an invited person by the last two digits of their number only (T21)", () => {
     const invited: unknown[] = [];
     const walk = (value: unknown): void => {
@@ -414,7 +447,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       "DocumentReadUrl.url",
       "ImageReadUrl.url",
       // Signed for each reader after the authorization check, short-lived (T14): a request's photos
-      // for its buyer and its eligible branches, an offer's photos for its buyer and its branch.
+      // for its buyer and its eligible branches, an offer's photos for its buyer alone (T71).
       "PrivatePhoto.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
@@ -423,15 +456,47 @@ describe("the projection rules (T9, T13, T14)", () => {
     ]);
   });
 
-  it("carries a token, a secret or a code only in the sign-in answers, and the error's own code", () => {
+  it("carries a token, a secret or a code only in the sign-in answers, the pickup code's own read, and the error's own code (T13)", () => {
     const secret = list.filter((p) => /token|secret|password|otp|^code$|pin$/iu.test(p.split(".").pop() ?? "")).sort();
     expect(secret).toEqual([
       "Error.code",
+      // The buyer's pickup code, from its encrypted copy (spec §14; T13).
+      "PickupCode.code",
       "SecondFactorEnrollment.otpauth_uri",
       "SecondFactorNeeded.second_factor_token",
       "Session.access_token",
       "Session.refresh_token",
     ]);
+    // The pickup code reaches one answer: getPickupCode's, a signed-in read by a path under the
+    // buyer's reservation, never a list, a command's answer (kept for its retries), a shop's or
+    // Studio's (T13).
+    const reaching = OPERATIONS.filter(
+      (op) =>
+        "json" in op.ok &&
+        properties({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` }).includes("PickupCode.code"),
+    );
+    expect(reaching.map((op) => op.id)).toEqual(["getPickupCode"]);
+    const [pickup] = reaching;
+    expect(pickup?.method).toBe("get");
+    expect(pickup?.path).toBe("/v1/reservations/{reservation_id}/pickup-code");
+    expect(pickup?.public).toBeUndefined();
+    expect(pickup?.idempotent).toBeUndefined();
+    // Nor by another name: no other answer field ends in "code" or takes six digits.
+    const sixDigits: string[] = [];
+    for (const [name, schema] of Object.entries(schemas))
+      if (isObject(schema) && isObject(schema.properties))
+        for (const [key, child] of Object.entries(schema.properties))
+          if (isObject(child) && child.pattern === "^[0-9]{6}$") sixDigits.push(`${name}.${key}`);
+    expect(sixDigits.filter((p) => list.includes(p))).toEqual(["PickupCode.code"]);
+    expect(list.filter((p) => /code$/iu.test(p.split(".").pop() ?? "")).sort()).toEqual([
+      "Error.code",
+      // ISO 3166's "BF": public, a locality's country.
+      "Locality.country_code",
+      "PickupCode.code",
+    ]);
+    // And the mock's code, the only one any lane builds on, appears in getPickupCode's examples alone.
+    for (const [id, examples] of Object.entries(SUCCESS_EXAMPLES))
+      if (id !== "getPickupCode") expect(JSON.stringify(examples), id).not.toContain('"000000"');
   });
 
   it("shows a branch to guests only through the public storefront's own fields, at every depth (W03; T9, T16)", () => {
@@ -523,7 +588,11 @@ describe("the projection rules (T9, T13, T14)", () => {
     ];
     const pinned: Record<string, string[]> = {
       CatalogEntry: catalogEntry,
-      CatalogEntryPage: [...of("CatalogEntryPage", ["items", "next_cursor"]), ...catalogEntry],
+      CatalogEntryPage: [...of("CatalogEntryPage", ["items", "next_cursor", "total"]), ...catalogEntry],
+      CatalogBrandPage: [
+        ...of("CatalogBrandPage", ["items", "next_cursor"]),
+        ...of("CatalogBrand", ["name", "entries"]),
+      ],
       CategorySchema: [
         ...of("CategorySchema", ["category_id", "version", "attributes"]),
         ...of("ChoiceAttribute", ["type", "key", "label", "required", "on_card", "comparison", "choices"]),
@@ -572,6 +641,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     const answers: Record<string, string> = {
       listShopTypes: "ShopTypeList",
       searchCatalog: "CatalogEntryPage",
+      listCatalogBrands: "CatalogBrandPage",
       getCatalogEntry: "CatalogEntry",
       getCategorySchema: "CategorySchema",
       listBranchProducts: "BranchProductPage",
@@ -586,10 +656,12 @@ describe("the projection rules (T9, T13, T14)", () => {
       expect(refName(content.schema), id).toBe(schema);
     }
     expect(
-      OPERATIONS.filter((op) => op.public && /^\/v1\/(?:catalog\/entries|shop-types|categories\/)/u.test(op.path))
+      OPERATIONS.filter(
+        (op) => op.public && /^\/v1\/(?:catalog\/(?:entries|brands)|shop-types|categories\/)/u.test(op.path),
+      )
         .map((op) => op.id)
         .sort(),
-    ).toEqual(["getCatalogEntry", "getCategorySchema", "listShopTypes", "searchCatalog"]);
+    ).toEqual(["getCatalogEntry", "getCategorySchema", "listCatalogBrands", "listShopTypes", "searchCatalog"]);
     const status = (schemas.CatalogEntryStatus as JsonObject).enum;
     expect(status).toEqual(["published", "archived"]);
     const kind = ((schemas.CatalogImage as JsonObject).properties as JsonObject).kind as JsonObject;
@@ -783,6 +855,197 @@ describe("the projection rules (T9, T13, T14)", () => {
     );
   });
 
+  it("shows the counter to a branch's staff, and a storefront and its reviews to guests, only through their own fields, at every depth (spec §14, §20; T8, T9, T13, T16; FQ44, FQ48)", () => {
+    // A shop reads a reservation and a purchase by reference, never a buyer's name, phone, budget or
+    // pickup code; a guest reads a review without its author, purchase or price. Whoever adds a field
+    // here adds it to its audience's whitelist on purpose.
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...of("ZoneRef", ["id", "name"])];
+    const product = [
+      ...of("OfferProduct", ["variant", "catalog_version", "condition", "alternative"]),
+      ...of("CatalogVariantSummary", [
+        "id",
+        "title",
+        "attributes",
+        "image",
+        "brand",
+        "model",
+        "grade",
+        "generic",
+        "pack",
+      ]),
+      ...["ChoiceValue", "NumberValue", "BooleanValue"].flatMap((schema) =>
+        of(schema, ["type", "key", "label", "display", "on_card", "value"]),
+      ),
+      ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+      ...of("CatalogImageSize", ["width", "url"]),
+      ...of("Pack", ["count", "container", "size"]),
+      ...of("PackSize", ["value", "unit"]),
+    ];
+    const reservation = [
+      ...of("BranchReservation", [
+        "id",
+        "reference",
+        "state",
+        "branch",
+        "product",
+        "quantity",
+        "total_xof",
+        "amount_due_xof",
+        "deadline",
+        "on_hold",
+        "stock_exception",
+        "purchase_id",
+        "created_at",
+      ]),
+      ...branch,
+      ...product,
+    ];
+    // No time beyond the purchase's month: a shop can't match a review to a handover (FQ44).
+    const review = [
+      ...of("BranchReview", [
+        "id",
+        "price_compliance",
+        "accuracy",
+        "availability",
+        "service",
+        "collection",
+        "text",
+        "purchase_month",
+        "response",
+        "branch",
+        "hidden",
+        "reported",
+      ]),
+      ...of("ReviewResponse", ["text", "responded_at"]),
+      ...branch,
+    ];
+    const pinned: Record<string, string[]> = {
+      BranchReservation: reservation,
+      BranchReservationPage: [...of("BranchReservationPage", ["items", "next_cursor", "server_time"]), ...reservation],
+      BranchPurchasePage: [
+        ...of("BranchPurchasePage", ["items", "next_cursor", "server_time"]),
+        ...of("BranchPurchaseSummary", [
+          "id",
+          "reference",
+          "state",
+          "title",
+          "quantity",
+          "amount_due_xof",
+          "on_hold",
+          "deadline",
+          "handed_over_at",
+        ]),
+      ],
+      BranchPurchase: [
+        ...of("BranchPurchase", [
+          "id",
+          "reference",
+          "state",
+          "branch",
+          "product",
+          "quantity",
+          "amount_due_xof",
+          "on_hold",
+          "reservation_id",
+          "deadline",
+          "receipt",
+          "server_time",
+          "handed_over_by",
+        ]),
+        ...of("Receipt", [
+          "product",
+          "quantity",
+          "branch",
+          "total_xof",
+          "paid_at_counter_xof",
+          "paid_online_xof",
+          "outstanding_xof",
+          "counter_receipt_reference",
+          "handed_over_at",
+        ]),
+        ...branch,
+        ...product,
+      ],
+      BranchDashboard: [
+        ...of("BranchDashboard", [
+          "branch",
+          "pickups_due",
+          "on_hold",
+          "stock_exceptions",
+          "unanswered_leads",
+          "offers_to_reconfirm",
+          "server_time",
+        ]),
+        ...branch,
+      ],
+      BranchReview: review,
+      BranchReviewPage: [...of("BranchReviewPage", ["items", "next_cursor", "server_time"]), ...review],
+      PublicStorefrontView: [
+        ...of("PublicStorefrontView", ["storefront", "other_branches", "server_time"]),
+        ...properties({ $ref: "#/components/schemas/PublicStorefront" }),
+        ...of("StorefrontLink", ["public_id", "name", "zone", "standing"]),
+      ],
+      PublicReviewPage: [
+        ...of("PublicReviewPage", ["summary", "items", "next_cursor"]),
+        ...of("RatingSummary", ["reviews", "price_compliance", "accuracy", "availability", "service", "collection"]),
+        ...of("PublicReview", [
+          "id",
+          "price_compliance",
+          "accuracy",
+          "availability",
+          "service",
+          "collection",
+          "text",
+          "purchase_month",
+          "response",
+        ]),
+        ...of("ReviewResponse", ["text", "responded_at"]),
+      ],
+    };
+    for (const [schema, fields] of Object.entries(pinned)) {
+      expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
+        [...new Set(fields)].sort(),
+      );
+    }
+    // Every operation of a branch's counter and reviews, and every public storefront read, answers
+    // one of the pinned schemas, or a receipt.
+    const answers: Record<string, string> = {
+      listBranchReservations: "BranchReservationPage",
+      listBranchPurchases: "BranchPurchasePage",
+      getBranchPurchase: "BranchPurchase",
+      redeemPurchase: "BranchPurchase",
+      getBranchDashboard: "BranchDashboard",
+      listBranchReviews: "BranchReviewPage",
+      respondToReview: "BranchReview",
+      reportReview: "ReportReceipt",
+      getPublicStorefront: "PublicStorefrontView",
+      listStorefrontReviews: "PublicReviewPage",
+    };
+    for (const [id, schema] of Object.entries(answers)) {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      if (!op) throw new Error(`${id} isn't declared`);
+      const responses = operationOf(op.path, op.method).responses as Record<string, JsonObject>;
+      const content = (responses[String(op.ok.status)]?.content as JsonObject)["application/json"] as JsonObject;
+      expect(refName(content.schema), id).toBe(schema);
+    }
+    // The map is every such operation, found from the paths, so a new one can't answer an unpinned
+    // schema unseen: the public reads under /v1/storefronts/, and the branch's counter and reviews
+    // under its id (T20), with the handover, which names its branch in the body.
+    const counter =
+      /^\/v1\/(?:storefronts\/|branches\/\{branch_id\}\/(?:reservations|purchases|dashboard|reviews)|purchases\/\{purchase_id\}\/redeem$)/u;
+    expect(
+      OPERATIONS.filter((op) => counter.test(op.path))
+        .map((op) => op.id)
+        .sort(),
+    ).toEqual(Object.keys(answers).sort());
+    expect(
+      OPERATIONS.filter((op) => op.public && op.path.startsWith("/v1/storefronts/"))
+        .map((op) => op.id)
+        .sort(),
+    ).toEqual(["getPublicStorefront", "listStorefrontReviews"]);
+  });
+
   it("carries no document's contents or storage path", () => {
     expect(list.filter((p) => /(?:storage|bucket|object|path|contents|bytes)$/iu.test(p))).toEqual([]);
   });
@@ -880,7 +1143,7 @@ describe("the request schemas", () => {
     ).toBe(false);
   });
 
-  it("register products only explicitly, one to 100 rows, a variant in a condition (cat §5.2, §12.1)", () => {
+  it("register products only explicitly, one to 100 rows, a variant in a condition, its availability optional (cat §5.1, §5.2, §12.1)", () => {
     const register = Schema.Compile(BranchProductRegistration);
     const row = { variant_id: "var_ecranor_43ex1", condition: "new" };
     expect(register.Check({ selections: [row], confirmed: true })).toBe(true);
@@ -892,6 +1155,10 @@ describe("the request schemas", () => {
     expect(register.Check({ selections: [{ variant_id: row.variant_id }], confirmed: true })).toBe(false);
     expect(register.Check({ selections: [row, { ...row }], confirmed: true })).toBe(false);
     expect(register.Check({ selections: [row, { ...row, condition: "used" }], confirmed: true })).toBe(true);
+    for (const availability of ["available", "unknown", "unavailable"])
+      expect(register.Check({ selections: [{ ...row, availability }], confirmed: true }), availability).toBe(true);
+    expect(register.Check({ selections: [{ ...row, availability: "in_stock" }], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [{ ...row, quantity: 3 }], confirmed: true })).toBe(false);
     const change = Schema.Compile(BranchProductChanges);
     const pause = { action: "pause", registration_id: "bpr_1", expected_version: 1 };
     expect(change.Check({ changes: [pause], confirmed: true })).toBe(true);
@@ -1066,6 +1333,73 @@ describe("the request schemas", () => {
     expect(message.Check({ body: "x".repeat(1001) })).toBe(false);
     expect(message.Check({ body: "Bonjour", author: "branch" })).toBe(false);
     expect(message.Check({ body: "Bonjour", author_name: "Awa" })).toBe(false);
+  });
+
+  it("reserve an offer at the version reviewed, naming its branch, variant, quantity and accepted total (spec §14, §28; T27)", () => {
+    const reserve = Schema.Compile(ReservationCreate);
+    const ok = {
+      source: { type: "offer", offer_id: "off_tv43_boutique_a", offer_version: 2 },
+      branch_id: "br_boutique_a_gounghin",
+      variant_id: "var_ecranor_43ex1",
+      quantity: 1,
+      accepted_total_xof: 165_000,
+    };
+    expect(reserve.Check(ok)).toBe(true);
+    for (const field of ["source", "branch_id", "variant_id", "quantity", "accepted_total_xof"]) {
+      const without = Object.fromEntries(Object.entries(ok).filter(([name]) => name !== field));
+      expect(reserve.Check(without), field).toBe(false);
+    }
+    expect(reserve.Check({ ...ok, source: { ...ok.source, offer_version: 0 } })).toBe(false);
+    expect(reserve.Check({ ...ok, source: { type: "retail_quote", quote_id: "q_1", quote_version: 1 } })).toBe(false);
+    expect(reserve.Check({ ...ok, source: { ...ok.source, unit_price_xof: 160_000 } })).toBe(false);
+    expect(reserve.Check({ ...ok, quantity: 0 })).toBe(false);
+    expect(reserve.Check({ ...ok, accepted_total_xof: 0 })).toBe(false);
+    expect(reserve.Check({ ...ok, accepted_total_xof: 165_000.5 })).toBe(false);
+    expect(reserve.Check({ ...ok, max_total_xof: 185_000 })).toBe(false);
+  });
+
+  it("confirm a handover with six digits, the balance the cashier confirmed and the shop's receipt number (spec §14, §28; T13, T25)", () => {
+    const redeem = Schema.Compile(Redemption);
+    const ok = { branch_id: "br_boutique_a_gounghin", code: "000000", expected_balance_xof: 165_000 };
+    expect(redeem.Check(ok)).toBe(true);
+    expect(redeem.Check({ ...ok, counter_receipt_reference: "F-0412" })).toBe(true);
+    expect(redeem.Check({ ...ok, expected_balance_xof: 0 })).toBe(true);
+    for (const code of ["00000", "0000000", "12a456", " 123456", "123 456"])
+      expect(redeem.Check({ ...ok, code }), code).toBe(false);
+    for (const field of ["branch_id", "code", "expected_balance_xof"]) {
+      const without = Object.fromEntries(Object.entries(ok).filter(([name]) => name !== field));
+      expect(redeem.Check(without), field).toBe(false);
+    }
+    expect(redeem.Check({ ...ok, expected_balance_xof: -1 })).toBe(false);
+    expect(redeem.Check({ ...ok, counter_receipt_reference: "N° 412" })).toBe(true);
+    expect(redeem.Check({ ...ok, counter_receipt_reference: "" })).toBe(false);
+    expect(redeem.Check({ ...ok, counter_receipt_reference: " F-0412" })).toBe(false);
+    expect(redeem.Check({ ...ok, counter_receipt_reference: "x".repeat(41) })).toBe(false);
+    expect(redeem.Check({ ...ok, reservation_id: "res_tv43_a" })).toBe(false);
+  });
+
+  it("review a purchase with five ratings kept apart, each a whole 1 to 5, and respond or report as the branch the path names (spec §20; T20; FQ44)", () => {
+    const create = Schema.Compile(ReviewCreate);
+    const ratings = { price_compliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 };
+    expect(create.Check(ratings)).toBe(true);
+    expect(create.Check({ ...ratings, text: "Téléviseur conforme." })).toBe(true);
+    for (const key of Object.keys(ratings)) {
+      const without = Object.fromEntries(Object.entries(ratings).filter(([name]) => name !== key));
+      expect(create.Check(without), key).toBe(false);
+      for (const value of [0, 6, 4.5])
+        expect(create.Check({ ...ratings, [key]: value }), `${key} ${String(value)}`).toBe(false);
+    }
+    expect(create.Check({ ...ratings, text: "" })).toBe(false);
+    expect(create.Check({ ...ratings, text: "x".repeat(501) })).toBe(false);
+    expect(create.Check({ ...ratings, author_name: "Ben" })).toBe(false);
+    // The branch is named by the path (T20), never again in the body.
+    const respond = Schema.Compile(ReviewResponseCreate);
+    expect(respond.Check({ text: "Merci." })).toBe(true);
+    expect(respond.Check({ branch_id: "br_boutique_a_gounghin", text: "Merci." })).toBe(false);
+    expect(respond.Check({ text: "" })).toBe(false);
+    const report = Schema.Compile(ReportCreate);
+    expect(report.Check({ reason: "abusive" })).toBe(true);
+    expect(report.Check({ reason: "unfavourable" })).toBe(false);
   });
 
   it("take a buyer's own photo as JPEG or PNG up to 10 MB, for a request or a support case (spec §4; T14)", () => {
