@@ -24,6 +24,7 @@ import { Icon } from "../../icons.tsx";
 import { PageHead } from "../head.tsx";
 import { Refused } from "../refused.tsx";
 import { StatusPanel } from "../status.tsx";
+import { CatalogSections } from "./sections.tsx";
 
 export const metadata: Metadata = { title: t("catalog.queue.title") };
 
@@ -116,6 +117,7 @@ export default async function ProposalQueuePage({
       <PageHead section={section} badge={badge} title={title}>
         {refreshed === null || items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
+      <CatalogSections current="proposals" />
       <nav aria-label={t("catalog.queue.filters")}>
         <ul className="chips">
           {[null, ...STATUSES].map((choice) => {

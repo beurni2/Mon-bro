@@ -1347,6 +1347,312 @@ h3 {
   border-top: 1px solid var(--hairline);
 }
 
+/* S02's catalog, as handoff 3's F16 to F21 draw it (part 3's editable/style.css). */
+
+/* F16's filters: the search field with its magnifier, the selects, then the button. */
+.catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+}
+
+.catalog-filters > .select-input {
+  width: auto;
+  max-width: 100%;
+}
+
+.search-field {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+  min-height: var(--mon_bro-touch-target);
+  padding: 0 12px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-secondary);
+}
+
+.search-field:focus-within {
+  outline: 2px solid var(--mon_bro-forest);
+  outline-offset: 2px;
+}
+
+.search-field input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--mon_bro-touch-target) - 2px);
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--mon_bro-ink);
+  font: inherit;
+}
+
+.search-field input:focus {
+  outline: none;
+}
+
+.search-field input::placeholder {
+  color: var(--mon_bro-secondary);
+  opacity: 1;
+}
+
+/* F16's rows: the entry's title over its photograph's 48-point box and label; each cell a stack. */
+.datatable.entries tbody th,
+.datatable.entries tbody td {
+  height: auto;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.datatable.entries thead th:nth-child(1) {
+  width: 38%;
+}
+
+.datatable.entries thead th:nth-child(2) {
+  width: 28%;
+}
+
+.entry-title {
+  display: block;
+  font-weight: 700;
+}
+
+.cell-stack {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.tinyphoto {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+  margin-top: var(--mon_bro-space-1);
+  font-weight: 400;
+}
+
+.thumb {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--mon_bro-control);
+  border-radius: 8px;
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-secondary);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mon_bro-space-1);
+}
+
+/* F17's and F18's fields, two a row, each label over its value's box; read here, edited in 2b. */
+.fieldgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mon_bro-space-3);
+  margin: 0;
+}
+
+.fieldbox {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+  min-width: 0;
+}
+
+.fieldbox.wide {
+  grid-column: 1 / -1;
+}
+
+.fieldbox dt {
+  font-weight: 700;
+}
+
+.readout {
+  margin: 0;
+  min-height: var(--mon_bro-touch-target);
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+  overflow-wrap: anywhere;
+}
+
+/* The catalog photograph's box: dashed, its label, its kind in a pill, "Visuel non disponible". */
+.catalogphoto {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 10rem;
+  padding: var(--mon_bro-space-2);
+  border: 1px dashed var(--mon_bro-control);
+  border-radius: 12px;
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-secondary);
+  text-align: center;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.catalogphoto.compact {
+  min-height: 7rem;
+}
+
+.imagekind {
+  display: inline-flex;
+  padding: 1px 8px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 99px;
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-ink);
+}
+
+/* An id or a key in a row's value breaks anywhere rather than push the page sideways. */
+.row dd.code {
+  overflow-wrap: anywhere;
+}
+
+.missingcaption {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+
+/* F19's and F21's head of a card: the title and its line beside a small photograph's box. */
+.mediahead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: var(--mon_bro-space-3);
+}
+
+/* F19's checks, one a line with its pictogram and its result. */
+.checklist {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+.checklist li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+}
+
+.checklist li.failed .icon {
+  color: var(--mon_bro-critical);
+}
+
+/* F20's two phones, side by side, each 330 points at most. */
+.equalgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--mon_bro-space-4);
+}
+
+.phonepreview {
+  width: min(100%, 20.625rem);
+  margin: 0 auto;
+  padding: var(--mon_bro-space-4);
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 20px;
+  background: var(--mon_bro-cream);
+}
+
+.phonepreview .mediahead {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.phonepreview .badge {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+/* The phones' buttons are pictures of the app's, not controls. */
+.button-look {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--mon_bro-touch-target);
+  border: 1px solid var(--mon_bro-forest);
+  border-radius: var(--mon_bro-radius-control);
+  color: var(--mon_bro-forest);
+  font-weight: 700;
+}
+
+.link-look {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mon_bro-space-1);
+  color: var(--mon_bro-forest);
+  font-weight: 600;
+}
+
+/* F20's note, its help under it, then "Publier la version N". */
+.publish-line {
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+.publish-line > .primary {
+  width: auto;
+  justify-self: start;
+}
+
+.plain-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checkline {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-2);
+  min-height: var(--mon_bro-touch-target);
+  font-weight: 600;
+}
+
+.checkline input {
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--mon_bro-forest);
+}
+
+/* F21's record of the action: a forest edge. */
+.card.audit {
+  border-left: 3px solid var(--mon_bro-forest);
+}
+
+.secondary-button.wide {
+  width: 100%;
+}
+
+.panel.with-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-2);
+}
+
 @media (max-width: 959px) {
   /* The bar keeps its height; the page takes the rest. */
   .studio {
@@ -1388,6 +1694,20 @@ h3 {
 
   .recordgrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* F17's and F18's fields one a line; F20's button the whole width. */
+  .fieldgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .publish-line > .primary {
+    width: 100%;
+  }
+
+  .catalog-filters > .select-input,
+  .catalog-filters > .secondary-button {
+    width: 100%;
   }
 
   /* Tables stack, one card-like block per row: its name, then each value after its column's word

@@ -374,6 +374,125 @@ const switchChanges = {
   status: 200,
 } as const;
 
+// S02's catalog entries (Stage 2, slice 2a), in the contract's catalog-v2 world
+// (packages/contracts/src/fixtures/catalog-v2.ts): Télésahel 43TS, published as version 1 with
+// `dev`'s placeholder (FQ56), and a draft of version 2 stating its Wi-Fi once verified (cat §8.2);
+// Télésahel 32TS, a draft never published; the family Smart TV 43 pouces and its two variants.
+const ENTRIES = "/v1/studio/catalog-entries";
+const tv43 = { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" };
+const screen43 = {
+  type: "number",
+  key: "ecran_pouces",
+  label: "Écran",
+  value: 43,
+  display: "43 pouces",
+  on_card: true,
+};
+const wifiYes = { type: "boolean", key: "wifi", label: "Wi-Fi", value: true, display: "Oui", on_card: true };
+const founderOperator = { user_id: "usr_founder" };
+const telesahelV1 = {
+  number: 1,
+  title: "Télésahel 43TS · 43 pouces",
+  brand: "Télésahel",
+  model: "43TS",
+  pack: { count: 1 },
+  generic: false,
+  attributes: [screen43],
+  conditions: ["new", "used"],
+  aliases: [],
+  placeholder: true,
+  schema_version: 1,
+  ready_for_review: false,
+  saved_at: "2026-12-01T10:00:00Z",
+  saved_by: founderOperator,
+  published_at: "2026-12-01T10:10:00Z",
+  published_by: founderOperator,
+};
+const telesahelV2 = {
+  number: 2,
+  title: "Télésahel 43TS · 43 pouces",
+  brand: "Télésahel",
+  model: "43TS",
+  pack: { count: 1 },
+  generic: false,
+  attributes: [screen43, wifiYes],
+  conditions: ["new", "used"],
+  aliases: ["télé télésahel 43"],
+  placeholder: true,
+  schema_version: 1,
+  ready_for_review: true,
+  saved_at: "2026-12-02T08:35:00Z",
+  saved_by: founderOperator,
+};
+const telesahel = {
+  id: "var_telesahel_43ts",
+  kind: "variant",
+  state: "published",
+  category_id: "cat_televiseurs",
+  family: tv43,
+  published: telesahelV1,
+  equivalence_key: "televiseurs|telesahel|43ts|1",
+  registrations: 1,
+  version: 2,
+  created_at: "2026-12-01T10:20:00Z",
+  updated_at: "2026-12-01T10:30:00Z",
+};
+const telesahelDraft = { ...telesahel, draft: telesahelV2, version: 3, updated_at: "2026-12-02T08:35:00Z" };
+const telesahelCard = {
+  kind: "variant",
+  id: "var_telesahel_43ts",
+  title: "Télésahel 43TS · 43 pouces",
+  brand: "Télésahel",
+  model: "43TS",
+  generic: false,
+  pack: { count: 1 },
+  attributes: [screen43, wifiYes],
+  status: "published",
+  version: 2,
+  category_id: "cat_televiseurs",
+  schema_version: 1,
+  family: tv43,
+  conditions: ["new", "used"],
+};
+const allPassed = [
+  { check: "schema", passed: true },
+  { check: "required_attributes", passed: true },
+  { check: "image", passed: true },
+  { check: "duplicates", passed: true },
+  { check: "conditions", passed: true },
+  { check: "family", passed: true },
+];
+const entry = {
+  operation: "getStudioCatalogEntry",
+  method: "GET",
+  path: `${ENTRIES}/{entry_id}`,
+  status: 200,
+} as const;
+const publishPreview = {
+  operation: "previewCatalogPublish",
+  method: "GET",
+  path: `${ENTRIES}/{entry_id}/publish-preview`,
+  status: 200,
+} as const;
+const publication = {
+  operation: "publishCatalogEntry",
+  method: "POST",
+  path: `${ENTRIES}/{entry_id}/publications`,
+  status: 201,
+} as const;
+const draftDiscard = {
+  operation: "discardCatalogDraft",
+  method: "POST",
+  path: `${ENTRIES}/{entry_id}/draft-discards`,
+  status: 201,
+} as const;
+const catalogError = (code: string, message: string, request_id: string, extra: object = {}) => ({
+  code,
+  message,
+  request_id,
+  ...extra,
+});
+
 export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Localités et zones, as F27 opens it: Ouagadougou not yet open, its zones ready.
   "web-ouagadougou-closed": {
@@ -922,5 +1041,130 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     path: "/v1/studio/staff",
     status: 200,
     body: { items: [] },
+  },
+  // S02 / Variante (F18): Télésahel 43TS, version 1 published, its draft of version 2 ready for review.
+  "web-entry-telesahel": { ...entry, body: telesahelDraft },
+  // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
+  "web-entry-telesahel-32": {
+    ...entry,
+    body: {
+      id: "var_telesahel_32ts",
+      kind: "variant",
+      state: "draft",
+      category_id: "cat_televiseurs",
+      family: { id: "prd_smart_tv_32", title: "Smart TV 32 pouces" },
+      draft: {
+        ...telesahelV2,
+        number: 1,
+        title: "Télésahel 32TS · 32 pouces",
+        model: "32TS",
+        attributes: [{ ...screen43, value: 32, display: "32 pouces" }],
+        conditions: ["new"],
+        aliases: [],
+        placeholder: false,
+        ready_for_review: false,
+        saved_at: SERVER_TIME,
+      },
+      registrations: 0,
+      version: 1,
+      created_at: SERVER_TIME,
+      updated_at: SERVER_TIME,
+    },
+  },
+  // S02 / Famille (F17)'s variants: the family's, drafts included.
+  "web-tv43-variants": {
+    operation: "listStudioCatalog",
+    method: "GET",
+    path: ENTRIES,
+    status: 200,
+    body: {
+      items: [
+        telesahelDraft,
+        {
+          ...telesahel,
+          id: "var_ecranor_43ex1",
+          published: { ...telesahelV1, title: "Écranor 43EX1 · 43 pouces", brand: "Écranor", model: "43EX1" },
+          equivalence_key: "televiseurs|ecranor|43ex1|1",
+          registrations: 2,
+        },
+      ],
+    },
+  },
+  // F20 with a probable duplicate by exact attributes to name as a different product; every other
+  // check passed.
+  "web-preview-duplicate-only": {
+    ...publishPreview,
+    body: {
+      entry_id: "var_telesahel_43ts",
+      draft_number: 2,
+      checks: allPassed.map((c) => (c.check === "duplicates" ? { ...c, passed: false } : c)),
+      publishable: false,
+      duplicates: [{ id: "var_smart_tv_43_generique", kind: "variant", title: "Smart TV 43 pouces Wi-Fi" }],
+      card: telesahelCard,
+      server_time: SERVER_TIME,
+    },
+  },
+  // F21: version 2 published by Ben.
+  "web-telesahel-published": {
+    ...publication,
+    body: {
+      ...telesahel,
+      published: { ...telesahelV2, published_at: SERVER_TIME, published_by: ben },
+      version: 4,
+      updated_at: SERVER_TIME,
+    },
+  },
+  // The API's checks again at publication: the image's approval withdrawn meanwhile (cat §3.2).
+  "web-publish-checks-failed": {
+    ...publication,
+    status: 409,
+    body: catalogError(
+      "CATALOG_CHECKS_FAILED",
+      "Publication impossible tant qu’une vérification n’est pas validée.",
+      "req_web_publish_checks",
+      { failed_checks: ["image"] },
+    ),
+  },
+  // The draft saved again since the page read it.
+  "web-publish-changed": {
+    ...publication,
+    status: 409,
+    body: catalogError(
+      "VERSION_CONFLICT",
+      "Ces informations ont été modifiées entre-temps. Recharger la page avant de réessayer.",
+      "req_web_publish_changed",
+      { current_version: 4 },
+    ),
+  },
+  // The draft discarded, or already published, meanwhile.
+  "web-publish-no-draft": {
+    ...publication,
+    status: 409,
+    body: catalogError(
+      "STATE_CONFLICT",
+      "Cette action n’est plus possible dans l’état actuel.",
+      "req_web_publish_no_draft",
+    ),
+  },
+  // Télésahel 43TS's draft discarded: its published version 1 unchanged.
+  "web-telesahel-discarded": { ...draftDiscard, body: { ...telesahel, version: 4, updated_at: SERVER_TIME } },
+  // The catalog refused to a role that isn't an administrator's (cat §13.1).
+  // The discard refused to this account (FORBIDDEN): the refused state, without signing out.
+  "web-discard-forbidden": {
+    ...draftDiscard,
+    status: 403,
+    body: catalogError("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_discard_forbidden"),
+  },
+  "web-catalog-forbidden": {
+    operation: "listStudioCatalog",
+    method: "GET",
+    path: ENTRIES,
+    status: 403,
+    body: catalogError("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_catalog_forbidden"),
+  },
+  "web-entry-missing": {
+    ...entry,
+    status: 404,
+    body: catalogError("NOT_FOUND", "Cet élément est introuvable.", "req_web_entry_missing"),
   },
 };

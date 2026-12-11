@@ -1,0 +1,466 @@
+// S02's catalog entries against the contract's mock (handoff 3's F16 to F21; cat §2, §3.2, §11;
+// ux §19, §27; T7, T54, T64, T71; FQ53, FQ56): the catalog's list, filtered and empty (F16), a variant
+// and a family read (F17, F18), the checks before publishing (F19), the mobile preview and the
+// publication (F20, F21), the API's refusals at publication, a publication that got no answer, the
+// discard and its retry, and the refused and missing states, with what Studio's server sent the API:
+// each query, each publication's body, Idempotency-Key and If-Match.
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const ENTRY = "/catalogue/produits/var_telesahel_43ts";
+const PUBLICATIONS = "/v1/studio/catalog-entries/var_telesahel_43ts/publications";
+const DISCARDS = "/v1/studio/catalog-entries/var_telesahel_43ts/draft-discards";
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
+
+async function signIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, choices);
+  await resetSeen();
+}
+
+async function openEntry(page: Page, context: BrowserContext, choices: Readonly<Record<string, string>> = {}) {
+  await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel", ...choices });
+  await page.goto(ENTRY);
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+}
+
+/** The field of F17's and F18's card with this label. */
+const field = (page: Page, label: string) =>
+  page
+    .getByRole("region", { name: /^Contenu de la version/u })
+    .locator(".fieldbox", { has: page.locator("dt").getByText(label, { exact: true }) })
+    .locator("dd");
+
+test("the catalog lists each entry with its photograph's label, kind, version and states (F16)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  await page.goto("/catalogue/produits");
+  await expect(title(page)).toHaveText("Catalogue Mon Bro");
+  await expect(page.getByText(/^Familles et variantes · dernière actualisation le .+ à /u)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Familles et variantes", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const search = page.getByRole("search", { name: "Rechercher dans le catalogue" });
+  await expect(search.getByRole("searchbox", { name: "Rechercher dans le catalogue" })).toBeVisible();
+  await expect(search.getByRole("combobox", { name: "Catégorie" }).getByRole("option")).toHaveText([
+    "Toutes les catégories",
+    "Électronique",
+    " Téléviseurs",
+  ]);
+  await expect(search.getByRole("combobox", { name: "État" }).getByRole("option")).toHaveText([
+    "Tous les états",
+    "Brouillon",
+    "En revue",
+    "Publié",
+    "Archivé",
+  ]);
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(5);
+  const ecranor = rows.filter({ hasText: "Écranor 43EX1" });
+  await expect(ecranor).toContainText("Photo du catalogue · exacte");
+  await expect(ecranor).toContainText("Visuel non disponible");
+  await expect(ecranor).toContainText("Variante exacte");
+  await expect(ecranor).toContainText("var_ecranor_43ex1 · version 1");
+  await expect(ecranor).toContainText("Publié");
+  await expect(ecranor.getByRole("link", { name: "Ouvrir la variante · Écranor 43EX1 · 43 pouces" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_ecranor_43ex1",
+  );
+  const family = rows.filter({ hasText: "Smart TV 43 pouces" });
+  await expect(family).toContainText("Photo du catalogue · représentative");
+  await expect(family).toContainText("Famille");
+  await expect(family.getByRole("link", { name: /^Ouvrir la famille/u })).toBeVisible();
+  const draft = rows.filter({ hasText: "Télésahel 32TS" });
+  await expect(draft).toContainText("Aucune photo approuvée");
+  await expect(draft).not.toContainText("Visuel non disponible");
+  await expect(draft).toContainText("Brouillon");
+  expect((await sent("/v1/studio/catalog-entries")).map((r) => r.path)).toEqual(["/v1/studio/catalog-entries"]);
+  await accessible(page);
+  await shoot(page, "S02-catalogue");
+});
+
+test("an empty catalog and a search with no result are told apart, and the filters reach the API (F16)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { listStudioCatalog: "example=nothing" });
+  await page.goto("/catalogue/produits");
+  const empty = page.getByRole("region", { name: "Catalogue vide" });
+  await expect(empty).toContainText("Ajoutez une première famille ou variante.");
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-catalogue-vide", ["1280", "390"]);
+
+  await page.getByRole("searchbox", { name: "Rechercher dans le catalogue" }).fill("  télé   43 ");
+  await page.getByRole("combobox", { name: "Catégorie" }).selectOption("cat_televiseurs");
+  await page.getByRole("combobox", { name: "État" }).selectOption("review");
+  await page.getByRole("button", { name: "Rechercher" }).click();
+  await expect(page).toHaveURL(/\/catalogue\/produits\?q=/u);
+  const none = page.getByRole("region", { name: "Aucun résultat pour ces filtres" });
+  await expect(none).toContainText("Modifiez les critères de recherche.");
+  await expect(none.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/catalogue/produits");
+  await expect(page.getByRole("combobox", { name: "État" })).toHaveValue("review");
+  const queries = (await sent("/v1/studio/catalog-entries")).map((r) => r.path);
+  expect(queries.at(-1)).toBe(
+    "/v1/studio/catalog-entries?q=t%C3%A9l%C3%A9+43&state=review&category_id=cat_televiseurs",
+  );
+  await accessible(page);
+  await shoot(page, "S02-catalogue-aucun-resultat", ["1280", "390"]);
+});
+
+test("the catalog is an administrator's: another role gets the refused state", async ({ page, context }) => {
+  await signIn(context, {
+    getStudioOverview: "example=web-support",
+    listStudioCatalog: "example=web-catalog-forbidden",
+  });
+  await page.goto("/catalogue/produits");
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.getByText("Votre rôle Support ne permet pas d’ouvrir cet écran.")).toBeVisible();
+  await expect(page.getByText("Référence req_web_catalog_forbidden")).toBeVisible();
+  await accessible(page);
+});
+
+test("a variant reads as F18 draws it, with what its draft changes from the published version (T64)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context);
+  await expect(
+    page.getByText("Variante exacte · var_telesahel_43ts · version 2 brouillon · famille Smart TV 43 pouces", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.locator(".page-head .badge")).toHaveText(["Environnement dev", "Publié", "En revue"]);
+  await expect(field(page, "Marque")).toHaveText("Télésahel");
+  await expect(field(page, "Référence fabricant")).toHaveText("43TS");
+  await expect(field(page, "Écran")).toHaveText("43 pouces");
+  await expect(field(page, "Wi-Fi")).toHaveText("Oui");
+  await expect(field(page, "Conditionnement")).toHaveText("À l’unité");
+  await expect(field(page, "États autorisés")).toHaveText("Neuf ou occasion");
+  await expect(field(page, "Alias")).toHaveText("télé télésahel 43");
+  const photo = page.getByRole("region", { name: "Photo du catalogue" });
+  await expect(photo).toContainText("provisoire");
+  await expect(photo).toContainText("Visuel provisoire de démonstration (dev)");
+  const versions = page.getByRole("region", { name: "Versions conservées" });
+  await expect(versions.getByRole("listitem")).toHaveText([
+    "v1 · publiée · 1er décembre à 10:10",
+    "v2 · brouillon prêt pour la revue · 2 décembre à 08:35",
+  ]);
+  await expect(versions.getByRole("link", { name: "Smart TV 43 pouces" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/prd_smart_tv_43",
+  );
+  const changes = page.getByRole("region", { name: "Changements du brouillon" });
+  await expect(changes.getByRole("listitem")).toHaveText([
+    "Alias ajoutés · télé télésahel 43",
+    "Attributs ajoutés · Wi-Fi : Oui",
+  ]);
+  await expect(changes).toContainText("Marque, modèle décrit et attributs distinctifs inchangés.");
+  await expect(page.getByRole("region", { name: "Utilisation" })).toContainText("televiseurs|telesahel|43ts|1");
+  await expect(page.getByRole("button", { name: "Vérifier avant publication" })).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S02-variante");
+});
+
+test("a family reads as F17 draws it, with its variants read by family (FQ53)", async ({ page, context }) => {
+  await signIn(context, { getStudioCatalogEntry: "example=family", listStudioCatalog: "example=web-tv43-variants" });
+  await page.goto("/catalogue/produits/prd_smart_tv_43");
+  await expect(title(page)).toHaveText("Smart TV 43 pouces");
+  await expect(page.getByText("Famille · prd_smart_tv_43 · version 2 publiée", { exact: true })).toBeVisible();
+  await expect(field(page, "Catégorie")).toHaveText("Téléviseurs");
+  await expect(field(page, "Attributs requis de la famille")).toHaveText("Écran : 43 pouces");
+  await expect(field(page, "Attributs exigés dans une demande")).toHaveText("Écran");
+  await expect(field(page, "Alias")).toHaveText("télé 43 · tv 43");
+  await expect(page.getByRole("region", { name: "Image de la famille" })).toContainText("représentative");
+  const variants = page.getByRole("region", { name: "Variantes de cette famille" });
+  await expect(variants.getByRole("link")).toHaveText(["Télésahel 43TS · 43 pouces", "Écranor 43EX1 · 43 pouces"]);
+  await expect(page.getByText("Aucun brouillon en cours.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Vérifier avant publication" })).toHaveCount(0);
+  const queries = (await sent("/v1/studio/catalog-entries")).map((r) => r.path);
+  expect(queries).toEqual(["/v1/studio/catalog-entries?kind=variant&family_id=prd_smart_tv_43"]);
+  await accessible(page);
+  await shoot(page, "S02-famille");
+});
+
+test("a draft is checked, previewed as buyers and shops will read it, and published once (F20, F21; T54)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { publishCatalogEntry: "example=web-telesahel-published" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await expect(title(page)).toHaveText("Aperçu mobile avant publication");
+  await expect(title(page)).toBeFocused();
+  await expect(page.getByText("var_telesahel_43ts · version 2 · contrôles résolus")).toBeVisible();
+  const buyer = page.getByRole("figure", { name: "Aperçu : Résultat catalogue · acheteur" });
+  await expect(buyer).toContainText("Télésahel 43TS · 43 pouces");
+  await expect(buyer).toContainText("Écran : 43 pouces · Wi-Fi : Oui");
+  await expect(buyer).toContainText("Télésahel · 43TS · À l’unité");
+  await expect(buyer).toContainText("Choisir ce modèle");
+  await expect(buyer.getByRole("button")).toHaveCount(0);
+  const shop = page.getByRole("figure", { name: "Aperçu : Mes produits · aperçu boutique" });
+  await expect(shop).toContainText("Actif");
+  await expect(shop).toContainText("Neuf ou occasion");
+  await expect(shop).toContainText("Inconnue");
+  await accessible(page);
+  await shoot(page, "S02-apercu-mobile");
+
+  await page.getByRole("textbox", { name: "Motif" }).fill(" Wi-Fi vérifié sur la fiche du fabricant. ");
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  await expect(title(page)).toHaveText("Version publiée");
+  await expect(page.getByText("var_telesahel_43ts · version 2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "La version 2 est publiée" })).toContainText(
+    "Les boutiques peuvent sélectionner et enregistrer cette entrée dès maintenant.",
+  );
+  const change = page.getByRole("region", { name: "Changement publié" });
+  await expect(change.getByRole("listitem")).toHaveText([
+    "Alias ajoutés · télé télésahel 43",
+    "Attributs ajoutés · Wi-Fi : Oui",
+  ]);
+  await expect(change).toContainText("Marque, modèle décrit et attributs distinctifs inchangés.");
+  await expect(change).toContainText("v1 conservée");
+  const audit = page.getByRole("region", { name: "Action enregistrée" });
+  await expect(audit).toContainText("Ben · Administration · 2 décembre à 08:40");
+  await expect(audit).toContainText("Wi-Fi vérifié sur la fiche du fabricant.");
+  await expect(page.getByText("Aucun engagement existant n’est réécrit.")).toBeVisible();
+  const [publication] = await sent(PUBLICATIONS);
+  expect(publication?.method).toBe("POST");
+  expect(publication?.idempotencyKey).toMatch(UUID);
+  expect(publication?.ifMatch).toBe('"3"');
+  expect(publication?.fields).toEqual({ draft_number: "2", reason: "Wi-Fi vérifié sur la fiche du fabricant." });
+  await accessible(page);
+  await shoot(page, "S02-publication-enregistree");
+
+  await page.getByRole("button", { name: "Ouvrir l’entrée publiée" }).click();
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+  await expect(title(page)).toBeFocused();
+});
+
+test("a failed check stops the publication and says what to do (F19)", async ({ page, context }) => {
+  // The contract's preview of Télésahel 32TS, never published, with no image and a probable duplicate.
+  await signIn(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel-32",
+    previewCatalogPublish: "example=duplicate",
+  });
+  await page.goto("/catalogue/produits/var_telesahel_32ts");
+  await expect(title(page)).toHaveText("Télésahel 32TS · 32 pouces");
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await expect(page.getByText("Variante exacte · Télésahel 32TS · 32 pouces · brouillon version 1")).toBeVisible();
+  const duplicate = page.getByRole("region", { name: "Smart TV 32 pouces" });
+  await expect(duplicate).toContainText("Doublon probable");
+  await expect(duplicate.getByRole("link", { name: "Ouvrir la référence (nouvelle fenêtre)" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_smart_tv_32_generique",
+  );
+  await expect(duplicate).toContainText("La fusion est une décision explicite ; aucune fusion automatique.");
+  const checks = page.getByRole("region", { name: "Contrôles" }).getByRole("listitem");
+  await expect(checks).toHaveCount(6);
+  await expect(checks.filter({ hasText: "Image approuvée et autorisée sur cette entrée" })).toContainText("À corriger");
+  await expect(checks.filter({ hasText: "Schéma de la catégorie publié et suivi" })).toContainText("Validé");
+  await expect(page.getByRole("region", { name: "Image principale non approuvée" })).toContainText(
+    "Ajoutez une image approuvée ou obtenez une approbation représentative valide.",
+  );
+  const unavailable = page.getByRole("region", { name: "Publication indisponible" });
+  await expect(unavailable.getByRole("button", { name: "Publier" })).toBeDisabled();
+  await accessible(page);
+  await shoot(page, "S02-verifications");
+  // Checking again reads the entry first, then its checks, for the version it has now.
+  await resetSeen();
+  await unavailable.getByRole("button", { name: "Vérifier à nouveau" }).click();
+  await expect.poll(async () => (await sent("/v1/studio/catalog-entries/var_telesahel_32ts")).length).toBe(2);
+  expect(await sent("/v1/studio/catalog-entries/var_telesahel_32ts/publish-preview")).toHaveLength(1);
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await page
+    .getByRole("region", { name: "Publication indisponible" })
+    .getByRole("button", { name: "Revenir à l’entrée" })
+    .click();
+  await expect(title(page)).toHaveText("Télésahel 32TS · 32 pouces");
+  expect(await sent("/v1/studio/catalog-entries/var_telesahel_32ts/publications")).toHaveLength(0);
+});
+
+test("each probable duplicate is named a different product before publishing", async ({ page, context }) => {
+  await openEntry(page, context, {
+    previewCatalogPublish: "example=web-preview-duplicate-only",
+    publishCatalogEntry: "example=web-telesahel-published",
+  });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await expect(page.getByText("var_telesahel_43ts · version 2 · un doublon probable à examiner")).toBeVisible();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  const missing = page.getByRole("alert").filter({ hasText: "Publication non enregistrée" });
+  await expect(missing).toContainText("Indiquez pour chaque doublon probable");
+  await expect(missing.getByRole("heading")).toBeFocused();
+  expect(await sent(PUBLICATIONS)).toHaveLength(0);
+  await shoot(page, "S02-doublon-a-examiner", ["1280", "390"]);
+  await page.getByRole("checkbox", { name: "Vérifié : ce n’est pas le même produit" }).check();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  await expect(title(page)).toHaveText("Version publiée");
+  const [publication] = await sent(PUBLICATIONS);
+  expect(publication?.fields).toEqual({ draft_number: "2", not_duplicate_ids: "var_smart_tv_43_generique" });
+});
+
+test("the API's checks again at publication: nothing is published, and the failed check is named", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { publishCatalogEntry: "example=web-publish-checks-failed" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Publication non enregistrée" });
+  await expect(problem).toContainText("Rien n’a été publié.");
+  await expect(problem).toContainText("En échec : Image approuvée et autorisée sur cette entrée");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  // The API's checks outrank the preview's: the checks' view, with the image marked, to check again.
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  const checks = page.getByRole("region", { name: "Contrôles" }).getByRole("listitem");
+  await expect(checks.filter({ hasText: "Image approuvée et autorisée sur cette entrée" })).toContainText("À corriger");
+  const unavailable = page.getByRole("region", { name: "Publication indisponible" });
+  await expect(unavailable.getByRole("button", { name: "Publier" })).toBeDisabled();
+  await expect(unavailable.getByRole("button", { name: "Vérifier à nouveau" })).toBeEnabled();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+});
+
+test("a draft no longer there shows the entry read again, and nothing is sent again", async ({ page, context }) => {
+  await openEntry(page, context, { publishCatalogEntry: "example=web-publish-no-draft" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+  const notice = page.getByRole("status").filter({ hasText: "Plus de brouillon à traiter" });
+  await expect(notice).toContainText("l’entrée a été rechargée");
+  await expect(notice.getByRole("heading")).toBeFocused();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+});
+
+test("a draft changed since the page read it shows the entry read again, and nothing is sent again", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { publishCatalogEntry: "example=web-publish-changed" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+  const notice = page.getByRole("status").filter({ hasText: "Entrée modifiée entre-temps" });
+  await expect(notice).toContainText("Le brouillon a changé depuis votre lecture.");
+  await expect(notice).not.toContainText("peut-être");
+  await expect(notice.getByRole("heading")).toBeFocused();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+  await accessible(page);
+  await shoot(page, "S02-entree-modifiee", ["1280", "390"]);
+});
+
+test("a publication that got no answer may have gone through: its retry sends the same key (T54)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { publishCatalogEntry: "code=502" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  const publish = page.getByRole("button", { name: "Publier la version 2" });
+  await publish.click();
+  const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
+  await expect(problem).toContainText("la version a peut-être été publiée");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await publish.click();
+  await expect.poll(async () => (await sent(PUBLICATIONS)).length).toBe(2);
+  await page.getByRole("textbox", { name: "Motif" }).fill("Wi-Fi vérifié.");
+  await publish.click();
+  await expect.poll(async () => (await sent(PUBLICATIONS)).length).toBe(3);
+  const keys = (await sent(PUBLICATIONS)).map((r) => r.idempotencyKey);
+  expect(keys[0]).toMatch(UUID);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).toMatch(UUID);
+  expect(keys[2]).not.toBe(keys[0]);
+  await shoot(page, "S02-publication-sans-reponse", ["1280", "390"]);
+});
+
+test("a draft is discarded after a confirmation that says what stays", async ({ page, context }) => {
+  await openEntry(page, context, { discardCatalogDraft: "example=web-telesahel-discarded" });
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect(title(page)).toHaveText("Abandonner le brouillon");
+  const confirm = page.getByRole("region", { name: "Brouillon version 2 · Télésahel 43TS · 43 pouces" });
+  await expect(confirm).toContainText("La version publiée 1 reste inchangée");
+  await accessible(page);
+  await shoot(page, "S02-abandon-du-brouillon", ["1280", "390"]);
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect(title(page)).toHaveText("Brouillon abandonné");
+  await expect(
+    page.getByText("La version publiée 1 reste celle que lisent les boutiques et les acheteurs."),
+  ).toBeVisible();
+  const [discard] = await sent(DISCARDS);
+  expect(discard?.method).toBe("POST");
+  expect(discard?.idempotencyKey).toMatch(UUID);
+  expect(discard?.ifMatch).toBe('"3"');
+  await accessible(page);
+});
+
+test("a discard that got no answer may have gone through: its retry sends the same key (T54)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { discardCatalogDraft: "code=502" });
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  const confirm = page.getByRole("region", { name: "Brouillon version 2 · Télésahel 43TS · 43 pouces" });
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
+  await expect(problem).toContainText("le brouillon a peut-être été abandonné");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect.poll(async () => (await sent(DISCARDS)).length).toBe(2);
+  const [first, second] = await sent(DISCARDS);
+  expect(first?.idempotencyKey).toMatch(UUID);
+  expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
+  expect(second?.ifMatch).toBe('"3"');
+});
+
+test("a discard refused to this account shows the refused state, without signing out", async ({ page, context }) => {
+  await openEntry(page, context, { discardCatalogDraft: "example=web-discard-forbidden" });
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await page
+    .getByRole("region", { name: "Brouillon version 2 · Télésahel 43TS · 43 pouces" })
+    .getByRole("button", { name: "Abandonner le brouillon" })
+    .click();
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.getByText("Référence req_web_discard_forbidden")).toBeVisible();
+  await page.getByRole("button", { name: "Revenir à l’entrée" }).click();
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+});
+
+test("a draft never published is archived as such when discarded; nothing is deleted", async ({ page, context }) => {
+  await signIn(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel-32",
+    discardCatalogDraft: "example=never_published",
+  });
+  await page.goto("/catalogue/produits/var_telesahel_32ts");
+  await expect(title(page)).toHaveText("Télésahel 32TS · 32 pouces");
+  await expect(page.locator(".page-head .badge")).toHaveText(["Environnement dev", "Brouillon"]);
+  await expect(page.getByText(/^Jamais publiée/u)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Photo du catalogue" })).toContainText("Aucune photo approuvée");
+  await expect(page.getByRole("region", { name: "Changements du brouillon" })).toHaveCount(0);
+  await shoot(page, "S02-variante-jamais-publiee", ["1280", "390"]);
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect(page.getByText(/elle sera archivée comme jamais publiée/u)).toBeVisible();
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect(title(page)).toHaveText("Brouillon abandonné");
+  await expect(page.getByText("Entrée archivée comme jamais publiée, visible dans Studio seulement.")).toBeVisible();
+});
+
+test("an entry the API doesn't show, or an id Studio wouldn't send, is missing either way (T7)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { getStudioCatalogEntry: "example=web-entry-missing" });
+  await page.goto("/catalogue/produits/var_inconnue");
+  await expect(title(page)).toHaveText("Entrée introuvable");
+  await expect(page.getByRole("link", { name: "Revenir au catalogue" })).toHaveAttribute("href", "/catalogue/produits");
+  await accessible(page);
+  await resetSeen();
+  await page.goto("/catalogue/produits/var%20inconnue");
+  await expect(title(page)).toHaveText("Entrée introuvable");
+  expect(await sent("/v1/studio/catalog-entries/var inconnue")).toHaveLength(0);
+  expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
+});
