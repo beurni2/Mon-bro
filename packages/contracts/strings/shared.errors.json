@@ -12,6 +12,8 @@
     "UNITS_COMMITTED": "Fusion impossible tant que des unités sont réservées ou allouées à un Plan d’offre.",
     "PAID_JOINS_LOCKED": "Activation bloquée. Le partenaire et les preuves requises doivent être validés.",
     "MEDIA_NOT_READY": "Un fichier n’est pas encore prêt ou a été refusé.",
+    "CATALOG_CHECKS_FAILED": "Publication impossible tant qu’une vérification n’est pas validée.",
+    "MATERIAL_CHANGE": "Ce changement fait un autre produit. Créer une nouvelle fiche au catalogue.",
     "CODE_INVALID": "Ce code est incorrect.",
     "CODE_EXPIRED": "Ce code n’est plus valable. Un nouveau code peut être demandé.",
     "TOTP_INVALID": "Ce code de vérification est incorrect.",

@@ -16,7 +16,9 @@ import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
+import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
+import { CatalogVariantCreate, CatalogVersionChange } from "./schemas/studio-catalog.ts";
 import { StudioRole } from "./schemas/studio.ts";
 import { unknownKeys } from "./strict.ts";
 import strings from "../strings/shared.errors.json" with { type: "json" };
@@ -82,7 +84,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(55);
+    expect(OPERATIONS.length).toBe(88);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -337,13 +339,14 @@ describe("the errors", () => {
       mergeVariants: ["PREVIEW_STALE", "UNITS_COMMITTED"],
       previewFeatureSwitch: ["PAID_JOINS_LOCKED"],
       applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
+      archiveCatalogEntry: ["PREVIEW_STALE"],
     };
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
       expect(codes(id), id).not.toContain("STATE_CONFLICT");
     }
     for (const id of ["decideCatalogProposal", "decideVerification"]) expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the five above use the three codes.
+    // Only the six above use the three codes.
     const users = OPERATIONS.filter((op) =>
       errorsOf(op).some((code) => ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED"].includes(code)),
     ).map((op) => op.id);
@@ -378,7 +381,9 @@ describe("the projection rules (T9, T13, T14)", () => {
   it("carries a URL only where the audience is the caller alone or the file is public", () => {
     const urls = list.filter((p) => /(?:^|_)(?:url|uri)$/iu.test(p.split(".").pop() ?? "")).sort();
     expect(urls).toEqual([
+      "CatalogImageSize.url",
       "DocumentReadUrl.url",
+      "ImageReadUrl.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
       "StorefrontPhoto.url",
@@ -455,6 +460,34 @@ describe("the projection rules (T9, T13, T14)", () => {
     const environment = ((schemas.StudioOverview as JsonObject).properties as JsonObject).environment as JsonObject;
     expect(environment.enum).toEqual(["dev", "prod"]);
     expect((schemas.StudioOverview as JsonObject).required).toContain("environment");
+  });
+
+  it("shows the catalog to everyone only as published, with no draft, operator, rights record or alias (cat §13.1; T64, T71)", () => {
+    for (const schema of ["CatalogEntry", "CatalogEntryPage", "CategorySchema", "ShopTypeList", "CatalogCounts"]) {
+      const fields = properties({ $ref: `#/components/schemas/${schema}` });
+      expect(
+        fields.filter((p) => /operator|_by$|rights|source|alias|draft|review|checksum|reason/iu.test(p)),
+        schema,
+      ).toEqual([]);
+    }
+    const status = ((schemas.CatalogEntry as JsonObject).properties as JsonObject).status as JsonObject;
+    expect(status.enum).toEqual(["published", "archived"]);
+    const kind = ((schemas.CatalogImage as JsonObject).properties as JsonObject).kind as JsonObject;
+    expect(kind.enum).toEqual(["exact", "representative"]);
+  });
+
+  it("counts registrations without naming a shop, a branch, a price, stock or a quote (ai §7.3; T73)", () => {
+    expect(properties({ $ref: "#/components/schemas/CatalogCounts" }).sort()).toEqual(
+      [
+        "CatalogCounts.items",
+        "CatalogCount.entry_id",
+        "CatalogCount.registrations",
+        "CatalogCounts.server_time",
+      ].sort(),
+    );
+    const counts = OPERATIONS.find((op) => op.id === "countCatalogRegistrations");
+    expect(counts?.public).toBeUndefined();
+    expect(counts?.method).toBe("post");
   });
 
   it("carries no document's contents or storage path", () => {
@@ -552,6 +585,55 @@ describe("the request schemas", () => {
     expect(
       movement.Check({ reason: "count", variant_id: "var_smart_tv_43", counted_on_hand: 0, expected_version: -1 }),
     ).toBe(false);
+  });
+
+  it("register products only explicitly, one to 100 rows, a variant in a condition (cat §5.2, §12.1)", () => {
+    const register = Schema.Compile(BranchProductRegistration);
+    const row = { variant_id: "var_ecranor_43ex1", condition: "new" };
+    expect(register.Check({ selections: [row], confirmed: true })).toBe(true);
+    expect(register.Check({ selections: [row], confirmed: false })).toBe(false);
+    expect(register.Check({ selections: [row] })).toBe(false);
+    expect(register.Check({ selections: [], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: Array.from({ length: 101 }, () => row), confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [{ ...row, condition: "refurbished" }], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [{ family_id: "prd_smart_tv_43", condition: "new" }], confirmed: true })).toBe(
+      false,
+    );
+    const change = Schema.Compile(BranchProductChanges);
+    const pause = { action: "pause", registration_id: "bpr_1", expected_version: 1 };
+    expect(change.Check({ changes: [pause], confirmed: true })).toBe(true);
+    expect(change.Check({ changes: [{ ...pause, expected_version: undefined }], confirmed: true })).toBe(false);
+    expect(
+      change.Check({
+        changes: [
+          { action: "set_availability", registration_id: "bpr_1", expected_version: 1, availability: "unavailable" },
+        ],
+        confirmed: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("take a variant with one or both conditions and attributes keyed as the schema keys them; a version change carries no pack, brand or model (T64)", () => {
+    const create = Schema.Compile(CatalogVariantCreate);
+    const variant = {
+      family_id: "prd_smart_tv_43",
+      title: "Écranor 43EX1 · 43 pouces",
+      generic: false,
+      pack: { count: 1 },
+      attributes: [{ type: "number", key: "ecran_pouces", value: 43 }],
+      conditions: ["new"],
+    };
+    expect(create.Check(variant)).toBe(true);
+    expect(create.Check({ ...variant, conditions: [] })).toBe(false);
+    expect(create.Check({ ...variant, conditions: ["new", "new"] })).toBe(false);
+    expect(create.Check({ ...variant, attributes: [{ type: "number", key: "Écran", value: 43 }] })).toBe(false);
+    expect(create.Check({ ...variant, attributes: [{ type: "boolean", key: "wifi", value: "oui" }] })).toBe(false);
+    expect(create.Check({ ...variant, attributes: [{ key: "wifi", value: true }] })).toBe(false);
+    const change = Schema.Compile(CatalogVersionChange);
+    expect(change.Check({ aliases: ["télé 43"] })).toBe(true);
+    expect(change.Check({})).toBe(false);
+    for (const field of ["pack", "brand", "model"])
+      expect(change.Check({ [field]: field === "pack" ? { count: 2 } : "Autre" }), field).toBe(false);
   });
 
   it("invite only to a role below owner, at one branch (spec §18)", () => {

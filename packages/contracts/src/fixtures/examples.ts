@@ -4,6 +4,7 @@
 // an example can't drift from the contract. Adapted from Tadayo's
 // packages/contracts/src/fixtures/examples.ts (beurni2/tadayo at 9e4fda0, ADR-018).
 import { messageOf, type ErrorCodeName } from "../errors.ts";
+import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import {
   branches,
   categories,
@@ -888,6 +889,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       },
     },
   },
+  ...CATALOG_V2_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
@@ -898,6 +900,8 @@ const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
   LOCALITY_NOT_ACTIVE: { param: "locality_id" },
   ZONE_NOT_ACTIVE: { param: "zone_ids" },
   VERIFICATION_INCOMPLETE: { missing: ["identity_document", "branch_photo"] },
+  CATALOG_CHECKS_FAILED: { failed_checks: ["image"] },
+  MATERIAL_CHANGE: { param: "attributes" },
   RATE_LIMITED: { retry_after_seconds: 30 },
 };
 

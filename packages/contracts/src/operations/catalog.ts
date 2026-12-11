@@ -7,10 +7,26 @@ import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import {
+  BranchProduct,
+  BranchProductBatch,
+  BranchProductChanges,
+  BranchProductPage,
+  BranchProductRegistration,
+  Availability,
+  RegistrationState,
+} from "../schemas/assortment.ts";
+import {
+  CatalogCounts,
+  CatalogCountsRequest,
+  CatalogEntry,
+  CatalogEntryKind,
+  CatalogEntryPage,
   CatalogProposal,
   CatalogProposalCreate,
   CatalogProposalPage,
   CategoryList,
+  CategorySchema,
+  ShopTypeList,
   Variant,
   VariantPage,
 } from "../schemas/catalog.ts";
@@ -102,5 +118,118 @@ export const CATALOG_OPERATIONS: Operation[] = [
     description: "For the branch's staff (M11: review allocation history).",
     query: Type.Object({ variant_id: opt(id("Only this variant.")), ...pageQuery }),
     ok: { status: 200, json: StockMovementPage },
+  },
+];
+
+/**
+ * Catalog v2's public reads (cat §2, §3; ai §7.3; T64, T71) and Mes produits (M07; cat §5, §12.1;
+ * T65), built by Stage 2's slices 2b (the reads) and 2c (the counts and Mes produits).
+ */
+export const CATALOG_V2_OPERATIONS: Operation[] = [
+  {
+    id: "listShopTypes",
+    method: "get",
+    path: "/v1/shop-types",
+    summary: "List the shop types",
+    description:
+      "The shop types and the categories and families each shows: a filter for merchants choosing their products in Mes produits, never a grant to see demand (cat §2.1, §5.1; T65). Public.",
+    public: true,
+    ok: { status: 200, json: ShopTypeList },
+  },
+  {
+    id: "searchCatalog",
+    method: "get",
+    path: "/v1/catalog/entries",
+    summary: "Search the catalog",
+    description:
+      "Published families and variants in their current version: exact identifiers (a model reference, a verified barcode) first, then Studio's aliases, then words, accents aside (cat §3.3). Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
+    public: true,
+    query: Type.Object({
+      q: opt(
+        Type.String({ minLength: 1, maxLength: 100, description: 'Words, a model or a barcode: "télé 43 wifi".' }),
+      ),
+      category_id: opt(id("Only this category and its subcategories.")),
+      shop_type_id: opt(id("Only what this shop type shows.")),
+      family_id: opt(id("Only this family's variants.")),
+      kind: opt(CatalogEntryKind),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: CatalogEntryPage },
+  },
+  {
+    id: "getCatalogEntry",
+    method: "get",
+    path: "/v1/catalog/entries/{entry_id}",
+    summary: "Read a catalog entry",
+    description:
+      "A published family with its published variants, or one variant; an archived one reads as archived and takes nothing new (cat §2.3). A draft answers NOT_FOUND (T7). Public.",
+    public: true,
+    ok: { status: 200, json: CatalogEntry },
+  },
+  {
+    id: "getCategorySchema",
+    method: "get",
+    path: "/v1/categories/{category_id}/schema",
+    summary: "Read a category's attributes",
+    description:
+      "The category's published attribute schema, for the composer's manual form and the filters (cat §3.1; ai §5.2). A category without a published schema answers NOT_FOUND. Public.",
+    public: true,
+    ok: { status: 200, json: CategorySchema },
+  },
+  {
+    id: "countCatalogRegistrations",
+    method: "post",
+    path: "/v1/catalog/counts",
+    summary: "Count the branches that registered entries",
+    description:
+      "For the buyer choosing what to ask for (B05; ai §7.3): per entry, the branches in the buyer's own zones, or in the active zones named, whose shop, branch, zone and switches allow demand and that registered it, active and not marked unavailable (the eligibility predicate's branch-side terms, T65). Counts of registrations, never of stock, prices, quotes or plans, naming no branch (T73). A read sent as a `POST`, so the ids stay out of URLs and logs. A zone that isn't active answers ZONE_NOT_ACTIVE.",
+    body: CatalogCountsRequest,
+    ok: { status: 200, json: CatalogCounts },
+    errors: ["ZONE_NOT_ACTIVE"],
+  },
+  {
+    id: "listBranchProducts",
+    method: "get",
+    path: "/v1/branches/{branch_id}/products",
+    summary: "Read a branch's products",
+    description:
+      "Mes produits (M07; cat §5.1): the branch's registrations, with each variant's approved image, condition, state and availability, for its staff. Another branch's answers NOT_FOUND (T7).",
+    query: Type.Object({ state: opt(RegistrationState), availability: opt(Availability), ...pageQuery }),
+    ok: { status: 200, json: BranchProductPage },
+  },
+  {
+    id: "registerBranchProducts",
+    method: "post",
+    path: "/v1/branches/{branch_id}/products",
+    summary: "Register products at a branch",
+    description:
+      "For staff there holding a catalog task (owner, manager, sales clerk; FQ41): registers the published variants the branch sells, each in a condition, explicitly (cat §5.2, §12.1). Each row is registered, unchanged (already active) or rejected with its reason, and a rejected row is never active. One Idempotency-Key per batch: a retry returns the first answer. A registration grants demand only through the eligibility predicate (T65); it needs no price or stock count.",
+    idempotent: true,
+    body: BranchProductRegistration,
+    ok: { status: 201, json: BranchProductBatch },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "updateBranchProducts",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-changes",
+    summary: "Change a branch's products",
+    description:
+      "For staff there holding a catalog task: pauses, resumes, re-confirms or sets the availability of registrations, each with the version it read (cat §5.2, §5.3). A pause or unavailability stops new demand at once and keeps every reservation and receipt already made (CAT-06). Each row is changed, unchanged or rejected with its reason.",
+    idempotent: true,
+    body: BranchProductChanges,
+    ok: { status: 201, json: BranchProductBatch },
+    errors: ["FORBIDDEN"],
+  },
+  {
+    id: "removeBranchProduct",
+    method: "delete",
+    path: "/v1/branches/{branch_id}/products/{registration_id}",
+    summary: "Remove a product from a branch",
+    description:
+      "For staff there holding a catalog task: the registration stops granting demand at once and is kept, removed, for history (cat §5.3). Commitments already made stay. A removed registration answers STATE_CONFLICT.",
+    versioned: true,
+    ok: { status: 200, json: BranchProduct },
+    errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
 ];
