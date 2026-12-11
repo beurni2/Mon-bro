@@ -16,7 +16,15 @@ import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
+import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
+import { CatalogCountsRequest } from "./schemas/catalog.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
+import {
+  CatalogImageDecision,
+  CatalogVariantCreate,
+  CatalogVersionChange,
+  CategorySchemaDraft,
+} from "./schemas/studio-catalog.ts";
 import { StudioRole } from "./schemas/studio.ts";
 import { unknownKeys } from "./strict.ts";
 import strings from "../strings/shared.errors.json" with { type: "json" };
@@ -82,7 +90,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(55);
+    expect(OPERATIONS.length).toBe(88);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -337,13 +345,14 @@ describe("the errors", () => {
       mergeVariants: ["PREVIEW_STALE", "UNITS_COMMITTED"],
       previewFeatureSwitch: ["PAID_JOINS_LOCKED"],
       applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
+      archiveCatalogEntry: ["PREVIEW_STALE"],
     };
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
       expect(codes(id), id).not.toContain("STATE_CONFLICT");
     }
     for (const id of ["decideCatalogProposal", "decideVerification"]) expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the five above use the three codes.
+    // Only the six above use the three codes.
     const users = OPERATIONS.filter((op) =>
       errorsOf(op).some((code) => ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED"].includes(code)),
     ).map((op) => op.id);
@@ -378,7 +387,9 @@ describe("the projection rules (T9, T13, T14)", () => {
   it("carries a URL only where the audience is the caller alone or the file is public", () => {
     const urls = list.filter((p) => /(?:^|_)(?:url|uri)$/iu.test(p.split(".").pop() ?? "")).sort();
     expect(urls).toEqual([
+      "CatalogImageSize.url",
       "DocumentReadUrl.url",
+      "ImageReadUrl.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
       "StorefrontPhoto.url",
@@ -455,6 +466,122 @@ describe("the projection rules (T9, T13, T14)", () => {
     const environment = ((schemas.StudioOverview as JsonObject).properties as JsonObject).environment as JsonObject;
     expect(environment.enum).toEqual(["dev", "prod"]);
     expect((schemas.StudioOverview as JsonObject).required).toContain("environment");
+  });
+
+  it("shows the catalog to everyone and to shops only through its own fields, at every depth (cat §13.1; T9, T64, T71)", () => {
+    // Every field under each answer, its nested schemas included, so that nothing added to a shared
+    // schema (an alias, a draft, an operator, a rights record, a registration) reaches guests or
+    // shops unseen. Whoever adds a field here adds it to its audience's whitelist on purpose.
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const values = ["ChoiceValue", "NumberValue", "BooleanValue"].flatMap((schema) =>
+      of(schema, ["type", "key", "label", "display", "on_card", "value"]),
+    );
+    const image = [
+      ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+      ...of("CatalogImageSize", ["width", "url"]),
+    ];
+    const pack = [...of("Pack", ["count", "container", "size"]), ...of("PackSize", ["value", "unit"])];
+    const card = ["id", "title", "attributes", "image"];
+    const variantCard = [...card, "brand", "model", "grade", "generic", "pack"];
+    const entry = ["status", "version", "category_id", "schema_version"];
+    const summary = of("CatalogVariantSummary", variantCard);
+    const catalogEntry = [
+      ...of("CatalogFamilyEntry", ["kind", ...card, ...entry, "required_attribute_keys", "variants"]),
+      ...of("CatalogVariantEntry", ["kind", ...variantCard, ...entry, "family", "conditions", "merged_into"]),
+      ...of("CatalogFamilyRef", ["id", "title"]),
+      ...of("CatalogVariantRef", ["id", "title"]),
+      ...summary,
+      ...values,
+      ...image,
+      ...pack,
+    ];
+    const pinned: Record<string, string[]> = {
+      CatalogEntry: catalogEntry,
+      CatalogEntryPage: [...of("CatalogEntryPage", ["items", "next_cursor"]), ...catalogEntry],
+      CategorySchema: [
+        ...of("CategorySchema", ["category_id", "version", "attributes"]),
+        ...of("ChoiceAttribute", ["type", "key", "label", "required", "on_card", "comparison", "choices"]),
+        ...of("AttributeChoice", ["value", "label"]),
+        ...of("NumberAttribute", ["type", "key", "label", "required", "on_card", "comparison", "unit"]),
+        ...of("BooleanAttribute", ["type", "key", "label", "required", "on_card", "comparison"]),
+      ],
+      ShopTypeList: [...of("ShopTypeList", ["items"]), ...of("ShopType", ["id", "name", "category_ids", "family_ids"])],
+    };
+    const branchProduct = [
+      ...of("BranchProduct", [
+        "id",
+        "branch",
+        "variant",
+        "variant_status",
+        "condition",
+        "state",
+        "availability",
+        "confirmed_at",
+        "version",
+        "registered_at",
+        "updated_at",
+      ]),
+      ...of("BranchRef", ["id", "merchant_id", "name", "zone"]),
+      ...of("ZoneRef", ["id", "name"]),
+      ...summary,
+      ...values,
+      ...image,
+      ...pack,
+    ];
+    pinned.BranchProductBatch = [
+      ...of("BranchProductBatch", ["id", "branch", "results", "server_time"]),
+      ...of("BranchProductRegistered", ["outcome", "variant_id", "condition", "registration"]),
+      ...of("BranchProductChanged", ["outcome", "registration_id", "registration"]),
+      ...of("BranchProductUnchanged", ["outcome", "variant_id", "condition", "registration_id", "registration"]),
+      ...of("BranchProductRejected", ["outcome", "variant_id", "condition", "registration_id", "reason"]),
+      ...branchProduct,
+    ];
+    pinned.BranchProductPage = [...of("BranchProductPage", ["items", "next_cursor"]), ...branchProduct];
+    for (const [schema, fields] of Object.entries(pinned)) {
+      expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
+        [...new Set(fields)].sort(),
+      );
+    }
+    // Every public catalog read, and Mes produits' answers, answer one of the pinned schemas.
+    const answers: Record<string, string> = {
+      listShopTypes: "ShopTypeList",
+      searchCatalog: "CatalogEntryPage",
+      getCatalogEntry: "CatalogEntry",
+      getCategorySchema: "CategorySchema",
+      listBranchProducts: "BranchProductPage",
+      registerBranchProducts: "BranchProductBatch",
+      updateBranchProducts: "BranchProductBatch",
+    };
+    for (const [id, schema] of Object.entries(answers)) {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      if (!op) throw new Error(`${id} isn't declared`);
+      const responses = operationOf(op.path, op.method).responses as Record<string, JsonObject>;
+      const content = (responses[String(op.ok.status)]?.content as JsonObject)["application/json"] as JsonObject;
+      expect(refName(content.schema), id).toBe(schema);
+    }
+    expect(
+      OPERATIONS.filter((op) => op.public && /^\/v1\/(?:catalog\/entries|shop-types|categories\/)/u.test(op.path))
+        .map((op) => op.id)
+        .sort(),
+    ).toEqual(["getCatalogEntry", "getCategorySchema", "listShopTypes", "searchCatalog"]);
+    const status = (schemas.CatalogEntryStatus as JsonObject).enum;
+    expect(status).toEqual(["published", "archived"]);
+    const kind = ((schemas.CatalogImage as JsonObject).properties as JsonObject).kind as JsonObject;
+    expect(kind.enum).toEqual(["exact", "representative"]);
+  });
+
+  it("counts registrations without naming a shop, a branch, a price, stock or a quote (ai §7.3; T73)", () => {
+    expect(properties({ $ref: "#/components/schemas/CatalogCounts" }).sort()).toEqual(
+      [
+        "CatalogCounts.items",
+        "CatalogCount.entry_id",
+        "CatalogCount.registrations",
+        "CatalogCounts.server_time",
+      ].sort(),
+    );
+    const counts = OPERATIONS.find((op) => op.id === "countCatalogRegistrations");
+    expect(counts?.public).toBeUndefined();
+    expect(counts?.method).toBe("post");
   });
 
   it("carries no document's contents or storage path", () => {
@@ -552,6 +679,108 @@ describe("the request schemas", () => {
     expect(
       movement.Check({ reason: "count", variant_id: "var_smart_tv_43", counted_on_hand: 0, expected_version: -1 }),
     ).toBe(false);
+  });
+
+  it("register products only explicitly, one to 100 rows, a variant in a condition (cat §5.2, §12.1)", () => {
+    const register = Schema.Compile(BranchProductRegistration);
+    const row = { variant_id: "var_ecranor_43ex1", condition: "new" };
+    expect(register.Check({ selections: [row], confirmed: true })).toBe(true);
+    expect(register.Check({ selections: [row], confirmed: false })).toBe(false);
+    expect(register.Check({ selections: [row] })).toBe(false);
+    expect(register.Check({ selections: [], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: Array.from({ length: 101 }, () => row), confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [{ ...row, condition: "refurbished" }], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [{ variant_id: row.variant_id }], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [row, { ...row }], confirmed: true })).toBe(false);
+    expect(register.Check({ selections: [row, { ...row, condition: "used" }], confirmed: true })).toBe(true);
+    const change = Schema.Compile(BranchProductChanges);
+    const pause = { action: "pause", registration_id: "bpr_1", expected_version: 1 };
+    expect(change.Check({ changes: [pause], confirmed: true })).toBe(true);
+    expect(change.Check({ changes: [pause], confirmed: false })).toBe(false);
+    expect(change.Check({ changes: [pause, { ...pause }], confirmed: true })).toBe(false);
+    expect(change.Check({ changes: [{ ...pause, action: "remove" }], confirmed: true })).toBe(true);
+    expect(change.Check({ changes: [{ ...pause, action: "delete" }], confirmed: true })).toBe(false);
+    expect(change.Check({ changes: [{ ...pause, expected_version: undefined }], confirmed: true })).toBe(false);
+    expect(
+      change.Check({
+        changes: [
+          { action: "set_availability", registration_id: "bpr_1", expected_version: 1, availability: "unavailable" },
+        ],
+        confirmed: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("take a variant with one or both conditions, attributes typed and keyed as the schema keys them, and one image choice (T64; FQ56)", () => {
+    const create = Schema.Compile(CatalogVariantCreate);
+    const variant = {
+      family_id: "prd_smart_tv_43",
+      title: "Écranor 43EX1 · 43 pouces",
+      generic: false,
+      pack: { count: 1 },
+      attributes: [{ type: "number", key: "ecran_pouces", value: 43 }],
+      conditions: ["new"],
+    };
+    expect(create.Check(variant)).toBe(true);
+    expect(create.Check({ ...variant, conditions: [] })).toBe(false);
+    expect(create.Check({ ...variant, conditions: ["new", "new"] })).toBe(false);
+    expect(create.Check({ ...variant, attributes: [{ type: "number", key: "Écran", value: 43 }] })).toBe(false);
+    expect(create.Check({ ...variant, attributes: [{ type: "boolean", key: "wifi", value: "oui" }] })).toBe(false);
+    expect(create.Check({ ...variant, attributes: [{ key: "wifi", value: true }] })).toBe(false);
+    expect(create.Check({ ...variant, image: { source: "library", image_id: "img_ecranor_43ex1" } })).toBe(true);
+    expect(create.Check({ ...variant, image: { source: "placeholder" } })).toBe(true);
+    expect(create.Check({ ...variant, image: { source: "library" } })).toBe(false);
+    expect(create.Check({ ...variant, image: { source: "placeholder", image_id: "img_ecranor_43ex1" } })).toBe(false);
+    expect(create.Check({ ...variant, image_id: "img_ecranor_43ex1" })).toBe(false);
+    // A version change takes every field a draft may correct; after publication the server refuses a
+    // material one with MATERIAL_CHANGE, which no schema can know.
+    const change = Schema.Compile(CatalogVersionChange);
+    expect(change.Check({ aliases: ["télé 43"] })).toBe(true);
+    expect(change.Check({ brand: "Écranor", model: "43EX2", pack: { count: 2 } })).toBe(true);
+    expect(change.Check({})).toBe(false);
+    expect(change.Check({ family_id: "prd_smart_tv_32" })).toBe(false);
+    expect(change.Check({ conditions: [] })).toBe(false);
+  });
+
+  it("take a schema's attribute by its type: choices only for a choice, a unit and an order only for a number (cat §3.1)", () => {
+    const draft = Schema.Compile(CategorySchemaDraft);
+    const base = { key: "resolution", label: "Résolution", required: false, on_card: false, comparison: "equal" };
+    const choices = [
+      { value: "hd", label: "HD" },
+      { value: "full_hd", label: "Full HD" },
+    ];
+    expect(draft.Check({ attributes: [{ ...base, type: "choice", choices }] })).toBe(true);
+    expect(draft.Check({ attributes: [{ ...base, type: "choice" }] })).toBe(false);
+    expect(draft.Check({ attributes: [{ ...base, type: "choice", choices: choices.slice(0, 1) }] })).toBe(false);
+    expect(draft.Check({ attributes: [{ ...base, type: "choice", choices, comparison: "at_least" }] })).toBe(false);
+    const screen = { ...base, key: "ecran_pouces", label: "Écran", type: "number", unit: "pouces" };
+    expect(draft.Check({ attributes: [{ ...screen, comparison: "at_least" }] })).toBe(true);
+    expect(draft.Check({ attributes: [{ ...screen, choices }] })).toBe(false);
+    expect(draft.Check({ attributes: [{ ...base, key: "wifi", type: "boolean" }] })).toBe(true);
+    expect(draft.Check({ attributes: [{ ...base, key: "wifi", type: "boolean", unit: "oui" }] })).toBe(false);
+  });
+
+  it("approve an exact image only for the one variant it shows, and count only in Mes zones and a request's added zones (T71; ai §7.3)", () => {
+    const decision = Schema.Compile(CatalogImageDecision);
+    const approve = {
+      outcome: "approve",
+      rights_basis: "owned",
+      source: "Photographie Mon Bro",
+      alt_text: "Téléviseur Écranor 43EX1, vu de face",
+      identity_checked: true,
+    };
+    expect(decision.Check({ ...approve, shows: { kind: "exact", variant_id: "var_ecranor_43ex1" } })).toBe(true);
+    expect(decision.Check({ ...approve, shows: { kind: "representative" } })).toBe(true);
+    expect(decision.Check({ ...approve, shows: { kind: "exact" } })).toBe(false);
+    expect(decision.Check({ ...approve, kind: "exact" })).toBe(false);
+    expect(decision.Check({ outcome: "reject", reason: "Un numéro de téléphone est visible." })).toBe(true);
+    const counts = Schema.Compile(CatalogCountsRequest);
+    const zones = (n: number) => Array.from({ length: n }, (_, i) => `zon_${String(i)}`);
+    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"] })).toBe(true);
+    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(50) })).toBe(true);
+    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(51) })).toBe(false);
+    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], zone_ids: zones(1) })).toBe(false);
+    expect(counts.Check({ entry_ids: zones(21) })).toBe(false);
   });
 
   it("invite only to a role below owner, at one branch (spec §18)", () => {

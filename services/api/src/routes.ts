@@ -117,11 +117,52 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listStudioStaff,
 };
 
+const SLICE_2B = "Stage 2, slice 2b (api/st2-catalog): the catalog's identity (docs/plans/stage-2-api.md section 4.1)";
+const SLICE_2P =
+  "Stage 2, slice 2p (api/st2-catalog-photos): catalog photographs (docs/plans/stage-2-api.md section 4.2)";
+const SLICE_2C =
+  "Stage 2, slice 2c (api/st2-registrations): Mes produits and the predicate (docs/plans/stage-2-api.md section 5.1)";
+
 /**
- * The operations not built yet, and what builds each (docs/plans/stage-0-contract.md, "The
- * operations"). None since slice 7b: every operation of the contract is built.
+ * The operations not built yet, and what builds each: Stage 2's, which its contract slice declared
+ * before any route (docs/plans/stage-2-contract.md). Until built, each answers as a path the API
+ * doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {};
+export const PLANNED: Readonly<Record<string, string>> = {
+  listStudioCategories: SLICE_2B,
+  createStudioCategory: SLICE_2B,
+  getStudioCategory: SLICE_2B,
+  saveCategorySchemaDraft: SLICE_2B,
+  publishCategorySchema: SLICE_2B,
+  listStudioShopTypes: SLICE_2B,
+  createShopType: SLICE_2B,
+  updateShopType: SLICE_2B,
+  previewShopType: SLICE_2B,
+  listStudioCatalog: SLICE_2B,
+  getStudioCatalogEntry: SLICE_2B,
+  createCatalogFamily: SLICE_2B,
+  createCatalogVariant: SLICE_2B,
+  saveCatalogVersion: SLICE_2B,
+  previewCatalogPublish: SLICE_2B,
+  publishCatalogEntry: SLICE_2B,
+  discardCatalogDraft: SLICE_2B,
+  previewCatalogArchive: SLICE_2B,
+  archiveCatalogEntry: SLICE_2B,
+  listShopTypes: SLICE_2B,
+  searchCatalog: SLICE_2B,
+  getCatalogEntry: SLICE_2B,
+  getCategorySchema: SLICE_2B,
+  createStudioCatalogUpload: SLICE_2P,
+  listStudioCatalogImages: SLICE_2P,
+  getStudioCatalogImage: SLICE_2P,
+  createCatalogImageReadUrl: SLICE_2P,
+  decideCatalogImage: SLICE_2P,
+  revokeCatalogImage: SLICE_2P,
+  countCatalogRegistrations: SLICE_2C,
+  listBranchProducts: SLICE_2C,
+  registerBranchProducts: SLICE_2C,
+  updateBranchProducts: SLICE_2C,
+};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {
