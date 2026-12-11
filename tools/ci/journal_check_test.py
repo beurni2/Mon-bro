@@ -593,6 +593,33 @@ class SplitLayoutTest(unittest.TestCase):
         self.c.split_commit(1)
         self.assertFails("audit-map rows were deleted from docs/journal/app.md: T1")
 
+    def test_ai_and_catalog_keys_survive_a_reworded_row(self):
+        c = self.c
+        path = "docs/journal/shared.md"
+        rows = ("| AI-04 Validation | a | b | planned | |\n| CAT-03 Eligibility | a | b | planned | |\n"
+                "| ai §7.2 Sessions | a | b | planned | |\n| cat §8.1 Mes produits | a | b | planned | |\n")
+        text = read(c.path(path))
+        anchor = "| T1 Server time decides | x | y | planned | |\n"
+        self.assertIn(anchor, text)
+        c.write(path, text.replace(anchor, anchor + rows))
+        c.commit("rows on main")
+        c.run("git", "push", "-q", "origin", "HEAD:main")
+        c.run("git", "fetch", "-q", "origin")
+        c.run("git", "checkout", "-q", "-B", "reword", "origin/main")
+        text = read(c.path(path))
+        for old, new in (("AI-04 Validation", "AI-04 Validation of model output"),
+                         ("CAT-03 Eligibility", "CAT-03 Strict eligibility"),
+                         ("ai §7.2 Sessions", "ai §7.2 Guided sessions"),
+                         ("cat §8.1 Mes produits", "cat §8.1 Mes produits (Espace Pro)")):
+            text = text.replace("| " + old + " |", "| " + new + " |")
+        c.write(path, text)
+        c.split_commit(1, "shared")
+        self.assertPasses()
+        text = read(c.path(path)).replace("| ai §7.2 Guided sessions |", "| ai §7.3 Guided sessions |")
+        c.write(path, text)
+        c.split_commit(2, "shared")
+        self.assertFails("audit-map rows were deleted from docs/journal/shared.md: ai §7.2")
+
     def test_hub_log_stays_append_only(self):
         self.c.edit_journal("### 3.2 api lane\n", "### 3.2 the api lane\n")
         self.c.split_commit(1)
