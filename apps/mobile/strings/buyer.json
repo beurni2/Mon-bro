@@ -286,6 +286,7 @@
     },
     "photoNone": "Visuel non disponible",
     "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
+    "photoSpoken": "Photo du catalogue, {kind}",
     "photoNoneSpoken": "Photo du catalogue, {kind}, visuel non disponible"
   }
 }

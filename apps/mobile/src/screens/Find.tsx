@@ -18,7 +18,7 @@
 // entries alone, never a quote, a plan, a shop or a price (T66, FQ52). The flow
 // (src/requests/FindFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import type { BuyerAttribute, BuyerEntry, BuyerFamily } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
@@ -31,8 +31,9 @@ import { SearchField } from "../ui/TextField.tsx";
 import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
-/** What stopped the search: the phone offline (its words kept, F05), or the service. */
-export type FindStopped = { kind: "offline"; keptAt: string } | { kind: "failed" };
+/** What stopped the search: the phone offline, with the time its words were kept (F05) or none when
+ * they couldn't be, or the service. */
+export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { kind: "failed" };
 
 /** A photo's kind as its badge says it: a family's stands for every model, a model's is the
  * product itself (cat §4). Without a photo, the placeholder says which it would be. */
@@ -43,19 +44,24 @@ const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "f
 export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" }) {
   const kind = tb(`find.photoKind.${photoKind(entry)}`);
   const box = [styles.photo, size === "wide" ? styles.photoWide : styles.photoSmall];
-  if (entry.image)
+  if (entry.image) {
+    const alt = entry.image.alt.trim();
     return (
       <View style={box} testID={`find-photo-${entry.id}`}>
         <Image
-          source={{ uri: entry.image.url }}
+          source={{ uri: size === "wide" ? entry.image.wide : entry.image.thumb }}
           resizeMode="contain"
           style={size === "wide" ? styles.imageWide : styles.imageSmall}
           accessible
-          accessibilityLabel={tb("find.photoSpokenOf", { alt: entry.image.alt, kind })}
+          accessibilityLabel={alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind })}
         />
-        <Badge label={kind} />
+        {/* The photo's label says its kind already: the badge isn't read twice. */}
+        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Badge label={kind} />
+        </View>
       </View>
     );
+  }
   return (
     <View
       style={[box, styles.dashed]}
@@ -82,9 +88,8 @@ function FamilyHead({ family }: { family: BuyerEntry }) {
   return (
     <View style={stacked ? styles.stack : styles.headRow}>
       <View style={[styles.stack, !stacked && styles.grow]}>
-        <View style={styles.badges}>
-          <Badge label={tb("find.family")} />
-        </View>
+        {/* In the column, the badge's words wrap within it at 320 points rather than run under the photo. */}
+        <Badge label={tb("find.family")} />
         <Txt variant="section">{family.title}</Txt>
         <Txt variant="sub">{tb("find.allBrands")}</Txt>
       </View>
@@ -110,9 +115,13 @@ const modelRows = (model: BuyerEntry) => [
   ...model.attributes.filter((one) => one.onCard).map((one) => ({ label: one.label, value: one.display })),
 ];
 
-/** A family's rows on F03: what every model of it has, a feature it requires as "Obligatoire". */
-const familyRows = (attributes: readonly BuyerAttribute[]) =>
-  attributes.map((one) => ({ label: one.label, value: one.yes === true ? tb("find.required") : one.display }));
+/** A family's rows on F03: what every model of it has; a feature every request for it states, and
+ * every model has, as "Obligatoire" (cat §2.1). */
+const familyRows = (family: BuyerEntry) =>
+  family.attributes.map((one: BuyerAttribute) => ({
+    label: one.label,
+    value: one.yes === true && family.required.includes(one.key) ? tb("find.required") : one.display,
+  }));
 
 /** F02's model card: the photo across it, the title, the rows, the count and "Choisir ce modèle". */
 function ModelCard({
@@ -122,7 +131,7 @@ function ModelCard({
   narrow,
 }: {
   model: BuyerEntry;
-  /** Its count in Mes zones; undefined for none to show. */
+  /** Its count in Mes zones, as the server gave it; undefined for none to show. */
   count?: number | undefined;
   onChoose: (entry: BuyerEntry) => void;
   /** Half the screen wide (F03's two columns): the rows stack their label above their value. */
@@ -165,8 +174,9 @@ export type FindResultsProps = {
   loading?: boolean | undefined;
   stopped?: FindStopped | null | undefined;
   onRetry: () => void;
-  /** Each entry's branches in Mes zones that registered it; null for a guest, or while they're read
-   * or when they couldn't be: then no count is drawn, never a guessed one. */
+  /** Each entry's branches in Mes zones that registered it, as the server answered; null for a
+   * guest, or while they're read or when they couldn't be. An entry with no count of its own draws
+   * none: never a guessed one (T73). */
   counts: Readonly<Record<string, number>> | null;
   onFamily: (family: BuyerEntry) => void;
   onChoose: (entry: BuyerEntry) => void;
@@ -181,6 +191,9 @@ export function FindResults(props: FindResultsProps) {
   const families = results?.filter((one) => one.kind === "family") ?? [];
   const models = results?.filter((one) => one.kind === "variant") ?? [];
   const none = results !== null && results.length === 0;
+  const countOf = (id: string) => (counts ? counts[id] : undefined);
+  // "Les nombres ne s'additionnent pas" once two counts sit on the screen.
+  const shownCounts = results?.filter((one) => countOf(one.id) !== undefined).length ?? 0;
   const dock =
     stopped?.kind === "offline" ? (
       <Button label={tb("find.retry")} onPress={props.onRetry} testID="find-retry" />
@@ -210,17 +223,26 @@ export function FindResults(props: FindResultsProps) {
       ) : null}
       {stopped?.kind === "offline" ? (
         <>
-          <StatusCard icon="offline" title={tb("find.offlineTitle")} testID="find-offline">
-            <Txt>{tb("find.offlineBody")}</Txt>
-            <Txt
-              variant="sub"
-              accessibilityLabel={tb("find.keptAt", { date: formatFullDateTime(new Date(stopped.keptAt)) })}
+          <View accessibilityLiveRegion="polite">
+            <StatusCard
+              icon="offline"
+              title={stopped.keptAt ? tb("find.offlineTitle") : tb("find.familyOfflineTitle")}
+              testID="find-offline"
             >
-              {tb("find.keptAt", {
-                date: formatDateTime(new Date(stopped.keptAt), { now: new Date(props.now) }),
-              })}
-            </Txt>
-          </StatusCard>
+              <Txt>{tb("find.offlineBody")}</Txt>
+              {stopped.keptAt ? (
+                <Txt
+                  variant="sub"
+                  accessibilityLabel={tb("find.keptAt", { date: formatFullDateTime(new Date(stopped.keptAt)) })}
+                  testID="find-kept-at"
+                >
+                  {tb("find.keptAt", {
+                    date: formatDateTime(new Date(stopped.keptAt), { now: new Date(props.now) }),
+                  })}
+                </Txt>
+              ) : null}
+            </StatusCard>
+          </View>
           <Txt>{tb("find.offlineLater")}</Txt>
         </>
       ) : stopped?.kind === "failed" ? (
@@ -239,21 +261,25 @@ export function FindResults(props: FindResultsProps) {
         </Txt>
       ) : none ? (
         <>
-          <Txt variant="title">{tb("find.noneTitle")}</Txt>
+          <Txt variant="title" accessibilityLiveRegion="polite">
+            {tb("find.noneTitle")}
+          </Txt>
           <Txt testID="find-none">{tb("find.noneBody")}</Txt>
         </>
       ) : results ? (
         <>
-          <Txt variant="title">{tb("find.choose")}</Txt>
+          <Txt variant="title" accessibilityLiveRegion="polite">
+            {tb("find.choose")}
+          </Txt>
           {families.map((family) => (
             <View key={family.id} style={styles.stack} testID={`find-family-${family.id}`}>
               <Card>
                 <FamilyHead family={family} />
               </Card>
-              {counts ? (
+              {countOf(family.id) !== undefined ? (
                 <Card tone="neutral" style={styles.counted} testID={`find-count-${family.id}`}>
                   <Txt variant="strong" tone="forest">
-                    {familyCount(counts[family.id] ?? 0)}
+                    {familyCount(countOf(family.id) ?? 0)}
                   </Txt>
                   <Txt variant="sub">{tb("find.countNote")}</Txt>
                 </Card>
@@ -271,14 +297,9 @@ export function FindResults(props: FindResultsProps) {
           ))}
           {models.length > 0 ? <Txt variant="section">{tb("find.models")}</Txt> : null}
           {models.map((model) => (
-            <ModelCard
-              key={model.id}
-              model={model}
-              count={counts ? (counts[model.id] ?? 0) : undefined}
-              onChoose={props.onChoose}
-            />
+            <ModelCard key={model.id} model={model} count={countOf(model.id)} onChoose={props.onChoose} />
           ))}
-          {counts ? <Txt variant="sub">{tb("find.notAdded")}</Txt> : null}
+          {shownCounts > 1 ? <Txt variant="sub">{tb("find.notAdded")}</Txt> : null}
         </>
       ) : null}
     </Screen>
@@ -305,9 +326,15 @@ function pairsOf<T>(items: readonly T[]): [T, ...T[]][] {
   return pairs;
 }
 
+/** The screen's width in points at the user's text size below which F03's models stand one under
+ * the other: 390 points at 100 % keeps F03's two columns; 320 points (a card of about 100 points
+ * inside, its title on three lines) and any larger text stack them. */
+const PAIRS_FROM = 360;
+
 /** B05 · Modèle à préciser. */
 export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepAll }: FindFamilyProps) {
-  const stacked = useStacked();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < PAIRS_FROM;
   const dock = family ? (
     <Button
       label={tb("find.keepAll")}
@@ -336,7 +363,7 @@ export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepA
           </View>
           <Card testID="find-family-card">
             <FamilyHead family={family} />
-            {family.attributes.length > 0 ? <Rows rows={familyRows(family.attributes)} bare /> : null}
+            {family.attributes.length > 0 ? <Rows rows={familyRows(family)} bare /> : null}
             <Txt variant="sub">{tb("find.keepChoice")}</Txt>
           </Card>
         </>
@@ -366,7 +393,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   centred: { textAlign: "center" },
   headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   zones: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   // The count's panel: the neutral surface with a forest edge (handoff 1's `.confirmed`), its words
   // saying the count, never the colour alone (T49).
@@ -374,7 +400,9 @@ const styles = StyleSheet.create({
   pair: { flexDirection: "row", gap: 12, alignItems: "stretch" },
   half: { flex: 1 },
   photo: { borderRadius: radius.control, alignItems: "center", justifyContent: "center", gap: 4, padding: 8 },
-  photoSmall: { width: 104, minHeight: 120 },
+  // At least F02's 104 points, wider when its badge's word needs it ("représentative" broke mid-word
+  // at 104, abad38c's shots).
+  photoSmall: { minWidth: 104, minHeight: 120 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
   dashed: { borderWidth: 1.5, borderStyle: "dashed", borderColor: hairline.card, backgroundColor: color.cream },
   imageSmall: { width: 92, height: 92, borderRadius: radius.control },

@@ -5,6 +5,8 @@
 // only: a search is the buyer's own words, and a count is of the moment (src/api/keys.ts).
 // The results are catalog entries alone, never a quote, a plan, a shop or a price (T66, FQ52), and
 // a count names no branch (T73).
+import { PixelRatio } from "react-native";
+
 import { fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
@@ -16,7 +18,6 @@ import {
   type CatalogEntryBody,
   type CatalogEntryPageBody,
 } from "./shapes.ts";
-import type { OwnImage } from "./products.ts";
 
 /** One attribute an entry states, as B05's cards say it. */
 export type BuyerAttribute = {
@@ -28,6 +29,11 @@ export type BuyerAttribute = {
   yes?: boolean | undefined;
 };
 
+/** A catalog photo as B05 draws it: its kind and alternative text, and two of its derivatives, one
+ * for the small box beside a family's title and one across a model's card (T52: a phone never
+ * fetches more pixels than it draws). */
+export type BuyerImage = { kind: "exact" | "representative"; alt: string; thumb: string; wide: string };
+
 /** A family or a model as B05 shows it. */
 export type BuyerEntry = {
   kind: "family" | "variant";
@@ -36,7 +42,7 @@ export type BuyerEntry = {
   /** A model's brand; none for a family or a generic entry. */
   brand?: string | undefined;
   attributes: BuyerAttribute[];
-  image?: OwnImage | undefined;
+  image?: BuyerImage | undefined;
   /** A family's attributes that every request for it states (cat §2.1); none for a model. */
   required: string[];
   /** Its published version, which a request names (T64). A model listed in its family's read has
@@ -50,9 +56,10 @@ export type BuyerFamily = BuyerEntry & { kind: "family"; variants: BuyerEntry[] 
 /** Results per search: the first page is what B05 shows, best match first. */
 export const FOUND_AT_MOST = 20;
 
-/** The side a card's photo is drawn at, in pixels on a dense screen: the smallest derivative at
- * least this wide, else the largest. A model's photo spans the card (F02). */
-const PHOTO_PIXELS = 640;
+/** The widest a photo is drawn, in points: the small box beside a family's title (`EntryPhoto`
+ * `small`), and a model's card on the widest phone B05 is drawn for. */
+const THUMB_POINTS = 92;
+const WIDE_POINTS = 360;
 
 type Card = {
   id: string;
@@ -72,10 +79,20 @@ type Card = {
     | undefined;
 };
 
-function imageOf(image: NonNullable<Card["image"]>): OwnImage {
-  const sizes = [...image.sizes].sort((a, b) => a.width - b.width);
-  const size = sizes.find((one) => one.width >= PHOTO_PIXELS) ?? sizes.at(-1);
-  return { kind: image.kind, alt: image.alt_text, url: size?.url ?? "" };
+/** The smallest derivative at least as wide as the photo is drawn on this screen, else the largest. */
+function sizeFor(sizes: readonly { width: number; url: string }[], points: number): string {
+  const pixels = PixelRatio.getPixelSizeForLayoutSize(points);
+  const sorted = [...sizes].sort((a, b) => a.width - b.width);
+  return (sorted.find((one) => one.width >= pixels) ?? sorted.at(-1))?.url ?? "";
+}
+
+function imageOf(image: NonNullable<Card["image"]>): BuyerImage {
+  return {
+    kind: image.kind,
+    alt: image.alt_text,
+    thumb: sizeFor(image.sizes, THUMB_POINTS),
+    wide: sizeFor(image.sizes, WIDE_POINTS),
+  };
 }
 
 function entryOf(kind: BuyerEntry["kind"], card: Card, required: readonly string[] = []): BuyerEntry {

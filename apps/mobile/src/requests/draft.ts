@@ -1,7 +1,10 @@
 // Trouve-moi ça's draft on the phone (B05; docs/plans/stage-2-app-requests.md, part 4a): the
-// buyer's words, the catalog entry chosen (a family or a model, with its title and photo as B05
-// showed them) and the phone's time it was kept, which B05 / Brouillon hors ligne shows. It belongs
-// to Trouve-moi ça alone (T66): Le Prix du Jour and Les bons plans keep their own.
+// buyer's words, the catalog entry chosen (a family or a model, by its id and title, with the
+// version read when the read gave one; never its photo, which part 4b reads again with the entry, so
+// a photo Studio withdrew gives way to the placeholder, T71) and the phone's time it was kept, which
+// B05 / Brouillon hors ligne shows. It belongs to Trouve-moi ça alone (T66): Le Prix du Jour and Les
+// bons plans keep their own. A draft kept more than `KEPT_DAYS` ago is deleted when read, so a
+// shared phone doesn't keep a guest's words for the next.
 // It's kept in AsyncStorage under the session that wrote it (its cache tag, or "guest") and read
 // only in that session: a note with another tag, or one that isn't what the app wrote, is deleted,
 // never trusted. Sign-out and a session ended elsewhere delete it with the account
@@ -12,12 +15,17 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { keys } from "../api/keys.ts";
-import type { OwnImage } from "../api/products.ts";
 import { FIND_DRAFT } from "../session/storage.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 
 /** The most a search's words hold: `searchCatalog`'s `q`. */
 export const MOST_WORDS = 100;
+
+/** The longest a draft is kept, by the phone's clock. */
+export const KEPT_DAYS = 7;
+
+/** The longest title kept: a catalog title is a product's name and a few attributes. */
+const MOST_TITLE = 200;
 
 /** The entry chosen, as B05 showed it, with the version it read when it had one (T64). */
 export type Chosen = {
@@ -25,7 +33,6 @@ export type Chosen = {
   id: string;
   title: string;
   version?: number | undefined;
-  image?: OwnImage | undefined;
 };
 
 export type FindDraft = { words: string; chosen: Chosen | null; keptAt: string };
@@ -34,13 +41,6 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
-
-const isImage = (value: unknown): value is OwnImage =>
-  isObject(value) &&
-  (value.kind === "exact" || value.kind === "representative") &&
-  typeof value.alt === "string" &&
-  typeof value.url === "string" &&
-  value.url.startsWith("https://");
 
 function chosenOf(value: unknown): Chosen | null | undefined {
   if (value === null) return null;
@@ -51,22 +51,21 @@ function chosenOf(value: unknown): Chosen | null | undefined {
     !ID.test(value.id) ||
     typeof value.title !== "string" ||
     value.title === "" ||
+    value.title.length > MOST_TITLE ||
     (value.version !== undefined &&
-      (typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1)) ||
-    (value.image !== undefined && !isImage(value.image))
+      (typeof value.version !== "number" || !Number.isSafeInteger(value.version) || value.version < 1))
   )
     return undefined;
-  const image = value.image;
   return {
     kind: value.kind,
     id: value.id,
     title: value.title,
     ...(typeof value.version === "number" ? { version: value.version } : {}),
-    ...(image ? { image: { kind: image.kind, alt: image.alt, url: image.url } } : {}),
   };
 }
 
-/** The draft as the app wrote it, field by field, or null for none or a note it can't trust. */
+/** The draft as the app wrote it, field by field, or null for none, one kept too long ago or a note
+ * it can't trust. */
 function draftOf(value: unknown): FindDraft | null {
   if (!isObject(value)) return null;
   const chosen = chosenOf(value.chosen);
@@ -75,7 +74,8 @@ function draftOf(value: unknown): FindDraft | null {
     value.words.length > MOST_WORDS ||
     chosen === undefined ||
     typeof value.keptAt !== "string" ||
-    Number.isNaN(Date.parse(value.keptAt))
+    Number.isNaN(Date.parse(value.keptAt)) ||
+    Date.now() - Date.parse(value.keptAt) > KEPT_DAYS * 24 * 60 * 60 * 1000
   )
     return null;
   return { words: value.words, chosen, keptAt: value.keptAt };

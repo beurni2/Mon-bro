@@ -3,12 +3,14 @@
 // as they type, so a weak connection sends one request per search; the search kept in Trouve-moi
 // ça's draft on the phone, with the time it was kept (src/requests/draft.ts), which B05 shows when
 // the phone is offline; for a signed-in buyer, one count read for the page's entries in Mes zones
-// (ai §7.3), none for a guest. Choosing a model, or a family with "Garder toutes les marques",
-// keeps it in the draft; until part 4b's composer, that closes Trouve-moi ça. Coming back opens it
-// on the draft's words, searched again.
+// (ai §7.3), none for a guest, keyed by Mes zones so a change of zones reads them again, and drawn
+// only as last answered: never one that failed to refresh, never offline. Choosing a model, or a
+// family with "Garder toutes les marques", keeps it in the draft; until part 4b's composer, that
+// closes Trouve-moi ça. Leaving by either back (the chevron, Android's, a swipe) keeps the words
+// typed. Coming back opens it on the draft's words, searched again.
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
@@ -16,6 +18,7 @@ import { buyerSearchQuery, countsQuery, familyQuery, type BuyerEntry } from "../
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
 import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
+import { useSession } from "../session/SessionProvider.tsx";
 import { useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 
 const HOME = "/accueil";
@@ -25,14 +28,19 @@ const chosenOf = (entry: BuyerEntry): Chosen => ({
   id: entry.id,
   title: entry.title,
   ...(entry.version !== undefined ? { version: entry.version } : {}),
-  ...(entry.image ? { image: entry.image } : {}),
 });
+
+/** Whether Trouve-moi ça was closed by a choice or "Garder mon brouillon", from B05 or from the
+ * family's page: the draft is kept already, so B05's leaving keeps nothing over it. One Trouve-moi ça
+ * is open at a time; B05 sets it back as it opens. */
+const closed = { current: false };
 
 /** Keeps the draft and closes Trouve-moi ça (part 4b opens the composer instead). */
 function useClose() {
   const router = useRouter();
   const { keep } = useFindDraft();
   return (draft: Omit<FindDraft, "keptAt">) => {
+    closed.current = true;
     void keep({ ...draft, keptAt: new Date().toISOString() }).catch(() => undefined);
     router.dismissTo(HOME);
   };
@@ -47,13 +55,32 @@ export function FindSearch() {
   const router = useRouter();
   const send = useApi();
   const scope = useBuyerScope();
+  const { cacheTag } = useSession();
   const { draft, keep } = useFindDraft();
   const close = useClose();
-  // The words typed and the words searched both start from the draft once it's read.
+  // The words typed and the words searched both start from the draft once it's read; words typed
+  // before it's read are the buyer's, and the draft's aren't searched under them.
   const [typed, setTyped] = useState<string | null>(null);
   const [searched, setSearched] = useState<string | null>(null);
   const words = typed ?? draft?.words ?? "";
-  const current = searched ?? draft?.words ?? "";
+  const current = searched ?? (typed === null ? (draft?.words ?? "") : "");
+
+  // Leaving keeps the words typed, by whichever back: the screen unmounts. Not once the words are
+  // kept by a choice, and not into another session's draft (a sign-out meanwhile).
+  const leaving = useRef({ words, kept: draft?.words, keep, tag: cacheTag });
+  useEffect(() => {
+    leaving.current = { words, kept: draft?.words, keep, tag: cacheTag };
+  });
+  useEffect(() => {
+    closed.current = false;
+    const tag = leaving.current.tag;
+    return () => {
+      const left = leaving.current;
+      const text = left.words.trim();
+      if (closed.current || left.tag !== tag || text === "" || text === left.kept) return;
+      void left.keep({ words: text, chosen: null, keptAt: new Date().toISOString() }).catch(() => undefined);
+    };
+  }, []);
 
   const search = useQuery({
     queryKey: keys.findSearch(current),
@@ -62,17 +89,23 @@ export function FindSearch() {
   });
   const items = search.data?.data.items ?? null;
   const ids = items?.map((one) => one.id) ?? [];
+  // Mes zones by id, once the profile is read: the counts are of those zones.
+  const zones = scope.me?.zones.map((one) => one.id).join(",") ?? null;
   const counts = useQuery({
-    queryKey: keys.counts(scope.zones.join("|"), ids.join(",")),
+    queryKey: keys.counts(zones ?? "", ids.join(",")),
     queryFn: countsQuery(send, ids),
-    enabled: scope.signedIn && ids.length > 0,
+    enabled: scope.signedIn && zones !== null && ids.length > 0,
   });
+  const countsShown =
+    scope.signedIn && counts.status === "success" && counts.fetchStatus !== "paused" ? counts.data.data : null;
 
   const now = new Date().toISOString();
+  const loading = current !== "" && !search.data && search.fetchStatus === "fetching";
   let stopped: FindStopped | null = null;
-  if (current !== "" && !search.data) {
-    if (offline(search)) stopped = { kind: "offline", keptAt: draft?.keptAt ?? now };
-    else if (search.error && search.fetchStatus !== "fetching") stopped = { kind: "failed" };
+  if (current !== "" && !search.data && !loading) {
+    // The kept time only for these words: a keep that failed (a full phone) claims nothing.
+    if (offline(search)) stopped = { kind: "offline", keptAt: draft?.words === current ? draft.keptAt : undefined };
+    else if (search.error) stopped = { kind: "failed" };
   }
   const keepWords = (next: string) => {
     const same = next === draft?.words;
@@ -84,8 +117,6 @@ export function FindSearch() {
   return (
     <FindResults
       onBack={() => {
-        const left = words.trim();
-        if (left !== "" && left !== draft?.words) keepWords(left);
         if (router.canGoBack()) router.back();
         else router.dismissTo(HOME);
       }}
@@ -101,10 +132,10 @@ export function FindSearch() {
       }}
       zones={scope.zones}
       results={current !== "" && search.data ? items : null}
-      loading={current !== "" && !search.data && search.fetchStatus === "fetching"}
+      loading={loading}
       stopped={stopped}
       onRetry={() => void search.refetch()}
-      counts={scope.signedIn && counts.data ? counts.data.data : null}
+      counts={countsShown}
       onFamily={(family) => {
         router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id } });
       }}
