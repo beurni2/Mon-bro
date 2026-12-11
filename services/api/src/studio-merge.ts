@@ -245,6 +245,16 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       UPDATE app.variant SET status = 'merged', merged_into = ${target.id}, version = ${version}, updated_at = ${at}
       WHERE id = ${source.id}
     `;
+    // The duplicate's catalog entry is archived with it, and a draft of its next version discarded,
+    // so it takes no new version, registration or request (ADR-044; db/migrations/0015). The entry's
+    // row first, then its draft, the order Studio's save and discard take them in
+    // (catalog-entries.ts `lockEntry`), so the two never wait on each other in a cycle.
+    const archived = await tx<{ version: number; category_id: string }[]>`
+      UPDATE app.catalog_entry SET archived_at = ${at}, version = version + 1, updated_at = ${at}
+      WHERE id = ${source.id} AND archived_at IS NULL
+      RETURNING version, category_id
+    `;
+    await tx`UPDATE app.catalog_version SET state = 'discarded' WHERE entry_id = ${source.id} AND state = 'draft'`;
     await audit(tx, {
       actorId: operator.userId,
       action: "catalog.merge",
@@ -263,6 +273,18 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       now,
       payload: { merge_id: mergeId, source_variant_id: source.id, target_variant_id: target.id },
     });
+    // The entry's archive, as Studio's own archive writes it (T55), for the index and the rechecks.
+    for (const entry of archived) {
+      await outbox(tx, {
+        type: "catalog_entry.archived",
+        aggregateType: "catalog_entry",
+        aggregateId: source.id,
+        aggregateVersion: entry.version,
+        requestId: request.id,
+        now,
+        payload: { entry_id: source.id, kind: "variant", category_id: entry.category_id },
+      });
+    }
     const [name] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${operator.userId}
     `;

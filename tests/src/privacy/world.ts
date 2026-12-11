@@ -305,6 +305,25 @@ export interface PlantedWorld extends World {
     readonly saved: string;
     readonly publishing: Readonly<Record<"fresh" | "replay" | "mismatch", string>>;
   };
+  /**
+   * The catalog's entries in the world's category (S02; cat §2, §11), following its published schema:
+   * `family`, published, with `variant`, published, whose alias is planted for Studio's admin alone,
+   * and a draft of the family's next version, its title planted for Studio's admin alone; `draft`, a
+   * family never published, its title planted the same way; `archived`, a family discarded before any
+   * publication. And one for each change the admin's cells make: `saved` (a draft at version 1),
+   * `material` (a published variant in `family`, with a draft of its next version whose title is
+   * planted for Studio's admin alone, so the family's list of variants is scanned for it too), and
+   * `discarding`'s, each a draft at version 1.
+   */
+  readonly entries: {
+    readonly family: string;
+    readonly variant: string;
+    readonly draft: string;
+    readonly archived: string;
+    readonly saved: string;
+    readonly material: string;
+    readonly discarding: Readonly<Record<"fresh" | "replay", string>>;
+  };
 }
 
 /** The branches with stock: the merchant's first and second, and the competitor's. */
@@ -1066,6 +1085,7 @@ export async function plantWorld(
   });
 
   const catalog = await plantCatalog();
+  const entries = await plantEntries();
   const { keepers, receipts } = await plantStock();
 
   /**
@@ -1192,6 +1212,8 @@ export async function plantWorld(
                                    updated_at)
           VALUES (${id}, ${product}, ${label}, NULL, NULL, 1, 'sac', ${kg}, 'kg', '[]'::jsonb, ${equivalenceKey(facts)},
                   ${searchText(facts, label)}, 'active', NULL, 1, ${AT}, ${AT})`;
+        // In the catalog as every Stage 1 variant is (db/migrations/0015; ADR-044).
+        await tx`SELECT app.adopt_catalog_variant(${id}, ${AT}::timestamptz, NULL)`;
       }
       await record(tx, keepers.first, pair.source, "received", 7, null, AT);
     });
@@ -1252,6 +1274,8 @@ export async function plantWorld(
                                    updated_at)
           VALUES (${id}, ${product}, ${label}, NULL, NULL, 1, 'sac', ${of.pack.size?.value ?? null}, 'kg', '[]'::jsonb,
                   ${equivalenceKey(of)}, ${searchText(of, label)}, ${status}, ${into}, 1, ${AT}, ${AT})`;
+        // In the catalog as every Stage 1 variant is (db/migrations/0015; ADR-044): the merged one archived.
+        await tx`SELECT app.adopt_catalog_variant(${id}, ${AT}::timestamptz, NULL)`;
       }
       /** A proposal: its brand (if private) for `readers`, its note for Studio's admin alone. */
       const propose = async (options: {
@@ -1333,6 +1357,76 @@ export async function plantWorld(
                VALUES (${photo}, ${merchant}, ${proposals.review}, 0)`;
     });
     return { variant, merged, word, proposals, photo };
+  }
+
+  /**
+   * The catalog's entries (`PlantedWorld["entries"]`), written as Studio's commands write them, by an
+   * operator who isn't one of the world's: each version born a draft, then published or discarded.
+   */
+  async function plantEntries(): Promise<PlantedWorld["entries"]> {
+    const draftTitle = nameSentinel("a published family's draft title", ["studio.admin"]);
+    const neverTitle = nameSentinel("a family never published's title", ["studio.admin"]);
+    const alias = nameSentinel("a published variant's alias", ["studio.admin"]);
+    const variantDraft = nameSentinel("a published variant's draft title, in its family's list", ["studio.admin"]);
+    sentinels.push(draftTitle, neverTitle, alias, variantDraft);
+    const ids = {
+      family: random("prd"),
+      variant: random("var"),
+      draft: random("prd"),
+      archived: random("prd"),
+      saved: random("prd"),
+      material: random("var"),
+      discarding: { fresh: random("prd"), replay: random("prd") },
+    };
+    const by = random("usr");
+    const screen = [{ type: "number", key: "ecran_pouces", value: 43 }];
+    await sql.begin(async (tx) => {
+      const entry = (id: string, family: string | null, archived = false) =>
+        tx`INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at, archived_at)
+           VALUES (${id}, ${family === null ? "family" : "variant"}, ${category}, ${family}, 1, ${AT}, ${AT},
+                   ${archived ? AT : null})`;
+      /** The entry's next version, as a draft, then `state`. */
+      const version = async (
+        id: string,
+        family: boolean,
+        title: string,
+        state: "draft" | "published" | "discarded",
+        aliases: string[] = [],
+      ) => {
+        await tx`
+          INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                           title, generic, pack_count, attributes, required_attribute_keys, conditions,
+                                           aliases, placeholder, saved_at, saved_by)
+          SELECT ${id}, ${family ? "family" : "variant"}, ${category}, COALESCE(max(number), 0) + 1, 'draft', false, 1,
+                 ${title}, ${family ? null : true}, ${family ? null : 1}, ${tx.json(screen)},
+                 ${family ? ["ecran_pouces"] : null}::text[], ${family ? null : ["new"]}::text[], ${aliases}::text[],
+                 false, ${AT}, ${by}
+          FROM app.catalog_version WHERE entry_id = ${id}`;
+        if (state === "published") {
+          await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
+                   WHERE entry_id = ${id} AND state = 'draft'`;
+        } else if (state === "discarded") {
+          await tx`UPDATE app.catalog_version SET state = 'discarded' WHERE entry_id = ${id} AND state = 'draft'`;
+        }
+      };
+      await entry(ids.family, null);
+      await version(ids.family, true, random("Famille"), "published");
+      await version(ids.family, true, draftTitle.name, "draft");
+      await entry(ids.variant, ids.family);
+      await version(ids.variant, false, random("Variante"), "published", [alias.name]);
+      await entry(ids.material, ids.family);
+      await version(ids.material, false, random("Variante"), "published");
+      await version(ids.material, false, variantDraft.name, "draft");
+      await entry(ids.draft, null);
+      await version(ids.draft, true, neverTitle.name, "draft");
+      await entry(ids.archived, null, true);
+      await version(ids.archived, true, random("Famille"), "discarded");
+      for (const id of [ids.saved, ids.discarding.fresh, ids.discarding.replay]) {
+        await entry(id, null);
+        await version(id, true, random("Famille"), "draft");
+      }
+    });
+    return ids;
   }
 
   /** A person role's account. */
@@ -1487,12 +1581,13 @@ export async function plantWorld(
       return id;
     },
     categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
+    entries,
     async remove() {
       await removeAccounts(sql, phones, installations);
       const localities = [locality, listed, closed, changes];
       await sql.begin(async (tx) => {
         // The world's categories (its own and those cells made under it), their schema versions, its
-        // variants, and those Studio's accepts made from its proposals (removed above).
+        // variants and entries, and those Studio's accepts made from its proposals (removed above).
         await removeCategories(tx, [category, closedCategory]);
         await removeSwitches(tx, localities, []);
         await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;

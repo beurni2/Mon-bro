@@ -24849,7 +24849,7 @@
       "post": {
         "operationId": "decideCatalogProposal",
         "summary": "Decide on a proposed product",
-        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). A decided proposal answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first). A decided proposal answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -39367,14 +39367,13 @@
         "additionalProperties": false
       },
       "CategorySchemaVersion": {
-        "description": "One version of a category's attribute schema: a draft until published, then never changed (cat §3.1).",
+        "description": "One version of a category's attribute schema: a draft until published, then never changed (cat §3.1). `saved_by` and `published_by` are absent on a version made from Stage 1's specs when the catalog was carried over (ADR-044), which no operator saved.",
         "type": "object",
         "required": [
           "number",
           "state",
           "attributes",
-          "saved_at",
-          "saved_by"
+          "saved_at"
         ],
         "properties": {
           "number": {
@@ -45840,7 +45839,7 @@
         }
       },
       "StudioCatalogVersion": {
-        "description": "One immutable version of an entry's searchable content and image (cat §11; T64). A published version never changes; a draft changes only by being saved again.",
+        "description": "One immutable version of an entry's searchable content and image (cat §11; T64). A published version never changes; a draft changes only by being saved again. `saved_by` and `published_by` are absent on a version made from Stage 1's catalog when it was carried over (ADR-044), which no operator saved.",
         "type": "object",
         "required": [
           "number",
@@ -45849,8 +45848,7 @@
           "aliases",
           "schema_version",
           "ready_for_review",
-          "saved_at",
-          "saved_by"
+          "saved_at"
         ],
         "properties": {
           "number": {

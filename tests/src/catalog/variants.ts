@@ -1,6 +1,10 @@
 // The catalog tests' own variants (docs/plans/stage-1-catalog.md, "Tests first"): planted directly,
 // as an accept or the seed writes them, with the API's own folded forms, in the files' own
-// categories, so each file reads only what it made (../geography/places.ts removes them).
+// categories, so each file reads only what it made (../geography/places.ts removes them). Each is
+// adopted into the catalog as they adopt theirs (db/migrations/0015 `app.adopt_catalog_variant`;
+// ADR-044), so its category needs a published schema, or none at all (version 1 is then made from
+// the specs); `adopt: false` leaves it out, as the migration leaves out a category whose schema
+// versions are all drafts.
 import { equivalenceKey, fold, searchText, variantLabel, type VariantFacts } from "@monbro/api/testing";
 import type { Kit } from "../identity/kit.ts";
 import { AT, uid } from "../geography/places.ts";
@@ -16,7 +20,13 @@ export async function plantVariant(
   kit: Kit,
   categoryId: string,
   facts: VariantFacts,
-  options: { status?: "active" | "archived" | "merged"; mergedInto?: string; productId?: string; label?: string } = {},
+  options: {
+    status?: "active" | "archived" | "merged";
+    mergedInto?: string;
+    productId?: string;
+    label?: string;
+    adopt?: boolean;
+  } = {},
 ): Promise<Planted> {
   const productId = options.productId ?? uid("prd");
   if (options.productId === undefined) {
@@ -34,5 +44,6 @@ export async function plantVariant(
             ${facts.pack.container ?? null}, ${size === undefined ? null : String(size.value)}::numeric,
             ${size?.unit ?? null}, ${kit.sql.json(facts.specs.map((spec) => ({ ...spec })))}, ${equivalenceKey(facts)},
             ${searchText(facts, label)}, ${options.status ?? "active"}, ${options.mergedInto ?? null}, 1, ${AT}, ${AT})`;
+  if (options.adopt !== false) await kit.sql`SELECT app.adopt_catalog_variant(${id}, ${AT}::timestamptz, NULL)`;
   return { id, productId, label };
 }

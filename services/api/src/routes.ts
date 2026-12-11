@@ -21,6 +21,15 @@ import {
   publishCategorySchema,
   saveCategorySchemaDraft,
 } from "./categories.ts";
+import {
+  createCatalogFamily,
+  createCatalogVariant,
+  discardCatalogDraft,
+  getCatalogEntry,
+  getStudioCatalogEntry,
+  listStudioCatalog,
+  saveCatalogVersion,
+} from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
@@ -129,12 +138,19 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   saveCategorySchemaDraft,
   publishCategorySchema,
   getCategorySchema,
+  listStudioCatalog,
+  getStudioCatalogEntry,
+  createCatalogFamily,
+  createCatalogVariant,
+  saveCatalogVersion,
+  discardCatalogDraft,
+  getCatalogEntry,
 };
 
-const SLICE_2B_ENTRIES =
-  "Stage 2, slice 2b part 2 (api/st2-catalog-entries): families and variants in versions (docs/plans/stage-2-catalog.md section 2)";
+const SLICE_2B_PUBLISH =
+  "Stage 2, slice 2b part 3 (api/st2-catalog-publish): publishing and archiving (docs/plans/stage-2-catalog.md section 3)";
 const SLICE_2B_SEARCH =
-  "Stage 2, slice 2b part 3 (api/st2-catalog-search): shop types and search (docs/plans/stage-2-catalog.md section 3)";
+  "Stage 2, slice 2b part 4 (api/st2-catalog-search): shop types and search (docs/plans/stage-2-catalog.md section 4)";
 const SLICE_2P =
   "Stage 2, slice 2p (api/st2-catalog-photos): catalog photographs (docs/plans/stage-2-api.md section 4.2)";
 const SLICE_2C =
@@ -159,20 +175,13 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createShopType: SLICE_2B_SEARCH,
   updateShopType: SLICE_2B_SEARCH,
   previewShopType: SLICE_2B_SEARCH,
-  listStudioCatalog: SLICE_2B_ENTRIES,
-  getStudioCatalogEntry: SLICE_2B_ENTRIES,
-  createCatalogFamily: SLICE_2B_ENTRIES,
-  createCatalogVariant: SLICE_2B_ENTRIES,
-  saveCatalogVersion: SLICE_2B_ENTRIES,
-  previewCatalogPublish: SLICE_2B_ENTRIES,
-  publishCatalogEntry: SLICE_2B_ENTRIES,
-  discardCatalogDraft: SLICE_2B_ENTRIES,
-  previewCatalogArchive: SLICE_2B_ENTRIES,
-  archiveCatalogEntry: SLICE_2B_ENTRIES,
+  previewCatalogPublish: SLICE_2B_PUBLISH,
+  publishCatalogEntry: SLICE_2B_PUBLISH,
+  previewCatalogArchive: SLICE_2B_PUBLISH,
+  archiveCatalogEntry: SLICE_2B_PUBLISH,
   listShopTypes: SLICE_2B_SEARCH,
   searchCatalog: SLICE_2B_SEARCH,
   listCatalogBrands: SLICE_2B_SEARCH,
-  getCatalogEntry: SLICE_2B_ENTRIES,
   createStudioCatalogUpload: SLICE_2P,
   listStudioCatalogImages: SLICE_2P,
   getStudioCatalogImage: SLICE_2P,

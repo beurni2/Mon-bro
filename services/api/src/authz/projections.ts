@@ -39,6 +39,14 @@ const ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
   AttributeChoice: ["value", "label"],
 };
 
+/** The values a catalog entry states, with their labels, the same for every audience that reads an entry. */
+const VALUES: Readonly<Record<string, readonly string[]>> = {
+  ChoiceValue: ["type", "key", "label", "display", "on_card", "value"],
+  NumberValue: ["type", "key", "label", "display", "on_card", "value"],
+  BooleanValue: ["type", "key", "label", "display", "on_card", "value"],
+  CatalogFamilyRef: ["id", "title"],
+};
+
 /**
  * The tagged unions the answers carry: the field that tells the members apart, and each tag's
  * member. A unit test checks them against the contract's discriminators.
@@ -50,6 +58,11 @@ export const UNIONS: Readonly<
     key: "type",
     members: { choice: "ChoiceAttribute", number: "NumberAttribute", boolean: "BooleanAttribute" },
   },
+  AttributeValue: {
+    key: "type",
+    members: { choice: "ChoiceValue", number: "NumberValue", boolean: "BooleanValue" },
+  },
+  CatalogEntry: { key: "kind", members: { family: "CatalogFamilyEntry", variant: "CatalogVariantEntry" } },
 };
 
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
@@ -86,6 +99,50 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // draft, about no one.
     CategorySchema: ["category_id", "version", "attributes:CatalogAttribute[]"],
     ...ATTRIBUTES,
+    // A published catalog entry, published or archived (cat §2.3, §11; T64): never a draft, an alias,
+    // a barcode, an operator or a registration count. Images come with slice 2p.
+    CatalogFamilyEntry: [
+      "kind",
+      "id",
+      "title",
+      "attributes:AttributeValue[]",
+      "status",
+      "version",
+      "category_id",
+      "schema_version",
+      "required_attribute_keys[]",
+      "variants:CatalogVariantSummary[]",
+    ],
+    CatalogVariantEntry: [
+      "kind",
+      "id",
+      "title",
+      "attributes:AttributeValue[]",
+      "brand",
+      "model",
+      "grade",
+      "generic",
+      "pack:Pack",
+      "status",
+      "version",
+      "category_id",
+      "schema_version",
+      "family:CatalogFamilyRef",
+      "conditions[]",
+      "merged_into:CatalogVariantRef",
+    ],
+    CatalogVariantSummary: [
+      "id",
+      "title",
+      "attributes:AttributeValue[]",
+      "brand",
+      "model",
+      "grade",
+      "generic",
+      "pack:Pack",
+    ],
+    CatalogVariantRef: ["id", "title"],
+    ...VALUES,
   },
   self: {
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
@@ -445,6 +502,49 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "published_by:Operator",
     ],
     ...ATTRIBUTES,
+    // Studio's catalog entries (S02; cat §2, §11): drafts, aliases, barcodes and operators, Studio's
+    // alone. Images come with slice 2p.
+    StudioCatalogPage: ["items:StudioCatalogEntry[]", "next_cursor"],
+    StudioCatalogEntry: [
+      "id",
+      "kind",
+      "state",
+      "category_id",
+      "family:CatalogFamilyRef",
+      "published:StudioCatalogVersion",
+      "draft:StudioCatalogVersion",
+      "merged_into:VariantRef",
+      "equivalence_key",
+      "registrations",
+      "version",
+      "created_at",
+      "updated_at",
+      "archived_at",
+    ],
+    StudioCatalogVersion: [
+      "number",
+      "title",
+      "brand",
+      "model",
+      "grade",
+      "gtin",
+      "pack:Pack",
+      "generic",
+      "attributes:AttributeValue[]",
+      "required_attribute_keys[]",
+      "conditions[]",
+      "aliases[]",
+      "image:StudioCatalogImageRef",
+      "placeholder",
+      "schema_version",
+      "ready_for_review",
+      "saved_at",
+      "saved_by:Operator",
+      "published_at",
+      "published_by:Operator",
+    ],
+    StudioCatalogImageRef: ["id", "kind"],
+    ...VALUES,
   },
 };
 

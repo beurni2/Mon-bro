@@ -10,6 +10,8 @@
 // between two operators naming the same category); the clock after the lock (T1); the policy again
 // (T6); then the write with its audit event, and a publication's outbox event (T55). The public read
 // gives a category's latest published schema, never a draft, and only for a category that's offered.
+// A category whose versions were all drafts when migration 0015 ran kept its Stage 1 products out of
+// the catalog; its first publication carries them over (`app.adopt_stage_one_category`, part 2).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -30,6 +32,7 @@ import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { newId } from "./ids.ts";
+import { lockVariants } from "./stock-ledger.ts";
 
 /** The deepest a category goes (the contract's StudioCategory.depth; db/migrations/0014). */
 export const MAX_DEPTH = 3;
@@ -40,7 +43,7 @@ interface SchemaJson {
   readonly state: "draft" | "published";
   readonly attributes: Attribute[];
   readonly saved_us: string;
-  readonly saved_by: string;
+  readonly saved_by: string | null;
   readonly saved_name: string | null;
   readonly published_us: string | null;
   readonly published_by: string | null;
@@ -73,13 +76,9 @@ function versionOf(schema: SchemaJson): Record<string, unknown> {
     state: schema.state,
     attributes: schema.attributes,
     saved_at: instant(schema.saved_us),
-    saved_by: operator(schema.saved_by, schema.saved_name),
-    ...(schema.published_us === null || schema.published_by === null
-      ? {}
-      : {
-          published_at: instant(schema.published_us),
-          published_by: operator(schema.published_by, schema.published_name),
-        }),
+    ...(schema.saved_by === null ? {} : { saved_by: operator(schema.saved_by, schema.saved_name) }),
+    ...(schema.published_us === null ? {} : { published_at: instant(schema.published_us) }),
+    ...(schema.published_by === null ? {} : { published_by: operator(schema.published_by, schema.published_name) }),
   };
 }
 
@@ -110,16 +109,14 @@ const schemaJson = (sql: postgres.Sql | postgres.TransactionSql) => sql`
 /**
  * The categories as Studio reads them, one statement so a category's version and its schemas come
  * from one snapshot: every category (`one` null), or one. Parents before their children, then by
- * name in French order. Entries are Stage 1's products and their active variants until part 2's
- * versions count published and draft entries.
+ * name in French order. Entries are the published and draft entries in it, not archived ones.
  */
 async function categoryRows(sql: postgres.Sql | postgres.TransactionSql, one: string | null): Promise<CategoryRow[]> {
   return sql<CategoryRow[]>`
     SELECT c.id, c.name, c.parent_id, c.depth, c.version,
            (EXTRACT(EPOCH FROM c.updated_at) * 1000000)::int8::text AS updated_us,
-           (SELECT count(*)::int FROM app.product p WHERE p.category_id = c.id)
-             + (SELECT count(*)::int FROM app.variant v JOIN app.product p ON p.id = v.product_id
-                WHERE p.category_id = c.id AND v.status = 'active') AS entries,
+           (SELECT count(*)::int FROM app.catalog_entry e
+            WHERE e.category_id = c.id AND e.archived_at IS NULL) AS entries,
            published.version AS published, draft.version AS draft
     FROM app.category c
     LEFT JOIN LATERAL (
@@ -158,6 +155,18 @@ async function lockCategory(
     FOR NO KEY UPDATE OF c
   `;
   return row ?? null;
+}
+
+/**
+ * The category's Stage 1 variants not yet in the catalog: those of a category migration 0015 left
+ * out, its schema versions all drafts then (`app.adopt_stage_one_catalog`). Empty for any other.
+ */
+async function variantsLeftOut(tx: postgres.TransactionSql, categoryId: string): Promise<string[]> {
+  const rows = await tx<{ id: string }[]>`
+    SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id
+    WHERE p.category_id = ${categoryId} AND NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = v.id)
+  `;
+  return rows.map((row) => row.id);
 }
 
 /** The category as Studio reads it, after a change in the same transaction. */
@@ -356,6 +365,10 @@ export async function publishCategorySchema(
     // The policy before any lock, so a role it refuses holds nothing; again after the lock (T54).
     const first = studioActor(request, "publishCategorySchema", await deps.clock.sample(tx));
     if ("refusal" in first) return first;
+    // The Stage 1 variants this publication may carry over, `FOR SHARE` before the category (ADR-051:
+    // catalog variant before category), so a merge of one finishes first or waits, and each is read
+    // as it left it.
+    const shared = await lockVariants(tx, await variantsLeftOut(tx, categoryId), "share");
     const locked = await lockCategory(tx, categoryId);
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "publishCategorySchema", now);
@@ -372,6 +385,17 @@ export async function publishCategorySchema(
     `;
     const after = locked.version + 1;
     await tx`UPDATE app.category SET version = ${after}, updated_at = ${at} WHERE id = ${categoryId}`;
+    // Read again under the category's lock. None can have joined since: a Stage 1 variant is made
+    // only by an accept, which takes this lock and refuses while the versions are all drafts, or
+    // carries its own variant over once one is published, and by `ops seed`, which adopts what it
+    // makes. One that did would be taken after the category and the clock, against ADR-051 and T1,
+    // so the command fails and writes nothing.
+    const late = (await variantsLeftOut(tx, categoryId)).filter((variantId) => !shared.has(variantId));
+    if (late.length > 0) throw new Error("categories: a Stage 1 variant joined the category under its lock");
+    const adopted = await tx<{ entry_id: string; entry_kind: "family" | "variant"; archived: boolean }[]>`
+      SELECT entry_id, entry_kind, archived
+      FROM app.adopt_stage_one_category(${categoryId}, ${at}::timestamptz, ${actor.userId})
+    `;
     await audit(tx, {
       actorId: actor.userId,
       action: "category_schema.publish",
@@ -390,6 +414,19 @@ export async function publishCategorySchema(
       now,
       payload: { category_id: categoryId, number: locked.draft },
     });
+    // What the carry-over published goes to the outbox as an accept's does (T55); an archived or
+    // merged variant was never published to anyone, and goes nowhere.
+    for (const entry of adopted.filter((row) => !row.archived)) {
+      await outbox(tx, {
+        type: "catalog_entry.published",
+        aggregateType: "catalog_entry",
+        aggregateId: entry.entry_id,
+        aggregateVersion: 1,
+        requestId: request.id,
+        now,
+        payload: { entry_id: entry.entry_id, kind: entry.entry_kind, category_id: categoryId, number: 1 },
+      });
+    }
     return {
       ok: { status: 201, audience: "studio", schema: "StudioCategory", value: await readBack(tx, categoryId), now },
     };
