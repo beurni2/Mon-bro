@@ -1,0 +1,53 @@
+{
+  "branch": "Maison Awa · Gounghin",
+  "reference_date": "2026-12-02",
+  "timezone": "Africa/Ouagadougou",
+  "request": {
+    "id": "RCH-4827",
+    "label": "Téléviseur 43 pouces",
+    "quantity": 1,
+    "condition": "new",
+    "required": {
+      "screen_inches": 43,
+      "smart_tv": true,
+      "wifi": true
+    },
+    "preferred_resolution": null,
+    "minimum_warranty_months": null,
+    "expires_at_local": "2026-12-09T10:00:00"
+  },
+  "merchant_offer": {
+    "product": "TCL 43″ Smart TV Wi-Fi",
+    "unit_price_xof": 135000,
+    "mandatory_charges_xof": 0,
+    "quantity": 1,
+    "warranty_months": 12,
+    "valid_until_local": "2026-12-04T18:00:00"
+  },
+  "counter": {
+    "reservation": "R-3218",
+    "product": "Polo en coton",
+    "size": "M",
+    "quantity": 1,
+    "due_at_counter_xof": 2500,
+    "paid_online_xof": 0,
+    "expires_at_local": "2026-12-03T14:00:00",
+    "receipt": "A-3218",
+    "recorded_at_local": "2026-12-02T14:10:00",
+    "staff": "CA-27 · Caisse"
+  },
+  "inventory": {
+    "physical": 50,
+    "ordinary_reserved": 5,
+    "offering_plan_allocation": 30,
+    "free": 15
+  },
+  "proposed_product": {
+    "id": "CAT-4827",
+    "label": "Polo en coton",
+    "size": "L",
+    "initial_status": "pending_unregistered",
+    "approved_without_material_change": true
+  },
+  "illustrative_identifiers": true
+}

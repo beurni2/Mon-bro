@@ -1,0 +1,32 @@
+{
+  "frames": 41,
+  "studio_frames": 37,
+  "public_frames": 4,
+  "order": "Exact part 3 brief order",
+  "png_scale": 2,
+  "pdf_native_text": true,
+  "fonts": [
+    "SourceSans3-Bold",
+    "SourceSans3-Regular",
+    "SourceSans3-Semibold"
+  ],
+  "horizontal_overflow": false,
+  "studio_vertical_overflow": false,
+  "minimum_touch_target_pt": 48,
+  "masked_customer_reference_copy_tested": true,
+  "no_buyer_budget_notes_or_pickup_code_in_studio": true,
+  "no_phone_on_request_records": true,
+  "case_linked_access_reason_shown": true,
+  "retention_date_not_invented": true,
+  "empty_states_distinguished": true,
+  "catalog_identity_and_schema_versions_distinguished": true,
+  "photo_rights_gate_and_private_evidence_distinguished": true,
+  "snapshot_preservation_shown": true,
+  "conditional_registration_and_buyer_review_shown": true,
+  "paid_joins_outside_dev_blocked": true,
+  "default_closed_without_switch": true,
+  "brand_and_source_hashes_checked": true,
+  "javascript_errors": [],
+  "new_tokens": [],
+  "scope": "Visual exports and local HTML checks. No repository writes, actual account access, image approval or commercial transactions."
+}

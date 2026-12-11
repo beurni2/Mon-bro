@@ -1,0 +1,72 @@
+Design handoff 3, part 3: Founder Studio's buyer support, moderation and catalog; the public storefront; and Studio's remaining Stage 1 states
+
+Sources: the linked Mon-bro repository: docs/mon-bro-uiux-spec-v1.md, docs/mon-bro-build-spec-v1.md, docs/mon-bro-brand-guide-v1.md, and the founder's two specifications of 10 December 2026, docs/mon-bro-catalog-ai-spec-v1.md and docs/mon-bro-ai-shopping-spec-v1.1.md (the catalog Mon Bro runs, the products each branch registers, who may see a request, and the three features kept apart); the brand in design/reference/brand/ (tokens/mon_bro.json, logos/, icons/, templates/), the renders in design/reference/ux-v1/, the component sheet in design/reference/components/, and your frames of handoffs 0, 1 and 2 in design/reference/screens/. If the repository isn't linked: the attached Mon Bro UI/UX specification PDF, build specification PDF, brand guide PDF, the two December specifications' PDFs, the brand folder, and your handoff 0, 1 and 2 work in this project. Use the brand's tokens and the component sheet as they are. Where the December specifications and the earlier ones differ on the catalog, a request's product, its photographs or who sees it, the December ones win.
+
+What to design: one frame per state, 1280×800 for Founder Studio and 390×844 points for the public storefront, each titled with the state's exact name below, in the order listed (if an export loses the titles, the order identifies the frames). None of these states has a render. Build each from the component sheet and your frames of the same screen: your Studio frames for Studio (three S02 states below redraw a Stage 1 state under the same name and say which frame; the old frames stay as they are), and your F42 (M20 / Aperçu public) and sheet 14 (page publique) for the storefront.
+
+The story: on Wednesday 2 December 2026, Ben's request "Téléviseur 43 pouces" (new, quantity 1) reaches the branches in his zones that registered a matching product, and Maison Awa · Gounghin answers with a TCL 43″ at 135 000 F CFA. In Studio, the catalog holds the family "Téléviseur 43 pouces" and its exact models (Hisense 43″ Smart TV Wi-Fi, TCL 43″ Smart TV Wi-Fi), and a shop's proposal for a product missing from the catalog waits for review. A buyer's private budget never appears in Studio, and a phone number only masked.
+
+Founder Studio, Stage 2, at 1280×800 (UI/UX spec §19, §22, §27; build spec §19, §20, §32), vous or a neutral verb:
+1. "S04 / Recherche masquée": finding a buyer by the phone's last digits or a reference, the results masked by default, each with a masked customer reference to copy for support (build spec §24).
+2. "S04 / Aucun compte trouvé": no account matches, told apart from an empty queue.
+3. "S04 / Motif d'accès": the reason, linked to a case, asked before an account opens.
+4. "S04 / Compte": the account opened, the access reason and its case at the top, still masked, with the actions allowed; never the private budget, private notes or a pickup code.
+5. "S04 / Récupération ou suppression": a lost or recycled number (old sessions revoked, more proof before the payment history), or a deletion request (what remains and until when, build spec §32), each with its reason.
+6. "S04 / Demande traitée": the request handled: who handled it, when, the reason, and what changed (every privileged action records its actor and reason).
+7. "S04 / Avis signalés": the reported reviews' queue (spec §20): each review's branch, its ratings, why it was reported and since when; "Aucun dossier à traiter" told apart from "Aucun résultat pour ces filtres".
+8. "S04 / Avis signalé": one reported review: what it says, "Achat vérifié" with its month, the branch's response, never the buyer's name; hidden or kept by an admin with the reason, and a note that the shop can't remove a review itself.
+9. "S05 / Demandes": the reported requests, each with why it's under review and since when; a buyer's private budget is never shown, and no phone at all (a request carries none), the buyer only by a masked reference. Its two empty states told apart, "Aucun dossier à traiter" and "Aucun résultat pour ces filtres" (UI/UX spec §19); draw them beside if they fit.
+10. "S05 / Demande": one request, without its budget and with no phone at all (a request carries none), the buyer only by a masked reference; before confirming, the review lists who's affected, the outcome, the effective time and the reason (UI/UX spec §19), and the effect on each open offer, thread and reservation, reservations already made kept (build spec §19).
+11. "S05 / Décision enregistrée": the decision recorded: by whom, when, the reason, and what changed on each open offer and thread.
+
+The public storefront, mobile first at 390×844 (UI/UX spec §21, §27; build spec §18, §21):
+12. "W03 / Fiche": a branch's public page, from your F42 (M20 / Aperçu public) and your sheet 14 (page publique): verified details, hours, address and landmark, photos (the missing-photo state), active Plans d'offre, prices each naming its exact pack and confirmation time (only those confirmed in the last 24 hours), reviews from verified purchases; no account or sign-in, light on data, and no "Continuer dans Mon Bro" or share image yet (Stage 5).
+13. "W03 / Restreinte ou fermée": a closed branch, "Boutique indisponible" and "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment.", nothing offered; a suspended branch reads closed and its page stays published. A restricted branch keeps "Boutique vérifiée" with "Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."; draw it beside if it fits.
+14. "W03 / Introuvable": an unknown or private link, worded exactly as a missing page.
+15. "W03 / Sections vides": no current price, no opportunity and no review yet.
+
+Founder Studio's catalog, S02, at 1280×800 (cat §2, §3, §4, §6, §15; FQ53 to FQ58), Stage 2's new states, then three of Stage 1's redrawn under the same names:
+16. "S02 / Catalogue": the catalog's list: families and their variants, searched and filtered by category and state (brouillon, en revue, publié, archivé), each with its main image or the labelled placeholder, its version and when it last changed; "Aucun résultat pour ces filtres" told apart from an empty catalog.
+17. "S02 / Famille": one family's editor: its generic name, category, the schema's required attributes, aliases and representative image, with its variants listed and "Ajouter une variante".
+18. "S02 / Variante": one exact variant's editor, or a generic saleable entry's for unbranded goods with precise attributes (FQ53): brand, model reference, the category schema's attributes with their units, aliases, the approved image labelled exact or representative, its stable id and its versions. A materially different model, pack or specification is a new entry, never an edit (T64): say so beside the fields that decide it.
+19. "S02 / Vérifications": before publishing: probable duplicates by exact attributes (each opens, and a merge is the founder's choice), the schema's errors by field, and a missing approved image; publishing stays unavailable until each is resolved.
+20. "S02 / Aperçu mobile": the entry's cards as phones will show them, before "Publier": the buyer's catalog result with the official photo and its label, and the row a shop sees in Mes produits.
+21. "S02 / Publication enregistrée": the version published: what it changed, by whom, when, and that shops can register it at once.
+22. "S02 / Archivage": archiving an entry: what stops (new registrations, new requests and discovery), what stays (every reference, agreed snapshot and dispute record, T72), how many branches have it registered, and the reason; merging stays S02 / Fusion's flow.
+23. "S02 / Schémas de catégorie": the category tree and one category's attribute schema: each attribute required or optional, its type (choice list, number with unit, yes or no, text), its units and its comparison rule; a change makes a new schema version, listed with the old.
+24. "S02 / Types de boutique": the shop types, each with the categories and families it shows, and a preview of what a shop of that type sees first in Mes produits. A shop type only filters onboarding: it never opens demand (T65); say so on the page.
+25. "S02 / Photothèque": the photo library: each image with its state (à vérifier, approuvée, retirée), exact or representative, its rights basis, the entry it shows and its version; filters by state.
+26. "S02 / Approbation d'une photo": one image reviewed: square on a neutral background at the sizes the app uses, the source and rights basis (owned, licensed or authorized), the identity checked against the entry, exact or representative, the French alt text; approve, or reject with the reason.
+27. "S02 / Photo retirée": an approved image withdrawn for rights or safety: the entries it showed, the replacement chosen or the placeholder, and agreed offers and plans keeping their snapshot (T72).
+28. "S02 / Informations demandées": asking the submitter (the shop, or the buyer for a suggestion) for missing identity, specification or rights details: the message they read and can answer, and the proposal waiting on it.
+29. "S02 / Variantes manquantes": redraws your F50 of handoff 1: the proposals queue with its states (en attente, informations demandées, approuvée, rattachée, refusée, retirée); shops' proposals and buyers' suggestions (FQ55) labelled by source, a buyer never named; duplicate proposals grouped with a count, never another shop's details (T64).
+30. "S02 / Proposition": redraws your F33 of handoff 2: one proposal: what the shop described, its reference photos as private evidence, the branch and condition, the shop's consent "Enregistrer dans cette boutique si le produit est approuvé tel que décrit" (FQ54), close catalog entries, and the four ways on: approve as a new entry (through S02 / Famille or Variante, prefilled with the proposal's words and attributes; its reference photos never become the official image there), match to an entry, ask for information, reject with the reason.
+31. "S02 / Décision enregistrée": redraws the state built from components so far (no frame): the decision recorded and, for an approval or a match with consent, whether the branch's registration was made or the shop was asked to choose again because the identity, condition or branch no longer matched (cat §6.2); for a buyer's suggestion, that the buyer is asked to review the identity it resolved to before publishing (FQ55).
+
+Founder Studio, Stage 1 states built from components so far, at 1280×800:
+32. "S02 / Rattachement": matching a proposal to an existing variant, with a note.
+33. "S02 / Déjà décidée": another decision was recorded first.
+34. "S02 / Aperçu périmé": the merge's preview out of date.
+35. "S03 / File": the verification queue: each dossier with its status, branches, documents and when it arrived.
+36. "S14 / Aperçu périmé": a switch's preview out of date.
+37. "S14 / Déjà en place": a switch asked for that's already in place. Its case with no switch at all reads "Aucun interrupteur n’ouvre cette fonctionnalité à cette portée : elle y est déjà fermée. Rien n’a été modifié.", with no link to the history; draw it beside if it fits.
+38. "S14 / Activation bloquée": paid joins turned on outside the test environment, refused.
+39. "S14 / Interrupteur modifié": a switch changed: what changed, where, by whom, and the reason.
+40. "S14 / Nouvel interrupteur · commerce": a new switch at a merchant found by name: "Chercher un commerce", the results line, and "Portée" grouped by merchant, "<nom> · tout le commerce" (for example "Maison Awa · tout le commerce"), then "<boutique> · <zone>".
+41. "S14 / Aucun interrupteur": no switch set yet: each feature reads "Aucun interrupteur pour cette fonctionnalité : elle reste fermée partout."
+
+Content: the specs' fixtures only. Ben (zones Gounghin, Pissy, Patte d'Oie). Shops: Boutique A · Gounghin, Wend Électronique · Pissy, Maison Awa · Gounghin, Alimentation Wend · Pissy, Comptoir Issa · Patte d'Oie, Boutique Issa · Ouaga 2000. The catalog's televisions from cat §8.2. Today is Wednesday 2 December 2026 in Ouagadougou. Phone numbers visibly fictional and masked where the specification masks them. In Studio, the rail's foot reads "Ben · Administration", as in your Studio frames. Official catalog photos show as the component sheet's labelled placeholder, marked "exacte" or "représentative" (the same words in every frame); a shop's reference photos as a labelled placeholder marked private evidence, never as an official image; a document as a labelled placeholder. No product photograph or document image. Never a real, stock or generated photograph.
+
+Rules that apply: UI/UX spec §19 to §22 and the screen index §27; build spec §18, §19, §20, §21 and §32; cat §2, §3, §4, §6 and §15. Vous or a neutral verb in Studio. The specs' exact strings. A no-break space (U+00A0) before "F", "!", "?", ":" and ";" and between an hour and its "h"; the narrow no-break space (U+202F) only between digit groups ("15 000 F CFA"). Dates and times with the day and hour, a whole hour as "18 h", any other time as "08:40". A buyer's private budget, private notes and pickup code never appear in Studio, and a phone number only masked; every privileged action shows who did it, when and why. A shop type only filters onboarding and never opens demand. Touch targets of at least 48 points. Source Sans 3 with tabular figures for amounts, included in the export. Meaning never by colour alone. Coral #E05C48 never carries body-size text. On the storefront, no phone status bar.
+
+Questions I need answered in the design: none.
+
+Export: a .zip holding a PNG at 2× of every frame, a PDF or SVG with editable text of the same, and the fonts used. If you add any token, a JSON naming it, kept apart from the brand's tokens.
+
+Notes from handoffs 1 and 2's checks:
+- An ordinary space before "F", "!" or "?" becomes a no-break space in the build.
+- Opening hours read "8 h" and "18 h", not "08:00".
+- No account shows on a Studio page before sign-in.
+- A mockup caption ("Numéro fictif…", "Démonstration") is left out of the build; there's no need to draw one.
+- Roles are named without assuming a gender: "Propriétaire", "Responsable", "Vente", "Caisse", "Finance".
+- Full-length frames are welcome.
