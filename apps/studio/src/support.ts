@@ -73,10 +73,9 @@ export function statementOf(typed: string): string | null {
   return statement.length === 0 || statement.length > STATEMENT_MAX ? null : statement;
 }
 
-/** "+226 •• •• •• 27": the number as Studio shows it, from the last two digits the API answers (T13). */
-export function maskedPhone(suffix: string): string {
-  return t("support.phone", { suffix });
-}
+/** "+226 •• •• •• 27": the number as Studio shows it, from the last two digits the API answers, on
+ * one line (T13); S03's own (./verification.ts). */
+export { maskedPhone } from "./verification.ts";
 
 /** A case, as the pages show it. */
 export interface CaseRef {
@@ -150,12 +149,22 @@ export function pickSearch(
   return { items, more, serverTime };
 }
 
+const NAME_SHOWN = 100;
+const LETTERS = new Intl.Segmenter("fr", { granularity: "grapheme" });
+
+/** A name as the pages show it: whole up to 100 characters, then cut with "…" (the contract sets no
+ * length, so a long one never makes the account unreadable). */
+function shortened(name: string): string {
+  const letters = Array.from(LETTERS.segment(name), (part) => part.segment);
+  return letters.length <= NAME_SHOWN ? name : `${letters.slice(0, NAME_SHOWN - 1).join("")}…`;
+}
+
 /** An operator, by the name the API gives, or null when it gives none. */
 function operatorName(value: unknown): string | null | undefined {
   if (!isRecord(value) || !isId(value["user_id"])) return undefined;
   const name = value["display_name"];
   if (name === undefined) return null;
-  return typeof name === "string" && name.trim() !== "" && name.length <= 100 ? name.trim() : undefined;
+  return typeof name === "string" && name.trim() !== "" ? shortened(name.trim()) : undefined;
 }
 
 /** An opened account and its access, as the account's pages show them (StudioAccountView). */
@@ -220,8 +229,8 @@ export function pickAccount(value: unknown): OpenedAccount | null {
     return null;
   }
   const zoneNames = zones.map((zone: unknown) =>
-    isRecord(zone) && isId(zone["id"]) && typeof zone["name"] === "string" && zone["name"].length <= 100
-      ? zone["name"]
+    isRecord(zone) && isId(zone["id"]) && typeof zone["name"] === "string" && zone["name"].trim() !== ""
+      ? shortened(zone["name"].trim())
       : null,
   );
   const allowed = value["allowed_actions"];

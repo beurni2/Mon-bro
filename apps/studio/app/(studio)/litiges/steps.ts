@@ -27,6 +27,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -243,9 +244,14 @@ export function choose(from: SearchState, account: string): SupportState {
   };
 }
 
-/** Back to the results the account was chosen from. */
+/**
+ * Back to the results the account was chosen from; to a new search once a case was opened here or
+ * may have been, since those results don't list it, and choosing the account again from them would
+ * offer to open a second.
+ */
 export function back(from: ReasonState): SearchState {
-  return from.found === null ? START : { view: "search", found: from.found };
+  if (from.found === null || from.created !== undefined || from.caseUnanswered !== undefined) return START;
+  return { view: "search", found: from.found };
 }
 
 /** What the access reason's form sent. `case` is a case's id, or "new" for a new one. */
@@ -317,7 +323,11 @@ async function openCase(
     const still = unansweredAfter(from.caseUnanswered, caseCommand.key, false);
     return { outcome: stay({ ...rest, caseCommand, ...caseDoubt(still), problem: { kind: "createUnknown" } }) };
   }
-  const still = unansweredAfter(from.caseUnanswered, caseCommand.key, result.kind === "error");
+  const still = unansweredAfter(
+    from.caseUnanswered,
+    caseCommand.key,
+    result.kind === "error" && settlesDoubt(result.error.code),
+  );
   const after = (problem: OpenProblem, command: CommandKey = caseCommand): CaseOpening => ({
     outcome: stay({ ...rest, caseCommand: command, ...caseDoubt(still), problem }),
   });
@@ -366,11 +376,14 @@ async function openAccount(
     case "FORBIDDEN":
       return refused("openStudioAccount", result.error.request_id);
     case "STATE_CONFLICT": {
-      // Resolved meanwhile: it leaves the list, and the form asks for another case.
+      // Resolved meanwhile: it leaves the list, and the form asks for another case. The case opened
+      // here, resolved, takes its key with it, so a new case with the same words is a new one.
       const { created, ...rest } = from;
       const match = { ...from.match, cases: from.match.cases.filter((c) => c.id !== caseRef.id) };
-      const kept = created === undefined || created.id === caseRef.id ? {} : { created };
-      return after({ kind: "resolved" }, { ...rest, ...kept, match });
+      const gone = created !== undefined && created.id === caseRef.id;
+      const kept = created === undefined || gone ? {} : { created };
+      const caseCommand = gone ? { key: randomUUID(), sentFor: null } : from.caseCommand;
+      return after({ kind: "resolved" }, { ...rest, ...kept, match, caseCommand });
     }
     case "INVALID_REQUEST":
       return result.error.param === "case_id"

@@ -20,6 +20,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -39,8 +40,8 @@ export type RequestProblem =
 
 export interface FormState {
   readonly view: "form";
-  /** Each action's key and the body it was last sent with (T54). */
-  readonly commands: Readonly<Record<ActionKind, CommandKey>>;
+  /** Each action's key and the body it was last sent with (T54); none before the first send. */
+  readonly commands: Readonly<Partial<Record<ActionKind, CommandKey>>>;
   /** Each action's attempt that got no answer, by its key ("*" for several). */
   readonly unanswered: Readonly<Partial<Record<ActionKind, string>>>;
   /** The last send lacked the reason. */
@@ -71,6 +72,10 @@ export function actionOf(value: unknown): ActionKind | null {
 }
 
 const fresh = (): CommandKey => ({ key: randomUUID(), sentFor: null });
+
+/** The form before its first send: no key yet, so a page the browser shows again (Back) never sends
+ * a key it already used; `requestStateOf` makes them at the first send, on Studio's server. */
+export const UNSENT: FormState = { view: "form", commands: {}, unanswered: {} };
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
@@ -79,7 +84,9 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
  * before it's used: each action's key and its doubt; a key that's missing or malformed is a new one.
  * The page starts with none, so its first send makes them.
  */
-export function requestStateOf(value: unknown): FormState {
+export function requestStateOf(
+  value: unknown,
+): FormState & { readonly commands: Readonly<Record<ActionKind, CommandKey>> } {
   const record = isRecord(value) && value["view"] === "form" ? value : {};
   const commands = isRecord(record["commands"]) ? record["commands"] : {};
   const unanswered = isRecord(record["unanswered"]) ? record["unanswered"] : {};
@@ -138,7 +145,7 @@ export async function act(
   if (reason === null) return { ended: false, state: { ...kept, missing: true }, reread: false };
   const route = ROUTES[kind];
   const body = route.body(reason);
-  const command = keyFor(from.commands[kind], await digestOf(body), randomUUID);
+  const command = keyFor(from.commands[kind] ?? fresh(), await digestOf(body), randomUUID);
   const result = await call<AccountActionBody>(route.operation, {
     method: "post",
     path: `/v1/studio/account-accesses/${encodeURIComponent(accessId)}/${route.segment}`,
@@ -147,7 +154,9 @@ export async function act(
     idempotencyKey: command.key,
     mock,
   });
-  const answered = result.ok ? pickAction(result.data) !== null : result.kind === "error";
+  const answered = result.ok
+    ? pickAction(result.data) !== null
+    : result.kind === "error" && settlesDoubt(result.error.code);
   const doubt = unansweredAfter(from.unanswered[kind], command.key, answered);
   const others = Object.fromEntries(Object.entries(from.unanswered).filter(([other]) => other !== kind));
   const unanswered = doubt === undefined ? others : { ...others, [kind]: doubt };

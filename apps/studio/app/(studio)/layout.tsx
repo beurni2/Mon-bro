@@ -4,9 +4,8 @@
 // are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
 // never as dead links (T49). "Se déconnecter" stays at the rail's foot, which F47 leaves out.
 // Stage 1 adds Géographie under Marchés, Catalogue, Boutiques and Paramètres (./rail.tsx), and Stage 2
-// Litiges (S04), for the
-// roles that may read them: the roles come from the overview (src/viewer.ts), which the rail waits for on its
-// own, so the page and its skeleton never wait for the rail.
+// Litiges (S04), for the roles that may read them: the roles come from the overview (src/viewer.ts),
+// which the rail waits for on its own, so the page and its skeleton never wait for the rail.
 import { Suspense, type ReactNode } from "react";
 
 import { allows } from "../../src/roles.ts";

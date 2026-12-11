@@ -64,6 +64,12 @@ export function unansweredAfter(previous: string | undefined, key: string, answe
   return previous === undefined || previous === key ? key : "*";
 }
 
+/** Whether an error answer settles an attempt in doubt: every one does but a throttle (429
+ * RATE_LIMITED), which the API answers before it looks up the key, so it says nothing of the first. */
+export function settlesDoubt(code: string): boolean {
+  return code !== "RATE_LIMITED";
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 /** The attempt in doubt as the browser sent it back: a UUID or "*", else none. */

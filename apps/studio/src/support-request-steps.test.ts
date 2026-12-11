@@ -9,6 +9,7 @@ import {
   act,
   actionOf,
   requestStateOf,
+  UNSENT,
   type FormState,
   type RequestOutcome,
   type RequestState,
@@ -177,8 +178,26 @@ describe("an action on the account opened", () => {
     called.mockResolvedValue(unreachable);
     const first = formIn(await act(form(), "record_deletion", "acs_ben_1", REASON, "tok", undefined));
     const edited = formIn(await act(first, "record_deletion", "acs_ben_1", "Autre motif.", "tok", undefined));
-    expect(edited.commands.record_deletion.key).not.toBe(DELETION);
+    expect(edited.commands.record_deletion?.key).not.toBe(DELETION);
     expect(edited.unanswered).toEqual({ record_deletion: "*" });
+  });
+
+  it("keeps an attempt in doubt when the retry is throttled, which says nothing of the first", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const doubt = formIn(await act(form(), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined));
+    const throttled = formIn(await act(doubt, "revoke_sessions", "acs_ben_1", REASON, "tok", undefined));
+    expect(throttled.unanswered).toEqual({ revoke_sessions: REVOKE });
+    expect(throttled.problem).toEqual({ kind: "refused", reference: "req_rate_limited" });
+  });
+
+  it("starts with no key, and makes each at the first send, so a page shown again never reuses one", async () => {
+    expect(UNSENT).toEqual({ view: "form", commands: {}, unanswered: {} });
+    const first = requestStateOf(UNSENT);
+    expect(Object.values(first.commands).every((c) => UUID.test(c.key) && c.sentFor === null)).toBe(true);
+    expect(requestStateOf(UNSENT).commands.revoke_sessions.key).not.toBe(first.commands.revoke_sessions.key);
+    called.mockResolvedValueOnce(ok(revoked));
+    expect(stateIn(await act(UNSENT, "revoke_sessions", "acs_ben_1", REASON, "tok", undefined)).view).toBe("done");
+    expect(called.mock.calls[0]?.[1].idempotencyKey).toMatch(UUID);
   });
 
   it("reads an answer it can't read as one that may have gone through", async () => {
@@ -218,7 +237,7 @@ describe("an action on the account opened", () => {
     });
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
     const mismatch = formIn(await act(form(), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined));
-    expect(mismatch.commands.revoke_sessions.key).not.toBe(REVOKE);
+    expect(mismatch.commands.revoke_sessions?.key).not.toBe(REVOKE);
     expect(mismatch.unanswered).toEqual({});
   });
 });

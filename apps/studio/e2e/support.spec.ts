@@ -71,7 +71,7 @@ test("S04 / Recherche masquée: the digits go to the API in the body, never in t
   const table = page.getByRole("table", { name: "Comptes trouvés, masqués" });
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(table.getByRole("row").nth(1)).toContainText(
-    /B3KD-5RWU.*\+226 •• •• •• 01.*R5JB-7TQS · Numéro perdu ou réattribué · À prendre en charge/su,
+    /B3KD-5RWU.*\+226\s••\s••\s••\s01.*R5JB-7TQS · Numéro perdu ou réattribué · À prendre en charge/su,
   );
   await expect(table.getByRole("row").nth(2)).toContainText(/K7MW-3QAD.*Aucun dossier ouvert/su);
   // Assistive technology hears the number's end in words, never the bullets.
@@ -102,6 +102,8 @@ test("S04 / Aucun compte trouvé: a reference in any case, apart from a refusal 
   await expect(field(page)).toBeFocused();
   expect(await sent("/v1/studio/account-searches")).toEqual([]);
   await searchFor(page, "b3kd5rwu");
+  // The button pressed was disabled while the search ran: focus goes to the outcome (T51).
+  await expect(page.getByRole("heading", { name: "Aucun compte trouvé" })).toBeFocused();
   const none = page.getByRole("region", { name: "Aucun compte trouvé" });
   await expect(none).toContainText(
     "Aucun compte ne correspond à cette recherche. Vérifiez la référence ou les derniers chiffres saisis.",
@@ -230,7 +232,7 @@ test("S04 / Compte: the access and the account, still masked, with the requests 
   await expect(accessCard.getByText(/^Ouvert par Ben · 4\s+décembre à 09:05$/u)).toBeVisible();
   await expect(accessCard.getByText(/^Accès valable jusqu’au 4\s+décembre à 10:05$/u)).toBeVisible();
   const accountCard = page.getByRole("region", { name: "Compte B3KD-5RWU" });
-  await expect(accountCard).toContainText(/Téléphone\s*\+226 •• •• •• 01/u);
+  await expect(accountCard).toContainText(/Téléphone\s*\+226\s••\s••\s••\s01/u);
   await expect(accountCard).toContainText(/État du compte\s*Actif/u);
   await expect(accountCard).toContainText(/Zones\s*Gounghin · Pissy/u);
   await expect(accountCard).toContainText(/Sessions actives\s*2/u);
@@ -344,6 +346,9 @@ test("S04 / Suppression: the request recorded; finalising stays unavailable unti
   await expect(finalize).toHaveAccessibleDescription(
     "Échéance de conservation non établie. La suppression définitive reste indisponible.",
   );
+  // Unavailable, yet reached from the keyboard, so its reason is heard.
+  await finalize.focus();
+  await expect(finalize).toBeFocused();
   await expect(card.getByRole("button", { name: "Révoquer les anciennes sessions" })).toHaveCount(0);
   await reasonField(page).fill("Demande confirmée par la personne au téléphone.");
   await accessible(page);
@@ -361,6 +366,11 @@ test("S04 / Suppression: the request recorded; finalising stays unavailable unti
     body: { kind: "deletion", reason: "Demande confirmée par la personne au téléphone." },
   });
   expect(requested?.idempotencyKey).toMatch(UUID);
+  // The recovery isn't this case's (D1): typed into the address, its page offers no action.
+  await page.goto("/litiges/comptes/acs_w2hn_1/recuperation");
+  await expect(page.getByText("Aucune action n’est possible sur ce compte pour l’instant.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Révoquer les anciennes sessions" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Enregistrer la récupération" })).toHaveCount(0);
 });
 
 test("S04 / Récupération: a conflict reads the account again, and an access that ended says so", async ({
@@ -396,4 +406,46 @@ test("S04 is support's and admin's: finance sees no Litiges and its search is re
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   expect(await sent("/v1/studio/account-searches")).toEqual([]);
+});
+
+test.describe("before the page's scripts run", () => {
+  // A form pressed before React takes over (a slow connection, a script that failed) is sent by the
+  // browser itself: as a POST to Studio's server, never as a GET that would put its fields in the
+  // address, the history or a log (T13). The page's own scripts are refused here; the streamed
+  // content still shows, as React's inline instructions need none of them.
+  test.beforeEach(async ({ page }) => {
+    await page.route(/\/_next\/static\/.*\.js$/u, (route) => route.abort());
+  });
+
+  test("S04's forms post to Studio's server, so the digits and the reason never reach the address", async ({
+    page,
+    context,
+  }) => {
+    await signedIn(context, {
+      searchStudioAccounts: "example=web-accounts-two",
+      getStudioAccount: "example=web-account-ben",
+      revokeStudioAccountSessions: "code=502",
+    });
+    await page.goto("/litiges");
+    await field(page).fill("70 00 00 01");
+    const answer = page.waitForResponse(
+      (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/litiges",
+    );
+    await page.getByRole("button", { name: "Rechercher" }).click();
+    await answer;
+    await page.waitForLoadState();
+    expect(page.url()).toBe(`${BASE}/litiges`);
+    const [searched] = await sent("/v1/studio/account-searches");
+    expect(searched?.body).toEqual({ by: "phone_digits", digits: "70000001" });
+    await noWholeNumber(page);
+    await page.goto("/litiges/comptes/acs_ben_1/recuperation");
+    await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte.");
+    const pressed = page.waitForResponse((r) => r.request().method() === "POST");
+    await page.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+    await pressed;
+    await page.waitForLoadState();
+    expect(page.url()).toBe(`${BASE}/litiges/comptes/acs_ben_1/recuperation`);
+    const [revocation] = await sent("/v1/studio/account-accesses/acs_ben_1/session-revocations");
+    expect(revocation?.body).toEqual({ reason: "Numéro déclaré perdu ; sécuriser le compte." });
+  });
 });

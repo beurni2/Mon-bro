@@ -2003,7 +2003,6 @@ h3 {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--mon_bro-space-2);
 }
 
 .copy > .text-button {
@@ -2012,8 +2011,9 @@ h3 {
   text-decoration: underline;
 }
 
-.copy > [role="status"]:empty {
-  display: none;
+/* The words stay in the page while empty, so assistive technology hears them when they come. */
+.copy > [role="status"]:not(:empty) {
+  margin-inline-start: var(--mon_bro-space-2);
 }
 
 /* F01's columns: the account and its number narrower than its cases and the way to the reason. */

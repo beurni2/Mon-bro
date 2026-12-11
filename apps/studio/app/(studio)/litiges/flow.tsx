@@ -135,7 +135,7 @@ function SearchView({
         <p className="secondary">{t("support.search.sub")}</p>
       </PageHead>
       <div role="search" aria-label={t("support.search.title")}>
-        <form onSubmit={sendWith(act)} className="search-row" noValidate>
+        <form action={act} onSubmit={sendWith(act)} className="search-row" noValidate>
           <input type="hidden" name="intent" value="search" />
           <label htmlFor="field-query" className="card-lead">
             {t("support.search.label")}
@@ -227,6 +227,7 @@ function Results({
         </p>
       </div>
       <form
+        action={act}
         onSubmit={(event) => {
           onChoose();
           sendWith(act)(event);
@@ -388,7 +389,7 @@ function ReasonView({
             <p>{t("support.reason.locked")}</p>
           </CircleCard>
         </div>
-        <form onSubmit={sendWith(act)} className="card stack" noValidate aria-labelledby="form-title">
+        <form action={act} onSubmit={sendWith(act)} className="card stack" noValidate aria-labelledby="form-title">
           <h2 id="form-title" className="visually-hidden">
             {t("support.reason.formTitle")}
           </h2>
@@ -505,7 +506,7 @@ function ReasonView({
 function OpenProblemPanel({ problem, act }: { readonly problem: OpenProblem; readonly act: Act }) {
   // Back to the results, to search again: a step of the page, so its state starts over there.
   const back = (
-    <form onSubmit={sendWith(act)}>
+    <form action={act} onSubmit={sendWith(act)}>
       <button type="submit" name="intent" value="back" className="link-button">
         {t("support.account.back")}
       </button>

@@ -193,6 +193,12 @@ describe("choosing an account", () => {
     expect(back(reasonState())).toEqual(results);
     expect(back(reasonState({ found: null }))).toEqual(START);
   });
+
+  it("goes back to a new search once a case was opened here or may have been, so none is opened twice", () => {
+    // Those results don't list the case, and choosing the account again would offer a new one.
+    expect(back(reasonState({ created: benCase }))).toEqual(START);
+    expect(back(reasonState({ caseUnanswered: CASE_KEY }))).toEqual(START);
+  });
 });
 
 describe("the state the browser sends back", () => {
@@ -324,6 +330,29 @@ describe("opening the account", () => {
     const state = reasonIn(await open(reasonState(), sent(), "tok", undefined));
     expect(state.problem).toEqual({ kind: "resolved" });
     expect(state.match.cases).toEqual([]);
+    expect(state.caseCommand.key).toBe(CASE_KEY);
+  });
+
+  it("drops a case opened here once it's resolved, with its key, so the same words open a new one", async () => {
+    const newCase = sent({ case: "new", statement: "Numéro déclaré perdu." });
+    called.mockResolvedValueOnce(ok(created, 201)).mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    const state = reasonIn(await open(reasonState(), newCase, "tok", undefined));
+    expect(state.problem).toEqual({ kind: "resolved" });
+    expect(state.created).toBeUndefined();
+    expect(casesOf(state).map((c) => c.id)).toEqual(["cas_debby_a"]);
+    expect(state.caseCommand).toEqual({ key: expect.stringMatching(UUID) as unknown, sentFor: null });
+    expect(state.caseCommand.key).not.toBe(CASE_KEY);
+  });
+
+  it("keeps a new case in doubt when the retry is throttled, which says nothing of the first", async () => {
+    const newCase = sent({ case: "new", statement: "Numéro déclaré perdu." });
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const doubt = reasonIn(await open(reasonState(), newCase, "tok", undefined));
+    const throttled = reasonIn(await open(doubt, newCase, "tok", undefined));
+    expect(throttled.caseUnanswered).toBe(CASE_KEY);
+    expect(throttled.problem).toEqual({ kind: "refused", reference: "req_rate_limited" });
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "statement"));
+    expect(reasonIn(await open(throttled, newCase, "tok", undefined)).caseUnanswered).toBeUndefined();
   });
 
   it("reads each refusal of the access", async () => {

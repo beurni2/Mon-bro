@@ -143,7 +143,13 @@ export function RequestFlow({
           {t("support.request.doubt")}
         </p>
       ) : null}
-      <form onSubmit={onSubmit} className="card stack narrow-card" noValidate aria-labelledby="request-title">
+      <form
+        action={act}
+        onSubmit={onSubmit}
+        className="card stack narrow-card"
+        noValidate
+        aria-labelledby="request-title"
+      >
         <input type="hidden" name="access" value={account.accessId} />
         {request === "recovery" ? (
           <>
@@ -193,7 +199,8 @@ export function RequestFlow({
             <p id="retention-line" className="critical-line">
               {t("support.request.retention")}
             </p>
-            <button type="button" className="secondary-button" disabled aria-describedby="retention-line">
+            {/* Unavailable, yet focusable, so its reason is heard (aria-describedby). */}
+            <button type="button" className="secondary-button" aria-disabled="true" aria-describedby="retention-line">
               {t("support.request.finalize")}
             </button>
             {offered.length === 0 ? <p>{t("support.request.nothing")}</p> : buttons}

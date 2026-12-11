@@ -1644,7 +1644,6 @@
   },
   "support": {
     "section": "Founder Studio · Litiges",
-    "phone": "+226 •• •• •• {suffix}",
     "phoneSpoken": "Numéro masqué, se terminant par {suffix}",
     "caseLine": "{reference} · {kind} · {state}",
     "caseKind": {

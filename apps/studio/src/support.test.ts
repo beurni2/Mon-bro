@@ -60,7 +60,8 @@ describe("what the person said", () => {
 
 describe("the masked number", () => {
   it("shows the last two digits the API answers and nothing more (T13)", () => {
-    expect(maskedPhone("27")).toBe("+226 •• •• •• 27");
+    expect(maskedPhone("27")).toBe("+226\u00A0••\u00A0••\u00A0••\u00A027");
+    expect(maskedPhone("271")).toBe("+226\u00A0••\u00A0••\u00A0••\u00A0••");
   });
 });
 
@@ -177,6 +178,20 @@ describe("the account opened", () => {
     expect(picked?.access.openedBy).toBe("Ben");
     expect(JSON.stringify(picked)).not.toContain(SENTINEL);
     expect(JSON.stringify(picked)).not.toContain("150000");
+  });
+
+  it("cuts a long name with an ellipsis rather than refuse the account (the contract sets no length)", () => {
+    const opened = example("openStudioAccount", "opened");
+    const access = opened["access"] as Record<string, unknown>;
+    const account = opened["account"] as Record<string, unknown>;
+    const long = "É".repeat(150);
+    const picked = pickAccount({
+      ...opened,
+      access: { ...access, opened_by: { user_id: "usr_founder", display_name: long } },
+      account: { ...account, zones: [{ id: "zon_long", name: long }] },
+    });
+    expect(picked?.access.openedBy).toBe(`${"É".repeat(99)}…`);
+    expect(picked?.account.zones).toEqual([`${"É".repeat(99)}…`]);
   });
 
   it("refuses an answer it can't read", () => {
