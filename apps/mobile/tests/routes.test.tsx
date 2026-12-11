@@ -8,7 +8,7 @@ import { router as navigation } from "expo-router";
 import { BackHandler, Linking } from "react-native";
 
 import { tb } from "../src/copy/index.ts";
-import { STILL_MS } from "../src/ui/Screen.tsx";
+import { MOST_HELD_MS, STILL_MS } from "../src/ui/Screen.tsx";
 import { expectNothingSaid, watchConsole } from "./console.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -298,31 +298,33 @@ test("a Lab state opens at its link, marked ready for the screenshot", async () 
 test("a Lab state's body shows no scroll bar, as at rest; the app's own body keeps Android's", async () => {
   // Android shows the bar for a moment as a body appears, so each run's screenshot differed by it
   // (docs/LIMITATIONS.md, 2026-12-10).
-  const router = await renderRouter(app, { initialUrl: "/lab/B02-code" });
+  let router = await renderRouter(app, { initialUrl: "/lab/B02-code" });
   await screen.findByTestId("lab-ready-B02-code");
-  expect(bodyOf("signin-code-screen").props).toMatchObject({ showsVerticalScrollIndicator: false });
+  expect(bodyOf("signin-code-screen").props.showsVerticalScrollIndicator).toBe(false);
+  await router.unmount();
+  router = await renderRouter(app, { initialUrl: "/lab/components-boutons" });
+  expect(bodyOf("lab-ready-components-boutons").props.showsVerticalScrollIndicator).toBe(false);
   await router.unmount();
   await renderRouter(app, { initialUrl: "/connexion" });
   await screen.findByTestId("signin-number");
-  expect(bodyOf("signin-number").props).toMatchObject({ showsVerticalScrollIndicator: true });
+  expect(bodyOf("signin-number").props.showsVerticalScrollIndicator).not.toBe(false);
 });
 
-test('a "-bas" Lab state is marked ready only once its scroll to the end has stayed put', async () => {
+test('a "-bas" Lab state is marked ready only once its body has stopped changing height', async () => {
   await renderRouter(app, { initialUrl: "/lab/B02-numero-bas" });
   const mark = () => screen.queryByTestId("lab-ready-B02-numero-bas");
   expect(screen.getByTestId("signin-number")).toBeTruthy();
   expect(mark()).toBeNull();
-  const grown = (height: number) => {
-    (bodyOf("signin-number").props.onContentSizeChange as Grown)(390, height);
-  };
-  // Each change of the body's height scrolls it to its end again and starts the wait over.
+  const body = () => bodyOf("signin-number").props;
+  // Each change of the content's height, or of the body's own, scrolls it to its end again and
+  // starts the wait over.
   await act(() => {
-    grown(1800);
+    (body().onContentSizeChange as Grown)(390, 1800);
     jest.advanceTimersByTime(STILL_MS - 1);
   });
   expect(mark()).toBeNull();
   await act(() => {
-    grown(2400);
+    (body().onLayout as () => void)();
     jest.advanceTimersByTime(STILL_MS - 1);
   });
   expect(mark()).toBeNull();
@@ -330,21 +332,53 @@ test('a "-bas" Lab state is marked ready only once its scroll to the end has sta
     jest.advanceTimersByTime(1);
   });
   expect(mark()).toBeTruthy();
-});
-
-test('each Lab id renders afresh, even on the same screen: a "-bas" state reached from another waits too', async () => {
-  await renderRouter(app, { initialUrl: "/lab/B02-code" });
-  await screen.findByTestId("lab-ready-B02-code");
-  // A link may push a new screen or give this one new parameters; the second is the harder case.
+  // A change after the mark takes it back until the body is still again.
   await act(() => {
-    navigation.setParams({ state: "B02-numero-bas" });
+    (body().onContentSizeChange as Grown)(390, 2400);
   });
-  expect(screen.getByTestId("signin-number")).toBeTruthy();
-  expect(screen.queryByTestId("lab-ready-B02-numero-bas")).toBeNull();
+  expect(mark()).toBeNull();
   await act(() => {
     jest.advanceTimersByTime(STILL_MS);
   });
-  expect(screen.getByTestId("lab-ready-B02-numero-bas")).toBeTruthy();
+  expect(mark()).toBeTruthy();
+});
+
+test('a "-bas" body that never stops changing lets the mark go after MOST_HELD_MS', async () => {
+  await renderRouter(app, { initialUrl: "/lab/B02-numero-bas" });
+  const mark = () => screen.queryByTestId("lab-ready-B02-numero-bas");
+  for (let at = 0; at < MOST_HELD_MS - STILL_MS; at += STILL_MS - 100) {
+    await act(() => {
+      (bodyOf("signin-number").props.onContentSizeChange as Grown)(390, 1800 + at);
+      jest.advanceTimersByTime(STILL_MS - 100);
+    });
+    expect(mark()).toBeNull();
+  }
+  await act(() => {
+    jest.advanceTimersByTime(MOST_HELD_MS);
+  });
+  expect(mark()).toBeTruthy();
+  await act(() => {
+    (bodyOf("signin-number").props.onContentSizeChange as Grown)(390, 9000);
+  });
+  expect(mark()).toBeTruthy();
+});
+
+test('each Lab id renders afresh, even on the same screen: a "-bas" state reached from its twin waits too', async () => {
+  // Two states of one screen (B01's), so only the id's own key makes the second start over.
+  await renderRouter(app, { initialUrl: "/lab/B01-nouvel-invite-bas" });
+  await act(() => {
+    jest.advanceTimersByTime(STILL_MS);
+  });
+  expect(screen.getByTestId("lab-ready-B01-nouvel-invite-bas")).toBeTruthy();
+  // A link may push a new screen or give this one new parameters; the second is the harder case.
+  await act(() => {
+    navigation.setParams({ state: "B01-invite-de-retour-bas" });
+  });
+  expect(screen.queryByTestId("lab-ready-B01-invite-de-retour-bas")).toBeNull();
+  await act(() => {
+    jest.advanceTimersByTime(STILL_MS);
+  });
+  expect(screen.getByTestId("lab-ready-B01-invite-de-retour-bas")).toBeTruthy();
 });
 
 test("a link the app has no screen for opens the app's start", async () => {

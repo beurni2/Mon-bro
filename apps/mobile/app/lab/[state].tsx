@@ -2,8 +2,11 @@
 // `lab-ready-<id>` (docs/JOURNAL.md 0.2, "Building without a Mac"), and in the Lab's own cache,
 // seeded with the fixtures and never reaching the network (src/lab/LabData.tsx). The mark appears
 // after the state's first effects, once nothing in it holds the mark (`InLab`, src/ui/Screen.tsx):
-// a "-bas" body holds it until its scroll to the end has stayed put. Each id renders afresh, with
-// its own cache and holds, however the link reached it.
+// a "-bas" body holds it until it has stopped changing height. A hold taken later, by a body that
+// mounts after the first render, can't take back a mark already seen: the Lab's fixtures are
+// seeded, so its bodies mount at once. The wrapper stays a native view (`collapsable={false}`), so
+// the mark appearing changes one property and moves nothing. Each id renders afresh, with its own
+// cache and holds, however the link reached it.
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -40,7 +43,7 @@ function Opened({ state }: { state: string }) {
   }, []);
   const render = stateOf(state);
   return (
-    <View testID={render && ready ? `lab-ready-${state}` : undefined} style={{ flex: 1 }}>
+    <View testID={render && ready ? `lab-ready-${state}` : undefined} collapsable={false} style={{ flex: 1 }}>
       <InLab.Provider value={hold}>
         <LabData>{render ? render() : <Txt>{tl("lab.missing", { id: state })}</Txt>}</LabData>
       </InLab.Provider>

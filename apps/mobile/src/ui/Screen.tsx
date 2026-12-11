@@ -20,11 +20,14 @@ export const OpensAtEnd = createContext(false);
  * every hold is let go. Android shows a scrollable body's bar for a moment as it appears and after
  * each scroll, and a "-bas" body could be shot before its scroll to the end, so each run made a
  * new screenshot (docs/LIMITATIONS.md, 2026-12-10). In the Lab the body shows no bar, as it is at
- * rest, and a "-bas" body holds the mark until it has stayed at its end for `STILL_MS`. Nothing
+ * rest, and a "-bas" body holds the mark until neither its content's height nor its own has
+ * changed for `STILL_MS`, each change scrolling it to its end again; `MOST_HELD_MS` after its
+ * first hold it lets go anyway, so a body that never settles still gets its screenshot. Nothing
  * else sets it. */
 export type LabHold = () => () => void;
 export const InLab = createContext<LabHold | null>(null);
 export const STILL_MS = 600;
+export const MOST_HELD_MS = 5000;
 
 type Props = {
   title?: string;
@@ -46,6 +49,12 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
   const hold = useContext(InLab);
   const scroll = useRef<ScrollViewInstance>(null);
   const still = useStill(atEnd ? hold : null);
+  const toEnd = atEnd
+    ? () => {
+        scroll.current?.scrollToEnd({ animated: false });
+        still?.();
+      }
+    : undefined;
   return (
     <KeyboardAvoidingView testID={testID} style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       {header}
@@ -77,14 +86,8 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={hold === null}
-        onContentSizeChange={
-          atEnd
-            ? () => {
-                scroll.current?.scrollToEnd({ animated: false });
-                still?.();
-              }
-            : undefined
-        }
+        onContentSizeChange={toEnd}
+        onLayout={toEnd}
       >
         {children}
       </ScrollView>
@@ -98,28 +101,38 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
 }
 
 /** For a "-bas" body in the Lab: a hold on the ready mark from the body's first effect, let go
- * once `STILL_MS` have passed since the last scroll to the end; the returned function restarts
- * that wait. Outside the Lab, nothing. */
+ * once `STILL_MS` have passed since the last scroll to the end, or `MOST_HELD_MS` after the first
+ * hold; the returned function restarts the wait, holding the mark again if it was let go. Outside
+ * the Lab, nothing. */
 function useStill(hold: LabHold | null): (() => void) | null {
   const restart = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (hold === null) return;
-    let release: (() => void) | null = hold();
+    let release: (() => void) | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let over = false;
+    const letGo = () => {
+      release?.();
+      release = null;
+    };
     const wait = () => {
+      if (over) return;
       release ??= hold();
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        release?.();
-        release = null;
-      }, STILL_MS);
+      timer = setTimeout(letGo, STILL_MS);
     };
+    const most = setTimeout(() => {
+      over = true;
+      clearTimeout(timer);
+      letGo();
+    }, MOST_HELD_MS);
     restart.current = wait;
     wait();
     return () => {
       clearTimeout(timer);
+      clearTimeout(most);
       restart.current = null;
-      release?.();
+      letGo();
     };
   }, [hold]);
   return hold === null ? null : () => restart.current?.();
