@@ -11,6 +11,8 @@
 // waits for the storage host in Studio's content security policy (slice 3): its box says
 // "Visuel non disponible", as F16 draws it. The catalog is an administrator's (cat §13.1): another
 // role gets the refused state. A session the API no longer takes (401) is signed out at /deconnexion.
+// An administrator creates a family from here ("Créer une famille", ./nouvelle-famille; built from
+// components, no frame draws it); a variant is created from its family's page.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -34,6 +36,7 @@ import {
   stateWords,
   titleOf,
 } from "../../../../src/entries.ts";
+import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
@@ -124,6 +127,11 @@ export default async function CatalogListPage({
         <p className="secondary">{sub}</p>
       </PageHead>
       <CatalogSections current="references" />
+      {roles === null || allows(roles, "createCatalogFamily") ? (
+        <Link className="secondary-button" href="/catalogue/produits/nouvelle-famille" prefetch={false}>
+          {t("catalog.entries.create.newFamily")}
+        </Link>
+      ) : null}
       <div role="search" aria-label={t("catalog.entries.search")}>
         <form method="get" action="/catalogue/produits" className="catalog-filters">
           <div className="search-field">

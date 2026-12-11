@@ -32,7 +32,12 @@ export function idOf(value: unknown): string | null {
 const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 /** The units as French writes them: the litre's symbol is a capital (SI), as the catalog's labels
  * write it ("Huile végétale · 5 L"). */
-const UNITS: Readonly<Record<NonNullable<Pack["size"]>["unit"], string>> = { g: "g", kg: "kg", ml: "mL", l: "L" };
+export const UNITS: Readonly<Record<NonNullable<Pack["size"]>["unit"], string>> = {
+  g: "g",
+  kg: "kg",
+  ml: "mL",
+  l: "L",
+};
 
 /**
  * A pack as one line, from the contract's fields (spec §26: the pack count and the amount in each):

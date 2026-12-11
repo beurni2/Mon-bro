@@ -1,0 +1,208 @@
+"use client";
+// S02's new entries (cat §2.1, §2.2; FQ53; T54, T64), built from handoff 3's F17 and F18 (no frame
+// draws a new entry: built from components): a family in a category ("Créer une famille"), a variant
+// in a family ("Ajouter une variante", "Créer une autre entrée"). The fields are the editors'
+// (./entry-fields.tsx), from the category's published schema; a new variant states its family's
+// values, shown read, and chooses whether it's exact or generic. "Créer le brouillon" posts to one
+// server action (./creation-actions.ts), which opens the new draft once created. A creation that got
+// no answer may have gone through: the page says so, and only the same form is sent again, under the
+// same key (./creation.ts). Focus moves to what went wrong when a creation fails (T51).
+import Link from "next/link";
+import { useActionState, useEffect, useState } from "react";
+
+import type { Attribute, EntryKind } from "../../../../src/entries.ts";
+import { EMPTY, stillInvalid, type FormValues, type SchemaAttribute } from "../../../../src/entry-form.ts";
+import { t } from "../../../../src/strings.ts";
+import { PageHead } from "../../head.tsx";
+import { Refused } from "../../refused.tsx";
+import { StatusPanel } from "../../status.tsx";
+import { sendWith } from "./[id]/flow.tsx";
+import { createStep } from "./creation-actions.ts";
+import type { CreateProblem, CreateState } from "./creation.ts";
+import { EntryFields, invalidText, placed, UNLOCKED } from "./entry-fields.tsx";
+
+const BACK = "/catalogue/produits";
+/** No key yet: the server makes one (./creation.ts createStateOf). */
+const START: CreateState = { view: "form", command: { key: "", sentFor: null } };
+
+function ProblemPanel({
+  kind,
+  problem,
+  unanswered,
+  here,
+}: {
+  readonly kind: EntryKind;
+  readonly problem: CreateProblem;
+  readonly unanswered: boolean;
+  readonly here: string;
+}) {
+  return (
+    <StatusPanel
+      tone="critical"
+      role="alert"
+      titleId="problem-title"
+      title={t(
+        problem.kind === "unreachable" && unanswered
+          ? "catalog.entries.problem.unknownTitle"
+          : "catalog.entries.create.problemTitle",
+      )}
+    >
+      {problem.kind === "unreachable" ? (
+        <p>{t(unanswered ? "catalog.entries.create.unknown" : "catalog.entries.create.unreachable")}</p>
+      ) : null}
+      {problem.kind === "parentGone" ? (
+        <p>
+          {t(
+            kind === "family" ? "catalog.entries.create.parentGoneFamily" : "catalog.entries.create.parentGoneVariant",
+          )}
+        </p>
+      ) : null}
+      {problem.kind === "doubtChanged" ? (
+        <>
+          <p>{t("catalog.entries.create.doubtChanged")}</p>
+          <div className="actions-row">
+            <Link className="link-button" href={BACK} prefetch={false}>
+              {t("catalog.entries.create.searchCatalog")}
+            </Link>
+            {/* A page loaded afresh: a new form, with a new key. */}
+            <a className="link-button" href={here}>
+              {t("catalog.entries.create.newForm")}
+            </a>
+          </div>
+        </>
+      ) : null}
+      {problem.kind === "refused" ? (
+        <>
+          <p>{t("common.unchangedRefused")}</p>
+          <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
+        </>
+      ) : null}
+      {problem.kind === "unreachable" || problem.kind === "refused" ? (
+        <p className="secondary">{t("common.help")}</p>
+      ) : null}
+    </StatusPanel>
+  );
+}
+
+export function CreationFlow({
+  kind,
+  parent,
+  schema,
+  locked,
+  line,
+  badge,
+  category,
+  here,
+}: {
+  readonly kind: EntryKind;
+  /** The category's id for a family, the family's for a variant. */
+  readonly parent: string;
+  readonly schema: readonly SchemaAttribute[];
+  /** A new variant's family values. */
+  readonly locked: readonly Attribute[];
+  /** The line under the title: the category, or the family. */
+  readonly line: string;
+  readonly badge: string | null;
+  /** A family's category, by name. */
+  readonly category: string;
+  /** This page's address, loaded afresh for a new form. */
+  readonly here: string;
+}) {
+  const [state, act, pending] = useActionState(createStep, START);
+  const [values, setValues] = useState<FormValues>(EMPTY);
+  // The form as a refusal found it: a field changed since no longer says it was refused.
+  const [refused, setRefused] = useState<{ readonly from: CreateState; readonly values: FormValues } | null>(null);
+  let found = refused;
+  if (state.view === "form" && state.invalid !== undefined && refused?.from !== state) {
+    found = { from: state, values };
+    setRefused(found);
+  }
+  useEffect(() => {
+    if (state.view === "form" && (state.problem !== undefined || state.invalid !== undefined)) {
+      document.getElementById("problem-title")?.focus();
+    }
+  }, [state]);
+  const section = t("catalog.section");
+  const title = t(kind === "family" ? "catalog.entries.create.titleFamily" : "catalog.entries.create.titleVariant");
+  if (state.view === "refused") {
+    return (
+      <>
+        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
+          <Link className="link-button" href={BACK} prefetch={false}>
+            {t("catalog.entries.entry.back")}
+          </Link>
+        </Refused>
+      </>
+    );
+  }
+  const unanswered = state.unanswered !== undefined;
+  const elsewhere = Object.entries(state.invalid ?? {}).filter(([name]) => !placed(name));
+  return (
+    <>
+      <PageHead section={section} badge={badge} title={title}>
+        <p className="secondary">{line}</p>
+      </PageHead>
+      {state.problem === undefined ? null : (
+        <ProblemPanel kind={kind} problem={state.problem} unanswered={unanswered} here={here} />
+      )}
+      {state.problem === undefined && unanswered ? (
+        <StatusPanel tone="neutral" role="status" title={t("catalog.entries.problem.unknownTitle")}>
+          <p>{t("catalog.entries.create.unknown")}</p>
+        </StatusPanel>
+      ) : null}
+      {state.invalid === undefined ? null : (
+        <StatusPanel
+          tone="critical"
+          role="alert"
+          titleId="problem-title"
+          title={t("catalog.entries.create.problemTitle")}
+        >
+          <p>{t("catalog.entries.create.invalid")}</p>
+          {elsewhere.map(([name, why]) => (
+            <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>
+          ))}
+        </StatusPanel>
+      )}
+      <form onSubmit={sendWith(act)} className="recordgrid" noValidate>
+        <input type="hidden" name="kind" value={kind} />
+        <input type="hidden" name="parent" value={parent} />
+        <div className="stack">
+          <section className="card" aria-labelledby="fields">
+            <h2 id="fields" className="visually-hidden">
+              {t("catalog.entries.create.fields")}
+            </h2>
+            {kind === "variant" && locked.length > 0 ? (
+              <p className="secondary">{t("catalog.entries.create.familyValues")}</p>
+            ) : null}
+            <EntryFields
+              kind={kind}
+              generic={values.generic}
+              schema={schema}
+              values={values}
+              onChange={setValues}
+              invalid={stillInvalid(state.invalid, found?.from === state ? found.values : null, values)}
+              locks={UNLOCKED}
+              locked={locked}
+              category={category}
+              another={null}
+              chooseGeneric={kind === "variant"}
+              ready={false}
+            />
+          </section>
+        </div>
+        <div className="stack">
+          <div className="decision">
+            <p className="secondary">{t("catalog.entries.create.submitHelp")}</p>
+            <button type="submit" className="primary" disabled={pending}>
+              {t("catalog.entries.create.submit")}
+            </button>
+            <Link className="link-button centred-link" href={BACK} prefetch={false}>
+              {t("catalog.entries.create.cancel")}
+            </Link>
+          </div>
+        </div>
+      </form>
+    </>
+  );
+}

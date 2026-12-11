@@ -18,11 +18,12 @@ interface Seen {
   readonly idempotencyKey: string | null;
   readonly ifMatch: string | null;
   readonly fields: Readonly<Record<string, string>>;
+  readonly body: Record<string, unknown> | null;
 }
 
 /** What Studio's server sent the API since the last reset: each request's method, path, token,
- * Idempotency-Key and If-Match, the `installation_id` in its body, and a geography change's, a
- * switch's or a decision's fields (e2e/api-front.ts). */
+ * Idempotency-Key and If-Match, the `installation_id` in its body, a geography change's, a
+ * switch's or a decision's fields, and the body as sent (e2e/api-front.ts). */
 export async function seenByApi(): Promise<Seen[]> {
   const answer = await fetch(`${FRONT}/__test/seen`);
   return (await answer.json()) as Seen[];

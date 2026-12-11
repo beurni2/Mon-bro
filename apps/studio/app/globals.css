@@ -1466,6 +1466,7 @@ h3 {
 
 .fieldbox {
   display: grid;
+  align-content: start;
   gap: var(--mon_bro-space-1);
   min-width: 0;
 }
@@ -1826,4 +1827,62 @@ h3 {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* S02's editors (slice 2b): F17's and F18's fields typed in, as the select's box; a field refused
+   carries F49's critical edge of 2 points, its words under it. A field the published version fixes
+   keeps the readout's cream box. */
+.text-input {
+  width: 100%;
+  min-height: var(--mon_bro-touch-target);
+  padding: 10px 12px;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-surface);
+  color: var(--mon_bro-ink);
+  font: inherit;
+}
+
+.text-input.invalid,
+.select-input.invalid {
+  border: 2px solid var(--mon_bro-critical);
+  padding: 9px 11px;
+}
+
+.fieldbox > label,
+.field-label {
+  margin: 0;
+  font-weight: 700;
+}
+
+.fieldbox > p {
+  margin: 0;
+}
+
+.fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fieldset > legend {
+  margin-bottom: var(--mon_bro-space-1);
+  padding: 0;
+}
+
+/* F17's "Ajouter une variante" and F18's "Créer une autre entrée": the card's width. */
+.wide-button {
+  width: 100%;
+}
+
+/* A choice made before a form: one field, its button under it. */
+.narrow-card {
+  max-width: 40rem;
+}
+
+/* What was saved meanwhile in a field the operator changed too (src/entry-form.ts rebase). */
+.field-note {
+  margin: 0;
+  font-weight: 700;
 }

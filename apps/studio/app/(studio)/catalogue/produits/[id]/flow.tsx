@@ -1,10 +1,13 @@
 "use client";
 // One catalog entry and the steps on its draft (cat §2.3, §3.2, §11; T64, T71; FQ53), from handoff
 // 3's part 3:
-// - the entry (F17 S02 / Famille, F18 S02 / Variante, read: editing is slice 2b's): the latest
-//   version's fields, its photograph's label, the versions kept, its use, and for a family its
-//   variants; with a draft, what it changes from the published version, "Vérifier avant
-//   publication" and "Abandonner le brouillon";
+// - the entry (F17 S02 / Famille, F18 S02 / Variante): for an administrator, while it isn't archived,
+//   its editor ("Éditer la famille", "Éditer la variante exacte"): the latest version's fields to
+//   change (../entry-fields.tsx), "Enregistrer le brouillon" once one changed, and "Vérifier avant
+//   publication" and "Abandonner le brouillon" for a draft saved; for anyone else, or once archived,
+//   the same fields read. Beside them, its photograph's label, the versions kept, its use, and for a
+//   family its variants with "Ajouter une variante"; with a draft, what it changes from the
+//   published version;
 // - "Vérifier avant de publier" (F19), while a check other than the duplicates fails: each check, a
 //   card per failure saying what to do, the probable duplicates, and "Publication indisponible";
 // - "Aperçu mobile avant publication" (F20), once only the duplicates may remain: each probable
@@ -15,12 +18,27 @@
 // - the discard's confirmation and its outcome, built from components (no frame);
 // - the refused state (handoff 2's F47).
 // The photograph's box says "Visuel non disponible", as the frames draw it, until the storage host
-// is in Studio's content security policy (slice 3). Each form posts to one server action
+// is in Studio's content security policy (slice 3); the image is chosen there too. The editor keeps
+// what the operator typed when the entry is read again after a conflict, laid over the version now
+// (src/entry-form.ts rebase): a field someone else changed too says the value saved meanwhile, and
+// a change the published version now fixes is dropped and said. It starts again from the version
+// saved after a save, and needs the category's schema and a variant's family values as read: without
+// them the entry is read, with a word. Each form posts
+// to one server action
 // (./actions.ts); focus moves to the title when the step changes, and to what went wrong when a step
 // fails and stays (T51).
 import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from "react";
 
 import type { CatalogEntryBody, PublishPreviewBody } from "../../../../../src/api.ts";
 import { capitalised, packText } from "../../../../../src/catalog.ts";
@@ -40,11 +58,21 @@ import {
   stateWords,
   titleOf,
   versionLine,
+  type Attribute,
   type BlockingCheck,
   type Card,
   type EntryVersion,
   type PublishMissing,
 } from "../../../../../src/entries.ts";
+import {
+  fixedOf,
+  rebase,
+  sameValues,
+  startOf,
+  stillInvalid,
+  type FormValues,
+  type SchemaAttribute,
+} from "../../../../../src/entry-form.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { CircleCard } from "../../../circle-card.tsx";
@@ -52,10 +80,33 @@ import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { EntryFields, invalidText, placed } from "../entry-fields.tsx";
 import { entryStep } from "./actions.ts";
 import type { DiscardState, EntryState, Notice, PreviewState, Problem } from "./steps.ts";
 
 type Act = (form: FormData) => void;
+
+/**
+ * Sends a form to its step without React's reset after a form action, which would put a chosen
+ * option back to the first one while the editor still holds it: the editor's fields are its own
+ * state, kept when a save is refused. The button pressed names the intent.
+ */
+export function sendWith(act: Act) {
+  return (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget, event.nativeEvent.submitter);
+    startTransition(() => {
+      act(form);
+    });
+  };
+}
+
+/** What the editor is made from, as Studio read it: the category's published schema, and a variant's
+ * family values (none for a family). */
+export interface Editor {
+  readonly schema: readonly SchemaAttribute[];
+  readonly family: readonly Attribute[];
+}
 
 /** A family's variants, drafts included; "unavailable" when they couldn't be read; null for a variant. */
 export type Variants = { readonly items: readonly CatalogEntryBody[]; readonly more: boolean } | "unavailable" | null;
@@ -84,6 +135,9 @@ export function EntryFlow({
   now,
   canPublish,
   canDiscard,
+  canEdit,
+  editor,
+  created,
 }: {
   readonly entry: CatalogEntryBody;
   readonly category: string;
@@ -93,12 +147,27 @@ export function EntryFlow({
   readonly now: string | null;
   readonly canPublish: boolean;
   readonly canDiscard: boolean;
+  readonly canEdit: boolean;
+  /** The editor's schema and family values; null when they couldn't be read. */
+  readonly editor: Editor | null;
+  /** The entry was just created (a new family or variant opens here). */
+  readonly created: boolean;
 }) {
   const [state, act, pending] = useActionState(entryStep, START);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<string>("entry");
+  // "Brouillon créé" is said once: the address loses `?cree=1`, so a reload doesn't say it again.
   useEffect(() => {
-    const failed = "problem" in state || "missing" in state || "notice" in state;
+    if (created) window.history.replaceState(null, "", hrefOf(entry.id));
+  }, [created, entry.id]);
+  useEffect(() => {
+    const failed =
+      "problem" in state ||
+      "missing" in state ||
+      "notice" in state ||
+      "invalid" in state ||
+      "unchanged" in state ||
+      "saved" in state;
     const moved = shown.current !== state.view;
     shown.current = state.view;
     // The button pressed was disabled while the step ran, so focus would be lost: a step that
@@ -118,8 +187,28 @@ export function EntryFlow({
   };
   switch (state.view) {
     case "entry":
+      if (canEdit && entry.state !== "archived" && latest(entry) !== undefined && editor !== null) {
+        return (
+          <EditorView
+            {...shared}
+            state={state}
+            variants={variants}
+            canPublish={canPublish}
+            canDiscard={canDiscard}
+            editor={editor}
+            created={created}
+          />
+        );
+      }
       return (
-        <EntryView {...shared} state={state} variants={variants} canPublish={canPublish} canDiscard={canDiscard} />
+        <EntryView
+          {...shared}
+          state={state}
+          variants={variants}
+          canPublish={canPublish}
+          canDiscard={canDiscard}
+          unread={canEdit && entry.state !== "archived" && editor === null}
+        />
       );
     case "preview":
       return blockingChecks(state.preview).length > 0 ? (
@@ -160,13 +249,13 @@ function Target({ entry }: { readonly entry: CatalogEntryBody }) {
 }
 
 /** "Variante exacte · var_x · version 2 brouillon · famille Smart TV 43 pouces": F18's line under the
- * title. */
-function entryLine(entry: CatalogEntryBody): string {
+ * title; the editor, whose title says the kind, leads with the entry's title instead. */
+function entryLine(entry: CatalogEntryBody, lead?: string): string {
   const version = latest(entry);
   const status: "published" | "draft" | "archived" =
     entry.state === "archived" ? "archived" : entry.draft === undefined ? "published" : "draft";
   return [
-    kindWords(entry.kind, version),
+    lead ?? kindWords(entry.kind, version),
     entry.id,
     ...(version === undefined
       ? []
@@ -288,19 +377,19 @@ function Doubt({
   );
 }
 
-function noticePanel(notice: Notice | undefined, uncertain: boolean, problem: Problem | undefined) {
+const NOTICE = {
+  changed: ["catalog.entries.problem.changedTitle", "catalog.entries.problem.changed"],
+  noDraft: ["catalog.entries.problem.noDraftTitle", "catalog.entries.problem.noDraft"],
+  archived: ["catalog.entries.edit.archivedTitle", "catalog.entries.edit.archived"],
+} as const;
+
+function noticePanel(notice: Notice | undefined, uncertain: boolean, problem: Problem | undefined, extra?: ReactNode) {
   if (notice !== undefined) {
     return (
-      <StatusPanel
-        tone="neutral"
-        role="status"
-        titleId="problem-title"
-        title={t(
-          notice === "changed" ? "catalog.entries.problem.changedTitle" : "catalog.entries.problem.noDraftTitle",
-        )}
-      >
-        <p>{t(notice === "changed" ? "catalog.entries.problem.changed" : "catalog.entries.problem.noDraft")}</p>
+      <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t(NOTICE[notice][0])}>
+        <p>{t(NOTICE[notice][1])}</p>
         {uncertain ? <p>{t("catalog.entries.problem.maybeYours")}</p> : null}
+        {extra}
       </StatusPanel>
     );
   }
@@ -319,11 +408,14 @@ function EntryView({
   variants,
   canPublish,
   canDiscard,
+  unread = false,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly variants: Variants;
   readonly canPublish: boolean;
   readonly canDiscard: boolean;
+  /** The editor couldn't be made: the category's schema or the family wasn't read. */
+  readonly unread?: boolean;
 }) {
   const version = latest(entry);
   const when = (at: string) => formatDateTime(at, { now: today });
@@ -346,6 +438,14 @@ function EntryView({
         </p>
       </PageHead>
       {noticePanel(state.notice, state.uncertain === true, state.problem)}
+      {unread ? (
+        <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.unreadTitle")}>
+          <p>{t("catalog.entries.edit.unread")}</p>
+          <Link className="link-button" href={hrefOf(entry.id)} prefetch={false}>
+            {t("common.retry")}
+          </Link>
+        </StatusPanel>
+      ) : null}
       <div className="recordgrid">
         <div className="stack">
           {version === undefined ? null : (
@@ -383,86 +483,9 @@ function EntryView({
           {variants === null ? null : <VariantsCard variants={variants} />}
         </div>
         <div className="stack">
-          {version === undefined ? null : (
-            <section className="card" aria-labelledby="photo">
-              <h2 id="photo" className={entry.kind === "family" ? undefined : "visually-hidden"}>
-                {t(entry.kind === "family" ? "catalog.entries.entry.photoFamily" : "catalog.entries.photo.title")}
-              </h2>
-              <CatalogPhoto kind={photoKind(version)} />
-              <dl className="rows">
-                <div className="row">
-                  <dt>{t("catalog.entries.photo.main")}</dt>
-                  <dd className="code">{imageText(version)}</dd>
-                </div>
-              </dl>
-            </section>
-          )}
-          <section className="card" aria-labelledby="versions">
-            <h2 id="versions">{t("catalog.entries.entry.versionsTitle")}</h2>
-            <ul className="plain-list">
-              {entry.published === undefined ? null : (
-                <li>
-                  {t("catalog.entries.entry.versionPublished", {
-                    number: entry.published.number,
-                    when: when(entry.published.published_at ?? entry.published.saved_at),
-                  })}
-                </li>
-              )}
-              {entry.draft === undefined ? null : (
-                <li>
-                  {t(
-                    entry.draft.ready_for_review
-                      ? "catalog.entries.entry.versionReview"
-                      : "catalog.entries.entry.versionDraft",
-                    { number: entry.draft.number, when: when(entry.draft.saved_at) },
-                  )}
-                </li>
-              )}
-            </ul>
-            {entry.family === undefined ? null : (
-              <dl className="rows">
-                <div className="row">
-                  <dt>{t("catalog.entries.entry.familyRow")}</dt>
-                  <dd>
-                    <Link href={hrefOf(entry.family.id)} prefetch={false}>
-                      {entry.family.title}
-                    </Link>
-                  </dd>
-                </div>
-              </dl>
-            )}
-          </section>
-          <section className="card" aria-labelledby="usage">
-            <h2 id="usage">{t("catalog.entries.entry.usageTitle")}</h2>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("catalog.entries.entry.registrations")}</dt>
-                <dd>{String(entry.registrations)}</dd>
-              </div>
-              {entry.equivalence_key === undefined ? null : (
-                <div className="row">
-                  <dt>{t("catalog.entries.entry.equivalence")}</dt>
-                  <dd className="code">{entry.equivalence_key}</dd>
-                </div>
-              )}
-              {entry.merged_into === undefined ? null : (
-                <div className="row">
-                  <dt>{t("catalog.entries.entry.mergedInto")}</dt>
-                  <dd>
-                    <Link href={hrefOf(entry.merged_into.id)} prefetch={false}>
-                      {entry.merged_into.label}
-                    </Link>
-                  </dd>
-                </div>
-              )}
-              {entry.archived_at === undefined ? null : (
-                <div className="row">
-                  <dt>{t("catalog.entries.entry.archivedAt")}</dt>
-                  <dd>{when(entry.archived_at)}</dd>
-                </div>
-              )}
-            </dl>
-          </section>
+          {version === undefined ? null : <PhotoCard entry={entry} version={version} />}
+          <VersionsCard entry={entry} when={when} />
+          <UsageCard entry={entry} when={when} />
           {entry.state === "archived" ? (
             <p className="secondary">{t("catalog.entries.entry.archivedBody")}</p>
           ) : entry.draft === undefined ? (
@@ -504,7 +527,440 @@ function EntryView({
   );
 }
 
-function VariantsCard({ variants }: { readonly variants: Exclude<Variants, null> }) {
+/** The catalog photograph's card: its box and the approved image's label. */
+function PhotoCard({ entry, version }: { readonly entry: CatalogEntryBody; readonly version: EntryVersion }) {
+  return (
+    <section className="card" aria-labelledby="photo">
+      <h2 id="photo" className={entry.kind === "family" ? undefined : "visually-hidden"}>
+        {t(entry.kind === "family" ? "catalog.entries.entry.photoFamily" : "catalog.entries.photo.title")}
+      </h2>
+      <CatalogPhoto kind={photoKind(version)} />
+      <dl className="rows">
+        <div className="row">
+          <dt>{t("catalog.entries.photo.main")}</dt>
+          <dd className="code">{imageText(version)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** "Versions conservées": the published version and the draft, with when each was saved, and a
+ * variant's family. */
+function VersionsCard({ entry, when }: { readonly entry: CatalogEntryBody; readonly when: (at: string) => string }) {
+  return (
+    <section className="card" aria-labelledby="versions">
+      <h2 id="versions">{t("catalog.entries.entry.versionsTitle")}</h2>
+      <ul className="plain-list">
+        {entry.published === undefined ? null : (
+          <li>
+            {t("catalog.entries.entry.versionPublished", {
+              number: entry.published.number,
+              when: when(entry.published.published_at ?? entry.published.saved_at),
+            })}
+          </li>
+        )}
+        {entry.draft === undefined ? null : (
+          <li>
+            {t(
+              entry.draft.ready_for_review
+                ? "catalog.entries.entry.versionReview"
+                : "catalog.entries.entry.versionDraft",
+              { number: entry.draft.number, when: when(entry.draft.saved_at) },
+            )}
+          </li>
+        )}
+      </ul>
+      {entry.family === undefined ? null : (
+        <dl className="rows">
+          <div className="row">
+            <dt>{t("catalog.entries.entry.familyRow")}</dt>
+            <dd>
+              <Link href={hrefOf(entry.family.id)} prefetch={false}>
+                {entry.family.title}
+              </Link>
+            </dd>
+          </div>
+        </dl>
+      )}
+    </section>
+  );
+}
+
+/** How the entry is used: the branches' registrations, its comparison key, a merge or an archive. */
+function UsageCard({ entry, when }: { readonly entry: CatalogEntryBody; readonly when: (at: string) => string }) {
+  return (
+    <section className="card" aria-labelledby="usage">
+      <h2 id="usage">{t("catalog.entries.entry.usageTitle")}</h2>
+      <dl className="rows">
+        <div className="row">
+          <dt>{t("catalog.entries.entry.registrations")}</dt>
+          <dd>{String(entry.registrations)}</dd>
+        </div>
+        {entry.equivalence_key === undefined ? null : (
+          <div className="row">
+            <dt>{t("catalog.entries.entry.equivalence")}</dt>
+            <dd className="code">{entry.equivalence_key}</dd>
+          </div>
+        )}
+        {entry.merged_into === undefined ? null : (
+          <div className="row">
+            <dt>{t("catalog.entries.entry.mergedInto")}</dt>
+            <dd>
+              <Link href={hrefOf(entry.merged_into.id)} prefetch={false}>
+                {entry.merged_into.label}
+              </Link>
+            </dd>
+          </div>
+        )}
+        {entry.archived_at === undefined ? null : (
+          <div className="row">
+            <dt>{t("catalog.entries.entry.archivedAt")}</dt>
+            <dd>{when(entry.archived_at)}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+/** Where a new variant of this family, or another entry beside this one, is created. */
+const newVariantHref = (familyId: string) => `${BACK}/nouvelle-variante?famille=${encodeURIComponent(familyId)}`;
+const anotherHref = (entry: CatalogEntryBody) =>
+  entry.kind === "family"
+    ? `${BACK}/nouvelle-famille?categorie=${encodeURIComponent(entry.category_id)}`
+    : entry.family === undefined
+      ? null
+      : newVariantHref(entry.family.id);
+
+/** What a save said: saved, nothing to save, the fields refused, no answer, or the API's refusal. */
+function SaveOutcome({
+  state,
+  dirty,
+  created,
+  rebased,
+}: {
+  readonly state: Extract<EntryState, { view: "entry" }>;
+  readonly dirty: boolean;
+  readonly created: boolean;
+  /** What the entry read again did to the form's changes. */
+  readonly rebased: { readonly dropped: boolean; readonly collided: boolean };
+}) {
+  if (state.notice === "changed" && state.saving === true) {
+    return (
+      <StatusPanel
+        tone="neutral"
+        role="status"
+        titleId="problem-title"
+        title={t("catalog.entries.problem.changedTitle")}
+      >
+        <p>{t("catalog.entries.edit.changed")}</p>
+        {state.uncertain === true ? <p>{t("catalog.entries.problem.maybeYours")}</p> : null}
+        {dirty ? <p>{t("catalog.entries.edit.changedKept")}</p> : null}
+        {rebased.collided ? <p>{t("catalog.entries.edit.changedCollided")}</p> : null}
+        {rebased.dropped ? <p>{t("catalog.entries.edit.changedDropped")}</p> : null}
+      </StatusPanel>
+    );
+  }
+  if (state.notice !== undefined) return noticePanel(state.notice, state.uncertain === true, undefined);
+  if (state.saved !== undefined) {
+    return (
+      <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("catalog.entries.edit.savedTitle")}>
+        <p>{t("catalog.entries.edit.saved", { number: state.saved.number })}</p>
+      </StatusPanel>
+    );
+  }
+  if (state.unchanged === true) {
+    return (
+      <StatusPanel
+        tone="neutral"
+        role="status"
+        titleId="problem-title"
+        title={t("catalog.entries.edit.unchangedTitle")}
+      >
+        <p>{t("catalog.entries.edit.unchanged")}</p>
+      </StatusPanel>
+    );
+  }
+  if (state.invalid !== undefined) {
+    const elsewhere = Object.entries(state.invalid).filter(([name]) => !placed(name));
+    return (
+      <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t("catalog.entries.edit.invalidTitle")}>
+        <p>{t("catalog.entries.edit.invalidBody")}</p>
+        {elsewhere.map(([name, why]) => (
+          <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>
+        ))}
+      </StatusPanel>
+    );
+  }
+  if (state.problem?.kind === "unsaved") {
+    return (
+      <StatusPanel
+        tone="critical"
+        role="alert"
+        titleId="problem-title"
+        title={t("catalog.entries.problem.unknownTitle")}
+      >
+        <p>{t("catalog.entries.edit.unsaved")}</p>
+        <p className="secondary">{t("common.help")}</p>
+      </StatusPanel>
+    );
+  }
+  if (state.problem !== undefined) {
+    return <ProblemPanel problem={state.problem} step={state.saving === true ? "save" : "preview"} />;
+  }
+  if (created) {
+    return (
+      <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.createdTitle")}>
+        <p>{t("catalog.entries.edit.created")}</p>
+      </StatusPanel>
+    );
+  }
+  return null;
+}
+
+/** The editor's form: the version it started from (`base`), what the operator typed (`values`), and,
+ * once the entry was read again under the operator's changes, the version saved meanwhile for the
+ * fields both changed (`collided`) and whether a change was dropped as fixed now. */
+interface EditorForm {
+  readonly version: CatalogEntryBody["version"];
+  readonly base: FormValues | null;
+  readonly values: FormValues | null;
+  readonly meanwhile: FormValues | null;
+  readonly collided: ReadonlySet<string>;
+  readonly dropped: boolean;
+}
+
+const FRESH = { meanwhile: null, collided: new Set<string>(), dropped: false } as const;
+
+/** F17 and F18: an entry's editor, for an administrator while the entry isn't archived. */
+function EditorView({
+  entry,
+  category,
+  badge,
+  today,
+  act,
+  pending,
+  titleRef,
+  state,
+  variants,
+  canPublish,
+  canDiscard,
+  editor,
+  created,
+}: Shared & {
+  readonly state: Extract<EntryState, { view: "entry" }>;
+  readonly variants: Variants;
+  readonly canPublish: boolean;
+  readonly canDiscard: boolean;
+  readonly editor: Editor;
+  readonly created: boolean;
+}) {
+  const { schema, family } = editor;
+  const version = latest(entry);
+  const start = startOf(entry);
+  const fixed = fixedOf(entry);
+  const [form, setForm] = useState<EditorForm>(() => ({
+    ...FRESH,
+    version: entry.version,
+    base: start,
+    values: start,
+  }));
+  // The entry read again (a save that went through, a conflict, another step): the form starts
+  // from the version now, with only what the operator changed laid over it, unless the save that
+  // made this version was theirs; a change the published version now fixes is dropped, and one
+  // someone else made too is said beside its field.
+  let current = form;
+  if (form.version !== entry.version) {
+    if (start === null || form.base === null || form.values === null || state.saved?.version === entry.version) {
+      current = { ...FRESH, version: entry.version, base: start, values: start };
+    } else {
+      const next = rebase(form.base, form.values, start, fixed);
+      current = {
+        version: entry.version,
+        base: start,
+        values: next.values,
+        meanwhile: next.collided.length === 0 ? null : start,
+        collided: new Set(next.collided),
+        dropped: next.dropped.length > 0,
+      };
+    }
+    setForm(current);
+  }
+  // The form as a refusal found it: a field changed since no longer says it was refused.
+  const [refused, setRefused] = useState<{ readonly from: EntryState; readonly values: FormValues } | null>(null);
+  let found = refused;
+  if (state.invalid !== undefined && current.values !== null && refused?.from !== state) {
+    found = { from: state, values: current.values };
+    setRefused(found);
+  }
+  if (version === undefined || current.values === null || current.base === null) return null;
+  const values = current.values;
+  const dirty = !sameValues(current.base, values);
+  const when = (at: string) => formatDateTime(at, { now: today });
+  const before = entry.published;
+  const after = entry.draft;
+  const changes =
+    before !== undefined && after !== undefined
+      ? { lines: changesOf(before, after), kept: unchanged(entry.kind, before, after) }
+      : null;
+  const listed = new Set(schema.map((a) => a.key));
+  const invalid = stillInvalid(state.invalid, found?.from === state ? found.values : null, values);
+  const heading =
+    entry.kind === "family"
+      ? "catalog.entries.edit.titleFamily"
+      : version.generic === true
+        ? "catalog.entries.edit.titleGeneric"
+        : "catalog.entries.edit.titleExact";
+  return (
+    <>
+      <PageHead section={SECTION()} badge={badge} title={t(heading)} titleRef={titleRef}>
+        <p className="secondary">{entryLine(entry, titleOf(entry))}</p>
+        <p className="badges">
+          {stateWords(entry).map((word) => (
+            <span key={word} className="badge">
+              {word}
+            </span>
+          ))}
+        </p>
+      </PageHead>
+      <SaveOutcome
+        state={state}
+        dirty={dirty}
+        created={created}
+        rebased={{ dropped: current.dropped, collided: current.collided.size > 0 }}
+      />
+      <form
+        onSubmit={sendWith(act)}
+        className="recordgrid"
+        noValidate
+        onKeyDown={(event) => {
+          // Enter in a field saves a change; with nothing changed it sends nothing, rather than
+          // the checks the first button of a clean form opens.
+          if (event.key === "Enter" && !dirty && event.target instanceof HTMLInputElement) event.preventDefault();
+        }}
+      >
+        <Target entry={entry} />
+        <div className="stack">
+          <section className="card" aria-labelledby="fields">
+            <h2 id="fields" className="visually-hidden">
+              {t("catalog.entries.edit.fields", { number: version.number })}
+            </h2>
+            <EntryFields
+              kind={entry.kind}
+              generic={version.generic === true}
+              schema={schema}
+              values={values}
+              onChange={(next) => {
+                setForm({ ...current, values: next });
+              }}
+              invalid={invalid}
+              locks={fixed}
+              locked={family}
+              stated={version.attributes}
+              kept={version.attributes.filter((a) => !listed.has(a.key))}
+              meanwhile={current.meanwhile === null ? null : { values: current.meanwhile, collided: current.collided }}
+              category={category}
+              another={anotherHref(entry)}
+              pending={pending}
+            />
+          </section>
+          {changes === null ? null : (
+            <section className="card" aria-labelledby="changes">
+              <h2 id="changes">{t("catalog.entries.entry.changesTitle")}</h2>
+              {changes.lines.length === 0 ? (
+                <p>{t("catalog.entries.entry.changesNone")}</p>
+              ) : (
+                <ul className="plain-list">
+                  {changes.lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+              {changes.kept === null ? null : <p className="secondary">{changes.kept}</p>}
+            </section>
+          )}
+        </div>
+        <div className="stack">
+          <PhotoCard entry={entry} version={version} />
+          {variants === null ? (
+            <VersionsCard entry={entry} when={when} />
+          ) : (
+            <VariantsCard variants={variants} add={newVariantHref(entry.id)} />
+          )}
+          {/* Each button keeps its own key: "Annuler les modifications" never becomes, under the
+              press that made the form clean, the submit button that took its place. */}
+          <div className="decision">
+            {dirty ? (
+              <>
+                <p className="secondary">
+                  {t(entry.draft === undefined ? "catalog.entries.edit.saveNew" : "catalog.entries.edit.saveFirst")}
+                </p>
+                <button key="save" type="submit" name="intent" value="save" className="primary" disabled={pending}>
+                  {t("catalog.entries.edit.save")}
+                </button>
+                <button
+                  key="reset"
+                  type="button"
+                  className="text-button centred"
+                  disabled={pending}
+                  onClick={() => {
+                    setForm({ ...FRESH, version: current.version, base: current.base, values: current.base });
+                  }}
+                >
+                  {t("catalog.entries.edit.reset")}
+                </button>
+              </>
+            ) : entry.draft === undefined ? (
+              <p className="secondary">{t("catalog.entries.edit.noDraft")}</p>
+            ) : (
+              <>
+                <p className="secondary">
+                  {t(
+                    entry.published === undefined
+                      ? "catalog.entries.entry.neverPublished"
+                      : "catalog.entries.entry.draftStudio",
+                  )}
+                </p>
+                {canPublish ? (
+                  <button key="check" type="submit" name="intent" value="check" className="primary" disabled={pending}>
+                    {t("catalog.entries.entry.check")}
+                  </button>
+                ) : null}
+                {canDiscard ? (
+                  <button
+                    key="discard"
+                    type="submit"
+                    name="intent"
+                    value="discard-open"
+                    className="secondary-button"
+                    disabled={pending}
+                  >
+                    {t("catalog.entries.entry.discard")}
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+          {variants === null ? null : <VersionsCard entry={entry} when={when} />}
+          <UsageCard entry={entry} when={when} />
+          <Link className="link-button" href={BACK} prefetch={false}>
+            {t("catalog.entries.entry.back")}
+          </Link>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function VariantsCard({
+  variants,
+  add = null,
+}: {
+  readonly variants: Exclude<Variants, null>;
+  /** Where "Ajouter une variante" goes, for an administrator. */
+  readonly add?: string | null;
+}) {
   return (
     <section className="card" aria-labelledby="variants">
       <h2 id="variants">{t("catalog.entries.entry.variantsTitle")}</h2>
@@ -528,6 +984,11 @@ function VariantsCard({ variants }: { readonly variants: Exclude<Variants, null>
           {variants.more ? <p className="secondary">{t("catalog.entries.entry.variantsMore")}</p> : null}
         </>
       )}
+      {add === null ? null : (
+        <Link className="secondary-button wide-button" href={add} prefetch={false}>
+          {t("catalog.entries.edit.addVariant")}
+        </Link>
+      )}
     </section>
   );
 }
@@ -539,16 +1000,18 @@ function ProblemPanel({
   step,
 }: {
   readonly problem: Problem;
-  readonly step: "preview" | "publish" | "discard";
+  readonly step: "preview" | "publish" | "discard" | "save";
 }) {
   const unknown = problem.kind === "unreachable";
   const title = unknown
     ? "catalog.entries.problem.unknownTitle"
-    : step === "publish"
-      ? "catalog.entries.problem.publishTitle"
-      : step === "discard"
-        ? "catalog.entries.problem.discardTitle"
-        : "catalog.entries.problem.previewTitle";
+    : step === "save"
+      ? "catalog.entries.edit.invalidTitle"
+      : step === "publish"
+        ? "catalog.entries.problem.publishTitle"
+        : step === "discard"
+          ? "catalog.entries.problem.discardTitle"
+          : "catalog.entries.problem.previewTitle";
   return (
     <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t(title)}>
       {problem.kind === "unreachable" ? (

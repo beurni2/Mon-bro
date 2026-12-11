@@ -5,9 +5,12 @@
 //   `preview_id`, `reason`), a switch's (`key`, `scope`, `scope_id`, `enabled`) and a verification
 //   decision's (`decision`, and its `permitted_activities` and `requested_items` joined by
 //   commas) and a catalog publication's (`draft_number`, `reason`, and its `not_duplicate_ids`
-//   joined by commas), which a test reads at GET
-//   /__test/seen, so a test can show what Studio's server sent (Prism checks none of these values);
-//   nothing else of a body is kept;
+//   joined by commas), and the whole JSON body, for the catalog editor's saves and creations, which
+//   a test reads at GET /__test/seen, so a test can show what Studio's server sent (Prism checks
+//   none of these values); the bodies are the tests' synthetic data (T60);
+// - a fixture can answer in turn (`inTurn`): one body a request since the last reset, so an entry
+//   read before a save reads as saved after it; a request it answers by id (`bodies`, as a
+//   variant's family) takes no turn;
 // - a `wait=N` in the Prefer header (RFC 7240's own preference, N up to 5 seconds) holds the answer
 //   N seconds, so a test can see the page while it loads;
 // - an `example=web-<name>` in the Prefer header answers with that fixture of e2e/fixtures.ts, for
@@ -39,6 +42,9 @@ interface Seen {
   readonly ifMatch: string | null;
   /** A geography change's, a switch's or a decision's fields, as sent ("true" for true). */
   readonly fields: Readonly<Record<string, string>>;
+  /** The body's JSON object as sent, or null: an editor's whole body (the catalog's saves and
+   * creations), compared as it is. */
+  readonly body: Record<string, unknown> | null;
 }
 
 const FIELDS = [
@@ -75,6 +81,8 @@ function header(headers: IncomingHttpHeaders, name: string): string | null {
 }
 
 let seen: Seen[] = [];
+/** How many times each fixture with bodies in turn has answered since the last reset. */
+const turns = new Map<WebFixture, number>();
 
 /** A path's last segment, decoded: the id a fixture's `bodies` answers by. A malformed escape
  * stays as sent, and then matches no id. */
@@ -125,6 +133,7 @@ const server = createServer((incoming, outgoing) => {
   }
   if (path === "/__test/reset") {
     seen = [];
+    turns.clear();
     outgoing.writeHead(204);
     outgoing.end();
     return;
@@ -158,6 +167,7 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
     installation: typeof installation === "string" ? installation : null,
     idempotencyKey: header(incoming.headers, "idempotency-key"),
     ifMatch: header(incoming.headers, "if-match"),
+    body: json,
     fields,
   });
   let asked: ReturnType<typeof takeWait>;
@@ -193,8 +203,15 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
         }
         // Prism took the request; the fixture answers it, with Prism's other headers (its Date).
         answer.resume();
-        // A fixture can answer per id: the body named by the path's last segment, else its body.
-        const text = JSON.stringify(fixture.bodies?.[lastSegment(path)] ?? fixture.body);
+        // A fixture can answer per id: the body named by the path's last segment; or in turn, one
+        // body a request since the last reset; else its body.
+        // A request answered by id doesn't take a turn.
+        const byId = fixture.bodies?.[lastSegment(path)];
+        const turn = turns.get(fixture) ?? 0;
+        if (byId === undefined && fixture.inTurn !== undefined) turns.set(fixture, turn + 1);
+        const text = JSON.stringify(
+          byId ?? fixture.inTurn?.[Math.min(turn, fixture.inTurn.length - 1)] ?? fixture.body,
+        );
         const headers = { ...answer.headers };
         delete headers["content-length"];
         delete headers["transfer-encoding"];
