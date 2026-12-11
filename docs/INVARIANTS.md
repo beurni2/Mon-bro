@@ -432,7 +432,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
 - **T57. Secrets stay out** of the repository, the app and web bundles, logs, PRs and the journal. The app holds only identifiers and the API's base URL; anything in an `EXPO_PUBLIC_` or `NEXT_PUBLIC_` variable is public. (spec §25; `docs/TECH-DESIGN.md` section 11)
 - **T58. Checks only get stronger.**
     - Logic changes come with tests. Never weaken a test, a check, a lint rule, the privacy matrix, the leak scanner or the journal tools to get a PR through.
-    - CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) changes in its own PR, with only the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and the journal (`docs/JOURNAL.md`, and its Markdown files under `docs/journal/`, ADR-037) beside it.
+    - CI configuration (`.yamllint.yaml`, any `.gitattributes`, `.github/`, `.claude/`, `tools/ci/`) changes in its own PR, with only the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and the journal (`docs/JOURNAL.md`, and its Markdown files under `docs/journal/`, ADR-037) beside it.
     - The one exception is the starter-pack PR that creates the repository.
 - **T59. Migrations expand, migrate, contract, and snapshots survive.**
     - Add fields compatibly, backfill, validate counts, and deploy reads before removing anything.
