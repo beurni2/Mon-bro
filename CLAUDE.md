@@ -11,6 +11,7 @@ The first build is an Android and iOS app (Expo React Native, previewed in Expo 
 - `docs/mon-bro-build-spec-v1.md` is the complete product and engineering specification.
 - `docs/mon-bro-uiux-spec-v1.md` is the complete screen, copy and accessibility specification.
 - `docs/mon-bro-brand-guide-v1.md` and the brand files in `design/reference/brand/` are the brand.
+- `docs/mon-bro-catalog-ai-spec-v1.md` and `docs/mon-bro-ai-shopping-spec-v1.1.md`, my two specifications of 10 December 2026, refine them: the catalog I run, the products each branch registers, who may see demand, the three features kept apart, and AI guidance and voice.
 
 Your job is to build them, at a quality people notice.
 
@@ -24,6 +25,8 @@ I'm the founder. I approve every gate and every pull request, after you've had i
     - a log, an analytics event or a support screen;
     - a guessed id, another branch's account or a competitor's login.
 
+    Two rules guard demand and AI. Only a branch that registered a compatible product, in a zone the buyer accepts, sees a request, a price inquiry or a buying plan's demand (T65). A model sees only what its task needs, never a phone, a payment detail, a document or another person's data (T68).
+
     The authorization module (T6), the projection whitelists (T9), the privacy matrix and the leak scanner protect this.
 2. **Money and stock are exact, and proven.**
     - Amounts are whole F CFA, and the partner holds the money.
@@ -34,12 +37,13 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 
     (T22 to T45)
 3. **The right price, at the right branch, at the right time.**
+    - The catalog names what is bought: a published family or exact variant, with its version (T64).
     - An exact pack, a branch and a confirmation time on every price.
     - A retail price expires 24 hours after its confirmation, at read time.
     - Private, retail and campaign prices never mix; provisional, maximum and final are always labelled.
     - The server's clock decides, never the phone's.
 
-    (T1 to T4, T17, T26 to T28)
+    (T1 to T4, T17, T26 to T28, T64)
 4. **Plain French on a small Android phone with a weak connection.**
     - Tu for buyers, vous for shops.
     - The specs' exact words, amounts as "15 000 F CFA" and explicit dates.
@@ -54,12 +58,16 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 - **`docs/mon-bro-build-spec-v1.md`:** the release contract, identity and geography, requests and offers, Le Prix du Jour, buying plans and pickup zones, stock, campaigns, checkout, closing, amounts and refunds, reservations and pickup, the payment partner, the money journal, disputes, Espace Pro, Founder Studio, notifications and public pages, the data model, the API, jobs, access control, performance, the milestones and the acceptance tests (A01 to A14, P01 to P07, F01 to F16). Cite sections as "spec §12".
 - **`docs/mon-bro-uiux-spec-v1.md`:** navigation, the visual language and components, every screen family (B01 to B35, M01 to M23, S01 to S14, W01, W03 and W04: 72 in all), French copy and status rules, accessibility, and the 13 prototype scenarios (UX01 to UX13). Its 28 rendered screens are in `design/reference/ux-v1/`. Cite it as "ux §11", by screen ("B16"), or by the PDF's page ("ux p19").
 - **`docs/mon-bro-brand-guide-v1.md`:** the logo, the tokens, the type, the voice and the asset folders. The founder's brand files are in `design/reference/brand/`. Cite it as "brand p3".
-- **`docs/reference/v1-handoff/`:** the founder's bundle as delivered, with its PDFs, the canonical editions. The Markdown editions above were checked against them (`docs/reference/README.md`).
-- **How these rank (ADR-017):**
+- **`docs/mon-bro-catalog-ai-spec-v1.md`:** "Founder-managed product catalog & AI integration" V1.0 (10 December 2026): catalog identity, families and variants, approved photographs, Studio's catalog modules, Mes produits, missing-product submissions, strict request eligibility, the catalog's part in Le Prix du Jour and Les bons plans, and its tests CAT-01 to CAT-11. Cite it as "cat §8.1", by test ("CAT-03"), or by the PDF's page ("cat p8").
+- **`docs/mon-bro-ai-shopping-spec-v1.1.md`:** "AI Shopping Intelligence" V1.1 (10 December 2026): the requirements AI-01 to AI-08, the three isolated features, sessions, structured requirements, retrieval, voice, prompts and validation, models, cost, Studio's AI modules and the evaluation gate. Cite it as "ai §7.2", by requirement ("AI-04"), or by the PDF's page ("ai p8").
+- **`docs/reference/v1-handoff/` and `docs/reference/ai-catalog-v1/`:** my bundles as delivered, with their PDFs, the canonical editions. The Markdown editions above were checked against them (`docs/reference/README.md`). `docs/plans/ai-catalog-r1.md` says how the two December 10 specifications were applied.
+- **How these rank (ADR-017, amended by ADR-043):**
     - A later explicit decision of mine beats everything.
-    - The build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec (spec §41); the brand guide governs the brand.
-    - A spec's text beats its renders. A render is an illustration.
-- **`docs/INVARIANTS.md`:** rules T1 to T63. They beat everything except a direct instruction from me. A PR that breaks one is wrong even if it works.
+    - My two December 10 specifications beat the build and UI/UX specs on what they explicitly decide: the catalog's identity and photographs, merchants' product registration and missing products, who may see and answer demand, the isolation of the three features, AI guidance, voice and their models, and Studio's catalog and AI modules. Between the two, the catalog spec governs the catalog, photos, registration, submissions and eligibility, and the AI spec governs guidance, sessions, prompts, voice, models and AI operations.
+    - Otherwise the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec (spec §41); the brand guide governs the brand.
+    - A spec's text beats its renders. A render is an illustration. The new specifications' illustrative routes, tables and payloads are proposals; the repository's contract, tables and names stay its own.
+    - What either new specification marks "proposed" is a default in `docs/QUESTIONS.md` until I answer.
+- **`docs/INVARIANTS.md`:** rules T1 to T73. They beat everything except a direct instruction from me. A PR that breaks one is wrong even if it works.
 - **`docs/TECH-DESIGN.md`:** the stack, building and seeing the app without a Mac, the repository, CI and environments. Follow it. If you see a better way that still meets the specs, write an ADR in `docs/DECISIONS.md`, raise it in the PR and wait for my answer before building on it.
 - **`docs/MILESTONES.md`:** Stages 0 to 8, mapped to the spec's milestones, with the lanes, the gates and the pilot.
 - **`docs/GITHUB.md`:** how every PR reaches `main`: the loop, the independent review, workflow files, and GitHub from a cloud session.
@@ -92,6 +100,9 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 - **One command per write (T54).** An idempotency key, a version check, the locks, the clock after them, the write with its outbox events, then the receipt. The same key with the same body returns the original answer; with a changed body, 409.
 - **Supabase stays closed (T15).** The app and the web pages use Supabase only to put their own pending upload at the signed upload URL the API issued. Tables live in the `app` schema, owned by the API's role `monbro_app`; Supabase's data API is off; and the Supabase probe proves it on each project.
 - **Expo Go, for now (T61).** Until the store switch in Stage 5, the app uses only modules that Expo Go already contains: no custom native code, and no config plugin that changes native files.
+- **One eligibility predicate (T65).** A branch sees or answers demand only through one function in the authorization module: an approved merchant, an active branch in an accepted zone, and an active registration of a compatible product with every mandatory attribute and the condition satisfied. No category, shop type, pending submission or similarity score grants anything, and there's no category-only fallback. It's checked at notification, list, search, detail, offer draft and submission, and again when a registration, zone, demand or catalog version changes.
+- **Three features, three scopes (T66).** Trouve-moi ça, Le Prix du Jour and Les bons plans keep their own results, drafts, sessions and notifications. None shows, suggests or notifies anything of another from a buyer's intent; Home's search starts Trouve-moi ça.
+- **AI proposes; the server decides (T67, T68).** Every model output is validated against the mode, the schema, ids and ranges, and rendered only through native components and French templates, never as model text. No AI route publishes, joins, reserves, pays, refunds or moves stock. No phone, payment detail, document, competing offer or other person's data reaches a model, and a buyer's budget only that buyer's own session.
 - **Copy (T47, T48).**
     - Tu for buyers, vous or a neutral verb for shops and Studio.
     - The specs' exact words, and each status's words only in that status.
@@ -105,7 +116,7 @@ I'm the founder. I approve every gate and every pull request, after you've had i
     2. Build from the render, the brand's components, the spec and the contracts meanwhile.
     3. Mark it "built from render", "built from components" or "built from spec" in `design/reference/INVENTORY.md`.
 
-    Never draw, generate or borrow imagery. Product photographs come from shops, and fixtures use the labelled missing-photo state (FQ19).
+    Never draw, generate or borrow imagery. Catalog photographs are Studio-approved images with their rights recorded, and an offer's actual-item photos come from shops (T71). Fixtures use the labelled missing-photo state (FQ19, FQ56).
 
 ## Order of work
 
@@ -170,7 +181,7 @@ Use every tool that helps:
 ## Keep it simple
 
 Build what the sources ask and no more:
-- no extra features, and nothing the spec puts outside V1: standalone Déstockage, Bons plans du jour and La Force du Nombre stay out (T62);
+- no extra features, and nothing the specs put outside V1: standalone Déstockage, Bons plans du jour and La Force du Nombre stay out, and so do an open chatbot, cross-feature AI search or recommendations, Mon panier, price history, public merchant listings, AI image recognition and spoken answers (T62);
 - no speculative abstractions;
 - no dependency you don't need;
 - no third-party SDK or service that sees personal data without my approval (T63).
@@ -193,7 +204,7 @@ Put your ambition into craft: the privacy proofs, the money and stock races, the
         - Push each in its own CI-configuration PR (T58), under a freeze (`docs/MILESTONES.md`, "Lanes").
         - If GitHub refuses one, send it to me instead (`docs/GITHUB.md`, "Workflow files").
     - Plugins turned on in my claude.ai account sync into cloud sessions. Mon Bro doesn't use CodeRabbit, so `.claude/settings.json` turns its plugin off; if its skills appear anyway, ignore them.
-    - If a host you need is blocked, tell me which one; I can add it to the environment's allowed domains.
+    - If a host you need is blocked, tell me which one; I can add it to the environment's allowed domains. Stage 2A's AI work needs `api.cloudflare.com` and `developers.cloudflare.com`, added on 11 December 2026 with FQ59's answer (`docs/TECH-DESIGN.md` section 11).
 - **Secrets.** Keys live in GitHub secrets, Fly secrets and Supabase settings (`docs/TECH-DESIGN.md` section 11). Never commit, print or paste them; ask me to add one, naming it exactly. Anything in an `EXPO_PUBLIC_` or `NEXT_PUBLIC_` variable is public.
 
 ## Git
@@ -259,7 +270,7 @@ Write for someone who has never seen the repository: files and functions, comman
 
 - **Start from the journal.** Your lane's `docs/journal/<lane>.md`, section 1, is where you are; its "Next, in order" is what you do. On `main` it's as of each PR's last commit, so check `git log --oneline origin/main` for what merged since.
 - **Keep your lane's `docs/progress/<lane>.md` current:** done, in progress, next, blockers, needs from the other lanes. Each lane has its own file; `docs/PROGRESS.md` is their index. It's the short view; the journal is the full one.
-- **Keep the logs** (each new item at the end of its file; `.gitattributes` merges two lanes' new items there by union, ADR-037):
+- **Keep the logs** (each new item at the end of its file; `.gitattributes` merges two lanes' new items there by union, ADR-037; `ci`'s guard 3 fails on an ADR, FQ or limitation kept twice, and `docs/GITHUB.md`'s read of the logs after merging `main` stays):
     - `docs/DECISIONS.md` for ADRs and choices;
     - `docs/QUESTIONS.md` for my decisions, with your defaults;
     - `docs/LIMITATIONS.md` for every platform limit you hit and its workaround;
@@ -301,8 +312,9 @@ The full layout is in `docs/TECH-DESIGN.md` section 3.
         - replace a state's file in `screens/`, or a sheet in `components/`, with a later checked handoff's version. The older file stays as it arrived in its handoff's folder;
         - replace `brand/` only with a brand revision I deliver myself, keeping the old one in `docs/reference/`.
     - Add only what arrives through a handoff, and the named files you make from it.
-- `docs/`: the three sources, the rulebook and every document above; `docs/journal/` each lane's journal file and log entries, and `docs/progress/` each lane's short view (ADR-037); `docs/reference/` holds my bundle as delivered; `docs/plans/` the stage and slice plans; `docs/design/handoff-<n>/` each handoff's brief and checks (ADR-015).
+- `docs/`: the five sources (the build, UI/UX, brand, catalog and AI specifications), the rulebook and every document above; `docs/journal/` each lane's journal file and log entries, and `docs/progress/` each lane's short view (ADR-037); `docs/reference/` holds my bundles as delivered (`v1-handoff/`, `ai-catalog-v1/`); `docs/plans/` the stage and slice plans; `docs/design/handoff-<n>/` each handoff's brief and checks (ADR-015).
 - `.github/`: the PR template and the workflows, which you push, each in its own PR (T58).
 - `.claude/settings.json`: Claude Code's project settings. It turns the CodeRabbit plugin off and runs the journal hook (`tools/ci/journal_hook.py`, tested by `tools/ci/journal_hook_test.py`) before every Bash command, where it checks each `git commit`.
 - `.yamllint.yaml`: the YAML lint settings. Like `.github/`, `.claude/` and `tools/ci/`, it changes only in its own PR (T58).
+- `.gitattributes`: how git merges the three logs (`merge=union`, ADR-037). Any `.gitattributes` changes only in its own PR too (T58).
 - The `evidence` branch: snapshots, contact sheets, MP4s and gate PDFs, never merged.

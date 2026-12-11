@@ -24,7 +24,7 @@ This is the one record that tells a reader everything about Mon Bro: what it is,
 
 0. **Orientation** (here): what Mon Bro is, how it's built, where everything is, who does what, the rules that matter most, the decisions in force, and where the build departs from its sources. It changes rarely; a commit that changes anything it describes updates it.
 1. **State** (`docs/journal/<lane>.md`, section 1): rewritten, not appended, at every commit: where things are, what works and was verified, what's in progress, what's next in order, what's blocked, and how to run and check everything. A reader who stops here knows where the project stands.
-2. **Audit map** (section 2 here, as at the split; then each lane file's section 2): one row per invariant (T1 to T63), per acceptance test (A01 to A14, P01 to P07, F01 to F16), per prototype scenario (UX01 to UX13) and per spec section with code: where it's enforced, where it's tested, and its status. An auditor starts here.
+2. **Audit map** (section 2 here, as at the split; then each lane file's section 2): one row per invariant (T1 to T73), per acceptance test (A01 to A14, P01 to P07, F01 to F16, and the catalog spec's CAT-01 to CAT-11), per AI requirement (AI-01 to AI-08), per prototype scenario (UX01 to UX13) and per spec section with code (spec §N, ux §N, and cat §N and ai §N once `tools/ci/journal_check.py` names those keys): where it's enforced, where it's tested, and its status. An auditor starts here.
 3. **Log** (section 3 here, up to the split; then `docs/journal/log/<lane>/`): one entry per commit, append-only: what changed, why, what was verified and how, what wasn't, the decisions, and the next step.
 4. **Pull requests, gates and evidence** (each lane file's section 4; the gates and the evidence in `shared.md`): one row per PR and per gate, and where every kind of evidence lives.
 5. **How to audit this project** (here): the steps for an independent reviewer who has never seen it.
@@ -118,8 +118,11 @@ The full table is in `docs/TECH-DESIGN.md` section 3.
 | `docs/mon-bro-build-spec-v1.md`, the build spec | Product behaviour: identity and geography, requests and offers, Le Prix du Jour, buying plans and pickup zones, stock, campaigns, checkout, the close, amounts and refunds, reservations and pickup, the partner, the journal, disputes, Espace Pro, Studio, notifications and public pages, the data model, the API, jobs, access control, performance, milestones, and the tests A01 to A14, P01 to P07 and F01 to F16. Cited as "spec §12" | before any slice |
 | `docs/mon-bro-uiux-spec-v1.md`, the UI/UX spec | The 72 screen families, navigation, components, copy and status rules, accessibility, and the prototype scenarios (UX01 to UX13). Cited as "ux §11", "B16" or "ux p19" | before any screen |
 | `docs/mon-bro-brand-guide-v1.md` | The brand: logo, tokens, type, voice and the asset folders, with the files in `design/reference/brand/`. Cited as "brand p3" | before any screen or asset |
-| `docs/reference/` | The founder's bundle as delivered, with its manifest; the PDFs are the canonical editions | when a source needs checking |
-| `docs/INVARIANTS.md` | Rules T1 to T63. They beat everything except a direct instruction from the founder | before any slice |
+| `docs/mon-bro-catalog-ai-spec-v1.md`, the catalog spec (10 December 2026) | Catalog identity (families, exact variants, versions), approved photographs, Studio's catalog modules, Mes produits, missing-product submissions, strict request eligibility (cat §8.1's predicate, no category fallback), the catalog in Le Prix du Jour and Les bons plans, and its tests CAT-01 to CAT-11. Cited as "cat §8.1", "CAT-03" or "cat p8" | before any catalog, demand or photo work |
+| `docs/mon-bro-ai-shopping-spec-v1.1.md`, the AI spec (10 December 2026) | AI-01 to AI-08, the three isolated features, sessions, structured requirements, retrieval, voice, prompts and validation, models, cost, Studio's AI modules and the evaluation gate. Cited as "ai §7.2", "AI-04" or "ai p8" | before any search, guidance or voice work |
+| `docs/plans/ai-catalog-r1.md` | How the two December 10 specs were applied: the conflicts with the V1 sources, the rulebook changes, what changes in each stage | when re-planning a stage |
+| `docs/reference/` | The founder's bundles as delivered (`v1-handoff/`, `ai-catalog-v1/`), with their manifests; the PDFs are the canonical editions | when a source needs checking |
+| `docs/INVARIANTS.md` | Rules T1 to T73. They beat everything except a direct instruction from the founder | before any slice |
 | `docs/TECH-DESIGN.md` | The stack, building and seeing the app without a Mac, the repository, the apps, the API, the data, environments, testing, CI, accounts and the security checklist | while building |
 | `docs/MILESTONES.md` | Stages 0 to 8, mapped to the spec's milestones; the lanes; the gates and the pilot | at the start of each stage |
 | `docs/GITHUB.md` | How a PR reaches `main`: the loop, the independent review, workflow files, GitHub from a cloud session | before opening a PR |
@@ -130,7 +133,7 @@ The full table is in `docs/TECH-DESIGN.md` section 3.
 | `docs/PROGRESS.md` (an index), `docs/progress/<lane>.md`, `docs/GATES.md` | The short view, one file per lane (ADR-037); the founder's gate answers | at session start; at gates |
 | `docs/plans/`, `docs/spikes/`, `docs/design/`, `docs/policy/`, `docs/runbooks/` | Stage plans, spike reports, handoff briefs and checks, policy pages and incident playbooks, written as the work goes | when their stage comes |
 
-How the sources rank (ADR-017): a later explicit founder decision wins; the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders.
+How the sources rank (ADR-017, amended by ADR-043): a later explicit founder decision wins; the two December 10 specs win on what they explicitly decide (catalog identity and photographs, registration and missing products, who sees demand, the features' isolation, AI and voice, Studio's catalog and AI modules), the catalog spec for the catalog and eligibility and the AI spec for guidance and AI operations; otherwise the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders.
 
 ### 0.5 Who does what
 
@@ -163,6 +166,9 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
 - **Supabase stays closed:** the clients use it only to put their own pending upload at the signed upload URL (T15).
 - **Claude Design designs; Claude Code never does,** and no stock or generated imagery enters the product (T50).
 - **Checks only get stronger,** and CI configuration changes alone (T58).
+- **Only a registered, compatible product opens demand:** one predicate in the authorization module, no category fallback, rechecked at every read and write (T65).
+- **Three features, three scopes:** no cross-feature result, suggestion or notification; Home's search starts Trouve-moi ça (T66).
+- **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes; no phone, payment detail, document, competing offer or other person's data reaches a model, and the provider, approved for `dev` with synthetic data only, sees real people's data only after counsel (T67, T68; FQ59, FQ22).
 
 ### 0.7 Decisions in force
 
@@ -205,15 +211,17 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
     - ADR-038: `dev`'s Supabase secret key for Storage (`sb_secret_…`, `SUPABASE_SECRET_KEY`) in GitHub's environment `dev`, given only to the `ops` scripts `storage` (which makes the two buckets and stages the key on `monbro-api-dev`) and `supabase-probe`; `docs/TECH-DESIGN.md` section 11's Supabase row says so (9 December 2026, approved with PR #56, merged as `7d08964`)
     - ADR-039: the Studio authenticator's codes checked against real time, without `dev`'s clock offset (`Clock.wall`, `WallNow`, read only by `verifySecondFactor`), an exception to T5 and ADR-011; deadlines and every time written stay the server's (9 December 2026, approved with PR #59, merged as `eb20ef3`).
     - ADR-040: T24's lock order gains the catalog's variant, between campaign and branch stock: a branch's movement takes its variant `FOR SHARE`, a merge takes both `FOR UPDATE`, then the lines, all in code-point order, written once in `services/api/src/stock-ledger.ts` (10 December 2026, approved with PR #74, merged as `8b8710b`).
+    - ADR-043 to ADR-050, proposed with the rulebook PR on `claude/ai-catalog-r1-rulebook` (10 December 2026), in force once the founder approves it: ADR-043, the two December 10 specs as sources and how the five rank (amends ADR-017); ADR-044, catalog v2 grown from Stage 1's tables; ADR-045, the eligibility predicate in the authorization module; ADR-046, catalog photographs as approved public derivatives; ADR-047, the AI module inside the API; ADR-048, pgvector after exact, alias and full-text retrieval (amends ADR-023); ADR-049, voice in two steps (cloud in Expo Go from Stage 2A, on-device from Stage 5); ADR-050, the stages re-planned, with Stage 2A (amends ADR-019).
     - ADR-042: T24's lock order for Stage 2: campaign, request, offer, catalog variant, branch stock and pool, reservation, purchase, pickup credential, finance rows, several of one kind in code-point order; a command that finds its object through another reads first, locks in this order, then reads again (10 December 2026, approved with PR #80, merged as `85aade3`).
 - **The founder's answers:** on 2 December 2026, FQ1, the spec's stack; FQ2, Fly.io and Supabase in Paris; FQ3, his brand V1 bundle; FQ4, three lanes; FQ5, Expo Go for previews. FQ6, Claude Design designs, is his standing rule. He also reported that his uploaded iOS builds never reach TestFlight (FQ26). On 6 December 2026 he answered FQ16: `com.monbro.app` is the bundle id and the Android package (ADR-027). On 7 December 2026 he answered FQ27: "Plan d’achat", "Plan d’offre" and "Prix du Jour" are always capitalised (ADR-030).
 - **Defaults in force until he answers** (`docs/QUESTIONS.md`: FQ7 to FQ15 and FQ17 to FQ26). The ones that shape the build most:
     - "paiements confirmés" on every Plan d'offre (FQ7);
     - Studio's menu from ux §01 (FQ8), and sunshine only for Plans d'offre and provisional prices (FQ9);
     - no paid Pro in the pilot (FQ10);
-    - no SMS provider, push provider, crash SDK or AI extraction until approved (FQ11 to FQ14);
+    - no SMS provider, push provider or crash SDK until approved (FQ11 to FQ13); AI guidance and voice are in V1 by the founder's December 10 specs (FQ14, answered with the rulebook PR), and the AI provider, Cloudflare Workers AI, is approved for `dev` with synthetic text and recordings only, real people's data only after counsel (FQ59, answered 11 December 2026; FQ22);
     - Fly's hosts until a domain exists (FQ15);
-    - light only (FQ18), and the missing-photo state instead of product photographs in fixtures (FQ19);
+    - light only (FQ18), and the missing-photo state instead of product photographs in fixtures (FQ19, reopened by FQ56);
+    - FQ51 to FQ68, the December 10 specs' proposals, whose defaults the founder accepted on 11 December 2026 ("Defaults OK"; FQ59's default approved no provider, and the founder's own yes followed: FQ59) (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
     - the simulated partner until a contract (FQ21), and no `prod` data or pilot before counsel's review (FQ22).
 
 ### 0.8 Where the build departs from its sources
@@ -232,6 +240,8 @@ Each departure has a reason and a record. This list is meant to be complete: any
 - **The final frames are full-length,** where `docs/DESIGN-HANDOFF.md`'s naming rule expects 780 × 1688 pixels: each frame shows its whole scroll (handoff 0's D5), and the `app` workflow's contact sheets scale them to 390 points wide.
 - **`app-release` builds no Android App Bundle yet,** where `docs/TECH-DESIGN.md` section 2 asks for a signed one: until Google Play's upload key (Stage 5, FQ24) it builds one universal APK signed with the debug key, to install by hand; and it uploads only `prod`, only from `main`, where section 10 runs it "on a chosen branch" (dry runs still do). ADR-036, approved with PR #27 (`5d95c4e`).
 - **The mock's fixtures add a seventh branch,** Boutique Awa · Pissy (the M17 render's), as Maison Awa's second, to show branch scope (T20), where `docs/MILESTONES.md` names six; its merchant staff have no names, since the specs name no one but Ben and Debby (`packages/contracts/src/fixtures/world.ts`).
+
+- **The December 10 specs override parts of the build and UI/UX specs** (ADR-043; `docs/plans/ai-catalog-r1.md` section 4): dispatch by registered product instead of spec §4's category pairs; a request's results as its private offers alone, and Le Prix du Jour without campaigns, instead of spec §5's, §6's and §28's mixed results (FQ51); B05 as Trouve-moi ça's search without shops (FQ52); a request that needs a catalog identity (FQ55); catalog photographs from Studio instead of shops (T50, T71); a new Stage 2A (ADR-050).
 
 The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences".
 

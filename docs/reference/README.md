@@ -25,3 +25,24 @@ Every file but the two Word files must report `OK`.
 The renders in `design/reference/ux-v1/` are the Word file's own images, byte for byte: all 32 but the first, the wordmark, which is `design/reference/brand/logos/Mon_Bro_Wordmark_Forest.png`. The brand files in `design/reference/brand/` are byte-identical to their copies in `v1-handoff/brand/`; that folder adds only its README, and leaves the brand guide PDF here.
 
 Nothing here is edited. A later edition from the founder goes beside this one, in its own folder, with its own manifest (ADR-021).
+
+## The AI and catalog specifications (`ai-catalog-v1/`)
+
+`ai-catalog-v1/` holds the founder's two implementation specifications of 10 December 2026, received in the founder's chat that day and brought into the repository by the rulebook PR on `claude/ai-catalog-r1-rulebook`, as PDFs, the canonical editions:
+- `Mon_Bro_AI_Shopping_Intelligence_Implementation_Spec_V1_1.pdf`, "AI Shopping Intelligence", V1.1 (20 pages);
+- `Mon_Bro_Catalog_AI_Implementation_Spec_V1.pdf`, "Founder-managed product catalog & AI integration", V1.0 (16 pages).
+
+The founder keeps their Word files. All four hashes are in `MANIFEST-ai-catalog-v1.sha256`. Check the PDFs:
+
+```bash
+(cd docs/reference/ai-catalog-v1 && sha256sum -c --ignore-missing ../MANIFEST-ai-catalog-v1.sha256)
+```
+
+Both PDFs must report `OK`.
+
+| Edition | Made from | Checked |
+|---|---|---|
+| `docs/mon-bro-ai-shopping-spec-v1.1.md` | The Word file, by pandoc 3.1.3 (`-f docx+styles -t gfm --wrap=none`) with a filter that makes the "Code Sample" paragraphs code blocks and the one-cell callout tables quotes | On 10 December 2026, in the founder's chat: the same words as the PDF's text (5,255), apart from Markdown's escapes (`\$`, `\<`, `1\.`) and line-break hyphens; the PDF's running heads, footers and bullet glyphs aside. Again on 10 December 2026 by the rulebook PR's thread, counting the words of `pdftotext`'s output against the edition's: they differ only by the PDF's 20 running heads ("Mon Bro Product Engineering · AI Shopping Intelligence"), words joined across a line-break hyphen ("moneybacked", "codeswitching") and the code blocks' `text` labels |
+| `docs/mon-bro-catalog-ai-spec-v1.md` | The same | On 10 December 2026, in the founder's chat: the same words as the PDF's text (4,827), on the same terms. Again by the rulebook PR's thread, the same way: only the 16 running heads, line-break hyphens and `text` labels differ |
+
+How they rank against the V1 sources: `CLAUDE.md`, "Sources of truth", and ADR-043. How they're applied: `docs/plans/ai-catalog-r1.md`.

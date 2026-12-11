@@ -31,4 +31,4 @@ A marketplace for shoppers and shops in Burkina Faso, in French, with prices in 
 - CI must be green, and every PR gets an independent review before the founder sees it (`docs/GITHUB.md`).
 - The founder approves each PR in its thread; Claude Code then merges it.
 - Every commit adds its journal entry in `docs/journal/log/<lane>/` and rewrites its lane's `docs/journal/<lane>.md`: a hook refuses a commit without the journal, and CI refuses a branch whose entries are missing or incomplete.
-- CI configuration (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) changes only in its own PR.
+- CI configuration (`.yamllint.yaml`, any `.gitattributes`, `.github/`, `.claude/`, `tools/ci/`) changes only in its own PR.

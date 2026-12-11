@@ -2,13 +2,14 @@
 
 Version 1.0 · 5 December 2026
 
-The build spec plans seven milestones, 0 to 6 (spec §34). This build covers them up to the controlled pilot (milestone 5), in nine stages, Stage 0 to Stage 8 (ADR-019):
+The build spec plans seven milestones, 0 to 6 (spec §34). This build covers them up to the controlled pilot (milestone 5), in nine stages, Stage 0 to Stage 8 (ADR-019), and Stage 2A, added for the founder's catalog and AI specifications of 10 December 2026 (ADR-050):
 
 | Stage | What it builds | The spec's milestone | Gate |
 |---|---|---|---|
 | Stage 0 | Foundations and spikes | (milestone 0's operating setup is the founder's field work, alongside) | Gate 0 |
 | Stage 1 | Geography, accounts, branches and catalog | 1, Marketplace foundation | part of Gate A |
-| Stage 2 | Trouve-moi ça, reservation and pickup | 1, its exit | Gate A |
+| Stage 2 | Catalog v2, Mes produits and strict eligibility; Trouve-moi ça, reservation and pickup | 1, its exit | Gate A |
+| Stage 2A | AI guidance and cloud voice for Trouve-moi ça (ADR-050) | (the AI spec's build order, ai §19.1) | none of its own; Gate B's report carries its evaluation |
 | Stage 3 | Le Prix du Jour, alerts and favourites | 2, Local price utility | part of Gate B |
 | Stage 4 | Money infrastructure, with the simulated partner | 3, Financial infrastructure | Gate B |
 | Stage 5 | Store apps, push and links | (the store switch: ADR-007) | part of Gate C |
@@ -68,11 +69,11 @@ How the lanes fit together:
     - **The journal:** each lane writes its state, its audit rows and its PR table in its own `docs/journal/<lane>.md`, and each log entry as a new file in its own `docs/journal/log/<lane>/` (`docs/JOURNAL.md`, "Rules"). What section 0 should say about a lane's work goes in that lane's state, under "For the orientation", and the api lane carries it over.
     - **Progress:** each lane keeps its own `docs/progress/<lane>.md`; `docs/PROGRESS.md` is their index.
     - **The inventory:** each lane edits only its own families' rows, except the app lane's design PR for a handoff, which writes each delivered state's final frame and `received` status in every family, web's included. The coordinator tells the web lane when that PR is open, and the web lane marks its states `built` after it merges, not alongside. Nobody writes totals in it (`python3 tools/ci/inventory_counts.py` prints them).
-    - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file, with the number the coordinator reserved. `.gitattributes` merges them by union, so two lanes' new items at the end merge cleanly in `git merge origin/main`. A lane edits in place only its own items (its ADR's status, its FQ moved to "Decided" as `docs/QUESTIONS.md` says, its limitation's row). Union also keeps both sides of a line two branches changed, silently, so after merging `main` read `git diff HEAD^1 -- docs/DECISIONS.md docs/QUESTIONS.md docs/LIMITATIONS.md`: a heading, number or row there twice is such a line; keep the right one.
+    - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file, with the number the coordinator reserved. `.gitattributes` merges them by union, so two lanes' new items at the end merge cleanly in `git merge origin/main`. A lane edits in place only its own items (its ADR's status, its FQ moved to "Decided" as `docs/QUESTIONS.md` says, its limitation's row). Union also keeps both sides of a line two branches changed, silently, so after merging `main` read `git diff HEAD^1 -- docs/DECISIONS.md docs/QUESTIONS.md docs/LIMITATIONS.md`: a heading, number or row there twice is such a line; keep the right one. `ci`'s guard 3 (`tools/ci/log_numbers.py`) fails on an ADR heading, an FQ entry, a field line or a limitation's Limit cell kept twice, but not on a line inside an item's text.
     - **The lockfile:** on a `pnpm-lock.yaml` conflict, take `main`'s (`git checkout --theirs pnpm-lock.yaml`) and run `pnpm install`; never merge it by hand. The same for any generated file.
     - **After a merge:** when one lane's merge leaves another lane's PR behind, that lane merges `main` into its branch only if the PR conflicts or needs something new from `main` (below), and pushes once. Under these rules a conflict comes only from the lockfile or from two PRs of one lane.
-    - **The rulebook documents** change only in their own PRs: the three sources, `CLAUDE.md`, `INVARIANTS`, `TECH-DESIGN`, `MILESTONES`, `GITHUB` and `DESIGN-HANDOFF`.
-    - **CI configuration** (`.yamllint.yaml`, `.github/`, `.claude/`, `tools/ci/`) changes in a PR with nothing else but the logs (T58).
+    - **The rulebook documents** change only in their own PRs: the five sources, `CLAUDE.md`, `INVARIANTS`, `TECH-DESIGN`, `MILESTONES`, `GITHUB` and `DESIGN-HANDOFF`.
+    - **CI configuration** (`.yamllint.yaml`, any `.gitattributes`, `.github/`, `.claude/`, `tools/ci/`) changes in a PR with nothing else but the logs (T58).
 - **Requests between lanes** go in the asking lane's own `docs/progress/<lane>.md` under "Needs from the other lanes", naming the lane asked, and through the coordinator.
 - **A branch behind `main`:** merge `main` into it (never rebase) and push once, only when the PR conflicts or needs something new from `main`.
 - **Joint gates.** Gates 0 and A to D need all three lanes.
@@ -243,13 +244,29 @@ The spec's milestone 1 exit: "One buyer finds an item, reserves the last unit, c
     - Espace Pro: the dashboard, with pickups, exceptions and requests first (M04); Demandes (M05); the private offer (M06); reservations (M12); the fulfilment board (M16); the counter handover (M17).
 - **web:** Studio's buyer support (S04) and request moderation (S05); the public storefront (W03).
 
+**Catalog v2 and strict eligibility, before the requests** (ADR-044, ADR-045, ADR-050; cat §2 to §8, §14.3 phases A to C; `docs/plans/ai-catalog-r1.md` section 6). The lists above are the V1 sources'; these change them:
+- **api:** catalog v2 (identity, schemas, aliases, shop types, versions, approved photographs with the worker's derivatives), Mes produits and submissions v2 (FQ54), and the eligibility predicate (T65) with the privacy matrix's new roles, in two slices before the requests. Requests name a catalog identity with structured requirements (T64; FQ55, FQ66); dispatch is the predicate's, with no category matching; an offer starts from an active registration and snapshots the catalog version and image (T72); a request's results are its private offers alone (T66; FQ51); search is Trouve-moi ça's (FQ52), from exact, alias and full-text retrieval. Tests: CAT-01 to CAT-07, CAT-10 and CAT-11 in their deterministic parts.
+- **app:** M07 becomes Mes produits (cat §5.2); B05 to B07 start from the catalog, with official photographs, the category's attributes and the honest count of eligible branches; M05 and M06 show the matched registered product; official and actual-item photographs labelled apart (T71).
+- **web:** S02's catalog editor, photo library with rights, proposals queue with "needs information" and consent, and the mobile card preview (cat §3).
+
 **Gate A: a shop answers, and a buyer collects.** The founder checks, in Expo Go and on Espace Pro:
 - Ben's television request with a private 150 000 F budget, and the shops' view without it (A03; UX02);
 - two shops' private offers, compared on equal terms;
 - the last unit reserved while a second attempt loses with a clear message (A08);
 - the counter handover with the buyer's code: a wrong branch or code refused, a repeat returning the same receipt (A10; UX09);
 - the receipt;
-- the report: the privacy-matrix and leak-scanner results for these routes, the zone expansion reaching only new branches (A02), and a revision suspending an old offer (A04).
+- the report: the privacy-matrix and leak-scanner results for these routes, the zone expansion reaching only new branches (A02), and a revision suspending an old offer (A04);
+- strict eligibility on `dev`: a shop registered for electronics only doesn't see Ben's television request, by list, detail or a guessed id (CAT-01, CAT-03); a branch that registered the 43″ Wi-Fi television in Ben's zone sees it, while a 32″, an unknown-Wi-Fi or a used-only registration doesn't (CAT-02, CAT-03); a pending submission grants nothing, and its approval with consent activates the registration once (CAT-04); the matrix's new roles all denied.
+
+## Stage 2A: AI guidance and voice for Trouve-moi ça → no gate of its own
+
+After Gate A, with its own plan, `docs/plans/stage-2a.md` (ADR-050; ai §19.1 steps 1, 3's semantic part, 4 and 5's cloud part; `docs/plans/ai-catalog-r1.md` section 7). It needs from the founder a Cloudflare account with a token limited to Workers AI, in Fly's secrets under the names the plan gives; FQ59's approval for `dev` and `api.cloudflare.com` and `developers.cloudflare.com` in the environment were given on 11 December 2026.
+
+- **api:** the AI module (ADR-047): sessions and messages, mode-bound routes, validation and the repair rule, prompt and schema versions, the scoped cache; the provider adapter behind its fake; embeddings with pgvector, indexing jobs and hybrid retrieval (ADR-048); usage and cost events, kill switches as feature switches, budget alerts (FQ63); cloud transcription with consent and cleanup (T70); the evaluation harness with its synthetic cases (FQ62). Tests: ai §18.2's items for guidance, voice and the provider's failures.
+- **app:** guided composing (processing, clarification, catalog photo choices, review, no match, the manual form); voice in Expo Go through cloud transcription (permission, consent, recording, the editable transcript, unclear speech, denial, retry, typing instead); Mes produits' text and voice search; M06's guidance from the shop's compatible registered products.
+- **web:** S13's AI usage, cost, latency and errors by mode, and searches without results; S14's model and prompt versions, kill switches and budgets; S02's vocabulary and the index's status.
+
+There's no gate: the founder tries each flow on `dev` as it lands, on the fake adapter until FQ59's yes, then with synthetic text and recordings only until counsel's review (FQ22); Gate B's report carries Stage 2A's evaluation results.
 
 ## Stage 3: Le Prix du Jour, alerts and favourites → part of Gate B
 
@@ -260,9 +277,10 @@ The spec's milestone 2 exit: "Debby sees a fresh price expire, gets a private an
     - The comparison: an exact variant, sorted by price, then recency, then id, with the branch count and price range.
     - Demander le prix: inquiry subscriptions, coalescing, a private answer, and a general answer only on explicit confirmation (T11).
     - Alerts with target hits, favourites, and savings records with evidence (T45). Conditional tier hits come with Stage 6.
-    - One opportunity identity across alerts, requests and Home.
-    - Tests: A06, A07, A12, A13.
-- **app:** the catalog (B10), the comparison (B11), the inquiry (B12); alerts (B25), favourites (B26), savings (B27); Espace Pro's price checklist (M08) and inquiry answer (M09).
+    - One opportunity identity within Le Prix du Jour, its alerts and Home's Prix du Jour section; no campaign beside a quote and nothing across features (T66; FQ51).
+    - Le Prix du Jour's guidance: variant identification by text or voice; only variants Studio enabled for it compare (ai §8.1; cat §9). Demander le prix reaches only eligible registered branches (T65; ai §8.2), and needs a published comparable variant (FQ68).
+    - Tests: A06, A07, A12, A13, CAT-07.
+- **app:** the catalog (B10), the comparison (B11), the inquiry (B12); alerts (B25), favourites (B26), savings (B27); Espace Pro's price checklist (M08), from Mes produits (ai §8.3; cat §9.2), and inquiry answer (M09).
 - **web:** Studio's moderation of sampled retail prices (S05), and catalog upkeep (S02).
 
 ## Stage 4: Money infrastructure, with the simulated partner → Gate B
@@ -293,7 +311,8 @@ The store switch (ADR-007). It needs from the founder: the domain (FQ15), the bu
 - **app:**
     - Preview and store builds from `app-release`. Previews take EAS Updates on their own channel, and production builds take none.
     - Push registration and preferences; universal links and Android App Links for the site's hosts, opening the same authorized object (T16); "Continuer dans Mon Bro".
-    - The Expo Go rule lifts (T61), and every native module still needs the founder's approval when it sees personal data (T63). Voice input waits for FQ14.
+    - The Expo Go rule lifts (T61), and every native module still needs the founder's approval when it sees personal data (T63).
+    - On-device speech recognition, used only where the device reports support, with consented cloud transcription otherwise (ADR-049; T70); the voice states on the store builds.
 - **api:**
     - Push from the worker through FCM and APNs: one intent per recipient, event and purpose, attempts recorded, nothing private in a payload (T46).
     - Device token registration and removal; spec §21's event families for requests, inquiries and merchant work.
@@ -310,7 +329,8 @@ The store switch (ADR-007). It needs from the founder: the domain (FQ15), the bu
     - The close (T36); outcomes, refunds and fulfilment; the campaign's journal postings and settlement conditions.
     - Studio's campaign and stock inspection (S06).
     - Paid joins on in `dev` only (T44).
-    - Tests: F01 to F16, A09, A11 and P07.
+    - A Plan d'offre from a registered product, with its approved image and an immutable snapshot (T72; cat §10.2); its publication waits without an identity or image (FQ67). Guided terms with ai §10.1's deterministic checks; uniform factual cards and plan explanation keys (T73; ai §10.2, §10.3).
+    - Tests: F01 to F16, A09, A11 (inside Les bons plans, FQ51), P07, CAT-08 and CAT-11.
 - **app:**
     - The Plans d'offre tab (B15); the campaign's detail, checkout review, the partner's page (simulated), payment status, my participation and the outcome (B16 to B21); pickup with a deposit or a prepayment (B23).
     - Espace Pro: the campaign editor (M13), its progress (M14), its close (M15) and fulfilment (M16), and deposit balances at the counter (M17).
@@ -325,6 +345,7 @@ The spec's milestone 4 exit: "Demonstrate 47 interests, three proposals, zero au
     - Memberships with their zones, replaced with a version check (T18); the branch's zone demand (T12).
     - Linked proposals through `origin_buying_plan_id`; the proposals list, flagged in or out of the member's zones; Mes plans (`GET /v1/me/plans`).
     - Closing and moderation; proposal alerts to members who accepted the zone.
+    - Guided Plan d'achat creation with the similar-plans check, never joining automatically (ai §9.1, §9.2; cat §10.1); per-participant eligibility with distinct counts (T65; ai §9.3); plan embeddings inside Les bons plans; share cards with approved images (T71); ai §18.2's fifth item (similar plans never joined, overlapping zones counted once, no double commitment).
     - Tests: P01 to P07, and spec §8's zone checks (19 of 47 to 20 of 47; leaving gives 46).
 - **app:** the Plans d'achat tab (B15); creating, joining, comparing proposals and Mes plans (B32 to B35); Espace Pro's answer to a buying plan (M23); sharing through the system's share sheet.
 - **web:** the public buying plan (W04) with its share image, and Studio's moderation of buyer-authored plans (S05).
@@ -345,6 +366,7 @@ The spec's milestone 4 exit: "Demonstrate 47 interests, three proposals, zero au
     - The measurement events and the pilot report.
     - The real partner's adapter, if one is contracted (FQ21): its sandbox scenarios, then a controlled live debit, full refund, partial refund and settlement.
     - `prod`, and the threat review.
+    - The AI release gate: ai §18.1's targets on the evaluation set and the consented voice corpus (FQ62); the catalog's gates (cat §16.3): zero unauthorized access to demand and zero unapproved public images in the security tests. Bulk import (FQ57); AI cost and feature controls; the provider's terms and retention reviewed with counsel (FQ59, FQ22); the pilot's catalog seeded with real photographs (FQ56, FQ58).
 - **app:** deletion's impact (B29); Pro's entitlements as FQ10 decides (M22); the accessibility pass with TalkBack and VoiceOver; speed on a 2 GB Android.
 - **web:** Studio's announcements (S08), business and analytics (S13), and permissions and controls in full (S14); the legal pages with counsel's texts (FQ22); the WCAG 2.2 AA audit.
 - **Readiness:**
