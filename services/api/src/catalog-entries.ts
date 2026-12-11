@@ -1,0 +1,1028 @@
+// Catalog entries, families and variants, in versions (the contract's listStudioCatalog,
+// getStudioCatalogEntry, createCatalogFamily, createCatalogVariant, saveCatalogVersion,
+// discardCatalogDraft and getCatalogEntry; cat §2, §3.2, §8.2, §11; spec §19, §26; S02; ADR-044; T1,
+// T6, T7, T9, T54, T64; docs/plans/stage-2-catalog.md part 2).
+//
+// Studio's admin creates a family or a variant as a draft, saves its next version, and discards a
+// draft; publishing and archiving are part 3's. An entry's versions are kept
+// (db/migrations/0015_catalog_entries.sql): a draft changes only by being saved again, a published
+// version never. Each change is a command (./command.ts): a creation under an `Idempotency-Key`
+// (nothing is locked but a variant's family, shared, so it can't be archived under it); a save under
+// `If-Match` on the entry's version, and a discard under both; the entry's row locked, with the
+// policy before the lock and again after it with the clock (T1, T6); then the write with its audit
+// event. The rules on what a version holds are ./catalog-entry-rules.ts's. The public read gives an
+// entry's latest published version, published or archived, and never a draft (T7).
+
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type postgres from "postgres";
+import { problem } from "./answers.ts";
+import type { Attribute } from "./category-schema.ts";
+import {
+  attributesFit,
+  kindProblem,
+  materialChange,
+  requiredKeysFit,
+  requiredStated,
+  valueDisplay,
+  type Condition,
+  type Content,
+  type PackFacts,
+  type ValueInput,
+} from "./catalog-entry-rules.ts";
+import { fold } from "./catalog-text.ts";
+import { audit, idempotencyKey, ifMatch, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
+import type { Deps } from "./deps.ts";
+import { newId } from "./ids.ts";
+import { send } from "./respond.ts";
+import { studioActor } from "./studio-verification.ts";
+import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+
+type Sql = postgres.Sql | postgres.TransactionSql;
+type Kind = "family" | "variant";
+type Unit = "g" | "kg" | "ml" | "l";
+
+/** A version's columns as one JSON object (`versionJson`), with its schema version's attributes. */
+interface VersionJson {
+  readonly number: number;
+  readonly ready_for_review: boolean;
+  readonly schema_version: number;
+  readonly title: string;
+  readonly brand: string | null;
+  readonly model: string | null;
+  readonly grade: string | null;
+  readonly gtin: string | null;
+  readonly generic: boolean | null;
+  readonly pack_count: number | null;
+  readonly pack_container: string | null;
+  readonly size_value: number | null;
+  readonly size_unit: Unit | null;
+  readonly attributes: ValueInput[];
+  readonly required_attribute_keys: string[] | null;
+  readonly conditions: Condition[] | null;
+  readonly aliases: string[];
+  readonly image_id: string | null;
+  readonly image_kind: "exact" | "representative" | null;
+  readonly placeholder: boolean;
+  readonly saved_us: string;
+  readonly saved_by: string | null;
+  readonly saved_name: string | null;
+  readonly published_us: string | null;
+  readonly published_by: string | null;
+  readonly published_name: string | null;
+  readonly schema: Attribute[];
+}
+
+interface EntryRow {
+  readonly id: string;
+  readonly kind: Kind;
+  readonly category_id: string;
+  readonly family_id: string | null;
+  readonly family_title: string | null;
+  readonly version: number;
+  readonly created_us: string;
+  readonly updated_us: string;
+  readonly archived_us: string | null;
+  readonly published: VersionJson | null;
+  readonly draft: VersionJson | null;
+  readonly equivalence_key: string | null;
+  readonly merged_id: string | null;
+  readonly merged_title: string | null;
+}
+
+/** A version's columns (`v`, its schema version `s`, its operators now `su`, `pu`) as one JSON object. */
+const versionJson = (sql: Sql) => sql`
+  pg_catalog.jsonb_build_object(
+    'number', v.number, 'ready_for_review', v.ready_for_review, 'schema_version', v.schema_version,
+    'title', v.title, 'brand', v.brand, 'model', v.model, 'grade', v.grade, 'gtin', v.gtin, 'generic', v.generic,
+    'pack_count', v.pack_count, 'pack_container', v.pack_container, 'size_value', v.size_value,
+    'size_unit', v.size_unit, 'attributes', v.attributes,
+    'required_attribute_keys', pg_catalog.to_jsonb(v.required_attribute_keys),
+    'conditions', pg_catalog.to_jsonb(v.conditions), 'aliases', pg_catalog.to_jsonb(v.aliases),
+    'image_id', v.image_id, 'image_kind', v.image_kind, 'placeholder', v.placeholder,
+    'saved_us', (EXTRACT(EPOCH FROM v.saved_at) * 1000000)::int8::text,
+    'saved_by', v.saved_by, 'saved_name', su.display_name,
+    'published_us', (EXTRACT(EPOCH FROM v.published_at) * 1000000)::int8::text,
+    'published_by', v.published_by, 'published_name', pu.display_name,
+    'schema', s.attributes)`;
+
+/** One version of entry `entry` (a column) as `versionJson`: its draft, or its latest published one. */
+const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>, state: "draft" | "published") => sql`
+  SELECT ${versionJson(sql)} AS version
+  FROM app.catalog_version v
+  JOIN app.category_schema s ON s.category_id = v.category_id AND s.number = v.schema_version
+  LEFT JOIN app.app_user su ON su.id = v.saved_by
+  LEFT JOIN app.app_user pu ON pu.id = v.published_by
+  WHERE v.entry_id = ${entry} AND v.state = ${state}
+  ORDER BY v.number DESC LIMIT 1`;
+
+/**
+ * The entries as Studio reads them, by id, one statement so an entry's version and its versions come
+ * from one snapshot. A variant's family by its current title (its draft's, else its published
+ * version's); its comparison key and the variant Stage 1 merged it into once Stage 1's row exists.
+ */
+async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map<string, EntryRow>> {
+  const rows = await sql<EntryRow[]>`
+    SELECT e.id, e.kind, e.category_id, e.family_id, e.version,
+           (EXTRACT(EPOCH FROM e.created_at) * 1000000)::int8::text AS created_us,
+           (EXTRACT(EPOCH FROM e.updated_at) * 1000000)::int8::text AS updated_us,
+           (EXTRACT(EPOCH FROM e.archived_at) * 1000000)::int8::text AS archived_us,
+           published.version AS published, draft.version AS draft,
+           (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state <> 'discarded'
+            ORDER BY f.state = 'draft' DESC, f.number DESC LIMIT 1) AS family_title,
+           sv.equivalence_key, sv.merged_into AS merged_id,
+           COALESCE((SELECT t.title FROM app.catalog_version t WHERE t.entry_id = sv.merged_into AND t.state = 'published'
+                     ORDER BY t.number DESC LIMIT 1), mv.label) AS merged_title
+    FROM app.catalog_entry e
+    LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
+    LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "draft")}) draft ON true
+    LEFT JOIN app.variant sv ON sv.id = e.id AND e.kind = 'variant'
+    LEFT JOIN app.variant mv ON mv.id = sv.merged_into
+    WHERE e.id = ANY(${[...ids]}::text[])
+  `;
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+const instant = (us: string | null): string => contractInstant(fromMicros(us) ?? 0n);
+
+const operator = (userId: string, name: string | null) => ({
+  user_id: userId,
+  ...(name === null ? {} : { display_name: name }),
+});
+
+function packOf(version: VersionJson): PackFacts | undefined {
+  if (version.pack_count === null) return undefined;
+  return {
+    count: version.pack_count,
+    ...(version.pack_container === null ? {} : { container: version.pack_container }),
+    ...(version.size_value === null || version.size_unit === null
+      ? {}
+      : { size: { value: version.size_value, unit: version.size_unit } }),
+  };
+}
+
+/** A version's content, as the rules read it. */
+function contentOf(version: VersionJson): Content {
+  const pack = packOf(version);
+  return {
+    title: version.title,
+    ...(version.brand === null ? {} : { brand: version.brand }),
+    ...(version.model === null ? {} : { model: version.model }),
+    ...(version.grade === null ? {} : { grade: version.grade }),
+    ...(version.gtin === null ? {} : { gtin: version.gtin }),
+    ...(version.generic === null ? {} : { generic: version.generic }),
+    ...(pack === undefined ? {} : { pack }),
+    attributes: version.attributes,
+    ...(version.required_attribute_keys === null ? {} : { required_attribute_keys: version.required_attribute_keys }),
+    ...(version.conditions === null ? {} : { conditions: version.conditions }),
+    aliases: version.aliases,
+    ...(version.image_id === null || version.image_kind === null
+      ? {}
+      : { image: { id: version.image_id, kind: version.image_kind } }),
+    placeholder: version.placeholder,
+    ready_for_review: version.ready_for_review,
+  };
+}
+
+/** The values a version states, in its schema version's order, as the contract's AttributeValue. */
+function valuesOf(values: readonly ValueInput[], schema: readonly Attribute[]): Record<string, unknown>[] {
+  const order = new Map(schema.map((attribute, at) => [attribute.key, at]));
+  return [...values]
+    .sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
+    .map((value) => {
+      const attribute = schema.find((each) => each.key === value.key);
+      if (attribute === undefined) throw new Error("catalog-entries: a value outside its schema version");
+      return {
+        type: value.type,
+        key: value.key,
+        label: attribute.label,
+        display: valueDisplay(attribute, value),
+        on_card: attribute.on_card,
+        value: value.value,
+      };
+    });
+}
+
+/** The contract's Pack. */
+function packJson(pack: PackFacts): Record<string, unknown> {
+  return {
+    count: pack.count,
+    ...(pack.container === undefined ? {} : { container: pack.container }),
+    ...(pack.size === undefined ? {} : { size: { value: pack.size.value, unit: pack.size.unit } }),
+  };
+}
+
+/** The contract's StudioCatalogVersion. */
+function studioVersionOf(version: VersionJson): Record<string, unknown> {
+  const content = contentOf(version);
+  return {
+    number: version.number,
+    title: content.title,
+    ...(content.brand === undefined ? {} : { brand: content.brand }),
+    ...(content.model === undefined ? {} : { model: content.model }),
+    ...(content.grade === undefined ? {} : { grade: content.grade }),
+    ...(content.gtin === undefined ? {} : { gtin: content.gtin }),
+    ...(content.pack === undefined ? {} : { pack: packJson(content.pack) }),
+    ...(content.generic === undefined ? {} : { generic: content.generic }),
+    attributes: valuesOf(content.attributes, version.schema),
+    ...(content.required_attribute_keys === undefined
+      ? {}
+      : { required_attribute_keys: content.required_attribute_keys }),
+    ...(content.conditions === undefined ? {} : { conditions: content.conditions }),
+    aliases: content.aliases,
+    ...(content.image === undefined ? {} : { image: content.image }),
+    ...(content.placeholder ? { placeholder: true } : {}),
+    schema_version: version.schema_version,
+    ready_for_review: version.ready_for_review,
+    saved_at: instant(version.saved_us),
+    ...(version.saved_by === null ? {} : { saved_by: operator(version.saved_by, version.saved_name) }),
+    ...(version.published_us === null ? {} : { published_at: instant(version.published_us) }),
+    ...(version.published_by === null ? {} : { published_by: operator(version.published_by, version.published_name) }),
+  };
+}
+
+/** An entry's state (the contract's CatalogState). */
+function stateOf(row: EntryRow): "draft" | "review" | "published" | "archived" {
+  if (row.archived_us !== null) return "archived";
+  if (row.published !== null) return "published";
+  return row.draft?.ready_for_review === true ? "review" : "draft";
+}
+
+/** The contract's StudioCatalogEntry. Registrations come with slice 2c. */
+function studioEntryOf(row: EntryRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    kind: row.kind,
+    state: stateOf(row),
+    category_id: row.category_id,
+    ...(row.family_id === null || row.family_title === null
+      ? {}
+      : { family: { id: row.family_id, title: row.family_title } }),
+    ...(row.published === null ? {} : { published: studioVersionOf(row.published) }),
+    ...(row.draft === null ? {} : { draft: studioVersionOf(row.draft) }),
+    ...(row.merged_id === null || row.merged_title === null
+      ? {}
+      : { merged_into: { id: row.merged_id, label: row.merged_title } }),
+    ...(row.equivalence_key === null ? {} : { equivalence_key: row.equivalence_key }),
+    registrations: 0,
+    version: row.version,
+    created_at: instant(row.created_us),
+    updated_at: instant(row.updated_us),
+    ...(row.archived_us === null ? {} : { archived_at: instant(row.archived_us) }),
+  };
+}
+
+/** The entry as Studio reads it, after a change in the same transaction. */
+async function readBack(tx: postgres.TransactionSql, entryId: string): Promise<Record<string, unknown>> {
+  const row = (await entriesById(tx, [entryId])).get(entryId);
+  if (row === undefined) throw new Error("catalog-entries: the entry went missing under its lock");
+  return studioEntryOf(row);
+}
+
+/** A receipt's caller: the Studio session's account (the route's onRequest let only one through). */
+function callerOf(request: FastifyRequest): string {
+  const actor = request.authenticated?.actor;
+  return actor?.kind === "studio" ? actor.userId : "";
+}
+
+// ---- Reads.
+
+interface ListQuery {
+  readonly q?: string;
+  readonly kind?: Kind;
+  readonly state?: "draft" | "review" | "published" | "archived";
+  readonly category_id?: string;
+  readonly family_id?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** An entry's current title (its draft's, else its latest published version's, else its last version's). */
+const currentTitle = (sql: Sql) => sql`
+  (SELECT v.title FROM app.catalog_version v WHERE v.entry_id = e.id
+   ORDER BY v.state = 'draft' DESC, v.state = 'published' DESC, v.number DESC LIMIT 1)`;
+
+/**
+ * Studio's catalog (listStudioCatalog; S02 / Catalogue): every entry, drafts and archived ones
+ * included, by current title in French order, then id. `q`'s words each start a word of the folded
+ * title, brand, model, grade, barcode or aliases of the entry's draft or latest published version
+ * (`app.starts_a_word`: "4" doesn't find "43"); a `q` of nothing but punctuation finds nothing.
+ * `category_id` takes the categories under it, three deep at most. The cursor is the last entry's id:
+ * its place is computed again, whatever happened to it since.
+ */
+export async function listStudioCatalog(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const query = request.query as ListQuery;
+  const limit = query.limit ?? 20;
+  const words = [...new Set(fold(query.q ?? "").split(" "))].filter((word) => word !== "");
+  const answer = await deps.sql.begin(async (tx) => {
+    const actor = studioActor(request, "listStudioCatalog", await deps.clock.sample(tx));
+    if ("refusal" in actor) return actor;
+    if (query.q !== undefined && words.length === 0)
+      return { shown: [], entries: new Map<string, EntryRow>(), more: false };
+    let after: { title: string; id: string } | null = null;
+    if (query.cursor !== undefined) {
+      if (!ID.test(query.cursor)) return { invalid: "cursor" };
+      const [from] = await tx<{ title: string }[]>`
+        SELECT ${currentTitle(tx)} AS title FROM app.catalog_entry e WHERE e.id = ${query.cursor}
+      `;
+      if (!from) return { invalid: "cursor" };
+      after = { title: from.title, id: query.cursor };
+    }
+    const category = query.category_id ?? null;
+    const rows = await tx<{ id: string }[]>`
+      SELECT q.id FROM (
+        SELECT e.id, ${currentTitle(tx)} AS title,
+               CASE WHEN e.archived_at IS NOT NULL THEN 'archived'
+                    WHEN EXISTS (SELECT 1 FROM app.catalog_version v WHERE v.entry_id = e.id AND v.state = 'published')
+                      THEN 'published'
+                    WHEN EXISTS (SELECT 1 FROM app.catalog_version v
+                                 WHERE v.entry_id = e.id AND v.state = 'draft' AND v.ready_for_review) THEN 'review'
+                    ELSE 'draft' END AS state
+        FROM app.catalog_entry e
+        WHERE (${query.kind ?? null}::text IS NULL OR e.kind = ${query.kind ?? null})
+          AND (${query.family_id ?? null}::text IS NULL OR e.family_id = ${query.family_id ?? null})
+          AND (${category}::text IS NULL OR e.category_id IN (
+                 SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
+                 WHERE ${category} IN (c.id, c.parent_id, up.parent_id)))
+          AND NOT EXISTS (
+                SELECT 1 FROM pg_catalog.unnest(${words}::text[]) AS w (word)
+                WHERE NOT EXISTS (
+                  SELECT 1 FROM app.catalog_version v
+                  WHERE v.entry_id = e.id
+                    AND (v.state = 'draft'
+                         OR v.number = (SELECT max(p.number) FROM app.catalog_version p
+                                        WHERE p.entry_id = e.id AND p.state = 'published'))
+                    AND app.starts_a_word(
+                          app.fold(pg_catalog.concat_ws(' ', v.title, v.brand, v.model, v.grade, v.gtin,
+                                                        pg_catalog.array_to_string(v.aliases, ' '))),
+                          w.word)))
+      ) q
+      WHERE (${query.state ?? null}::text IS NULL OR q.state = ${query.state ?? null})
+        AND (${after === null} OR (q.title COLLATE app.fr, q.id)
+                                  > (${after?.title ?? ""}::text COLLATE app.fr, ${after?.id ?? ""}::text))
+      ORDER BY q.title COLLATE app.fr, q.id
+      LIMIT ${limit + 1}
+    `;
+    const shown = rows.slice(0, limit);
+    return {
+      shown,
+      entries: await entriesById(
+        tx,
+        shown.map((row) => row.id),
+      ),
+      more: rows.length > limit,
+    };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal);
+  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
+  const items = answer.shown.flatMap((row) => {
+    const entry = answer.entries.get(row.id);
+    return entry === undefined ? [] : [studioEntryOf(entry)];
+  });
+  const last = answer.more ? answer.shown.at(-1) : undefined;
+  return send(reply, 200, "studio", "StudioCatalogPage", {
+    items,
+    ...(last === undefined ? {} : { next_cursor: last.id }),
+  });
+}
+
+export async function getStudioCatalogEntry(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { entry_id: entryId } = request.params as { entry_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const actor = studioActor(request, "getStudioCatalogEntry", await deps.clock.sample(tx));
+    if ("refusal" in actor) return actor;
+    const row = (await entriesById(tx, [entryId])).get(entryId);
+    return row === undefined ? { refusal: "NOT_FOUND" as const } : { row };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal);
+  return send(reply, 200, "studio", "StudioCatalogEntry", studioEntryOf(answer.row));
+}
+
+// ---- Changes.
+
+/** The contract's CatalogImageChoice. */
+type ImageChoice = { readonly source: "library"; readonly image_id: string } | { readonly source: "placeholder" };
+
+/** The contract's PackInput. */
+interface PackInput {
+  readonly count: number;
+  readonly container?: string;
+  readonly size?: { readonly value: number; readonly unit: Unit };
+}
+
+/**
+ * An image choice as a version holds it, or null when it's refused (INVALID_REQUEST naming `image`):
+ * no library image is approved before slice 2p's library, and the placeholder is `dev`'s alone (FQ56).
+ */
+function chosenImage(choice: ImageChoice, deps: Deps): { readonly placeholder: true } | null {
+  if (choice.source === "placeholder" && deps.environment === "dev") return { placeholder: true };
+  return null;
+}
+
+/** The latest published schema version of a category, or null for none. */
+async function latestSchema(
+  tx: postgres.TransactionSql,
+  categoryId: string,
+): Promise<{ number: number; attributes: Attribute[] } | null> {
+  const [row] = await tx<{ number: number; attributes: Attribute[] }[]>`
+    SELECT number, attributes FROM app.category_schema
+    WHERE category_id = ${categoryId} AND state = 'published'
+    ORDER BY number DESC LIMIT 1
+  `;
+  return row ?? null;
+}
+
+async function schemaVersion(
+  tx: postgres.TransactionSql,
+  categoryId: string,
+  number: number,
+): Promise<{ number: number; attributes: Attribute[] }> {
+  const [row] = await tx<{ number: number; attributes: Attribute[] }[]>`
+    SELECT number, attributes FROM app.category_schema WHERE category_id = ${categoryId} AND number = ${number}
+  `;
+  if (!row) throw new Error("catalog-entries: a version follows a schema version that's gone");
+  return row;
+}
+
+/**
+ * The schema version a draft follows (docs/plans/stage-2-catalog.md section 2.1): the first of
+ * `candidates` (the latest published, then the one the draft started from) that what it states fits,
+ * or the field to name in INVALID_REQUEST.
+ */
+function followed(
+  content: Content,
+  candidates: readonly { number: number; attributes: Attribute[] }[],
+): { number: number; attributes: Attribute[] } | { param: "attributes" | "required_attribute_keys" } {
+  let attributesFitOne = false;
+  for (const candidate of candidates) {
+    if (!attributesFit(content.attributes, candidate.attributes)) continue;
+    attributesFitOne = true;
+    if (requiredKeysFit(content.required_attribute_keys ?? [], candidate.attributes)) return candidate;
+  }
+  return { param: attributesFitOne ? "required_attribute_keys" : "attributes" };
+}
+
+/** Writes `content` as the entry's draft: a new version when it has none, else its draft saved again. */
+async function writeDraft(
+  tx: postgres.TransactionSql,
+  entry: { readonly id: string; readonly kind: Kind; readonly category_id: string },
+  content: Content,
+  schema: number,
+  hasDraft: boolean,
+  at: string,
+  by: string,
+): Promise<void> {
+  const fields = {
+    ready: content.ready_for_review,
+    title: content.title,
+    brand: content.brand ?? null,
+    model: content.model ?? null,
+    grade: content.grade ?? null,
+    gtin: content.gtin ?? null,
+    generic: content.generic ?? null,
+    count: content.pack?.count ?? null,
+    container: content.pack?.container ?? null,
+    size: content.pack?.size === undefined ? null : String(content.pack.size.value),
+    unit: content.pack?.size?.unit ?? null,
+    attributes: tx.json(content.attributes),
+    keys: content.required_attribute_keys === undefined ? null : [...content.required_attribute_keys],
+    conditions: content.conditions === undefined ? null : [...content.conditions],
+    aliases: [...content.aliases],
+    image: content.image?.id ?? null,
+    imageKind: content.image?.kind ?? null,
+  };
+  if (hasDraft) {
+    await tx`
+      UPDATE app.catalog_version
+      SET ready_for_review = ${fields.ready}, schema_version = ${schema}, title = ${fields.title},
+          brand = ${fields.brand}, model = ${fields.model}, grade = ${fields.grade}, gtin = ${fields.gtin},
+          generic = ${fields.generic}, pack_count = ${fields.count}, pack_container = ${fields.container},
+          size_value = ${fields.size}::numeric, size_unit = ${fields.unit}, attributes = ${fields.attributes},
+          required_attribute_keys = ${fields.keys}::text[], conditions = ${fields.conditions}::text[],
+          aliases = ${fields.aliases}::text[], image_id = ${fields.image}, image_kind = ${fields.imageKind},
+          placeholder = ${content.placeholder}, saved_at = ${at}, saved_by = ${by}
+      WHERE entry_id = ${entry.id} AND state = 'draft'
+    `;
+    return;
+  }
+  await tx`
+    INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                     title, brand, model, grade, gtin, generic, pack_count, pack_container,
+                                     size_value, size_unit, attributes, required_attribute_keys, conditions, aliases,
+                                     image_id, image_kind, placeholder, saved_at, saved_by)
+    SELECT ${entry.id}, ${entry.kind}, ${entry.category_id}, COALESCE(max(number), 0) + 1, 'draft', ${fields.ready},
+           ${schema}, ${fields.title}, ${fields.brand}, ${fields.model}, ${fields.grade}, ${fields.gtin},
+           ${fields.generic}, ${fields.count}, ${fields.container}, ${fields.size}::numeric, ${fields.unit},
+           ${fields.attributes}, ${fields.keys}::text[], ${fields.conditions}::text[], ${fields.aliases}::text[],
+           ${fields.image}, ${fields.imageKind}, ${content.placeholder}, ${at}, ${by}
+    FROM app.catalog_version WHERE entry_id = ${entry.id}
+  `;
+}
+
+const packFacts = (pack: PackInput): PackFacts => ({
+  count: pack.count,
+  ...(pack.container === undefined ? {} : { container: pack.container }),
+  ...(pack.size === undefined ? {} : { size: { value: pack.size.value, unit: pack.size.unit } }),
+});
+
+interface FamilyBody {
+  readonly category_id: string;
+  readonly title: string;
+  readonly attributes?: ValueInput[];
+  readonly required_attribute_keys?: string[];
+  readonly aliases?: string[];
+  readonly image?: ImageChoice;
+}
+
+/**
+ * A new family, as a draft (createCatalogFamily; cat §2.1): in any category that has a published
+ * schema (an inactive category may hold entries; they reach buyers only once it's offered), its
+ * stated and required attributes from that schema's latest version.
+ */
+export async function createCatalogFamily(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const body = request.body as FamilyBody;
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+  const receipt = {
+    callerId: callerOf(request),
+    operationId: "createCatalogFamily",
+    key,
+    hash: requestHash(request.method, request.url, body),
+    mayReplay: async (tx: postgres.TransactionSql): Promise<Refusing> => {
+      const actor = studioActor(request, "createCatalogFamily", await deps.clock.sample(tx));
+      return "refusal" in actor ? actor : undefined;
+    },
+  };
+  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    const now = await deps.clock.sample(tx);
+    const actor = studioActor(request, "createCatalogFamily", now);
+    if ("refusal" in actor) return actor;
+    const [category] = await tx`SELECT 1 FROM app.category WHERE id = ${body.category_id}`;
+    if (category === undefined) return { refusal: "NOT_FOUND", facts: { param: "category_id" } };
+    const schema = await latestSchema(tx, body.category_id);
+    if (schema === null) return { refusal: "INVALID_REQUEST", facts: { param: "category_id" } };
+    const image = body.image === undefined ? { placeholder: false } : chosenImage(body.image, deps);
+    if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
+    const content: Content = {
+      title: body.title,
+      attributes: body.attributes ?? [],
+      required_attribute_keys: body.required_attribute_keys ?? [],
+      aliases: body.aliases ?? [],
+      placeholder: image.placeholder,
+      ready_for_review: false,
+    };
+    const follows = followed(content, [schema]);
+    if ("param" in follows) return { refusal: "INVALID_REQUEST", facts: { param: follows.param } };
+    const entry = { id: newId("prd"), kind: "family" as const, category_id: body.category_id };
+    const at = pgInstant(now.epochMicroseconds);
+    await tx`
+      INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
+      VALUES (${entry.id}, 'family', ${entry.category_id}, NULL, 1, ${at}, ${at})
+    `;
+    await writeDraft(tx, entry, content, follows.number, false, at, actor.userId);
+    await audit(tx, {
+      actorId: actor.userId,
+      action: "catalog_entry.create",
+      targetType: "catalog_entry",
+      targetId: entry.id,
+      reason: null,
+      requestId: request.id,
+      now,
+    });
+    return {
+      ok: { status: 201, audience: "studio", schema: "StudioCatalogEntry", value: await readBack(tx, entry.id), now },
+    };
+  });
+}
+
+interface VariantBody {
+  readonly family_id: string;
+  readonly title: string;
+  readonly brand?: string;
+  readonly model?: string;
+  readonly grade?: string;
+  readonly gtin?: string;
+  readonly generic: boolean;
+  readonly pack: PackInput;
+  readonly attributes: ValueInput[];
+  readonly conditions: Condition[];
+  readonly aliases?: string[];
+  readonly image?: ImageChoice;
+}
+
+/**
+ * A new variant, as a draft, in a family (createCatalogVariant; cat §2.1; FQ53): exact with a brand
+ * and a model, or generic with neither and every attribute the schema requires; its attributes from
+ * its category's latest published schema. The family is shared, so it can't be archived under the
+ * new variant; an archived family takes none.
+ */
+export async function createCatalogVariant(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const body = request.body as VariantBody;
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+  const receipt = {
+    callerId: callerOf(request),
+    operationId: "createCatalogVariant",
+    key,
+    hash: requestHash(request.method, request.url, body),
+    mayReplay: async (tx: postgres.TransactionSql): Promise<Refusing> => {
+      const actor = studioActor(request, "createCatalogVariant", await deps.clock.sample(tx));
+      return "refusal" in actor ? actor : undefined;
+    },
+  };
+  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    // The policy before any lock, so a role it refuses holds nothing; again after the lock (T54).
+    const first = studioActor(request, "createCatalogVariant", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    const [family] = await tx<{ category_id: string; archived: boolean }[]>`
+      SELECT category_id, archived_at IS NOT NULL AS archived FROM app.catalog_entry
+      WHERE id = ${body.family_id} AND kind = 'family'
+      FOR SHARE
+    `;
+    const now = await deps.clock.sample(tx);
+    const actor = studioActor(request, "createCatalogVariant", now);
+    if ("refusal" in actor) return actor;
+    if (!family) return { refusal: "NOT_FOUND", facts: { param: "family_id" } };
+    if (family.archived) return { refusal: "INVALID_REQUEST", facts: { param: "family_id" } };
+    const image = body.image === undefined ? { placeholder: false } : chosenImage(body.image, deps);
+    if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
+    const content: Content = {
+      title: body.title,
+      ...(body.brand === undefined ? {} : { brand: body.brand }),
+      ...(body.model === undefined ? {} : { model: body.model }),
+      ...(body.grade === undefined ? {} : { grade: body.grade }),
+      ...(body.gtin === undefined ? {} : { gtin: body.gtin }),
+      generic: body.generic,
+      pack: packFacts(body.pack),
+      attributes: body.attributes,
+      conditions: body.conditions,
+      aliases: body.aliases ?? [],
+      placeholder: image.placeholder,
+      ready_for_review: false,
+    };
+    const kind = kindProblem(content);
+    if (kind !== null) return { refusal: "INVALID_REQUEST", facts: { param: kind } };
+    const schema = await latestSchema(tx, family.category_id);
+    if (schema === null) throw new Error("catalog-entries: a family's category has no published schema");
+    const follows = followed(content, [schema]);
+    if ("param" in follows) return { refusal: "INVALID_REQUEST", facts: { param: follows.param } };
+    if (body.generic && !requiredStated(content.attributes, follows.attributes)) {
+      return { refusal: "INVALID_REQUEST", facts: { param: "attributes" } };
+    }
+    const entry = { id: newId("var"), kind: "variant" as const, category_id: family.category_id };
+    const at = pgInstant(now.epochMicroseconds);
+    await tx`
+      INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
+      VALUES (${entry.id}, 'variant', ${entry.category_id}, ${body.family_id}, 1, ${at}, ${at})
+    `;
+    await writeDraft(tx, entry, content, follows.number, false, at, actor.userId);
+    await audit(tx, {
+      actorId: actor.userId,
+      action: "catalog_entry.create",
+      targetType: "catalog_entry",
+      targetId: entry.id,
+      reason: null,
+      requestId: request.id,
+      now,
+    });
+    return {
+      ok: { status: 201, audience: "studio", schema: "StudioCatalogEntry", value: await readBack(tx, entry.id), now },
+    };
+  });
+}
+
+/** The contract's CatalogVersionChange. */
+interface ChangeBody {
+  readonly title?: string;
+  readonly brand?: string;
+  readonly model?: string;
+  readonly grade?: string;
+  readonly generic?: boolean;
+  readonly pack?: PackInput;
+  readonly gtin?: string;
+  readonly attributes?: ValueInput[];
+  readonly required_attribute_keys?: string[];
+  readonly conditions?: Condition[];
+  readonly aliases?: string[];
+  readonly image?: ImageChoice;
+  readonly ready_for_review?: boolean;
+}
+
+/** The fields only a variant's version holds, and only a family's. */
+const VARIANT_FIELDS = ["brand", "model", "grade", "generic", "pack", "gtin", "conditions"] as const;
+const FAMILY_FIELDS = ["required_attribute_keys"] as const;
+
+/**
+ * The entry locked for a change: its kind, category, version and whether it's archived, or null for
+ * none. `FOR NO KEY UPDATE`: a change writes only the version, `updated_at` and `archived_at`, so a
+ * variant created in a family meanwhile (its foreign key's `FOR KEY SHARE`) doesn't wait for it.
+ */
+async function lockEntry(
+  tx: postgres.TransactionSql,
+  entryId: string,
+): Promise<{ kind: Kind; category_id: string; version: number; archived: boolean } | null> {
+  const [row] = await tx<{ kind: Kind; category_id: string; version: number; archived: boolean }[]>`
+    SELECT kind, category_id, version, archived_at IS NOT NULL AS archived
+    FROM app.catalog_entry WHERE id = ${entryId}
+    FOR NO KEY UPDATE
+  `;
+  return row ?? null;
+}
+
+/**
+ * Saves the entry's next version as its draft (saveCatalogVersion; cat §2.3, §8.2, §11.2; T64;
+ * CAT-07): from its draft, else from its latest published version, with the fields given. A field
+ * the entry's kind doesn't hold answers INVALID_REQUEST naming it. Until the first publication, a
+ * variant is exact or generic (FQ53); after it, the material rule (./catalog-entry-rules.ts). The
+ * draft follows the category's latest published schema version when what it states fits it, else
+ * the version it started from.
+ */
+export async function saveCatalogVersion(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { entry_id: entryId } = request.params as { entry_id: string };
+  const body = request.body as ChangeBody;
+  const expected = ifMatch(request.headers["if-match"]);
+  return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
+    // The policy before any lock, so a role it refuses holds nothing; again after the lock (T54).
+    const first = studioActor(request, "saveCatalogVersion", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    const locked = await lockEntry(tx, entryId);
+    const now = await deps.clock.sample(tx);
+    const actor = studioActor(request, "saveCatalogVersion", now);
+    if ("refusal" in actor) return actor;
+    if (locked === null) return { refusal: "NOT_FOUND" };
+    if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
+    if (locked.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
+    if (locked.archived) return { refusal: "STATE_CONFLICT" };
+    const foreign = (locked.kind === "family" ? VARIANT_FIELDS : FAMILY_FIELDS).find(
+      (field) => body[field] !== undefined,
+    );
+    if (foreign !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: foreign } };
+    const row = (await entriesById(tx, [entryId])).get(entryId);
+    if (row === undefined) throw new Error("catalog-entries: the entry went missing under its lock");
+    const start = row.draft ?? row.published;
+    if (start === null) throw new Error("catalog-entries: an entry neither archived nor with a version");
+    const image = body.image === undefined ? undefined : chosenImage(body.image, deps);
+    if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
+    const { image: baseImage, ...rest } = contentOf(start);
+    const base: Content = image === undefined && baseImage !== undefined ? { ...rest, image: baseImage } : rest;
+    const next: Content = {
+      ...base,
+      ...(body.title === undefined ? {} : { title: body.title }),
+      ...(body.brand === undefined ? {} : { brand: body.brand }),
+      ...(body.model === undefined ? {} : { model: body.model }),
+      ...(body.grade === undefined ? {} : { grade: body.grade }),
+      ...(body.generic === undefined ? {} : { generic: body.generic }),
+      ...(body.pack === undefined ? {} : { pack: packFacts(body.pack) }),
+      ...(body.gtin === undefined ? {} : { gtin: body.gtin }),
+      ...(body.attributes === undefined ? {} : { attributes: body.attributes }),
+      ...(body.required_attribute_keys === undefined ? {} : { required_attribute_keys: body.required_attribute_keys }),
+      ...(body.conditions === undefined ? {} : { conditions: body.conditions }),
+      ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
+      ...(image === undefined ? {} : { placeholder: image.placeholder }),
+      ready_for_review: body.ready_for_review ?? (row.draft === null ? false : base.ready_for_review),
+    };
+    if (row.published === null) {
+      const kind = locked.kind === "variant" ? kindProblem(next) : null;
+      if (kind !== null) return { refusal: "INVALID_REQUEST", facts: { param: kind } };
+    } else {
+      const changed = materialChange(contentOf(row.published), next);
+      if (changed !== null) return { refusal: "MATERIAL_CHANGE", facts: { param: changed } };
+    }
+    const latest = await latestSchema(tx, locked.category_id);
+    if (latest === null) throw new Error("catalog-entries: an entry's category has no published schema");
+    const candidates =
+      latest.number === start.schema_version
+        ? [latest]
+        : [latest, await schemaVersion(tx, locked.category_id, start.schema_version)];
+    const follows = followed(next, candidates);
+    if ("param" in follows) return { refusal: "INVALID_REQUEST", facts: { param: follows.param } };
+    if (row.published === null && next.generic === true && !requiredStated(next.attributes, follows.attributes)) {
+      return { refusal: "INVALID_REQUEST", facts: { param: "attributes" } };
+    }
+    const at = pgInstant(now.epochMicroseconds);
+    await writeDraft(
+      tx,
+      { id: entryId, kind: locked.kind, category_id: locked.category_id },
+      next,
+      follows.number,
+      row.draft !== null,
+      at,
+      actor.userId,
+    );
+    await tx`UPDATE app.catalog_entry SET version = version + 1, updated_at = ${at} WHERE id = ${entryId}`;
+    await audit(tx, {
+      actorId: actor.userId,
+      action: "catalog_entry.save",
+      targetType: "catalog_entry",
+      targetId: entryId,
+      reason: null,
+      requestId: request.id,
+      now,
+    });
+    return {
+      ok: { status: 200, audience: "studio", schema: "StudioCatalogEntry", value: await readBack(tx, entryId), now },
+    };
+  });
+}
+
+/** The policy, then the entry, so a guessed id learns nothing from a missing header (T7). */
+async function refusalBefore(
+  deps: Deps,
+  request: FastifyRequest,
+  operationId: string,
+  entryId: string,
+  tx: postgres.TransactionSql,
+): Promise<Refusing> {
+  const actor = studioActor(request, operationId, await deps.clock.sample(tx));
+  if ("refusal" in actor) return actor;
+  const [found] = await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${entryId}`;
+  return found === undefined ? { refusal: "NOT_FOUND" } : undefined;
+}
+
+/**
+ * Discards the entry's draft as read (discardCatalogDraft; S02; cat §11.1): a published entry keeps
+ * its published version; an entry never published is archived as never published, which no public
+ * read finds. Nothing is deleted.
+ */
+export async function discardCatalogDraft(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { entry_id: entryId } = request.params as { entry_id: string };
+  const expected = ifMatch(request.headers["if-match"]);
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  if (key === undefined) {
+    const refused = await deps.sql.begin((tx) => refusalBefore(deps, request, "discardCatalogDraft", entryId, tx));
+    if (refused) return problem(reply, refused.refusal);
+    return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+  }
+  const receipt = {
+    callerId: callerOf(request),
+    operationId: "discardCatalogDraft",
+    key,
+    hash: requestHash(request.method, request.url, request.body),
+    // The key reused on an entry that doesn't exist answers as that entry does (T7).
+    mayReplay: (tx: postgres.TransactionSql) => refusalBefore(deps, request, "discardCatalogDraft", entryId, tx),
+  };
+  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    // The policy before any lock, so a role it refuses holds nothing; again after the lock (T54).
+    const first = studioActor(request, "discardCatalogDraft", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    const locked = await lockEntry(tx, entryId);
+    const now = await deps.clock.sample(tx);
+    const actor = studioActor(request, "discardCatalogDraft", now);
+    if ("refusal" in actor) return actor;
+    if (locked === null) return { refusal: "NOT_FOUND" };
+    if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
+    if (locked.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
+    const discarded = await tx`
+      UPDATE app.catalog_version SET state = 'discarded' WHERE entry_id = ${entryId} AND state = 'draft' RETURNING 1
+    `;
+    if (discarded.length === 0) return { refusal: "STATE_CONFLICT" };
+    const at = pgInstant(now.epochMicroseconds);
+    await tx`
+      UPDATE app.catalog_entry
+      SET version = version + 1, updated_at = ${at},
+          archived_at = CASE WHEN archived_at IS NOT NULL
+                               OR EXISTS (SELECT 1 FROM app.catalog_version v
+                                          WHERE v.entry_id = ${entryId} AND v.state = 'published')
+                             THEN archived_at ELSE ${at}::timestamptz END
+      WHERE id = ${entryId}
+    `;
+    await audit(tx, {
+      actorId: actor.userId,
+      action: "catalog_entry.discard",
+      targetType: "catalog_entry",
+      targetId: entryId,
+      reason: null,
+      requestId: request.id,
+      now,
+    });
+    return {
+      ok: { status: 201, audience: "studio", schema: "StudioCatalogEntry", value: await readBack(tx, entryId), now },
+    };
+  });
+}
+
+// ---- The public read.
+
+interface PublicRow {
+  readonly id: string;
+  readonly kind: Kind;
+  readonly category_id: string;
+  readonly family_id: string | null;
+  readonly archived: boolean;
+  readonly published: VersionJson;
+  readonly family_title: string | null;
+  readonly merged_id: string | null;
+  readonly merged_title: string | null;
+}
+
+/** The contract's CatalogVariantSummary's fields, from a published version. Images come with slice 2p. */
+function variantCard(id: string, version: VersionJson): Record<string, unknown> {
+  const content = contentOf(version);
+  if (content.pack === undefined) throw new Error("catalog-entries: a published variant without its pack");
+  return {
+    id,
+    title: content.title,
+    attributes: valuesOf(content.attributes, version.schema),
+    ...(content.brand === undefined ? {} : { brand: content.brand }),
+    ...(content.model === undefined ? {} : { model: content.model }),
+    ...(content.grade === undefined ? {} : { grade: content.grade }),
+    generic: content.generic === true,
+    pack: packJson(content.pack),
+  };
+}
+
+/**
+ * A published entry (getCatalogEntry; public; cat §2.3): its latest published version, published or
+ * archived (an archived entry stays readable for the snapshots that name it), a family with its
+ * published variants by title, a variant with its family by its published title and the published
+ * variant Stage 1 merged it into. An entry never published, a draft, an alias, an operator and a
+ * barcode never reach it: NOT_FOUND, as for no entry (T7).
+ */
+export async function getCatalogEntry(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  const { entry_id: entryId } = request.params as { entry_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const [row] = await tx<PublicRow[]>`
+      SELECT e.id, e.kind, e.category_id, e.family_id, e.archived_at IS NOT NULL AS archived,
+             published.version AS published,
+             (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
+              ORDER BY f.number DESC LIMIT 1) AS family_title,
+             sv.merged_into AS merged_id,
+             (SELECT t.title FROM app.catalog_version t WHERE t.entry_id = sv.merged_into AND t.state = 'published'
+              ORDER BY t.number DESC LIMIT 1) AS merged_title
+      FROM app.catalog_entry e
+      JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
+      LEFT JOIN app.variant sv ON sv.id = e.id AND e.kind = 'variant'
+      WHERE e.id = ${entryId}
+    `;
+    if (!row) return null;
+    const variants =
+      row.kind === "family"
+        ? await tx<{ id: string; published: VersionJson }[]>`
+            SELECT e.id, published.version AS published
+            FROM app.catalog_entry e
+            JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
+            WHERE e.family_id = ${entryId} AND e.archived_at IS NULL
+            ORDER BY published.version OPERATOR(pg_catalog.->>) 'title' COLLATE app.fr, e.id
+          `
+        : [];
+    return { row, variants };
+  });
+  if (answer === null) return problem(reply, "NOT_FOUND");
+  const { row, variants } = answer;
+  const version = row.published;
+  const common = {
+    status: row.archived ? "archived" : "published",
+    version: version.number,
+    category_id: row.category_id,
+    schema_version: version.schema_version,
+  };
+  if (row.kind === "family") {
+    return send(reply, 200, "everyone", "CatalogEntry", {
+      kind: "family",
+      id: row.id,
+      title: version.title,
+      attributes: valuesOf(version.attributes, version.schema),
+      ...common,
+      required_attribute_keys: version.required_attribute_keys ?? [],
+      variants: variants.map((variant) => variantCard(variant.id, variant.published)),
+    });
+  }
+  // A variant publishes only once its family has (part 3's check `family`; Stage 1's rows were
+  // adopted together), so a variant whose family has no published version is never public.
+  if (row.family_id === null || row.family_title === null) return problem(reply, "NOT_FOUND");
+  return send(reply, 200, "everyone", "CatalogEntry", {
+    kind: "variant",
+    ...variantCard(row.id, version),
+    ...common,
+    family: { id: row.family_id, title: row.family_title },
+    conditions: version.conditions ?? [],
+    ...(row.merged_id === null || row.merged_title === null
+      ? {}
+      : { merged_into: { id: row.merged_id, title: row.merged_title } }),
+  });
+}

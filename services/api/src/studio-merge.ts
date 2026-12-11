@@ -245,6 +245,15 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       UPDATE app.variant SET status = 'merged', merged_into = ${target.id}, version = ${version}, updated_at = ${at}
       WHERE id = ${source.id}
     `;
+    // The duplicate's catalog entry is archived with it, and a draft of its next version discarded,
+    // so it takes no new version, registration or request (ADR-044; db/migrations/0015). The entry's
+    // row first, then its draft, the order Studio's save and discard take them in
+    // (catalog-entries.ts `lockEntry`), so the two never wait on each other in a cycle.
+    await tx`
+      UPDATE app.catalog_entry SET archived_at = ${at}, version = version + 1, updated_at = ${at}
+      WHERE id = ${source.id} AND archived_at IS NULL
+    `;
+    await tx`UPDATE app.catalog_version SET state = 'discarded' WHERE entry_id = ${source.id} AND state = 'draft'`;
     await audit(tx, {
       actorId: operator.userId,
       action: "catalog.merge",

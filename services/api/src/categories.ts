@@ -40,7 +40,7 @@ interface SchemaJson {
   readonly state: "draft" | "published";
   readonly attributes: Attribute[];
   readonly saved_us: string;
-  readonly saved_by: string;
+  readonly saved_by: string | null;
   readonly saved_name: string | null;
   readonly published_us: string | null;
   readonly published_by: string | null;
@@ -73,13 +73,9 @@ function versionOf(schema: SchemaJson): Record<string, unknown> {
     state: schema.state,
     attributes: schema.attributes,
     saved_at: instant(schema.saved_us),
-    saved_by: operator(schema.saved_by, schema.saved_name),
-    ...(schema.published_us === null || schema.published_by === null
-      ? {}
-      : {
-          published_at: instant(schema.published_us),
-          published_by: operator(schema.published_by, schema.published_name),
-        }),
+    ...(schema.saved_by === null ? {} : { saved_by: operator(schema.saved_by, schema.saved_name) }),
+    ...(schema.published_us === null ? {} : { published_at: instant(schema.published_us) }),
+    ...(schema.published_by === null ? {} : { published_by: operator(schema.published_by, schema.published_name) }),
   };
 }
 
@@ -110,16 +106,14 @@ const schemaJson = (sql: postgres.Sql | postgres.TransactionSql) => sql`
 /**
  * The categories as Studio reads them, one statement so a category's version and its schemas come
  * from one snapshot: every category (`one` null), or one. Parents before their children, then by
- * name in French order. Entries are Stage 1's products and their active variants until part 2's
- * versions count published and draft entries.
+ * name in French order. Entries are the published and draft entries in it, not archived ones.
  */
 async function categoryRows(sql: postgres.Sql | postgres.TransactionSql, one: string | null): Promise<CategoryRow[]> {
   return sql<CategoryRow[]>`
     SELECT c.id, c.name, c.parent_id, c.depth, c.version,
            (EXTRACT(EPOCH FROM c.updated_at) * 1000000)::int8::text AS updated_us,
-           (SELECT count(*)::int FROM app.product p WHERE p.category_id = c.id)
-             + (SELECT count(*)::int FROM app.variant v JOIN app.product p ON p.id = v.product_id
-                WHERE p.category_id = c.id AND v.status = 'active') AS entries,
+           (SELECT count(*)::int FROM app.catalog_entry e
+            WHERE e.category_id = c.id AND e.archived_at IS NULL) AS entries,
            published.version AS published, draft.version AS draft
     FROM app.category c
     LEFT JOIN LATERAL (

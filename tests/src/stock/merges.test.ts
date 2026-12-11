@@ -215,6 +215,12 @@ describe("merging (mergeVariants)", () => {
     // The duplicate points at the target; its label is free for an active variant again.
     const read = (await call(kit, "GET", `/v1/catalog/variants/${duplicate.id}`, undefined)).json<Json>();
     expect(read).toMatchObject({ status: "merged", merged_into: { id: target.id, label: target.label }, version: 2 });
+    // Its catalog entry is archived with it, still read, naming the variant it reads as now (ADR-044).
+    const entry = (await call(kit, "GET", `/v1/catalog/entries/${duplicate.id}`, undefined)).json<Json>();
+    expect(entry).toMatchObject({ status: "archived", merged_into: { id: target.id, title: target.label } });
+    const [kept] = await kit.sql<{ version: number; archived: boolean }[]>`
+      SELECT version, archived_at IS NOT NULL AS archived FROM app.catalog_entry WHERE id = ${duplicate.id}`;
+    expect(kept).toEqual({ version: 2, archived: true });
     await plantVariant(
       kit,
       category,

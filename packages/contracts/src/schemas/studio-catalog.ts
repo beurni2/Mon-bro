@@ -38,13 +38,13 @@ const versionNumber = (description: string) => Type.Integer({ minimum: 1, descri
 
 export const CategorySchemaVersion = named(
   "CategorySchemaVersion",
-  "One version of a category's attribute schema: a draft until published, then never changed (cat §3.1).",
+  "One version of a category's attribute schema: a draft until published, then never changed (cat §3.1). `saved_by` and `published_by` are absent on a version made from Stage 1's specs when the catalog was carried over (ADR-044), which no operator saved.",
   Type.Object({
     number: versionNumber("The schema version's number."),
     state: Type.Enum(["draft", "published"]),
     attributes: Type.Array(CatalogAttribute),
     saved_at: instant("When it was last saved."),
-    saved_by: Operator,
+    saved_by: opt(Operator),
     published_at: opt(instant("When it was published.")),
     published_by: opt(Operator),
   }),
@@ -160,7 +160,7 @@ export const StudioCatalogImageRef = named(
 
 export const StudioCatalogVersion = named(
   "StudioCatalogVersion",
-  "One immutable version of an entry's searchable content and image (cat §11; T64). A published version never changes; a draft changes only by being saved again.",
+  "One immutable version of an entry's searchable content and image (cat §11; T64). A published version never changes; a draft changes only by being saved again. `saved_by` and `published_by` are absent on a version made from Stage 1's catalog when it was carried over (ADR-044), which no operator saved.",
   Type.Object({
     number: versionNumber("The version's number."),
     title: Type.String(),
@@ -186,7 +186,7 @@ export const StudioCatalogVersion = named(
     schema_version: versionNumber("The category schema's version it follows."),
     ready_for_review: Type.Boolean(),
     saved_at: instant("When it was saved."),
-    saved_by: Operator,
+    saved_by: opt(Operator),
     published_at: opt(instant("When it was published.")),
     published_by: opt(Operator),
   }),

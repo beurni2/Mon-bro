@@ -189,13 +189,16 @@ describe("reading the categories (listStudioCategories, getStudioCategory)", () 
     const top = await made(`Électroménager ${tag}`);
     const child = await made(`Zz ${tag}`, top["id"] as string);
     const sibling = await made(`Aa ${tag}`, top["id"] as string);
+    // Its schema published first: a Stage 1 variant joins the catalog only under a published schema
+    // (db/migrations/0015), and counts with its family as two entries.
+    await published(child["id"] as string, [screen()]);
     await plantVariant(kit, child["id"] as string, {
       productName: `Réfrigérateur ${tag}`,
       brand: "Froid du Sahel",
       pack: { count: 1, container: "carton" },
       specs: [],
     });
-    const after = await published(child["id"] as string, [screen()]);
+    const after = (await read(child["id"] as string)).json<Json>();
     const answer = await call(kit, "GET", "/v1/studio/categories", admin.access);
     expect(answer.statusCode).toBe(200);
     const items = answer.json<{ items: Json[] }>().items;

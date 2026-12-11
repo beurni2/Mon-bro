@@ -260,8 +260,9 @@ async function acceptedVariant(
  * Decides a proposal waiting for Studio (decideCatalogProposal; S02), for admin: the proposal locked,
  * and a match's variant shared, so a merge can't take it meanwhile; then the clock, the policy and
  * the state (a decided proposal answers STATE_CONFLICT before anything about the body). A match names
- * an active variant, else NOT_FOUND naming `variant_id`; an accept of a key a variant holds answers
- * INVALID_REQUEST naming `outcome`. Nothing is written on a refusal.
+ * an active variant, else NOT_FOUND naming `variant_id`; an accept of a key a variant holds, or in a
+ * category whose schema versions are all drafts, answers INVALID_REQUEST naming `outcome`. An
+ * accepted variant joins the catalog at once. Nothing is written on a refusal.
  */
 export async function decideCatalogProposal(
   deps: Deps,
@@ -319,6 +320,22 @@ export async function decideCatalogProposal(
         if (row === undefined) throw new Error("studio-catalog: the proposal went missing under its lock");
         const made = await acceptedVariant(tx, row, at);
         if (made === null) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
+        // The variant joins the catalog as a published variant of its product's family (ADR-044;
+        // db/migrations/0015 `app.adopt_catalog_variant`), under the category's lock, as Studio's
+        // schema saves take it: a category whose schema versions are all drafts refuses (publish its
+        // schema first); one with none gets version 1 from its variants' specs.
+        const [schemas] = await tx<{ versions: number; published: number }[]>`
+          SELECT (SELECT count(*)::int FROM app.category_schema s WHERE s.category_id = c.id) AS versions,
+                 (SELECT count(*)::int FROM app.category_schema s
+                  WHERE s.category_id = c.id AND s.state = 'published') AS published
+          FROM app.category c WHERE c.id = ${row.category_id}
+          FOR NO KEY UPDATE
+        `;
+        if (schemas === undefined) throw new Error("studio-catalog: a proposal's category is gone");
+        if (schemas.versions > 0 && schemas.published === 0) {
+          return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
+        }
+        await tx`SELECT app.adopt_catalog_variant(${made.id}, ${at}::timestamptz, ${operator.userId})`;
         variantId = made.id;
       }
       const status = STATUS_AFTER[body.outcome];

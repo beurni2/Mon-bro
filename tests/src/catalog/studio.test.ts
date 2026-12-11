@@ -329,6 +329,43 @@ describe("deciding (decideCatalogProposal)", () => {
     // The catalog finds it.
     const found = await kit.app.inject({ method: "GET", url: "/v1/catalog/variants", query: { q: `savon ${own}` } });
     expect(found.json<{ items: Json[] }>().items.map((item) => item["id"])).toEqual([variant.id]);
+    // And it joins the catalog at once, a published variant of its product's family (ADR-044): generic
+    // without a brand, new, with no image.
+    const entry = (await kit.app.inject({ method: "GET", url: `/v1/catalog/entries/${variant.id}` })).json<Json>();
+    expect(entry).toMatchObject({
+      kind: "variant",
+      status: "published",
+      title: variant.label,
+      grade: "Extra",
+      generic: true,
+      pack: { count: 6, container: "carton", size: { value: 0.25, unit: "kg" } },
+      conditions: ["new"],
+      category_id: category,
+      version: 1,
+      family: { title: `Savon ${own}` },
+    });
+    const product = (entry["family"] as Json)["id"] as string;
+    expect(read.json<Json>()["product_id"]).toBe(product);
+  });
+
+  it("refuses to accept into a category whose schema versions are all drafts, writing nothing, then accepts", async () => {
+    const drafted = await places.category(true, undefined, `Savons ${tag}`);
+    await kit.sql`INSERT INTO app.category_schema (category_id, number, state, attributes, saved_at, saved_by)
+                  VALUES (${drafted.id}, 1, 'draft', '[]'::jsonb, now(), ${admin.id})`;
+    const own = label();
+    const id = await proposal({ category_id: drafted.id, product_name: `Savon noir ${own}`, brand: undefined });
+    const refused = await decide(admin.access, id, { outcome: "accept" });
+    expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "outcome"]);
+    expect((await read(admin.access, id)).json<Json>()["status"]).toBe("submitted");
+    const products = await kit.sql`SELECT 1 FROM app.product WHERE category_id = ${drafted.id}`;
+    expect(products).toHaveLength(0);
+    await kit.sql`UPDATE app.category_schema SET state = 'published', published_at = now(), published_by = ${admin.id}
+                  WHERE category_id = ${drafted.id}`;
+    const accepted = await decide(admin.access, id, { outcome: "accept" });
+    expect(accepted.statusCode).toBe(201);
+    const variant = accepted.json<{ variant: { id: string } }>().variant;
+    const entry = await kit.app.inject({ method: "GET", url: `/v1/catalog/entries/${variant.id}` });
+    expect(entry.json<Json>()).toMatchObject({ status: "published", category_id: drafted.id, schema_version: 1 });
   });
 
   it("joins the product a name spelled another way names, and writes the label with that product's name", async () => {
