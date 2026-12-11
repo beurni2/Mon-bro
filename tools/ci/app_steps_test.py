@@ -516,15 +516,18 @@ class Shoot(Scratch):
         steps = app_steps.DEMO[2].split(" && ")
         demo = "am broadcast -a com.android.systemui.demo -e command"
         self.assertEqual(steps, ["settings put global sysui_demo_allowed 1",
-                                 "settings put secure icon_blacklist mobile,wifi,airplane,ethernet,vpn,location,sync",
                                  f"{demo} enter", f"{demo} clock -e hhmm 0840",
                                  f"{demo} battery -e level 100 -e plugged false",
                                  f"{demo} network -e wifi hide -e mobile hide -e airplane hide",
                                  f"{demo} notifications -e visible false"])
-        # Demo mode is allowed before the app is installed, and ends with the run, its hidden icons
-        # shown again, before the display is reset.
+        # Demo mode is allowed and the network icons hidden before the app is installed, so the
+        # first display's demo mode doesn't race SystemUI's reload of its slots; it ends with the
+        # run, its hidden icons shown again, before the display is reset.
         self.assertEqual(app_steps.PREPARE, ["adb", "shell", "settings put global hide_error_dialogs 1 && "
-                                                             "settings put global sysui_demo_allowed 1"])
+                                                             "settings put global sysui_demo_allowed 1 && "
+                                                             "settings put secure icon_blacklist "
+                                                             "mobile,wifi,airplane,ethernet,vpn,location,sync"])
+        self.assertNotIn("icon_blacklist", app_steps.DEMO[2])
         self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit && settings delete secure icon_blacklist"])
 
     def test_a_failure_resets_the_display_keeps_maestros_output_and_names_whats_missing(self):
