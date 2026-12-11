@@ -21,6 +21,8 @@ type Props = {
   spoken?: string | undefined;
   /** A chip or a row held while its form can't change. */
   disabled?: boolean | undefined;
+  /** A chip that is one choice of several (M07 / Variante et état's condition) says so. */
+  role?: "checkbox" | "radio" | undefined;
   testID?: string | undefined;
 };
 
@@ -65,12 +67,12 @@ export function RadioRow({ label, checked, onPress, line, spoken, disabled, test
   );
 }
 
-export function Chip({ label, checked, onPress, spoken, disabled, testID }: Props) {
+export function Chip({ label, checked, onPress, spoken, disabled, role = "checkbox", testID }: Props) {
   return (
     <Pressable
       onPress={onPress}
       {...(disabled ? { disabled: true } : {})}
-      accessibilityRole="checkbox"
+      accessibilityRole={role}
       accessibilityState={disabled ? { checked, disabled: true } : { checked }}
       accessibilityLabel={spoken ?? label}
       testID={testID}

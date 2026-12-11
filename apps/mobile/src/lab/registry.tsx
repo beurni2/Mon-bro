@@ -239,6 +239,8 @@ const offers = (children: ReactNode) => (
   </WithTabs>
 );
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
+/** Every M07 frame names the role under the header: "Rôle · Responsable". */
+const awaManager = rolesLine(["manager"]);
 const rizResult: ResultItem = {
   id: labCatalog.riz.id,
   product: labCatalog.riz.product_name,
@@ -276,6 +278,7 @@ const products = (offline: boolean, none = false) =>
     <Products
       header={awaHeader}
       place={awaPlace}
+      role={awaManager}
       items={none ? [] : mine3}
       none={none}
       stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
@@ -303,6 +306,7 @@ const productSearch = (none: boolean) =>
     <ProductSearch
       header={awaHeader}
       place={awaPlace}
+      role={awaManager}
       words={none ? "Polo en coton · taille L" : ""}
       onWords={noop}
       subcategories={labProducts.subcategories}
@@ -313,12 +317,14 @@ const productSearch = (none: boolean) =>
       open={null}
       onOpen={noop}
       results={
-        none ? [] : [hisense, tcl, poloS, poloM].map((card) => ({ ...cardOf(card), picked: false, registered: [] }))
+        none
+          ? []
+          : [hisense, tcl, poloS, poloM].map((card) => ({ ...cardOf(card), picked: card === tcl, registered: [] }))
       }
       onTick={noop}
       page={1}
       onNext={noop}
-      selected={0}
+      selected={none ? 0 : 2}
       full={false}
       onReview={noop}
       onNotListed={noop}
@@ -339,6 +345,7 @@ const productChanges = shop(
   <ProductChanges
     header={awaHeader}
     place={awaPlace}
+    role={awaManager}
     chosen={[
       { id: "bpr_tcl", title: tcl.title },
       { id: "bpr_polo_m", title: "Polo en coton · taille M" },
@@ -713,8 +720,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <ShopTypes
         header={awaHeader}
         place={awaPlace}
+        role={awaManager}
         types={labProducts.types}
-        chosen={[]}
+        chosen={["sht_electronique", "sht_vetements"]}
         onToggle={noop}
         onGo={noop}
       />,
@@ -727,6 +735,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <VariantCheck
         header={awaHeader}
         place={awaPlace}
+        role={awaManager}
         card={{ ...cardOf(tcl), exact: exactLine(tcl) }}
         conditions={[
           { value: "new", label: conditionWord("new"), registered: false },
@@ -743,6 +752,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <SelectionReview
         header={awaHeader}
         place={awaPlace}
+        role={awaManager}
         rows={rowsOf()}
         onSend={noop}
         onChange={noop}
@@ -755,6 +765,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <RegistrationResume
         header={awaHeader}
         place={awaPlace}
+        role={awaManager}
         rows={rowsOf((index) =>
           index === 0
             ? { label: tp("products.resume.received"), done: true }
@@ -774,6 +785,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <RegistrationDone
         header={awaHeader}
         place={awaPlace}
+        role={awaManager}
         rows={rowsOf(() => ({ label: tp("products.done.registered"), done: true }))}
         active={2}
         confirmed={2}

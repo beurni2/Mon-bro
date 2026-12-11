@@ -11,7 +11,9 @@
 // - F04 · Type de boutique; F05 · Recherche and F11 · Aucun résultat; F06 · Variante et état; F07 ·
 //   Vérifier la sélection; F08 · Enregistrement à reprendre; F09 · Produits enregistrés; F10 ·
 //   Mettre en pause.
-// Every amount of state comes from the flow (src/pro/ProductsFlow.tsx); these screens only draw it.
+// Every M07 frame names the person's role at the branch under the header ("Rôle · Responsable"):
+// registering decides which requests the branch receives (T65). Every amount of state comes from the
+// flow (src/pro/ProductsFlow.tsx); these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
@@ -21,7 +23,7 @@ import { tp } from "../copy/index.ts";
 import { counted } from "../pro/productWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
-import { CheckRow, RadioRow } from "../ui/Choice.tsx";
+import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { useFocusOnClose } from "../ui/a11y.ts";
@@ -175,6 +177,16 @@ function Picker<T extends string>({
 const availabilityOptions = () =>
   AVAILABILITIES.map((value) => ({ value, label: tp(`products.availability.${value}`) }));
 
+/** The person's roles at the branch, as every M07 frame names them under the header. */
+function RoleLine({ role }: { role?: string | undefined }) {
+  if (!role) return null;
+  return (
+    <View style={styles.badges}>
+      <Badge label={tp("branches.role", { role })} testID="products-role" />
+    </View>
+  );
+}
+
 /** The branch named above an action that changes its inventory (ux §16), then the action. */
 function Dock({ place, children }: { place: string; children: ReactNode }) {
   return (
@@ -276,6 +288,8 @@ export type ProductsProps = {
   header: ReactNode;
   /** "Maison Awa · Gounghin". */
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   /** The registrations the filters leave; null while they're read. */
   items: readonly ProductView[] | null;
   /** The branch has registered nothing at all: F03. */
@@ -335,8 +349,9 @@ export function Products(props: ProductsProps) {
   );
   return (
     <Screen testID={props.none ? "products-none" : "products"} tabbed header={props.header} dock={dock}>
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.title")}</Txt>
-      <Txt variant="sub">{tp("products.of", { place: props.place })}</Txt>
+      {props.none ? null : <Txt variant="sub">{tp("products.of", { place: props.place })}</Txt>}
       {props.stale ? <ProStalePanel stale={props.stale} id="products" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="products" /> : null}
       {props.notice ? (
@@ -345,8 +360,9 @@ export function Products(props: ProductsProps) {
         </Txt>
       ) : null}
       {props.none ? (
-        <StatusCard icon="tag" title={tp("products.emptyTitle")} testID="products-empty">
+        <StatusCard icon="bag" title={tp("products.emptyTitle")} testID="products-empty">
           <Txt>{tp("products.emptyBody")}</Txt>
+          <Txt variant="sub">{props.place}</Txt>
         </StatusCard>
       ) : (
         <>
@@ -431,6 +447,8 @@ export function Products(props: ProductsProps) {
 export type ShopTypesProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   /** The shop types; null while they're read. */
   types: readonly { id: string; name: string }[] | null;
   chosen: readonly string[];
@@ -457,12 +475,13 @@ export function ShopTypes(props: ShopTypesProps) {
         </Dock>
       }
     >
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.types.title")}</Txt>
       <Txt variant="sub">{tp("products.types.several")}</Txt>
       {props.stopped ? <Problems stopped={props.stopped} id="products-types" /> : null}
       {props.types === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.types ? (
-        <Card>
+        <View>
           {props.types.map((type) => (
             <CheckRow
               key={type.id}
@@ -474,7 +493,7 @@ export function ShopTypes(props: ShopTypesProps) {
               testID={`products-type-${type.id}`}
             />
           ))}
-        </Card>
+        </View>
       ) : null}
       <StatusCard icon="info" title={tp("products.types.noteTitle")}>
         <Txt>{tp("products.types.noteBody")}</Txt>
@@ -494,6 +513,8 @@ export type ResultView = CardView & {
 export type ProductSearchProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   words: string;
   onWords: (words: string) => void;
   /** The subcategories the chosen shop types show; none chosen is "Toutes". */
@@ -521,7 +542,9 @@ export type ProductSearchProps = {
   onChangeSearch: () => void;
 };
 
-/** F05 · Recherche and F11 · Aucun résultat. */
+/** F05 · Recherche and F11 · Aucun résultat: F11's own field, labelled "Votre recherche", with its
+ * two ways on in the dock (the filters return with the results; "Modifier la recherche" clears
+ * them). */
 export function ProductSearch(props: ProductSearchProps) {
   const { results } = props;
   const none = results !== null && results.length === 0;
@@ -532,23 +555,41 @@ export function ProductSearch(props: ProductSearchProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
-          <Txt variant="strong" style={styles.centred} testID="products-selected">
-            {counted("products.search.selectedOne", "products.search.selectedMany", props.selected)}
-          </Txt>
-          <Button
-            label={tp("products.search.review")}
-            onPress={props.onReview}
-            disabled={props.selected === 0}
-            testID="products-review"
-          />
-          <Txt variant="sub" style={styles.centred}>
-            {tp("products.search.nothingYet")}
-          </Txt>
-        </Dock>
+        none ? (
+          <Dock place={props.place}>
+            {props.onNotListed ? (
+              <Button
+                label={tp("products.search.notListed")}
+                onPress={props.onNotListed}
+                testID="products-not-listed"
+              />
+            ) : null}
+            <Button
+              kind={props.onNotListed ? "text" : "secondary"}
+              label={tp("products.search.change")}
+              onPress={props.onChangeSearch}
+              testID="products-change-search"
+            />
+          </Dock>
+        ) : (
+          <Dock place={props.place}>
+            <Txt variant="strong" testID="products-selected">
+              {counted("products.search.selectedOne", "products.search.selectedMany", props.selected)}
+            </Txt>
+            <Button
+              label={tp("products.search.review")}
+              onPress={props.onReview}
+              disabled={props.selected === 0}
+              testID="products-review"
+            />
+            <Txt variant="sub">{tp("products.search.nothingYet")}</Txt>
+          </Dock>
+        )
       }
     >
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.search.title")}</Txt>
+      {none ? <Txt variant="strong">{tp("products.search.yours")}</Txt> : null}
       <SearchField
         label={tp("products.search.field")}
         value={props.words}
@@ -556,7 +597,7 @@ export function ProductSearch(props: ProductSearchProps) {
         maxLength={100}
         testID="products-search-field"
       />
-      {props.subcategories.length > 0 ? (
+      {!none && props.subcategories.length > 0 ? (
         <Picker
           label={tp("products.search.subcategory")}
           value={props.subcategory ?? "all"}
@@ -574,38 +615,23 @@ export function ProductSearch(props: ProductSearchProps) {
           id="products-subcategory"
         />
       ) : null}
-      <TextField
-        label={tp("products.search.brand")}
-        value={props.brand}
-        onChange={props.onBrand}
-        hint={tp("products.search.brandHint")}
-        maxLength={60}
-        testID="products-brand"
-      />
+      {none ? null : (
+        <TextField
+          label={tp("products.search.brand")}
+          value={props.brand}
+          onChange={props.onBrand}
+          hint={tp("products.search.brandHint")}
+          maxLength={60}
+          testID="products-brand"
+        />
+      )}
       {props.stopped ? <Problems stopped={props.stopped} id="products-search" /> : null}
       {results === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.full ? <Notice icon="warning">{tp("products.search.full")}</Notice> : null}
       {none ? (
-        <>
-          {props.words ? <Rows rows={[{ label: tp("products.search.yours"), value: props.words }]} /> : null}
-          <StatusCard icon="search" title={tp("products.search.noneTitle")} testID="products-search-empty">
-            <Txt>{tp("products.search.noneBody")}</Txt>
-          </StatusCard>
-          {props.onNotListed ? (
-            <Button
-              kind="secondary"
-              label={tp("products.search.notListed")}
-              onPress={props.onNotListed}
-              testID="products-not-listed"
-            />
-          ) : null}
-          <Button
-            kind="text"
-            label={tp("products.search.change")}
-            onPress={props.onChangeSearch}
-            testID="products-change-search"
-          />
-        </>
+        <StatusCard icon="search" title={tp("products.search.noneTitle")} testID="products-search-empty">
+          <Txt>{tp("products.search.noneBody")}</Txt>
+        </StatusCard>
       ) : null}
       {results?.map((result) => (
         <Card key={result.id} testID={`products-result-${result.id}`}>
@@ -628,32 +654,41 @@ export function ProductSearch(props: ProductSearchProps) {
         </Card>
       ))}
       {results && results.length > 0 ? (
-        <Card tone="neutral">
-          <Txt variant="strong" testID="products-page">
-            {tp("products.search.page", { page: props.page })}
-          </Txt>
-          <Txt variant="sub">{tp("products.search.kept")}</Txt>
-          {props.onPrevious ? (
-            <Link
-              label={tp("products.search.previous")}
-              onPress={props.onPrevious}
-              role="button"
-              testID="products-previous"
-            />
-          ) : null}
-          {props.onNext ? (
-            <Link
-              label={tp("products.search.next")}
-              onPress={props.onNext}
-              role="button"
-              chevron
-              testID="products-next"
-            />
+        <View style={styles.stack}>
+          <View style={styles.pageRow}>
+            <Txt variant="strong" testID="products-page">
+              {tp("products.search.page", { page: props.page })}
+            </Txt>
+            <Txt variant="sub" style={styles.pageKept}>
+              {tp("products.search.kept")}
+            </Txt>
+          </View>
+          {props.onPrevious || props.onNext ? (
+            <View style={styles.pageButtons}>
+              <View style={styles.grow}>
+                <Button
+                  kind="secondary"
+                  label={tp("products.search.previous")}
+                  onPress={props.onPrevious ?? noop}
+                  disabled={!props.onPrevious}
+                  testID="products-previous"
+                />
+              </View>
+              <View style={styles.grow}>
+                <Button
+                  kind="secondary"
+                  label={tp("products.search.next")}
+                  onPress={props.onNext ?? noop}
+                  disabled={!props.onNext}
+                  testID="products-next"
+                />
+              </View>
+            </View>
           ) : null}
           <Txt variant="sub">{counted("products.search.onPageOne", "products.search.onPageMany", onPage)}</Txt>
-        </Card>
+          <Txt variant="sub">{tp("products.search.phone")}</Txt>
+        </View>
       ) : null}
-      {results && results.length > 0 ? <Notice>{tp("products.search.phone")}</Notice> : null}
       {results && results.length > 0 && props.onNotListed ? (
         <Link
           label={tp("products.search.notListed")}
@@ -666,9 +701,13 @@ export function ProductSearch(props: ProductSearchProps) {
   );
 }
 
+const noop = () => undefined;
+
 export type VariantCheckProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   /** The variant; null while it's read. */
   card: (CardView & { exact: string }) | null;
   conditions: readonly { value: "new" | "used"; label: string; registered: boolean }[];
@@ -710,32 +749,40 @@ export function VariantCheck(props: VariantCheckProps) {
         </Dock>
       }
     >
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.variant.title")}</Txt>
       {props.stopped ? <Problems stopped={props.stopped} id="products-variant" /> : null}
       {card === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {card ? (
         <>
+          <CardHead card={card} />
           <Card>
-            <CardHead card={card} />
+            <Txt variant="section">{tp("products.variant.exact")}</Txt>
+            <Txt>{card.title}</Txt>
+            {card.exact ? <Txt variant="sub">{card.exact}</Txt> : null}
           </Card>
-          <Rows
-            rows={[
-              { label: tp("products.variant.exact"), value: [card.title, card.exact].filter(Boolean).join(" · ") },
-            ]}
-          />
           {props.gone ? (
             <Txt variant="sub" tone="critical" testID="products-variant-gone">
               {tp("products.variant.gone")}
             </Txt>
           ) : (
-            <Card>
-              <Txt variant="strong">{tp("products.variant.condition")}</Txt>
-              <View accessibilityRole="radiogroup" accessibilityLabel={tp("products.variant.condition")}>
+            <View style={styles.stack}>
+              <Txt variant="section">{tp("products.variant.condition")}</Txt>
+              <View
+                style={styles.chips}
+                accessibilityRole="radiogroup"
+                accessibilityLabel={tp("products.variant.condition")}
+              >
                 {props.conditions.map((one) => (
-                  <RadioRow
+                  <Chip
                     key={one.value}
+                    role="radio"
                     label={one.label}
-                    line={one.registered ? tp("products.search.registered", { condition: one.label }) : undefined}
+                    spoken={
+                      one.registered
+                        ? `${one.label}, ${tp("products.search.registered", { condition: one.label })}`
+                        : undefined
+                    }
                     checked={props.condition === one.value}
                     onPress={() => {
                       props.onCondition(one.value);
@@ -744,14 +791,21 @@ export function VariantCheck(props: VariantCheckProps) {
                   />
                 ))}
               </View>
+              {props.conditions
+                .filter((one) => one.registered)
+                .map((one) => (
+                  <Txt key={one.value} variant="sub">
+                    {tp("products.search.registered", { condition: one.label })}
+                  </Txt>
+                ))}
               {props.error ? (
                 <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="products-condition-error">
                   {props.error}
                 </Txt>
               ) : null}
-            </Card>
+            </View>
           )}
-          <Notice>{tp("products.variant.note")}</Notice>
+          <Txt variant="sub">{tp("products.variant.note")}</Txt>
         </>
       ) : null}
     </Screen>
@@ -790,6 +844,8 @@ function Row({ row, id }: { row: RowView; id: string }) {
 export type SelectionReviewProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   rows: readonly RowView[];
   onSend: () => void;
   onChange: () => void;
@@ -825,6 +881,7 @@ export function SelectionReview(props: SelectionReviewProps) {
         </Dock>
       }
     >
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.review.title")}</Txt>
       <Txt variant="sub">{tp("products.review.count", { count: props.rows.length })}</Txt>
       {props.rows.length === 0 ? <Txt variant="sub">{tp("products.review.empty")}</Txt> : null}
@@ -841,6 +898,8 @@ export function SelectionReview(props: SelectionReviewProps) {
 export type RegistrationResumeProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   rows: readonly RowView[];
   confirmed: number;
   waiting: number;
@@ -880,9 +939,11 @@ export function RegistrationResume(props: RegistrationResumeProps) {
         </Dock>
       }
     >
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.resume.title")}</Txt>
+      {/* F08 draws the neutral edge: the selection is kept and nothing failed for good. */}
       <FailurePanel
-        tone="stopped"
+        tone="wait"
         icon="offline"
         title={tp("products.resume.cut")}
         when={{
@@ -904,6 +965,8 @@ export function RegistrationResume(props: RegistrationResumeProps) {
 export type RegistrationDoneProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   rows: readonly RowView[];
   /** The branch's active registrations after this answer; null when the list wasn't known. */
   active: number | null;
@@ -935,19 +998,26 @@ export function RegistrationDone(props: RegistrationDoneProps) {
         </Dock>
       }
     >
+      <RoleLine role={props.role} />
+      <Txt variant="title">{title}</Txt>
       <StatusCard
         icon={props.confirmed > 0 ? "check" : "warning"}
-        title={title}
+        title={
+          props.active !== null && props.active > 0
+            ? counted("products.done.activeOne", "products.done.activeMany", props.active)
+            : props.rejected === 0
+              ? counted("products.done.confirmedOne", "products.done.confirmedMany", props.confirmed)
+              : tp("products.done.keptRejected")
+        }
         edge={props.confirmed > 0 ? "confirmed" : "warn"}
       >
         {props.active !== null && props.active > 0 ? (
-          <Txt variant="strong">{counted("products.done.activeOne", "products.done.activeMany", props.active)}</Txt>
+          props.rejected === 0 ? (
+            <Txt>{counted("products.done.confirmedOne", "products.done.confirmedMany", props.confirmed)}</Txt>
+          ) : (
+            <Txt>{tp("products.done.keptRejected")}</Txt>
+          )
         ) : null}
-        {props.rejected === 0 ? (
-          <Txt>{counted("products.done.confirmedOne", "products.done.confirmedMany", props.confirmed)}</Txt>
-        ) : (
-          <Txt>{tp("products.done.keptRejected")}</Txt>
-        )}
         <Txt
           variant="sub"
           accessibilityLabel={tp("products.done.at", { when: formatFullDateTime(at), place: props.place })}
@@ -968,6 +1038,8 @@ export type ChangeAction = "pause" | "resume" | "remove" | "confirm";
 export type ProductChangesProps = {
   header: ReactNode;
   place: string;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   /** The chosen products' titles, with their condition. */
   chosen: readonly { id: string; title: string }[];
   actions: readonly ChangeAction[];
@@ -1017,6 +1089,7 @@ export function ProductChanges(props: ProductChangesProps) {
         </Dock>
       }
     >
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.change.title")}</Txt>
       <Txt variant="sub">
         {props.chosen.length === 1
@@ -1024,7 +1097,7 @@ export function ProductChanges(props: ProductChangesProps) {
           : tp("products.change.countMany", { count: props.chosen.length, place: props.place })}
       </Txt>
       <Card>
-        <Txt variant="strong">{tp("products.change.yours")}</Txt>
+        <Txt variant="section">{tp("products.change.yours")}</Txt>
         {props.chosen.map((one) => (
           <Txt key={one.id} testID={`products-chosen-${one.id}`}>
             {one.title}
@@ -1051,13 +1124,14 @@ export function ProductChanges(props: ProductChangesProps) {
       ) : null}
       {stops ? (
         <>
-          <StatusCard icon="warning" title={tp("products.change.stops")} edge="warn">
+          <StatusCard icon="info" title={tp("products.change.stops")}>
             <Txt>{tp("products.change.stopsBody")}</Txt>
             {props.action === "remove" ? <Txt>{tp("products.change.removeBody")}</Txt> : null}
           </StatusCard>
-          <StatusCard icon="check" title={tp("products.change.stays")} edge="confirmed">
+          <Card>
+            <Txt variant="section">{tp("products.change.stays")}</Txt>
             <Txt>{tp("products.change.staysBody")}</Txt>
-          </StatusCard>
+          </Card>
         </>
       ) : (
         <StatusCard icon="info" title={tp("products.change.changes")}>
@@ -1074,7 +1148,7 @@ const styles = StyleSheet.create({
   stack: { gap: 6 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },
-  headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   photo: {
     width: 104,
@@ -1093,10 +1167,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 16,
-    borderWidth: 1.5,
-    borderColor: color.ink,
+    borderWidth: 1,
+    borderColor: color.control,
     borderRadius: radius.control,
     backgroundColor: color.surface,
   },
   dock: { gap: 8 },
+  pageRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
+  pageKept: { flexShrink: 1, textAlign: "right" },
+  pageButtons: { flexDirection: "row", gap: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

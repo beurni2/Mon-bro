@@ -110,7 +110,11 @@ test("Boutique opens Mes produits; with nothing registered, F03; Ajouter des pro
   expect(await screen.findByTestId("products-none")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits");
   expect(screen.getByText(tp("products.emptyTitle"))).toBeTruthy();
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  // F03 names the branch in its panel and above "Ajouter des produits".
+  expect(screen.getAllByText("Maison Awa · Gounghin")).toHaveLength(2);
+  // Every M07 frame names the person's role at the branch under the header.
+  expect(screen.getByTestId("products-role")).toBeTruthy();
+  expect(screen.getByText("Rôle · Propriétaire")).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId("products-add"));
   expect(await screen.findByTestId("products-types")).toBeTruthy();
@@ -137,7 +141,8 @@ test("a product chosen with its condition is kept, and nothing is registered bef
   // A product sold in two conditions has none chosen: F06 asks.
   await fireEvent.press(await screen.findByTestId(`products-sell-${TCL.id}`));
   expect(await screen.findByTestId("products-variant")).toBeTruthy();
-  expect(screen.getByText("TCL 43″ Smart TV Wi-Fi · Écran 43 pouces · Smart TV · Wi-Fi")).toBeTruthy();
+  // F06's "Variante exacte": the title, then the exact line under it.
+  expect(screen.getByText("Écran 43 pouces · Smart TV · Wi-Fi")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("products-variant-confirm"));
   expect(screen.getByTestId("products-condition-error")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("products-condition-new"));

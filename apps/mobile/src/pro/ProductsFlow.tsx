@@ -78,7 +78,7 @@ import {
   useSelection,
   type Picked,
 } from "./selection.ts";
-import { hasCapability } from "./words.ts";
+import { hasCapability, rolesLine } from "./words.ts";
 
 /** How long the typing rests before the search is sent. */
 const SETTLE_MS = 350;
@@ -332,6 +332,7 @@ export function ProductsHome() {
     <Products
       header={header}
       place={placeOf(context, active)}
+      role={rolesLine(active.roles)}
       items={items}
       none={all.every((one) => one.state === "removed")}
       stale={!online || products.isError ? { refreshedAt: read.at, onRetry: () => void products.refetch() } : null}
@@ -401,6 +402,7 @@ export function ProductsTypes() {
     <ShopTypes
       header={header}
       place={placeOf(context, context.active)}
+      role={rolesLine(context.active.roles)}
       types={types.data?.data.items ?? null}
       chosen={chosen}
       onToggle={(id) => {
@@ -486,6 +488,7 @@ export function ProductsSearch() {
     <ProductSearch
       header={header}
       place={placeOf(context, context.active)}
+      role={rolesLine(context.active.roles)}
       words={words}
       onWords={setWords}
       subcategories={subcategories}
@@ -577,6 +580,7 @@ export function ProductsVariant() {
     <VariantCheck
       header={header}
       place={placeOf(context, context.active)}
+      role={rolesLine(context.active.roles)}
       card={variant ? { ...cardOf(variant), exact: exactLine(variant) } : null}
       conditions={(conditions ?? []).map((value) => ({
         value,
@@ -693,6 +697,7 @@ export function ProductsReview() {
   if (opened !== branchId) return <Redirect href={HOME} />;
   if (!mayRegister(context.active)) return <Redirect href={HOME} />;
   const place = placeOf(context, context.active);
+  const role = rolesLine(context.active.roles);
 
   async function register() {
     if (flying.current) return;
@@ -746,6 +751,7 @@ export function ProductsReview() {
       <RegistrationDone
         header={header}
         place={place}
+        role={role}
         rows={done.rows}
         active={done.active}
         confirmed={done.confirmed}
@@ -774,6 +780,7 @@ export function ProductsReview() {
       <RegistrationResume
         header={header}
         place={place}
+        role={role}
         rows={rows}
         confirmed={count}
         waiting={rows.length - count}
@@ -791,6 +798,7 @@ export function ProductsReview() {
     <SelectionReview
       header={header}
       place={place}
+      role={role}
       rows={selection.items.map((one) => rowOf(one))}
       onSend={() => {
         void register();
@@ -927,6 +935,7 @@ export function ProductsChange() {
     <ProductChanges
       header={header}
       place={placeOf(context, context.active)}
+      role={rolesLine(context.active.roles)}
       chosen={titlesOf(chosen)}
       actions={actions}
       action={action}

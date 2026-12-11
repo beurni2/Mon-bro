@@ -170,3 +170,6 @@ Loading, error and denied use the shared components that Stage 1's Lab already s
 - F02's pending card is 3b's.
 - F09's count spells digits ("vos 2 sélections"), where the frame writes "deux".
 - The missing-photo placeholder has no "exacte" chip: a registration's card has no kind until a photo exists (FQ56's labelled missing-photo state).
+- The Boutique tab bar stays under F04 to F11, as under every Espace Pro screen; the frames draw those steps without it.
+- "Mon produit n’est pas dans le catalogue" stays at the foot of F05's results; F05 offers it only with no result (F11).
+- F09 keeps each row's outcome badge, which its all-registered frame leaves out, so a mixed answer reads row by row.
