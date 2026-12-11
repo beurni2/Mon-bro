@@ -81,7 +81,7 @@ In the order the work needs them. Each lane's PR gives the exact steps when its 
 | 5 | With the api lane's slice 3 | **Five people on `dev`:** Ben, a second buyer, two shop owners and a cashier, as test numbers playing slice 2c's seeded shops, with the steps in that PR | api |
 | 6 | As each flow reaches `dev` | **Try it,** with the steps in each PR | all |
 
-Nothing else to add in GitHub, Fly, Expo or Apple for Stage 2 so far. Stage 2A's needs (FQ59's yes for the AI provider on `dev`, a Cloudflare account with a token limited to Workers AI, and two hosts in the environment) come with its plan.
+Nothing else to add in GitHub, Fly, Expo or Apple for Stage 2 so far. Stage 2A's needs (a Cloudflare account with a token limited to Workers AI, and two hosts in the environment; FQ59 is answered, PR #86: Cloudflare Workers AI on `dev` with synthetic data only) come with its plan.
 
 ## 6. Design handoff 3
 

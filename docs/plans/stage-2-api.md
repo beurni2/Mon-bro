@@ -341,7 +341,7 @@ CAT-08 and CAT-11's paid part come with Stage 6, CAT-09 and ai §18.2's other it
 
 No new question in this revision. Standing:
 - **FQ44 to FQ48,** this plan's (public reviews, a shop cancelling a reservation, reservations before a suspension, the pickup window, what shops see of a buyer): their defaults stand. The app lane's FQ49 (a private note on a request) and FQ50 (the pickup code offline) too.
-- **FQ51 to FQ68:** the founder accepted the defaults on 11 December 2026; this plan builds FQ51, FQ52, FQ53, FQ54, FQ55, FQ56, FQ61 and FQ66 in Stage 2, follows FQ64 (the catalog in Stage 2, AI guidance in Stage 2A) and FQ65 (Mes produits in M07, the catalog's states in S02, no new screen ids). FQ57 (bulk import) and FQ58 (the pilot's catalog) wait for Stage 8, FQ67 for Stage 6, FQ68 for Stage 3, and FQ59, FQ60, FQ62 and FQ63 for Stage 2A; FQ59's default approves no provider.
+- **FQ51 to FQ68:** the founder accepted the defaults on 11 December 2026; this plan builds FQ51, FQ52, FQ53, FQ54, FQ55, FQ56, FQ61 and FQ66 in Stage 2, follows FQ64 (the catalog in Stage 2, AI guidance in Stage 2A) and FQ65 (Mes produits in M07, the catalog's states in S02, no new screen ids). FQ57 (bulk import) and FQ58 (the pilot's catalog) wait for Stage 8, FQ67 for Stage 6, FQ68 for Stage 3, and FQ60, FQ62 and FQ63 for Stage 2A. FQ59 was answered on 11 December 2026 (PR #86): Cloudflare Workers AI for evaluation on `dev`, with synthetic text and recordings only, until counsel's review (FQ22).
 - **FQ69,** open: an offer whose branch lost eligibility before a revision. Its default is built in slice 4 unless the founder answers otherwise.
 
 **The ADRs.** This plan follows ADR-043 to ADR-050 as the rulebook PR wrote them, proposed; if the founder changes one, the plan changes with it. ADR-044, ADR-045 and ADR-046 are answered before the slices that build on them (section 15). Slice 2c proposes two ADRs, their numbers reserved through the coordinator: where a unit's condition lives in the ledger (T22, T24, ADR-040), and the lock order's new rows (the family, the registration, the submission; ADR-042).
@@ -365,7 +365,7 @@ Flagged here, readings of the sources rather than new questions, each raised aga
 3. **ADR-044, ADR-045 and ADR-046,** written proposed by the rulebook PR (#84): slice 2b builds on ADR-044, slice 2p on ADR-046 and slice 2c on ADR-045, so each needs the founder's answer before its slice; the PR of each slice asks for the one it needs if it's still proposed then.
 4. **ADR-041** in slice 2b's PR (the index's scope; the text folding), and **slice 2c's two ADRs** in its PR (a unit's condition in the ledger; the lock order's new rows).
 5. **Five people on `dev` for Gate A** (Ben, a second buyer, two shop owners and a cashier) as test numbers in `DEV_TEST_CODES`, playing slice 2c's seeded shops: slice 3's PR gives the exact steps. How many numbers `DEV_TEST_CODES` holds now (not the numbers) would help.
-6. Nothing else in GitHub, Fly, Expo or Apple for Stage 2: `PICKUP_KEY` is made and staged by `ops`, never typed by anyone. Stage 2A's needs (FQ59's yes, a Cloudflare account and token, two hosts) come with its plan.
+6. Nothing else in GitHub, Fly, Expo or Apple for Stage 2: `PICKUP_KEY` is made and staged by `ops`, never typed by anyone. Stage 2A's needs (a Cloudflare account with a token limited to Workers AI, and two hosts in the environment; FQ59 is answered for `dev` with synthetic data only) come with its plan.
 
 ## 16. Design handoff
 
@@ -375,7 +375,7 @@ None from this lane. Handoff 3 is the app lane's (`docs/design/handoff-3/brief.m
 
 AI guidance and cloud voice for Trouve-moi ça (ADR-050; `docs/MILESTONES.md`, Stage 2A; `docs/plans/ai-catalog-r1.md` section 7), in its own plans: an index, `docs/plans/stage-2a.md`, which the api lane writes once Gate A's report is posted and keeps as it keeps this one's, and one plan per lane, `docs/plans/stage-2a-<lane>.md`, so that no two lanes edit one file (ADR-037). Its api part, for orientation only:
 - the AI module (ADR-047): sessions and messages with versions and reserved message ids, mode-bound routes, validation and the controlled repair (T67), prompt and schema versions, the cache scoped to the user and the session;
-- one provider adapter per role behind its fake, the live provider only after the founder's yes (FQ59), never in `ci`;
+- one provider adapter per role behind its fake, the live provider on `dev` with synthetic data only (FQ59, answered with PR #86), never in `ci`;
 - embeddings with pgvector, indexing jobs and hybrid retrieval after this plan's exact, alias and full-text search (ADR-048);
 - usage and cost events, kill switches as feature switches, budget alerts (FQ63);
 - cloud transcription with consent, limits and cleanup (T70; FQ60);
