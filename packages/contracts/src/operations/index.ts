@@ -8,6 +8,7 @@ import { INTENT_OPERATIONS } from "./intents.ts";
 import { PRO_OPERATIONS } from "./pro.ts";
 import { STUDIO_CATALOG_OPERATIONS } from "./studio-catalog.ts";
 import { STUDIO_OPERATIONS } from "./studio.ts";
+import { SUPPORT_OPERATIONS } from "./support.ts";
 
 export const OPERATIONS: readonly Operation[] = [
   ...IDENTITY_OPERATIONS,
@@ -19,4 +20,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...STUDIO_CATALOG_OPERATIONS,
   ...INTENT_OPERATIONS,
   ...COUNTER_OPERATIONS,
+  ...SUPPORT_OPERATIONS,
 ];

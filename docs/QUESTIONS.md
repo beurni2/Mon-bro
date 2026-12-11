@@ -396,3 +396,28 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the owner and a manager at the branch, through `manage_branches`, as for M20's preview of the public storefront; a sales clerk, a cashier and finance staff can't, and get FORBIDDEN. The branch's response is public under the review (FQ44); its report goes to Studio.
     - The other readings: any staff member of the branch; the owner alone.
     - Needed by: the api lane's Stage 2 slice 6 (`api/st2-handover`) and the app lane's review screens.
+- **FQ71. Who decides a support case.**
+    - Spec §19: "Under the proposed permissions, support may open and annotate cases." It doesn't say who resolves a case, lifts a held pickup, cancels a reservation through a case or answers an appeal, and Studio's roles (support, finance, admin) name no decider. Raised by the api lane's Stage 2 contract, part 4 (`api/st2-contract-support`); reserved through the coordinator, 2026-12-11.
+    - **Default:** support and admin find accounts, open cases and accesses, take a case, add internal notes and write to the buyer (`updateStudioSupportCase`); only an admin resolves a case or answers its appeal (`resolveStudioSupportCase`), as only an admin decides a reported request, review or message. Finance has nothing in support until Stage 4's money cases.
+    - The other readings: support resolves too; support resolves and an admin answers appeals.
+    - Needed by: the api lane's Stage 2 slice 8 (`api/st2-support`) and the web lane's S04.
+- **FQ72. What answering an appeal can change.**
+    - Spec §17 asks for "a reasoned remedy and financial adjustment, plus appeal route" for a product defect or mismatch, and B30 has "Contester cette décision". Neither says whether an upheld appeal reverses the resolution. Raised by the api lane's Stage 2 contract, part 4 (`api/st2-contract-support`); reserved through the coordinator, 2026-12-11.
+    - **Default:** an appeal is answered once, by an admin, in words the buyer reads, with an internal reason. The resolution stands and nothing done is undone: a cancelled reservation stays cancelled, a lifted hold stays lifted. A remedy agreed (with the shop, or a new reservation the buyer makes) is recorded in the answer. A buyer appeals a case once.
+    - The other readings: an upheld appeal reopens the case for a new resolution; a buyer may appeal more than once.
+    - Needed by: the api lane's Stage 2 slice 8 (`api/st2-support`), the app lane's B30 and the web lane's S04.
+- **FQ73. A held reservation's deadline after the hold lifts.**
+    - Spec §14 and §17: a pickup problem before the handover holds the purchase until the case resolves, and the reservation's deadline waits. Neither says what deadline applies when the case lifts the hold. Raised by the api lane's Stage 2 contract, part 4 (`api/st2-contract-support`); reserved through the coordinator, 2026-12-11.
+    - **Default:** the time that was left when the hold began, counted again from the lift by the server's clock (T1), and never less than FQ47's pickup window from the lift; `SupportResolution.new_deadline` carries it, and the buyer and the branch read it on the reservation.
+    - The other readings: always a fresh FQ47 window from the lift; the old deadline, if it hasn't passed.
+    - Needed by: the api lane's Stage 2 slices 6 and 8 (`api/st2-handover`, `api/st2-support`) and the app lane's reservation and counter screens.
+- **FQ74. What a buyer reads of a request Studio removed.**
+    - Spec §19 has Studio "review reported requests… record decision and preserve historical transactions", and FQ69 tells a branch only that its lead ended. Nothing says what the request's own buyer sees. Raised by the api lane's Stage 2 contract, part 4 (`api/st2-contract-support`); reserved through the coordinator, 2026-12-11.
+    - **Default:** the request stays in the buyer's list and reads `removed`: "removed by Mon Bro", with a way to reach support, never the internal reason or which branch reported it. It can't be edited, renewed, closed or reserved (STATE_CONFLICT); its offers read `suspended`, its threads read-only; a reservation made before stays as it is.
+    - The other readings: the buyer is told the reason; the request disappears from the buyer's list.
+    - Needed by: the api lane's Stage 2 slices 4 and 8 (`api/st2-requests`, `api/st2-support`) and the app lane's request screens.
+- **FQ75. How many digits Studio needs to find an account.**
+    - S04's frame F01 searches by the number's last two digits; spec §19 and §32 ask for masked identifiers and least privilege, and T13 keeps a whole number out of Studio. Two digits match about one account in a hundred. Raised by the api lane's Stage 2 contract, part 4 (`api/st2-contract-support`); reserved through the coordinator, 2026-12-11.
+    - **Default:** four to eight digits, or a reference (the account's, or one of its cases', reservations' or purchases'), sent in a POST body never logged, at most 20 accounts answered with `more` when there are others; each match shows only its reference and the number's last two digits.
+    - The other readings: two digits, as the frame shows; six or more.
+    - Needed by: the api lane's Stage 2 slice 8 (`api/st2-support`) and the web lane's S04.

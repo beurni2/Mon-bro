@@ -16,4 +16,5 @@ export * from "./schemas/pro.ts";
 export * from "./schemas/stock.ts";
 export * from "./schemas/studio-catalog.ts";
 export * from "./schemas/studio.ts";
+export * from "./schemas/support.ts";
 export * from "./schemas/uploads.ts";

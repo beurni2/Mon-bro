@@ -7,6 +7,7 @@ import { messageOf, type ErrorCodeName } from "../errors.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
+import { SUPPORT_EXAMPLES } from "./support.ts";
 import {
   branches,
   categories,
@@ -920,6 +921,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...CATALOG_V2_EXAMPLES,
   ...INTENT_EXAMPLES,
   ...COUNTER_EXAMPLES,
+  ...SUPPORT_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
