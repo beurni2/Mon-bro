@@ -5,7 +5,7 @@
 // second body while one is in doubt (T54, T64).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { save } from "../app/(studio)/catalogue/produits/[id]/save.ts";
+import { fieldOf, save } from "../app/(studio)/catalogue/produits/[id]/save.ts";
 import { stateOf } from "../app/(studio)/catalogue/produits/[id]/steps.ts";
 import { create, createStateOf, parentOf, type CreateState } from "../app/(studio)/catalogue/produits/creation.ts";
 import { call, type ApiResult, type CatalogEntryBody, type StudioCategoryListBody } from "./api.ts";
@@ -105,10 +105,12 @@ const refusal = (code: string, extra: object = {}): ApiResult<never> => ({
 });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
-/** The entry and the categories, as Studio reads them before a save. */
-function reads(entry: CatalogEntryBody = ENTRY): void {
+/** The entry and the categories, as Studio reads them before a save, then a variant's family once
+ * the entry is as the form read it (null: not read, the save stopping before). */
+function reads(entry: CatalogEntryBody = ENTRY, family: CatalogEntryBody | null = FAMILY): void {
   called.mockResolvedValueOnce(ok(entry));
   called.mockResolvedValueOnce(ok(CATEGORIES));
+  if (entry.kind === "variant" && family !== null) called.mockResolvedValueOnce(ok(family));
 }
 
 const typed = (fields: Partial<FormValues> = {}): FormValues => ({ ...valuesOf(version()), ...fields });
@@ -129,7 +131,9 @@ describe("saving the editor's changes", () => {
       undefined,
     );
     expect(outcome).toEqual({ ended: false, state: { view: "entry", saved: { number: 2, version: 4 } }, reread: true });
-    expect(called.mock.calls[2]).toEqual([
+    expect(called.mock.calls[2]?.[0]).toBe("getStudioCatalogEntry");
+    expect(called.mock.calls[2]?.[1]).toMatchObject({ path: "/v1/studio/catalog-entries/prd_smart_tv_43" });
+    expect(called.mock.calls[3]).toEqual([
       "saveCatalogVersion",
       {
         method: "put",
@@ -146,17 +150,18 @@ describe("saving the editor's changes", () => {
         mock: undefined,
       },
     ]);
-    expect(called.mock.calls[2]?.[1]).not.toHaveProperty("idempotencyKey");
+    expect(called.mock.calls[3]?.[1]).not.toHaveProperty("idempotencyKey");
   });
 
   it("sends nothing when the entry moved, was archived, or nothing changed, or a field is refused", async () => {
-    reads({ ...ENTRY, version: 4 });
+    reads({ ...ENTRY, version: 4 }, null);
     expect(await save(TARGET, typed({ title: "Autre" }), false, "tok", undefined)).toEqual({
       ended: false,
       state: { view: "entry", notice: "changed", saving: true },
       reread: true,
     });
-    reads({ ...ENTRY, state: "archived" });
+    // Archived since, which moved its version too: said as archived.
+    reads({ ...ENTRY, state: "archived", version: 4 }, null);
     expect(await save(TARGET, typed({ title: "Autre" }), false, "tok", undefined)).toMatchObject({
       state: { view: "entry", notice: "archived", saving: true },
     });
@@ -183,7 +188,7 @@ describe("saving the editor's changes", () => {
     if (lost.ended) throw new Error("ended");
     const back = stateOf(JSON.parse(JSON.stringify(lost.state)));
     expect(back).toEqual({ view: "entry", saveDoubt: true });
-    reads({ ...ENTRY, version: 4 });
+    reads({ ...ENTRY, version: 4 }, null);
     expect(await save(TARGET, typed({ title: "Télésahel 43TS (corrigé)" }), true, "tok", undefined)).toMatchObject({
       state: { view: "entry", notice: "changed", uncertain: true, saving: true },
     });
@@ -213,6 +218,51 @@ describe("saving the editor's changes", () => {
       state: { view: "entry", notice: "archived", saving: true },
       reread: true,
     });
+  });
+
+  it("names a field inside the pack by its path, and one in a list by the list", () => {
+    expect(fieldOf("pack.size.value")).toBe("pack_size");
+    expect(fieldOf("pack.size")).toBe("pack_size");
+    expect(fieldOf("pack.container")).toBe("pack_container");
+    expect(fieldOf("pack.count")).toBe("pack_count");
+    expect(fieldOf("pack")).toBe("pack_count");
+    expect(fieldOf("required_attribute_keys")).toBe("required");
+    expect(fieldOf("attributes")).toBe("attributes");
+    expect(fieldOf(undefined)).toBe("form");
+  });
+
+  it("states a variant's family values as Studio reads the family, and sends nothing without it", async () => {
+    const draft = version({ attributes: [screen] });
+    const unpublished = Object.fromEntries(
+      Object.entries({ ...ENTRY, state: "draft", draft }).filter(([key]) => key !== "published"),
+    ) as CatalogEntryBody;
+    const wifi = { type: "boolean", key: "wifi", label: "Wi-Fi", value: true, display: "Oui", on_card: true } as const;
+    reads(unpublished, { ...FAMILY, published: version({ title: "Smart TV 43 pouces", attributes: [screen, wifi] }) });
+    called.mockResolvedValueOnce(ok(SAVED));
+    await save(
+      TARGET,
+      { ...valuesOf(draft), title: "TV", attributes: { ecran_pouces: "43", wifi: "false" } },
+      false,
+      "tok",
+      undefined,
+    );
+    expect(called.mock.calls[3]?.[1]).toMatchObject({
+      body: {
+        title: "TV",
+        attributes: [
+          { type: "number", key: "ecran_pouces", value: 43 },
+          { type: "boolean", key: "wifi", value: true },
+        ],
+      },
+    });
+    called.mockReset();
+    called.mockResolvedValueOnce(ok(unpublished));
+    called.mockResolvedValueOnce(ok(CATEGORIES));
+    called.mockResolvedValueOnce(unreachable);
+    expect(await save(TARGET, { ...valuesOf(draft), title: "TV" }, false, "tok", undefined)).toMatchObject({
+      state: { view: "entry", problem: { kind: "unreachable" }, saving: true },
+    });
+    expect(called.mock.calls.map((c) => c[0])).not.toContain("saveCatalogVersion");
   });
 
   it("ends the session on 401 and shows the refused state on 403, at the read or the save", async () => {
@@ -326,6 +376,17 @@ describe("creating an entry", () => {
       "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70",
       "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70",
     ]);
+  });
+
+  it("keeps a creation answered with an id Studio won't open in doubt, so its retry gets the same receipt (T54)", async () => {
+    const parent = { kind: "family", id: "cat_televiseurs" } as const;
+    called.mockResolvedValueOnce(ok(CATEGORIES));
+    called.mockResolvedValueOnce(ok({ ...FAMILY, id: "../x" }));
+    const odd = await create(fresh(), parent, familyForm(), "tok", undefined);
+    if (odd.ended || "created" in odd) throw new Error("outcome");
+    expect(odd.state).toMatchObject({ view: "form", problem: { kind: "unreachable" } });
+    const back = createStateOf(JSON.parse(JSON.stringify(odd.state)));
+    expect(back).toMatchObject({ unanswered: "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70" });
   });
 
   it("says the parent is gone, marks a field, or makes a new key, as the API answers", async () => {

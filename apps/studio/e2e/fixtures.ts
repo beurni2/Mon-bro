@@ -581,6 +581,8 @@ const familyTv32 = {
   created_at: SERVER_TIME,
   updated_at: SERVER_TIME,
 };
+// The families a variant's page and save read by id, for the family values it states.
+const families = { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32 };
 const catalogError = (code: string, message: string, request_id: string, extra: object = {}) => ({
   code,
   message,
@@ -1138,9 +1140,9 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: { items: [] },
   },
   // S02 / Variante (F18): Télésahel 43TS, version 1 published, its draft of version 2 ready for review.
-  "web-entry-telesahel": { ...entry, body: telesahelDraft },
+  "web-entry-telesahel": { ...entry, body: telesahelDraft, bodies: families },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
-  "web-entry-telesahel-32": { ...entry, body: telesahel32 },
+  "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
   // S02 / Famille (F17)'s variants: the family's, drafts included.
   "web-tv43-variants": {
     operation: "listStudioCatalog",
@@ -1234,20 +1236,26 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // S02's editors (slice 2b): the draft saved, and the entry read again after it.
   "web-telesahel-saved": { ...saveDraft, body: telesahelSaved },
-  "web-entry-telesahel-saved": { ...entry, body: telesahelSaved },
+  "web-entry-telesahel-saved": { ...entry, body: telesahelSaved, bodies: families },
   // Télésahel 43TS as the save reads it first, then as it reads it again once saved.
-  "web-entry-telesahel-then-saved": { ...entry, body: telesahelDraft, inTurn: [telesahelDraft, telesahelSaved] },
+  "web-entry-telesahel-then-saved": {
+    ...entry,
+    body: telesahelDraft,
+    bodies: families,
+    inTurn: [telesahelDraft, telesahelSaved],
+  },
   // The same after someone else's save: the moved draft, then the operator's own on top of it.
   "web-entry-moved-then-saved": {
     ...entry,
     body: telesahelMoved,
+    bodies: families,
     inTurn: [
       telesahelMoved,
       { ...telesahelSaved, draft: { ...telesahelSaved.draft, title: telesahelMoved.draft.title }, version: 5 },
     ],
   },
   // The draft saved by someone else since the page read it.
-  "web-entry-telesahel-moved": { ...entry, body: telesahelMoved },
+  "web-entry-telesahel-moved": { ...entry, body: telesahelMoved, bodies: families },
   // The API's refusal of a materially different specification (CAT-07): a new entry, not an edit.
   "web-save-material": {
     ...saveDraft,

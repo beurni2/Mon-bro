@@ -16,6 +16,7 @@ import {
   changedFields,
   rebase,
   sameValues,
+  startOf,
   stillInvalid,
   valuesOf,
   variantCreateBody,
@@ -132,9 +133,16 @@ describe("a form's fields", () => {
     form.append("conditions", "new");
     form.append("conditions", "used");
     form.set("ready", "true");
+    form.append("required_listed", "ecran_pouces");
     const read = formValuesOf(form);
-    expect(read).toMatchObject({ title: "Télésahel 43TS", conditions: ["new", "used"], ready: true });
+    expect(read).toMatchObject({
+      title: "Télésahel 43TS",
+      conditions: ["new", "used"],
+      ready: true,
+      requiredListed: ["ecran_pouces"],
+    });
     expect(read.attributes).toEqual({ ecran_pouces: "43" });
+    expect(formValuesOf(new FormData()).requiredListed).toEqual([]);
   });
 });
 
@@ -289,6 +297,98 @@ describe("a version's save", () => {
       body: { title: "TV" },
     });
   });
+
+  it("keeps what the form didn't show: an attribute without its control, a requirement without its tick", () => {
+    // The page read no schema (or an older one), so it drew no control for them.
+    const draft = version({ attributes: [screen, wifi] });
+    const unpublished = unpublishedEntry({ state: "draft", draft, version: 1 });
+    expect(changeBody(unpublished, SCHEMA, { ...valuesOf(draft), attributes: {}, title: "TV" })).toEqual({
+      body: { title: "TV" },
+    });
+    // A control shown and emptied still unstates it.
+    expect(
+      changeBody(unpublished, SCHEMA, { ...valuesOf(draft), attributes: { ecran_pouces: "43", wifi: "" } }),
+    ).toEqual({ body: { attributes: [{ type: "number", key: "ecran_pouces", value: 43 }] } });
+    const family = version({ title: "Smart TV 43 pouces", required_attribute_keys: ["ecran_pouces", "wifi"] });
+    const draftFamily = unpublishedEntry({ id: "prd_smart_tv_43", kind: "family", state: "draft", draft: family });
+    const unticked = { ...valuesOf(family), required: [], title: "Smart TV" };
+    expect(changeBody(draftFamily, SCHEMA, { ...unticked, requiredListed: [] })).toEqual({
+      body: { title: "Smart TV" },
+    });
+    expect(changeBody(draftFamily, SCHEMA, { ...unticked, requiredListed: ["wifi"] })).toEqual({
+      body: { title: "Smart TV", required_attribute_keys: ["ecran_pouces"] },
+    });
+  });
+
+  it("takes a value the schema no longer offers as the entry states it, and keeps a requirement it no longer lists", () => {
+    const uhd = {
+      type: "choice",
+      key: "resolution",
+      label: "Résolution",
+      value: "uhd_4k",
+      display: "4K",
+      on_card: false,
+    } as const;
+    const withUhd = entry({ published: version({ attributes: [screen, uhd] }) });
+    expect(changeBody(withUhd, SCHEMA, { ...valuesOf(version({ attributes: [screen, uhd] })), title: "TV" })).toEqual({
+      body: { title: "TV" },
+    });
+    // Another value it doesn't offer is still refused.
+    expect(
+      changeBody(unpublishedEntry({ state: "draft", draft: version() }), SCHEMA, {
+        ...values(),
+        attributes: { ecran_pouces: "43", resolution: "uhd_8k" },
+      }),
+    ).toEqual({ invalid: { attribute_resolution: "format" } });
+    const family = version({ title: "Smart TV 43 pouces", required_attribute_keys: ["ecran_pouces", "hdr"] });
+    const published = entry({ id: "prd_smart_tv_43", kind: "family", published: family });
+    expect(changeBody(published, SCHEMA, { ...valuesOf(family), title: "Smart TV" })).toEqual({
+      body: { title: "Smart TV" },
+    });
+  });
+
+  it("states a variant's family values, except one its published version fixes (the check `family`)", () => {
+    const family = [
+      { type: "number", key: "ecran_pouces", value: 43 },
+      { type: "boolean", key: "wifi", value: true },
+    ] as const;
+    const draft = version({ attributes: [screen] });
+    const unpublished = unpublishedEntry({ state: "draft", draft, version: 1 });
+    expect(
+      changeBody(
+        unpublished,
+        SCHEMA,
+        { ...valuesOf(draft), attributes: { ecran_pouces: "43", wifi: "false" } },
+        family,
+      ),
+    ).toEqual({
+      body: {
+        attributes: [
+          { type: "number", key: "ecran_pouces", value: 43 },
+          { type: "boolean", key: "wifi", value: true },
+        ],
+      },
+    });
+    // Published: the value it states stays, even where the family now says another.
+    const moved = [{ type: "number", key: "ecran_pouces", value: 50 }] as const;
+    expect(changeBody(entry(), SCHEMA, { ...values(), title: "TV" }, moved)).toEqual({ body: { title: "TV" } });
+  });
+
+  it("starts a new draft not ready for review, and says so when the published version was", () => {
+    const ready = entry({ published: version({ ready_for_review: true }) });
+    const start = startOf(ready);
+    expect(start?.ready).toBe(false);
+    if (start === null) throw new Error("no version");
+    expect(changeBody(ready, SCHEMA, start)).toEqual({ unchanged: true });
+    expect(changeBody(ready, SCHEMA, { ...start, title: "TV" })).toEqual({
+      body: { title: "TV", ready_for_review: false },
+    });
+    expect(changeBody(ready, SCHEMA, { ...start, title: "TV", ready: true })).toEqual({
+      body: { title: "TV", ready_for_review: true },
+    });
+    const withDraft = entry({ draft: version({ number: 2, ready_for_review: true }) });
+    expect(startOf(withDraft)?.ready).toBe(true);
+  });
 });
 
 describe("a form read again", () => {
@@ -306,15 +406,46 @@ describe("a form read again", () => {
     const edited = values({ aliases: "télé 43 · tv 43", attributes: { ...base.attributes, wifi: "true" } });
     const next = values({ title: "Télésahel 43TS", grade: "Premium", attributes: { ...base.attributes, hdr: "true" } });
     const rebased = rebase(base, edited, next);
-    expect(rebased.title).toBe("Télésahel 43TS");
-    expect(rebased.grade).toBe("Premium");
-    expect(rebased.aliases).toBe("télé 43 · tv 43");
-    expect(rebased.attributes).toEqual({ ...base.attributes, hdr: "true", wifi: "true" });
+    expect(rebased.values.title).toBe("Télésahel 43TS");
+    expect(rebased.values.grade).toBe("Premium");
+    expect(rebased.values.aliases).toBe("télé 43 · tv 43");
+    expect(rebased.values.attributes).toEqual({ ...base.attributes, hdr: "true", wifi: "true" });
+    expect(rebased).toMatchObject({ dropped: [], collided: [] });
     // Nothing changed by the operator: the version now, as it is.
-    expect(rebase(base, base, next)).toEqual(next);
+    expect(rebase(base, base, next)).toEqual({ values: next, dropped: [], collided: [] });
     // A field the operator emptied stays empty.
     const emptied = rebase(base, values({ attributes: {} }), next);
-    expect(emptied.attributes["ecran_pouces"]).toBe("");
+    expect(emptied.values.attributes["ecran_pouces"]).toBe("");
+  });
+
+  it("says which fields someone else changed too, and takes the pack as one", () => {
+    const base = values({ packSize: "5", packUnit: "l" });
+    const edited = values({ title: "Mon titre", packSize: "5", packUnit: "kg" });
+    const next = values({ title: "Leur titre", packSize: "1,5", packUnit: "l", aliases: "tv" });
+    const rebased = rebase(base, edited, next);
+    // The operator's title and pack kept, each said changed meanwhile: the pack as the operator typed
+    // it (5 kg), never one nobody typed (1,5 kg).
+    expect(rebased.values).toMatchObject({ title: "Mon titre", packSize: "5", packUnit: "kg" });
+    expect(rebased.values.aliases).toBe("tv");
+    expect([...rebased.collided].sort()).toEqual(["pack", "title"]);
+    // The same value typed by both is no collision.
+    expect(rebase(base, { ...base, title: "Leur titre" }, next).collided).toEqual([]);
+  });
+
+  it("drops a change the published version now fixes, and keeps an allowed condition ticked (T64)", () => {
+    const base = values({ conditions: ["new", "used"] });
+    const edited = values({
+      brand: "Écranor",
+      packCount: "2",
+      conditions: ["used"],
+      attributes: { ecran_pouces: "50" },
+    });
+    const next = values({ conditions: ["new", "used"] });
+    const published = entry({ published: version({ conditions: ["new", "used"] }) });
+    const rebased = rebase(base, edited, next, fixedOf(published));
+    expect(rebased.values).toMatchObject({ brand: "Télésahel", packCount: "1", attributes: { ecran_pouces: "43" } });
+    expect([...rebased.values.conditions].sort()).toEqual(["new", "used"]);
+    expect([...rebased.dropped].sort()).toEqual(["attribute_ecran_pouces", "brand", "conditions", "pack"]);
   });
 });
 

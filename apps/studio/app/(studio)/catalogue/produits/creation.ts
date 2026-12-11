@@ -72,11 +72,6 @@ export type CreateOutcome =
 
 const stay = (state: CreateState): CreateOutcome => ({ ended: false, state });
 
-/** A new creation's state, with its key. */
-export function startCreate(): CreateState {
-  return { view: "form", command: { key: randomUUID(), sentFor: null } };
-}
-
 /** The parent as the form sent it, checked. */
 export function parentOf(kind: string, id: string): Parent | null {
   const checked = entryIdOf(id);
@@ -167,7 +162,10 @@ export async function create(
   });
   if (result.ok) {
     const id = entryIdOf(result.data.id);
-    return id === null ? stay({ ...kept, problem: { kind: "unreachable" } }) : { ended: false, created: id };
+    if (id !== null) return { ended: false, created: id };
+    // Created, but with an id Studio wouldn't open: kept in doubt, so a retry gets the same receipt.
+    const unanswered = unansweredAfter(from.unanswered, command.key, false);
+    return stay({ view: "form", command, ...unansweredOf(unanswered), problem: { kind: "unreachable" } });
   }
   const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
   const doubt = unanswered === undefined ? {} : { unanswered };

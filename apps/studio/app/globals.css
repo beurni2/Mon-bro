@@ -1880,3 +1880,9 @@ h3 {
 .narrow-card {
   max-width: 40rem;
 }
+
+/* What was saved meanwhile in a field the operator changed too (src/entry-form.ts rebase). */
+.field-note {
+  margin: 0;
+  font-weight: 700;
+}

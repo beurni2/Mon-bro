@@ -43,6 +43,10 @@ export interface FormValues {
   readonly required: readonly string[];
   readonly aliases: string;
   readonly ready: boolean;
+  /** The required attributes the form showed a tick for, as Studio's server got the form; undefined
+   * when every attribute of the schema had one. A family's requirement without its tick keeps what
+   * the entry says. */
+  readonly requiredListed?: readonly string[];
 }
 
 /** Why a field is refused, as the form says it next to the field. */
@@ -101,6 +105,11 @@ function typedOf(value: { readonly type: string; readonly value: unknown }): str
   return typeof value.value === "string" ? value.value : "";
 }
 
+/** True when a typed value says what the entry states, in its terms: a number by its value. */
+function sameAsStated(stated: AttributeInput, typed: string): boolean {
+  return stated.type === "number" ? numberOf(typed) === stated.value : typedOf(stated) === typed;
+}
+
 /** The form's fields for a version as saved. */
 export function valuesOf(version: EntryVersion): FormValues {
   const pack = version.pack;
@@ -145,21 +154,26 @@ export function fixedOf(entry: CatalogEntryBody): Fixed {
 
 const textCheck = (value: string, max: number): Invalid | null => (value.length > max ? "tooLong" : null);
 
-/** The attributes the form states, in the schema's order, or the refused ones. An attribute the
- * schema no longer lists keeps the value the entry stated (`kept`), since a published value never
- * changes. */
+/** The attributes the form states, in the schema's order, or the refused ones. A value the entry
+ * already states (`stated`) is taken as it stands, even if the schema no longer offers it as a
+ * choice; an attribute the schema no longer lists keeps the value the entry stated, since a
+ * published value never changes. */
 export function attributesOf(
   schema: readonly SchemaAttribute[],
   values: FormValues,
-  kept: readonly AttributeInput[] = [],
+  stated: readonly AttributeInput[] = [],
 ): { readonly inputs: readonly AttributeInput[] } | { readonly invalid: InvalidFields } {
   const inputs: AttributeInput[] = [];
   const invalid: Record<string, Invalid> = {};
+  const was = new Map(stated.map((a) => [a.key, a]));
   for (const attribute of schema) {
     const typed = (values.attributes[attribute.key] ?? "").trim();
     if (typed === "") continue;
     const field = `attribute_${attribute.key}`;
-    if (attribute.type === "number") {
+    const before = was.get(attribute.key);
+    if (before !== undefined && sameAsStated(before, typed)) {
+      inputs.push(before);
+    } else if (attribute.type === "number") {
       const value = numberOf(typed);
       if (value === null) invalid[field] = "format";
       else inputs.push({ type: "number", key: attribute.key, value });
@@ -174,7 +188,7 @@ export function attributesOf(
     }
   }
   const listed = new Set(schema.map((a) => a.key));
-  for (const input of kept) if (!listed.has(input.key)) inputs.push(input);
+  for (const input of was.values()) if (!listed.has(input.key)) inputs.push(input);
   if (inputs.length > ATTRIBUTES_MAX) invalid["attributes"] = "tooMany";
   return Object.keys(invalid).length > 0 ? { invalid } : { inputs };
 }
@@ -373,8 +387,11 @@ const packKey = (pack: PackInput | undefined) =>
 /**
  * The next version's body (CatalogVersionChange): only the fields the operator changed from the
  * version the save starts from (the draft, else the published version), so a save never rewrites
- * what it didn't touch. A field the contract can't empty (a brand, a barcode) refused as `kept`
- * when emptied; a field the published version fixes refused as `fixed` when changed, since the API
+ * what it didn't touch. A field the form didn't show (an attribute without its control, a
+ * requirement without its tick, as when the schema the page read didn't list it) keeps what the
+ * entry says. A variant states its family's values (`family`; the check `family`), except one its
+ * published version already fixes. A new draft starts not ready for review unless the form says
+ * so. A field the contract can't empty (a brand, a barcode) refused as `kept` when emptied; a field the published version fixes refused as `fixed` when changed, since the API
  * would answer MATERIAL_CHANGE (Studio offers "Créer une autre entrée" instead). Nothing changed is
  * `unchanged`, and nothing is sent.
  */
@@ -382,11 +399,17 @@ export function changeBody(
   entry: CatalogEntryBody,
   schema: readonly SchemaAttribute[],
   values: FormValues,
+  family: readonly AttributeInput[] = [],
 ): { readonly body: VersionChangeBody } | { readonly invalid: InvalidFields } | { readonly unchanged: true } {
   const base = entry.draft ?? entry.published;
   if (base === undefined) return { unchanged: true };
   const kind: EntryKind = entry.kind;
   const fixed = fixedOf(entry);
+  const stated = inputsOf(base);
+  const typed: Record<string, string> = { ...values.attributes };
+  for (const a of stated) if (!Object.hasOwn(values.attributes, a.key)) typed[a.key] = typedOf(a);
+  const forced = family.filter((a) => !fixed.attributes.has(a.key));
+  for (const a of forced) typed[a.key] = typedOf(a);
   const invalid: Record<string, Invalid> = {};
   const body: { -readonly [K in keyof VersionChangeBody]: VersionChangeBody[K] } = {};
   const title = values.title.trim();
@@ -417,16 +440,22 @@ export function changeBody(
       else body["conditions"] = conditions;
     }
   } else {
-    const required = requiredOf(schema, values);
+    const keys = schema.map((a) => a.key);
+    const shown = values.requiredListed ?? keys;
+    const was = base.required_attribute_keys ?? [];
+    const required = [
+      ...keys.filter((key) => (shown.includes(key) ? values.required.includes(key) : was.includes(key))),
+      ...was.filter((key) => !keys.includes(key)),
+    ];
     if (required.length > REQUIRED_MAX) invalid["required"] = "tooMany";
-    else if (!sameSet(required, base.required_attribute_keys ?? [])) {
+    else if (!sameSet(required, was)) {
       if (fixed.identity) invalid["required"] = "fixed";
       else body["required_attribute_keys"] = required;
     }
   }
 
-  const stated = inputsOf(base);
-  const attributes = attributesOf(schema, values, stated);
+  const accepted = new Map([...stated, ...forced].map((a) => [a.key, a]));
+  const attributes = attributesOf(schema, { ...values, attributes: typed }, [...accepted.values()]);
   if ("invalid" in attributes) Object.assign(invalid, attributes.invalid);
   else if (!sameSet(attributes.inputs.map(attributeKey), stated.map(attributeKey))) {
     const now = new Map(attributes.inputs.map((a) => [a.key, attributeKey(a)]));
@@ -438,7 +467,12 @@ export function changeBody(
   const aliases = aliasesCheck(values);
   if ("invalid" in aliases) invalid["aliases"] = aliases.invalid;
   else if (!sameSet(aliases.aliases, base.aliases)) body["aliases"] = aliases.aliases;
-  if (values.ready !== base.ready_for_review) body["ready_for_review"] = values.ready;
+  const ready = entry.draft?.ready_for_review ?? false;
+  if (values.ready !== ready) body["ready_for_review"] = values.ready;
+  // A new draft would take the published version's flag: it's ready only when the form says so.
+  else if (entry.draft === undefined && base.ready_for_review && Object.keys(body).length > 0) {
+    body["ready_for_review"] = false;
+  }
 
   if (Object.keys(invalid).length > 0) return { invalid };
   if (Object.keys(body).length === 0) return { unchanged: true };
@@ -478,7 +512,16 @@ export function formValuesOf(form: FormData): FormValues {
     required: all("required"),
     aliases: text("aliases", 4000),
     ready: text("ready") === "true",
+    requiredListed: all("required_listed"),
   };
+}
+
+/** The form's fields for an entry's editor: its latest version's, and not ready for review until a
+ * draft says so (a new draft starts as one). */
+export function startOf(entry: CatalogEntryBody): FormValues | null {
+  const version = entry.draft ?? entry.published;
+  if (version === undefined) return null;
+  return { ...valuesOf(version), ready: entry.draft?.ready_for_review ?? false };
 }
 
 /** The category an entry belongs to, and its published schema's attributes (none before one is
@@ -529,38 +572,82 @@ export function sameValues(a: FormValues, b: FormValues): boolean {
   return fieldNames(left, right).every((name) => (left[name] ?? "") === (right[name] ?? ""));
 }
 
+/** The form once the entry was read again (`rebase`), with the controls whose change wasn't kept
+ * (`dropped`: the published version now fixes them) and those someone else changed too
+ * (`collided`: the form keeps the operator's value, and says the one saved meanwhile). The pack is
+ * one control ("pack"); an attribute is "attribute_<key>". */
+export interface Rebased {
+  readonly values: FormValues;
+  readonly dropped: readonly string[];
+  readonly collided: readonly string[];
+}
+
+const PACK = ["packCount", "packSize", "packUnit", "packContainer"] as const;
+const NOTHING_FIXED: Fixed = { identity: false, attributes: new Set(), conditions: new Set() };
+type Single = "title" | "brand" | "model" | "grade" | "gtin" | "generic" | "required" | "aliases" | "ready";
+
 /**
  * The form once the entry was read again (a conflict, a save): the version now (`next`), with only
- * the fields the operator changed from the version the form started from (`base`) laid over it. A
- * field the operator didn't touch shows what the entry says now, so a save never writes back a
- * value someone else changed meanwhile.
+ * the controls the operator changed from the version the form started from (`base`) laid over it,
+ * the pack as one. A control the operator didn't touch shows what the entry says now, so a save
+ * never writes back a value someone else changed meanwhile; one the published version now fixes
+ * (`fixed`) shows what it fixes, and an allowed condition stays ticked.
  */
-export function rebase(base: FormValues, edited: FormValues, next: FormValues): FormValues {
+export function rebase(base: FormValues, edited: FormValues, next: FormValues, fixed: Fixed = NOTHING_FIXED): Rebased {
   const was = canonical(base);
   const now = canonical(edited);
-  const changed = (name: string) => (was[name] ?? "") !== (now[name] ?? "");
-  const pick = <K extends Exclude<keyof FormValues, "attributes">>(key: K): FormValues[K] =>
-    changed(key) ? edited[key] : next[key];
+  const then = canonical(next);
+  const differs = (
+    a: Readonly<Record<string, string>>,
+    b: Readonly<Record<string, string>>,
+    names: readonly string[],
+  ) => names.some((name) => (a[name] ?? "") !== (b[name] ?? ""));
+  const dropped: string[] = [];
+  const collided: string[] = [];
+  /** Whether the operator's value is kept: changed by them, and not fixed now. */
+  const keep = (control: string, names: readonly string[], locked: boolean): boolean => {
+    if (!differs(was, now, names)) return false;
+    if (locked) {
+      dropped.push(control);
+      return false;
+    }
+    if (control !== "ready" && differs(was, then, names) && differs(now, then, names)) collided.push(control);
+    return true;
+  };
+  const one = <K extends Single>(key: K, locked = false): FormValues[K] =>
+    keep(key, [key], locked) ? edited[key] : next[key];
+  const pack = keep("pack", PACK, fixed.identity) ? edited : next;
+  let conditions = next.conditions;
+  if (keep("conditions", ["conditions"], false)) {
+    const missing = [...fixed.conditions].filter((c) => !edited.conditions.includes(c));
+    if (missing.length > 0) dropped.push("conditions");
+    conditions = [...edited.conditions, ...missing];
+  }
   const attributes: Record<string, string> = { ...next.attributes };
   for (const key of new Set([...Object.keys(base.attributes), ...Object.keys(edited.attributes)])) {
-    if (changed(`attribute_${key}`)) attributes[key] = edited.attributes[key] ?? "";
+    const name = `attribute_${key}`;
+    if (keep(name, [name], fixed.attributes.has(key))) attributes[key] = edited.attributes[key] ?? "";
   }
   return {
-    title: pick("title"),
-    brand: pick("brand"),
-    model: pick("model"),
-    grade: pick("grade"),
-    gtin: pick("gtin"),
-    generic: pick("generic"),
-    packCount: pick("packCount"),
-    packSize: pick("packSize"),
-    packUnit: pick("packUnit"),
-    packContainer: pick("packContainer"),
-    attributes,
-    conditions: pick("conditions"),
-    required: pick("required"),
-    aliases: pick("aliases"),
-    ready: pick("ready"),
+    values: {
+      title: one("title"),
+      brand: one("brand", fixed.identity),
+      model: one("model", fixed.identity),
+      grade: one("grade", fixed.identity),
+      gtin: one("gtin"),
+      generic: one("generic", fixed.identity),
+      packCount: pack.packCount,
+      packSize: pack.packSize,
+      packUnit: pack.packUnit,
+      packContainer: pack.packContainer,
+      attributes,
+      conditions,
+      required: one("required", fixed.identity),
+      aliases: one("aliases"),
+      ready: one("ready"),
+    },
+    dropped,
+    collided,
   };
 }
 

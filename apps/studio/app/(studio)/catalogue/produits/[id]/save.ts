@@ -2,8 +2,10 @@
 // next version as its draft. The server action (./actions.ts) runs it for the editor's form.
 // - Studio reads the entry and its category's schema again itself, and builds the body from what the
 //   form sent and what it read (src/entry-form.ts changeBody): only the fields changed, nothing the
-//   published version fixes, nothing the contract can't empty. An entry that moved since the page
-//   read it (another version than the form's) is the conflict at once, nothing sent, the form kept.
+//   published version fixes, nothing the contract can't empty, a field the form didn't show kept, a
+//   variant's family values as the family states them (read too). An entry archived since is said
+//   as such; one that moved since the page read it (another version than the form's) is the
+//   conflict at once, nothing sent, the form kept.
 // - The save is a PUT with `If-Match` the version the page read, and no key (the contract's
 //   saveCatalogVersion is versioned, not idempotent): a retry after a lost answer meets
 //   VERSION_CONFLICT if the first went through, which then says the change may be the operator's own.
@@ -11,20 +13,28 @@
 //   again with the form kept; STATE_CONFLICT says it was archived meanwhile; NOT_FOUND reads it
 //   again (T7); FORBIDDEN shows the refused state without signing out.
 import { call, type CatalogEntryBody, type StudioCategoryListBody } from "../../../../../src/api.ts";
-import { changeBody, schemaOf, type FormValues, type InvalidFields } from "../../../../../src/entry-form.ts";
+import {
+  changeBody,
+  inputsOf,
+  schemaOf,
+  type AttributeInput,
+  type FormValues,
+  type InvalidFields,
+} from "../../../../../src/entry-form.ts";
 import { refused, reread, stay, type EntryState, type StepOutcome, type Target } from "./steps.ts";
 
-/** The editor's field a refusal names (`param`), as the form names it. */
+/** The editor's field a refusal names (`param`), as the form names it. The contract names a field
+ * inside an object by its dotted path (`pack.size.value`) and one inside a list by the list's name. */
 export function fieldOf(param: string | undefined): string {
-  switch (param) {
+  if (param === undefined) return "form";
+  const [head = "", sub] = param.split(".");
+  switch (head) {
     case "pack":
-      return "pack_count";
+      return sub === "size" ? "pack_size" : sub === "container" ? "pack_container" : "pack_count";
     case "required_attribute_keys":
       return "required";
-    case undefined:
-      return "form";
     default:
-      return param;
+      return head;
   }
 }
 
@@ -61,10 +71,31 @@ export async function save(
   }
   const entry = read.data;
   if (entry.id !== target.id) return stay({ view: "entry", problem: { kind: "refused", reference: null }, ...inDoubt });
+  // Archived since the page read it (which moves its version too): said as such.
+  if (entry.state === "archived") return reread({ view: "entry", notice: "archived", ...uncertain });
   // Moved since the page read it: the form was made against another version.
   if (entry.version !== target.version) return reread({ view: "entry", notice: "changed", ...uncertain });
-  if (entry.state === "archived") return reread({ view: "entry", notice: "archived", ...uncertain });
-  const built = changeBody(entry, schemaOf(categories.data.items, entry.category_id), values);
+  // A variant states its family's values, as Studio reads them itself.
+  let family: readonly AttributeInput[] = [];
+  if (entry.kind === "variant" && entry.family !== undefined) {
+    const parent = await call<CatalogEntryBody>("getStudioCatalogEntry", {
+      method: "get",
+      path: `/v1/studio/catalog-entries/${encodeURIComponent(entry.family.id)}`,
+      token,
+      mock,
+    });
+    if (!parent.ok) {
+      if (parent.kind === "error" && parent.error.code === "UNAUTHENTICATED") return { ended: true };
+      if (parent.kind === "error" && parent.error.code === "FORBIDDEN") {
+        return refused("saveCatalogVersion", parent.error.request_id);
+      }
+      return stay({ view: "entry", problem: { kind: "unreachable" }, ...inDoubt });
+    }
+    if (parent.data.kind !== "family") return stay({ view: "entry", problem: { kind: "unreachable" }, ...inDoubt });
+    const stated = parent.data.published ?? parent.data.draft;
+    family = stated === undefined ? [] : inputsOf(stated);
+  }
+  const built = changeBody(entry, schemaOf(categories.data.items, entry.category_id), values, family);
   if ("invalid" in built) return stay({ view: "entry", invalid: built.invalid, ...inDoubt });
   if ("unchanged" in built) return stay({ view: "entry", unchanged: true, ...inDoubt });
 

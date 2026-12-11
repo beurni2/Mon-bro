@@ -9,7 +9,8 @@
 //   a test reads at GET /__test/seen, so a test can show what Studio's server sent (Prism checks
 //   none of these values); the bodies are the tests' synthetic data (T60);
 // - a fixture can answer in turn (`inTurn`): one body a request since the last reset, so an entry
-//   read before a save reads as saved after it;
+//   read before a save reads as saved after it; a request it answers by id (`bodies`, as a
+//   variant's family) takes no turn;
 // - a `wait=N` in the Prefer header (RFC 7240's own preference, N up to 5 seconds) holds the answer
 //   N seconds, so a test can see the page while it loads;
 // - an `example=web-<name>` in the Prefer header answers with that fixture of e2e/fixtures.ts, for
@@ -204,12 +205,12 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
         answer.resume();
         // A fixture can answer per id: the body named by the path's last segment; or in turn, one
         // body a request since the last reset; else its body.
+        // A request answered by id doesn't take a turn.
+        const byId = fixture.bodies?.[lastSegment(path)];
         const turn = turns.get(fixture) ?? 0;
-        if (fixture.inTurn !== undefined) turns.set(fixture, turn + 1);
+        if (byId === undefined && fixture.inTurn !== undefined) turns.set(fixture, turn + 1);
         const text = JSON.stringify(
-          fixture.bodies?.[lastSegment(path)] ??
-            fixture.inTurn?.[Math.min(turn, fixture.inTurn.length - 1)] ??
-            fixture.body,
+          byId ?? fixture.inTurn?.[Math.min(turn, fixture.inTurn.length - 1)] ?? fixture.body,
         );
         const headers = { ...answer.headers };
         delete headers["content-length"];

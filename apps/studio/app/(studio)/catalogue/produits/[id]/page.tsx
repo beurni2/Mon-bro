@@ -4,7 +4,8 @@
 // getStudioCatalogEntry; a family's category is named from Studio's list (listStudioCategories) and
 // its variants, drafts included, from listStudioCatalog with `family_id` (F17's "Variantes de cette
 // famille"). An administrator edits the entry there (slice 2b: F17's and F18's fields, from its
-// category's published schema); anyone else reads it. `?cree=1` says the entry was just created. An
+// category's published schema, a variant's family values as its family states them, read too; the
+// entry read, with a word, when either can't be read); anyone else reads it. `?cree=1` says the entry was just created. An
 // id Studio wouldn't send, or an entry the API doesn't show, is missing either way (T7); another role
 // than an administrator's gets the refused state (cat §13.1); a session the API no longer takes (401)
 // is signed out at /deconnexion.
@@ -27,7 +28,7 @@ import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { EntryFlow, type Variants } from "./flow.tsx";
+import { EntryFlow, type Editor, type Variants } from "./flow.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.entry.pageTitle") };
 
@@ -127,6 +128,21 @@ export default async function EntryPage({
     });
     variants = listed.ok ? { items: listed.data.items, more: listed.data.next_cursor !== undefined } : "unavailable";
   }
+  // The editor needs the category's schema and, for a variant, its family's values, as Studio reads
+  // them: without them it can't say which fields to show, so the entry is read instead.
+  let family: Editor["family"] | null = [];
+  if (entry.kind === "variant" && entry.family !== undefined) {
+    const parent = await call<CatalogEntryBody>("getStudioCatalogEntry", {
+      method: "get",
+      path: `/v1/studio/catalog-entries/${encodeURIComponent(entry.family.id)}`,
+      token: session.access_token,
+      mock,
+    });
+    family =
+      parent.ok && parent.data.kind === "family"
+        ? ((parent.data.published ?? parent.data.draft)?.attributes ?? [])
+        : null;
+  }
   const known = categories.ok ? categories.data.items : null;
   const category =
     known === null
@@ -142,7 +158,7 @@ export default async function EntryPage({
       canPublish={roles === null || allows(roles, "publishCatalogEntry")}
       canDiscard={roles === null || allows(roles, "discardCatalogDraft")}
       canEdit={roles === null || allows(roles, "saveCatalogVersion")}
-      schema={schemaOf(known, entry.category_id)}
+      editor={known === null || family === null ? null : { schema: schemaOf(known, entry.category_id), family }}
       created={cree === "1"}
     />
   );

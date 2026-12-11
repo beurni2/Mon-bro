@@ -156,6 +156,43 @@ test("an entry saved meanwhile by someone else: nothing is sent, and the operato
   await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toHaveCount(0);
 });
 
+test("a field someone else changed too says the value saved meanwhile, and keeps the operator's", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context);
+  const form = fields(page);
+  const titleBox = form.getByRole("textbox", { name: "Titre" });
+  await titleBox.fill("Télésahel 43TS · 43 pouces (corrigé)");
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-moved" });
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+  const changed = page.getByRole("status", { name: "Entrée modifiée entre-temps" });
+  await expect(changed).toContainText("Un champ que vous avez changé l’a aussi été entre-temps");
+  await expect(titleBox).toHaveValue("Télésahel 43TS · 43 pouces (corrigé)");
+  await expect(titleBox).toHaveAccessibleDescription(/Enregistré entre-temps\s:\sTélésahel 43TS · écran 43 pouces/u);
+  expect(await sent(DRAFT)).toHaveLength(0);
+  await accessible(page);
+  await shoot(page, "S02-modifiee-entre-temps-meme-champ", ["1280", "390"]);
+  // "Annuler les modifications" goes back to the version now, and the word with it.
+  await page.getByRole("button", { name: "Annuler les modifications" }).click();
+  await expect(titleBox).toHaveValue("Télésahel 43TS · écran 43 pouces");
+  await expect(form.getByText(/Enregistré entre-temps/u)).toHaveCount(0);
+});
+
+test("an entry whose category can't be read is shown, with a word, and never edited without its fields", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { ...TELESAHEL, listStudioCategories: "code=502" });
+  await page.goto(ENTRY);
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+  const unread = page.getByRole("status", { name: "Modification indisponible" });
+  await expect(unread).toContainText("Le schéma de la catégorie ou la famille n’a pas pu être lu");
+  await expect(unread.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", ENTRY);
+  await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+});
+
 test("a save that got no answer may have gone through: its retry reads the entry first (T54)", async ({
   page,
   context,

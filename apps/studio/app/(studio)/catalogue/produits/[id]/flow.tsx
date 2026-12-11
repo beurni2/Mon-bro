@@ -20,7 +20,10 @@
 // The photograph's box says "Visuel non disponible", as the frames draw it, until the storage host
 // is in Studio's content security policy (slice 3); the image is chosen there too. The editor keeps
 // what the operator typed when the entry is read again after a conflict, laid over the version now
-// (src/entry-form.ts rebase), and starts again from the version saved after a save. Each form posts
+// (src/entry-form.ts rebase): a field someone else changed too says the value saved meanwhile, and
+// a change the published version now fixes is dropped and said. It starts again from the version
+// saved after a save, and needs the category's schema and a variant's family values as read: without
+// them the entry is read, with a word. Each form posts
 // to one server action
 // (./actions.ts); focus moves to the title when the step changes, and to what went wrong when a step
 // fails and stays (T51).
@@ -55,6 +58,7 @@ import {
   stateWords,
   titleOf,
   versionLine,
+  type Attribute,
   type BlockingCheck,
   type Card,
   type EntryVersion,
@@ -64,8 +68,8 @@ import {
   fixedOf,
   rebase,
   sameValues,
+  startOf,
   stillInvalid,
-  valuesOf,
   type FormValues,
   type SchemaAttribute,
 } from "../../../../../src/entry-form.ts";
@@ -97,6 +101,13 @@ export function sendWith(act: Act) {
   };
 }
 
+/** What the editor is made from, as Studio read it: the category's published schema, and a variant's
+ * family values (none for a family). */
+export interface Editor {
+  readonly schema: readonly SchemaAttribute[];
+  readonly family: readonly Attribute[];
+}
+
 /** A family's variants, drafts included; "unavailable" when they couldn't be read; null for a variant. */
 export type Variants = { readonly items: readonly CatalogEntryBody[]; readonly more: boolean } | "unavailable" | null;
 
@@ -125,7 +136,7 @@ export function EntryFlow({
   canPublish,
   canDiscard,
   canEdit,
-  schema,
+  editor,
   created,
 }: {
   readonly entry: CatalogEntryBody;
@@ -137,14 +148,18 @@ export function EntryFlow({
   readonly canPublish: boolean;
   readonly canDiscard: boolean;
   readonly canEdit: boolean;
-  /** The entry's category's published schema: the attributes it may state. */
-  readonly schema: readonly SchemaAttribute[];
+  /** The editor's schema and family values; null when they couldn't be read. */
+  readonly editor: Editor | null;
   /** The entry was just created (a new family or variant opens here). */
   readonly created: boolean;
 }) {
   const [state, act, pending] = useActionState(entryStep, START);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<string>("entry");
+  // "Brouillon créé" is said once: the address loses `?cree=1`, so a reload doesn't say it again.
+  useEffect(() => {
+    if (created) window.history.replaceState(null, "", hrefOf(entry.id));
+  }, [created, entry.id]);
   useEffect(() => {
     const failed =
       "problem" in state ||
@@ -172,18 +187,28 @@ export function EntryFlow({
   };
   switch (state.view) {
     case "entry":
-      return canEdit && entry.state !== "archived" && latest(entry) !== undefined ? (
-        <EditorView
+      if (canEdit && entry.state !== "archived" && latest(entry) !== undefined && editor !== null) {
+        return (
+          <EditorView
+            {...shared}
+            state={state}
+            variants={variants}
+            canPublish={canPublish}
+            canDiscard={canDiscard}
+            editor={editor}
+            created={created}
+          />
+        );
+      }
+      return (
+        <EntryView
           {...shared}
           state={state}
           variants={variants}
           canPublish={canPublish}
           canDiscard={canDiscard}
-          schema={schema}
-          created={created}
+          unread={canEdit && entry.state !== "archived" && editor === null}
         />
-      ) : (
-        <EntryView {...shared} state={state} variants={variants} canPublish={canPublish} canDiscard={canDiscard} />
       );
     case "preview":
       return blockingChecks(state.preview).length > 0 ? (
@@ -383,11 +408,14 @@ function EntryView({
   variants,
   canPublish,
   canDiscard,
+  unread = false,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly variants: Variants;
   readonly canPublish: boolean;
   readonly canDiscard: boolean;
+  /** The editor couldn't be made: the category's schema or the family wasn't read. */
+  readonly unread?: boolean;
 }) {
   const version = latest(entry);
   const when = (at: string) => formatDateTime(at, { now: today });
@@ -410,6 +438,14 @@ function EntryView({
         </p>
       </PageHead>
       {noticePanel(state.notice, state.uncertain === true, state.problem)}
+      {unread ? (
+        <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.unreadTitle")}>
+          <p>{t("catalog.entries.edit.unread")}</p>
+          <Link className="link-button" href={hrefOf(entry.id)} prefetch={false}>
+            {t("common.retry")}
+          </Link>
+        </StatusPanel>
+      ) : null}
       <div className="recordgrid">
         <div className="stack">
           {version === undefined ? null : (
@@ -602,10 +638,13 @@ function SaveOutcome({
   state,
   dirty,
   created,
+  rebased,
 }: {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly dirty: boolean;
   readonly created: boolean;
+  /** What the entry read again did to the form's changes. */
+  readonly rebased: { readonly dropped: boolean; readonly collided: boolean };
 }) {
   if (state.notice === "changed" && state.saving === true) {
     return (
@@ -618,6 +657,8 @@ function SaveOutcome({
         <p>{t("catalog.entries.edit.changed")}</p>
         {state.uncertain === true ? <p>{t("catalog.entries.problem.maybeYours")}</p> : null}
         {dirty ? <p>{t("catalog.entries.edit.changedKept")}</p> : null}
+        {rebased.collided ? <p>{t("catalog.entries.edit.changedCollided")}</p> : null}
+        {rebased.dropped ? <p>{t("catalog.entries.edit.changedDropped")}</p> : null}
       </StatusPanel>
     );
   }
@@ -678,6 +719,20 @@ function SaveOutcome({
   return null;
 }
 
+/** The editor's form: the version it started from (`base`), what the operator typed (`values`), and,
+ * once the entry was read again under the operator's changes, the version saved meanwhile for the
+ * fields both changed (`collided`) and whether a change was dropped as fixed now. */
+interface EditorForm {
+  readonly version: CatalogEntryBody["version"];
+  readonly base: FormValues | null;
+  readonly values: FormValues | null;
+  readonly meanwhile: FormValues | null;
+  readonly collided: ReadonlySet<string>;
+  readonly dropped: boolean;
+}
+
+const FRESH = { meanwhile: null, collided: new Set<string>(), dropped: false } as const;
+
 /** F17 and F18: an entry's editor, for an administrator while the entry isn't archived. */
 function EditorView({
   entry,
@@ -691,29 +746,45 @@ function EditorView({
   variants,
   canPublish,
   canDiscard,
-  schema,
+  editor,
   created,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly variants: Variants;
   readonly canPublish: boolean;
   readonly canDiscard: boolean;
-  readonly schema: readonly SchemaAttribute[];
+  readonly editor: Editor;
   readonly created: boolean;
 }) {
+  const { schema, family } = editor;
   const version = latest(entry);
-  const start = version === undefined ? null : valuesOf(version);
-  const [form, setForm] = useState(() => ({ version: entry.version, base: start, values: start }));
+  const start = startOf(entry);
+  const fixed = fixedOf(entry);
+  const [form, setForm] = useState<EditorForm>(() => ({
+    ...FRESH,
+    version: entry.version,
+    base: start,
+    values: start,
+  }));
   // The entry read again (a save that went through, a conflict, another step): the form starts
   // from the version now, with only what the operator changed laid over it, unless the save that
-  // made this version was theirs.
+  // made this version was theirs; a change the published version now fixes is dropped, and one
+  // someone else made too is said beside its field.
   let current = form;
   if (form.version !== entry.version) {
-    const values =
-      start === null || form.base === null || form.values === null || state.saved?.version === entry.version
-        ? start
-        : rebase(form.base, form.values, start);
-    current = { version: entry.version, base: start, values };
+    if (start === null || form.base === null || form.values === null || state.saved?.version === entry.version) {
+      current = { ...FRESH, version: entry.version, base: start, values: start };
+    } else {
+      const next = rebase(form.base, form.values, start, fixed);
+      current = {
+        version: entry.version,
+        base: start,
+        values: next.values,
+        meanwhile: next.collided.length === 0 ? null : start,
+        collided: new Set(next.collided),
+        dropped: next.dropped.length > 0,
+      };
+    }
     setForm(current);
   }
   // The form as a refusal found it: a field changed since no longer says it was refused.
@@ -753,8 +824,22 @@ function EditorView({
           ))}
         </p>
       </PageHead>
-      <SaveOutcome state={state} dirty={dirty} created={created} />
-      <form onSubmit={sendWith(act)} className="recordgrid" noValidate>
+      <SaveOutcome
+        state={state}
+        dirty={dirty}
+        created={created}
+        rebased={{ dropped: current.dropped, collided: current.collided.size > 0 }}
+      />
+      <form
+        onSubmit={sendWith(act)}
+        className="recordgrid"
+        noValidate
+        onKeyDown={(event) => {
+          // Enter in a field saves a change; with nothing changed it sends nothing, rather than
+          // the checks the first button of a clean form opens.
+          if (event.key === "Enter" && !dirty && event.target instanceof HTMLInputElement) event.preventDefault();
+        }}
+      >
         <Target entry={entry} />
         <div className="stack">
           <section className="card" aria-labelledby="fields">
@@ -770,10 +855,14 @@ function EditorView({
                 setForm({ ...current, values: next });
               }}
               invalid={invalid}
-              locks={fixedOf(entry)}
+              locks={fixed}
+              locked={family}
+              stated={version.attributes}
               kept={version.attributes.filter((a) => !listed.has(a.key))}
+              meanwhile={current.meanwhile === null ? null : { values: current.meanwhile, collided: current.collided }}
               category={category}
               another={anotherHref(entry)}
+              pending={pending}
             />
           </section>
           {changes === null ? null : (
@@ -816,7 +905,7 @@ function EditorView({
                   className="text-button centred"
                   disabled={pending}
                   onClick={() => {
-                    setForm({ ...current, values: current.base });
+                    setForm({ ...FRESH, version: current.version, base: current.base, values: current.base });
                   }}
                 >
                   {t("catalog.entries.edit.reset")}
