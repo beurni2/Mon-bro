@@ -431,3 +431,4 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** they stay as carried over, named by their brand and pack, with no model; a model added later makes a new variant, and Studio merges the old one into it if they're the same goods (S02's merge). New variants Studio creates follow FQ53.
     - The other readings: a model may be added once to a carried-over variant that has none (one exception to the material rule); or such variants are carried over as generic, their brand dropped from the identity.
     - Needed by: the api lane's Stage 2 slice 2b (`api/st2-catalog-entries`) and the web lane's S02.
+    - Decided by the founder on 11 December 2026, in the api thread, by choosing "Merge, approve ADR-041 and 051" on PR #104's decision card, whose option named FQ77's default as standing (21:25 UTC): the default.
