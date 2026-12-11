@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { buyer, call, label, operator, Places } from "../geography/places.ts";
+import { buyer, call, label, operator, Places, uid } from "../geography/places.ts";
 import { plantVariant } from "./variants.ts";
 
 const kit = makeKit();
@@ -336,6 +336,124 @@ describe("publishing a schema (publishCategorySchema)", () => {
     expect(keyless.statusCode).toBe(422);
     expect(keyless.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "Idempotency-Key" });
     expect((await publish(`cat_${randomUUID().slice(0, 8)}`, 1, 1, null)).statusCode).toBe(404);
+  });
+});
+
+describe("a category migration 0015 left out, its schema versions all drafts (part 2)", () => {
+  const fridge = (name: string, brand = "Froid du Sahel") => ({
+    productName: `Réfrigérateur ${name} ${tag}`,
+    brand,
+    pack: { count: 1, container: "carton" },
+    specs: [],
+  });
+  const entryRows = (ids: string[]) =>
+    kit.sql<{ id: string; kind: string; archived: boolean }[]>`
+      SELECT id, kind, archived_at IS NOT NULL AS archived FROM app.catalog_entry WHERE id IN ${kit.sql(ids)}
+      ORDER BY kind, id`;
+  const publishedEvents = (ids: string[]) =>
+    kit.sql<{ aggregate_id: string; aggregate_version: number; payload: Json }[]>`
+      SELECT aggregate_id, aggregate_version, payload FROM app.outbox_event
+      WHERE event_type = 'catalog_entry.published' AND aggregate_id IN ${kit.sql(ids)} ORDER BY aggregate_id`;
+
+  it("carries its Stage 1 products over at its first publication, to the outbox those it published", async () => {
+    const id = (await made())["id"] as string;
+    expect((await save(id, [screen()], 1)).statusCode).toBe(200);
+    const kept = await plantVariant(kit, id, fridge("A"), { adopt: false });
+    const gone = await plantVariant(kit, id, fridge("A", "Glace du Faso"), {
+      adopt: false,
+      productId: kept.productId,
+      label: `Réfrigérateur ancien ${tag}`,
+      status: "archived",
+    });
+    const ids = [kept.productId, kept.id, gone.id];
+    expect(await entryRows(ids)).toEqual([]);
+    const answer = await publish(id, 1, 2);
+    expect(answer.statusCode).toBe(201);
+    expect(answer.json<Json>()).toMatchObject({ version: 3, entries: 2, schema: { number: 1 } });
+    expect(await entryRows(ids)).toEqual([
+      { id: kept.productId, kind: "family", archived: false },
+      ...[
+        { id: kept.id, kind: "variant", archived: false },
+        { id: gone.id, kind: "variant", archived: true },
+      ].sort((a, b) => (a.id < b.id ? -1 : 1)),
+    ]);
+    const versions = await kit.sql<{ entry_id: string; saved_by: string; published_by: string }[]>`
+      SELECT entry_id, saved_by, published_by FROM app.catalog_version WHERE entry_id IN ${kit.sql(ids)}`;
+    expect(versions).toHaveLength(3);
+    for (const version of versions) expect(version).toMatchObject({ saved_by: admin.id, published_by: admin.id });
+    const read = async (entryId: string) =>
+      (await call(kit, "GET", `/v1/catalog/entries/${entryId}`, undefined)).json<Json>();
+    expect(await read(kept.id)).toMatchObject({ id: kept.id, status: "published" });
+    // An archived entry stays readable for what names it (getCatalogEntry), as archived.
+    expect(await read(gone.id)).toMatchObject({ id: gone.id, status: "archived" });
+    const events = [
+      { aggregate_id: kept.productId, kind: "family" },
+      { aggregate_id: kept.id, kind: "variant" },
+    ]
+      .sort((a, b) => (a.aggregate_id < b.aggregate_id ? -1 : 1))
+      .map((event) => ({
+        aggregate_id: event.aggregate_id,
+        aggregate_version: 1,
+        payload: { entry_id: event.aggregate_id, kind: event.kind, category_id: id, number: 1 },
+      }));
+    expect(await publishedEvents(ids)).toEqual(events);
+    // The next publication carries nothing more over.
+    await published(id, [screen(), wifi()]);
+    expect(await publishedEvents(ids)).toEqual(events);
+    expect(await entryRows(ids)).toHaveLength(3);
+  });
+
+  it("waits for a merge holding a variant it carries over, then reads it as the merge left it (ADR-051)", async () => {
+    const id = (await made())["id"] as string;
+    expect((await save(id, [screen()], 1)).statusCode).toBe(200);
+    const target = await plantVariant(kit, id, fridge("B"), { adopt: false });
+    const source = await plantVariant(kit, id, fridge("B", "Glace du Faso"), {
+      adopt: false,
+      productId: target.productId,
+      label: `Réfrigérateur doublon ${tag}`,
+    });
+    let answer: Promise<LightMyRequestResponse> | undefined;
+    await kit.sql.begin(async (tx) => {
+      // What Studio's merge holds (services/api/src/studio-merge.ts: its variants `FOR UPDATE`).
+      await tx`SELECT 1 FROM app.variant WHERE id IN ${tx([source.id, target.id])} ORDER BY id FOR UPDATE`;
+      answer = publish(id, 1, 2);
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%FROM app.variant WHERE id = %FOR SHARE%'`;
+        if ((row?.waiting ?? 0) >= 1) break;
+        if (look === 250) throw new Error("categories: the publication never waited on the variant");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      // It waits holding no category (ADR-051: the variant before the category), so a save of the
+      // category's schema, or an accept, is never caught in a cycle with the merge.
+      const free = await kit.sql.begin(async (other) => {
+        await other`SET LOCAL lock_timeout = '2s'`;
+        return other`SELECT 1 FROM app.category WHERE id = ${id} FOR NO KEY UPDATE`;
+      });
+      expect(free).toHaveLength(1);
+      const preview = uid("vmp");
+      await tx`
+        INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                               target_version, branches, stock_lines, units, lines, created_at,
+                                               expires_at)
+        VALUES (${preview}, ${admin.id}, ${source.id}, ${target.id}, 1, 1, 0, 0, 0, '[]'::jsonb, now(),
+                now() + interval '10 minutes')`;
+      await tx`
+        INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                       movements, merged_at)
+        VALUES (${uid("vmg")}, ${preview}, ${source.id}, ${target.id}, 'Doublon', ${admin.id}, 0, now())`;
+      await tx`UPDATE app.variant SET status = 'merged', merged_into = ${target.id}, version = 2
+               WHERE id = ${source.id}`;
+    });
+    expect((await answer)?.statusCode).toBe(201);
+    expect(await entryRows([source.id, target.id])).toEqual(
+      [
+        { id: source.id, kind: "variant", archived: true },
+        { id: target.id, kind: "variant", archived: false },
+      ].sort((a, b) => (a.id < b.id ? -1 : 1)),
+    );
+    expect((await publishedEvents([source.id, target.id])).map((event) => event.aggregate_id)).toEqual([target.id]);
   });
 });
 

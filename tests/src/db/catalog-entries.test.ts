@@ -590,23 +590,65 @@ describe("Stage 1's catalog carried over (ADR-044; `app.adopt_catalog_variant`)"
     });
   });
 
-  it("refuses a category whose schema versions are all drafts, and changes nothing on a second adoption", async () => {
+  it("leaves out a category whose schema versions are all drafts, carries the rest over, and changes nothing twice", async () => {
     await rolledBack(sql, async (tx) => {
       const cat = await category(tx);
       await schema(tx, cat, [SCREEN], true);
       const made = await stageOne(tx, cat, [{ specs: [] }]);
       const [variant] = made.variants as [string];
+      const other = await category(tx);
+      const elsewhere = await stageOne(tx, other, [{ specs: [], label: `Smart TV ${id("l")}` }]);
       expect(
         await sqlState(tx, (sp) => sp`SELECT app.adopt_catalog_variant(${variant}, ${LATER}::timestamptz, NULL)`),
       ).toBe(REFUSED);
-      expect(await sqlState(tx, (sp) => sp`SELECT app.adopt_stage_one_catalog()`)).toBe(REFUSED);
+      // Studio's schema editor can make such a draft before the migration runs: it doesn't stop it.
+      await tx`SELECT app.adopt_stage_one_catalog()`;
+      const entries = async (ids: string[]) =>
+        (await tx<{ id: string }[]>`SELECT id FROM app.catalog_entry WHERE id IN ${tx(ids)} ORDER BY id`).map(
+          (row) => row.id,
+        );
+      expect(await entries([made.product, variant])).toEqual([]);
+      expect(await entries([elsewhere.product, ...elsewhere.variants])).toEqual(
+        [elsewhere.product, ...elsewhere.variants].sort(),
+      );
       await tx`UPDATE app.category_schema SET state = 'published', published_at = ${LATER}, published_by = 'usr_admin'
                WHERE category_id = ${cat}`;
       await tx`SELECT app.adopt_catalog_variant(${variant}, ${LATER}::timestamptz, NULL)`;
       const before = await tx`SELECT * FROM app.catalog_version WHERE category_id = ${cat} ORDER BY entry_id`;
       await tx`SELECT app.adopt_catalog_variant(${variant}, ${LATER}::timestamptz, NULL)`;
       await tx`SELECT app.adopt_catalog_product(${made.product}, ${LATER}::timestamptz, NULL)`;
+      await tx`SELECT app.adopt_stage_one_catalog()`;
+      expect(await tx`SELECT * FROM app.adopt_stage_one_category(${cat}, ${LATER}::timestamptz, NULL)`).toEqual([]);
       expect(await tx`SELECT * FROM app.catalog_version WHERE category_id = ${cat} ORDER BY entry_id`).toEqual(before);
+    });
+  });
+
+  it("carries a left-out category over at its first publication, by its operator, an archived variant archived", async () => {
+    await rolledBack(sql, async (tx) => {
+      const cat = await category(tx);
+      await schema(tx, cat, [SCREEN], true);
+      const made = await stageOne(tx, cat, [
+        { specs: [] },
+        { specs: [], status: "archived", at: "2026-12-02T08:41:00Z", changed: LATER },
+      ]);
+      const [kept, archived] = made.variants as [string, string];
+      await tx`SELECT app.adopt_stage_one_catalog()`;
+      await tx`UPDATE app.category_schema SET state = 'published', published_at = ${LATER}, published_by = 'usr_admin'
+               WHERE category_id = ${cat}`;
+      const adopted = await tx`SELECT * FROM app.adopt_stage_one_category(${cat}, ${LATER}::timestamptz, 'usr_admin')`;
+      expect(adopted).toEqual([
+        { entry_id: made.product, entry_kind: "family", archived: false },
+        { entry_id: kept, entry_kind: "variant", archived: false },
+        { entry_id: archived, entry_kind: "variant", archived: true },
+      ]);
+      const versions = await tx<{ entry_id: string; number: number; schema_version: number; by: string | null }[]>`
+        SELECT entry_id, number, schema_version, published_by AS by FROM app.catalog_version
+        WHERE category_id = ${cat} AND state = 'published' AND published_at = ${LATER}::timestamptz ORDER BY entry_id`;
+      expect(versions).toEqual(
+        [made.product, kept, archived]
+          .sort()
+          .map((entryId) => ({ entry_id: entryId, number: 1, schema_version: 1, by: "usr_admin" })),
+      );
     });
   });
 });

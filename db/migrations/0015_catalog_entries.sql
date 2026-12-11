@@ -457,7 +457,7 @@ $$;
 -- raised (the category is locked first, as Studio's schema saves lock it, so two accepts make version
 -- 1 once). A category whose versions are all drafts (Studio's, part 1) refuses: Studio publishes its
 -- schema first. Adopting twice changes nothing. `operator` is the Studio operator accepting a
--- proposal, or null for the migration and the seed.
+-- proposal or publishing a category's schema, or null for the migration and the seed.
 CREATE FUNCTION app.adopt_catalog_product(which app.id, at timestamptz, operator app.id) RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
@@ -541,42 +541,52 @@ BEGIN
 END
 $$;
 
+-- Whether a category's schema versions are all drafts: Studio made it a draft (part 1) and hasn't
+-- published one, so nothing can follow it yet. Its Stage 1 products wait for its first publication.
+CREATE FUNCTION app.category_draft_only(which app.id) RETURNS boolean
+  LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT EXISTS (SELECT 1 FROM app.category_schema s WHERE s.category_id = which)
+     AND NOT EXISTS (SELECT 1 FROM app.category_schema s WHERE s.category_id = which AND s.state = 'published')
+$$;
+
 -- Every Stage 1 product and variant not yet adopted, at their own times: the migration's carry-over,
--- and dev's seed after it (db/seed/products.sql). A category holding such a product whose schema
--- versions are all drafts refuses, naming it: none can exist when the migration runs (Studio's
--- categories date from part 1, and no route has put a Stage 1 product in one yet), and after it a
--- Stage 1 product is made only by accepting a proposal, which refuses first.
+-- and dev's seed after it (db/seed/products.sql). A category whose schema versions are all drafts is
+-- left out, named in a notice: Studio's schema editor (the web lane's PR #102) can make one on a
+-- category that holds Stage 1 products before this migration runs, and refusing would stop the
+-- deploy. `publishCategorySchema` carries those products over when it publishes the category's first
+-- version (`app.adopt_stage_one_category`); until then they stay in Stage 1's reads alone. After this
+-- migration a Stage 1 product is made only by accepting a proposal, which refuses in such a category.
 CREATE FUNCTION app.adopt_stage_one_catalog() RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
-  blocked app.id;
   item record;
 BEGIN
-  SELECT p.category_id INTO blocked FROM app.product p
-  WHERE NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.id)
-    AND EXISTS (SELECT 1 FROM app.category_schema s WHERE s.category_id = p.category_id)
-    AND NOT EXISTS (SELECT 1 FROM app.category_schema s WHERE s.category_id = p.category_id AND s.state = 'published')
-  ORDER BY p.category_id LIMIT 1;
-  IF blocked IS NOT NULL THEN
-    RAISE EXCEPTION 'app.catalog_entry: category % holds Stage 1 products and no published schema', blocked
-      USING ERRCODE = 'integrity_constraint_violation';
-  END IF;
+  FOR item IN SELECT DISTINCT p.category_id FROM app.product p
+              WHERE NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.id)
+                AND app.category_draft_only(p.category_id)
+              ORDER BY p.category_id LOOP
+    RAISE NOTICE 'app.catalog_entry: category % left out: its schema versions are all drafts, and publishing one carries its Stage 1 products over',
+      item.category_id;
+  END LOOP;
   FOR item IN SELECT p.id, p.created_at FROM app.product p
               WHERE NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.id)
+                AND NOT app.category_draft_only(p.category_id)
               ORDER BY p.created_at, p.id LOOP
     PERFORM app.adopt_catalog_product(item.id, item.created_at, NULL);
   END LOOP;
-  FOR item IN SELECT v.id, v.created_at FROM app.variant v
+  FOR item IN SELECT v.id, v.created_at FROM app.variant v JOIN app.product p ON p.id = v.product_id
               WHERE NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = v.id)
+                AND NOT app.category_draft_only(p.category_id)
               ORDER BY v.created_at, v.id LOOP
     PERFORM app.adopt_catalog_variant(item.id, item.created_at, NULL);
   END LOOP;
-  -- The counts checked (T59): every Stage 1 product and variant has its entry, of its kind, with a
-  -- published version.
+  -- The counts checked (T59): every Stage 1 product and variant outside those categories has its
+  -- entry, of its kind, with a published version.
   IF EXISTS (SELECT 1 FROM app.product p LEFT JOIN app.catalog_entry e ON e.id = p.id AND e.kind = 'family'
-             WHERE e.id IS NULL)
-     OR EXISTS (SELECT 1 FROM app.variant v LEFT JOIN app.catalog_entry e ON e.id = v.id AND e.kind = 'variant'
-                WHERE e.id IS NULL)
+             WHERE e.id IS NULL AND NOT app.category_draft_only(p.category_id))
+     OR EXISTS (SELECT 1 FROM app.variant v JOIN app.product p ON p.id = v.product_id
+                LEFT JOIN app.catalog_entry e ON e.id = v.id AND e.kind = 'variant'
+                WHERE e.id IS NULL AND NOT app.category_draft_only(p.category_id))
      OR EXISTS (SELECT 1 FROM app.catalog_entry e
                 WHERE (EXISTS (SELECT 1 FROM app.product p WHERE p.id = e.id)
                        OR EXISTS (SELECT 1 FROM app.variant v WHERE v.id = e.id))
@@ -585,6 +595,37 @@ BEGIN
     RAISE EXCEPTION 'app.catalog_entry: Stage 1''s catalog not wholly carried over'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
+END
+$$;
+
+-- One category's Stage 1 products and variants not yet adopted, at `at`, by `operator`: what
+-- `publishCategorySchema` carries over once it has published the version they follow (a category the
+-- migration left out). It answers the entries it made, families first, for the outbox. The caller
+-- holds the category, and the variants `FOR SHARE` before it (ADR-051), so each variant's status is
+-- read as a merge left it.
+CREATE FUNCTION app.adopt_stage_one_category(which app.id, at timestamptz, operator app.id)
+  RETURNS TABLE (entry_id app.id, entry_kind text, archived boolean)
+  LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  item record;
+  made text[] := '{}';
+BEGIN
+  FOR item IN SELECT p.id FROM app.product p
+              WHERE p.category_id = which AND NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.id)
+              ORDER BY p.created_at, p.id LOOP
+    PERFORM app.adopt_catalog_product(item.id, at, operator);
+    made := made || item.id::text;
+  END LOOP;
+  FOR item IN SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id
+              WHERE p.category_id = which AND NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = v.id)
+              ORDER BY v.created_at, v.id LOOP
+    PERFORM app.adopt_catalog_variant(item.id, at, operator);
+    made := made || item.id::text;
+  END LOOP;
+  RETURN QUERY
+    SELECT e.id, e.kind, e.archived_at IS NOT NULL FROM app.catalog_entry e
+    WHERE e.id::text = ANY (made)
+    ORDER BY pg_catalog.array_position(made, e.id::text);
 END
 $$;
 
