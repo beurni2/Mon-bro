@@ -5,10 +5,10 @@
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { join } from "node:path";
 import { router as navigation } from "expo-router";
-import { BackHandler, Linking } from "react-native";
+import { BackHandler, Linking, ScrollView } from "react-native";
 
 import { tb } from "../src/copy/index.ts";
-import { MOST_HELD_MS, STILL_MS } from "../src/ui/Screen.tsx";
+import { MOST_HELD_MS, SETTLED_MS, STILL_MS } from "../src/ui/Screen.tsx";
 import { expectNothingSaid, watchConsole } from "./console.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -311,11 +311,14 @@ test("a Lab state's body shows no scroll bar, as at rest; the app's own body kee
 });
 
 test('a "-bas" Lab state is marked ready only once its body has stopped changing height', async () => {
+  // The scroll view's mock shares one `scrollToEnd` among its instances.
+  const toEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
   await renderRouter(app, { initialUrl: "/lab/B02-numero-bas" });
   const mark = () => screen.queryByTestId("lab-ready-B02-numero-bas");
   expect(screen.getByTestId("signin-number")).toBeTruthy();
   expect(mark()).toBeNull();
   const body = () => bodyOf("signin-number").props;
+  toEnd.mockClear();
   // Each change of the content's height, or of the body's own, scrolls it to its end again and
   // starts the wait over.
   await act(() => {
@@ -328,8 +331,15 @@ test('a "-bas" Lab state is marked ready only once its body has stopped changing
     jest.advanceTimersByTime(STILL_MS - 1);
   });
   expect(mark()).toBeNull();
+  expect(toEnd).toHaveBeenCalledTimes(2);
+  // Once still, one more scroll on the settled layout, and the mark a moment later.
   await act(() => {
     jest.advanceTimersByTime(1);
+  });
+  expect(toEnd).toHaveBeenCalledTimes(3);
+  expect(mark()).toBeNull();
+  await act(() => {
+    jest.advanceTimersByTime(SETTLED_MS);
   });
   expect(mark()).toBeTruthy();
   // A change after the mark takes it back until the body is still again.
@@ -338,7 +348,7 @@ test('a "-bas" Lab state is marked ready only once its body has stopped changing
   });
   expect(mark()).toBeNull();
   await act(() => {
-    jest.advanceTimersByTime(STILL_MS);
+    jest.advanceTimersByTime(STILL_MS + SETTLED_MS);
   });
   expect(mark()).toBeTruthy();
 });
@@ -367,7 +377,7 @@ test('each Lab id renders afresh, even on the same screen: a "-bas" state reache
   // Two states of one screen (B01's), so only the id's own key makes the second start over.
   await renderRouter(app, { initialUrl: "/lab/B01-nouvel-invite-bas" });
   await act(() => {
-    jest.advanceTimersByTime(STILL_MS);
+    jest.advanceTimersByTime(STILL_MS + SETTLED_MS);
   });
   expect(screen.getByTestId("lab-ready-B01-nouvel-invite-bas")).toBeTruthy();
   // A link may push a new screen or give this one new parameters; the second is the harder case.
@@ -376,7 +386,7 @@ test('each Lab id renders afresh, even on the same screen: a "-bas" state reache
   });
   expect(screen.queryByTestId("lab-ready-B01-invite-de-retour-bas")).toBeNull();
   await act(() => {
-    jest.advanceTimersByTime(STILL_MS);
+    jest.advanceTimersByTime(STILL_MS + SETTLED_MS);
   });
   expect(screen.getByTestId("lab-ready-B01-invite-de-retour-bas")).toBeTruthy();
 });

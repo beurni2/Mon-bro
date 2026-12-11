@@ -21,12 +21,14 @@ export const OpensAtEnd = createContext(false);
  * each scroll, and a "-bas" body could be shot before its scroll to the end, so each run made a
  * new screenshot (docs/LIMITATIONS.md, 2026-12-10). In the Lab the body shows no bar, as it is at
  * rest, and a "-bas" body holds the mark until neither its content's height nor its own has
- * changed for `STILL_MS`, each change scrolling it to its end again; `MOST_HELD_MS` after its
- * first hold it lets go anyway, so a body that never settles still gets its screenshot. Nothing
- * else sets it. */
+ * changed for `STILL_MS`, each change scrolling it to its end again, then scrolls to its end once
+ * more on the settled layout and lets go `SETTLED_MS` later; `MOST_HELD_MS` after its first hold
+ * it lets go anyway, so a body that never settles still gets its screenshot. Nothing else sets
+ * it. */
 export type LabHold = () => () => void;
 export const InLab = createContext<LabHold | null>(null);
 export const STILL_MS = 600;
+export const SETTLED_MS = 200;
 export const MOST_HELD_MS = 5000;
 
 type Props = {
@@ -48,7 +50,7 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
   const atEnd = useContext(OpensAtEnd);
   const hold = useContext(InLab);
   const scroll = useRef<ScrollViewInstance>(null);
-  const still = useStill(atEnd ? hold : null);
+  const still = useStill(atEnd ? hold : null, scroll);
   const toEnd = atEnd
     ? () => {
         scroll.current?.scrollToEnd({ animated: false });
@@ -100,11 +102,14 @@ export function Screen({ title, onBack, backLabel, header, dock, children, testI
   );
 }
 
-/** For a "-bas" body in the Lab: a hold on the ready mark from the body's first effect, let go
- * once `STILL_MS` have passed since the last scroll to the end, or `MOST_HELD_MS` after the first
- * hold; the returned function restarts the wait, holding the mark again if it was let go. Outside
- * the Lab, nothing. */
-function useStill(hold: LabHold | null): (() => void) | null {
+/** For a "-bas" body in the Lab: a hold on the ready mark from the body's first effect. Once
+ * `STILL_MS` have passed since the last scroll to the end, one more scroll to the end, and the
+ * hold let go `SETTLED_MS` later: a scroll asked from a layout event can run on the native view
+ * before it takes its new height (on `app/st2-lab-scroll`'s first run, two "-bas" states at 200 %
+ * stopped short of their end), and only the last one counts. `MOST_HELD_MS` after the first hold,
+ * a last scroll and the hold let go whatever happens. The returned function restarts the wait,
+ * holding the mark again if it was let go. Outside the Lab, nothing. */
+function useStill(hold: LabHold | null, scroll: RefObject<ScrollViewInstance | null>): (() => void) | null {
   const restart = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (hold === null) return;
@@ -115,15 +120,22 @@ function useStill(hold: LabHold | null): (() => void) | null {
       release?.();
       release = null;
     };
+    const toEnd = () => {
+      scroll.current?.scrollToEnd({ animated: false });
+    };
     const wait = () => {
       if (over) return;
       release ??= hold();
       clearTimeout(timer);
-      timer = setTimeout(letGo, STILL_MS);
+      timer = setTimeout(() => {
+        toEnd();
+        timer = setTimeout(letGo, SETTLED_MS);
+      }, STILL_MS);
     };
     const most = setTimeout(() => {
       over = true;
       clearTimeout(timer);
+      toEnd();
       letGo();
     }, MOST_HELD_MS);
     restart.current = wait;
@@ -134,7 +146,7 @@ function useStill(hold: LabHold | null): (() => void) | null {
       restart.current = null;
       letGo();
     };
-  }, [hold]);
+  }, [hold, scroll]);
   return hold === null ? null : () => restart.current?.();
 }
 
