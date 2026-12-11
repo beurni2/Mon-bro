@@ -117,7 +117,7 @@ class Workflows(unittest.TestCase):
         step = text[text.index("      - name: the Lab's states on the emulator\n"):]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
         n, variants = app_steps.MAX_STATES, app_steps.VARIANTS
-        worst = (2 * app_steps.TOOL_TIMEOUT + app_steps.INSTALL_TIMEOUT
+        worst = (2 * app_steps.TOOL_TIMEOUT + app_steps.ADB_TIMEOUT + app_steps.INSTALL_TIMEOUT
                  + sum((len(app_steps.display(v)) + 2) * app_steps.ADB_TIMEOUT + app_steps.display_timeout(n)
                        + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
                  + len(app_steps.RESET) * app_steps.ADB_TIMEOUT)
@@ -377,6 +377,11 @@ class States(Scratch):
         with self.assertRaises(app_steps.StepError):
             app_steps.parse_states("not json", root=self.work)
 
+    def test_screens_whose_sheets_would_differ_only_in_case_are_refused(self):
+        with self.assertRaisesRegex(app_steps.StepError, "the screens B02 and b02 differ only in case"):
+            self.parse([{"id": "B02-a"}, {"id": "b02-b"}])
+        self.assertEqual(len(self.parse([{"id": "B02-a"}, {"id": "B02-b"}, {"id": "B03-a"}])), 3)
+
     def test_the_states_come_from_the_apps_script(self):
         seen = []
 
@@ -464,7 +469,9 @@ class FakeDevice:
             if variant == self.hang_at:
                 raise subprocess.TimeoutExpired(args, kwargs["timeout"])
             with open(flow_file, encoding="utf-8") as f:
-                names = re.findall(r'takeScreenshot: "([^"]+)"', f.read())
+                text = f.read()
+            self.flows = getattr(self, "flows", []) + [text]
+            names = re.findall(r'takeScreenshot: "([^"]+)"', text)
             for name in names:
                 if variant == self.fail_at and name == names[-1]:
                     write(os.path.join(output, "logs", "maestro.log"), "failed")
@@ -489,7 +496,11 @@ class Shoot(Scratch):
             with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
                 self.assertEqual([s["id"] for s in json.load(f)], ["B01-home", "B01-empty"])
             install = device.commands.index(["adb", "install", "-r", "/tmp/app.apk"])
-            self.assertEqual(device.commands[install - 1], app_steps.HIDE_ERROR_DIALOGS)
+            self.assertEqual(device.commands[install - 1], app_steps.PREPARE)
+            # Each flow leaves the app's own not-responding dialog alone: the pattern names the app.
+            self.assertEqual(len(device.flows), 3)
+            for text in device.flows:
+                self.assertIn(json.dumps(app_steps.OTHERS_NOT_RESPONDING.format(name="Mon Bro")), text)
             maestro = [c for c in device.commands if c[0] == "maestro"]
             self.assertEqual(len(maestro), 3)
             self.assertEqual(device.commands[-len(app_steps.RESET):], app_steps.RESET)
@@ -504,12 +515,17 @@ class Shoot(Scratch):
         self.assertEqual(app_steps.DEMO[:2], ["adb", "shell"])
         steps = app_steps.DEMO[2].split(" && ")
         demo = "am broadcast -a com.android.systemui.demo -e command"
-        self.assertEqual(steps, ["settings put global sysui_demo_allowed 1", f"{demo} enter",
-                                 f"{demo} clock -e hhmm 0840", f"{demo} battery -e level 100 -e plugged false",
-                                 f"{demo} network -e wifi hide -e mobile show -e datatype none -e level 4 -e fully true",
+        self.assertEqual(steps, ["settings put global sysui_demo_allowed 1",
+                                 "settings put secure icon_blacklist mobile,wifi,airplane,ethernet,vpn,location,sync",
+                                 f"{demo} enter", f"{demo} clock -e hhmm 0840",
+                                 f"{demo} battery -e level 100 -e plugged false",
+                                 f"{demo} network -e wifi hide -e mobile hide -e airplane hide",
                                  f"{demo} notifications -e visible false"])
-        # Demo mode ends with the run, before the display is reset.
-        self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit"])
+        # Demo mode is allowed before the app is installed, and ends with the run, its hidden icons
+        # shown again, before the display is reset.
+        self.assertEqual(app_steps.PREPARE, ["adb", "shell", "settings put global hide_error_dialogs 1 && "
+                                                             "settings put global sysui_demo_allowed 1"])
+        self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit && settings delete secure icon_blacklist"])
 
     def test_a_failure_resets_the_display_keeps_maestros_output_and_names_whats_missing(self):
         out = os.path.join(self.root, "out")
@@ -915,8 +931,14 @@ class Sheets(Scratch):
         pages = {os.path.basename(args[-1]): sum(a.startswith("png:") for a in args) for args in seen}
         self.assertEqual(pages, {f"contact-B05-{variant}-p{n}.jpg": count for variant in app_steps.VARIANTS
                                  for n, count in ((1, 12), (2, 1))})
-        # Every page keeps six columns, so a screen's pages line up.
+        # Every page is laid out six screenshots wide, so a screen's pages line up.
         self.assertEqual({args[args.index("-tile") + 1] for args in seen}, {"6x"})
+
+    def test_a_screen_of_more_pages_than_names_allow_is_refused(self):
+        self.shots([{"id": "B05-a"}])
+        with mock.patch.object(web_evidence, "pages", return_value=[["x"]] * 100):
+            with self.assertRaisesRegex(app_steps.StepError, "100 pages of B05's 390 screenshots: more than 99"):
+                app_steps.sheets(self.folder, run=lambda args, **kwargs: None)
 
     def test_a_screenshot_no_sheet_can_hold_is_refused_by_name(self):
         self.shots([{"id": "B05-long"}], png(1170, 40000))
@@ -930,6 +952,15 @@ class Check(Scratch):
         self.assertEqual(len(shots), 6)
         self.assertEqual(sheet_names, ["contact-B01-320.jpg", "contact-B01-390-200.jpg", "contact-B01-390.jpg"])
         self.assertEqual(beside, ["beside-B01-home.jpg"])
+
+    def test_the_readme_lists_a_screens_sheets_by_display_then_page(self):
+        names = ["contact-B05-390-p10.jpg", "contact-B05-320.jpg", "contact-A01-390.jpg", "contact-B05-390-p2.jpg"]
+        text = app_steps.readme("b", SHA, "https://example.invalid/run/1", ["B05-a-390.png"], names, [])
+        listed = re.findall(r"^- `(contact-[^`]+)`", text, re.M)
+        self.assertEqual(listed, ["contact-A01-390.jpg", "contact-B05-390-p2.jpg", "contact-B05-390-p10.jpg",
+                                  "contact-B05-320.jpg"])
+        self.assertIn("B05's contact sheet at 390 points, page 10.", text)
+        self.assertEqual(list(app_steps.DISPLAYS), list(app_steps.VARIANTS))
 
     def test_a_sheets_name_says_its_screen_display_and_page(self):
         self.assertEqual(app_steps.SHEET.fullmatch("contact-B02-390-200.jpg").groups(), ("B02", "390-200", None))
@@ -1043,8 +1074,8 @@ class Publish(Scratch):
         with open(os.path.join(folder, "README.md"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("`shots/`: 6 screenshots of 2 states.", text)
-        self.assertIn("- `contact-B01-390-200.jpg`: B01's contact sheet at 390-200.", text)
-        self.assertIn("demo mode", text)
+        self.assertIn("- `contact-B01-390-200.jpg`: B01's contact sheet at 390 points with 200 % text.", text)
+        self.assertIn("demo mode: 8:40", text)
         self.assertIn("https://example.invalid/run/2", text)
         log = self.sh("git", "log", "--format=%an|%s", "-1", cwd=clone).strip()
         self.assertEqual(log, "github-actions[bot]|api/st0-app-check 0123456: app screenshots")
