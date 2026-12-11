@@ -83,7 +83,7 @@ This lane's rows since the split, by the same keys as `docs/JOURNAL.md` section 
 | T68 | Nowhere yet: the AI module and its adapters (ADR-047), Stage 2A | Nothing yet; the leak scanner over prompts planned | planned | AI sees only what its task needs |
 | T69 | Nowhere yet: models, switches and budgets, Stage 2A (S14) | Nothing yet | planned | One model per role; AI can be switched off |
 | T70 | Nowhere yet: cloud transcription, Stage 2A (ADR-049); on-device, Stage 5 | Nothing yet | planned | Voice is consented, editable speech-to-text |
-| T71 | Nowhere yet: catalog media (ADR-046), Stage 2's slice 2b | Nothing yet; CAT-04 and CAT-08 planned | planned | Catalog photographs approved, labelled, honest |
+| T71 | Nowhere yet: catalog media (ADR-046), Stage 2's slice 2p (`docs/plans/stage-2-api.md` section 4.2) | Nothing yet; CAT-04 and CAT-08 planned | planned | Catalog photographs approved, labelled, honest |
 | T72 | Nowhere yet: offer and quote snapshots from Stage 2's slice 4; Plans d'offre in Stage 6 | Nothing yet; CAT-08 and CAT-11 planned | planned | Commitments keep their snapshot |
 | T73 | Nowhere yet: proposal cards, Stage 2's B09 and Stage 6 | Nothing yet | planned | Proposals stay factual |
 
