@@ -34,6 +34,12 @@ Until that commit is on `main`, this slice builds the readings agreed for "no":
 
 When part 3 merges, the three come in: in this branch if it is still open, otherwise in 3b.
 
+**Part 3 merged** (api PR #95, `cc55efd`, 14:51 UTC on 11 December) while 3a was in review, and 3a merged first (PR #98, `961c00c`). Since 3b waits for the api lane's slice 2d, the three come in a small branch of their own, `app/st2-mes-produits-catalog`, from `main` at `961c00c`:
+- **F06's availability.** "Disponibilité" with "Disponible", "Inconnue" and "Indisponible" as radio rows, as F06 draws them, "Inconnue" chosen unless the person says otherwise. The choice is kept with the product in the selection (`src/pro/selection.ts` `Picked.availability`; a note written before it has none and reads "Inconnue", and a value the app never wrote drops that product). Each row sends it only when it isn't unknown (`BranchProductSelection.availability`, which the contract reads as unknown when left out), so a registration in flight written by 3a is the same body and keeps its key (T54). F07 shows it. A condition already in Mes produits (active or paused) takes none: registering it again changes nothing there, its availability included (the contract), so F06 leaves the rows off with "Cet état est déjà dans Mes produits : sa disponibilité se change depuis Mes produits." and F07 shows the availability the branch holds (built from components, new copy).
+- **"Marque".** A field like "Sous-catégorie": "Toutes", then the brands `listCatalogBrands` names for the search's words, subcategory and shop type (never its brand), by name, each spelling once (accents and case aside), leaving out a name the search's `brand` filter couldn't take (empty or past 60 characters), up to three pages of a hundred (a catalog with more lists its first 300). The list is read only when the field opens, and while a brand is chosen: a brand the other filters no longer leave is dropped once their whole list says so, and the search waits for that list, so it never says "Aucun produit trouvé" for a filter F11 doesn't show. A list that can't be read, or can't be read offline, says so under the open choices with "Réessayer" ("La liste des marques n’a pas pu être chargée." or the usual connection line, a polite live region; built from components, new copy); the search itself goes on with "Toutes". The count each brand comes with isn't shown: F05 draws none.
+- **"Page N sur M".** M is `ceil(total / 10)`, never under the page reached, nor under one more while there's a next page, nor under 1 (`src/api/products.ts` `pagesOf`), since the count is read with each page and may move by a few (the contract's `total`). Settled words or filters that change forget the pages reached, so coming back to earlier filters starts from page 1 too (3a kept them, against its own comment).
+- **Lab:** `M07-recherche-marques` (the open list), `M07-recherche-marques-erreur` (a list not read), `M07-variante-deja-enregistree` (a condition already held), with no frame.
+
 ## Where it lives
 
 The frames put Mes produits under **Boutique**: F02's tab bar has Boutique active, and Android's Back returns to Boutique. The Stage 2 plan's row said Offres. The UI/UX spec names no tab for M07, and Claude Design's frame decides, so it goes under Boutique. Boutique's Verification and Rôle actif views gain a "Mes produits" link before "Stock de la boutique" (built from components, as Stage 1's stock link was).
@@ -165,7 +171,7 @@ Loading, error and denied use the shared components that Stage 1's Lab already s
 
 ## Known differences, for the inventory
 
-- F06's availability choice and F05's "sur N" wait for the api lane's part 3. "Marque" is a text field until then.
+- ~~F06's availability choice and F05's "sur N" wait for the api lane's part 3. "Marque" is a text field until then.~~ Brought in by `app/st2-mes-produits-catalog`.
 - The bulk selection's entry on F02 is built from components.
 - F02's pending card is 3b's.
 - F09's count spells digits ("vos 2 sélections"), where the frame writes "deux".

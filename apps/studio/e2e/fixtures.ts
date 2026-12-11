@@ -611,6 +611,168 @@ const catalogError = (code: string, message: string, request_id: string, extra: 
   ...extra,
 });
 
+// S02 / Schémas de catégorie (F23): the tree F23 draws, and Téléviseurs' schema in two versions: the
+// first published, the second a draft that compares the screen "at least", adds Smart TV and HDR and
+// an 8K choice.
+const category = (id: string, name: string, depth: number, parent?: string, fields: object = {}) => ({
+  id,
+  name,
+  ...(parent === undefined ? {} : { parent_id: parent }),
+  depth,
+  entries: 0,
+  version: 1,
+  updated_at: "2026-11-30T10:00:00Z",
+  ...fields,
+});
+const screen = {
+  type: "number",
+  key: "ecran_pouces",
+  label: "Taille d’écran",
+  required: true,
+  on_card: true,
+  comparison: "equal",
+  unit: "pouces",
+};
+const wifiAttribute = {
+  type: "boolean",
+  key: "wifi",
+  label: "Wi-Fi",
+  required: false,
+  on_card: true,
+  comparison: "equal",
+};
+const resolutionChoices = [
+  { value: "hd", label: "HD" },
+  { value: "full_hd", label: "Full HD" },
+  { value: "uhd_4k", label: "4K" },
+];
+const resolutionAttribute = {
+  type: "choice",
+  key: "resolution",
+  label: "Résolution",
+  required: false,
+  on_card: false,
+  comparison: "equal",
+  choices: resolutionChoices,
+};
+const smartAttribute = {
+  type: "boolean",
+  key: "smart_tv",
+  label: "Smart TV",
+  required: false,
+  on_card: true,
+  comparison: "equal",
+};
+const hdrAttribute = {
+  type: "boolean",
+  key: "hdr",
+  label: "HDR",
+  required: false,
+  on_card: false,
+  comparison: "equal",
+};
+const schemaV1 = {
+  number: 1,
+  state: "published",
+  attributes: [screen, wifiAttribute, resolutionAttribute],
+  saved_at: "2026-12-01T09:00:00Z",
+  saved_by: ben,
+  published_at: "2026-12-01T09:05:00Z",
+  published_by: ben,
+};
+const draftV2Attributes = [
+  { ...screen, comparison: "at_least" },
+  smartAttribute,
+  wifiAttribute,
+  { ...resolutionAttribute, choices: [...resolutionChoices, { value: "uhd_8k", label: "8K" }] },
+  hdrAttribute,
+];
+const draftV2 = (attributes: readonly object[] = draftV2Attributes) => ({
+  number: 2,
+  state: "draft",
+  attributes,
+  saved_at: "2026-12-02T08:30:00Z",
+  saved_by: ben,
+});
+const televiseursCategory = (fields: object = {}) =>
+  category("cat_televiseurs", "Téléviseurs", 2, "cat_electronique", {
+    schema: schemaV1,
+    draft_schema: draftV2(),
+    entries: 5,
+    version: 4,
+    updated_at: "2026-12-02T08:30:00Z",
+    ...fields,
+  });
+const televiseursPublished = {
+  ...category("cat_televiseurs", "Téléviseurs", 2, "cat_electronique"),
+  schema: { ...draftV2(), state: "published", published_at: SERVER_TIME, published_by: ben },
+  entries: 5,
+  version: 5,
+  updated_at: SERVER_TIME,
+};
+const dolbyAttribute = {
+  type: "boolean",
+  key: "dolby_vision",
+  label: "Dolby Vision",
+  required: false,
+  on_card: false,
+  comparison: "equal",
+};
+const televiseursSaved = televiseursCategory({
+  draft_schema: { ...draftV2([...draftV2Attributes, dolbyAttribute]), saved_at: SERVER_TIME },
+  version: 5,
+  updated_at: SERVER_TIME,
+});
+const categories = {
+  operation: "listStudioCategories",
+  method: "GET",
+  path: "/v1/studio/categories",
+  status: 200,
+} as const;
+const studioCategory = {
+  operation: "getStudioCategory",
+  method: "GET",
+  path: "/v1/studio/categories/{category_id}",
+  status: 200,
+} as const;
+const schemaDraft = {
+  operation: "saveCategorySchemaDraft",
+  method: "PUT",
+  path: "/v1/studio/categories/{category_id}/schema-draft",
+  status: 200,
+} as const;
+const schemaPublication = {
+  operation: "publishCategorySchema",
+  method: "POST",
+  path: "/v1/studio/categories/{category_id}/schema-publications",
+  status: 201,
+} as const;
+const categoryCreation = {
+  operation: "createStudioCategory",
+  method: "POST",
+  path: "/v1/studio/categories",
+  status: 201,
+} as const;
+const invalidRequest = (request_id: string, param: string) => ({
+  code: "INVALID_REQUEST",
+  message: "La demande est incomplète ou mal formée.",
+  request_id,
+  param,
+});
+const categoryTree = [
+  category("cat_alimentation", "Alimentation", 1, undefined, { entries: 2 }),
+  category("cat_electronique", "Électronique", 1, undefined, { entries: 1 }),
+  category("cat_vetements", "Vêtements", 1),
+  category("cat_polos", "Polos", 2, "cat_vetements"),
+  category("cat_riz", "Riz", 2, "cat_alimentation", { schema: { ...schemaV1, attributes: [] }, entries: 3 }),
+  televiseursCategory(),
+];
+// Réfrigérateurs, just created under Électronique: its schema an empty draft.
+const refrigerateurs = category("cat_refrigerateurs", "Réfrigérateurs", 2, "cat_electronique", {
+  draft_schema: { number: 1, state: "draft", attributes: [], saved_at: SERVER_TIME, saved_by: ben },
+  updated_at: SERVER_TIME,
+});
+
 export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Localités et zones, as F27 opens it: Ouagadougou not yet open, its zones ready.
   "web-ouagadougou-closed": {
@@ -1345,5 +1507,78 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       archived_at: "2026-12-02T08:41:00Z",
     },
     bodies: families,
+  },
+  // F23's tree: Électronique and Téléviseurs (its schema published, a draft waiting), Vêtements and
+  // Polos, Alimentation and Riz.
+  "web-categories": {
+    ...categories,
+    body: { items: categoryTree },
+  },
+  // The tree once Réfrigérateurs is created under Électronique.
+  "web-categories-refrigerateurs": {
+    ...categories,
+    body: { items: [...categoryTree, refrigerateurs] },
+  },
+  // No category yet.
+  "web-categories-empty": { ...categories, body: { items: [] } },
+  // Téléviseurs read with its draft, then, after its publication, with version 2 published.
+  "web-category-televiseurs": {
+    ...studioCategory,
+    body: televiseursCategory(),
+    inTurn: [televiseursCategory(), televiseursPublished],
+  },
+  // Téléviseurs with its draft, however often it's read.
+  "web-category-televiseurs-draft": { ...studioCategory, body: televiseursCategory() },
+  // Téléviseurs read by the editor and by its save, then, once the draft is saved, with Dolby Vision.
+  "web-category-televiseurs-saved": {
+    ...studioCategory,
+    body: televiseursSaved,
+    inTurn: [televiseursCategory(), televiseursCategory(), televiseursSaved],
+  },
+  // Téléviseurs saved by someone else since the editor read it: version 6, its draft without HDR.
+  "web-category-televiseurs-moved": {
+    ...studioCategory,
+    body: televiseursCategory({ draft_schema: draftV2(draftV2Attributes.slice(0, 4)), version: 6 }),
+    inTurn: [
+      televiseursCategory(),
+      televiseursCategory(),
+      televiseursCategory({ draft_schema: draftV2(draftV2Attributes.slice(0, 4)), version: 6 }),
+    ],
+  },
+  // Téléviseurs with no draft: version 1 published only.
+  "web-category-televiseurs-v1": {
+    ...studioCategory,
+    body: {
+      ...category("cat_televiseurs", "Téléviseurs", 2, "cat_electronique"),
+      schema: schemaV1,
+      entries: 5,
+      version: 3,
+    },
+  },
+  // Réfrigérateurs, just created.
+  "web-category-refrigerateurs": { ...studioCategory, body: refrigerateurs },
+  // The draft saved, with Dolby Vision added.
+  "web-schema-saved": { ...schemaDraft, body: televiseursSaved },
+  // The API refuses a key an older published version gave another meaning.
+  "web-schema-refused": {
+    ...schemaDraft,
+    status: 422,
+    body: invalidRequest("req_web_schema_refused", "attributes"),
+  },
+  // Version 2 published.
+  "web-schema-published": { ...schemaPublication, body: televiseursPublished },
+  // Réfrigérateurs created under Électroménager.
+  "web-category-created": {
+    ...categoryCreation,
+    body: category("cat_refrigerateurs", "Réfrigérateurs", 2, "cat_electromenager", {
+      draft_schema: { number: 1, state: "draft", attributes: [], saved_at: SERVER_TIME, saved_by: ben },
+      updated_at: SERVER_TIME,
+    }),
+  },
+  // A name the parent already holds.
+  "web-category-name-taken": {
+    ...categoryCreation,
+    status: 422,
+    body: invalidRequest("req_web_category_name_taken", "name"),
   },
 };

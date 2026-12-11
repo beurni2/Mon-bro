@@ -284,12 +284,21 @@
     "reference": "design/reference/screens/M07-recherche.png"
   },
   {
+    "id": "M07-recherche-marques"
+  },
+  {
+    "id": "M07-recherche-marques-erreur"
+  },
+  {
     "id": "M07-aucun-resultat",
     "reference": "design/reference/screens/M07-aucun-resultat.png"
   },
   {
     "id": "M07-variante-et-etat",
     "reference": "design/reference/screens/M07-variante-et-etat.png"
+  },
+  {
+    "id": "M07-variante-deja-enregistree"
   },
   {
     "id": "M07-verifier-la-selection",

@@ -27,12 +27,17 @@ RUN npm pack --silent pnpm@12.26.0 @pnpm/exe.linux-x64@12.26.0 > /dev/null \
 # The workspace's files and the manifests of the app and the workspace packages it builds with,
 # with the root's, whose TypeScript and Node types the build's type check uses.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/contracts/package.json packages/contracts/
 COPY packages/design-tokens/package.json packages/design-tokens/
+COPY packages/domain/package.json packages/domain/
 COPY apps/site/package.json apps/site/
 RUN /usr/local/lib/node_modules/@pnpm/exe.linux-x64/pnpm install --frozen-lockfile --filter monbro --filter "@monbro/site..."
 # The sources the build reads, each tracked by git: no test, no test configuration, no dotfile (the
 # allowlist). next-env.d.ts is git-ignored, so `next build` writes it here.
+COPY packages/contracts/src packages/contracts/src
+COPY packages/contracts/strings packages/contracts/strings
 COPY packages/design-tokens/generated packages/design-tokens/generated
+COPY packages/domain/src packages/domain/src
 COPY apps/site/next.config.ts apps/site/next.config.ts
 COPY apps/site/tsconfig.json apps/site/tsconfig.json
 COPY apps/site/proxy.ts apps/site/proxy.ts
