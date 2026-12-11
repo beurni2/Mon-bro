@@ -1,7 +1,12 @@
 # The public site's dev Fly app (docs/plans/stage-0-deploy.md section 1; docs/TECH-DESIGN.md
 # section 8). The image comes from Fly's registry, pushed and checked by `ops deploy`
 # (tools/ops/src/deploy.ts), so there is no [build]; its command is the image's own
-# (infra/site/Dockerfile). It has no secret and no setting of its own.
+# (infra/site/Dockerfile). It has no secret.
+#
+# Only public values are set here (T57): the API's address is the contract's `dev` server, which the
+# site's server calls for W03 (getPublicStorefront, listStorefrontReviews); SUPABASE_URL is the API's
+# own (infra/api/fly.toml), whose Storage host the site's img-src allows for a storefront's photos.
+# Without either the site still starts and answers /, and a storefront shows its unavailable state.
 # tools/ops/src/deploy-files.test.ts reads this file against the Dockerfile and the repository.
 
 app = "monbro-site-dev"
@@ -12,6 +17,10 @@ kill_timeout = 30
 
 [deploy]
   strategy = "rolling"
+
+[env]
+  MONBRO_API_URL = "https://monbro-api-dev.fly.dev"
+  SUPABASE_URL = "https://ysffgnrklsuomorlvqfb.supabase.co"
 
 # `dev` pays for what it uses: the site stops when idle and starts on the next request.
 [http_service]

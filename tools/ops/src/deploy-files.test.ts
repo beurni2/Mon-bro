@@ -133,7 +133,7 @@ const WEB = ["site", "studio"] as const;
 /** The only settings a fly.toml may set, each public (T57); every secret was staged by `ops`. */
 const ENV_ALLOWED: Readonly<Record<DevApp, readonly string[]>> = {
   api: ["MONBRO_ENV", "SUPABASE_URL"],
-  site: [],
+  site: ["MONBRO_API_URL", "SUPABASE_URL"],
   studio: ["MONBRO_API_URL"],
 };
 const SECRET_LIKE = /KEY|TOKEN|SECRET|PASSWORD|DATABASE|CODES|PRIVATE/u;
@@ -252,8 +252,13 @@ describe.each(APPS)("infra/%s/fly.toml", (app) => {
       const ref = /^DEV_PROJECT_REF = "([a-z]{20})"$/mu.exec(read("tools/ci/ops_steps.py"))?.[1];
       expect(env["SUPABASE_URL"]).toBe(`https://${ref ?? "(none)"}.supabase.co`);
     }
-    if (app === "studio") {
-      // The contract's `dev` server, which Studio's server calls.
+    if (app === "site") {
+      // The API's own Storage address, whose host the site's img-src allows (W03's photos).
+      const api = flyToml("infra/api/fly.toml").get("env")?.[0] ?? {};
+      expect(env["SUPABASE_URL"]).toBe(api["SUPABASE_URL"]);
+    }
+    if (app === "studio" || app === "site") {
+      // The contract's `dev` server, which the web apps' servers call.
       const server = /servers: \[\s*\{ url: "([^"]+)"/u.exec(read("packages/contracts/src/document.ts"))?.[1];
       expect(env["MONBRO_API_URL"]).toBe(server);
       expect(server).toBe(`https://${DEV_APPS.api.name}.fly.dev`);
