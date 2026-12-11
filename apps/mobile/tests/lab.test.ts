@@ -88,7 +88,13 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
   // Stage 1's shared-catalog search, kept for M11 until slice 3b, and the offline list: no frame.
-  for (const id of ["M07-catalogue-partage", "M07-mes-produits-hors-connexion"])
+  for (const id of [
+    "M07-catalogue-partage",
+    "M07-mes-produits-hors-connexion",
+    "M07-recherche-marques",
+    "M07-recherche-marques-erreur",
+    "M07-variante-deja-enregistree",
+  ])
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 

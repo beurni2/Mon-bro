@@ -84,6 +84,7 @@ import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import { fixtures, labCatalog, labMerchant, labProducts, labServerTime } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
+import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
@@ -301,7 +302,9 @@ const products = (offline: boolean, none = false) =>
     />,
   );
 const { tcl, poloM, poloS, hisense } = labProducts.cards;
-const productSearch = (none: boolean) =>
+/** F05 as the Lab shows it: no result (F11), or "Marque" open with its list, or with a list
+ * that couldn't be read (built from components). */
+const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "closed") =>
   shop(
     <ProductSearch
       header={awaHeader}
@@ -312,9 +315,12 @@ const productSearch = (none: boolean) =>
       subcategories={labProducts.subcategories}
       subcategory={null}
       onSubcategory={noop}
-      brand=""
+      brands={brands === "failed" ? null : labProducts.brands}
+      brandsState={brands === "failed" ? "failed" : null}
+      onBrandsRetry={noop}
+      brand={null}
       onBrand={noop}
-      open={null}
+      open={brands === "closed" ? null : "brand"}
       onOpen={noop}
       results={
         none
@@ -323,12 +329,34 @@ const productSearch = (none: boolean) =>
       }
       onTick={noop}
       page={1}
+      pages={pagesOf(labProducts.total, 1, true)}
       onNext={noop}
       selected={none ? 0 : 2}
       full={false}
       onReview={noop}
       onNotListed={noop}
       onChangeSearch={noop}
+    />,
+  );
+/** F06, or F06 with the condition chosen already in Mes produits (built from components). */
+const variantCheck = (held: boolean) =>
+  shop(
+    <VariantCheck
+      header={awaHeader}
+      place={awaPlace}
+      role={awaManager}
+      card={{ ...cardOf(tcl), exact: exactLine(tcl) }}
+      conditions={[
+        { value: "new", label: conditionWord("new"), registered: held },
+        { value: "used", label: conditionWord("used"), registered: false },
+      ]}
+      condition="new"
+      onCondition={noop}
+      availability="unknown"
+      onAvailability={noop}
+      held={held}
+      gone={false}
+      onConfirm={noop}
     />,
   );
 const rowsOf = (outcome?: (index: number) => RowView["outcome"]): RowView[] =>
@@ -729,24 +757,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M07-recherche": () => productSearch(false),
   "M07-recherche-bas": () => atEnd(productSearch(false)),
+  "M07-recherche-marques": () => productSearch(false, "open"),
+  "M07-recherche-marques-erreur": () => productSearch(false, "failed"),
   "M07-aucun-resultat": () => productSearch(true),
-  "M07-variante-et-etat": () =>
-    shop(
-      <VariantCheck
-        header={awaHeader}
-        place={awaPlace}
-        role={awaManager}
-        card={{ ...cardOf(tcl), exact: exactLine(tcl) }}
-        conditions={[
-          { value: "new", label: conditionWord("new"), registered: false },
-          { value: "used", label: conditionWord("used"), registered: false },
-        ]}
-        condition="new"
-        onCondition={noop}
-        gone={false}
-        onConfirm={noop}
-      />,
-    ),
+  "M07-variante-et-etat": () => variantCheck(false),
+  // At its foot, where the held condition's line sits under the availability rows.
+  "M07-variante-deja-enregistree": () => atEnd(variantCheck(true)),
   "M07-verifier-la-selection": () =>
     shop(
       <SelectionReview

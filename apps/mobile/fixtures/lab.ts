@@ -257,6 +257,10 @@ export const labProducts = {
     { id: "cat_tv", name: "Téléviseurs" },
     { id: "cat_vetements", name: "Vêtements" },
   ],
+  /** F05's "Marque": the brands among the results (the polos name none). */
+  brands: ["Hisense", "TCL"],
+  /** F05's count: two pages of ten. */
+  total: 14,
   /** F08's last try and F09's answer, as the frames write them. */
   triedAt: "2026-12-02T09:05:00.000Z",
   doneAt: "2026-12-02T09:10:00.000Z",
