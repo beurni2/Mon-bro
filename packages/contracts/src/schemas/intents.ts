@@ -1,0 +1,600 @@
+// Trouve-moi ça (spec §4, §5; ai §5, §7; cat §8; T8, T26, T64, T65, T66, T72, T73): a buyer's request by
+// catalog identity, the shops' leads through the one eligibility predicate, their private offers,
+// the request's matches and its threads. The budget is the request owner's alone: it's in `Intent`
+// and in no schema a shop reads (T8). A shop sees a request by its reference, never a buyer's name or
+// phone (FQ48), and never another shop's offer (T10).
+import Type from "typebox";
+
+import {
+  amountXof,
+  BranchRef,
+  count,
+  displayText,
+  id,
+  input,
+  instant,
+  noteText,
+  page,
+  serverTime,
+  version,
+  ZoneRef,
+} from "../common.ts";
+import { named, opt, tagged } from "../registry.ts";
+import { CatalogEntryKind, CatalogImage, CatalogVariantSummary, ItemCondition, Pack } from "./catalog.ts";
+import { UploadContentType, UploadStatus } from "./uploads.ts";
+
+const ATTRIBUTE_KEY = "^[a-z][a-z0-9_]{0,39}$";
+
+// What the buyer asks for.
+
+export const IntentCondition = named(
+  "IntentCondition",
+  "The condition the buyer accepts (spec §4): new, used, or either.",
+  Type.Enum(["new", "used", "either"]),
+);
+
+export const IntentWarranty = named(
+  "IntentWarranty",
+  "Whether the buyer needs a warranty (spec §4): required filters offers; preferred is shown; not_needed says nothing.",
+  Type.Enum(["required", "preferred", "not_needed"]),
+);
+
+export const RequirementImportance = named(
+  "RequirementImportance",
+  'required: an offer must meet it, and an unknown value never does (cat §8.1); preferred: shown, never a filter. "Je ne sais pas" is no requirement at all, so it\'s never sent (ai §5.2).',
+  Type.Enum(["required", "preferred"]),
+);
+
+export const RequirementSource = named(
+  "RequirementSource",
+  "Where a requirement came from (ai §5.1): explicit, the buyer chose it; confirmed, proposed and confirmed by the buyer; default, a default the buyer kept. An unconfirmed proposal is never sent.",
+  Type.Enum(["explicit", "confirmed", "default"]),
+);
+
+const requirementInputFields = {
+  key: Type.String({ pattern: ATTRIBUTE_KEY, description: "A key of the product's category schema." }),
+  importance: RequirementImportance,
+  source: RequirementSource,
+};
+export const ChoiceRequirementInput = named(
+  "ChoiceRequirementInput",
+  "A choice attribute's required or preferred value: one of the schema's choices.",
+  input({ type: Type.Literal("choice"), ...requirementInputFields, value: Type.String({ pattern: ATTRIBUTE_KEY }) }),
+);
+export const NumberRequirementInput = named(
+  "NumberRequirementInput",
+  "A number attribute's value, in the schema's unit, compared as the schema says (equal, at least or at most).",
+  input({ type: Type.Literal("number"), ...requirementInputFields, value: Type.Number() }),
+);
+export const BooleanRequirementInput = named(
+  "BooleanRequirementInput",
+  "A yes-or-no attribute's value.",
+  input({ type: Type.Literal("boolean"), ...requirementInputFields, value: Type.Boolean() }),
+);
+export const RequirementInput = tagged(
+  "RequirementInput",
+  "One requirement on the product's attributes (ai §5.1). Its key and type must be the category schema's: another answers INVALID_REQUEST naming `requirements`.",
+  "type",
+  [ChoiceRequirementInput, NumberRequirementInput, BooleanRequirementInput],
+);
+
+const requirementFields = {
+  key: Type.String({ pattern: ATTRIBUTE_KEY }),
+  label: Type.String({ description: 'The schema\'s label: "Écran".' }),
+  display: Type.String({ description: 'As shown: "43 pouces", "Oui".' }),
+  importance: RequirementImportance,
+  source: RequirementSource,
+};
+export const ChoiceRequirement = named(
+  "ChoiceRequirement",
+  "A choice attribute's required or preferred value.",
+  Type.Object({ type: Type.Literal("choice"), ...requirementFields, value: Type.String() }),
+);
+export const NumberRequirement = named(
+  "NumberRequirement",
+  "A number attribute's value and how it's compared.",
+  Type.Object({
+    type: Type.Literal("number"),
+    ...requirementFields,
+    value: Type.Number(),
+    comparison: Type.Enum(["equal", "at_least", "at_most"]),
+  }),
+);
+export const BooleanRequirement = named(
+  "BooleanRequirement",
+  "A yes-or-no attribute's value.",
+  Type.Object({ type: Type.Literal("boolean"), ...requirementFields, value: Type.Boolean() }),
+);
+export const Requirement = tagged("Requirement", "One requirement, with its label and value as shown.", "type", [
+  ChoiceRequirement,
+  NumberRequirement,
+  BooleanRequirement,
+]);
+
+export const IntentProductInput = named(
+  "IntentProductInput",
+  "The published catalog entry the request names, family or exact variant, with the version the buyer saw (T64). An entry that isn't published answers NOT_FOUND naming `entry_id`; a version no longer current, INVALID_REQUEST naming `version`: read the entry again.",
+  input({ entry_id: id(), version: Type.Integer({ minimum: 1 }) }),
+);
+
+export const IntentProduct = named(
+  "IntentProduct",
+  "The request's product as snapshotted when it was published or revised (T64, T72): what shops answer, whatever the catalog does later.",
+  Type.Object({
+    kind: CatalogEntryKind,
+    entry_id: id(),
+    version: Type.Integer({ minimum: 1, description: "The catalog version it names." }),
+    title: Type.String(),
+    brand: opt(Type.String()),
+    model: opt(Type.String()),
+    grade: opt(Type.String()),
+    pack: opt(Pack),
+    image: opt(CatalogImage),
+    archived: Type.Boolean({
+      description:
+        "The entry was archived since: the request stays open with its offers, but no branch becomes eligible for it; revise it to another product or close it (cat §2.3).",
+    }),
+  }),
+);
+
+const termFields = {
+  product: IntentProductInput,
+  requirements: Type.Array(RequirementInput, {
+    maxItems: 40,
+    description: "The requirements on the product's attributes; a family's required attributes must each be here.",
+  }),
+  condition: IntentCondition,
+  quantity: Type.Integer({ minimum: 1, maximum: 1000, description: "How many: 1 unless the buyer says." }),
+  extra_zone_ids: opt(
+    Type.Array(id(), {
+      minItems: 1,
+      maxItems: 50,
+      uniqueItems: true,
+      description:
+        'Active zones added to Mes zones for this request only (B07: "Ajouter des zones à cette recherche"; spec §28: extra zones). Mes zones themselves come from the profile.',
+    }),
+  ),
+};
+
+export const IntentPreviewRequest = named(
+  "IntentPreviewRequest",
+  "A draft's terms, to count the branches eligible for them before publishing (ai §7.3). Nothing is kept.",
+  input(termFields),
+);
+
+export const IntentPreview = named(
+  "IntentPreview",
+  "How many branches the eligibility predicate admits for the draft's terms now (T65): real eligible branches, never stock, prices or quotes, naming none (ai §7.3; T73). Zero is answered as zero: publishing would reach nobody.",
+  Type.Object({ eligible_branches: count("Branches eligible now."), server_time: serverTime() }),
+);
+
+const photoIds = (description: string) =>
+  Type.Array(id(), { maxItems: 4, uniqueItems: true, description: `${description} Each must be ready.` });
+
+export const IntentCreate = named(
+  "IntentCreate",
+  'Publish a request (spec §4; ai §7.3): the product by catalog identity, the requirements, the condition, the quantity, the private budget for that quantity, the zones, the description and photos. One `Idempotency-Key` across every retry of "Publier ma recherche".',
+  input({
+    ...termFields,
+    max_total_xof: amountXof(
+      '"Budget total pour cette quantité": private to the buyer; the server compares offers with it and no shop ever reads it (T8).',
+      1,
+    ),
+    description: noteText(
+      1000,
+      "What the buyer wrote, which shops read (FQ66). The app shows it as shops will, warning when it looks like contact details (T14).",
+    ),
+    accepts_alternatives: Type.Boolean({
+      description: 'Whether a shop may offer another of its registered products, labelled "Alternative" (spec §5).',
+    }),
+    warranty: IntentWarranty,
+    photo_upload_ids: opt(photoIds("The buyer's `request_photo` uploads, which shops read through short-lived URLs.")),
+  }),
+);
+
+export const PrivatePhoto = named(
+  "PrivatePhoto",
+  "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, or an offer's photo of the actual item. Never cached, logged or shared; ask again once it expires.",
+  Type.Object({
+    id: id(),
+    url: Type.String({ format: "uri", pattern: "^https://", description: "Works until `url_expires_at`." }),
+    url_expires_at: instant("When the URL stops working: an hour at most."),
+  }),
+);
+
+export const IntentState = named(
+  "IntentState",
+  "active: open to offers; reserved: the buyer reserved an offer, no new solicitation; closed by the buyer; expired at its expiry (server time, T1); fulfilled once a purchase for it was handed over (spec §4).",
+  Type.Enum(["active", "reserved", "closed", "expired", "fulfilled"]),
+);
+
+export const Intent = named(
+  "Intent",
+  "A request, for its buyer alone: with its private budget (T8). Its revision changes with every material edit (T26).",
+  Type.Object({
+    id: id(),
+    state: IntentState,
+    revision: Type.Integer({ minimum: 1, description: "The requirement version offers answer (T26)." }),
+    product: IntentProduct,
+    requirements: Type.Array(Requirement),
+    condition: IntentCondition,
+    quantity: Type.Integer({ minimum: 1 }),
+    max_total_xof: amountXof("The buyer's private budget for the quantity (T8)."),
+    zones: Type.Array(ZoneRef, { description: "Mes zones when published, with the zones added." }),
+    description: Type.String(),
+    accepts_alternatives: Type.Boolean(),
+    warranty: IntentWarranty,
+    photos: Type.Array(PrivatePhoto),
+    eligible_branches: count("Branches eligible for it now (ai §7.3)."),
+    offers_received: count('"Offres reçues": the offers the buyer can see now (spec §4).'),
+    version: version(),
+    expires_at: instant("Seven days after publishing or the last renewal, by the server's clock (spec §4; T1)."),
+    created_at: instant("When it was published."),
+    updated_at: instant("When it last changed."),
+    server_time: serverTime(),
+  }),
+);
+
+export const IntentSummary = named(
+  "IntentSummary",
+  "A request in the buyer's list (B08), without its budget or photos.",
+  Type.Object({
+    id: id(),
+    state: IntentState,
+    title: Type.String({ description: "The product's title." }),
+    image: opt(CatalogImage),
+    quantity: Type.Integer({ minimum: 1 }),
+    offers_received: count("The offers the buyer can see now."),
+    expires_at: instant("When it expires."),
+    updated_at: instant("When it last changed."),
+  }),
+);
+
+export const IntentPage = page(
+  "IntentPage",
+  "The buyer's requests: active and reserved first, then by last change, then id.",
+  IntentSummary,
+);
+
+export const IntentChange = named(
+  "IntentChange",
+  "Edit a request (spec §4, §28), with `If-Match`. A material edit (the product, requirements, condition or quantity) makes a new revision, and earlier offers wait for their shop's reconfirmation (T26). Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
+  input(
+    {
+      product: opt(IntentProductInput),
+      requirements: opt(termFields.requirements),
+      condition: opt(IntentCondition),
+      quantity: opt(termFields.quantity),
+      extra_zone_ids: opt(termFields.extra_zone_ids),
+      max_total_xof: opt(amountXof("The new private budget.", 1)),
+      description: opt(noteText(1000, "The new description.")),
+      accepts_alternatives: opt(Type.Boolean()),
+      warranty: opt(IntentWarranty),
+      photo_upload_ids: opt(photoIds("The photos it shows from now: the list replaces the old one.")),
+    },
+    { minProperties: 1 },
+  ),
+);
+
+export const IntentRevision = named(
+  "IntentRevision",
+  "An edit made (spec §28): the request now, whether it made a new revision, the offers that wait for reconfirmation, and those withdrawn because their branch isn't eligible for the new terms (FQ69).",
+  Type.Object({
+    intent: Intent,
+    material: Type.Boolean({ description: "A new revision: earlier offers need their shop's reconfirmation." }),
+    reconfirm_offer_ids: Type.Array(id(), { description: 'Shown "À reconfirmer" until their shop answers (T26).' }),
+    withdrawn_offer_ids: Type.Array(id(), {
+      description: '"Cette offre n’est plus disponible pour ta recherche modifiée." (FQ69).',
+    }),
+    server_time: serverTime(),
+  }),
+);
+
+// A shop's side: leads.
+
+export const LeadState = named(
+  "LeadState",
+  "open: the branch may answer; paused: no new offer for now; ended: no longer open to this branch, for a reason it isn't told (a close, an expiry, a purchase elsewhere or eligibility lost read alike: FQ69).",
+  Type.Enum(["open", "paused", "ended"]),
+);
+
+export const LeadMatch = named(
+  "LeadMatch",
+  "One of the branch's own registrations the request matches (ai §7.2), which an offer comes from.",
+  Type.Object({
+    registration_id: id(),
+    variant: CatalogVariantSummary,
+    condition: ItemCondition,
+    alternative: Type.Boolean({
+      description: 'Not the product asked for, but another the buyer accepts: labelled "Alternative" (spec §5).',
+    }),
+  }),
+);
+
+export const BranchOfferState = named(
+  "BranchOfferState",
+  "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch; expired at its validity; declined by the buyer (T27); ended with the lead, for a reason it isn't told (FQ69); reserved by the buyer. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+  Type.Enum(["sent", "to_reconfirm", "withdrawn", "expired", "declined", "ended", "reserved"]),
+);
+
+export const LeadOfferSummary = named(
+  "LeadOfferSummary",
+  "One of the branch's own offers on the lead.",
+  Type.Object({ id: id(), version: version(), state: BranchOfferState }),
+);
+
+const leadFields = {
+  id: id("The request's id: its reference for the shop (FQ48)."),
+  branch: BranchRef,
+  state: LeadState,
+  quantity: Type.Integer({ minimum: 1 }),
+  condition: IntentCondition,
+  zone: ZoneRef,
+  expires_at: instant("When it leaves the branch's queue."),
+  received_at: instant("When the branch first became eligible for it."),
+};
+
+export const LeadSummary = named(
+  "LeadSummary",
+  "A request in a branch's Demandes: no budget, buyer name or phone (T8; FQ48).",
+  Type.Object({
+    ...leadFields,
+    title: Type.String({ description: "The product's title." }),
+    image: opt(CatalogImage),
+    answered: Type.Boolean({ description: "The branch has an offer on it." }),
+  }),
+);
+
+export const LeadPage = page(
+  "LeadPage",
+  "A branch's leads: open first, then the newest received, then id.",
+  LeadSummary,
+);
+
+export const Lead = named(
+  "Lead",
+  "A request as an eligible branch's staff read it (spec §5; ai §7.2): the product, requirements, condition, quantity, the branch's zone among the request's, the description and photos, the branch's matching registrations and its own offers. Never the budget, a buyer's name or phone, the other zones or another shop's offer (T8, T10; FQ48).",
+  Type.Object({
+    ...leadFields,
+    revision: Type.Integer({ minimum: 1, description: "The revision an offer answers." }),
+    product: IntentProduct,
+    requirements: Type.Array(Requirement),
+    description: Type.String(),
+    accepts_alternatives: Type.Boolean(),
+    warranty: IntentWarranty,
+    photos: Type.Array(PrivatePhoto),
+    matches: Type.Array(LeadMatch),
+    offers: Type.Array(LeadOfferSummary),
+    thread_id: opt(id("The branch's thread with the buyer, once open.")),
+    server_time: serverTime(),
+  }),
+);
+
+export const ReportReason = named(
+  "ReportReason",
+  "Why it's reported (spec §19): a prohibited item; contact details in it; abusive; spam; another reason, said in the note.",
+  Type.Enum(["prohibited", "contact_details", "abusive", "spam", "other"]),
+);
+
+export const ReportCreate = named(
+  "ReportCreate",
+  "Report something to Studio, with a reason.",
+  input({ reason: ReportReason, note: opt(noteText(500, "What the reporter adds.")) }),
+);
+
+export const ReportReceipt = named(
+  "ReportReceipt",
+  "A report received: the same answer whatever Studio decides later.",
+  Type.Object({ id: id(), received_at: instant("When it was received.") }),
+);
+
+// Offers.
+
+export const OfferFee = named(
+  "OfferFee",
+  "A mandatory charge on top of the price (spec §5), in the comparable total.",
+  Type.Object({
+    label: Type.String({ description: '"Livraison", "Installation".' }),
+    amount_xof: amountXof("The fee."),
+  }),
+);
+export const OfferFeeInput = named(
+  "OfferFeeInput",
+  "A mandatory charge on top of the price.",
+  input({ label: displayText(60, '"Installation".'), amount_xof: amountXof("The fee.", 1) }),
+);
+
+const offerTermFields = {
+  intent_revision: Type.Integer({
+    minimum: 1,
+    description: "The request's revision answered; an older one answers OFFER_STALE (T26).",
+  }),
+  quantity: Type.Integer({ minimum: 1, maximum: 1000, description: "Units offered, at most the request's." }),
+  unit_price_xof: amountXof("The price of one unit.", 1),
+  fees: Type.Array(OfferFeeInput, { maxItems: 5 }),
+  valid_until: instant("When the offer lapses: at most the request's expiry."),
+  warranty_months: Type.Integer({ minimum: 0, maximum: 60, description: "0 for no warranty." }),
+  note: opt(noteText(500, "What the shop adds: the item's state, what's included.")),
+  photo_upload_ids: opt(
+    Type.Array(id(), {
+      maxItems: 6,
+      uniqueItems: true,
+      description:
+        "The shop's `offer_photo` uploads of the actual item (T71), read by the buyer through short-lived URLs; each must be ready.",
+    }),
+  ),
+};
+
+export const OfferCreate = named(
+  "OfferCreate",
+  "Answer a lead from one of the branch's matching registrations (spec §5; cat §7): its stock, price, fees, validity, warranty and photos of the actual item.",
+  input({
+    branch_id: id(),
+    registration_id: id("One of the lead's `matches`: another answers INVALID_REQUEST naming it."),
+    ...offerTermFields,
+  }),
+);
+
+export const OfferRevise = named(
+  "OfferRevise",
+  "A new version of the offer, restating every term: a reconfirmation answers the request's current revision. The buyer accepts it afresh before reserving (spec §5).",
+  input(offerTermFields),
+);
+
+export const OfferProduct = named(
+  "OfferProduct",
+  "What the offer sells, as snapshotted with it (T72): the registered variant at its catalog version, in a condition.",
+  Type.Object({
+    variant: CatalogVariantSummary,
+    catalog_version: Type.Integer({ minimum: 1 }),
+    condition: ItemCondition,
+    alternative: Type.Boolean({ description: 'Labelled "Alternative" (spec §5).' }),
+  }),
+);
+
+const offerFields = {
+  id: id(),
+  version: version("The offer's version: a revision makes a new one."),
+  intent_id: id(),
+  intent_revision: Type.Integer({ minimum: 1 }),
+  branch: BranchRef,
+  product: OfferProduct,
+  quantity: Type.Integer({ minimum: 1 }),
+  unit_price_xof: amountXof("One unit's price."),
+  fees: Type.Array(OfferFee),
+  total_xof: amountXof("The comparable total for the quantity: the price times the quantity, plus the fees (spec §5)."),
+  valid_until: instant("When it lapses."),
+  warranty_months: Type.Integer({ minimum: 0 }),
+  note: opt(Type.String()),
+  photos: Type.Array(PrivatePhoto, {
+    description: "The actual item, apart from the catalog's official image, which never stands for it (T71).",
+  }),
+  thread_id: opt(id("The thread between the buyer and this branch, once open.")),
+  server_time: serverTime(),
+};
+
+export const BuyerOfferState = named(
+  "BuyerOfferState",
+  "active: comparable and reservable; to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, or for a revision its branch isn't eligible for (FQ69); expired; declined by the buyer; reserved.",
+  Type.Enum(["active", "to_reconfirm", "withdrawn", "expired", "declined", "reserved"]),
+);
+
+export const BuyerOffer = named(
+  "BuyerOffer",
+  "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it.",
+  Type.Object({
+    ...offerFields,
+    state: BuyerOfferState,
+    storefront_id: opt(id("The branch's public storefront, for B31, once published.")),
+    received_at: instant("When the buyer could first see it: the default order (FQ61)."),
+  }),
+);
+
+export const BranchOffer = named(
+  "BranchOffer",
+  "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8).",
+  Type.Object({ ...offerFields, state: BranchOfferState, sent_at: instant("When it was sent.") }),
+);
+
+export const IntentMatchPage = named(
+  "IntentMatchPage",
+  "The request's private offers alone (FQ51; T66), in the order asked, then id: a page.",
+  Type.Object({
+    items: Type.Array(BuyerOffer),
+    next_cursor: opt(Type.String({ minLength: 1, maxLength: 512, description: "The next page's cursor." })),
+    server_time: serverTime(),
+  }),
+);
+
+// Threads.
+
+export const ThreadState = named(
+  "ThreadState",
+  "open; read_only once the request ended for this branch, or Studio removed the request (spec §19).",
+  Type.Enum(["open", "read_only"]),
+);
+
+export const Thread = named(
+  "Thread",
+  "The conversation between a request's buyer and one branch's staff (spec §5): no one else reads it.",
+  Type.Object({
+    id: id(),
+    intent_id: id(),
+    branch: BranchRef,
+    state: ThreadState,
+    last_message_at: opt(instant("When the last message was sent.")),
+    created_at: instant("When it opened."),
+  }),
+);
+
+export const ThreadList = named(
+  "ThreadList",
+  "A request's threads, for its buyer: the newest message first.",
+  Type.Object({ items: Type.Array(Thread) }),
+);
+
+export const ThreadMessage = named(
+  "ThreadMessage",
+  "One message, by the buyer or by the branch: a buyer's name or phone and a staff member's name never show (FQ48).",
+  Type.Object({
+    id: id(),
+    author: Type.Enum(["buyer", "branch"]),
+    body: Type.String(),
+    sent_at: instant("When the server received it."),
+  }),
+);
+
+export const ThreadMessagePage = named(
+  "ThreadMessagePage",
+  "A thread's messages, the oldest first, then id.",
+  Type.Object({
+    thread: Thread,
+    items: Type.Array(ThreadMessage),
+    next_cursor: opt(Type.String({ minLength: 1, maxLength: 512, description: "The next page's cursor." })),
+    server_time: serverTime(),
+  }),
+);
+
+export const ThreadMessageCreate = named(
+  "ThreadMessageCreate",
+  "A message.",
+  input({ body: noteText(1000, "The message.") }),
+);
+
+export const LeadThreadOpen = named(
+  "LeadThreadOpen",
+  "Open the branch's thread with the buyer on a lead.",
+  input({ branch_id: id() }),
+);
+
+// The buyer's own uploads.
+
+export const BuyerUploadPurpose = named(
+  "BuyerUploadPurpose",
+  "What a buyer's upload is for: a request's reference photo, or a support case's evidence (Stage 2's support). Both stay private (T14).",
+  Type.Enum(["request_photo", "case_evidence"]),
+);
+
+export const BuyerUploadCreate = named(
+  "BuyerUploadCreate",
+  "Ask for a signed upload URL for one of the buyer's own photos. The worker re-encodes it and strips its metadata and location before anyone else reads it (spec §4; T14).",
+  input({
+    purpose: BuyerUploadPurpose,
+    content_type: Type.Enum(["image/jpeg", "image/png"]),
+    byte_size: Type.Integer({ minimum: 1, maximum: 10_000_000, description: "The file's exact size: at most 10 MB." }),
+  }),
+);
+
+export const BuyerUpload = named(
+  "BuyerUpload",
+  "A buyer's upload's state, for its uploader. It never carries a read URL (T14).",
+  Type.Object({
+    id: id(),
+    purpose: BuyerUploadPurpose,
+    content_type: UploadContentType,
+    status: UploadStatus,
+    rejection: opt(Type.Enum(["type", "size", "unreadable"], { description: "With rejected: why." })),
+    created_at: instant("When the URL was issued."),
+    ready_at: opt(instant("When it became ready.")),
+  }),
+);

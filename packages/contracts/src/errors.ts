@@ -61,6 +61,18 @@ export const ERRORS = {
     422,
     "A materially different model, pack or specification is a new catalog entry, never an edit of this one (T64): create one. `param` names the field.",
   ],
+  NO_ELIGIBLE_BRANCH: [
+    409,
+    "No branch is eligible for these terms now (T65; ai §7.2): nothing was published or sent, and the draft stays on the phone. Edit the terms, add zones, or keep the draft.",
+  ],
+  INTENT_EXPIRED: [
+    409,
+    "The buyer's request expired (spec §4; T1): renew it before changing it. Nothing was written. A shop answering an expired lead gets STATE_CONFLICT, as for any lead that ended.",
+  ],
+  OFFER_STALE: [
+    409,
+    "The offer no longer answers the request as it stands: the request's revision moved, or the offer's version changed or lapsed (T26). Read both again; nothing was written.",
+  ],
   CODE_INVALID: [
     422,
     "The sign-in code is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",

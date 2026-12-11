@@ -122,6 +122,8 @@ const SLICE_2P =
   "Stage 2, slice 2p (api/st2-catalog-photos): catalog photographs (docs/plans/stage-2-api.md section 4.2)";
 const SLICE_2C =
   "Stage 2, slice 2c (api/st2-registrations): Mes produits and the predicate (docs/plans/stage-2-api.md section 5.1)";
+const SLICE_3 = "Stage 2, slice 3 (api/st2-requests): requests and Demandes (docs/plans/stage-2-api.md section 6)";
+const SLICE_4 = "Stage 2, slice 4 (api/st2-offers): offers, matches and threads (docs/plans/stage-2-api.md section 7)";
 
 /**
  * The operations not built yet, and what builds each: Stage 2's, which its contract slice declared
@@ -162,6 +164,30 @@ export const PLANNED: Readonly<Record<string, string>> = {
   listBranchProducts: SLICE_2C,
   registerBranchProducts: SLICE_2C,
   updateBranchProducts: SLICE_2C,
+  previewIntent: SLICE_3,
+  createIntent: SLICE_3,
+  getIntent: SLICE_3,
+  listMyIntents: SLICE_3,
+  updateIntent: SLICE_3,
+  renewIntent: SLICE_3,
+  closeIntent: SLICE_3,
+  listLeads: SLICE_3,
+  getLead: SLICE_3,
+  reportIntent: SLICE_3,
+  createMyUpload: SLICE_3,
+  getMyUpload: SLICE_3,
+  createOffer: SLICE_4,
+  reviseOffer: SLICE_4,
+  withdrawOffer: SLICE_4,
+  getBranchOffer: SLICE_4,
+  getOffer: SLICE_4,
+  declineOffer: SLICE_4,
+  listIntentMatches: SLICE_4,
+  listIntentThreads: SLICE_4,
+  openLeadThread: SLICE_4,
+  listThreadMessages: SLICE_4,
+  sendThreadMessage: SLICE_4,
+  reportThreadMessage: SLICE_4,
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

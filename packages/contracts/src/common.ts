@@ -73,6 +73,11 @@ export function noteText(maxLength: number, description: string) {
   return Type.String({ minLength: 1, maxLength, pattern: "^\\S(?:[\\s\\S]*\\S)?$", description });
 }
 
+/** An amount in whole F CFA, an integer, never a fraction (T32): at most a billion. */
+export function amountXof(description: string, minimum = 0) {
+  return Type.Integer({ minimum, maximum: 1_000_000_000, description: `${description} In whole F CFA.` });
+}
+
 /** A count of whole things, never negative. */
 export function count(description: string) {
   return Type.Integer({ minimum: 0, description });
