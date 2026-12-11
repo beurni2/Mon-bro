@@ -8,9 +8,14 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.base.json
+!packages/contracts/package.json
 !packages/design-tokens/package.json
+!packages/domain/package.json
 !apps/site/package.json
+!packages/contracts/src
+!packages/contracts/strings
 !packages/design-tokens/generated
+!packages/domain/src
 !apps/site/next.config.ts
 !apps/site/tsconfig.json
 !apps/site/proxy.ts
