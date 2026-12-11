@@ -33,8 +33,9 @@ the scripts it runs, and by hand):
   for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
   state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
   a screenshot, `shots/<id>-<variant>.png`. The status bar is in Android's demo mode (DEMO) with
-  its network icons hidden (PREPARE), so that a state that didn't change can make the same file
-  byte for byte, which `evidence` stores once.
+  its network icons hidden, set once SystemUI's first-start clear of its settings is over
+  (`settle`), so that a state that didn't change can make the same file byte for byte, which
+  `evidence` stores once.
 - `sheets`: labelled contact sheets, one per screen (a state's id up to its first "-", `family`)
   and display, `contact-<screen>-<variant>.jpg`, cut into pages under 24 000 pixels when one would
   be taller (`-p<n>`, tools/ci/web_evidence.py `pages`); and each state's 390 screenshot beside its
@@ -407,17 +408,42 @@ def build(out, run=subprocess.run, env=None, *, retry_mirror=False):
 # new ones (`hide_error_dialogs`), and each flow first closes one already up. The app's own dialog
 # is left alone: the app then fails, as it would on a phone.
 OTHERS_NOT_RESPONDING = "(?!\\Q{name}\\E isn't).* isn't responding"
-# Before the app is installed: other apps' error dialogs hidden, SystemUI's demo mode allowed, and
-# the network icons hidden by their slots (`icon_blacklist`, which SystemUI reads whatever demo mode
-# says), each seen before the first display's `DEMO`. Set there instead, the slots changed just
-# before demo mode's commands and the first display had no demo mode at all: its real clock, Wi-Fi
-# and signal in every shot (`app` run 48680600987 on `2f73c62`; docs/LIMITATIONS.md, 2026-12-10).
-HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync"
-PREPARE = ["adb", "shell", " && ".join([
-    "settings put global hide_error_dialogs 1",
-    "settings put global sysui_demo_allowed 1",
-    f"settings put secure icon_blacklist {HIDDEN_ICONS}",
-])]
+# Before the app is installed: other apps' error dialogs hidden.
+PREPARE = ["adb", "shell", "settings put global hide_error_dialogs 1"]
+# SystemUI's tuner, the first time it starts on a new emulator, writes `sysui_tuner_version` and 5 s
+# later clears every tuner setting: demo mode ended and no longer allowed (`sysui_demo_allowed` 0),
+# `icon_blacklist` emptied (AOSP's TunerServiceImpl `upgradeTuner` and `clearAllFromUser`). The shots
+# begin a second after boot, so that clear undid the first display's demo mode: its real clock, Wi-Fi
+# and signal in every shot (`app` runs 48680600987 on `2f73c62` and 48685326094 on `3034d28`;
+# docs/LIMITATIONS.md, 2026-12-10). `settle` waits for it before anything is set.
+TUNER_CHECK = ["adb", "shell", "settings get secure sysui_tuner_version; settings get global sysui_demo_allowed"]
+TUNER_START, TUNER_CLEAR = 60, 30  # one look a second: for the tuner's version, then for its clear
+
+
+def settle(run, wait=time.sleep):
+    """Waits, after boot, for SystemUI's tuner to clear its settings once, so that the demo mode set
+    after it holds. Only that clear writes `sysui_demo_allowed` 0 before `DEMO` sets it; on an
+    emulator whose tuner was set up before (no clear to come), it waits `TUNER_CLEAR` seconds."""
+    seen = None
+    for look in range(TUNER_START + TUNER_CLEAR + 1):
+        try:
+            words = run(TUNER_CHECK, capture_output=True, text=True, check=False, timeout=ADB_TIMEOUT).stdout.split()
+        except subprocess.TimeoutExpired:
+            words = []
+        version, allowed = (words + ["null", "null"])[:2]
+        if allowed == "0":
+            say(f"SystemUI's tuner cleared its settings ({look} s)")
+            return
+        if seen is None:
+            if version != "null":
+                seen = look
+            elif look >= TUNER_START:
+                break
+        if seen is not None and look - seen >= TUNER_CLEAR:
+            say(f"SystemUI's tuner set up, no clear in {TUNER_CLEAR} s: none to come")
+            return
+        wait(1)
+    say(f"SystemUI's tuner not seen in {TUNER_START} s: demo mode may not hold on the first display")
 
 
 def flow(package, scheme, name, states, variant):
@@ -453,13 +479,16 @@ def display(variant):
 
 # Android's demo mode for the status bar (SystemUI), set after each display change: the same clock
 # (8:40, as the fixtures' "now"), a full battery and no notification icon, with the network icons
-# hidden by their slots since `PREPARE`, so that only the app's own pixels change between runs. Without it every screenshot differed in its
-# status bar, and `evidence` kept a new copy of every state on every run. Demo mode's own network
-# command didn't hold the mobile icon on API 35: the emulator's radio still showed, its bars and
-# "3G" changing within a run (`c0c3919`, `85fa5cd`; docs/LIMITATIONS.md, 2026-12-10).
+# hidden by their slots (`icon_blacklist`, which SystemUI reads whatever demo mode says), so that
+# only the app's own pixels change between runs. Without it every screenshot differed in its status
+# bar, and `evidence` kept a new copy of every state on every run. Demo mode's own network command
+# didn't hold the mobile icon on API 35: the emulator's radio still showed, its bars and "3G"
+# changing within a run (`c0c3919`, `85fa5cd`; docs/LIMITATIONS.md, 2026-12-10).
+HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync"
 DEMO_BROADCAST = "am broadcast -a com.android.systemui.demo -e command"
 DEMO = ["adb", "shell", " && ".join([
     "settings put global sysui_demo_allowed 1",
+    f"settings put secure icon_blacklist {HIDDEN_ICONS}",
     f"{DEMO_BROADCAST} enter",
     f"{DEMO_BROADCAST} clock -e hhmm 0840",
     f"{DEMO_BROADCAST} battery -e level 100 -e plugged false",
@@ -521,7 +550,7 @@ def diagnose(run, folder, variant, lines=150):
         say(f"{variant}: {line}")
 
 
-def shoot(apk, out, run=subprocess.run, maestro="maestro"):
+def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
     config = app_config(run)
     package, scheme = android_facts(config)
     name = app_name(config)
@@ -530,6 +559,7 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro"):
     os.makedirs(shots, exist_ok=True)
     with open(os.path.join(out, "states.json"), "w", encoding="utf-8") as f:
         json.dump(states, f)
+    settle(run, wait)
     run(PREPARE, check=True, timeout=ADB_TIMEOUT)
     run(["adb", "install", "-r", apk], check=True, timeout=INSTALL_TIMEOUT)
     work = tempfile.mkdtemp(prefix="app-shots-")

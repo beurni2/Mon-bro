@@ -458,6 +458,8 @@ class FakeDevice:
             return done(out=json.dumps(self.states))
         if args[:3] == ["adb", "exec-out", "cat"]:
             return done(out=WINDOW)
+        if args == app_steps.TUNER_CHECK:
+            return done(out="4\n0\n")
         if args[:2] == ["adb", "logcat"]:
             return done(out="\n".join(f"log line {i}" for i in range(300)))
         if args[:4] == ["adb", "shell", "dumpsys", "activity"]:
@@ -495,8 +497,11 @@ class Shoot(Scratch):
                              sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
             with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
                 self.assertEqual([s["id"] for s in json.load(f)], ["B01-home", "B01-empty"])
+            # SystemUI's tuner has cleared its settings before anything is set or installed.
             install = device.commands.index(["adb", "install", "-r", "/tmp/app.apk"])
-            self.assertEqual(device.commands[install - 1], app_steps.PREPARE)
+            self.assertEqual(device.commands[:install + 1][-3:],
+                             [app_steps.TUNER_CHECK, app_steps.PREPARE, ["adb", "install", "-r", "/tmp/app.apk"]])
+            self.assertEqual(device.commands.count(app_steps.TUNER_CHECK), 1)
             # Each flow leaves the app's own not-responding dialog alone: the pattern names the app.
             self.assertEqual(len(device.flows), 3)
             for text in device.flows:
@@ -516,19 +521,59 @@ class Shoot(Scratch):
         steps = app_steps.DEMO[2].split(" && ")
         demo = "am broadcast -a com.android.systemui.demo -e command"
         self.assertEqual(steps, ["settings put global sysui_demo_allowed 1",
+                                 "settings put secure icon_blacklist mobile,wifi,airplane,ethernet,vpn,location,sync",
                                  f"{demo} enter", f"{demo} clock -e hhmm 0840",
                                  f"{demo} battery -e level 100 -e plugged false",
                                  f"{demo} network -e wifi hide -e mobile hide -e airplane hide",
                                  f"{demo} notifications -e visible false"])
-        # Demo mode is allowed and the network icons hidden before the app is installed, so the
-        # first display's demo mode doesn't race SystemUI's reload of its slots; it ends with the
-        # run, its hidden icons shown again, before the display is reset.
-        self.assertEqual(app_steps.PREPARE, ["adb", "shell", "settings put global hide_error_dialogs 1 && "
-                                                             "settings put global sysui_demo_allowed 1 && "
-                                                             "settings put secure icon_blacklist "
-                                                             "mobile,wifi,airplane,ethernet,vpn,location,sync"])
-        self.assertNotIn("icon_blacklist", app_steps.DEMO[2])
+        # Demo mode ends with the run, its hidden icons shown again, before the display is reset.
+        self.assertEqual(app_steps.PREPARE, ["adb", "shell", "settings put global hide_error_dialogs 1"])
         self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit && settings delete secure icon_blacklist"])
+        self.assertEqual(app_steps.TUNER_CHECK, ["adb", "shell", "settings get secure sysui_tuner_version; "
+                                                                 "settings get global sysui_demo_allowed"])
+
+    def settle(self, answers):
+        """`settle` against a device that answers the tuner check with each of `answers` in turn
+        (the last one again once they run out); what it printed and how many seconds it waited."""
+        seen, waits = [], []
+
+        def device(args, **kwargs):
+            self.assertEqual(args, app_steps.TUNER_CHECK)
+            self.assertEqual(kwargs.get("timeout"), app_steps.ADB_TIMEOUT)
+            answer = answers[min(len(seen), len(answers) - 1)]
+            seen.append(args)
+            if answer is TimeoutError:
+                raise subprocess.TimeoutExpired(args, app_steps.ADB_TIMEOUT)
+            return done(out=answer)
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            app_steps.settle(device, wait=waits.append)
+        return printed.getvalue().strip(), len(waits)
+
+    def test_settle_waits_for_systemuis_first_clear(self):
+        # A new emulator: no tuner yet, then its version, then its clear 5 s later.
+        said, waited = self.settle(["null\nnull\n", TimeoutError, "4\nnull\n", "4\nnull\n", "4\nnull\n",
+                                    "4\nnull\n", "4\nnull\n", "4\nnull\n", "4\n0\n"])
+        self.assertEqual((said, waited), ("app-steps: SystemUI's tuner cleared its settings (8 s)", 8))
+        # Already cleared before the first look.
+        self.assertEqual(self.settle(["4\n0\n"]), ("app-steps: SystemUI's tuner cleared its settings (0 s)", 0))
+
+    def test_settle_doesnt_wait_forever(self):
+        # A tuner set up on an earlier boot: no clear comes, and demo mode may already be allowed.
+        said, waited = self.settle(["4\n1\n"])
+        self.assertEqual((said, waited),
+                         ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come", app_steps.TUNER_CLEAR))
+        # The version seen late: 30 s from then.
+        said, waited = self.settle(["null\nnull\n"] * 10 + ["4\nnull\n"])
+        self.assertEqual(waited, 10 + app_steps.TUNER_CLEAR)
+        # The version seen at the last look for it: still 30 s from then.
+        said, waited = self.settle(["null\nnull\n"] * app_steps.TUNER_START + ["4\nnull\n"])
+        self.assertEqual((said, waited), ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come",
+                                          app_steps.TUNER_START + app_steps.TUNER_CLEAR))
+        # No tuner at all: the shots go on, and the log says the first display may differ.
+        said, waited = self.settle(["null\nnull\n"])
+        self.assertEqual((said, waited), ("app-steps: SystemUI's tuner not seen in 60 s: demo mode may not hold "
+                                          "on the first display", app_steps.TUNER_START))
+        self.assertEqual(self.settle([""])[1], app_steps.TUNER_START)
 
     def test_a_failure_resets_the_display_keeps_maestros_output_and_names_whats_missing(self):
         out = os.path.join(self.root, "out")
