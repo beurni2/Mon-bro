@@ -22,6 +22,9 @@ import type {
   Session,
   SignedIn,
   SignInStep,
+  StudioAccountAction,
+  StudioAccountSearchResult,
+  StudioAccountView,
   StudioLocalityList,
   StudioOverview,
   StudioCatalogEntry,
@@ -31,6 +34,7 @@ import type {
   StudioCategoryList,
   StudioMerchantPage,
   StudioStaffList,
+  StudioSupportCase,
   StudioVerification,
   StudioVerificationPage,
   Variant,
@@ -74,6 +78,10 @@ export type CatalogPageBody = Static<typeof StudioCatalogPage>;
 export type PublishPreviewBody = Static<typeof CatalogPublishPreview>;
 export type ArchivePreviewBody = Static<typeof CatalogArchivePreview>;
 export type ArchiveBody = Static<typeof CatalogArchive>;
+export type AccountSearchResultBody = Static<typeof StudioAccountSearchResult>;
+export type SupportCaseBody = Static<typeof StudioSupportCase>;
+export type AccountViewBody = Static<typeof StudioAccountView>;
+export type AccountActionBody = Static<typeof StudioAccountAction>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -120,7 +128,13 @@ export type OperationId =
   | "createStudioCategory"
   | "getStudioCategory"
   | "saveCategorySchemaDraft"
-  | "publishCategorySchema";
+  | "publishCategorySchema"
+  | "searchStudioAccounts"
+  | "createStudioSupportCase"
+  | "openStudioAccount"
+  | "getStudioAccount"
+  | "revokeStudioAccountSessions"
+  | "recordStudioAccountRequest";
 
 export type ApiResult<T> =
   | {

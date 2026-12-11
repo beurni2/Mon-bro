@@ -1,0 +1,399 @@
+// S04's accounts against the contract's mock (spec §19, §24, §32; ux §19; T6, T7, T13, T54):
+// Recherche masquée and Aucun compte trouvé (handoff 3's F01, F02), Motif d'accès (F03), Compte
+// (F04), Récupération ou suppression (F05) and Demande traitée (F06), with what Studio's server sent
+// the API: the search's digits in its body and nowhere else (never the address, never the page's
+// answer), each command's Idempotency-Key kept across a retry of the same body, and the session's
+// token. No page shows more of a number than its last two digits.
+import { expect, test, type BrowserContext, type Page, type Response } from "@playwright/test";
+
+import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const TOKEN = "mock-access-token-studio";
+
+async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, choices);
+  await resetSeen();
+}
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const field = (page: Page) => page.getByRole("searchbox", { name: "Référence ou derniers chiffres du téléphone" });
+const reasonField = (page: Page) => page.getByRole("textbox", { name: "Motif", exact: true });
+const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
+
+/** No whole number in the page: Ben's (+22600000001, the contract's world) never reaches it, nor any
+ * "+226" followed by a digit (T13). */
+async function noWholeNumber(page: Page): Promise<void> {
+  const html = await page.content();
+  expect(html).not.toContain("00000001");
+  // \s takes the no-break spaces too.
+  expect(html).not.toMatch(/\+226\s*\d/u);
+}
+
+/** Searches what's typed, and answers the page's own answer to the search, as the browser got it. */
+async function searchFor(page: Page, typed: string): Promise<Response> {
+  await field(page).fill(typed);
+  const answer = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/litiges",
+  );
+  await page.getByRole("button", { name: "Rechercher" }).click();
+  return answer;
+}
+
+test("S04 / Recherche masquée: the digits go to the API in the body, never in the address or the page's answer", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { searchStudioAccounts: "example=web-accounts-two" });
+  await page.goto("/litiges");
+  await expect(title(page)).toHaveText("Assistance acheteurs");
+  await expect(page.getByText("Founder Studio · Litiges")).toBeVisible();
+  await expect(page.getByText("Rechercher par référence ou par derniers chiffres du téléphone")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("aria-current", "page");
+  // The browser keeps no history of what's typed there.
+  await expect(field(page)).toHaveAttribute("autocomplete", "off");
+  const answer = await searchFor(page, "70 00 00 01");
+  await expect(page.getByRole("heading", { name: "Comptes trouvés" })).toBeFocused();
+  // The address holds no digits, and neither does the page's answer: the field keeps them itself.
+  expect(page.url()).toBe(`${BASE}/litiges`);
+  expect(await answer.text()).not.toContain("70000001");
+  expect(await answer.text()).not.toContain("70 00 00 01");
+  await expect(field(page)).toHaveValue("70 00 00 01");
+  const [searched] = await sent("/v1/studio/account-searches");
+  expect(searched).toMatchObject({
+    method: "POST",
+    bearer: TOKEN,
+    idempotencyKey: null,
+    body: { by: "phone_digits", digits: "70000001" },
+  });
+  await expect(page.getByText("2 comptes trouvés.")).toBeVisible();
+  const table = page.getByRole("table", { name: "Comptes trouvés, masqués" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByRole("row").nth(1)).toContainText(
+    /B3KD-5RWU.*\+226 •• •• •• 01.*R5JB-7TQS · Numéro perdu ou réattribué · À prendre en charge/su,
+  );
+  await expect(table.getByRole("row").nth(2)).toContainText(/K7MW-3QAD.*Aucun dossier ouvert/su);
+  // Assistive technology hears the number's end in words, never the bullets.
+  await expect(table.getByText("Numéro masqué, se terminant par 01")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Copier la référence B3KD-5RWU" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Indiquer le motif d’accès au compte B3KD-5RWU", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Les résultats restent masqués. Un dossier et un motif sont nécessaires avant d’ouvrir un compte."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Recherche actualisée · 4\s+décembre à 08:58$/u)).toBeVisible();
+  await noWholeNumber(page);
+  await accessible(page);
+  await shoot(page, "S04-recherche-masquee");
+});
+
+test("S04 / Aucun compte trouvé: a reference in any case, apart from a refusal or a service down", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { searchStudioAccounts: "example=none" });
+  await page.goto("/litiges");
+  // What the field can't take is refused beside it, before anything is sent.
+  await field(page).fill("27");
+  await page.getByRole("button", { name: "Rechercher" }).click();
+  await expect(page.getByText("Saisissez de 4 à 8 derniers chiffres, ou une référence comme AB12-CD34.")).toBeVisible();
+  await expect(field(page)).toBeFocused();
+  expect(await sent("/v1/studio/account-searches")).toEqual([]);
+  await searchFor(page, "b3kd5rwu");
+  const none = page.getByRole("region", { name: "Aucun compte trouvé" });
+  await expect(none).toContainText(
+    "Aucun compte ne correspond à cette recherche. Vérifiez la référence ou les derniers chiffres saisis.",
+  );
+  await expect(none.getByText(/^Recherche actualisée · 3\s+décembre à 11:40$/u)).toBeVisible();
+  expect((await sent("/v1/studio/account-searches"))[0]?.body).toEqual({ by: "reference", reference: "B3KD-5RWU" });
+  await page.getByRole("button", { name: "Modifier la recherche" }).click();
+  await expect(field(page)).toBeFocused();
+  await accessible(page);
+  await shoot(page, "S04-aucun-compte-trouve");
+  await mock(context, { searchStudioAccounts: "code=502" });
+  await searchFor(page, "0001");
+  const failed = page.getByRole("alert").filter({ hasText: "Recherche non aboutie" });
+  await expect(failed).toContainText("Le service ne répond pas. Aucune donnée n’est affichée.");
+  await expect(page.getByRole("region", { name: "Aucun compte trouvé" })).toHaveCount(0);
+  await mock(context, { searchStudioAccounts: "code=403, example=FORBIDDEN" });
+  await searchFor(page, "0001");
+  await expect(title(page)).toHaveText("Accès refusé");
+});
+
+test("S04 / Motif d'accès: a new case opened once, then the account opened for it under one key", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    searchStudioAccounts: "example=web-accounts-two",
+    createStudioSupportCase: "example=web-case-k7mw",
+    openStudioAccount: "code=502",
+    getStudioAccount: "example=web-account-ben",
+  });
+  await page.goto("/litiges");
+  await searchFor(page, "0001");
+  await page.getByRole("button", { name: "Indiquer le motif d’accès au compte K7MW-3QAD", exact: true }).click();
+  await expect(title(page)).toHaveText("Justifier l’accès au compte");
+  await expect(title(page)).toBeFocused();
+  await expect(page.getByText("Résultat masqué · K7MW-3QAD")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Accès au compte non ouvert" })).toContainText(
+    "Choisissez le dossier et indiquez le besoin de consultation avant de continuer.",
+  );
+  // No open case: the form opens one, with what the person said.
+  const caseField = page.getByRole("combobox", { name: "Dossier associé" });
+  await expect(caseField.getByRole("option")).toHaveText(["Ouvrir un nouveau dossier pour ce compte"]);
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  await expect(page.getByText("Indiquez ce que la personne a demandé.")).toBeVisible();
+  await expect(page.getByText("Indiquez le motif de l’accès.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Ce que la personne a demandé" })).toBeFocused();
+  expect(await sent("/v1/studio/support-cases")).toEqual([]);
+  await page.getByRole("combobox", { name: "Objet du nouveau dossier" }).selectOption("account_recovery");
+  await page.getByRole("textbox", { name: "Ce que la personne a demandé" }).fill("Numéro déclaré perdu par téléphone.");
+  await reasonField(page).fill("Examiner la déclaration de numéro perdu.");
+  await accessible(page);
+  await shoot(page, "S04-motif-d-acces");
+  // The case opens; the access gets no answer: the case stays chosen and kept.
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Accès peut-être ouvert" })).toContainText(
+    "réessayer avec le même dossier et le même motif reprend la même demande",
+  );
+  await expect(caseField).toHaveValue("cas_k7mw_recovery");
+  await expect(page.getByText("Dossier N4TG-8BZE ouvert pour ce compte.")).toBeVisible();
+  await expect(reasonField(page)).toHaveValue("Examiner la déclaration de numéro perdu.");
+  await mock(context, {
+    searchStudioAccounts: "example=web-accounts-two",
+    createStudioSupportCase: "example=web-case-k7mw",
+    getStudioAccount: "example=web-account-ben",
+  });
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  await page.waitForURL("**/litiges/comptes/acs_ben_1");
+  await expect(title(page)).toHaveText("Compte acheteur");
+  const cases = await sent("/v1/studio/support-cases");
+  expect(cases).toHaveLength(1);
+  expect(cases[0]).toMatchObject({
+    bearer: TOKEN,
+    body: { account_id: "acc_k7mw", kind: "account_recovery", statement: "Numéro déclaré perdu par téléphone." },
+  });
+  expect(cases[0]?.idempotencyKey).toMatch(UUID);
+  const opens = await sent("/v1/studio/account-accesses");
+  expect(opens.map((o) => o.body)).toEqual([
+    { account_id: "acc_k7mw", case_id: "cas_k7mw_recovery", reason: "Examiner la déclaration de numéro perdu." },
+    { account_id: "acc_k7mw", case_id: "cas_k7mw_recovery", reason: "Examiner la déclaration de numéro perdu." },
+  ]);
+  expect(opens[0]?.idempotencyKey).toMatch(UUID);
+  expect(opens[1]?.idempotencyKey).toBe(opens[0]?.idempotencyKey);
+});
+
+test("S04 / Motif d'accès: an account's open case is chosen first; a case resolved meanwhile leaves the list", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    searchStudioAccounts: "example=web-accounts-two",
+    openStudioAccount: "example=web-open-resolved",
+  });
+  await page.goto("/litiges");
+  await searchFor(page, "0001");
+  await page.getByRole("button", { name: "Indiquer le motif d’accès au compte B3KD-5RWU", exact: true }).click();
+  const caseField = page.getByRole("combobox", { name: "Dossier associé" });
+  await expect(caseField).toHaveValue("cas_ben_recovery");
+  await expect(caseField.getByRole("option")).toHaveText([
+    "R5JB-7TQS · Numéro perdu ou réattribué · À prendre en charge",
+    "Ouvrir un nouveau dossier pour ce compte",
+  ]);
+  await reasonField(page).fill("Examiner la déclaration de numéro perdu.");
+  await page.getByRole("button", { name: "Ouvrir le compte pour ce dossier" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Dossier résolu" })).toContainText(
+    "Ce dossier a été résolu entre-temps.",
+  );
+  await expect(caseField.getByRole("option")).toHaveText(["Ouvrir un nouveau dossier pour ce compte"]);
+  await expect(reasonField(page)).toHaveValue("Examiner la déclaration de numéro perdu.");
+  // "Annuler" goes back to the results, as they were.
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(title(page)).toHaveText("Assistance acheteurs");
+  await expect(page.getByRole("table", { name: "Comptes trouvés, masqués" }).getByRole("row")).toHaveCount(3);
+});
+
+test("S04 / Compte: the access and the account, still masked, with the requests its case allows", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioAccount: "example=web-account-ben" });
+  await page.goto("/litiges/comptes/acs_ben_1");
+  await expect(title(page)).toHaveText("Compte acheteur");
+  await expect(page.getByText("Compte B3KD-5RWU · dossier R5JB-7TQS")).toBeVisible();
+  const accessCard = page.getByRole("region", { name: "Accès lié au dossier R5JB-7TQS" });
+  await expect(accessCard).toContainText("Numéro perdu ou réattribué · À prendre en charge");
+  await expect(accessCard).toContainText("Motif · Examiner la déclaration de numéro perdu.");
+  await expect(accessCard.getByText(/^Ouvert par Ben · 4\s+décembre à 09:05$/u)).toBeVisible();
+  await expect(accessCard.getByText(/^Accès valable jusqu’au 4\s+décembre à 10:05$/u)).toBeVisible();
+  const accountCard = page.getByRole("region", { name: "Compte B3KD-5RWU" });
+  await expect(accountCard).toContainText(/Téléphone\s*\+226 •• •• •• 01/u);
+  await expect(accountCard).toContainText(/État du compte\s*Actif/u);
+  await expect(accountCard).toContainText(/Zones\s*Gounghin · Pissy/u);
+  await expect(accountCard).toContainText(/Sessions actives\s*2/u);
+  // A lost number's case offers the recovery, not the deletion (handoff 3's D1: the case's own).
+  const actions = page.getByRole("region", { name: "Actions autorisées" });
+  await expect(actions.getByRole("link", { name: "Examiner la récupération" })).toHaveAttribute(
+    "href",
+    "/litiges/comptes/acs_ben_1/recuperation",
+  );
+  await expect(actions.getByRole("link", { name: "Examiner une demande de suppression" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Historique des paiements protégé" })).toBeVisible();
+  expect((await sent("/v1/studio/account-accesses/acs_ben_1"))[0]).toMatchObject({ method: "GET", bearer: TOKEN });
+  await noWholeNumber(page);
+  await accessible(page);
+  await shoot(page, "S04-compte");
+  await mock(context, { getStudioAccount: "example=web-account-deletion" });
+  await page.goto("/litiges/comptes/acs_w2hn_1");
+  await expect(page.getByRole("link", { name: "Examiner une demande de suppression" })).toHaveAttribute(
+    "href",
+    "/litiges/comptes/acs_w2hn_1/suppression",
+  );
+  await expect(page.getByRole("link", { name: "Examiner la récupération" })).toHaveCount(0);
+});
+
+test("S04 / Compte: an access that ended, one not found, and an id Studio wouldn't send", async ({ page, context }) => {
+  await signedIn(context, { getStudioAccount: "example=web-account-ended" });
+  await page.goto("/litiges/comptes/acs_ben_1");
+  await expect(title(page)).toHaveText("Accès terminé");
+  await expect(page.getByText("L’accès à ce compte a pris fin.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Revenir à la recherche" })).toHaveAttribute("href", "/litiges");
+  await accessible(page);
+  await shoot(page, "S04-acces-termine", ["1280", "390"]);
+  await mock(context, { getStudioAccount: "example=web-account-missing" });
+  await page.goto("/litiges/comptes/acs_autre");
+  await expect(title(page)).toHaveText("Accès introuvable");
+  await resetSeen();
+  await page.goto("/litiges/comptes/a.b");
+  await expect(title(page)).toHaveText("Accès introuvable");
+  expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/account-accesses"))).toEqual([]);
+});
+
+test("S04 / Récupération: revoking asks for the reason, keeps its key across no answer, and shows the count (F06)", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioAccount: "example=web-account-ben",
+    revokeStudioAccountSessions: "code=502",
+  });
+  await page.goto("/litiges/comptes/acs_ben_1/recuperation");
+  await expect(title(page)).toHaveText("Récupération ou suppression");
+  const card = page.getByRole("form", { name: "Numéro perdu ou réattribué" });
+  await expect(card).toContainText(/État\s*Aucune récupération enregistrée/u);
+  await expect(card).toContainText(/Sessions actives\s*2/u);
+  await expect(card.getByRole("region", { name: "Paiements toujours protégés" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Enregistrer la récupération" })).toBeVisible();
+  await card.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+  await expect(page.getByText("Indiquez le motif.")).toBeVisible();
+  await expect(reasonField(page)).toBeFocused();
+  expect(await sent("/v1/studio/account-accesses/acs_ben_1/session-revocations")).toEqual([]);
+  await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte.");
+  await accessible(page);
+  await shoot(page, "S04-recuperation-ou-suppression");
+  await card.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Action peut-être faite" })).toBeVisible();
+  await mock(context, { getStudioAccount: "example=web-account-ben" });
+  await card.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+  await expect(title(page)).toHaveText("Demande traitée");
+  await expect(page.getByText("Dossier R5JB-7TQS · compte B3KD-5RWU")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Anciennes sessions révoquées" })).toContainText(
+    "L’accès par les anciennes sessions est interrompu. La récupération du compte reste à vérifier.",
+  );
+  const changed = page.getByRole("region", { name: "Ce qui a changé" });
+  await expect(changed).toContainText(/Sessions révoquées\s*2/u);
+  await expect(changed).toContainText(/Sessions actives après\s*0/u);
+  await expect(changed).toContainText(/Historique des paiements\s*Toujours protégé/u);
+  const recorded = page.getByRole("region", { name: "Action enregistrée" });
+  await expect(recorded.getByText(/^Un membre de l’équipe · 4\s+décembre à 09:10$/u)).toBeVisible();
+  await expect(recorded).toContainText("Numéro déclaré perdu ; sécuriser le compte.");
+  const revocations = await sent("/v1/studio/account-accesses/acs_ben_1/session-revocations");
+  expect(revocations.map((r) => [r.method, r.bearer, r.body])).toEqual([
+    ["POST", TOKEN, { reason: "Numéro déclaré perdu ; sécuriser le compte." }],
+    ["POST", TOKEN, { reason: "Numéro déclaré perdu ; sécuriser le compte." }],
+  ]);
+  expect(revocations[0]?.idempotencyKey).toMatch(UUID);
+  expect(revocations[1]?.idempotencyKey).toBe(revocations[0]?.idempotencyKey);
+  await accessible(page);
+  await shoot(page, "S04-demande-traitee");
+  // Back to the account, read again: no session left.
+  await page.getByRole("link", { name: "Revenir au compte" }).click();
+  await expect(title(page)).toHaveText("Compte acheteur");
+  await expect(page.getByRole("region", { name: "Compte B3KD-5RWU" })).toContainText(/Sessions actives\s*0/u);
+});
+
+test("S04 / Suppression: the request recorded; finalising stays unavailable until Stage 8", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioAccount: "example=web-account-deletion",
+    recordStudioAccountRequest: "example=web-recorded-deletion",
+  });
+  await page.goto("/litiges/comptes/acs_w2hn_1/suppression");
+  const card = page.getByRole("form", { name: "Demande de suppression" });
+  await expect(card).toContainText(
+    "À retirer · accès, sessions, nouvelles activités et données facultatives du profil.",
+  );
+  await expect(card).toContainText(/Suppression\s*Aucune demande enregistrée/u);
+  const finalize = card.getByRole("button", { name: "Finaliser la suppression" });
+  await expect(finalize).toBeDisabled();
+  await expect(finalize).toHaveAccessibleDescription(
+    "Échéance de conservation non établie. La suppression définitive reste indisponible.",
+  );
+  await expect(card.getByRole("button", { name: "Révoquer les anciennes sessions" })).toHaveCount(0);
+  await reasonField(page).fill("Demande confirmée par la personne au téléphone.");
+  await accessible(page);
+  await shoot(page, "S04-suppression", ["1280", "390"]);
+  await card.getByRole("button", { name: "Enregistrer la demande" }).click();
+  await expect(title(page)).toHaveText("Demande traitée");
+  await expect(page.getByRole("region", { name: "Demande de suppression enregistrée" })).toBeVisible();
+  const changed = page.getByRole("region", { name: "Ce qui a changé" });
+  await expect(changed).toContainText(/Avant\s*Actif/u);
+  await expect(changed).toContainText(/Après\s*Suppression demandée/u);
+  const [requested] = await sent("/v1/studio/account-accesses/acs_w2hn_1/account-requests");
+  expect(requested).toMatchObject({
+    method: "POST",
+    bearer: TOKEN,
+    body: { kind: "deletion", reason: "Demande confirmée par la personne au téléphone." },
+  });
+  expect(requested?.idempotencyKey).toMatch(UUID);
+});
+
+test("S04 / Récupération: a conflict reads the account again, and an access that ended says so", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioAccount: "example=web-account-ben" });
+  await page.goto("/litiges/comptes/acs_ben_1/recuperation");
+  await expect(title(page)).toHaveText("Récupération ou suppression");
+  await mock(context, {
+    getStudioAccount: "example=web-account-ended",
+    revokeStudioAccountSessions: "example=web-revoke-conflict",
+  });
+  await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte.");
+  await page.getByRole("button", { name: "Révoquer les anciennes sessions" }).click();
+  await expect(title(page)).toHaveText("Accès terminé");
+  await expect(page.getByRole("link", { name: "Revenir à la recherche" })).toBeVisible();
+});
+
+test("S04 is support's and admin's: finance sees no Litiges and its search is refused before asking", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioOverview: "example=web-support" });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("href", "/litiges");
+  await mock(context, { getStudioOverview: "example=web-finance" });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Litiges" })).toHaveCount(0);
+  await resetSeen();
+  await page.goto("/litiges");
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  expect(await sent("/v1/studio/account-searches")).toEqual([]);
+});

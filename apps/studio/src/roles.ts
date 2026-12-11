@@ -45,6 +45,12 @@ export const OPERATION_ROLES = {
   getStudioCategory: ["admin"],
   saveCategorySchemaDraft: ["admin"],
   publishCategorySchema: ["admin"],
+  searchStudioAccounts: ["support", "admin"],
+  createStudioSupportCase: ["support", "admin"],
+  openStudioAccount: ["support", "admin"],
+  getStudioAccount: ["support", "admin"],
+  revokeStudioAccountSessions: ["support", "admin"],
+  recordStudioAccountRequest: ["support", "admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;

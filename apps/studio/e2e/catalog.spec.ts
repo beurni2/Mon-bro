@@ -59,7 +59,6 @@ test("an empty queue says there's nothing to handle, and the rail's Catalogue ma
   await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
     "Demandes et offres",
     "Finances",
-    "Litiges",
   ]);
   await expect(page.getByRole("region", { name: "Références en doublon" }).getByRole("link")).toHaveAttribute(
     "href",

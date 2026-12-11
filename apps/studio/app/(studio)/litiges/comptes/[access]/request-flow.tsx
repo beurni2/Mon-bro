@@ -1,0 +1,320 @@
+"use client";
+// S04 / Récupération ou suppression and Demande traitée (handoff 3's F05, F06), on the page's own
+// steps (./steps.ts, through ./actions.ts). Handoff 3's D1: the frame draws a lost number and a
+// deletion request side by side; each page shows the case's own (./recuperation, ./suppression):
+// - a lost or recycled number: the recovery's state, the active sessions, "Paiements toujours
+//   protégés", the reason, "Révoquer les anciennes sessions" and "Enregistrer la récupération";
+// - a deletion request: what goes and what stays, the reason, "Enregistrer la demande", and D4's
+//   "Finaliser la suppression", unavailable until spec §32's deletion (Stage 8), with why.
+// Each button shows only while the API's `allowed_actions` allow it. The reason is the page's own
+// state, kept when a send is refused (`sendWith`). Done, the page shows the API's answer: who, when,
+// why, the sessions ended and the state before and after (F06).
+import Link from "next/link";
+import { useActionState, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+
+import { formatDateTime } from "@monbro/domain/format";
+
+import { cleanReason } from "../../../../../src/command.ts";
+import { t } from "../../../../../src/strings.ts";
+import { accountStateWords, type AccountState, type ActionKind, type DoneAction } from "../../../../../src/support.ts";
+import { sendWith } from "../../../catalogue/produits/[id]/flow.tsx";
+import { CircleCard } from "../../../circle-card.tsx";
+import { PageHead } from "../../../head.tsx";
+import { ReasonField } from "../../../reason-field.tsx";
+import { Refused } from "../../../refused.tsx";
+import { StatusPanel } from "../../../status.tsx";
+import { WithReferences } from "../../masked.tsx";
+import { requestStep } from "./actions.ts";
+import type { FormState, RequestProblem, RequestState } from "./steps.ts";
+
+/** What the request pages show of the account opened: the fields they use, nothing more (T9). */
+export interface RequestAccount {
+  readonly accessId: string;
+  readonly accountReference: string;
+  readonly caseReference: string;
+  readonly state: AccountState;
+  readonly activeSessions: number;
+  readonly allowed: readonly ActionKind[];
+}
+
+const LABELS: Readonly<Record<ActionKind, Parameters<typeof t>[0]>> = {
+  revoke_sessions: "support.request.revoke",
+  record_recovery: "support.request.recordRecovery",
+  record_deletion: "support.request.recordDeletion",
+};
+
+export function RequestFlow({
+  request,
+  account,
+  initial,
+  badge,
+}: {
+  readonly request: "recovery" | "deletion";
+  readonly account: RequestAccount;
+  readonly initial: FormState;
+  readonly badge: string | null;
+}) {
+  const [state, act, pending] = useActionState(requestStep, initial as RequestState);
+  const [reason, setReason] = useState("");
+  const [pressed, setPressed] = useState<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const shown = useRef<RequestState | null>(null);
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = state;
+    if (before === null) return;
+    // The button pressed was disabled while the step ran, so focus would be lost (T51).
+    if (before.view !== state.view) titleRef.current?.focus();
+    else if (state.view === "form" && state.problem !== undefined) document.getElementById("problem-title")?.focus();
+    else if (state.view === "form" && state.missing === true) document.getElementById("field-reason")?.focus();
+  }, [state]);
+  const backToAccount = `/litiges/comptes/${encodeURIComponent(account.accessId)}`;
+
+  if (state.view === "refused") {
+    return (
+      <>
+        <PageHead section={t("support.section")} badge={badge} title={t("refused.title")} titleRef={titleRef} />
+        <Refused
+          operation={request === "recovery" ? "revokeStudioAccountSessions" : "recordStudioAccountRequest"}
+          scope="action"
+          roles={state.roles}
+          reference={state.reference}
+        >
+          <Link className="secondary-button" href={backToAccount} prefetch={false}>
+            {t("support.request.back")}
+          </Link>
+        </Refused>
+      </>
+    );
+  }
+  if (state.view === "done") {
+    return <Done action={state.action} account={account} badge={badge} titleRef={titleRef} back={backToAccount} />;
+  }
+  const kinds: readonly ActionKind[] =
+    request === "recovery" ? ["revoke_sessions", "record_recovery"] : ["record_deletion"];
+  const offered = kinds.filter((kind) => account.allowed.includes(kind));
+  const invalid = state.missing === true && cleanReason(reason) === null;
+  const doubt = state.problem === undefined && Object.keys(state.unanswered).length > 0;
+  const onSubmit = (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
+    const submitter = event.nativeEvent.submitter;
+    setPressed(submitter instanceof HTMLButtonElement ? submitter.value : null);
+    sendWith(act)(event);
+  };
+  const buttons = offered.map((kind, index) => (
+    <button
+      key={kind}
+      type="submit"
+      name="action"
+      value={kind}
+      className={index === 0 ? "primary" : "secondary-button"}
+      disabled={pending}
+    >
+      {pending && pressed === kind ? t("support.request.sending") : t(LABELS[kind])}
+    </button>
+  ));
+  const reasonField =
+    offered.length === 0 ? null : (
+      <div className="fieldbox">
+        <ReasonField
+          label={t("support.request.label")}
+          help={t("support.request.help")}
+          missing={t("support.request.missing")}
+          placeholder={t("support.request.placeholder")}
+          value={reason}
+          required
+          invalid={invalid}
+          onChange={setReason}
+          onBlur={() => undefined}
+        />
+      </div>
+    );
+  return (
+    <>
+      <PageHead section={t("support.section")} badge={badge} title={t("support.request.title")} titleRef={titleRef}>
+        <p className="secondary">
+          <WithReferences
+            text={t("support.account.sub", { reference: account.accountReference, case: account.caseReference })}
+          />
+        </p>
+      </PageHead>
+      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+      {doubt ? (
+        <p className="strong" role="status">
+          {t("support.request.doubt")}
+        </p>
+      ) : null}
+      <form onSubmit={onSubmit} className="card stack narrow-card" noValidate aria-labelledby="request-title">
+        <input type="hidden" name="access" value={account.accessId} />
+        {request === "recovery" ? (
+          <>
+            <h2 id="request-title" className="card-lead">
+              {t("support.request.recoveryTitle")}
+            </h2>
+            <dl className="rows">
+              <div className="row">
+                <dt>{t("support.request.state")}</dt>
+                <dd>
+                  {account.state === "recovery_requested"
+                    ? t("support.request.recoveryWaiting")
+                    : t("support.request.recoveryNone")}
+                </dd>
+              </div>
+              <div className="row">
+                <dt>{t("support.request.sessions")}</dt>
+                <dd>{account.activeSessions}</dd>
+              </div>
+            </dl>
+            <p>{t("support.request.recoveryText")}</p>
+            <CircleCard id="payments-title" icon="lock" tone="neutral" title={t("support.request.paymentsTitle")}>
+              <p>{t("support.request.payments")}</p>
+            </CircleCard>
+            {reasonField}
+            {offered.length === 0 ? <p>{t("support.request.nothing")}</p> : buttons}
+          </>
+        ) : (
+          <>
+            <h2 id="request-title" className="card-lead">
+              {t("support.request.deletionTitle")}
+            </h2>
+            <p>{t("support.request.remove")}</p>
+            <p>{t("support.request.keep")}</p>
+            <p className="secondary">{t("support.request.keepUntil")}</p>
+            <dl className="rows">
+              <div className="row">
+                <dt>{t("support.request.deletionState")}</dt>
+                <dd>
+                  {account.state === "deletion_requested"
+                    ? t("support.request.deletionRecorded")
+                    : t("support.request.deletionNone")}
+                </dd>
+              </div>
+            </dl>
+            {reasonField}
+            <p id="retention-line" className="critical-line">
+              {t("support.request.retention")}
+            </p>
+            <button type="button" className="secondary-button" disabled aria-describedby="retention-line">
+              {t("support.request.finalize")}
+            </button>
+            {offered.length === 0 ? <p>{t("support.request.nothing")}</p> : buttons}
+          </>
+        )}
+      </form>
+      <Link className="link-button" href={backToAccount} prefetch={false}>
+        {t("support.request.back")}
+      </Link>
+    </>
+  );
+}
+
+function ProblemPanel({ problem }: { readonly problem: RequestProblem }) {
+  switch (problem.kind) {
+    case "unknown":
+      return (
+        <StatusPanel tone="critical" title={t("support.request.unknownTitle")} role="alert" titleId="problem-title">
+          <p>{t("support.request.unknown")}</p>
+        </StatusPanel>
+      );
+    case "conflict":
+      return (
+        <StatusPanel tone="critical" title={t("support.request.conflictTitle")} role="alert" titleId="problem-title">
+          <p>{t("support.request.conflict")}</p>
+        </StatusPanel>
+      );
+    case "gone":
+      return (
+        <StatusPanel tone="critical" title={t("support.request.goneTitle")} role="alert" titleId="problem-title">
+          <p>{t("support.request.gone")}</p>
+        </StatusPanel>
+      );
+    case "refused":
+      return (
+        <StatusPanel tone="critical" title={t("support.request.failedTitle")} role="alert" titleId="problem-title">
+          <p>{t("common.unchangedRefused")}</p>
+          <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
+        </StatusPanel>
+      );
+  }
+}
+
+function Done({
+  action,
+  account,
+  badge,
+  titleRef,
+  back,
+}: {
+  readonly action: DoneAction;
+  readonly account: RequestAccount;
+  readonly badge: string | null;
+  readonly titleRef: RefObject<HTMLHeadingElement | null>;
+  readonly back: string;
+}) {
+  const time = formatDateTime(action.at, { now: action.serverTime });
+  return (
+    <>
+      <PageHead section={t("support.section")} badge={badge} title={t("support.done.title")} titleRef={titleRef}>
+        <p className="secondary">
+          <WithReferences
+            text={t("support.done.sub", { case: action.case.reference, account: account.accountReference })}
+          />
+        </p>
+      </PageHead>
+      <div className="recordgrid">
+        <div className="stack">
+          <CircleCard id="done-title" icon="check" tone="confirmed" title={t(`support.done.${action.kind}`)}>
+            <p>{t(`support.done.${action.kind}Text`)}</p>
+          </CircleCard>
+          <section className="card stack" aria-labelledby="changed-title">
+            <h2 id="changed-title" className="card-lead">
+              {t("support.done.changedTitle")}
+            </h2>
+            <dl className="rows">
+              {action.sessionsEnded === null ? (
+                <>
+                  <div className="row">
+                    <dt>{t("support.done.before")}</dt>
+                    <dd>{accountStateWords(action.stateBefore)}</dd>
+                  </div>
+                  <div className="row">
+                    <dt>{t("support.done.after")}</dt>
+                    <dd>{accountStateWords(action.stateAfter)}</dd>
+                  </div>
+                </>
+              ) : (
+                <div className="row">
+                  <dt>{t("support.done.ended")}</dt>
+                  <dd>{action.sessionsEnded}</dd>
+                </div>
+              )}
+              <div className="row">
+                <dt>{t("support.done.activeAfter")}</dt>
+                <dd>{action.activeAfter}</dd>
+              </div>
+              <div className="row">
+                <dt>{t("support.done.payments")}</dt>
+                <dd>{t("support.done.paymentsValue")}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+        <div className="stack">
+          <section className="card confirmed stack" aria-labelledby="recorded-title">
+            <h2 id="recorded-title" className="card-lead">
+              {t("support.done.recordedTitle")}
+            </h2>
+            <p className="secondary">
+              {action.by === null
+                ? t("support.done.byTeam", { time })
+                : t("support.done.by", { name: action.by, time })}
+            </p>
+            <p className="kept-text">{action.reason}</p>
+          </section>
+          <Link className="secondary-button wide-button" href={back} prefetch={false}>
+            {t("support.done.back")}
+          </Link>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1983,3 +1983,70 @@ h3 {
   margin: 0;
   font-weight: 700;
 }
+
+/* S04's buyer support, as handoff 3's F01 to F06 draw it. */
+
+/* F01's search: the field with its magnifier, "Rechercher" beside it at its own width. */
+.catalog-filters > .search-button {
+  width: auto;
+  flex: none;
+}
+
+/* An account's reference, its characters apart and its figures even, then "Copier" and what it says. */
+.reference {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-2);
+}
+
+.copy > .text-button {
+  padding: 0 var(--mon_bro-space-2);
+  color: var(--mon_bro-forest);
+  text-decoration: underline;
+}
+
+.copy > [role="status"]:empty {
+  display: none;
+}
+
+/* F01's columns: the account and its number narrower than its cases and the way to the reason. */
+.datatable.accounts tbody th,
+.datatable.accounts tbody td {
+  height: auto;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  vertical-align: top;
+}
+
+.datatable.accounts thead th:nth-child(1) {
+  width: 30%;
+}
+
+.datatable.accounts thead th:nth-child(2) {
+  width: 25%;
+}
+
+/* F01's and F04's line of information: its pictogram, then its words. */
+.notice.inline-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-2);
+}
+
+/* F05's retention line: why the deletion can't be finalised, in the critical colour. */
+.critical-line {
+  color: var(--mon_bro-critical);
+}
+
+@media (max-width: 959px) {
+  .catalog-filters > .search-button {
+    width: 100%;
+  }
+}
