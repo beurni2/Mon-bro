@@ -104,7 +104,11 @@ export function databaseTarget(url: string): DatabaseTarget {
   return { host: parsed.hostname, port, database, username, password, tls: true };
 }
 
-export function connect(url: string): Sql {
+/**
+ * The API's pool on `url`. A server notice goes nowhere unless `onnotice` takes it: `ops migrate`
+ * prints a migration's notices (tools/ops/src/run.ts).
+ */
+export function connect(url: string, onnotice?: (message: string) => void): Sql {
   const target = databaseTarget(url);
   return postgres({
     host: target.host,
@@ -117,7 +121,9 @@ export function connect(url: string): Sql {
     require_auth: "scram-sha-256",
     max: API_POOL,
     connect_timeout: 5,
-    onnotice: () => undefined,
+    onnotice: (notice) => {
+      onnotice?.(String(notice.message));
+    },
     connection: { default_transaction_isolation: "read committed" },
   });
 }

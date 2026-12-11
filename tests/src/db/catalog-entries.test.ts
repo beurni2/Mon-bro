@@ -623,7 +623,7 @@ describe("Stage 1's catalog carried over (ADR-044; `app.adopt_catalog_variant`)"
     });
   });
 
-  it("carries a left-out category over at its first publication, by its operator, an archived variant archived", async () => {
+  it("carries a left-out category over at its first publication, by its operator, a required key left unstated", async () => {
     await rolledBack(sql, async (tx) => {
       const cat = await category(tx);
       await schema(tx, cat, [SCREEN], true);
@@ -649,6 +649,11 @@ describe("Stage 1's catalog carried over (ADR-044; `app.adopt_catalog_variant`)"
           .sort()
           .map((entryId) => ({ entry_id: entryId, number: 1, schema_version: 1, by: "usr_admin" })),
       );
+      // Studio's schema requires the screen's size, which these specs don't give: it stays unstated,
+      // so the unbranded variant is generic with nothing stated (the plan's section 2.3, FQ53).
+      const [stated] = await tx<{ generic: boolean; attributes: unknown[] }[]>`
+        SELECT generic, attributes FROM app.catalog_version WHERE entry_id = ${kept} AND state = 'published'`;
+      expect(stated).toEqual({ generic: true, attributes: [] });
     });
   });
 });

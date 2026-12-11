@@ -346,6 +346,7 @@ describe("a category migration 0015 left out, its schema versions all drafts (pa
     pack: { count: 1, container: "carton" },
     specs: [],
   });
+  const codeOf = (answer: LightMyRequestResponse) => answer.json<Json>()["code"];
   const entryRows = (ids: string[]) =>
     kit.sql<{ id: string; kind: string; archived: boolean }[]>`
       SELECT id, kind, archived_at IS NOT NULL AS archived FROM app.catalog_entry WHERE id IN ${kit.sql(ids)}
@@ -401,6 +402,70 @@ describe("a category migration 0015 left out, its schema versions all drafts (pa
     await published(id, [screen(), wifi()]);
     expect(await publishedEvents(ids)).toEqual(events);
     expect(await entryRows(ids)).toHaveLength(3);
+  });
+
+  it("carries nothing over when it refuses, and everything at the publication that goes through", async () => {
+    const id = (await made())["id"] as string;
+    expect((await save(id, [screen()], 1)).statusCode).toBe(200);
+    const planted = await plantVariant(kit, id, fridge("C"), { adopt: false });
+    const ids = [planted.productId, planted.id];
+    const stale = await publish(id, 1, 1);
+    expect([stale.statusCode, codeOf(stale)]).toEqual([409, "VERSION_CONFLICT"]);
+    const wrong = await publish(id, 2, 2);
+    expect([wrong.statusCode, codeOf(wrong)]).toEqual([422, "INVALID_REQUEST"]);
+    expect(await entryRows(ids)).toEqual([]);
+    expect(await publishedEvents(ids)).toEqual([]);
+    expect((await publish(id, 1, 2)).statusCode).toBe(201);
+    expect((await entryRows(ids)).map((row) => row.id)).toEqual(ids);
+  });
+
+  it("lets a merge waiting on a variant it carries over archive the new entry once it's published", async () => {
+    const id = (await made())["id"] as string;
+    expect((await save(id, [screen()], 1)).statusCode).toBe(200);
+    const target = await plantVariant(kit, id, fridge("D"), { adopt: false });
+    const source = await plantVariant(kit, id, fridge("D", "Glace du Faso"), {
+      adopt: false,
+      productId: target.productId,
+      label: `Réfrigérateur en double ${tag}`,
+    });
+    const preview = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
+      payload: { source_variant_id: source.id, target_variant_id: target.id },
+    });
+    expect(preview.statusCode).toBe(200);
+    const waitFor = async (pattern: string, what: string) => {
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE ${pattern}`;
+        if ((row?.waiting ?? 0) >= 1) return;
+        if (look === 250) throw new Error(`categories: ${what} never waited`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    let publication: Promise<LightMyRequestResponse> | undefined;
+    let merging: Promise<LightMyRequestResponse> | undefined;
+    await kit.sql.begin(async (tx) => {
+      // The publication takes the variants, then waits here for the category.
+      await tx`SELECT 1 FROM app.category WHERE id = ${id} FOR NO KEY UPDATE`;
+      publication = publish(id, 1, 2);
+      await waitFor("%FOR NO KEY UPDATE OF c%", "the publication");
+      // The merge then waits for the variants the publication holds.
+      merging = call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
+        payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon du même réfrigérateur" },
+        headers: { "idempotency-key": randomUUID() },
+      });
+      await waitFor("%FROM app.variant WHERE id = %FOR UPDATE%", "the merge");
+    });
+    expect((await publication)?.statusCode).toBe(201);
+    expect((await merging)?.statusCode).toBe(201);
+    expect(await entryRows([source.id])).toEqual([{ id: source.id, kind: "variant", archived: true }]);
+    const events = await kit.sql<{ event_type: string; aggregate_version: number }[]>`
+      SELECT event_type, aggregate_version FROM app.outbox_event
+      WHERE aggregate_type = 'catalog_entry' AND aggregate_id = ${source.id} ORDER BY aggregate_version`;
+    expect(events).toEqual([
+      { event_type: "catalog_entry.published", aggregate_version: 1 },
+      { event_type: "catalog_entry.archived", aggregate_version: 2 },
+    ]);
   });
 
   it("waits for a merge holding a variant it carries over, then reads it as the merge left it (ADR-051)", async () => {

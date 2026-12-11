@@ -387,9 +387,11 @@ export async function publishCategorySchema(
     await tx`UPDATE app.category SET version = ${after}, updated_at = ${at} WHERE id = ${categoryId}`;
     // Read again under the category's lock. None can have joined since: a Stage 1 variant is made
     // only by an accept, which takes this lock and refuses while the versions are all drafts, or
-    // carries its own variant over once one is published. Any that did is taken `FOR SHARE` too.
+    // carries its own variant over once one is published, and by `ops seed`, which adopts what it
+    // makes. One that did would be taken after the category and the clock, against ADR-051 and T1,
+    // so the command fails and writes nothing.
     const late = (await variantsLeftOut(tx, categoryId)).filter((variantId) => !shared.has(variantId));
-    if (late.length > 0) await lockVariants(tx, late, "share");
+    if (late.length > 0) throw new Error("categories: a Stage 1 variant joined the category under its lock");
     const adopted = await tx<{ entry_id: string; entry_kind: "family" | "variant"; archived: boolean }[]>`
       SELECT entry_id, entry_kind, archived
       FROM app.adopt_stage_one_category(${categoryId}, ${at}::timestamptz, ${actor.userId})

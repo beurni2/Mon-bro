@@ -551,11 +551,12 @@ $$;
 
 -- Every Stage 1 product and variant not yet adopted, at their own times: the migration's carry-over,
 -- and dev's seed after it (db/seed/products.sql). A category whose schema versions are all drafts is
--- left out, named in a notice: Studio's schema editor (the web lane's PR #102) can make one on a
--- category that holds Stage 1 products before this migration runs, and refusing would stop the
--- deploy. `publishCategorySchema` carries those products over when it publishes the category's first
--- version (`app.adopt_stage_one_category`); until then they stay in Stage 1's reads alone. After this
--- migration a Stage 1 product is made only by accepting a proposal, which refuses in such a category.
+-- left out, named in a notice (`ops migrate` prints it in `deploy-dev`'s log): Studio's schema editor
+-- (the web lane's PR #102) can make one on a category that holds Stage 1 products before this
+-- migration runs, and refusing would stop the deploy. `publishCategorySchema` carries those products
+-- over when it publishes the category's first version (`app.adopt_stage_one_category`); until then
+-- they stay in Stage 1's reads alone. After this migration a Stage 1 product is made only by
+-- accepting a proposal, which refuses in such a category, and by the seed, which adopts it.
 CREATE FUNCTION app.adopt_stage_one_catalog() RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
@@ -608,24 +609,25 @@ CREATE FUNCTION app.adopt_stage_one_category(which app.id, at timestamptz, opera
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   item record;
-  made text[] := '{}';
+  made app.id[] := '{}';
 BEGIN
   FOR item IN SELECT p.id FROM app.product p
               WHERE p.category_id = which AND NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.id)
               ORDER BY p.created_at, p.id LOOP
     PERFORM app.adopt_catalog_product(item.id, at, operator);
-    made := made || item.id::text;
+    made := made || item.id;
   END LOOP;
   FOR item IN SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id
               WHERE p.category_id = which AND NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = v.id)
               ORDER BY v.created_at, v.id LOOP
     PERFORM app.adopt_catalog_variant(item.id, at, operator);
-    made := made || item.id::text;
+    made := made || item.id;
   END LOOP;
   RETURN QUERY
-    SELECT e.id, e.kind, e.archived_at IS NOT NULL FROM app.catalog_entry e
-    WHERE e.id::text = ANY (made)
-    ORDER BY pg_catalog.array_position(made, e.id::text);
+    SELECT e.id, e.kind, e.archived_at IS NOT NULL
+    FROM pg_catalog.unnest(made) WITH ORDINALITY AS m (made_id, place)
+    JOIN app.catalog_entry e ON e.id = m.made_id
+    ORDER BY m.place;
 END
 $$;
 
