@@ -521,7 +521,7 @@ class Shoot(Scratch):
         steps = app_steps.DEMO[2].split(" && ")
         demo = "am broadcast -a com.android.systemui.demo -e command"
         self.assertEqual(steps, ["settings put global sysui_demo_allowed 1",
-                                 "settings put secure icon_blacklist mobile,wifi,airplane,ethernet,vpn,location,sync",
+                                 "settings put secure icon_blacklist mobile,wifi,airplane,ethernet,vpn,location,sync,satellite,battery",
                                  f"{demo} enter", f"{demo} clock -e hhmm 0840",
                                  f"{demo} battery -e level 100 -e plugged false",
                                  f"{demo} network -e wifi hide -e mobile hide -e airplane hide",

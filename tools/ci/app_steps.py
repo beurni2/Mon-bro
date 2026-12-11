@@ -32,8 +32,8 @@ the scripts it runs, and by hand):
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
   for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
   state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
-  a screenshot, `shots/<id>-<variant>.png`. The status bar is in Android's demo mode (DEMO) with
-  its network icons hidden, set once SystemUI's first-start clear of its settings is over
+  a screenshot, `shots/<id>-<variant>.png`. The status bar is in Android's demo mode (DEMO), its
+  clock alone showing, set once SystemUI's first-start clear of its settings is over
   (`settle`), so that a state that didn't change can make the same file byte for byte, which
   `evidence` stores once.
 - `sheets`: labelled contact sheets, one per screen (a state's id up to its first "-", `family`)
@@ -478,13 +478,16 @@ def display(variant):
 
 
 # Android's demo mode for the status bar (SystemUI), set after each display change: the same clock
-# (8:40, as the fixtures' "now"), a full battery and no notification icon, with the network icons
-# hidden by their slots (`icon_blacklist`, which SystemUI reads whatever demo mode says), so that
-# only the app's own pixels change between runs. Without it every screenshot differed in its status
-# bar, and `evidence` kept a new copy of every state on every run. Demo mode's own network command
-# didn't hold the mobile icon on API 35: the emulator's radio still showed, its bars and "3G"
-# changing within a run (`c0c3919`, `85fa5cd`; docs/LIMITATIONS.md, 2026-12-10).
-HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync"
+# (8:40, as the fixtures' "now") and no notification icon, with every icon on the right hidden by
+# its slot (`icon_blacklist`, which SystemUI reads whatever demo mode says), so that only the app's
+# own pixels change between runs. Without it every screenshot differed in its status bar, and
+# `evidence` kept a new copy of every state on every run. Demo mode's own network command didn't
+# hold the mobile icon on API 35: the emulator's radio still showed, its bars and "3G" changing
+# within a run (`c0c3919`, `85fa5cd`). With the network slots hidden, each display had one status
+# bar in a run, but the first display's satellite and battery icons sat 7 pixels apart from one
+# run to the next (`dd099c1`, `efaecae`), so the right side shows nothing; the battery is still
+# set full, in case its slot ever shows (docs/LIMITATIONS.md, 2026-12-10).
+HIDDEN_ICONS = "mobile,wifi,airplane,ethernet,vpn,location,sync,satellite,battery"
 DEMO_BROADCAST = "am broadcast -a com.android.systemui.demo -e command"
 DEMO = ["adb", "shell", " && ".join([
     "settings put global sysui_demo_allowed 1",
@@ -721,8 +724,7 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
              "(`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the "
              "Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with "
-             "200 % text. The status bar is in Android's demo mode: 8:40, a full battery, no network "
-             "or notification icon.", "",
+             "200 % text. The status bar is in Android's demo mode: 8:40, and no other icon.", "",
              f"- `shots/`: {len(shots)} screenshots of {states} states."]
     for name in sorted(sheet_names, key=sheet_order):
         screen, variant, page = SHEET.fullmatch(name).groups()
