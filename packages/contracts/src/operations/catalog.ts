@@ -7,7 +7,6 @@ import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import {
-  BranchProduct,
   BranchProductBatch,
   BranchProductChanges,
   BranchProductPage,
@@ -151,6 +150,13 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
       category_id: opt(id("Only this category and its subcategories.")),
       shop_type_id: opt(id("Only what this shop type shows.")),
       family_id: opt(id("Only this family's variants.")),
+      brand: opt(
+        Type.String({
+          minLength: 1,
+          maxLength: 60,
+          description: "Only this brand's variants, accents and case aside.",
+        }),
+      ),
       kind: opt(CatalogEntryKind),
       ...pageQuery,
     }),
@@ -182,7 +188,7 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/catalog/counts",
     summary: "Count the branches that registered entries",
     description:
-      "For the buyer choosing what to ask for (B05; ai §7.3): per entry, the branches in the buyer's own zones, or in the active zones named, whose shop, branch, zone and switches allow demand and that registered it, active and not marked unavailable (the eligibility predicate's branch-side terms, T65). Counts of registrations, never of stock, prices, quotes or plans, naming no branch (T73). A read sent as a `POST`, so the ids stay out of URLs and logs. A zone that isn't active answers ZONE_NOT_ACTIVE.",
+      "For the buyer choosing what to ask for (B05, B07; ai §7.3: the count represents real eligible branches): per entry, the branches in the buyer's Mes zones and the zones the request adds, whose shop, branch, zone and switches allow demand and that registered it, active and not marked unavailable (the eligibility predicate's branch-side terms, T65). Counts of registrations, never of stock, prices, quotes or plans, naming no branch (T73). An id that names no published entry counts zero, whatever the reason, so a draft reads as an unknown id (T7). It counts only in the caller's own zones and the zones a request adds, and answers RATE_LIMITED as any read may. A read sent as a `POST`, so the ids stay out of URLs and logs. An added zone that isn't active answers ZONE_NOT_ACTIVE.",
     body: CatalogCountsRequest,
     ok: { status: 200, json: CatalogCounts },
     errors: ["ZONE_NOT_ACTIVE"],
@@ -215,21 +221,10 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/product-changes",
     summary: "Change a branch's products",
     description:
-      "For staff there holding a catalog task: pauses, resumes, re-confirms or sets the availability of registrations, each with the version it read (cat §5.2, §5.3). A pause or unavailability stops new demand at once and keeps every reservation and receipt already made (CAT-06). Each row is changed, unchanged or rejected with its reason.",
+      "For staff there holding a catalog task: pauses, resumes, re-confirms, sets the availability of or removes registrations, each with the version it read (cat §5.2, §5.3). A pause, unavailability or removal stops new demand at once and keeps every reservation and receipt already made (CAT-06); a removed registration stays, removed, for history. Each row is changed, unchanged or rejected with its reason. One Idempotency-Key per batch: a retry after a lost answer returns the first answer, so the app knows what happened.",
     idempotent: true,
     body: BranchProductChanges,
     ok: { status: 201, json: BranchProductBatch },
     errors: ["FORBIDDEN"],
-  },
-  {
-    id: "removeBranchProduct",
-    method: "delete",
-    path: "/v1/branches/{branch_id}/products/{registration_id}",
-    summary: "Remove a product from a branch",
-    description:
-      "For staff there holding a catalog task: the registration stops granting demand at once and is kept, removed, for history (cat §5.3). Commitments already made stay. A removed registration answers STATE_CONFLICT.",
-    versioned: true,
-    ok: { status: 200, json: BranchProduct },
-    errors: ["FORBIDDEN", "STATE_CONFLICT"],
   },
 ];

@@ -7,7 +7,7 @@ import Type from "typebox";
 
 import { BranchRef, id, input, instant, page, serverTime, version } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { CatalogVariantSummary, ItemCondition } from "./catalog.ts";
+import { CatalogEntryStatus, CatalogVariantSummary, ItemCondition } from "./catalog.ts";
 
 export const RegistrationState = named(
   "RegistrationState",
@@ -23,11 +23,12 @@ export const Availability = named(
 
 export const BranchProduct = named(
   "BranchProduct",
-  "A branch's registration of a published variant in one condition (cat §5.1): one per branch, variant and condition.",
+  "A branch's registration of a variant in one condition (cat §5.1): one per branch, variant and condition. Once Studio archives the variant (`variant_status`), it grants nothing and can only be removed; a merge moves it to the variant merged into (slice 2c).",
   Type.Object({
     id: id("The registration's id."),
     branch: BranchRef,
     variant: CatalogVariantSummary,
+    variant_status: CatalogEntryStatus,
     condition: ItemCondition,
     state: RegistrationState,
     availability: Availability,
@@ -40,7 +41,7 @@ export const BranchProduct = named(
 
 export const BranchProductPage = page(
   "BranchProductPage",
-  "A page of a branch's registrations, by the variant's title, then condition.",
+  "A page of a branch's registrations, by the variant's title, then condition, then id.",
   BranchProduct,
 );
 
@@ -54,29 +55,53 @@ export const BranchProductRegistration = named(
   "BranchProductRegistration",
   "Register products at the branch, explicitly (cat §5.2: no preselected product claims). One `Idempotency-Key` for the batch: a retry after a network failure returns the first answer and registers nothing twice (cat §12.1).",
   input({
-    selections: Type.Array(BranchProductSelection, { minItems: 1, maxItems: 100 }),
+    selections: Type.Array(BranchProductSelection, { minItems: 1, maxItems: 100, uniqueItems: true }),
     confirmed: Type.Literal(true, { description: "The staff member confirmed the summary of what the branch sells." }),
   }),
 );
 
 export const BranchProductRejection = named(
   "BranchProductRejection",
-  "Why a row changed nothing: not_published (a draft, or no such variant the caller may see); archived; family (a family is never registered, FQ53); condition_not_allowed; version_conflict (the registration changed since it was read); removed (a removed registration is registered again, not resumed).",
+  "Why a row changed nothing: not_published (a draft, or no such variant the caller may see); archived (a registration of an archived variant can only be removed); family (a family is never registered, FQ53); condition_not_allowed; version_conflict (the registration changed since it was read); removed (a removed registration is registered again, not resumed or changed).",
   Type.Enum(["not_published", "archived", "family", "condition_not_allowed", "version_conflict", "removed"]),
 );
 
-export const BranchProductResult = named(
-  "BranchProductResult",
-  "One row's result. A rejected row is never active (cat §12.1).",
+const rowOf = {
+  variant_id: opt(id("A registration's row: its variant, as sent.")),
+  condition: opt(ItemCondition),
+  registration_id: opt(id("A change's row: its registration, as sent.")),
+};
+export const BranchProductRegistered = named(
+  "BranchProductRegistered",
+  "The row registered the variant in that condition, active.",
   Type.Object({
-    outcome: Type.Enum(["registered", "changed", "unchanged", "rejected"]),
-    variant_id: opt(id("The row's variant, as sent, for a registration.")),
-    condition: opt(ItemCondition),
-    registration_id: opt(id("The row's registration, as sent, for a change.")),
-    registration: opt(BranchProduct),
-    reason: opt(BranchProductRejection),
+    outcome: Type.Literal("registered"),
+    variant_id: id(),
+    condition: ItemCondition,
+    registration: BranchProduct,
   }),
 );
+export const BranchProductChanged = named(
+  "BranchProductChanged",
+  "The row changed the registration.",
+  Type.Object({ outcome: Type.Literal("changed"), registration_id: id(), registration: BranchProduct }),
+);
+export const BranchProductUnchanged = named(
+  "BranchProductUnchanged",
+  "The row asked for what already held: an active registration registered again, or a change to the state it has.",
+  Type.Object({ outcome: Type.Literal("unchanged"), ...rowOf, registration: BranchProduct }),
+);
+export const BranchProductRejected = named(
+  "BranchProductRejected",
+  "The row changed nothing, for its reason; a rejected row is never active (cat §12.1).",
+  Type.Object({ outcome: Type.Literal("rejected"), ...rowOf, reason: BranchProductRejection }),
+);
+export const BranchProductResult = tagged("BranchProductResult", "One row's result, in the order sent.", "outcome", [
+  BranchProductRegistered,
+  BranchProductChanged,
+  BranchProductUnchanged,
+  BranchProductRejected,
+]);
 
 export const BranchProductBatch = named(
   "BranchProductBatch",
@@ -114,18 +139,25 @@ export const BranchProductAvailability = named(
   input({ action: Type.Literal("set_availability"), ...changeTarget, availability: Availability }),
 );
 
+export const BranchProductRemove = named(
+  "BranchProductRemove",
+  "Remove it: it grants no demand at once and is kept, removed, for history; commitments already made stay (cat §5.3). Registering the variant again makes a new registration.",
+  input({ action: Type.Literal("remove"), ...changeTarget }),
+);
+
 export const BranchProductChange = tagged("BranchProductChange", "One change to a registration.", "action", [
   BranchProductPause,
   BranchProductResume,
   BranchProductConfirm,
   BranchProductAvailability,
+  BranchProductRemove,
 ]);
 
 export const BranchProductChanges = named(
   "BranchProductChanges",
-  "Change registrations at the branch, explicitly (cat §5.2: bulk pause or re-confirm with explicit confirmation), each with its version.",
+  "Change registrations at the branch, explicitly (cat §5.2: bulk pause, removal or re-confirm with explicit confirmation), each with its version; one registration twice answers INVALID_REQUEST naming `changes`. One `Idempotency-Key` for the batch: a retry after a lost answer returns the first answer.",
   input({
-    changes: Type.Array(BranchProductChange, { minItems: 1, maxItems: 100 }),
+    changes: Type.Array(BranchProductChange, { minItems: 1, maxItems: 100, uniqueItems: true }),
     confirmed: Type.Literal(true, { description: "The staff member confirmed the changes." }),
   }),
 );

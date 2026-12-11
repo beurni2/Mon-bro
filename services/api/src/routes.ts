@@ -145,6 +145,7 @@ export const PLANNED: Readonly<Record<string, string>> = {
   saveCatalogVersion: SLICE_2B,
   previewCatalogPublish: SLICE_2B,
   publishCatalogEntry: SLICE_2B,
+  discardCatalogDraft: SLICE_2B,
   previewCatalogArchive: SLICE_2B,
   archiveCatalogEntry: SLICE_2B,
   listShopTypes: SLICE_2B,
@@ -161,7 +162,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   listBranchProducts: SLICE_2C,
   registerBranchProducts: SLICE_2C,
   updateBranchProducts: SLICE_2C,
-  removeBranchProduct: SLICE_2C,
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

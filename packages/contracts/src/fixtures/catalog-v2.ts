@@ -111,6 +111,7 @@ const ecranorCard = {
   brand: "Écranor",
   model: "43EX1",
   generic: false,
+  pack: pack1,
   attributes: [value43, wifiYes, fullHd],
   image: imageEcranor,
 };
@@ -120,6 +121,7 @@ const telesahelCard = {
   brand: "Télésahel",
   model: "43TS",
   generic: false,
+  pack: pack1,
   attributes: [value43],
 };
 const telesahel32Card = {
@@ -128,6 +130,7 @@ const telesahel32Card = {
   brand: "Télésahel",
   model: "32TS",
   generic: false,
+  pack: pack1,
   attributes: [value32],
 };
 
@@ -139,7 +142,6 @@ const variantEntry = (card: object, family: object, extra: object = {}) => ({
   category_id: televiseurs.id,
   schema_version: 1,
   family,
-  pack: pack1,
   conditions: ["new", "used"],
   ...extra,
 });
@@ -304,7 +306,6 @@ const studioFamilyTv32Draft = {
     attributes: [value32],
     required_attribute_keys: ["ecran_pouces"],
     aliases: ["télé 32"],
-    image: { id: imageTv43.id, kind: "representative" },
     schema_version: 1,
     ready_for_review: false,
     saved_at: SERVER_TIME,
@@ -364,21 +365,32 @@ const libraryImage = <T extends object>(fields: T) => ({
   version: 1,
   ...fields,
 });
-const approvedEcranorImage = libraryImage({
+const ecranorImageRecord = {
   id: imageEcranor.id,
-  state: "approved",
   width: 1600,
   height: 1600,
   checksum: "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
   kind: "exact",
+  exact_for: ref(studioEcranor, ecranorCard.title),
   rights_basis: "owned",
-  source: "Photographie de la fondatrice, prise en boutique le 30 novembre 2026",
+  source: "Photographie Mon Bro, prise en boutique le 30 novembre 2026",
   alt_text: imageEcranor.alt_text,
+  decided_by: founder,
+};
+const approvedEcranorImage = libraryImage({
+  ...ecranorImageRecord,
+  state: "approved",
   sizes: imageEcranor.sizes,
   used_by: [ref(studioEcranor, ecranorCard.title)],
-  decided_by: founder,
   decided_at: "2026-12-01T10:05:00Z",
   version: 3,
+});
+const revokedEcranorImage = libraryImage({
+  ...ecranorImageRecord,
+  state: "revoked",
+  reason: "Droits de la photographie à vérifier.",
+  decided_at: SERVER_TIME,
+  version: 4,
 });
 const toReviewImage = libraryImage({
   id: "img_telesahel_43ts",
@@ -392,6 +404,7 @@ const toReviewImage = libraryImage({
 
 const registration = <T extends object>(fields: T) => ({
   branch: branches.boutiqueAGounghin,
+  variant_status: "published",
   condition: "new",
   state: "active",
   availability: "available",
@@ -519,6 +532,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
           { check: "image", passed: true },
           { check: "duplicates", passed: true },
           { check: "conditions", passed: true },
+          { check: "family", passed: true },
         ],
         publishable: true,
         duplicates: [],
@@ -527,7 +541,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       },
     },
     duplicate: {
-      summary: "A probable duplicate by exact attributes, to check first",
+      summary: "Its family since published; no image yet, and a probable duplicate by exact attributes to check",
       value: {
         entry_id: telesahel32Card.id,
         draft_number: 1,
@@ -537,6 +551,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
           { check: "image", passed: false },
           { check: "duplicates", passed: false },
           { check: "conditions", passed: true },
+          { check: "family", passed: true },
         ],
         publishable: false,
         duplicates: [{ id: "var_smart_tv_32_generique", kind: "variant", title: "Smart TV 32 pouces" }],
@@ -547,6 +562,22 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   },
   publishCatalogEntry: {
     published: { summary: "Télésahel 43TS's version 2 published", value: studioTelesahelV2 },
+  },
+  discardCatalogDraft: {
+    discarded: {
+      summary: "Écranor 43EX1's draft discarded; its published version unchanged",
+      value: { ...studioEcranor, version: 6, updated_at: SERVER_TIME },
+    },
+    never_published: {
+      summary: "Télésahel 32TS, never published, archived as such",
+      value: {
+        ...studioTelesahel32Draft,
+        state: "archived",
+        version: 2,
+        updated_at: SERVER_TIME,
+        archived_at: SERVER_TIME,
+      },
+    },
   },
   previewCatalogArchive: {
     preview: {
@@ -615,8 +646,9 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         ...toReviewImage,
         state: "approved",
         kind: "exact",
+        exact_for: ref(studioTelesahel, telesahelCard.title),
         rights_basis: "owned",
-        source: "Photographie de la fondatrice, prise en boutique le 1er décembre 2026",
+        source: "Photographie Mon Bro, prise en boutique le 1er décembre 2026",
         alt_text: "Téléviseur Télésahel 43TS, vu de face",
         sizes: sizes("img_telesahel_43ts", 1),
         decided_by: founder,
@@ -637,17 +669,20 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     },
   },
   revokeCatalogImage: {
-    revoked: {
+    placeholder: {
       summary: "Revoked; Écranor 43EX1 shows the labelled placeholder",
       value: {
-        image: {
-          ...approvedEcranorImage,
-          state: "revoked",
-          reason: "Droits de la photographie à vérifier.",
-          decided_at: SERVER_TIME,
-          version: 4,
-        },
+        image: revokedEcranorImage,
         entries: [{ entry: ref(studioEcranor, ecranorCard.title), now_shows: "placeholder" }],
+        revoked_at: SERVER_TIME,
+        server_time: SERVER_TIME,
+      },
+    },
+    replaced: {
+      summary: "Revoked; Écranor 43EX1 shows the representative 43-inch photograph named",
+      value: {
+        image: revokedEcranorImage,
+        entries: [{ entry: ref(studioEcranor, ecranorCard.title), now_shows: "image", image_id: imageTv43.id }],
         revoked_at: SERVER_TIME,
         server_time: SERVER_TIME,
       },
@@ -671,6 +706,16 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     },
     variant: { summary: "Écranor 43EX1", value: ecranorEntry },
     archived: { summary: "An archived variant", value: { ...telesahelEntry, status: "archived" } },
+    merged: {
+      summary: "A duplicate Studio merged into Écranor 43EX1",
+      value: {
+        ...ecranorEntry,
+        id: "var_ecranor_43_ex1_doublon",
+        title: "Ecranor 43 EX1",
+        status: "archived",
+        merged_into: { id: ecranorCard.id, title: ecranorCard.title },
+      },
+    },
   },
   getCategorySchema: {
     televisions: {
@@ -691,7 +736,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       },
     },
     none: {
-      summary: "None in the zones named: nothing would reach a shop",
+      summary: "None in Mes zones and the zones added: nothing would reach a shop",
       value: { items: [{ entry_id: ecranorCard.id, registrations: 0 }], server_time: SERVER_TIME },
     },
   },
@@ -736,11 +781,20 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
-  },
-  removeBranchProduct: {
     removed: {
       summary: "Télésahel 43TS, used, removed and kept for history",
-      value: { ...regTelesahelUsed, state: "removed", version: 2, updated_at: SERVER_TIME },
+      value: {
+        id: "bpb_boutique_a_3",
+        branch: branches.boutiqueAGounghin,
+        results: [
+          {
+            outcome: "changed",
+            registration_id: regTelesahelUsed.id,
+            registration: { ...regTelesahelUsed, state: "removed", version: 2, updated_at: SERVER_TIME },
+          },
+        ],
+        server_time: SERVER_TIME,
+      },
     },
   },
 };

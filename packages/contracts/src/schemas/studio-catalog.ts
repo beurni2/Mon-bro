@@ -225,15 +225,23 @@ export const StudioCatalogEntryRef = named(
 
 const aliases = () =>
   Type.Array(displayText(80, 'A spelling buyers use: "télé 43".'), { maxItems: 30, uniqueItems: true });
-const imageChoice = {
-  image_id: opt(id("An approved image of the photo library.")),
-  use_placeholder: opt(
-    Type.Literal(true, {
-      description:
-        "On `dev` only, instead of an image: the labelled placeholder, approved as representative and marked synthetic (FQ56). `prod` refuses it.",
-    }),
-  ),
-};
+export const CatalogLibraryImage = named(
+  "CatalogLibraryImage",
+  "An approved image of the photo library: a representative one, or an exact one on its own variant only. Another answers INVALID_REQUEST naming `image`.",
+  input({ source: Type.Literal("library"), image_id: id() }),
+);
+export const CatalogPlaceholderImage = named(
+  "CatalogPlaceholderImage",
+  "On `dev` only, instead of an image: the labelled placeholder, approved as representative and marked synthetic (FQ56). Outside `dev` it answers INVALID_REQUEST naming `image`.",
+  input({ source: Type.Literal("placeholder") }),
+);
+export const CatalogImageChoice = tagged(
+  "CatalogImageChoice",
+  "The image a version shows: one of the library's, or `dev`'s placeholder.",
+  "source",
+  [CatalogLibraryImage, CatalogPlaceholderImage],
+);
+const imageChoice = { image: opt(CatalogImageChoice) };
 
 export const CatalogFamilyCreate = named(
   "CatalogFamilyCreate",
@@ -241,6 +249,13 @@ export const CatalogFamilyCreate = named(
   input({
     category_id: id(),
     title: displayText(80, '"Smart TV 43 pouces".'),
+    attributes: opt(
+      Type.Array(AttributeValueInput, {
+        maxItems: 40,
+        description:
+          'The values every variant of the family states ("43 pouces"), checked before each variant is published (CatalogCheckName `family`).',
+      }),
+    ),
     required_attribute_keys: opt(
       Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
         maxItems: 20,
@@ -257,7 +272,7 @@ const gtin = () => Type.String({ pattern: "^[0-9]{8,14}$", description: "A barco
 
 export const CatalogVariantCreate = named(
   "CatalogVariantCreate",
-  "A new variant, as a draft, in a family: exact (a brand and a model), or generic, stating every attribute its category requires (FQ53). A materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
+  "A new variant, as a draft, in a family: exact, with a brand and a model (one missing answers INVALID_REQUEST naming it), or generic, with neither, stating every attribute its category requires (FQ53). Once published, a materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
   input({
     family_id: id(),
     title: displayText(120, '"Écranor 43EX1 · 43 pouces".'),
@@ -274,23 +289,43 @@ export const CatalogVariantCreate = named(
   }),
 );
 
+const materialRule =
+  "Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.";
+
 export const CatalogVersionChange = named(
   "CatalogVersionChange",
-  "Save the entry's next version as its draft: the fields given replace the current version's. Spelling, aliases, the image, a verified barcode and an attribute the entry left unstated may change; an attribute it stated, its pack, brand or model may not, and answer MATERIAL_CHANGE naming the field (T64; cat §8.2: a television's Wi-Fi, once verified).",
+  `Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those. ${materialRule}`,
   input(
     {
       title: opt(displayText(120, "The title, corrected.")),
+      brand: opt(displayText(60, "A variant's brand.")),
+      model: opt(displayText(60, "A variant's model reference.")),
+      grade: opt(displayText(60, "A variant's grade, for a commodity.")),
+      generic: opt(Type.Boolean({ description: "A variant: generic (FQ53) or exact." })),
+      pack: opt(PackInput),
       gtin: opt(gtin()),
       attributes: opt(
         Type.Array(AttributeValueInput, {
           maxItems: 40,
-          description: "Every attribute the entry states: the current ones unchanged, with any newly stated.",
+          description:
+            "Every attribute the entry states: after publication, the stated ones unchanged, with any newly stated.",
         }),
       ),
       required_attribute_keys: opt(
-        Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), { maxItems: 20, uniqueItems: true }),
+        Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
+          maxItems: 20,
+          uniqueItems: true,
+          description: "A family's: fixed once published.",
+        }),
       ),
-      conditions: opt(Type.Array(ItemCondition, { minItems: 1, maxItems: 2, uniqueItems: true })),
+      conditions: opt(
+        Type.Array(ItemCondition, {
+          minItems: 1,
+          maxItems: 2,
+          uniqueItems: true,
+          description: "A variant's: after publication only added to, so no registration loses its condition.",
+        }),
+      ),
       aliases: opt(aliases()),
       ...imageChoice,
       ready_for_review: opt(Type.Boolean({ description: "Mark the draft ready for review, or back to draft." })),
@@ -420,12 +455,14 @@ export const StudioCatalogImage = named(
     checksum: opt(Type.String({ pattern: "^[0-9a-f]{64}$", description: "SHA-256 of the checked original." })),
     refusal: opt(Type.Enum(["type", "size", "dimensions", "unreadable"], { description: "With refused: why." })),
     kind: opt(Type.Enum(["exact", "representative"])),
+    exact_for: opt(StudioCatalogEntryRef),
     rights_basis: opt(RightsBasis),
     source: opt(Type.String({ description: "Where it comes from, as recorded at approval." })),
     alt_text: opt(Type.String()),
     sizes: opt(Type.Array(CatalogImageSize, { description: "With approved: its public derivatives." })),
     used_by: Type.Array(StudioCatalogEntryRef, {
-      description: "The entries whose published version or draft shows it (CAT-05: one entry, one image).",
+      description:
+        "The entries whose published version or draft shows it now: none once revoked. Many shops' registrations of one variant share its one image (CAT-05).",
     }),
     reason: opt(Type.String({ description: "With rejected or revoked: the operator's reason." })),
     uploaded_by: Operator,
@@ -452,12 +489,29 @@ export const ImageReadUrl = named(
   }),
 );
 
+export const CatalogImageExact = named(
+  "CatalogImageExact",
+  "Exact: it shows this variant itself, and may be shown on it alone (cat §4.1, §4.2: the product association). A family, an archived entry or an unknown id answers INVALID_REQUEST naming `shows`.",
+  input({ kind: Type.Literal("exact"), variant_id: id() }),
+);
+export const CatalogImageRepresentative = named(
+  "CatalogImageRepresentative",
+  "Representative: it shows what the product looks like, labelled so wherever it appears (T71), on a family or a look-alike variant.",
+  input({ kind: Type.Literal("representative") }),
+);
+export const CatalogImageSubject = tagged(
+  "CatalogImageSubject",
+  "What an approved image shows: exactly one variant, or a representative look.",
+  "kind",
+  [CatalogImageExact, CatalogImageRepresentative],
+);
+
 export const CatalogImageApprove = named(
   "CatalogImageApprove",
   "Approve the image, recording why Mon Bro may show it and what it shows (cat §4.1, §4.2): it must show the right product, uncropped, with no overlay, contact number or misleading brand.",
   input({
     outcome: Type.Literal("approve"),
-    kind: Type.Enum(["exact", "representative"]),
+    shows: CatalogImageSubject,
     rights_basis: RightsBasis,
     source: noteText(200, "Where it comes from: who took it, or the licence."),
     alt_text: displayText(160, '"Téléviseur Écranor 43EX1, vu de face".'),
@@ -479,8 +533,15 @@ export const CatalogImageDecision = tagged("CatalogImageDecision", "Studio's dec
 
 export const CatalogImageRevoke = named(
   "CatalogImageRevoke",
-  "Revoke an approved image, for its rights or its accuracy (cat §4.3).",
-  input({ reason: reason() }),
+  "Revoke an approved image, for its rights or its accuracy (cat §4.3), naming what its entries show instead.",
+  input({
+    reason: reason(),
+    replacement_image_id: opt(
+      id(
+        "An approved image allowed on every entry that showed this one (a representative one, or an exact one when they're its own variant alone); another answers INVALID_REQUEST naming it. Without it, they show the labelled placeholder.",
+      ),
+    ),
+  }),
 );
 
 export const CatalogImageReplacement = named(
@@ -489,7 +550,7 @@ export const CatalogImageReplacement = named(
   Type.Object({
     entry: StudioCatalogEntryRef,
     now_shows: Type.Enum(["image", "placeholder"], {
-      description: "Another approved image of it, or the labelled placeholder.",
+      description: "The replacement named in the revocation, or the labelled placeholder.",
     }),
     image_id: opt(id("With image: the one it shows now.")),
   }),
@@ -497,7 +558,7 @@ export const CatalogImageReplacement = named(
 
 export const CatalogImageRevocation = named(
   "CatalogImageRevocation",
-  "A revocation made (ADR-046): the API stopped naming the image's derivatives at once, every entry that showed it moved to another approved image or the placeholder, and agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
+  "A revocation made (ADR-046): the API stopped naming the image's derivatives at once. The versions that name it don't change (T64): when the API reads them, it shows the replacement or the placeholder instead, so every entry listed shows that from now on; Studio may then save a version with another image. Agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
   Type.Object({
     image: StudioCatalogImage,
     entries: Type.Array(CatalogImageReplacement),

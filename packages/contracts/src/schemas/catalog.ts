@@ -171,15 +171,9 @@ export const ItemCondition = named(
   Type.Enum(["new", "used"]),
 );
 
-export const AttributeType = named(
-  "AttributeType",
-  "What an attribute's value is: one of the schema's choices, a number in the attribute's unit, or yes or no.",
-  Type.Enum(["choice", "number", "boolean"]),
-);
-
 export const AttributeComparison = named(
   "AttributeComparison",
-  "How a request's value is compared with an entry's (cat §3.1; ai §5.2): equal; at least (a larger screen satisfies); at most.",
+  "How a request's number is compared with an entry's (cat §3.1; ai §5.2): equal; at least (a larger screen satisfies); at most.",
   Type.Enum(["equal", "at_least", "at_most"]),
 );
 
@@ -198,29 +192,65 @@ export const AttributeChoiceInput = named(
   input(choiceFields),
 );
 
-const CATALOG_ATTRIBUTE =
-  "One attribute of a category's schema (cat §3.1): its French label, its type, whether a variant of the category must state it, its comparison rule, and whether the catalog's cards show it.";
-const catalogAttributeFields = {
+// An attribute of a category's schema, told apart by its type: only a choice has choices, only a
+// number a unit and an ordered comparison.
+const attributeFields = (type: "choice" | "number" | "boolean") => ({
+  type: Type.Literal(type),
   key: Type.String({ pattern: ATTRIBUTE_KEY, description: 'Stable within the category: "ecran_pouces", "wifi".' }),
   label: displayText(60, 'As shown: "Écran".'),
-  type: AttributeType,
   required: Type.Boolean({
     description:
       "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2).",
   }),
-  comparison: AttributeComparison,
   on_card: Type.Boolean({ description: "The catalog's cards show it: the attributes that tell variants apart." }),
-  unit: opt(displayText(16, 'With a number: its unit as shown, "pouces", "kg", "L".')),
-};
-export const CatalogAttribute = named(
-  "CatalogAttribute",
-  CATALOG_ATTRIBUTE,
-  Type.Object({ ...catalogAttributeFields, choices: opt(Type.Array(AttributeChoice)) }),
+});
+const equalOnly = Type.Literal("equal", { description: "A request's value must be the entry's (cat §3.1)." });
+const unit = () => opt(displayText(16, 'Its unit as shown: "pouces", "kg", "L".'));
+export const ChoiceAttribute = named(
+  "ChoiceAttribute",
+  "A choice attribute: one of its listed values.",
+  Type.Object({ ...attributeFields("choice"), comparison: equalOnly, choices: Type.Array(AttributeChoice) }),
 );
-export const CatalogAttributeInput = named(
+export const NumberAttribute = named(
+  "NumberAttribute",
+  "A number attribute, in its unit.",
+  Type.Object({ ...attributeFields("number"), comparison: AttributeComparison, unit: unit() }),
+);
+export const BooleanAttribute = named(
+  "BooleanAttribute",
+  "A yes-or-no attribute.",
+  Type.Object({ ...attributeFields("boolean"), comparison: equalOnly }),
+);
+export const CatalogAttribute = tagged(
+  "CatalogAttribute",
+  "One attribute of a category's schema (cat §3.1): its French label, its type, whether a variant of the category must state it, its comparison rule, and whether the catalog's cards show it.",
+  "type",
+  [ChoiceAttribute, NumberAttribute, BooleanAttribute],
+);
+export const ChoiceAttributeInput = named(
+  "ChoiceAttributeInput",
+  "A choice attribute and its allowed values.",
+  input({
+    ...attributeFields("choice"),
+    comparison: equalOnly,
+    choices: Type.Array(AttributeChoiceInput, { minItems: 2, maxItems: 50 }),
+  }),
+);
+export const NumberAttributeInput = named(
+  "NumberAttributeInput",
+  "A number attribute, in its unit.",
+  input({ ...attributeFields("number"), comparison: AttributeComparison, unit: unit() }),
+);
+export const BooleanAttributeInput = named(
+  "BooleanAttributeInput",
+  "A yes-or-no attribute.",
+  input({ ...attributeFields("boolean"), comparison: equalOnly }),
+);
+export const CatalogAttributeInput = tagged(
   "CatalogAttributeInput",
-  CATALOG_ATTRIBUTE,
-  input({ ...catalogAttributeFields, choices: opt(Type.Array(AttributeChoiceInput, { minItems: 2, maxItems: 50 })) }),
+  "One attribute of a category's schema, as Studio writes it (cat §3.1). Two choices with one value answer INVALID_REQUEST naming `attributes`.",
+  "type",
+  [ChoiceAttributeInput, NumberAttributeInput, BooleanAttributeInput],
 );
 
 // An attribute's value, told apart by its type, so that a number stays a number and a client
@@ -299,7 +329,7 @@ export const CatalogImageSize = named(
       format: "uri",
       pattern: "^https://",
       description:
-        "The public derivative, at a path versioned per image version (ADR-046), on the environment's storage host: the only one Studio's content security policy and the site's `img-src` name.",
+        "The public derivative, on the environment's storage host, the only one Studio's content security policy and the site's `img-src` name. Its path changes whenever the derivatives are made again (ADR-046's versioned URLs), never with a record's `version`.",
     }),
   }),
 );
@@ -321,67 +351,99 @@ export const CatalogFamilyRef = named(
   Type.Object({ id: id(), title: Type.String({ description: '"Smart TV 43 pouces".' }) }),
 );
 
+export const CatalogVariantRef = named(
+  "CatalogVariantRef",
+  "With an archived variant Studio merged into another: the published variant it reads as now, which a new request names (cat §11.1).",
+  Type.Object({ id: id(), title: Type.String({ description: '"Écranor 43EX1 · 43 pouces".' }) }),
+);
+
 export const CatalogEntryKind = named(
   "CatalogEntryKind",
   "A family describes a need a buyer may accept from several variants; a variant is what a branch registers and sells (cat §2.1).",
   Type.Enum(["family", "variant"]),
 );
 
-const catalogCardFields = {
+const cardFields = {
   id: id("The family's or the variant's id."),
   title: Type.String({ description: 'As shown: "Écranor 43EX1 · 43 pouces".' }),
-  brand: opt(Type.String({ description: "A variant's brand; absent for a generic entry or a family." })),
-  model: opt(Type.String({ description: "A variant's model reference." })),
-  generic: opt(
-    Type.Boolean({
-      description:
-        "With a variant: true for a generic saleable entry, unbranded goods stating every attribute their category requires (FQ53).",
-    }),
-  ),
   attributes: Type.Array(AttributeValue, { description: "The attributes it states, in the schema's order." }),
   image: opt(CatalogImage),
+};
+const variantCardFields = {
+  ...cardFields,
+  brand: opt(Type.String({ description: "The brand; absent for a generic entry." })),
+  model: opt(Type.String({ description: "The model reference; absent for a generic entry." })),
+  grade: opt(Type.String({ description: 'A commodity\'s grade: "parfumé", "extra".' })),
+  generic: Type.Boolean({
+    description:
+      "True for a generic saleable entry: unbranded goods stating every attribute their category requires (FQ53).",
+  }),
+  pack: Pack,
 };
 
 export const CatalogVariantSummary = named(
   "CatalogVariantSummary",
-  "A published variant as a card shows it.",
-  Type.Object(catalogCardFields),
+  "A variant as a card shows it: its identity, its pack and its distinguishing attributes.",
+  Type.Object(variantCardFields),
 );
 
-export const CatalogEntry = named(
-  "CatalogEntry",
-  "A published catalog entry in its current version, or an archived one, which takes no new registration or request (cat §2.3). A request, an offer or a plan names it with its `version` and keeps its own snapshot (T64, T72).",
+export const CatalogEntryStatus = named(
+  "CatalogEntryStatus",
+  "published: open to registrations, requests and discovery; archived: takes no new registration or request, every reference kept (cat §2.3, §11.1).",
+  Type.Enum(["published", "archived"]),
+);
+
+const entryFields = {
+  status: CatalogEntryStatus,
+  version: Type.Integer({ minimum: 1, description: "Its published version, which a snapshot names (T64)." }),
+  category_id: id(),
+  schema_version: Type.Integer({ minimum: 1, description: "The category schema's version its attributes follow." }),
+};
+
+export const CatalogFamilyEntry = named(
+  "CatalogFamilyEntry",
+  "A published family: a need a buyer may accept from several variants (cat §2.1), never registered itself (FQ53).",
   Type.Object({
-    ...catalogCardFields,
-    kind: CatalogEntryKind,
-    status: Type.Enum(["published", "archived"]),
-    version: Type.Integer({ minimum: 1, description: "Its published version, which a snapshot names (T64)." }),
-    category_id: id(),
-    schema_version: Type.Integer({ minimum: 1, description: "The category schema's version its attributes follow." }),
-    family: opt(CatalogFamilyRef),
-    pack: opt(Pack),
-    conditions: opt(
-      Type.Array(ItemCondition, {
-        minItems: 1,
-        description: "With a variant: the conditions a branch may register it in and a request may ask for.",
-      }),
-    ),
-    required_attribute_keys: opt(
-      Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
-        description: "With a family: the attributes every request for it states (cat §2.1).",
-      }),
-    ),
+    kind: Type.Literal("family"),
+    ...cardFields,
+    ...entryFields,
+    required_attribute_keys: Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
+      description: "The attributes every request for it states (cat §2.1).",
+    }),
     variants: opt(
       Type.Array(CatalogVariantSummary, {
-        description: "With a family, read alone (`getCatalogEntry`): its published variants, by title.",
+        description: "Read alone (`getCatalogEntry`): its published variants, by title.",
       }),
     ),
   }),
 );
 
+export const CatalogVariantEntry = named(
+  "CatalogVariantEntry",
+  "A published variant: what a branch registers and sells (cat §2.1).",
+  Type.Object({
+    kind: Type.Literal("variant"),
+    ...variantCardFields,
+    ...entryFields,
+    family: CatalogFamilyRef,
+    conditions: Type.Array(ItemCondition, {
+      minItems: 1,
+      description: "The conditions a branch may register it in and a request may ask for.",
+    }),
+    merged_into: opt(CatalogVariantRef),
+  }),
+);
+
+export const CatalogEntry = tagged(
+  "CatalogEntry",
+  "A published catalog entry in its current version, or an archived one (cat §2.3). A request, an offer or a plan names it with its `version` and keeps its own snapshot (T64, T72). Only published records reach it: a variant publishes only once its family has, and its family is named by that published family (CatalogCheckName `family`).",
+  "kind",
+  [CatalogFamilyEntry, CatalogVariantEntry],
+);
+
 export const CatalogEntryPage = page(
   "CatalogEntryPage",
-  "A page of published entries: exact identifiers first, then aliases, then words, then by title (cat §3.3).",
+  "A page of published entries: exact identifiers first, then aliases, then words, then by title, then id (cat §3.3).",
   CatalogEntry,
 );
 
@@ -392,7 +454,9 @@ export const ShopType = named(
     id: id(),
     name: Type.String({ description: '"Électronique et télévision".' }),
     category_ids: Type.Array(id()),
-    family_ids: Type.Array(id()),
+    family_ids: Type.Array(id(), {
+      description: "Its published families only: a draft family Studio added stays out.",
+    }),
   }),
 );
 
@@ -404,15 +468,15 @@ export const ShopTypeList = named(
 
 export const CatalogCountsRequest = named(
   "CatalogCountsRequest",
-  "Ask how many branches registered each entry, in the buyer's permanent zones or in the active zones a request names.",
+  "Ask how many branches registered each entry, in the buyer's own zones (Mes zones) and any zones a request adds, counted together as a request's zones are (spec §28: extra zones).",
   input({
     entry_ids: Type.Array(id(), { minItems: 1, maxItems: 20, uniqueItems: true }),
-    zone_ids: opt(
+    extra_zone_ids: opt(
       Type.Array(id(), {
         minItems: 1,
-        maxItems: 10,
+        maxItems: 50,
         uniqueItems: true,
-        description: "Active zones the request names; without them, the buyer's own zones (Mes zones).",
+        description: 'Active zones the request adds to Mes zones (B07: "Ajouter des zones à cette recherche").',
       }),
     ),
   }),
@@ -424,7 +488,7 @@ export const CatalogCount = named(
   Type.Object({
     entry_id: id(),
     registrations: count(
-      "Branches whose shop, branch, zone and switches allow demand and that registered the entry (or, for a family, one of its variants), active and not marked unavailable. A count of registrations, never of stock, prices, quotes or plans (ai §7.3; T73), naming no branch.",
+      "Branches whose shop, branch, zone and switches allow demand and that registered the entry (or, for a family, one of its variants), active and not marked unavailable. A count of registrations, never of stock, prices, quotes or plans (ai §7.3; T73), naming no branch. An id that names no published entry (unknown, a draft, archived) counts zero, the same whatever the reason (T7).",
     ),
   }),
 );

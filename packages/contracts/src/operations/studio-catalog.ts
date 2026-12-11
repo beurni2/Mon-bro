@@ -116,13 +116,14 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-entries",
     summary: "Search Studio's catalog",
     description:
-      "Every entry, drafts and archived ones included, by text (titles, brands, models, barcodes and aliases), kind, state and category (S02 / Catalogue).",
+      "Every entry, drafts and archived ones included, by text (titles, brands, models, barcodes and aliases), kind, state, category and family (S02 / Catalogue).",
     studioRoles: ["admin"],
     query: Type.Object({
       q: opt(Type.String({ minLength: 1, maxLength: 100, description: "Words, a model or a barcode." })),
       kind: opt(CatalogEntryKind),
       state: opt(sc.CatalogState),
       category_id: opt(id("Only this category and its subcategories.")),
+      family_id: opt(id("Only this family's variants, drafts included (S02 / Famille).")),
       ...pageQuery,
     }),
     ok: { status: 200, json: sc.StudioCatalogPage },
@@ -142,7 +143,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-families",
     summary: "Create a family",
     description:
-      "A new family, as a draft (cat §2.1). Its required attributes come from its category's published schema; an unknown key answers INVALID_REQUEST naming `required_attribute_keys`.",
+      "A new family, as a draft (cat §2.1). Its stated and required attributes come from its category's published schema; an unknown key answers INVALID_REQUEST naming `attributes` or `required_attribute_keys`. An exact image answers INVALID_REQUEST naming `image`: a family shows a representative one.",
     studioRoles: ["admin"],
     idempotent: true,
     body: sc.CatalogFamilyCreate,
@@ -166,7 +167,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-entries/{entry_id}/draft",
     summary: "Save an entry's next version",
     description:
-      "Saves a new draft version of the entry's searchable content, aliases or image, from its current version (cat §2.3, §11.2; T64). A materially different model, pack or specification answers MATERIAL_CHANGE naming the field: it's a new entry (CAT-07). An image must be approved; one that isn't answers INVALID_REQUEST naming `image_id`. The placeholder outside `dev` answers INVALID_REQUEST naming `use_placeholder`. An archived entry answers STATE_CONFLICT.",
+      "Saves the entry's next version as its draft, starting from its draft when it has one, else from its published version (cat §2.3, §11.2; T64). Until the first publication every field may change; after it, a materially different model, pack or specification answers MATERIAL_CHANGE naming the field, since it's a new entry (CAT-07), while spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition are a new version of the same identity (cat §8.2). An image that isn't approved, or isn't allowed on this entry, and the placeholder outside `dev`, answer INVALID_REQUEST naming `image`. An archived entry answers STATE_CONFLICT.",
     studioRoles: ["admin"],
     versioned: true,
     body: sc.CatalogVersionChange,
@@ -190,7 +191,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-entries/{entry_id}/publications",
     summary: "Publish an entry",
     description:
-      "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT. Exact lookup and registration work at once, before any index job (cat §3.2).",
+      "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A variant publishes only once its family has (the check `family`), so no public read names a draft. A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT. Exact lookup and registration work at once, before any index job (cat §3.2).",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,
@@ -199,12 +200,25 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     errors: ["CATALOG_CHECKS_FAILED", "STATE_CONFLICT"],
   },
   {
+    id: "discardCatalogDraft",
+    method: "post",
+    path: "/v1/studio/catalog-entries/{entry_id}/draft-discards",
+    summary: "Discard an entry's draft",
+    description:
+      "Discards the draft as read (S02): a published entry keeps its published version, unchanged; an entry never published is archived as never published, read by Studio alone and by no public read, since nothing is deleted (cat §11.1). A draft that changed since it was read answers VERSION_CONFLICT; an entry with no draft, STATE_CONFLICT.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    ok: { status: 201, json: sc.StudioCatalogEntry },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
     id: "previewCatalogArchive",
     method: "post",
     path: "/v1/studio/catalog-archive-previews",
     summary: "Preview archiving an entry",
     description:
-      "What archiving a published entry would touch, in counts only (S02 / Archivage; cat §2.3; T8). A draft or an archived entry answers STATE_CONFLICT.",
+      "What archiving a published entry would touch, in counts only (S02 / Archivage; cat §2.3; T8). An entry never published answers STATE_CONFLICT (its draft is discarded instead); an archived one too, since it's already decided.",
     studioRoles: ["admin"],
     body: sc.CatalogArchivePreviewRequest,
     ok: { status: 200, json: sc.CatalogArchivePreview },
@@ -229,11 +243,12 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-images",
     summary: "Upload a catalog photograph",
     description:
-      "Creates an image in the photo library and a signed URL for its file (S02 / Photothèque; ADR-046). Studio puts the file there and nowhere else (T15); the worker checks its actual type, dimensions and content, strips its metadata and keeps the original private (cat §4.2). Nothing about it is public until Studio approves it.",
+      "Creates an image in the photo library and a signed URL for its file (S02 / Photothèque; ADR-046). Studio puts the file there and nowhere else (T15); the worker checks its actual type, dimensions and content, strips its metadata and keeps the original private (cat §4.2). Nothing about it is public until Studio approves it. As with `createUpload`, the receipt keeps the image's id, never the URL: a replay with the same key signs a fresh URL for the same image while its file hasn't arrived; once it has, a replay answers STATE_CONFLICT (read it with `getStudioCatalogImage`).",
     studioRoles: ["admin"],
     idempotent: true,
     body: sc.CatalogImageUploadRequest,
     ok: { status: 201, json: sc.CatalogImageUpload },
+    errors: ["STATE_CONFLICT"],
   },
   {
     id: "listStudioCatalogImages",
@@ -271,7 +286,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-images/{image_id}/decisions",
     summary: "Approve or reject an image",
     description:
-      "Approves a checked image with its rights basis, source, classification and French alt text, after the operator checked its identity, and publishes its derivatives; or rejects it with a reason (cat §4.1, §4.2; ADR-046; T71). An image not waiting for review answers STATE_CONFLICT.",
+      "Approves a checked image with its rights basis, source, what it shows (exactly one variant, or representative) and French alt text, after the operator checked its identity, and publishes its derivatives; or rejects it with a reason (cat §4.1, §4.2; ADR-046; T71). An image not waiting for review answers STATE_CONFLICT.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,
@@ -285,7 +300,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-images/{image_id}/revocations",
     summary: "Revoke an approved image",
     description:
-      "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it moves to another approved image of it or the labelled placeholder, listed in the answer; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT.",
+      "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it shows the replacement named or the labelled placeholder from then on, listed in the answer. The versions that name it stay as they are (T64), the API resolving the image as it reads them; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

@@ -1142,7 +1142,7 @@
       "post": {
         "operationId": "updateBranchProducts",
         "summary": "Change a branch's products",
-        "description": "For staff there holding a catalog task: pauses, resumes, re-confirms or sets the availability of registrations, each with the version it read (cat §5.2, §5.3). A pause or unavailability stops new demand at once and keeps every reservation and receipt already made (CAT-06). Each row is changed, unchanged or rejected with its reason.",
+        "description": "For staff there holding a catalog task: pauses, resumes, re-confirms, sets the availability of or removes registrations, each with the version it read (cat §5.2, §5.3). A pause, unavailability or removal stops new demand at once and keeps every reservation and receipt already made (CAT-06); a removed registration stays, removed, for history. Each row is changed, unchanged or rejected with its reason. One Idempotency-Key per batch: a retry after a lost answer returns the first answer, so the app knows what happened.",
         "parameters": [
           {
             "name": "branch_id",
@@ -1208,6 +1208,7 @@
                                 "name": "Gounghin"
                               }
                             },
+                            "variant_status": "published",
                             "condition": "new",
                             "state": "paused",
                             "availability": "available",
@@ -1222,6 +1223,9 @@
                               "brand": "Écranor",
                               "model": "43EX1",
                               "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
                               "attributes": [
                                 {
                                   "type": "number",
@@ -1278,6 +1282,68 @@
                           "outcome": "rejected",
                           "registration_id": "bpr_boutique_a_telesahel_used",
                           "reason": "version_conflict"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "removed": {
+                    "summary": "Télésahel 43TS, used, removed and kept for history",
+                    "value": {
+                      "id": "bpb_boutique_a_3",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "results": [
+                        {
+                          "outcome": "changed",
+                          "registration_id": "bpr_boutique_a_telesahel_used",
+                          "registration": {
+                            "branch": {
+                              "id": "br_boutique_a_gounghin",
+                              "merchant_id": "mer_boutique_a",
+                              "name": "Boutique A",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            "variant_status": "published",
+                            "condition": "used",
+                            "state": "removed",
+                            "availability": "unknown",
+                            "confirmed_at": "2026-12-01T16:00:00Z",
+                            "version": 2,
+                            "registered_at": "2026-12-01T16:00:00Z",
+                            "updated_at": "2026-12-02T08:40:00Z",
+                            "id": "bpr_boutique_a_telesahel_used",
+                            "variant": {
+                              "id": "var_telesahel_43ts",
+                              "title": "Télésahel 43TS · 43 pouces",
+                              "brand": "Télésahel",
+                              "model": "43TS",
+                              "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
+                              "attributes": [
+                                {
+                                  "type": "number",
+                                  "key": "ecran_pouces",
+                                  "label": "Écran",
+                                  "value": 43,
+                                  "display": "43 pouces",
+                                  "on_card": true
+                                }
+                              ]
+                            }
+                          }
                         }
                       ],
                       "server_time": "2026-12-02T08:40:00Z"
@@ -1496,6 +1562,7 @@
                               "name": "Gounghin"
                             }
                           },
+                          "variant_status": "published",
                           "condition": "new",
                           "state": "active",
                           "availability": "available",
@@ -1510,6 +1577,9 @@
                             "brand": "Écranor",
                             "model": "43EX1",
                             "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
                             "attributes": [
                               {
                                 "type": "number",
@@ -1571,6 +1641,7 @@
                               "name": "Gounghin"
                             }
                           },
+                          "variant_status": "published",
                           "condition": "used",
                           "state": "active",
                           "availability": "unknown",
@@ -1585,6 +1656,9 @@
                             "brand": "Télésahel",
                             "model": "43TS",
                             "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
                             "attributes": [
                               {
                                 "type": "number",
@@ -1765,6 +1839,7 @@
                                 "name": "Gounghin"
                               }
                             },
+                            "variant_status": "published",
                             "condition": "new",
                             "state": "active",
                             "availability": "available",
@@ -1779,6 +1854,9 @@
                               "brand": "Écranor",
                               "model": "43EX1",
                               "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
                               "attributes": [
                                 {
                                   "type": "number",
@@ -1845,6 +1923,7 @@
                                 "name": "Gounghin"
                               }
                             },
+                            "variant_status": "published",
                             "condition": "used",
                             "state": "active",
                             "availability": "unknown",
@@ -1859,6 +1938,9 @@
                               "brand": "Télésahel",
                               "model": "43TS",
                               "generic": false,
+                              "pack": {
+                                "count": 1
+                              },
                               "attributes": [
                                 {
                                   "type": "number",
@@ -1961,220 +2043,6 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "INVALID_REQUEST",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "INVALID_REQUEST": {
-                    "$ref": "#/components/examples/INVALID_REQUEST"
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "RATE_LIMITED",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "RATE_LIMITED": {
-                    "$ref": "#/components/examples/RATE_LIMITED"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/branches/{branch_id}/products/{registration_id}": {
-      "delete": {
-        "operationId": "removeBranchProduct",
-        "summary": "Remove a product from a branch",
-        "description": "For staff there holding a catalog task: the registration stops granting demand at once and is kept, removed, for history (cat §5.3). Commitments already made stay. A removed registration answers STATE_CONFLICT.",
-        "parameters": [
-          {
-            "name": "branch_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            }
-          },
-          {
-            "name": "registration_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Remove a product from a branch",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchProduct"
-                },
-                "examples": {
-                  "removed": {
-                    "summary": "Télésahel 43TS, used, removed and kept for history",
-                    "value": {
-                      "branch": {
-                        "id": "br_boutique_a_gounghin",
-                        "merchant_id": "mer_boutique_a",
-                        "name": "Boutique A",
-                        "zone": {
-                          "id": "zone_gounghin",
-                          "name": "Gounghin"
-                        }
-                      },
-                      "condition": "used",
-                      "state": "removed",
-                      "availability": "unknown",
-                      "confirmed_at": "2026-12-01T16:00:00Z",
-                      "version": 2,
-                      "registered_at": "2026-12-01T16:00:00Z",
-                      "updated_at": "2026-12-02T08:40:00Z",
-                      "id": "bpr_boutique_a_telesahel_used",
-                      "variant": {
-                        "id": "var_telesahel_43ts",
-                        "title": "Télésahel 43TS · 43 pouces",
-                        "brand": "Télésahel",
-                        "model": "43TS",
-                        "generic": false,
-                        "attributes": [
-                          {
-                            "type": "number",
-                            "key": "ecran_pouces",
-                            "label": "Écran",
-                            "value": 43,
-                            "display": "43 pouces",
-                            "on_card": true
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UNAUTHENTICATED",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "UNAUTHENTICATED": {
-                    "$ref": "#/components/examples/UNAUTHENTICATED"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "FORBIDDEN",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "FORBIDDEN": {
-                    "$ref": "#/components/examples/FORBIDDEN"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "NOT_FOUND",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "NOT_FOUND": {
-                    "$ref": "#/components/examples/NOT_FOUND"
-                  }
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "VERSION_CONFLICT, STATE_CONFLICT",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "VERSION_CONFLICT": {
-                    "$ref": "#/components/examples/VERSION_CONFLICT"
-                  },
-                  "STATE_CONFLICT": {
-                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -3136,7 +3004,7 @@
       "post": {
         "operationId": "countCatalogRegistrations",
         "summary": "Count the branches that registered entries",
-        "description": "For the buyer choosing what to ask for (B05; ai §7.3): per entry, the branches in the buyer's own zones, or in the active zones named, whose shop, branch, zone and switches allow demand and that registered it, active and not marked unavailable (the eligibility predicate's branch-side terms, T65). Counts of registrations, never of stock, prices, quotes or plans, naming no branch (T73). A read sent as a `POST`, so the ids stay out of URLs and logs. A zone that isn't active answers ZONE_NOT_ACTIVE.",
+        "description": "For the buyer choosing what to ask for (B05, B07; ai §7.3: the count represents real eligible branches): per entry, the branches in the buyer's Mes zones and the zones the request adds, whose shop, branch, zone and switches allow demand and that registered it, active and not marked unavailable (the eligibility predicate's branch-side terms, T65). Counts of registrations, never of stock, prices, quotes or plans, naming no branch (T73). An id that names no published entry counts zero, whatever the reason, so a draft reads as an unknown id (T7). It counts only in the caller's own zones and the zones a request adds, and answers RATE_LIMITED as any read may. A read sent as a `POST`, so the ids stay out of URLs and logs. An added zone that isn't active answers ZONE_NOT_ACTIVE.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -3183,7 +3051,7 @@
                     }
                   },
                   "none": {
-                    "summary": "None in the zones named: nothing would reach a shop",
+                    "summary": "None in Mes zones and the zones added: nothing would reach a shop",
                     "value": {
                       "items": [
                         {
@@ -3336,6 +3204,17 @@
             }
           },
           {
+            "name": "brand",
+            "in": "query",
+            "required": false,
+            "description": "Only this brand's variants, accents and case aside.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,
@@ -3436,6 +3315,9 @@
                           "brand": "Écranor",
                           "model": "43EX1",
                           "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
                           "attributes": [
                             {
                               "type": "number",
@@ -3494,9 +3376,6 @@
                             "id": "prd_smart_tv_43",
                             "title": "Smart TV 43 pouces"
                           },
-                          "pack": {
-                            "count": 1
-                          },
                           "conditions": [
                             "new",
                             "used"
@@ -3508,6 +3387,9 @@
                           "brand": "Télésahel",
                           "model": "43TS",
                           "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
                           "attributes": [
                             {
                               "type": "number",
@@ -3526,9 +3408,6 @@
                           "family": {
                             "id": "prd_smart_tv_43",
                             "title": "Smart TV 43 pouces"
-                          },
-                          "pack": {
-                            "count": 1
                           },
                           "conditions": [
                             "new",
@@ -3548,6 +3427,9 @@
                           "brand": "Écranor",
                           "model": "43EX1",
                           "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
                           "attributes": [
                             {
                               "type": "number",
@@ -3605,9 +3487,6 @@
                           "family": {
                             "id": "prd_smart_tv_43",
                             "title": "Smart TV 43 pouces"
-                          },
-                          "pack": {
-                            "count": 1
                           },
                           "conditions": [
                             "new",
@@ -3757,6 +3636,9 @@
                           "brand": "Écranor",
                           "model": "43EX1",
                           "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
                           "attributes": [
                             {
                               "type": "number",
@@ -3813,6 +3695,9 @@
                           "brand": "Télésahel",
                           "model": "43TS",
                           "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
                           "attributes": [
                             {
                               "type": "number",
@@ -3835,6 +3720,9 @@
                       "brand": "Écranor",
                       "model": "43EX1",
                       "generic": false,
+                      "pack": {
+                        "count": 1
+                      },
                       "attributes": [
                         {
                           "type": "number",
@@ -3893,9 +3781,6 @@
                         "id": "prd_smart_tv_43",
                         "title": "Smart TV 43 pouces"
                       },
-                      "pack": {
-                        "count": 1
-                      },
                       "conditions": [
                         "new",
                         "used"
@@ -3910,6 +3795,9 @@
                       "brand": "Télésahel",
                       "model": "43TS",
                       "generic": false,
+                      "pack": {
+                        "count": 1
+                      },
                       "attributes": [
                         {
                           "type": "number",
@@ -3929,13 +3817,89 @@
                         "id": "prd_smart_tv_43",
                         "title": "Smart TV 43 pouces"
                       },
-                      "pack": {
-                        "count": 1
-                      },
                       "conditions": [
                         "new",
                         "used"
                       ]
+                    }
+                  },
+                  "merged": {
+                    "summary": "A duplicate Studio merged into Écranor 43EX1",
+                    "value": {
+                      "id": "var_ecranor_43_ex1_doublon",
+                      "title": "Ecranor 43 EX1",
+                      "brand": "Écranor",
+                      "model": "43EX1",
+                      "generic": false,
+                      "pack": {
+                        "count": 1
+                      },
+                      "attributes": [
+                        {
+                          "type": "number",
+                          "key": "ecran_pouces",
+                          "label": "Écran",
+                          "value": 43,
+                          "display": "43 pouces",
+                          "on_card": true
+                        },
+                        {
+                          "type": "boolean",
+                          "key": "wifi",
+                          "label": "Wi-Fi",
+                          "value": true,
+                          "display": "Oui",
+                          "on_card": true
+                        },
+                        {
+                          "type": "choice",
+                          "key": "resolution",
+                          "label": "Résolution",
+                          "value": "full_hd",
+                          "display": "Full HD",
+                          "on_card": false
+                        }
+                      ],
+                      "image": {
+                        "id": "img_ecranor_43ex1",
+                        "kind": "exact",
+                        "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                        "sizes": [
+                          {
+                            "width": 160,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                          },
+                          {
+                            "width": 320,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                          },
+                          {
+                            "width": 640,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                          },
+                          {
+                            "width": 1200,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                          }
+                        ]
+                      },
+                      "kind": "variant",
+                      "status": "archived",
+                      "version": 1,
+                      "category_id": "cat_televiseurs",
+                      "schema_version": 1,
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "conditions": [
+                        "new",
+                        "used"
+                      ],
+                      "merged_into": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      }
                     }
                   }
                 }
@@ -7864,7 +7828,7 @@
       "post": {
         "operationId": "previewCatalogArchive",
         "summary": "Preview archiving an entry",
-        "description": "What archiving a published entry would touch, in counts only (S02 / Archivage; cat §2.3; T8). A draft or an archived entry answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "What archiving a published entry would touch, in counts only (S02 / Archivage; cat §2.3; T8). An entry never published answers STATE_CONFLICT (its draft is discarded instead); an archived one too, since it's already decided. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -8232,7 +8196,7 @@
       "get": {
         "operationId": "listStudioCatalog",
         "summary": "Search Studio's catalog",
-        "description": "Every entry, drafts and archived ones included, by text (titles, brands, models, barcodes and aliases), kind, state and category (S02 / Catalogue). Studio roles: admin.",
+        "description": "Every entry, drafts and archived ones included, by text (titles, brands, models, barcodes and aliases), kind, state, category and family (S02 / Catalogue). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -8269,6 +8233,16 @@
             "in": "query",
             "required": false,
             "description": "Only this category and its subcategories.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "family_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this family's variants, drafts included (S02 / Famille).",
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
@@ -9002,7 +8976,7 @@
       "put": {
         "operationId": "saveCatalogVersion",
         "summary": "Save an entry's next version",
-        "description": "Saves a new draft version of the entry's searchable content, aliases or image, from its current version (cat §2.3, §11.2; T64). A materially different model, pack or specification answers MATERIAL_CHANGE naming the field: it's a new entry (CAT-07). An image must be approved; one that isn't answers INVALID_REQUEST naming `image_id`. The placeholder outside `dev` answers INVALID_REQUEST naming `use_placeholder`. An archived entry answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Saves the entry's next version as its draft, starting from its draft when it has one, else from its published version (cat §2.3, §11.2; T64). Until the first publication every field may change; after it, a materially different model, pack or specification answers MATERIAL_CHANGE naming the field, since it's a new entry (CAT-07), while spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition are a new version of the same identity (cat §8.2). An image that isn't approved, or isn't allowed on this entry, and the placeholder outside `dev`, answer INVALID_REQUEST naming `image`. An archived entry answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -9274,11 +9248,309 @@
         }
       }
     },
+    "/v1/studio/catalog-entries/{entry_id}/draft-discards": {
+      "post": {
+        "operationId": "discardCatalogDraft",
+        "summary": "Discard an entry's draft",
+        "description": "Discards the draft as read (S02): a published entry keeps its published version, unchanged; an entry never published is archived as never published, read by Studio alone and by no public read, since nothing is deleted (cat §11.1). A draft that changed since it was read answers VERSION_CONFLICT; an entry with no draft, STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Discard an entry's draft",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioCatalogEntry"
+                },
+                "examples": {
+                  "discarded": {
+                    "summary": "Écranor 43EX1's draft discarded; its published version unchanged",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        }
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 6,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "never_published": {
+                    "summary": "Télésahel 32TS, never published, archived as such",
+                    "value": {
+                      "id": "var_telesahel_32ts",
+                      "kind": "variant",
+                      "state": "archived",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_32",
+                        "title": "Smart TV 32 pouces"
+                      },
+                      "draft": {
+                        "number": 1,
+                        "title": "Télésahel 32TS · 32 pouces",
+                        "brand": "Télésahel",
+                        "model": "32TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 32,
+                            "display": "32 pouces",
+                            "on_card": true
+                          }
+                        ],
+                        "conditions": [
+                          "new"
+                        ],
+                        "aliases": [],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-02T08:40:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        }
+                      },
+                      "registrations": 0,
+                      "version": 2,
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "updated_at": "2026-12-02T08:40:00Z",
+                      "archived_at": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/catalog-entries/{entry_id}/publications": {
       "post": {
         "operationId": "publishCatalogEntry",
         "summary": "Publish an entry",
-        "description": "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT. Exact lookup and registration work at once, before any index job (cat §3.2). Studio roles: admin.",
+        "description": "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A variant publishes only once its family has (the check `family`), so no public read names a draft. A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT. Exact lookup and registration work at once, before any index job (cat §3.2). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -9582,6 +9854,10 @@
                         {
                           "check": "conditions",
                           "passed": true
+                        },
+                        {
+                          "check": "family",
+                          "passed": true
                         }
                       ],
                       "publishable": true,
@@ -9592,6 +9868,9 @@
                         "brand": "Télésahel",
                         "model": "43TS",
                         "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
                         "attributes": [
                           {
                             "type": "number",
@@ -9619,9 +9898,6 @@
                           "id": "prd_smart_tv_43",
                           "title": "Smart TV 43 pouces"
                         },
-                        "pack": {
-                          "count": 1
-                        },
                         "conditions": [
                           "new",
                           "used"
@@ -9631,7 +9907,7 @@
                     }
                   },
                   "duplicate": {
-                    "summary": "A probable duplicate by exact attributes, to check first",
+                    "summary": "Its family since published; no image yet, and a probable duplicate by exact attributes to check",
                     "value": {
                       "entry_id": "var_telesahel_32ts",
                       "draft_number": 1,
@@ -9655,6 +9931,10 @@
                         {
                           "check": "conditions",
                           "passed": true
+                        },
+                        {
+                          "check": "family",
+                          "passed": true
                         }
                       ],
                       "publishable": false,
@@ -9671,6 +9951,9 @@
                         "brand": "Télésahel",
                         "model": "32TS",
                         "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
                         "attributes": [
                           {
                             "type": "number",
@@ -9689,9 +9972,6 @@
                         "family": {
                           "id": "prd_smart_tv_32",
                           "title": "Smart TV 32 pouces"
-                        },
-                        "pack": {
-                          "count": 1
                         },
                         "conditions": [
                           "new"
@@ -9834,7 +10114,7 @@
       "post": {
         "operationId": "createCatalogFamily",
         "summary": "Create a family",
-        "description": "A new family, as a draft (cat §2.1). Its required attributes come from its category's published schema; an unknown key answers INVALID_REQUEST naming `required_attribute_keys`. Studio roles: admin.",
+        "description": "A new family, as a draft (cat §2.1). Its stated and required attributes come from its category's published schema; an unknown key answers INVALID_REQUEST naming `attributes` or `required_attribute_keys`. An exact image answers INVALID_REQUEST naming `image`: a family shows a representative one. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -9893,10 +10173,6 @@
                         "aliases": [
                           "télé 32"
                         ],
-                        "image": {
-                          "id": "img_tv_43_representative",
-                          "kind": "representative"
-                        },
                         "schema_version": 1,
                         "ready_for_review": false,
                         "saved_at": "2026-12-02T08:40:00Z",
@@ -10044,7 +10320,7 @@
       "post": {
         "operationId": "createStudioCatalogUpload",
         "summary": "Upload a catalog photograph",
-        "description": "Creates an image in the photo library and a signed URL for its file (S02 / Photothèque; ADR-046). Studio puts the file there and nowhere else (T15); the worker checks its actual type, dimensions and content, strips its metadata and keeps the original private (cat §4.2). Nothing about it is public until Studio approves it. Studio roles: admin.",
+        "description": "Creates an image in the photo library and a signed URL for its file (S02 / Photothèque; ADR-046). Studio puts the file there and nowhere else (T15); the worker checks its actual type, dimensions and content, strips its metadata and keeps the original private (cat §4.2). Nothing about it is public until Studio approves it. As with `createUpload`, the receipt keeps the image's id, never the URL: a replay with the same key signs a fresh URL for the same image while its file hasn't arrived; once it has, a replay answers STATE_CONFLICT (read it with `getStudioCatalogImage`). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -10164,7 +10440,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -10178,6 +10454,9 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -10315,14 +10594,22 @@
                           "uploaded_at": "2026-12-01T09:50:00Z",
                           "version": 3,
                           "id": "img_ecranor_43ex1",
-                          "state": "approved",
                           "width": 1600,
                           "height": 1600,
                           "checksum": "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
                           "kind": "exact",
+                          "exact_for": {
+                            "id": "var_ecranor_43ex1",
+                            "kind": "variant",
+                            "title": "Écranor 43EX1 · 43 pouces"
+                          },
                           "rights_basis": "owned",
-                          "source": "Photographie de la fondatrice, prise en boutique le 30 novembre 2026",
+                          "source": "Photographie Mon Bro, prise en boutique le 30 novembre 2026",
                           "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "decided_by": {
+                            "user_id": "usr_founder"
+                          },
+                          "state": "approved",
                           "sizes": [
                             {
                               "width": 160,
@@ -10341,9 +10628,6 @@
                               "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
                             }
                           ],
-                          "decided_by": {
-                            "user_id": "usr_founder"
-                          },
                           "decided_at": "2026-12-01T10:05:00Z"
                         }
                       ]
@@ -10527,14 +10811,22 @@
                       "uploaded_at": "2026-12-01T09:50:00Z",
                       "version": 3,
                       "id": "img_ecranor_43ex1",
-                      "state": "approved",
                       "width": 1600,
                       "height": 1600,
                       "checksum": "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
                       "kind": "exact",
+                      "exact_for": {
+                        "id": "var_ecranor_43ex1",
+                        "kind": "variant",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      },
                       "rights_basis": "owned",
-                      "source": "Photographie de la fondatrice, prise en boutique le 30 novembre 2026",
+                      "source": "Photographie Mon Bro, prise en boutique le 30 novembre 2026",
                       "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                      "decided_by": {
+                        "user_id": "usr_founder"
+                      },
+                      "state": "approved",
                       "sizes": [
                         {
                           "width": 160,
@@ -10553,9 +10845,6 @@
                           "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
                         }
                       ],
-                      "decided_by": {
-                        "user_id": "usr_founder"
-                      },
                       "decided_at": "2026-12-01T10:05:00Z"
                     }
                   }
@@ -10673,7 +10962,7 @@
       "post": {
         "operationId": "decideCatalogImage",
         "summary": "Approve or reject an image",
-        "description": "Approves a checked image with its rights basis, source, classification and French alt text, after the operator checked its identity, and publishes its derivatives; or rejects it with a reason (cat §4.1, §4.2; ADR-046; T71). An image not waiting for review answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Approves a checked image with its rights basis, source, what it shows (exactly one variant, or representative) and French alt text, after the operator checked its identity, and publishes its derivatives; or rejects it with a reason (cat §4.1, §4.2; ADR-046; T71). An image not waiting for review answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -10734,8 +11023,13 @@
                       "height": 1400,
                       "checksum": "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3f0a9c1e5b7d2f4a6c8e",
                       "kind": "exact",
+                      "exact_for": {
+                        "id": "var_telesahel_43ts",
+                        "kind": "variant",
+                        "title": "Télésahel 43TS · 43 pouces"
+                      },
                       "rights_basis": "owned",
-                      "source": "Photographie de la fondatrice, prise en boutique le 1er décembre 2026",
+                      "source": "Photographie Mon Bro, prise en boutique le 1er décembre 2026",
                       "alt_text": "Téléviseur Télésahel 43TS, vu de face",
                       "sizes": [
                         {
@@ -11094,7 +11388,7 @@
       "post": {
         "operationId": "revokeCatalogImage",
         "summary": "Revoke an approved image",
-        "description": "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it moves to another approved image of it or the labelled placeholder, listed in the answer; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it shows the replacement named or the labelled placeholder from then on, listed in the answer. The versions that name it stay as they are (T64), the API resolving the image as it reads them; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -11139,55 +11433,36 @@
                   "$ref": "#/components/schemas/CatalogImageRevocation"
                 },
                 "examples": {
-                  "revoked": {
+                  "placeholder": {
                     "summary": "Revoked; Écranor 43EX1 shows the labelled placeholder",
                     "value": {
                       "image": {
                         "content_type": "image/jpeg",
-                        "used_by": [
-                          {
-                            "id": "var_ecranor_43ex1",
-                            "kind": "variant",
-                            "title": "Écranor 43EX1 · 43 pouces"
-                          }
-                        ],
+                        "used_by": [],
                         "uploaded_by": {
                           "user_id": "usr_founder"
                         },
                         "uploaded_at": "2026-12-01T09:50:00Z",
                         "version": 4,
                         "id": "img_ecranor_43ex1",
-                        "state": "revoked",
                         "width": 1600,
                         "height": 1600,
                         "checksum": "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
                         "kind": "exact",
+                        "exact_for": {
+                          "id": "var_ecranor_43ex1",
+                          "kind": "variant",
+                          "title": "Écranor 43EX1 · 43 pouces"
+                        },
                         "rights_basis": "owned",
-                        "source": "Photographie de la fondatrice, prise en boutique le 30 novembre 2026",
+                        "source": "Photographie Mon Bro, prise en boutique le 30 novembre 2026",
                         "alt_text": "Téléviseur Écranor 43EX1, vu de face",
-                        "sizes": [
-                          {
-                            "width": 160,
-                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
-                          },
-                          {
-                            "width": 320,
-                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
-                          },
-                          {
-                            "width": 640,
-                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
-                          },
-                          {
-                            "width": 1200,
-                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
-                          }
-                        ],
                         "decided_by": {
                           "user_id": "usr_founder"
                         },
-                        "decided_at": "2026-12-02T08:40:00Z",
-                        "reason": "Droits de la photographie à vérifier."
+                        "state": "revoked",
+                        "reason": "Droits de la photographie à vérifier.",
+                        "decided_at": "2026-12-02T08:40:00Z"
                       },
                       "entries": [
                         {
@@ -11197,6 +11472,52 @@
                             "title": "Écranor 43EX1 · 43 pouces"
                           },
                           "now_shows": "placeholder"
+                        }
+                      ],
+                      "revoked_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "replaced": {
+                    "summary": "Revoked; Écranor 43EX1 shows the representative 43-inch photograph named",
+                    "value": {
+                      "image": {
+                        "content_type": "image/jpeg",
+                        "used_by": [],
+                        "uploaded_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "uploaded_at": "2026-12-01T09:50:00Z",
+                        "version": 4,
+                        "id": "img_ecranor_43ex1",
+                        "width": 1600,
+                        "height": 1600,
+                        "checksum": "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
+                        "kind": "exact",
+                        "exact_for": {
+                          "id": "var_ecranor_43ex1",
+                          "kind": "variant",
+                          "title": "Écranor 43EX1 · 43 pouces"
+                        },
+                        "rights_basis": "owned",
+                        "source": "Photographie Mon Bro, prise en boutique le 30 novembre 2026",
+                        "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                        "decided_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "state": "revoked",
+                        "reason": "Droits de la photographie à vérifier.",
+                        "decided_at": "2026-12-02T08:40:00Z"
+                      },
+                      "entries": [
+                        {
+                          "entry": {
+                            "id": "var_ecranor_43ex1",
+                            "kind": "variant",
+                            "title": "Écranor 43EX1 · 43 pouces"
+                          },
+                          "now_shows": "image",
+                          "image_id": "img_tv_43_representative"
                         }
                       ],
                       "revoked_at": "2026-12-02T08:40:00Z",
@@ -17730,21 +18051,12 @@
         "additionalProperties": false
       },
       "AttributeComparison": {
-        "description": "How a request's value is compared with an entry's (cat §3.1; ai §5.2): equal; at least (a larger screen satisfies); at most.",
+        "description": "How a request's number is compared with an entry's (cat §3.1; ai §5.2): equal; at least (a larger screen satisfies); at most.",
         "type": "string",
         "enum": [
           "equal",
           "at_least",
           "at_most"
-        ]
-      },
-      "AttributeType": {
-        "description": "What an attribute's value is: one of the schema's choices, a number in the attribute's unit, or yes or no.",
-        "type": "string",
-        "enum": [
-          "choice",
-          "number",
-          "boolean"
         ]
       },
       "AttributeValue": {
@@ -17799,6 +18111,93 @@
           "available",
           "unavailable"
         ]
+      },
+      "BooleanAttribute": {
+        "description": "A yes-or-no attribute.",
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "required",
+          "on_card",
+          "comparison"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "boolean"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "As shown: \"Écran\"."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
+          },
+          "on_card": {
+            "type": "boolean",
+            "description": "The catalog's cards show it: the attributes that tell variants apart."
+          },
+          "comparison": {
+            "type": "string",
+            "const": "equal",
+            "description": "A request's value must be the entry's (cat §3.1)."
+          }
+        }
+      },
+      "BooleanAttributeInput": {
+        "description": "A yes-or-no attribute.",
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "required",
+          "on_card",
+          "comparison"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "boolean"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "As shown: \"Écran\"."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
+          },
+          "on_card": {
+            "type": "boolean",
+            "description": "The catalog's cards show it: the attributes that tell variants apart."
+          },
+          "comparison": {
+            "type": "string",
+            "const": "equal",
+            "description": "A request's value must be the entry's (cat §3.1)."
+          }
+        },
+        "additionalProperties": false
       },
       "BooleanValue": {
         "description": "A yes-or-no attribute's value.",
@@ -18055,12 +18454,13 @@
         "additionalProperties": false
       },
       "BranchProduct": {
-        "description": "A branch's registration of a published variant in one condition (cat §5.1): one per branch, variant and condition.",
+        "description": "A branch's registration of a variant in one condition (cat §5.1): one per branch, variant and condition. Once Studio archives the variant (`variant_status`), it grants nothing and can only be removed; a merge moves it to the variant merged into (slice 2c).",
         "type": "object",
         "required": [
           "id",
           "branch",
           "variant",
+          "variant_status",
           "condition",
           "state",
           "availability",
@@ -18080,6 +18480,9 @@
           },
           "variant": {
             "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "variant_status": {
+            "$ref": "#/components/schemas/CatalogEntryStatus"
           },
           "condition": {
             "$ref": "#/components/schemas/ItemCondition"
@@ -18191,6 +18594,9 @@
           },
           {
             "$ref": "#/components/schemas/BranchProductAvailability"
+          },
+          {
+            "$ref": "#/components/schemas/BranchProductRemove"
           }
         ],
         "discriminator": {
@@ -18199,12 +18605,36 @@
             "pause": "#/components/schemas/BranchProductPause",
             "resume": "#/components/schemas/BranchProductResume",
             "confirm": "#/components/schemas/BranchProductConfirm",
-            "set_availability": "#/components/schemas/BranchProductAvailability"
+            "set_availability": "#/components/schemas/BranchProductAvailability",
+            "remove": "#/components/schemas/BranchProductRemove"
+          }
+        }
+      },
+      "BranchProductChanged": {
+        "description": "The row changed the registration.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "registration_id",
+          "registration"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "changed"
+          },
+          "registration_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "registration": {
+            "$ref": "#/components/schemas/BranchProduct"
           }
         }
       },
       "BranchProductChanges": {
-        "description": "Change registrations at the branch, explicitly (cat §5.2: bulk pause or re-confirm with explicit confirmation), each with its version.",
+        "description": "Change registrations at the branch, explicitly (cat §5.2: bulk pause, removal or re-confirm with explicit confirmation), each with its version; one registration twice answers INVALID_REQUEST naming `changes`. One `Idempotency-Key` for the batch: a retry after a lost answer returns the first answer.",
         "type": "object",
         "required": [
           "changes",
@@ -18217,7 +18647,8 @@
               "$ref": "#/components/schemas/BranchProductChange"
             },
             "minItems": 1,
-            "maxItems": 100
+            "maxItems": 100,
+            "uniqueItems": true
           },
           "confirmed": {
             "type": "boolean",
@@ -18254,7 +18685,7 @@
         "additionalProperties": false
       },
       "BranchProductPage": {
-        "description": "A page of a branch's registrations, by the variant's title, then condition.",
+        "description": "A page of a branch's registrations, by the variant's title, then condition, then id.",
         "type": "object",
         "required": [
           "items"
@@ -18300,6 +18731,33 @@
         },
         "additionalProperties": false
       },
+      "BranchProductRegistered": {
+        "description": "The row registered the variant in that condition, active.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "variant_id",
+          "condition",
+          "registration"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "registered"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "registration": {
+            "$ref": "#/components/schemas/BranchProduct"
+          }
+        }
+      },
       "BranchProductRegistration": {
         "description": "Register products at the branch, explicitly (cat §5.2: no preselected product claims). One `Idempotency-Key` for the batch: a retry after a network failure returns the first answer and registers nothing twice (cat §12.1).",
         "type": "object",
@@ -18314,7 +18772,8 @@
               "$ref": "#/components/schemas/BranchProductSelection"
             },
             "minItems": 1,
-            "maxItems": 100
+            "maxItems": 100,
+            "uniqueItems": true
           },
           "confirmed": {
             "type": "boolean",
@@ -18324,8 +18783,38 @@
         },
         "additionalProperties": false
       },
+      "BranchProductRejected": {
+        "description": "The row changed nothing, for its reason; a rejected row is never active (cat §12.1).",
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "rejected"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A registration's row: its variant, as sent."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "registration_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A change's row: its registration, as sent."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BranchProductRejection"
+          }
+        }
+      },
       "BranchProductRejection": {
-        "description": "Why a row changed nothing: not_published (a draft, or no such variant the caller may see); archived; family (a family is never registered, FQ53); condition_not_allowed; version_conflict (the registration changed since it was read); removed (a removed registration is registered again, not resumed).",
+        "description": "Why a row changed nothing: not_published (a draft, or no such variant the caller may see); archived (a registration of an archived variant can only be removed); family (a family is never registered, FQ53); condition_not_allowed; version_conflict (the registration changed since it was read); removed (a removed registration is registered again, not resumed or changed).",
         "type": "string",
         "enum": [
           "not_published",
@@ -18336,40 +18825,55 @@
           "removed"
         ]
       },
-      "BranchProductResult": {
-        "description": "One row's result. A rejected row is never active (cat §12.1).",
+      "BranchProductRemove": {
+        "description": "Remove it: it grants no demand at once and is kept, removed, for history; commitments already made stay (cat §5.3). Registering the variant again makes a new registration.",
         "type": "object",
         "required": [
-          "outcome"
+          "action",
+          "registration_id",
+          "expected_version"
         ],
         "properties": {
-          "outcome": {
+          "action": {
             "type": "string",
-            "enum": [
-              "registered",
-              "changed",
-              "unchanged",
-              "rejected"
-            ]
-          },
-          "variant_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The row's variant, as sent, for a registration."
-          },
-          "condition": {
-            "$ref": "#/components/schemas/ItemCondition"
+            "const": "remove"
           },
           "registration_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The row's registration, as sent, for a change."
+            "description": "An opaque id."
           },
-          "registration": {
-            "$ref": "#/components/schemas/BranchProduct"
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The registration's version, as read."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchProductResult": {
+        "description": "One row's result, in the order sent.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BranchProductRegistered"
           },
-          "reason": {
-            "$ref": "#/components/schemas/BranchProductRejection"
+          {
+            "$ref": "#/components/schemas/BranchProductChanged"
+          },
+          {
+            "$ref": "#/components/schemas/BranchProductUnchanged"
+          },
+          {
+            "$ref": "#/components/schemas/BranchProductRejected"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "outcome",
+          "mapping": {
+            "registered": "#/components/schemas/BranchProductRegistered",
+            "changed": "#/components/schemas/BranchProductChanged",
+            "unchanged": "#/components/schemas/BranchProductUnchanged",
+            "rejected": "#/components/schemas/BranchProductRejected"
           }
         }
       },
@@ -18417,6 +18921,36 @@
           }
         },
         "additionalProperties": false
+      },
+      "BranchProductUnchanged": {
+        "description": "The row asked for what already held: an active registration registered again, or a change to the state it has.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "registration"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "unchanged"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A registration's row: its variant, as sent."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "registration_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A change's row: its registration, as sent."
+          },
+          "registration": {
+            "$ref": "#/components/schemas/BranchProduct"
+          }
+        }
       },
       "BranchRef": {
         "description": "A physical branch, by id, name and zone: shown as \"<name> · <zone>\" (\"Maison Awa · Gounghin\"). Every priced item and every merchant action names one.",
@@ -18626,112 +19160,47 @@
       },
       "CatalogAttribute": {
         "description": "One attribute of a category's schema (cat §3.1): its French label, its type, whether a variant of the category must state it, its comparison rule, and whether the catalog's cards show it.",
-        "type": "object",
-        "required": [
-          "key",
-          "label",
-          "type",
-          "required",
-          "comparison",
-          "on_card"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChoiceAttribute"
+          },
+          {
+            "$ref": "#/components/schemas/NumberAttribute"
+          },
+          {
+            "$ref": "#/components/schemas/BooleanAttribute"
+          }
         ],
-        "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,39}$",
-            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
-            "description": "As shown: \"Écran\"."
-          },
-          "type": {
-            "$ref": "#/components/schemas/AttributeType"
-          },
-          "required": {
-            "type": "boolean",
-            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
-          },
-          "comparison": {
-            "$ref": "#/components/schemas/AttributeComparison"
-          },
-          "on_card": {
-            "type": "boolean",
-            "description": "The catalog's cards show it: the attributes that tell variants apart."
-          },
-          "unit": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
-            "description": "With a number: its unit as shown, \"pouces\", \"kg\", \"L\"."
-          },
-          "choices": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttributeChoice"
-            }
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "choice": "#/components/schemas/ChoiceAttribute",
+            "number": "#/components/schemas/NumberAttribute",
+            "boolean": "#/components/schemas/BooleanAttribute"
           }
         }
       },
       "CatalogAttributeInput": {
-        "description": "One attribute of a category's schema (cat §3.1): its French label, its type, whether a variant of the category must state it, its comparison rule, and whether the catalog's cards show it.",
-        "type": "object",
-        "required": [
-          "key",
-          "label",
-          "type",
-          "required",
-          "comparison",
-          "on_card"
-        ],
-        "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,39}$",
-            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+        "description": "One attribute of a category's schema, as Studio writes it (cat §3.1). Two choices with one value answer INVALID_REQUEST naming `attributes`.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChoiceAttributeInput"
           },
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
-            "description": "As shown: \"Écran\"."
+          {
+            "$ref": "#/components/schemas/NumberAttributeInput"
           },
-          "type": {
-            "$ref": "#/components/schemas/AttributeType"
-          },
-          "required": {
-            "type": "boolean",
-            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
-          },
-          "comparison": {
-            "$ref": "#/components/schemas/AttributeComparison"
-          },
-          "on_card": {
-            "type": "boolean",
-            "description": "The catalog's cards show it: the attributes that tell variants apart."
-          },
-          "unit": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
-            "description": "With a number: its unit as shown, \"pouces\", \"kg\", \"L\"."
-          },
-          "choices": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttributeChoiceInput"
-            },
-            "minItems": 2,
-            "maxItems": 50
+          {
+            "$ref": "#/components/schemas/BooleanAttributeInput"
           }
-        },
-        "additionalProperties": false
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "choice": "#/components/schemas/ChoiceAttributeInput",
+            "number": "#/components/schemas/NumberAttributeInput",
+            "boolean": "#/components/schemas/BooleanAttributeInput"
+          }
+        }
       },
       "CatalogCheck": {
         "description": "One check's result.",
@@ -18750,14 +19219,15 @@
         }
       },
       "CatalogCheckName": {
-        "description": "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image, or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes; at least one allowed condition.",
+        "description": "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes; at least one allowed condition; with a variant, its family is published and the variant states each attribute the family states, with the family's value.",
         "type": "string",
         "enum": [
           "schema",
           "required_attributes",
           "image",
           "duplicates",
-          "conditions"
+          "conditions",
+          "family"
         ]
       },
       "CatalogCount": {
@@ -18776,7 +19246,7 @@
           "registrations": {
             "type": "integer",
             "minimum": 0,
-            "description": "Branches whose shop, branch, zone and switches allow demand and that registered the entry (or, for a family, one of its variants), active and not marked unavailable. A count of registrations, never of stock, prices, quotes or plans (ai §7.3; T73), naming no branch."
+            "description": "Branches whose shop, branch, zone and switches allow demand and that registered the entry (or, for a family, one of its variants), active and not marked unavailable. A count of registrations, never of stock, prices, quotes or plans (ai §7.3; T73), naming no branch. An id that names no published entry (unknown, a draft, archived) counts zero, the same whatever the reason (T7)."
           }
         }
       },
@@ -18803,7 +19273,7 @@
         }
       },
       "CatalogCountsRequest": {
-        "description": "Ask how many branches registered each entry, in the buyer's permanent zones or in the active zones a request names.",
+        "description": "Ask how many branches registered each entry, in the buyer's own zones (Mes zones) and any zones a request adds, counted together as a request's zones are (spec §28: extra zones).",
         "type": "object",
         "required": [
           "entry_ids"
@@ -18820,7 +19290,7 @@
             "maxItems": 20,
             "uniqueItems": true
           },
-          "zone_ids": {
+          "extra_zone_ids": {
             "type": "array",
             "items": {
               "type": "string",
@@ -18828,9 +19298,9 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 10,
+            "maxItems": 50,
             "uniqueItems": true,
-            "description": "Active zones the request names; without them, the buyer's own zones (Mes zones)."
+            "description": "Active zones the request adds to Mes zones (B07: \"Ajouter des zones à cette recherche\")."
           }
         },
         "additionalProperties": false
@@ -18858,103 +19328,20 @@
         }
       },
       "CatalogEntry": {
-        "description": "A published catalog entry in its current version, or an archived one, which takes no new registration or request (cat §2.3). A request, an offer or a plan names it with its `version` and keeps its own snapshot (T64, T72).",
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "attributes",
-          "kind",
-          "status",
-          "version",
-          "category_id",
-          "schema_version"
+        "description": "A published catalog entry in its current version, or an archived one (cat §2.3). A request, an offer or a plan names it with its `version` and keeps its own snapshot (T64, T72). Only published records reach it: a variant publishes only once its family has, and its family is named by that published family (CatalogCheckName `family`).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CatalogFamilyEntry"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogVariantEntry"
+          }
         ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The family's or the variant's id."
-          },
-          "title": {
-            "type": "string",
-            "description": "As shown: \"Écranor 43EX1 · 43 pouces\"."
-          },
-          "brand": {
-            "type": "string",
-            "description": "A variant's brand; absent for a generic entry or a family."
-          },
-          "model": {
-            "type": "string",
-            "description": "A variant's model reference."
-          },
-          "generic": {
-            "type": "boolean",
-            "description": "With a variant: true for a generic saleable entry, unbranded goods stating every attribute their category requires (FQ53)."
-          },
-          "attributes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttributeValue"
-            },
-            "description": "The attributes it states, in the schema's order."
-          },
-          "image": {
-            "$ref": "#/components/schemas/CatalogImage"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/CatalogEntryKind"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "published",
-              "archived"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "Its published version, which a snapshot names (T64)."
-          },
-          "category_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An opaque id."
-          },
-          "schema_version": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "The category schema's version its attributes follow."
-          },
-          "family": {
-            "$ref": "#/components/schemas/CatalogFamilyRef"
-          },
-          "pack": {
-            "$ref": "#/components/schemas/Pack"
-          },
-          "conditions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ItemCondition"
-            },
-            "minItems": 1,
-            "description": "With a variant: the conditions a branch may register it in and a request may ask for."
-          },
-          "required_attribute_keys": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{0,39}$"
-            },
-            "description": "With a family: the attributes every request for it states (cat §2.1)."
-          },
-          "variants": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CatalogVariantSummary"
-            },
-            "description": "With a family, read alone (`getCatalogEntry`): its published variants, by title."
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "family": "#/components/schemas/CatalogFamilyEntry",
+            "variant": "#/components/schemas/CatalogVariantEntry"
           }
         }
       },
@@ -18967,7 +19354,7 @@
         ]
       },
       "CatalogEntryPage": {
-        "description": "A page of published entries: exact identifiers first, then aliases, then words, then by title (cat §3.3).",
+        "description": "A page of published entries: exact identifiers first, then aliases, then words, then by title, then id (cat §3.3).",
         "type": "object",
         "required": [
           "items"
@@ -18986,6 +19373,14 @@
             "description": "The next page's cursor; absent on the last page."
           }
         }
+      },
+      "CatalogEntryStatus": {
+        "description": "published: open to registrations, requests and discovery; archived: takes no new registration or request, every reference kept (cat §2.3, §11.1).",
+        "type": "string",
+        "enum": [
+          "published",
+          "archived"
+        ]
       },
       "CatalogFamilyCreate": {
         "description": "A new family, as a draft: a generic need that variants may satisfy (cat §2.1). Never registrable itself (FQ53).",
@@ -19006,6 +19401,14 @@
             "maxLength": 80,
             "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
             "description": "\"Smart TV 43 pouces\"."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValueInput"
+            },
+            "maxItems": 40,
+            "description": "The values every variant of the family states (\"43 pouces\"), checked before each variant is published (CatalogCheckName `family`)."
           },
           "required_attribute_keys": {
             "type": "array",
@@ -19029,18 +19432,84 @@
             "maxItems": 30,
             "uniqueItems": true
           },
-          "image_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An approved image of the photo library."
-          },
-          "use_placeholder": {
-            "type": "boolean",
-            "const": true,
-            "description": "On `dev` only, instead of an image: the labelled placeholder, approved as representative and marked synthetic (FQ56). `prod` refuses it."
+          "image": {
+            "$ref": "#/components/schemas/CatalogImageChoice"
           }
         },
         "additionalProperties": false
+      },
+      "CatalogFamilyEntry": {
+        "description": "A published family: a need a buyer may accept from several variants (cat §2.1), never registered itself (FQ53).",
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "attributes",
+          "status",
+          "version",
+          "category_id",
+          "schema_version",
+          "required_attribute_keys"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "family"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The family's or the variant's id."
+          },
+          "title": {
+            "type": "string",
+            "description": "As shown: \"Écranor 43EX1 · 43 pouces\"."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValue"
+            },
+            "description": "The attributes it states, in the schema's order."
+          },
+          "image": {
+            "$ref": "#/components/schemas/CatalogImage"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogEntryStatus"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its published version, which a snapshot names (T64)."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "schema_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The category schema's version its attributes follow."
+          },
+          "required_attribute_keys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "description": "The attributes every request for it states (cat §2.1)."
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogVariantSummary"
+            },
+            "description": "Read alone (`getCatalogEntry`): its published variants, by title."
+          }
+        }
       },
       "CatalogFamilyRef": {
         "description": "A catalog family, by id and title.",
@@ -19102,7 +19571,7 @@
         "type": "object",
         "required": [
           "outcome",
-          "kind",
+          "shows",
           "rights_basis",
           "source",
           "alt_text",
@@ -19113,12 +19582,8 @@
             "type": "string",
             "const": "approve"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "exact",
-              "representative"
-            ]
+          "shows": {
+            "$ref": "#/components/schemas/CatalogImageSubject"
           },
           "rights_basis": {
             "$ref": "#/components/schemas/RightsBasis"
@@ -19152,6 +19617,24 @@
         },
         "additionalProperties": false
       },
+      "CatalogImageChoice": {
+        "description": "The image a version shows: one of the library's, or `dev`'s placeholder.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CatalogLibraryImage"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogPlaceholderImage"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "source",
+          "mapping": {
+            "library": "#/components/schemas/CatalogLibraryImage",
+            "placeholder": "#/components/schemas/CatalogPlaceholderImage"
+          }
+        }
+      },
       "CatalogImageContentType": {
         "description": "The file types a catalog photograph may arrive as (cat §4.2): the worker checks the actual type.",
         "type": "string",
@@ -19178,6 +19661,26 @@
             "reject": "#/components/schemas/CatalogImageReject"
           }
         }
+      },
+      "CatalogImageExact": {
+        "description": "Exact: it shows this variant itself, and may be shown on it alone (cat §4.1, §4.2: the product association). A family, an archived entry or an unknown id answers INVALID_REQUEST naming `shows`.",
+        "type": "object",
+        "required": [
+          "kind",
+          "variant_id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "exact"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          }
+        },
+        "additionalProperties": false
       },
       "CatalogImageReject": {
         "description": "Reject the image, saying why.",
@@ -19218,7 +19721,7 @@
               "image",
               "placeholder"
             ],
-            "description": "Another approved image of it, or the labelled placeholder."
+            "description": "The replacement named in the revocation, or the labelled placeholder."
           },
           "image_id": {
             "type": "string",
@@ -19227,8 +19730,22 @@
           }
         }
       },
+      "CatalogImageRepresentative": {
+        "description": "Representative: it shows what the product looks like, labelled so wherever it appears (T71), on a family or a look-alike variant.",
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "representative"
+          }
+        },
+        "additionalProperties": false
+      },
       "CatalogImageRevocation": {
-        "description": "A revocation made (ADR-046): the API stopped naming the image's derivatives at once, every entry that showed it moved to another approved image or the placeholder, and agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
+        "description": "A revocation made (ADR-046): the API stopped naming the image's derivatives at once. The versions that name it don't change (T64): when the API reads them, it shows the replacement or the placeholder instead, so every entry listed shows that from now on; Studio may then save a version with another image. Agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
         "type": "object",
         "required": [
           "image",
@@ -19261,7 +19778,7 @@
         }
       },
       "CatalogImageRevoke": {
-        "description": "Revoke an approved image, for its rights or its accuracy (cat §4.3).",
+        "description": "Revoke an approved image, for its rights or its accuracy (cat §4.3), naming what its entries show instead.",
         "type": "object",
         "required": [
           "reason"
@@ -19273,6 +19790,11 @@
             "maxLength": 500,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "The operator's reason, kept in the audit trail (spec §19)."
+          },
+          "replacement_image_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An approved image allowed on every entry that showed this one (a representative one, or an exact one when they're its own variant alone); another answers INVALID_REQUEST naming it. Without it, they show the labelled placeholder."
           }
         },
         "additionalProperties": false
@@ -19298,7 +19820,7 @@
             "type": "string",
             "format": "uri",
             "pattern": "^https://",
-            "description": "The public derivative, at a path versioned per image version (ADR-046), on the environment's storage host: the only one Studio's content security policy and the site's `img-src` name."
+            "description": "The public derivative, on the environment's storage host, the only one Studio's content security policy and the site's `img-src` name. Its path changes whenever the derivatives are made again (ADR-046's versioned URLs), never with a record's `version`."
           }
         }
       },
@@ -19314,6 +19836,24 @@
           "rejected",
           "revoked"
         ]
+      },
+      "CatalogImageSubject": {
+        "description": "What an approved image shows: exactly one variant, or a representative look.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CatalogImageExact"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogImageRepresentative"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "exact": "#/components/schemas/CatalogImageExact",
+            "representative": "#/components/schemas/CatalogImageRepresentative"
+          }
+        }
       },
       "CatalogImageUpload": {
         "description": "The new image's id, and where to put its file. The image waits in the library while the worker checks it.",
@@ -19353,6 +19893,26 @@
         },
         "additionalProperties": false
       },
+      "CatalogLibraryImage": {
+        "description": "An approved image of the photo library: a representative one, or an exact one on its own variant only. Another answers INVALID_REQUEST naming `image`.",
+        "type": "object",
+        "required": [
+          "source",
+          "image_id"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "const": "library"
+          },
+          "image_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          }
+        },
+        "additionalProperties": false
+      },
       "CatalogMatch": {
         "description": "The proposal is an existing variant: point it there.",
         "type": "object",
@@ -19376,6 +19936,20 @@
             "maxLength": 500,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "The operator's reason, kept in the audit trail (spec §19)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogPlaceholderImage": {
+        "description": "On `dev` only, instead of an image: the labelled placeholder, approved as representative and marked synthetic (FQ56). Outside `dev` it answers INVALID_REQUEST naming `image`.",
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "const": "placeholder"
           }
         },
         "additionalProperties": false
@@ -19619,7 +20193,7 @@
         ]
       },
       "CatalogVariantCreate": {
-        "description": "A new variant, as a draft, in a family: exact (a brand and a model), or generic, stating every attribute its category requires (FQ53). A materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
+        "description": "A new variant, as a draft, in a family: exact, with a brand and a model (one missing answers INVALID_REQUEST naming it), or generic, with neither, stating every attribute its category requires (FQ53). Once published, a materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
         "type": "object",
         "required": [
           "family_id",
@@ -19703,26 +20277,134 @@
             "maxItems": 30,
             "uniqueItems": true
           },
-          "image_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An approved image of the photo library."
-          },
-          "use_placeholder": {
-            "type": "boolean",
-            "const": true,
-            "description": "On `dev` only, instead of an image: the labelled placeholder, approved as representative and marked synthetic (FQ56). `prod` refuses it."
+          "image": {
+            "$ref": "#/components/schemas/CatalogImageChoice"
           }
         },
         "additionalProperties": false
       },
+      "CatalogVariantEntry": {
+        "description": "A published variant: what a branch registers and sells (cat §2.1).",
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "attributes",
+          "generic",
+          "pack",
+          "status",
+          "version",
+          "category_id",
+          "schema_version",
+          "family",
+          "conditions"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "variant"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The family's or the variant's id."
+          },
+          "title": {
+            "type": "string",
+            "description": "As shown: \"Écranor 43EX1 · 43 pouces\"."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValue"
+            },
+            "description": "The attributes it states, in the schema's order."
+          },
+          "image": {
+            "$ref": "#/components/schemas/CatalogImage"
+          },
+          "brand": {
+            "type": "string",
+            "description": "The brand; absent for a generic entry."
+          },
+          "model": {
+            "type": "string",
+            "description": "The model reference; absent for a generic entry."
+          },
+          "grade": {
+            "type": "string",
+            "description": "A commodity's grade: \"parfumé\", \"extra\"."
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "True for a generic saleable entry: unbranded goods stating every attribute their category requires (FQ53)."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/Pack"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogEntryStatus"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its published version, which a snapshot names (T64)."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "schema_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The category schema's version its attributes follow."
+          },
+          "family": {
+            "$ref": "#/components/schemas/CatalogFamilyRef"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCondition"
+            },
+            "minItems": 1,
+            "description": "The conditions a branch may register it in and a request may ask for."
+          },
+          "merged_into": {
+            "$ref": "#/components/schemas/CatalogVariantRef"
+          }
+        }
+      },
+      "CatalogVariantRef": {
+        "description": "With an archived variant Studio merged into another: the published variant it reads as now, which a new request names (cat §11.1).",
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "title": {
+            "type": "string",
+            "description": "\"Écranor 43EX1 · 43 pouces\"."
+          }
+        }
+      },
       "CatalogVariantSummary": {
-        "description": "A published variant as a card shows it.",
+        "description": "A variant as a card shows it: its identity, its pack and its distinguishing attributes.",
         "type": "object",
         "required": [
           "id",
           "title",
-          "attributes"
+          "attributes",
+          "generic",
+          "pack"
         ],
         "properties": {
           "id": {
@@ -19734,18 +20416,6 @@
             "type": "string",
             "description": "As shown: \"Écranor 43EX1 · 43 pouces\"."
           },
-          "brand": {
-            "type": "string",
-            "description": "A variant's brand; absent for a generic entry or a family."
-          },
-          "model": {
-            "type": "string",
-            "description": "A variant's model reference."
-          },
-          "generic": {
-            "type": "boolean",
-            "description": "With a variant: true for a generic saleable entry, unbranded goods stating every attribute their category requires (FQ53)."
-          },
           "attributes": {
             "type": "array",
             "items": {
@@ -19755,11 +20425,30 @@
           },
           "image": {
             "$ref": "#/components/schemas/CatalogImage"
+          },
+          "brand": {
+            "type": "string",
+            "description": "The brand; absent for a generic entry."
+          },
+          "model": {
+            "type": "string",
+            "description": "The model reference; absent for a generic entry."
+          },
+          "grade": {
+            "type": "string",
+            "description": "A commodity's grade: \"parfumé\", \"extra\"."
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "True for a generic saleable entry: unbranded goods stating every attribute their category requires (FQ53)."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/Pack"
           }
         }
       },
       "CatalogVersionChange": {
-        "description": "Save the entry's next version as its draft: the fields given replace the current version's. Spelling, aliases, the image, a verified barcode and an attribute the entry left unstated may change; an attribute it stated, its pack, brand or model may not, and answer MATERIAL_CHANGE naming the field (T64; cat §8.2: a television's Wi-Fi, once verified).",
+        "description": "Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those. Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.",
         "type": "object",
         "properties": {
           "title": {
@@ -19768,6 +20457,34 @@
             "maxLength": 120,
             "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
             "description": "The title, corrected."
+          },
+          "brand": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "A variant's brand."
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "A variant's model reference."
+          },
+          "grade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "A variant's grade, for a commodity."
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "A variant: generic (FQ53) or exact."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackInput"
           },
           "gtin": {
             "type": "string",
@@ -19780,7 +20497,7 @@
               "$ref": "#/components/schemas/AttributeValueInput"
             },
             "maxItems": 40,
-            "description": "Every attribute the entry states: the current ones unchanged, with any newly stated."
+            "description": "Every attribute the entry states: after publication, the stated ones unchanged, with any newly stated."
           },
           "required_attribute_keys": {
             "type": "array",
@@ -19789,7 +20506,8 @@
               "pattern": "^[a-z][a-z0-9_]{0,39}$"
             },
             "maxItems": 20,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "description": "A family's: fixed once published."
           },
           "conditions": {
             "type": "array",
@@ -19798,7 +20516,8 @@
             },
             "minItems": 1,
             "maxItems": 2,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "description": "A variant's: after publication only added to, so no registration loses its condition."
           },
           "aliases": {
             "type": "array",
@@ -19812,15 +20531,8 @@
             "maxItems": 30,
             "uniqueItems": true
           },
-          "image_id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An approved image of the photo library."
-          },
-          "use_placeholder": {
-            "type": "boolean",
-            "const": true,
-            "description": "On `dev` only, instead of an image: the labelled placeholder, approved as representative and marked synthetic (FQ56). `prod` refuses it."
+          "image": {
+            "$ref": "#/components/schemas/CatalogImageChoice"
           },
           "ready_for_review": {
             "type": "boolean",
@@ -19983,6 +20695,109 @@
             "$ref": "#/components/schemas/Operator"
           }
         }
+      },
+      "ChoiceAttribute": {
+        "description": "A choice attribute: one of its listed values.",
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "required",
+          "on_card",
+          "comparison",
+          "choices"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "choice"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "As shown: \"Écran\"."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
+          },
+          "on_card": {
+            "type": "boolean",
+            "description": "The catalog's cards show it: the attributes that tell variants apart."
+          },
+          "comparison": {
+            "type": "string",
+            "const": "equal",
+            "description": "A request's value must be the entry's (cat §3.1)."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeChoice"
+            }
+          }
+        }
+      },
+      "ChoiceAttributeInput": {
+        "description": "A choice attribute and its allowed values.",
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "required",
+          "on_card",
+          "comparison",
+          "choices"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "choice"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "As shown: \"Écran\"."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
+          },
+          "on_card": {
+            "type": "boolean",
+            "description": "The catalog's cards show it: the attributes that tell variants apart."
+          },
+          "comparison": {
+            "type": "string",
+            "const": "equal",
+            "description": "A request's value must be the entry's (cat §3.1)."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeChoiceInput"
+            },
+            "minItems": 2,
+            "maxItems": 50
+          }
+        },
+        "additionalProperties": false
       },
       "ChoiceValue": {
         "description": "A choice attribute's value.",
@@ -21174,6 +21989,103 @@
         },
         "additionalProperties": false
       },
+      "NumberAttribute": {
+        "description": "A number attribute, in its unit.",
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "required",
+          "on_card",
+          "comparison"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "As shown: \"Écran\"."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
+          },
+          "on_card": {
+            "type": "boolean",
+            "description": "The catalog's cards show it: the attributes that tell variants apart."
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AttributeComparison"
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "Its unit as shown: \"pouces\", \"kg\", \"L\"."
+          }
+        }
+      },
+      "NumberAttributeInput": {
+        "description": "A number attribute, in its unit.",
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "required",
+          "on_card",
+          "comparison"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "number"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "Stable within the category: \"ecran_pouces\", \"wifi\"."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "As shown: \"Écran\"."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A variant of this category must state it to be published; a family may require it of every request for it (cat §2.2)."
+          },
+          "on_card": {
+            "type": "boolean",
+            "description": "The catalog's cards show it: the attributes that tell variants apart."
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AttributeComparison"
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "Its unit as shown: \"pouces\", \"kg\", \"L\"."
+          }
+        },
+        "additionalProperties": false
+      },
       "NumberValue": {
         "description": "A number attribute's value, in the attribute's unit.",
         "type": "object",
@@ -21897,7 +22809,8 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$",
               "description": "An opaque id."
-            }
+            },
+            "description": "Its published families only: a draft family Studio added stays out."
           }
         }
       },
@@ -22915,6 +23828,9 @@
               "representative"
             ]
           },
+          "exact_for": {
+            "$ref": "#/components/schemas/StudioCatalogEntryRef"
+          },
           "rights_basis": {
             "$ref": "#/components/schemas/RightsBasis"
           },
@@ -22937,7 +23853,7 @@
             "items": {
               "$ref": "#/components/schemas/StudioCatalogEntryRef"
             },
-            "description": "The entries whose published version or draft shows it (CAT-05: one entry, one image)."
+            "description": "The entries whose published version or draft shows it now: none once revoked. Many shops' registrations of one variant share its one image (CAT-05)."
           },
           "reason": {
             "type": "string",
@@ -24775,7 +25691,7 @@
         "summary": "A materially different model, pack or specification is a new catalog entry, never an edit of this one (T64): create one. `param` names the field.",
         "value": {
           "code": "MATERIAL_CHANGE",
-          "message": "Ce changement fait un autre produit. Créer une nouvelle fiche au catalogue.",
+          "message": "Ce changement en ferait un autre produit. Créer une nouvelle fiche au catalogue.",
           "request_id": "req_mock_0001",
           "param": "attributes"
         }
