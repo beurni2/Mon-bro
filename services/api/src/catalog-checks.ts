@@ -1,8 +1,9 @@
 // The checks before a catalog entry is published (cat §3.2; the contract's CatalogCheckName,
 // previewCatalogPublish and publishCatalogEntry; T64; docs/plans/stage-2-catalog.md section 3.1).
 // Pure: ./catalog-publish.ts reads the draft, its schema versions, its family and its probable
-// duplicates (inside the publication's locks, so what it checks is what it publishes), and these
-// decide, in the contract's order:
+// duplicates (inside the publication's locks, the category's among them, so two publications in one
+// category take turns and what it checks is what it publishes), and these decide, in the contract's
+// order:
 //   - `schema`: the draft follows its category's latest published schema version;
 //   - `required_attributes`: a variant states every attribute its schema version requires, and every
 //     key its family's published version requires of its variants (a family passes);
@@ -11,8 +12,10 @@
 //   - `duplicates`: every probable duplicate named by the operator as checked and different, and
 //     nothing Stage 1's own rows refuse;
 //   - `conditions`: a variant allows at least one condition (a family passes);
-//   - `family`: a variant's family is published and not archived, and the variant states each
-//     attribute the family states, with the family's value (a family passes).
+//   - `family`: a variant's family is published, and the variant states each attribute the family
+//     states, with the family's value; a variant's first publication also needs its family not
+//     archived, since an archive stops new activity (cat §2.3; FQ78), while a variant already
+//     published may still publish a correction (a family passes).
 
 import type { Attribute } from "./category-schema.ts";
 import { requiredStated, samePack, sameValue, type Content } from "./catalog-entry-rules.ts";
@@ -34,6 +37,8 @@ export interface CheckFacts {
   readonly placeholderAllowed: boolean;
   /** A variant's family (null for a family, or a variant whose family isn't there). */
   readonly family: FamilyFacts | null;
+  /** Whether the entry has no published version yet: this is its first publication. */
+  readonly firstPublication: boolean;
   /** The probable duplicates' ids (published, not archived, of the same kind and category). */
   readonly duplicates: readonly string[];
   /** Whether Stage 1's rows refuse the entry, whatever the operator says (`stageOneRefusal`). */
@@ -60,12 +65,13 @@ export function familyKeysStated(variant: Content, family: FamilyFacts | null): 
 }
 
 /**
- * Whether a variant agrees with its family (the check `family`): the family is published and not
- * archived, and the variant states each attribute the family's published version states, with its value.
+ * Whether a variant agrees with its family: the family is published, and the variant states each
+ * attribute the family's published version states, with its value. Whether the family is archived is
+ * the caller's to weigh (the check `family`, Studio's accept).
  */
 export function familyAgrees(variant: Content, family: FamilyFacts | null): boolean {
   const published = family?.published ?? null;
-  if (published === null || family?.archived !== false) return false;
+  if (published === null) return false;
   const stated = new Map(variant.attributes.map((value) => [value.key, value]));
   return published.attributes.every((value) => {
     const own = stated.get(value.key);
@@ -92,7 +98,9 @@ function passes(check: CheckName, facts: CheckFacts): boolean {
     case "conditions":
       return !variant || (draft.conditions?.length ?? 0) >= 1;
     case "family":
-      return !variant || familyAgrees(draft, facts.family);
+      return (
+        !variant || (familyAgrees(draft, facts.family) && !(facts.firstPublication && facts.family?.archived === true))
+      );
   }
 }
 
@@ -118,24 +126,26 @@ export function sameFamilyName(a: Content, b: Content): boolean {
 }
 
 /** A brand, model or grade as the duplicates check compares it: folded, without its spaces ("43-EX1" is "43ex1"). */
-const squeezed = (text: string | undefined): string => fold(text ?? "").replaceAll(" ", "");
+export const squeezed = (text: string | undefined): string => fold(text ?? "").replaceAll(" ", "");
 
 /**
- * Whether two variants are probable duplicates by exact attributes (cat §3.2): the same brand, model
- * and grade, folded and without their spaces; both generic or both exact; the same pack (its count and its size in base units;
- * the container's name apart, as in Stage 1's equivalence key); and the same stated attributes, each
- * with the same value. The title and the aliases don't count.
+ * Whether two variants are probable duplicates by exact attributes (cat §3.2, §3.3): the same brand
+ * and grade, folded and without their spaces; the same model, or no model on one side (Stage 1's
+ * carried-over variants have none, FQ77); both generic or both exact; the same pack (its count and
+ * its size in base units; the container's name apart, as in Stage 1's equivalence key); and each
+ * attribute both state with the same value (a carried-over variant often states fewer). The title and
+ * the aliases don't count. It proposes; the operator decides (`not_duplicate_ids`) or Studio merges.
  */
 export function sameVariant(a: Content, b: Content): boolean {
-  for (const field of ["brand", "model", "grade"] as const) {
+  for (const field of ["brand", "grade"] as const) {
     if (squeezed(a[field]) !== squeezed(b[field])) return false;
   }
+  if (a.model !== undefined && b.model !== undefined && squeezed(a.model) !== squeezed(b.model)) return false;
   if ((a.generic === true) !== (b.generic === true)) return false;
   if (!samePack(a.pack, b.pack)) return false;
-  if (a.attributes.length !== b.attributes.length) return false;
   const stated = new Map(a.attributes.map((value) => [value.key, value]));
   return b.attributes.every((value) => {
     const own = stated.get(value.key);
-    return own !== undefined && sameValue(own, value);
+    return own === undefined || sameValue(own, value);
   });
 }

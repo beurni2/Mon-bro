@@ -746,8 +746,8 @@ const FAMILY_FIELDS = ["required_attribute_keys"] as const;
  * The entry locked for a change: its kind, category, version and whether it's archived, or null for
  * none. `FOR NO KEY UPDATE`: a change writes only the version, `updated_at` and `archived_at`. A
  * variant created in a family takes the family `FOR SHARE` (createCatalogVariant), so it and a change
- * of that family wait for each other; a variant Studio's accept makes takes only its foreign key's
- * `FOR KEY SHARE`, which doesn't wait (ADR-051).
+ * of that family wait for each other; so do Studio's accept, a variant's publication and archive
+ * (`lockEntryAndFamily`) and a merge (ADR-051).
  */
 export async function lockEntry(
   tx: postgres.TransactionSql,
@@ -759,6 +759,25 @@ export async function lockEntry(
     FOR NO KEY UPDATE
   `;
   return row ?? null;
+}
+
+/** The order rows of one kind are locked in (ADR-051): by code point. */
+export const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * An entry locked for a change (`lockEntry`) and, for a variant, its family `FOR SHARE`, in code-point
+ * order (ADR-051): a family's change or archive and its variant's publication, archive or merge wait
+ * for each other, so a family's archive counts variants none of which is moving.
+ */
+export async function lockEntryAndFamily(
+  tx: postgres.TransactionSql,
+  entryId: string,
+  familyId: string | null,
+): Promise<void> {
+  for (const id of [entryId, ...(familyId === null ? [] : [familyId])].sort(byCodePoint)) {
+    if (id === entryId) await lockEntry(tx, id);
+    else await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${id} FOR SHARE`;
+  }
 }
 
 /**
@@ -1066,7 +1085,9 @@ export async function getCatalogEntry(deps: Deps, request: FastifyRequest, reply
       WHERE e.id = ${entryId}
     `;
     if (!row) return null;
-    return { row, variants: row.kind === "family" ? await publishedVariants(tx, entryId) : [] };
+    // An archived family's variants stay published but leave its browse (the contract's
+    // CatalogArchivePreview `affected.variants`): its card lists none.
+    return { row, variants: row.kind === "family" && !row.archived ? await publishedVariants(tx, entryId) : [] };
   });
   // A variant publishes only once its family has (./catalog-checks.ts `family`; Stage 1's rows were
   // adopted together), so a variant whose family has no published version is never public.

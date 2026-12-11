@@ -196,6 +196,13 @@ const search = (q: string) =>
     headers: { authorization: `Bearer ${shopper.access}` },
   });
 
+/** A word of letters alone, new each time, that Stage 1's search finds whole. */
+const word = (start: string) => `${start}${randomUUID().replace(/[^a-f]/gu, "")}`;
+
+/** The variants Stage 1's search finds for `q`. */
+const found = async (q: string) =>
+  ((await search(q)).json<Json>()["items"] as Json[]).map((item) => item["id"] as string);
+
 const codeOf = (answer: LightMyRequestResponse) => answer.json<Json>()["code"];
 const paramOf = (answer: LightMyRequestResponse) => answer.json<Json>()["param"];
 const failedOf = (answer: LightMyRequestResponse) => answer.json<Json>()["failed_checks"];
@@ -399,6 +406,36 @@ describe("publishing (publishCatalogEntry)", () => {
     expect((await publicRead(familyId)).json<Json>()["title"]).toBe(`Gamme renommée ${tag}`);
   });
 
+  it("moves Stage 1's search text with a new title, and refuses a new title another variant holds", async () => {
+    const fam = await published(await family());
+    const familyId = fam["id"] as string;
+    const old = word("ancien");
+    const tv = await published(await variant(familyId, { title: `Écranor ${old} · 43 pouces ${tag}` }));
+    const id = tv["id"] as string;
+    expect(await found(old)).toContain(id);
+    // A correction that keeps the title touches no Stage 1 row.
+    const kept = (await save(id, { aliases: ["télé du salon"] }, tv["version"] as number)).json<Json>();
+    const same = await published(kept);
+    expect(await stageOneVariant(id)).toMatchObject({ version: 1 });
+    const fresh = word("nouveau");
+    const title = `Écranor ${fresh} · 43 pouces ${tag}`;
+    const saved = (await save(id, { title }, same["version"] as number)).json<Json>();
+    await published(saved);
+    expect(await stageOneVariant(id)).toMatchObject({ label: title, version: 2 });
+    expect(await found(fresh)).toContain(id);
+    expect(await found(old)).not.toContain(id);
+    // Another variant renamed to that title: Stage 1's active label is taken, whatever the operator says.
+    const other = await published(await variant(familyId));
+    const otherId = other["id"] as string;
+    const clash = (await save(otherId, { title }, other["version"] as number)).json<Json>();
+    const view = await preview(otherId);
+    expect(checksOf(view)).toEqual({ ...ALL_PASS, duplicates: false });
+    expect((view.json<Json>()["duplicates"] as Json[]).map((ref) => ref["id"])).toEqual([id]);
+    const refused = await publish(otherId, 2, clash["version"] as number);
+    expect([refused.statusCode, failedOf(refused)]).toEqual([409, ["duplicates"]]);
+    expect(await stageOneVariant(otherId)).toMatchObject({ version: 1 });
+  });
+
   it("names each failed check with CATALOG_CHECKS_FAILED and writes nothing", async () => {
     const fam = await published(await family());
     const familyId = fam["id"] as string;
@@ -490,7 +527,10 @@ describe("publishing (publishCatalogEntry)", () => {
     // Not a probable duplicate (other attributes), only a Stage 1 row in the way: the check still fails.
     expect(checksOf(takenView)).toEqual({ ...ALL_PASS, duplicates: false });
     expect((takenView.json<Json>()["duplicates"] as Json[]).map((ref) => ref["id"])).toEqual([planted.id]);
-    const takenAnswer = await publish(taken["id"] as string, 1, 1, { notDuplicates: [planted.id] });
+    // Only a probable duplicate may be named different: naming a Stage 1 row in the way is refused.
+    const named2 = await publish(taken["id"] as string, 1, 1, { notDuplicates: [planted.id] });
+    expect([named2.statusCode, codeOf(named2), paramOf(named2)]).toEqual([422, "INVALID_REQUEST", "not_duplicate_ids"]);
+    const takenAnswer = await publish(taken["id"] as string, 1, 1);
     expect([takenAnswer.statusCode, failedOf(takenAnswer)]).toEqual([409, ["duplicates"]]);
   });
 
@@ -568,7 +608,8 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
     const familyId = fam["id"] as string;
     const one = await published(await variant(familyId));
     const two = await published(await variant(familyId));
-    await variant(familyId); // a draft never published: not counted
+    const never = await variant(familyId); // a draft never published: not counted
+    expect((await publicRead(familyId)).json<Json>()["variants"]).toHaveLength(2);
     const shown = await archivePreview(familyId);
     expect(shown.statusCode).toBe(200);
     const body = shown.json<Json>();
@@ -590,9 +631,11 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
       done.body,
     );
     expect((await studioRead(familyId)).json<Json>()).toMatchObject({ state: "archived", version: 3 });
-    expect((await publicRead(familyId)).json<Json>()).toMatchObject({ status: "archived" });
+    // Its variants stay published and readable, but leave its card (the contract's `affected.variants`).
+    expect((await publicRead(familyId)).json<Json>()).toMatchObject({ status: "archived", variants: [] });
     for (const each of [one, two]) {
       expect((await studioRead(each["id"] as string)).json<Json>()["state"]).toBe("published");
+      expect((await publicRead(each["id"] as string)).json<Json>()["status"]).toBe("published");
     }
     expect((await events(familyId)).map((event) => [event.event_type, event.aggregate_version])).toEqual([
       ["catalog_entry.published", 2],
@@ -603,10 +646,12 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
       reason: "Gamme retirée du marché",
       actor_id: admin.id,
     });
-    // Its variants take no new version: their family is archived (the check `family`).
+    // A variant already published may still publish a correction; one never published no longer joins
+    // it (the check `family`; cat §2.3; FQ78).
     const saved = (await save(one["id"] as string, { aliases: ["plus tard"] }, one["version"] as number)).json<Json>();
-    const refused = await publish(one["id"] as string, 2, saved["version"] as number);
-    expect([refused.statusCode, failedOf(refused)]).toEqual([409, ["family"]]);
+    expect((await publish(one["id"] as string, 2, saved["version"] as number)).statusCode).toBe(201);
+    const late = await publish(never["id"] as string, 1, never["version"] as number);
+    expect([late.statusCode, failedOf(late)]).toEqual([409, ["family"]]);
     // Archived once: a new preview refuses, and the old one applied again is stale.
     const again = await archivePreview(familyId);
     expect([again.statusCode, codeOf(again)]).toEqual([409, "STATE_CONFLICT"]);
@@ -729,6 +774,11 @@ describe("Studio's accept joining a family Studio published", () => {
     const variantId = agreeing.json<Json>()["variant"] as Json;
     const entry = (await studioRead(variantId["id"] as string)).json<Json>();
     expect(entry).toMatchObject({ state: "published", family: { id: fam["id"] } });
+    // A family requiring of its variants a key the proposal doesn't state takes none.
+    const keyed2 = `Téléviseur clés ${tag}`;
+    await published(await family({ title: keyed2, attributes: [], required_attribute_keys: ["wifi"] }));
+    const unkeyed = await accept(await proposal("43 pouces", keyed2));
+    expect([unkeyed.statusCode, paramOf(unkeyed)]).toEqual([422, "outcome"]);
     // Archived, the family takes no accepted variant.
     const shown = (await archivePreview(fam["id"] as string)).json<Json>();
     expect((await archive(shown["preview_id"] as string)).statusCode).toBe(201);
@@ -765,7 +815,7 @@ describe("two operators at once (T24, T54; ADR-051)", () => {
       // What publishCategorySchema holds (services/api/src/categories.ts: the category `FOR NO KEY UPDATE`).
       await tx`SELECT 1 FROM app.category WHERE id = ${own} FOR NO KEY UPDATE`;
       answer = publish(entry["id"] as string, 1, 1);
-      await waiting("%FROM app.category WHERE id = %FOR SHARE%", "the publication");
+      await waiting("%FROM app.category WHERE id = %FOR NO KEY UPDATE%", "the publication");
       await nextSchema(tx, own);
     });
     const refused = await answer;
@@ -824,5 +874,110 @@ describe("two operators at once (T24, T54; ADR-051)", () => {
     });
     expect(await events(id)).toHaveLength(1);
     expect(await kit.sql`SELECT 1 FROM app.variant WHERE id = ${id}`).toHaveLength(1);
+  });
+
+  it("lets two probable duplicates published at once take turns, so the second finds the first", async () => {
+    const own = await category();
+    const first = await published(await family({}, own));
+    const second = await published(await family({}, own));
+    const a = await variant(first["id"] as string, { brand: "Jumeau", model: "J1" });
+    const b = await variant(second["id"] as string, { brand: "JUMEAU", model: "j-1" });
+    const started: Promise<LightMyRequestResponse>[] = [];
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.category WHERE id = ${own} FOR NO KEY UPDATE`;
+      started.push(publish(a["id"] as string, 1, 1), publish(b["id"] as string, 1, 1));
+      await waiting("%FROM app.category WHERE id = %FOR NO KEY UPDATE%", "the two publications", 2);
+    });
+    const answers = await Promise.all(started);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409]);
+    const second409 = answers.find((answer) => answer.statusCode === 409);
+    expect(second409 === undefined ? null : failedOf(second409)).toEqual(["duplicates"]);
+  });
+
+  it("never sits waiting for another transaction's Stage 1 row while holding the entry and the category", async () => {
+    const own = await category();
+    const fam = await published(await family({}, own));
+    const entry = await variant(fam["id"] as string);
+    const title = (entry["draft"] as Json)["title"] as string;
+    const rolledBack = new Error("rolled back");
+    let answer: LightMyRequestResponse | undefined;
+    await kit.sql
+      .begin(async (tx) => {
+        // A transaction making a Stage 1 variant labelled with the draft's title, not committed yet, as
+        // Studio's accept makes its variant before it takes the category (ADR-051).
+        await tx`
+          INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status,
+                                   version, created_at, updated_at)
+          VALUES (${uid("var")}, ${fam["id"] as string}, ${title}, 1, '[]'::jsonb, ${uid("key")}, 'autre', 'active',
+                  1, now(), now())`;
+        // The publication doesn't wait for it: it answers `duplicates` while this transaction is open.
+        const timer = new Promise<undefined>((resolve) =>
+          setTimeout(() => {
+            resolve(undefined);
+          }, 5_000),
+        );
+        answer = await Promise.race([publish(entry["id"] as string, 1, 1), timer]);
+        // Then this transaction takes the category, as an accept goes on to, with no deadlock.
+        await tx`SET LOCAL lock_timeout = '2s'`;
+        await tx`SELECT 1 FROM app.category WHERE id = ${own} FOR NO KEY UPDATE`;
+        throw rolledBack;
+      })
+      .catch((error: unknown) => {
+        if (error !== rolledBack) throw error;
+      });
+    expect([answer?.statusCode, answer === undefined ? null : failedOf(answer)]).toEqual([409, ["duplicates"]]);
+    expect(await kit.sql`SELECT 1 FROM app.variant WHERE id = ${entry["id"] as string}`).toHaveLength(0);
+  });
+
+  it("archives or merges a variant only once its family's archive, holding the family, is done", async () => {
+    const fam = await published(await family());
+    const familyId = fam["id"] as string;
+    const tv = await published(await variant(familyId));
+    const source = await published(await variant(familyId, { attributes: [size(43), wifi(false)] }));
+    const target = await published(await variant(familyId, { attributes: [size(43)] }));
+    const shown = (await archivePreview(tv["id"] as string)).json<Json>();
+    const merging = (
+      await post(
+        "/v1/studio/variant-merge-previews",
+        { source_variant_id: source["id"] as string, target_variant_id: target["id"] as string },
+        {},
+        admin.access,
+      )
+    ).json<Json>();
+    const started: Promise<LightMyRequestResponse>[] = [];
+    await kit.sql.begin(async (tx) => {
+      // What a family's archive holds (catalog-entries.ts `lockEntry`: the family `FOR NO KEY UPDATE`).
+      await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${familyId} FOR NO KEY UPDATE`;
+      started.push(
+        archive(shown["preview_id"] as string),
+        post(
+          "/v1/studio/variant-merges",
+          { preview_id: merging["preview_id"] as string, reason: "Doublon" },
+          keyed(randomUUID()),
+          admin.access,
+        ),
+      );
+      await waiting("%FROM app.catalog_entry WHERE id = %FOR SHARE%", "the archive and the merge", 2);
+    });
+    expect((await Promise.all(started)).map((answer) => answer.statusCode)).toEqual([201, 201]);
+  });
+});
+
+describe("an archive preview's ten minutes (T1)", () => {
+  // Last in the file: the clock moves ten minutes on, further than the file's other sessions need. A
+  // fresh operator's session lasts 15 minutes (services/api/src/auth/limits.ts `accessLife`).
+  it("applies the operator's own preview until ten minutes have passed, and is stale at the tenth", async () => {
+    const own = await operator(kit, "admin");
+    const first = await published(await family());
+    const second = await published(await family());
+    const one = (await archivePreview(first["id"] as string, own.access)).json<Json>();
+    const two = (await archivePreview(second["id"] as string, own.access)).json<Json>();
+    // `post` moves the clock a second on before each call: the first at 9 min 59.999 s applies.
+    kit.clock.set(new Date(Date.parse(one["expires_at"] as string) - 1 - 1_000));
+    expect((await archive(one["preview_id"] as string, randomUUID(), own.access)).statusCode).toBe(201);
+    // The second at exactly ten minutes is stale.
+    kit.clock.set(new Date(Date.parse(two["expires_at"] as string) - 1_000));
+    const late = await archive(two["preview_id"] as string, randomUUID(), own.access);
+    expect([late.statusCode, codeOf(late)]).toEqual([409, "PREVIEW_STALE"]);
   });
 });

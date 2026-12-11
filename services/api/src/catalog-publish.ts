@@ -10,27 +10,33 @@
 // `app.variant` (its title as the label; its brand, grade, pack, stated attributes as specs, and the
 // equivalence key with its model). Stage 1's own refusals (a product's folded name in the category, a
 // variant's key, an active variant's label) are the duplicates check's half no operator can resolve.
-// A later publication changes only a variant's Stage 1 label, which follows the title.
+// A later publication that changes a variant's title changes its Stage 1 label and search text with
+// it, nothing else (the pack and what makes it comparable can't change once published).
 //
 // An archive comes from a preview the operator made, counted then and checked again (ux §27): the
 // entry archived, its draft discarded, a variant's Stage 1 row archived (no new stock or price; what's
 // on hand stays counted), a family's variants left published. Nothing is deleted.
 //
 // Locks, in ADR-051's order: a variant's Stage 1 row (`FOR UPDATE`, as a merge takes it), then the
-// entry (`FOR NO KEY UPDATE`) with, for a variant's publication, its family (`FOR SHARE`, so a
-// family's save, publication or archive and the variant's publication wait for each other), in code-
-// point order, then the category (`FOR SHARE`, so a schema publication waits or is waited for); the
-// clock after them (T1).
+// entry (`FOR NO KEY UPDATE`) with, for a variant, its family (`FOR SHARE`, so a family's save,
+// publication or archive and the variant's publication or archive wait for each other), in code-point
+// order, then, for a publication, the category (`FOR NO KEY UPDATE`, so a schema publication and two
+// publications in one category take turns, and the probable duplicates each reads are what's
+// published); the clock after them (T1). A first publication's Stage 1 row is new, so nothing locks it
+// beforehand: its insert waits at most `STAGE_ONE_WAIT` for another transaction writing the same name,
+// key or label (`stageOneWrite`), so a publication holding entries and a category never sits waiting
+// for a variant's writer, which may itself wait for that category (Studio's accept).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { CATALOG_TEXT_MAX } from "./catalog.ts";
+import { CATALOG_TEXT_MAX, packOf } from "./catalog.ts";
 import {
   failedChecks,
   runChecks,
   sameFamilyName,
   sameVariant,
+  squeezed,
   type CheckResult,
   type FamilyFacts,
 } from "./catalog-checks.ts";
@@ -39,7 +45,7 @@ import {
   contentOf,
   entriesById,
   latestSchema,
-  lockEntry,
+  lockEntryAndFamily,
   operator,
   publicCard,
   publishedVariants,
@@ -50,7 +56,7 @@ import {
   type VersionJson,
 } from "./catalog-entries.ts";
 import { valueDisplay, type Content } from "./catalog-entry-rules.ts";
-import { equivalenceKey, fold, searchText, type VariantFacts } from "./catalog-text.ts";
+import { equivalenceKey, fold, searchText, type PackSize, type Spec, type VariantFacts } from "./catalog-text.ts";
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
@@ -69,12 +75,6 @@ interface Ref {
   readonly title: string;
 }
 
-/** The order rows of one kind are locked in (ADR-051): by code point. */
-const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/** A brand, model or grade as the duplicates query compares it (./catalog-checks.ts `sameVariant`). */
-const squeezed = (text: string | undefined): string => fold(text ?? "").replaceAll(" ", "");
-
 /** An entry's reference, by its latest published title, else its draft's. */
 function refOf(row: EntryRow): Ref | null {
   const title = row.published?.title ?? row.draft?.title;
@@ -90,24 +90,41 @@ interface StageOneVariant {
   readonly searchText: string;
 }
 
-/** What Stage 1's tables say of a publication: whether they refuse it, the rows in the way, the row to make. */
+/**
+ * What Stage 1's tables say of a publication: whether they refuse it, the rows in the way, the row a
+ * variant's first publication makes, and the search text a variant's new title gives its row.
+ */
 interface StageOne {
   readonly refused: boolean;
   readonly conflicts: readonly string[];
   readonly variant: StageOneVariant | null;
+  readonly retitled: string | null;
+}
+
+/** A variant's Stage 1 row, as its search text is built from it. */
+interface StageOneRow {
+  readonly product_name: string;
+  readonly brand: string | null;
+  readonly grade: string | null;
+  readonly pack_count: number;
+  readonly pack_container: string | null;
+  readonly size_value: string | null;
+  readonly size_unit: PackSize["unit"] | null;
+  readonly specs: readonly Spec[];
 }
 
 /**
  * Stage 1's half of the duplicates check (docs/plans/stage-2-catalog.md section 3.1). A family's
  * first publication: no other product of the category has its folded name (cut to Stage 1's 80
  * characters; a name that folds to nothing there is refused too). A variant's first publication: no
- * variant has its equivalence key (merged and archived ones included: the key stays unique), no
+ * variant has its equivalence key (merged and archived ones included: the key stays unique, FQ78), no
  * active variant its title as label, and the key fits what Stage 1 keeps. A variant's later
- * publication: no other active variant has its new title as label. A family's later publication
- * touches no Stage 1 row.
+ * publication with a new title: no other active variant has it as label; its row's search text is
+ * built again from the row's own facts and the new title. A family's later publication, and a
+ * variant's that keeps its title, touch no Stage 1 row.
  */
 async function stageOne(tx: Tx, row: EntryRow, draft: VersionJson, family: EntryRow | null): Promise<StageOne> {
-  const none: StageOne = { refused: false, conflicts: [], variant: null };
+  const none: StageOne = { refused: false, conflicts: [], variant: null, retitled: null };
   if (row.kind === "family") {
     if (row.published !== null) return none;
     const [hit] = await tx<{ id: string | null; empty: boolean }[]>`
@@ -117,13 +134,34 @@ async function stageOne(tx: Tx, row: EntryRow, draft: VersionJson, family: Entry
              app.fold(app.display_cut(${draft.title}, 80)) = '' AS empty
     `;
     if (hit === undefined) throw new Error("catalog-publish: a query of one row answered none");
-    return { refused: hit.id !== null || hit.empty, conflicts: hit.id === null ? [] : [hit.id], variant: null };
+    return { ...none, refused: hit.id !== null || hit.empty, conflicts: hit.id === null ? [] : [hit.id] };
   }
   if (row.published !== null) {
+    if (row.published.title === draft.title) return none;
     const others = await tx<{ id: string }[]>`
       SELECT id FROM app.variant WHERE label = ${draft.title} AND status = 'active' AND id <> ${row.id}
     `;
-    return { refused: others.length > 0, conflicts: others.map((other) => other.id), variant: null };
+    const [own] = await tx<StageOneRow[]>`
+      SELECT p.name AS product_name, v.brand, v.grade, v.pack_count, v.pack_container,
+             v.size_value::text AS size_value, v.size_unit, v.specs
+      FROM app.variant v JOIN app.product p ON p.id = v.product_id
+      WHERE v.id = ${row.id}
+    `;
+    if (own === undefined) throw new Error("catalog-publish: a published variant without its Stage 1 row");
+    const facts: VariantFacts = {
+      productName: own.product_name,
+      brand: own.brand ?? undefined,
+      model: contentOf(draft).model,
+      grade: own.grade ?? undefined,
+      pack: packOf(own),
+      specs: own.specs,
+    };
+    return {
+      ...none,
+      refused: others.length > 0,
+      conflicts: others.map((other) => other.id),
+      retitled: searchText(facts, draft.title),
+    };
   }
   // A family not published has no Stage 1 product to name: the check `family` fails instead.
   if (row.family_id === null || family === null || family.published === null) return none;
@@ -153,13 +191,13 @@ async function stageOne(tx: Tx, row: EntryRow, draft: VersionJson, family: Entry
     key,
     searchText: searchText(facts, draft.title),
   };
-  if (key.length > CATALOG_TEXT_MAX) return { refused: true, conflicts: [], variant };
+  if (key.length > CATALOG_TEXT_MAX) return { ...none, refused: true, variant };
   const hits = await tx<{ id: string }[]>`
     SELECT id FROM app.variant
     WHERE (equivalence_key = ${key} OR (label = ${draft.title} AND status = 'active')) AND id <> ${row.id}
     ORDER BY id
   `;
-  return { refused: hits.length > 0, conflicts: hits.map((hit) => hit.id), variant };
+  return { ...none, refused: hits.length > 0, conflicts: hits.map((hit) => hit.id), variant };
 }
 
 /**
@@ -176,7 +214,8 @@ async function probableDuplicates(tx: Tx, row: EntryRow, content: Content): Prom
                        WHERE app.fold(a.alias) = ANY(${[content.title, ...content.aliases].map(fold)}::text[])))`
       : tx`v.pack_count = ${content.pack?.count ?? 0} AND v.generic = ${content.generic === true}
            AND pg_catalog.replace(app.fold(COALESCE(v.brand, '')), ' ', '') = ${squeezed(content.brand)}
-           AND pg_catalog.replace(app.fold(COALESCE(v.model, '')), ' ', '') = ${squeezed(content.model)}
+           AND (v.model IS NULL OR ${content.model === undefined}
+                OR pg_catalog.replace(app.fold(v.model), ' ', '') = ${squeezed(content.model)})
            AND pg_catalog.replace(app.fold(COALESCE(v.grade, '')), ' ', '') = ${squeezed(content.grade)}`;
   const found = await tx<{ id: string }[]>`
     SELECT e.id FROM app.catalog_entry e
@@ -199,11 +238,16 @@ async function probableDuplicates(tx: Tx, row: EntryRow, content: Content): Prom
   });
 }
 
-/** A draft checked: each check's result, the duplicates to show, and what a first publication makes. */
+/**
+ * A draft checked: each check's result, the duplicates to show (the probable ones, which the operator
+ * may name different, then the entries whose Stage 1 rows are in the way, which no one may), and what
+ * Stage 1's tables make of it.
+ */
 interface Checked {
   readonly draft: VersionJson;
   readonly family: EntryRow | null;
   readonly results: CheckResult[];
+  readonly probable: readonly Ref[];
   readonly duplicates: readonly Ref[];
   readonly stageOne: StageOne;
 }
@@ -246,11 +290,12 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
     latest: latest?.number ?? null,
     placeholderAllowed: deps.environment === "dev",
     family: familyFacts,
+    firstPublication: row.published === null,
     duplicates: probable.map((ref) => ref.id),
     refusedByStageOne: stage.refused,
     notDuplicates,
   });
-  return { draft, family, results, duplicates, stageOne: stage };
+  return { draft, family, results, probable, duplicates, stageOne: stage };
 }
 
 /**
@@ -311,9 +356,37 @@ interface PublicationBody {
   readonly reason?: string;
 }
 
-/** Whether a statement failed on a unique index: another transaction made the same row meanwhile. */
-function uniqueViolation(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "23505";
+/** How long a Stage 1 write under the publication's locks waits for another transaction's row. */
+const STAGE_ONE_WAIT = "100ms";
+
+/** A Postgres error's SQLSTATE, if it has one. */
+function sqlState(error: unknown): string | undefined {
+  return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
+}
+
+/**
+ * A write to Stage 1's tables under the publication's locks, in a savepoint that waits at most
+ * `STAGE_ONE_WAIT` for a row another transaction is writing with the same name, key or label, well
+ * under Postgres's one-second deadlock check, so the publication never closes a cycle with a
+ * transaction that holds such a row and waits for the publication's category (ADR-051 puts variants
+ * before entries and categories). False when the write made or changed nothing, met a row made
+ * meanwhile, or ran out of time: the publication fails `duplicates`, nothing written.
+ */
+async function stageOneWrite(tx: Tx, write: (sp: Tx) => Promise<readonly unknown[]>): Promise<boolean> {
+  try {
+    return await tx.savepoint(async (sp) => {
+      const [before] = await sp<{ setting: string }[]>`SELECT pg_catalog.current_setting('lock_timeout') AS setting`;
+      if (before === undefined) throw new Error("catalog-publish: no lock_timeout setting");
+      await sp`SELECT pg_catalog.set_config('lock_timeout', ${STAGE_ONE_WAIT}, true)`;
+      const written = await write(sp);
+      await sp`SELECT pg_catalog.set_config('lock_timeout', ${before.setting}, true)`;
+      return written.length > 0;
+    });
+  } catch (error) {
+    // 23505: a row made meanwhile (another transaction committed it first); 55P03: still being written.
+    if (sqlState(error) === "23505" || sqlState(error) === "55P03") return false;
+    throw error;
+  }
 }
 
 const duplicatesFailed: Outcome = { refusal: "CATALOG_CHECKS_FAILED", facts: { failed_checks: ["duplicates"] } };
@@ -324,8 +397,8 @@ const duplicatesFailed: Outcome = { refusal: "CATALOG_CHECKS_FAILED", facts: { f
  * STATE_CONFLICT; a `draft_number` that isn't the draft's, or a `not_duplicate_ids` id that isn't
  * among the duplicates the checks list, INVALID_REQUEST naming it; the checks again
  * (CATALOG_CHECKS_FAILED naming each that fails). Then Stage 1's row (first publication) or label
- * (a variant's later one), first, so a row another transaction made meanwhile refuses with nothing
- * written; the draft published; the entry's version raised; the audit, with the optional reason; the
+ * and search text (a variant's later one with a new title), first, through `stageOneWrite`, so a row
+ * another transaction made or is making meanwhile refuses with nothing written; the draft published; the entry's version raised; the audit, with the optional reason; the
  * outbox. Earlier published versions stay (T72).
  */
 export async function publishCatalogEntry(
@@ -361,11 +434,8 @@ export async function publishCatalogEntry(
     `;
     if (known !== undefined) {
       if (known.kind === "variant") await lockVariants(tx, [entryId], "update");
-      for (const id of [entryId, ...(known.family_id === null ? [] : [known.family_id])].sort(byCodePoint)) {
-        if (id === entryId) await lockEntry(tx, id);
-        else await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${id} FOR SHARE`;
-      }
-      await tx`SELECT 1 FROM app.category WHERE id = ${known.category_id} FOR SHARE`;
+      await lockEntryAndFamily(tx, entryId, known.family_id);
+      await tx`SELECT 1 FROM app.category WHERE id = ${known.category_id} FOR NO KEY UPDATE`;
     }
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "publishCatalogEntry", now);
@@ -379,7 +449,8 @@ export async function publishCatalogEntry(
     if (body.draft_number !== row.draft.number) return { refusal: "INVALID_REQUEST", facts: { param: "draft_number" } };
     const notDuplicates = new Set(body.not_duplicate_ids ?? []);
     const result = await checked(deps, tx, row, notDuplicates);
-    const listed = new Set(result.duplicates.map((ref) => ref.id));
+    // Only a probable duplicate may be named different: a Stage 1 row in the way refuses whatever is said.
+    const listed = new Set(result.probable.map((ref) => ref.id));
     if ([...notDuplicates].some((id) => !listed.has(id))) {
       return { refusal: "INVALID_REQUEST", facts: { param: "not_duplicate_ids" } };
     }
@@ -390,43 +461,49 @@ export async function publishCatalogEntry(
     const firstPublication = row.published === null;
     const title = result.draft.title;
     if (row.kind === "family" && firstPublication) {
-      const made = await tx`
-        INSERT INTO app.product (id, category_id, name, name_key, created_at)
-        VALUES (${entryId}, ${row.category_id}, app.display_cut(${title}, 80),
-                app.fold(app.display_cut(${title}, 80)), ${at})
-        ON CONFLICT DO NOTHING
-        RETURNING 1
-      `;
-      if (made.length === 0) return duplicatesFailed;
+      const made = await stageOneWrite(
+        tx,
+        (sp) => sp`
+          INSERT INTO app.product (id, category_id, name, name_key, created_at)
+          VALUES (${entryId}, ${row.category_id}, app.display_cut(${title}, 80),
+                  app.fold(app.display_cut(${title}, 80)), ${at})
+          ON CONFLICT DO NOTHING
+          RETURNING 1
+        `,
+      );
+      if (!made) return duplicatesFailed;
     } else if (row.kind === "variant" && firstPublication) {
       const variant = result.stageOne.variant;
       if (variant === null) throw new Error("catalog-publish: a variant's first publication without its Stage 1 row");
       const { facts } = variant;
-      const made = await tx`
-        INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value, size_unit,
-                                 specs, equivalence_key, search_text, status, version, created_at, updated_at)
-        VALUES (${entryId}, ${variant.productId}, ${variant.label}, ${facts.brand ?? null}, ${facts.grade ?? null},
-                ${facts.pack.count}, ${facts.pack.container ?? null},
-                ${facts.pack.size === undefined ? null : String(facts.pack.size.value)}::numeric,
-                ${facts.pack.size?.unit ?? null}, ${tx.json(facts.specs.map((spec) => ({ ...spec })))}, ${variant.key},
-                ${variant.searchText}, 'active', 1, ${at}, ${at})
-        ON CONFLICT DO NOTHING
-        RETURNING 1
-      `;
-      if (made.length === 0) return duplicatesFailed;
-    } else if (row.kind === "variant") {
-      // The label follows the title (`app.keep_variant` lets only it, the status and the version change).
-      try {
-        await tx.savepoint(
-          (sp) => sp`
-            UPDATE app.variant SET label = ${title}, version = version + 1, updated_at = ${at}
-            WHERE id = ${entryId} AND label <> ${title}
-          `,
-        );
-      } catch (error) {
-        if (uniqueViolation(error)) return duplicatesFailed;
-        throw error;
-      }
+      const made = await stageOneWrite(
+        tx,
+        (sp) => sp`
+          INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value,
+                                   size_unit, specs, equivalence_key, search_text, status, version, created_at,
+                                   updated_at)
+          VALUES (${entryId}, ${variant.productId}, ${variant.label}, ${facts.brand ?? null}, ${facts.grade ?? null},
+                  ${facts.pack.count}, ${facts.pack.container ?? null},
+                  ${facts.pack.size === undefined ? null : String(facts.pack.size.value)}::numeric,
+                  ${facts.pack.size?.unit ?? null}, ${sp.json(facts.specs.map((spec) => ({ ...spec })))},
+                  ${variant.key}, ${variant.searchText}, 'active', 1, ${at}, ${at})
+          ON CONFLICT DO NOTHING
+          RETURNING 1
+        `,
+      );
+      if (!made) return duplicatesFailed;
+    } else if (row.kind === "variant" && result.stageOne.retitled !== null) {
+      // The label and the search text follow a new title; `app.keep_variant` keeps the rest as made.
+      const retitled = result.stageOne.retitled;
+      const changed = await stageOneWrite(
+        tx,
+        (sp) => sp`
+          UPDATE app.variant SET label = ${title}, search_text = ${retitled}, version = version + 1, updated_at = ${at}
+          WHERE id = ${entryId}
+          RETURNING 1
+        `,
+      );
+      if (!changed) return duplicatesFailed;
     }
     await tx`
       UPDATE app.catalog_version SET state = 'published', published_at = ${at}, published_by = ${actor.userId}
@@ -584,9 +661,13 @@ export async function archiveCatalogEntry(
       FROM app.catalog_archive_preview WHERE id = ${body.preview_id}
     `;
     if (preview !== undefined) {
-      // A variant's Stage 1 row, then the entry (ADR-051); a family has no Stage 1 variant to take.
+      // A variant's Stage 1 row, then the entry with a variant's family (ADR-051), so a family's archive
+      // counts its variants while none of them is being archived; a family has no Stage 1 variant.
+      const [known] = await tx<{ family_id: string | null }[]>`
+        SELECT family_id FROM app.catalog_entry WHERE id = ${preview.entry_id}
+      `;
       await lockVariants(tx, [preview.entry_id], "update");
-      await lockEntry(tx, preview.entry_id);
+      await lockEntryAndFamily(tx, preview.entry_id, known?.family_id ?? null);
     }
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "archiveCatalogEntry", now);

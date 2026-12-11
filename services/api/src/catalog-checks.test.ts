@@ -65,6 +65,7 @@ const passing: CheckFacts = {
   latest: 2,
   placeholderAllowed: true,
   family: { published: family, archived: false },
+  firstPublication: true,
   duplicates: [],
   refusedByStageOne: false,
   notDuplicates: new Set(),
@@ -109,10 +110,12 @@ describe("the checks before publishing", () => {
     expect(failing({ draft: { ...variant, conditions: [] } })).toEqual(["conditions"]);
   });
 
-  it("fails `family` when the family is unpublished or archived, or the variant states another value", () => {
+  it("fails `family` when the family is unpublished, archived at a first publication, or states another value", () => {
     expect(failing({ family: { published: null, archived: false } })).toEqual(["family"]);
     expect(failing({ family: { published: family, archived: true } })).toEqual(["family"]);
     expect(failing({ family: null })).toEqual(["family"]);
+    // A variant already published may still publish a correction in an archived family (FQ78).
+    expect(failing({ family: { published: family, archived: true }, firstPublication: false })).toEqual([]);
     const fifty = {
       ...variant,
       attributes: [
@@ -159,13 +162,30 @@ describe("probable duplicates", () => {
     expect(sameVariant(litre, ml)).toBe(true);
   });
 
-  it("keeps variants apart by brand, model, grade, kind, pack or any stated attribute", () => {
+  it("finds a carried-over variant, with no model and fewer attributes, beside a new exact one", () => {
+    const carried: Content = {
+      title: "Écranor 43 pouces",
+      brand: "ECRANOR",
+      generic: false,
+      pack: { count: 1 },
+      attributes: variant.attributes.slice(0, 1),
+      conditions: ["new"],
+      aliases: [],
+      placeholder: false,
+      ready_for_review: false,
+    };
+    expect(sameVariant(variant, carried)).toBe(true);
+    expect(sameVariant(carried, variant)).toBe(true);
+    expect(sameVariant(variant, { ...carried, attributes: [] })).toBe(true);
+    expect(sameVariant(variant, { ...carried, brand: "Autre" })).toBe(false);
+  });
+
+  it("keeps variants apart by brand, model, grade, kind, pack or any attribute both state", () => {
     expect(sameVariant(variant, { ...variant, brand: "Autre" })).toBe(false);
     expect(sameVariant(variant, { ...variant, model: "50EX1" })).toBe(false);
     expect(sameVariant(variant, { ...variant, grade: "Premier choix" })).toBe(false);
     expect(sameVariant(variant, { ...variant, generic: true })).toBe(false);
     expect(sameVariant(variant, { ...variant, pack: { count: 2 } })).toBe(false);
-    expect(sameVariant(variant, { ...variant, attributes: variant.attributes.slice(0, 1) })).toBe(false);
     const off = [variant.attributes[0], { type: "boolean" as const, key: "wifi", value: false }];
     expect(sameVariant(variant, { ...variant, attributes: off.filter((value) => value !== undefined) })).toBe(false);
   });

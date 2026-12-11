@@ -277,7 +277,8 @@ async function agreesWithFamily(tx: postgres.TransactionSql, variantId: string, 
     archived: family.archived_us !== null,
   };
   const content = contentOf(variant);
-  return familyAgrees(content, facts) && familyKeysStated(content, facts);
+  // A new variant never joins an archived family (cat §2.3: an archive stops new activity; FQ78).
+  return !facts.archived && familyAgrees(content, facts) && familyKeysStated(content, facts);
 }
 
 /**
