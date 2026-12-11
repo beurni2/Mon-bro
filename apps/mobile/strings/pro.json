@@ -691,13 +691,14 @@
       "representative": "représentative"
     },
     "photoNone": "Visuel non disponible",
-    "photoSpoken": "Photo du catalogue, {kind}",
+    "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
     "photoNoneSpoken": "Photo du catalogue, visuel non disponible",
     "sold": "État vendu",
     "availabilityLabel": "Disponibilité",
     "availabilityOf": "Disponibilité de {title}",
     "availabilityBusy": "Envoi…",
     "availabilityFailed": "La disponibilité n’a pas été modifiée. Réessayez.",
+    "availabilityUnknown": "La réponse n’est pas arrivée. Vérifiez la disponibilité affichée avant de réessayer.",
     "noDemand": "Ce produit ne reçoit aucune nouvelle demande.",
     "archived": "Ce produit n’est plus proposé au catalogue. Vous pouvez seulement le retirer de Mes produits.",
     "manage": "Gérer ce produit",
@@ -847,6 +848,9 @@
     },
     "attributeOf": "{label} : {value}",
     "exactOf": "{label} {value}",
-    "withCondition": "{title} · {condition}"
+    "withCondition": "{title} · {condition}",
+    "withLine": "{title} · {line}",
+    "named": "{title}, {line}",
+    "namedWith": "{name}, {condition}"
   }
 }

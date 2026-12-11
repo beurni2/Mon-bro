@@ -197,7 +197,9 @@ export const productsQuery = (send: Send, branchId: string) => async (): Promise
       },
       isBranchProductPage,
     );
-    at = answer.at;
+    // Another branch's registration in this branch's list is taken as no answer (T20).
+    if (answer.data.items.some((one) => one.branch.id !== branchId)) throw new FailureError({ kind: "unavailable" });
+    at ??= answer.at;
     items.push(...answer.data.items.map(ownProduct));
     cursor = answer.data.next_cursor;
     if (!cursor) break;
@@ -217,7 +219,13 @@ export type OwnResult =
 
 export type OwnBatch = { results: OwnResult[]; server_time: string };
 
-function ownBatch(batch: BranchProductBatchBody): OwnBatch {
+/** A batch's answer, which must be the branch's own: an answer naming another branch, or a
+ * registration of another, is taken as no answer (T20), so nothing reads as done. */
+function ownBatch(batch: BranchProductBatchBody, branchId: string): OwnBatch {
+  const elsewhere = batch.results.some(
+    (result) => result.outcome !== "rejected" && result.registration.branch.id !== branchId,
+  );
+  if (batch.branch.id !== branchId || elsewhere) throw new FailureError({ kind: "unavailable" });
   return {
     results: batch.results.map((result): OwnResult => {
       if (result.outcome === "rejected")
@@ -253,7 +261,7 @@ export async function registerProducts(
     },
     isBranchProductBatch,
   );
-  return { data: ownBatch(answer.data), at: answer.at };
+  return { data: ownBatch(answer.data, branchId), at: answer.at };
 }
 
 export type Change =
@@ -279,5 +287,5 @@ export async function changeProducts(
     },
     isBranchProductBatch,
   );
-  return { data: ownBatch(answer.data), at: answer.at };
+  return { data: ownBatch(answer.data, branchId), at: answer.at };
 }

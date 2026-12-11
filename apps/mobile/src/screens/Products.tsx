@@ -36,7 +36,9 @@ import { Offline, Problems, type Stopped } from "./Register.tsx";
 export type PhotoView = { kind: "exact" | "representative"; alt: string; url: string } | null;
 
 /** A catalog variant as a card shows it. */
-export type CardView = { id: string; title: string; line: string; photo: PhotoView };
+/** `named`: the title with its card line, which tells apart variants sharing a title (to a screen
+ * reader too: "Polo en coton, Taille M · coton"). */
+export type CardView = { id: string; title: string; line: string; named: string; photo: PhotoView };
 
 /** A registration as F02's card shows it. */
 export type ProductView = CardView & {
@@ -58,6 +60,11 @@ export const AVAILABILITIES: readonly Availability[] = ["available", "unknown", 
 export const silent = (product: ProductView) =>
   product.state !== "active" || product.availability === "unavailable" || product.archived;
 
+/** A registration as a screen reader names it: its variant and its condition (one variant may be
+ * registered new and used). */
+const spokenOf = (product: ProductView) =>
+  tp("products.namedWith", { name: product.named, condition: product.condition });
+
 /** The catalog photo with its label, or the placeholder (F02's dashed box). */
 export function ProductPhoto({ photo }: { photo: PhotoView }) {
   if (photo)
@@ -67,7 +74,10 @@ export function ProductPhoto({ photo }: { photo: PhotoView }) {
           source={{ uri: photo.url }}
           style={styles.image}
           accessible
-          accessibilityLabel={`${photo.alt}. ${tp("products.photoSpoken", { kind: tp(`products.photoKind.${photo.kind}`) })}`}
+          accessibilityLabel={tp("products.photoSpokenOf", {
+            alt: photo.alt,
+            kind: tp(`products.photoKind.${photo.kind}`),
+          })}
         />
         <Badge label={tp(`products.photoKind.${photo.kind}`)} />
       </View>
@@ -186,6 +196,8 @@ export type ProductCardProps = {
   onAvailability: (value: Availability) => void;
   /** Its availability change is on its way. */
   busy: boolean;
+  /** Another card's change is on its way: one at a time. */
+  locked?: boolean | undefined;
   /** Why its last availability change didn't go through. */
   error?: string | undefined;
   onManage: () => void;
@@ -208,14 +220,14 @@ export function ProductCard(props: ProductCardProps) {
       {changeable ? (
         <Picker
           label={tp("products.availabilityLabel")}
-          spoken={tp("products.availabilityOf", { title: product.title })}
+          spoken={tp("products.availabilityOf", { title: spokenOf(product) })}
           value={product.availability}
           options={availabilityOptions()}
           open={props.open}
           onOpen={props.onOpen}
           onChoose={props.onAvailability}
           busy={props.busy}
-          disabled={props.offline}
+          disabled={props.offline || props.locked === true}
           id={`products-availability-${product.registration}`}
         />
       ) : (
@@ -242,7 +254,7 @@ export function ProductCard(props: ProductCardProps) {
       ) : null}
       {props.selecting ? (
         <CheckRow
-          label={tp("products.selectOne", { title: product.title })}
+          label={tp("products.selectOne", { title: spokenOf(product) })}
           checked={props.selecting.checked}
           onPress={props.selecting.onToggle}
           testID={`products-select-${product.registration}`}
@@ -250,7 +262,7 @@ export function ProductCard(props: ProductCardProps) {
       ) : props.editable && product.state !== "removed" ? (
         <Link
           label={tp("products.manage")}
-          accessibilityLabel={tp("products.manageOn", { title: product.title })}
+          accessibilityLabel={tp("products.manageOn", { title: spokenOf(product) })}
           onPress={props.onManage}
           chevron
           testID={`products-manage-${product.registration}`}
@@ -390,6 +402,7 @@ export function Products(props: ProductsProps) {
                 props.onAvailability(product.registration, value);
               }}
               busy={props.busy === product.registration}
+              locked={props.busy !== null && props.busy !== product.registration}
               error={props.error?.registration === product.registration ? props.error.text : undefined}
               onManage={() => {
                 props.onManage([product.registration]);
@@ -604,7 +617,7 @@ export function ProductSearch(props: ProductSearchProps) {
           ) : null}
           <CheckRow
             label={tp("products.search.sell")}
-            spoken={tp("products.search.sellOn", { title: result.title })}
+            spoken={tp("products.search.sellOn", { title: result.named })}
             checked={result.picked}
             onPress={() => {
               props.onTick(result.id);
@@ -846,7 +859,7 @@ export function RegistrationResume(props: RegistrationResumeProps) {
     ...(props.confirmed > 0
       ? [counted("products.resume.confirmedOne", "products.resume.confirmedMany", props.confirmed)]
       : []),
-    counted("products.resume.waitingOne", "products.resume.waitingMany", props.waiting),
+    ...(props.waiting > 0 ? [counted("products.resume.waitingOne", "products.resume.waitingMany", props.waiting)] : []),
     tp("products.resume.kept"),
   ].join(" ");
   return (
@@ -959,6 +972,8 @@ export type ProductChangesProps = {
   chosen: readonly { id: string; title: string }[];
   actions: readonly ChangeAction[];
   action: ChangeAction | null;
+  /** How many registrations the action chosen changes (a pause skips those already paused). */
+  changing: number;
   onAction: (action: ChangeAction) => void;
   error?: string | undefined;
   onGo: () => void;
@@ -986,11 +1001,11 @@ export function ProductChanges(props: ProductChangesProps) {
       dock={
         <Dock place={props.place}>
           <Button
-            label={goLabel(props.action, props.chosen.length)}
+            label={goLabel(props.action, props.action === null ? props.chosen.length : props.changing)}
             onPress={props.onGo}
             busy={props.busy}
             busyLabel={tp("products.change.busy")}
-            disabled={props.offline || props.chosen.length === 0}
+            disabled={props.offline || props.chosen.length === 0 || (props.action !== null && props.changing === 0)}
             testID="products-change-go"
           />
           <Button

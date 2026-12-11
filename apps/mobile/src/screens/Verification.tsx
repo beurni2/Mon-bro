@@ -92,9 +92,9 @@ export type VerificationProps = {
   onFile: () => void;
   onSupport: () => void;
   onOpenPro: () => void;
-  /** M11 · Stock de la boutique, for the active branch (slice 6). */
   /** M07 · Mes produits (slice 3a), before the stock. */
   onProducts?: (() => void) | undefined;
+  /** M11 · Stock de la boutique, for the active branch (slice 6). */
   onStock?: (() => void) | undefined;
   /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
   onFiche?: (() => void) | undefined;

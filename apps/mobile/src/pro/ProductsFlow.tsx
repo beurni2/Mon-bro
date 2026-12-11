@@ -118,12 +118,16 @@ export const mayRegister = (access: BranchAccess | null) =>
 const placeOf = (context: ProContextState, active: BranchAccess) =>
   tp("scope", { business: context.merchant?.business_name ?? active.branch.name, branch: active.branch.zone.name });
 
-export const cardOf = (card: OwnCard): CardView => ({
-  id: card.id,
-  title: card.title,
-  line: cardLine(card),
-  photo: card.image ?? null,
-});
+export function cardOf(card: OwnCard): CardView {
+  const line = cardLine(card);
+  return {
+    id: card.id,
+    title: card.title,
+    line,
+    named: line === "" ? card.title : tp("products.named", { title: card.title, line }),
+    photo: card.image ?? null,
+  };
+}
 
 const productOf = (product: OwnProduct): ProductView => ({
   ...cardOf(product.variant),
@@ -152,17 +156,27 @@ const byTitle = (a: OwnProduct, b: OwnProduct) =>
   a.condition.localeCompare(b.condition) ||
   a.id.localeCompare(b.id);
 
-/** A batch's answer put into the list at once, with its time (the server's, T1). */
-/** Folds a batch's answer into the branch's list; says how many are active after it, when the
- * whole list was known before (otherwise null: F09 then leaves its count out). */
+/** Folds a batch's answer into the branch's list at once, then reads the list again. A row is
+ * replaced only by the same version or a newer one, so a receipt replayed for a retry never undoes
+ * a later change; a list never read isn't made up from the batch alone. Says how many are active
+ * after it when the list was known (otherwise null: F09 then leaves its count out). */
 function applyBatch(client: QueryClient, branchId: string, batch: OwnBatch): number | null {
-  const known = client.getQueryData<ProductList>(keys.branch(branchId, "products")) !== undefined;
-  const next = client.setQueryData<ProductList>(keys.branch(branchId, "products"), (old) => {
-    const byId = new Map((old?.data.items ?? []).map((one) => [one.id, one]));
-    for (const result of batch.results) if (result.outcome !== "rejected") byId.set(result.product.id, result.product);
-    return { data: { items: [...byId.values()].sort(byTitle) }, at: batch.server_time };
-  });
-  return known && next ? next.data.items.filter((one) => one.state === "active").length : null;
+  const key = keys.branch(branchId, "products");
+  const old = client.getQueryData<ProductList>(key);
+  let active: number | null = null;
+  if (old) {
+    const byId = new Map(old.data.items.map((one) => [one.id, one]));
+    for (const result of batch.results) {
+      if (result.outcome === "rejected") continue;
+      const held = byId.get(result.product.id);
+      if (!held || result.product.version >= held.version) byId.set(result.product.id, result.product);
+    }
+    const items = [...byId.values()].sort(byTitle);
+    client.setQueryData<ProductList>(key, { data: { items }, at: old.at });
+    active = items.filter((one) => one.state === "active").length;
+  }
+  void client.invalidateQueries({ queryKey: key, exact: true });
+  return active;
 }
 
 // What a change did, said on Mes produits once the person is back there (F10's answer).
@@ -277,7 +291,12 @@ export function ProductsHome() {
   async function setAvailability(registration: string, availability: Availability) {
     setOpen(null);
     const product = all.find((one) => one.id === registration);
-    if (!product || product.availability === availability || busy !== null) return;
+    if (busy !== null || !product) return;
+    if (product.availability === availability) {
+      // Already what the server holds (a list read again after a lost answer shows it): nothing to send.
+      if (error?.registration === registration) setError(null);
+      return;
+    }
     const change: Change = {
       action: "set_availability",
       registration_id: registration,
@@ -296,8 +315,11 @@ export function ProductsHome() {
       }
     } catch (failed) {
       command.settle(failed);
-      setError({ registration, text: tp("products.availabilityFailed") });
       const kind = failureOf(failed).kind;
+      // A lost answer says nobody knows yet, and the list is read again to show what the server holds.
+      const unknown = kind === "offline" || kind === "unavailable";
+      setError({ registration, text: tp(unknown ? "products.availabilityUnknown" : "products.availabilityFailed") });
+      if (unknown) void products.refetch();
       if (kind === "forbidden" || kind === "missing")
         void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
     } finally {
@@ -311,7 +333,7 @@ export function ProductsHome() {
       header={header}
       place={placeOf(context, active)}
       items={items}
-      none={all.length === 0}
+      none={all.every((one) => one.state === "removed")}
       stale={!online || products.isError ? { refreshedAt: read.at, onRetry: () => void products.refetch() } : null}
       stateFilter={stateFilter}
       availabilityFilter={availabilityFilter}
@@ -370,9 +392,10 @@ export function ProductsTypes() {
   const branchId = context.active?.branch.id ?? "";
   const selection = useSelection(branchId || null);
   const types = useQuery({ queryKey: keys.shopTypes(), queryFn: shopTypesQuery(send) });
+  const opened = useOpenedFor(branchId);
   const gate = useGate(context, "products-waiting");
   if (gate || !context.active) return gate;
-  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  if (opened !== branchId || !mayRegister(context.active)) return <Redirect href={HOME} />;
   const chosen = selection.types;
   return (
     <ShopTypes
@@ -452,9 +475,10 @@ export function ProductsSearch() {
     enabled: branchId !== "",
   });
 
+  const opened = useOpenedFor(branchId);
   const gate = useGate(context, "products-waiting");
   if (gate || !context.active) return gate;
-  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  if (opened !== branchId || !mayRegister(context.active)) return <Redirect href={HOME} />;
   const picked = new Set(selection.items.map((one) => one.card.id));
   const registered = registeredOf(products.data?.data.items);
   const next = page.data?.data.next ?? null;
@@ -539,9 +563,10 @@ export function ProductsVariant() {
   // A variant sold in one condition only has it chosen already; with two, nothing is (cat §5.2).
   const condition = chosen ?? (conditions?.length === 1 ? (conditions[0] ?? null) : null);
 
+  const opened = useOpenedFor(branchId);
   const gate = useGate(context, "products-waiting");
   if (gate || !context.active) return gate;
-  if (!mayRegister(context.active)) return <Redirect href={HOME} />;
+  if (opened !== branchId || !mayRegister(context.active)) return <Redirect href={HOME} />;
   const variant = entry.data?.data ?? null;
   const registeredIn = new Set(
     (products.data?.data.items ?? [])
@@ -616,7 +641,7 @@ function doneOf(sent: readonly Picked[], batch: OwnBatch, active: number | null)
       return {
         ...(one
           ? rowOf(one)
-          : { id: result.variant_id ?? String(index), title: "", line: "", photo: null, condition: "" }),
+          : { id: result.variant_id ?? String(index), title: "", line: "", named: "", photo: null, condition: "" }),
         outcome: { label: tp("products.done.rejected"), line: REASONS[reason](), done: false },
       };
     }
@@ -803,6 +828,23 @@ function changesFor(action: ChangeAction, chosen: readonly OwnProduct[]): Change
   return target.map((one) => ({ action, registration_id: one.id, expected_version: one.version }));
 }
 
+/** F10's list: each title, with its card line where another chosen shares the title, and its
+ * condition where the same variant is chosen in both. */
+function titlesOf(chosen: readonly OwnProduct[]): { id: string; title: string }[] {
+  return chosen.map((one) => {
+    const same = chosen.filter((other) => other.variant.title === one.variant.title);
+    const line = cardLine(one.variant);
+    const title =
+      same.length > 1 && line !== "" ? tp("products.withLine", { title: one.variant.title, line }) : one.variant.title;
+    return {
+      id: one.id,
+      title: same.some((other) => other.id !== one.id && other.variant.id === one.variant.id)
+        ? tp("products.withCondition", { title, condition: conditionWord(one.condition) })
+        : title,
+    };
+  });
+}
+
 /** F10 · Mettre en pause. */
 export function ProductsChange() {
   const context = useProContext();
@@ -820,6 +862,9 @@ export function ProductsChange() {
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  /** The changes sent whose answer was lost: a retry sends exactly these, under the same key, even
+   * if the list read since shows them done (the server then replays its first answer). */
+  const [unanswered, setUnanswered] = useState<Change[] | null>(null);
   const flying = useRef(false);
   const opened = useOpenedFor(branchId);
 
@@ -836,7 +881,7 @@ export function ProductsChange() {
       setError(tp("products.change.choose"));
       return;
     }
-    const changes = changesFor(action, chosen);
+    const changes = unanswered ?? changesFor(action, chosen);
     if (changes.length === 0 || flying.current) return;
     flying.current = true;
     setBusy(true);
@@ -845,6 +890,7 @@ export function ProductsChange() {
     try {
       const answer = await changeProducts(send, branchId, command.key(JSON.stringify({ branchId, changes })), changes);
       command.settle();
+      setUnanswered(null);
       applyBatch(client, branchId, answer.data);
       const changed = answer.data.results.filter((one) => one.outcome !== "rejected").length;
       const conflicts = answer.data.results.filter((one) => one.outcome === "rejected").length;
@@ -860,11 +906,17 @@ export function ProductsChange() {
     } catch (failed) {
       command.settle(failed);
       const failure = failureOf(failed);
-      if (failure.kind === "offline" || failure.kind === "unavailable") setStopped(failure.kind);
-      else if (failure.kind === "forbidden" || failure.kind === "missing") {
+      if (failure.kind === "offline" || failure.kind === "unavailable") {
+        setStopped(failure.kind);
+        setUnanswered(changes);
+      } else if (failure.kind === "forbidden" || failure.kind === "missing") {
+        setUnanswered(null);
         setRefusal(tp(failure.kind === "forbidden" ? "products.review.forbidden" : "products.review.gone"));
         void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-      } else setRefusal(tp("products.review.invalid"));
+      } else {
+        setUnanswered(null);
+        setRefusal(tp("products.review.invalid"));
+      }
     } finally {
       flying.current = false;
       setBusy(false);
@@ -875,13 +927,16 @@ export function ProductsChange() {
     <ProductChanges
       header={header}
       place={placeOf(context, context.active)}
-      chosen={chosen.map((one) => ({
-        id: one.id,
-        title: tp("products.withCondition", { title: one.variant.title, condition: conditionWord(one.condition) }),
-      }))}
+      chosen={titlesOf(chosen)}
       actions={actions}
       action={action}
+      changing={unanswered?.length ?? (action === null ? chosen.length : changesFor(action, chosen).length)}
       onAction={(next) => {
+        // Another action is another command; one whose answer was lost stays said until then.
+        if (next !== action) {
+          setUnanswered(null);
+          setStopped(null);
+        }
         setAction(next);
         setError(undefined);
       }}

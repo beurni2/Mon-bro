@@ -345,6 +345,7 @@ const productChanges = shop(
     ]}
     actions={["pause", "remove", "confirm"]}
     action="pause"
+    changing={2}
     onAction={noop}
     onGo={noop}
     onCancel={noop}

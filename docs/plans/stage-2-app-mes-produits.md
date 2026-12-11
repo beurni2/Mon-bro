@@ -123,7 +123,7 @@ It shows F10's "Ce qui s’arrête" and "Ce qui reste" for a pause or a removal.
 
 ## On the phone
 
-**The list:** `listBranchProducts` is kept for reading offline under `["branch", "*", "products", "*"]` (the filter is the last segment). Its fields are whitelisted as the app reads them (`ownProduct`), so a field the server adds later stays off the phone. The catalog image's address is a public derivative, not a signed one (ADR-046), so it may be kept.
+**The list:** `listBranchProducts` is kept for reading offline under `["branch", "*", "products"]`: every page of the branch's registrations, filtered on the phone. A batch's answer is folded into it only when it was read before, a row replaced only by the same version or a newer one (a replayed receipt never undoes a later change), then the list is read again. Its fields are whitelisted as the app reads them (`ownProduct`), so a field the server adds later stays off the phone. The catalog image's address is a public derivative, not a signed one (ADR-046), so it may be kept.
 
 **The search:** results stay in memory only.
 

@@ -9,7 +9,9 @@
 // 2 KB, and nothing in it is personal (catalog cards, ids, conditions). It names the session that
 // wrote it (its cache tag) and is read only in it; sign-out and a session ended elsewhere delete it
 // with the account (src/session/storage.ts), and a branch Espace Pro no longer lists is dropped. A
-// note that isn't what the app wrote is deleted, never trusted.
+// note that isn't what the app wrote is deleted, never trusted; within the session's own note, a
+// product or a branch that doesn't read back is dropped alone, so the registration in flight keeps
+// its key. The checks are the contract's shapes, not lengths it never sets.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
@@ -33,16 +35,13 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
-const isText = (value: unknown, most: number): value is string =>
-  typeof value === "string" && value !== "" && value.length <= most;
+const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 const isAttribute = (value: unknown) =>
   isObject(value) &&
   (value.type === "choice" || value.type === "number" || value.type === "boolean") &&
   typeof value.label === "string" &&
-  value.label.length <= 60 &&
   typeof value.display === "string" &&
-  value.display.length <= 80 &&
   typeof value.on_card === "boolean" &&
   (value.yes === undefined || typeof value.yes === "boolean");
 
@@ -50,18 +49,15 @@ const isImage = (value: unknown) =>
   isObject(value) &&
   (value.kind === "exact" || value.kind === "representative") &&
   typeof value.alt === "string" &&
-  value.alt.length <= 300 &&
   typeof value.url === "string" &&
-  value.url.startsWith("https://") &&
-  value.url.length <= 500;
+  value.url.startsWith("https://");
 
 const isCard = (value: unknown): value is OwnCard =>
   isObject(value) &&
-  isText(value.id, 64) &&
+  isText(value.id) &&
   ID.test(value.id) &&
-  isText(value.title, 200) &&
+  isText(value.title) &&
   Array.isArray(value.attributes) &&
-  value.attributes.length <= 40 &&
   value.attributes.every(isAttribute) &&
   (value.image === undefined || isImage(value.image));
 
@@ -70,18 +66,28 @@ const isPicked = (value: unknown): value is Picked =>
 
 const isInFlight = (value: unknown): value is InFlight =>
   isObject(value) &&
-  isText(value.key, 64) &&
+  isText(value.key) &&
+  value.key.length <= 64 &&
   typeof value.body === "string" &&
-  value.body.length <= 20_000 &&
-  isText(value.triedAt, 40) &&
+  isText(value.triedAt) &&
   !Number.isNaN(Date.parse(value.triedAt));
 
-function selectionOf(value: unknown): BranchSelection | null {
-  if (!isObject(value) || !Array.isArray(value.items) || !Array.isArray(value.types)) return null;
-  if (value.items.length > MOST_SELECTED || !value.items.every(isPicked)) return null;
-  if (value.types.length > 50 || !value.types.every((one) => isText(one, 64) && ID.test(one))) return null;
-  if (value.inFlight !== null && !isInFlight(value.inFlight)) return null;
-  return { items: value.items, types: value.types as string[], inFlight: value.inFlight };
+const isType = (value: unknown): value is string => isText(value) && ID.test(value);
+
+/** A branch's selection as read back: what doesn't read is left out, one part at a time; `whole`
+ * says nothing was. */
+function selectionOf(value: unknown): { read: BranchSelection; whole: boolean } | null {
+  if (!isObject(value)) return null;
+  const items = Array.isArray(value.items) ? value.items.filter(isPicked).slice(0, MOST_SELECTED) : [];
+  const types = Array.isArray(value.types) ? value.types.filter(isType) : [];
+  const inFlight = isInFlight(value.inFlight) ? value.inFlight : null;
+  const whole =
+    Array.isArray(value.items) &&
+    items.length === value.items.length &&
+    Array.isArray(value.types) &&
+    types.length === value.types.length &&
+    (inFlight !== null || value.inFlight === null);
+  return { read: { items, types, inFlight }, whole };
 }
 
 /** This launch's copy of the note, and the session it's for. */
@@ -116,16 +122,19 @@ export async function restoreSelections(tag: string): Promise<void> {
   } catch {
     value = null;
   }
-  const entries =
-    isObject(value) && value.tag === tag && isObject(value.branches) ? Object.entries(value.branches) : null;
-  const read = entries?.map(([branchId, one]) => [branchId, selectionOf(one)] as const);
-  if (!read || read.length > 20 || read.some(([branchId, one]) => !ID.test(branchId) || one === null)) {
+  if (!isObject(value) || value.tag !== tag || !isObject(value.branches)) {
     await AsyncStorage.removeItem(PRO_SELECTION);
     return;
   }
   if (noteTag !== tag) return;
-  for (const [branchId, one] of read) if (one) branches.set(branchId, one);
+  let dropped = false;
+  for (const [branchId, one] of Object.entries(value.branches)) {
+    const read = ID.test(branchId) ? selectionOf(one) : null;
+    if (read) branches.set(branchId, read.read);
+    if (!read?.whole) dropped = true;
+  }
   told();
+  if (dropped) await write();
 }
 
 /** Drops the selections of branches Espace Pro no longer lists. */

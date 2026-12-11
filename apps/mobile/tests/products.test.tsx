@@ -33,6 +33,7 @@ import {
   POLO_S,
   registered,
   removeFakeApi,
+  refusal,
   reply,
   sent,
   session,
@@ -179,7 +180,7 @@ test("a product chosen with its condition is kept, and nothing is registered bef
   expect(screen.getByTestId("products-item-bpr_1_var_tcl_43")).toBeTruthy();
   expect(screen.getByText("43 pouces · Smart TV · Wi-Fi")).toBeTruthy();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, Inconnue",
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Inconnue",
   );
 });
 
@@ -201,6 +202,55 @@ test("a lost answer keeps the selection and its key: F08 says what the server co
   expect(second?.key).toBe(first?.key);
   expect(second?.body).toEqual(first?.body);
   expect(world.products.get(BRANCH)).toHaveLength(1);
+  // The server replays its first answer for the same key: registered, not "already there".
+  expect(screen.getByText(tp("products.done.registered"))).toBeTruthy();
+  expect(screen.queryByText(tp("products.done.unchanged"))).toBeNull();
+});
+
+test("a registration in flight keeps its key across a restart, and the retry sends it", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  const key = sent("POST", PRODUCTS)[0]?.key;
+  // The app starts again in the same session.
+  forgetSelections();
+  await restoreSelections("tag-ben");
+  expect(selectionAt(BRANCH).inFlight?.key).toBe(key);
+  await act(() => {
+    navigation.replace("/pro/boutique/produits/verifier");
+  });
+  await fireEvent.press(await screen.findByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  expect(sent("POST", PRODUCTS)[1]?.key).toBe(key);
+});
+
+test("a receipt replayed after a later change doesn't undo it in Mes produits", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  // Paused meanwhile, from another phone (version 2), and read by this one.
+  const row = world.products.get(BRANCH)?.[0];
+  if (row) Object.assign(row, { state: "paused", version: 2 });
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["branch", BRANCH, "products"] });
+  });
+  await settle();
+  await fireEvent.press(await screen.findByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  // The replayed answer holds version 1, active: the list keeps version 2, paused.
+  expect(screen.queryByText("1 produit actif dans cette boutique")).toBeNull();
+  await fireEvent.press(screen.getByTestId("products-see"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(screen.getByTestId("products-state-bpr_1_var_tcl_43").props.label ?? "").not.toBe(tp("products.state.active"));
+  expect(screen.getByText(tp("products.state.paused"))).toBeTruthy();
 });
 
 test("a row whose answer didn't come never reads as registered", async () => {
@@ -293,11 +343,11 @@ test("an availability shows only once the server answers it, with the version re
   reply(`POST ${CHANGES}`, gate.reply);
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    `Disponibilité de TCL 43″ Smart TV Wi-Fi, ${tp("products.availabilityBusy")}`,
+    `Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, ${tp("products.availabilityBusy")}`,
   );
   await gate.release();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, Indisponible",
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
   );
   expect(screen.getByText(tp("products.noDemand"))).toBeTruthy();
   expect(sent("POST", CHANGES)[0]?.body).toEqual({
@@ -313,19 +363,61 @@ test("an availability shows only once the server answers it, with the version re
   });
 });
 
-test("an availability change that fails keeps the value the server holds, and says so", async () => {
+test("an availability change refused keeps the value the server holds, and says so", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   registered(BRANCH, TCL, { availability: "available" });
   signIn();
   await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
   await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
-  reply(`POST ${CHANGES}`, new TypeError("Network request failed"));
+  reply(`POST ${CHANGES}`, refusal(422, "INVALID_REQUEST", { param: "changes" }));
   await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
   expect(await screen.findByTestId("products-error-bpr_1_var_tcl_43")).toBeTruthy();
   expect(screen.getByText(tp("products.availabilityFailed"))).toBeTruthy();
   expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
-    "Disponibilité de TCL 43″ Smart TV Wi-Fi, Disponible",
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponible",
   );
+});
+
+test("an availability change whose answer was lost says nobody knows yet and reads the list again; the value the server holds then needs no send", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { availability: "available" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
+  const reads = sent("GET", PRODUCTS).length;
+  reply(`POST ${CHANGES}`, lostAfterDone);
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(await screen.findByText(tp("products.availabilityUnknown"))).toBeTruthy();
+  expect(screen.queryByText(tp("products.availabilityFailed"))).toBeNull();
+  await settle();
+  expect(sent("GET", PRODUCTS).length).toBeGreaterThan(reads);
+  // The server did it: the list read again shows it, and choosing it again sends nothing.
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
+  );
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43"));
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(sent("POST", CHANGES)).toHaveLength(1);
+  expect(screen.queryByText(tp("products.availabilityUnknown"))).toBeNull();
+});
+
+test("while one availability is on its way, the other cards' choices wait", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL);
+  registered(BRANCH, POLO_M);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
+  const gate = held();
+  reply(`POST ${CHANGES}`, gate.reply);
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-available"));
+  expect(screen.getByTestId("products-availability-bpr_2_var_polo_m").props.accessibilityState).toMatchObject({
+    disabled: true,
+  });
+  await gate.release();
+  expect(screen.getByTestId("products-availability-bpr_2_var_polo_m").props.accessibilityState).toMatchObject({
+    disabled: false,
+  });
 });
 
 test("pausing several says first what stops and what stays, asks for the action, then sends each with its version", async () => {
@@ -376,6 +468,57 @@ test("a registration changed elsewhere since it was read is said, and the list i
   expect(await screen.findByTestId("products")).toBeTruthy();
   expect(screen.getByTestId("products-notice").props.children).toBe(tp("products.conflictOne"));
   expect(sent("GET", PRODUCTS).length).toBeGreaterThan(reads);
+});
+
+test("a pause whose answer was lost is sent again as it was, under the same key, even once the list shows it done", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL);
+  registered(BRANCH, POLO_M, { state: "paused" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-select"));
+  await fireEvent.press(screen.getByTestId("products-select-bpr_1_var_tcl_43"));
+  await fireEvent.press(screen.getByTestId("products-select-bpr_2_var_polo_m"));
+  await fireEvent.press(screen.getByTestId("products-manage-selected"));
+  await fireEvent.press(await screen.findByTestId("products-action-pause"));
+  // Only the active one pauses: the button says one, not two.
+  expect(screen.getByText(tp("products.change.go.pauseOne"))).toBeTruthy();
+  reply(`POST ${CHANGES}`, lostAfterDone);
+  await fireEvent.press(screen.getByTestId("products-change-go"));
+  expect(await screen.findByTestId("products-change-stopped")).toBeTruthy();
+  await settle();
+  await fireEvent.press(screen.getByTestId("products-change-retry"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  const [first, second] = sent("POST", CHANGES);
+  expect(second?.key).toBe(first?.key);
+  expect(second?.body).toEqual(first?.body);
+  expect(screen.getByTestId("products-notice").props.children).toBe("1 produit mis à jour.");
+});
+
+test("a branch whose products were all removed shows F03, not an empty filter", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { state: "removed" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+});
+
+test("an answer naming another branch is taken as no answer", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, (next: () => Response) => {
+    const answer = next();
+    return answer
+      .json()
+      .then((body: { branch: { id: string } }) =>
+        Response.json({ ...body, branch: { ...body.branch, id: "brn_other" } }, { status: 201 }),
+      );
+  });
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  expect(selectionAt(BRANCH).inFlight).not.toBeNull();
 });
 
 test("a role without a catalog task reads Mes produits and changes nothing", async () => {
@@ -460,11 +603,33 @@ test("the selection is kept for its session across a restart, and sign-out delet
   await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify(note));
   await restoreSelections("tag-ben");
   expect(selectionAt(BRANCH).items.map((one) => one.card.id)).toEqual([TCL.id]);
-  // A note that isn't what the app wrote is deleted, never trusted.
+  // What doesn't read back is left out, never trusted; a note left with nothing is deleted.
   await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify({ ...note, branches: { [BRANCH]: { items: "x" } } }));
   await restoreSelections("tag-ben");
   expect(selectionAt(BRANCH).items).toEqual([]);
   expect(await AsyncStorage.getItem(PRO_SELECTION)).toBeNull();
+  // A product that doesn't read back goes alone: the registration in flight keeps its key, and a
+  // long catalog text (no length in the contract) reads back.
+  const card = note.branches[BRANCH]?.items[0]?.card;
+  const inFlight = { key: "key-in-flight", body: "[]", triedAt: "2026-12-02T09:05:00.000Z" };
+  await AsyncStorage.setItem(
+    PRO_SELECTION,
+    JSON.stringify({
+      tag: "tag-ben",
+      branches: {
+        [BRANCH]: {
+          items: [{ card: { ...card, title: "T".repeat(500) }, condition: "new" }, { card: { id: "bad id" } }],
+          types: [],
+          inFlight,
+        },
+      },
+    }),
+  );
+  await restoreSelections("tag-ben");
+  expect(selectionAt(BRANCH).inFlight).toEqual(inFlight);
+  expect(selectionAt(BRANCH).items).toHaveLength(1);
+  const kept = JSON.parse((await AsyncStorage.getItem(PRO_SELECTION)) ?? "null") as typeof note;
+  expect(kept.branches[BRANCH]?.items).toHaveLength(1);
 
   await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify(note));
   await clearAccount();

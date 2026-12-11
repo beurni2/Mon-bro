@@ -33,8 +33,12 @@ export const PRO_PROPOSALS = "mb.pro.proposals.v1";
 export const PRO_SELECTION = "mb.pro.selection.v1";
 const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT, PRO_PROPOSALS];
 /** Deletes the account's notes: secure storage's, and the selection's in AsyncStorage. */
+// The selection note failing to go never stops a sign-out: it's read only in the session that wrote it.
 const deleteAccount = () =>
-  Promise.all([...ACCOUNT_KEYS.map((key) => SecureStore.deleteItemAsync(key)), AsyncStorage.removeItem(PRO_SELECTION)]);
+  Promise.all([
+    ...ACCOUNT_KEYS.map((key) => SecureStore.deleteItemAsync(key)),
+    AsyncStorage.removeItem(PRO_SELECTION).catch(() => undefined),
+  ]);
 
 /** Kept on this phone only, readable after its first unlock (expo-secure-store's iOS option). */
 export const KEEP: SecureStore.SecureStoreOptions = {
