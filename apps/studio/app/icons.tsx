@@ -4,8 +4,9 @@
 // F49-s01-desactiver.html; and handoff 2's F47-s14-reserve-aux-administrateurs.html for the lock,
 // F38-s03-file-filtree.html for the filter and the chevron, F39-s03-motif-d-ouverture.html for the
 // document, F42-s03-refuser.html for the information; and handoff 0's F05-b15-plans-d-offre.html for
-// the missing photo; they use handoff 0's icon set): 24-point strokes in the text's colour, beside a word that says the same,
-// so they're hidden from assistive technology.
+// the missing photo; and handoff 3's F16-s02-catalogue.html for the magnifier; they use handoff 0's
+// icon set): 24-point strokes in the text's colour, beside a word that says the same, so they're
+// hidden from assistive technology.
 const PATHS = {
   markets: "M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
   catalog: "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1",
@@ -23,6 +24,7 @@ const PATHS = {
   chevron: "m9 5 7 7-7 7",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 11v6 M12 7v.1",
   photo: "M3 4h18v16H3Z M4 17l6-6 4 4 3-3 4 4 M16 8h.01",
+  search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

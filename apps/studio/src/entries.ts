@@ -1,0 +1,332 @@
+// S02's catalog entries as Studio shows them (cat §2, §3, §11; T64; FQ53): the list's filters and
+// their addresses, a version's fields in words, the checks before publishing, and the body that
+// publishes a draft. The pages are app/(studio)/catalogue/produits/; src/entries.test.ts tests these.
+import type { CatalogEntryBody, PublishPreviewBody } from "./api.ts";
+import { capitalised, packText } from "./catalog.ts";
+import { cleanReason, REASON_MAX } from "./command.ts";
+import { t } from "./strings.ts";
+
+export type EntryKind = CatalogEntryBody["kind"];
+export type EntryState = CatalogEntryBody["state"];
+export type EntryVersion = NonNullable<CatalogEntryBody["draft"]>;
+export type CheckName = PublishPreviewBody["checks"][number]["check"];
+/** A check whose failure stops a publication: every one but the duplicates. */
+export type BlockingCheck = Exclude<CheckName, "duplicates">;
+export type Card = PublishPreviewBody["card"];
+export type Attribute = EntryVersion["attributes"][number];
+export type Condition = NonNullable<EntryVersion["conditions"]>[number];
+
+/** The lifecycle's order (cat §2.3): drafts first, the archive last. */
+export const STATES: readonly EntryState[] = ["draft", "review", "published", "archived"];
+/** The checks in the order the preview lists them, so a missing one shows as such. */
+export const CHECKS: readonly CheckName[] = [
+  "schema",
+  "required_attributes",
+  "image",
+  "duplicates",
+  "conditions",
+  "family",
+];
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+
+/** A state a link names (`?statut=draft`), or null. */
+export function entryStateOf(value: unknown): EntryState | null {
+  return STATES.find((s) => s === value) ?? null;
+}
+
+/** An id as the contract writes them, or null. */
+export function entryIdOf(value: unknown): string | null {
+  return typeof value === "string" && ID.test(value) ? value : null;
+}
+
+/** The words searched for, as the contract takes them (1 to 100 characters), or null. */
+export function wordsOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const words = value.trim().replace(/\s+/gu, " ");
+  return words.length === 0 ? null : words.slice(0, 100);
+}
+
+/** The contract's cursor: 1 to 512 characters. */
+export function cursorOf(value: unknown): string | null {
+  return typeof value === "string" && value.length >= 1 && value.length <= 512 ? value : null;
+}
+
+/** The list's filters, as a link carries them. */
+export interface Filters {
+  readonly q: string | null;
+  readonly state: EntryState | null;
+  readonly category: string | null;
+}
+
+export const NO_FILTERS: Filters = { q: null, state: null, category: null };
+
+/** The filters a link names, each checked; anything else is left out. */
+export function filtersOf(params: Readonly<Record<string, string | string[] | undefined>>): Filters {
+  return {
+    q: wordsOf(params["q"]),
+    state: entryStateOf(params["statut"]),
+    category: entryIdOf(params["categorie"]),
+  };
+}
+
+export function filtered(filters: Filters): boolean {
+  return filters.q !== null || filters.state !== null || filters.category !== null;
+}
+
+/** The list's address for filters and a page: Studio's words in the address, the contract's values. */
+export function catalogHref(filters: Filters, cursor: string | null = null): string {
+  const query = new URLSearchParams();
+  if (filters.q !== null) query.set("q", filters.q);
+  if (filters.state !== null) query.set("statut", filters.state);
+  if (filters.category !== null) query.set("categorie", filters.category);
+  if (cursor !== null) query.set("curseur", cursor);
+  const text = query.toString();
+  return text === "" ? "/catalogue/produits" : `/catalogue/produits?${text}`;
+}
+
+/** The API's query for the same filters and page (the contract's listStudioCatalog). */
+export function catalogQuery(filters: Filters, cursor: string | null = null): string {
+  const query = new URLSearchParams();
+  if (filters.q !== null) query.set("q", filters.q);
+  if (filters.state !== null) query.set("state", filters.state);
+  if (filters.category !== null) query.set("category_id", filters.category);
+  if (cursor !== null) query.set("cursor", cursor);
+  const text = query.toString();
+  return text === "" ? "" : `?${text}`;
+}
+
+/** The version an operator works on: the draft when there is one, else the published one. */
+export function latest(entry: CatalogEntryBody): EntryVersion | undefined {
+  return entry.draft ?? entry.published;
+}
+
+/** The entry's title: its latest version's. */
+export function titleOf(entry: CatalogEntryBody): string {
+  return latest(entry)?.title ?? entry.id;
+}
+
+/** "Écran : 43 pouces": an attribute as a row reads it. */
+export function attributeText(attribute: Attribute): string {
+  return t("catalog.entries.attribute", { label: attribute.label, value: attribute.display });
+}
+
+/** "Neuf", "Occasion", "Neuf ou occasion". */
+export function conditionsText(conditions: readonly Condition[] | undefined): string | null {
+  if (conditions === undefined || conditions.length === 0) return null;
+  if (conditions.includes("new") && conditions.includes("used")) return t("catalog.entries.condition.both");
+  return t(`catalog.entries.condition.${conditions[0] === "used" ? "used" : "new"}`);
+}
+
+/** What sets an entry apart, under its title: a variant's brand and model or "Générique", its pack;
+ * a family's stated values ("Écran : 43 pouces"). */
+export function versionLine(
+  kind: EntryKind,
+  version: Pick<EntryVersion, "brand" | "model" | "generic" | "pack" | "attributes"> | undefined,
+): string {
+  if (version === undefined) return "";
+  if (kind === "family") return version.attributes.map(attributeText).join(" · ");
+  const maker =
+    version.generic === true
+      ? [t("catalog.entries.generic")]
+      : [version.brand, version.model].filter((part): part is string => part !== undefined);
+  const pack = version.pack === undefined ? [] : [capitalised(packText(version.pack))];
+  return [...maker, ...pack].join(" · ");
+}
+
+/** The kind an entry shows: "Famille", "Variante exacte" or "Variante générique" (FQ53). */
+export function kindWords(kind: EntryKind, version: EntryVersion | undefined): string {
+  if (kind === "family") return t("catalog.entries.kindWord.family");
+  return t(version?.generic === true ? "catalog.entries.kindWord.generic" : "catalog.entries.kindWord.exact");
+}
+
+/** "var_telesahel_43ts · version 2": the entry's id and the number of the version an operator works on. */
+export function codeLine(entry: CatalogEntryBody): string {
+  const version = latest(entry);
+  return version === undefined ? entry.id : t("catalog.entries.versionLine", { id: entry.id, number: version.number });
+}
+
+/** The states an entry shows: its lifecycle's, and a published entry's draft of its next version
+ * ("Publié", "Brouillon"), so a pending draft is never hidden behind "Publié" (cat §2.3). */
+export function stateWords(entry: CatalogEntryBody): readonly string[] {
+  const words = [t(`catalog.entries.stateWord.${entry.state}`)];
+  if (entry.draft !== undefined && (entry.state === "published" || entry.state === "archived")) {
+    words.push(t(`catalog.entries.stateWord.${entry.draft.ready_for_review ? "review" : "draft"}`));
+  }
+  return words;
+}
+
+/** "Écran : 43 pouces · Wi-Fi : Oui": the attributes a version states, as a card's line reads them. */
+export function attributesLine(attributes: readonly Attribute[]): string {
+  return attributes.map(attributeText).join(" · ");
+}
+
+/** The kind of photograph a version shows, as its label says it: exact or representative (T71),
+ * `dev`'s labelled placeholder (FQ56), or null when none is approved yet. */
+export function photoKind(version: EntryVersion): "exact" | "representative" | "placeholder" | null {
+  if (version.image !== undefined) return version.image.kind;
+  return version.placeholder === true ? "placeholder" : null;
+}
+
+/** "Photo du catalogue · exacte", or "Aucune photo approuvée". */
+export function photoLine(version: EntryVersion): string {
+  const kind = photoKind(version);
+  return kind === null
+    ? t("catalog.entries.photo.none")
+    : t("catalog.entries.photo.line", { kind: t(`catalog.entries.photo.kind.${kind}`) });
+}
+
+/** The image a version names, as its row reads it: "Approuvée · img_x", `dev`'s placeholder, or none.
+ * Studio names it; the photograph itself shows once the storage host is in Studio's content
+ * security policy (docs/plans/stage-2-web.md, slice 3). */
+export function imageText(version: EntryVersion): string {
+  if (version.image !== undefined) return t("catalog.entries.photo.approved", { id: version.image.id });
+  return t(version.placeholder === true ? "catalog.entries.photo.placeholder" : "catalog.entries.photo.noneShort");
+}
+
+const listed = (values: readonly string[]) => values.join(" · ");
+
+/** What a new version changes from the published one, line by line, as Studio states it before and
+ * after publishing (F21's "Changement publié"). After a first publication the contract lets only the
+ * title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly
+ * allowed condition change, and answers MATERIAL_CHANGE for the rest (T64; CAT-07). Studio still
+ * compares every field of the content, so nothing it says is unchanged is assumed. */
+export function changesOf(before: EntryVersion, after: EntryVersion): readonly string[] {
+  const lines: string[] = [];
+  if (after.title !== before.title) lines.push(t("catalog.entries.change.title", { value: after.title }));
+  const field = (label: string, was: string | undefined, now: string | undefined) => {
+    if (now === was) return;
+    lines.push(
+      now === undefined
+        ? t("catalog.entries.change.fieldRemoved", { label })
+        : t("catalog.entries.change.field", { label, value: now }),
+    );
+  };
+  field(t("catalog.entries.change.typeLabel"), kindWords("variant", before), kindWords("variant", after));
+  field(t("catalog.entries.entry.fieldBrand"), before.brand, after.brand);
+  field(t("catalog.entries.entry.fieldModel"), before.model, after.model);
+  field(t("catalog.entries.entry.fieldGrade"), before.grade, after.grade);
+  const packOf = (version: EntryVersion) =>
+    version.pack === undefined ? undefined : capitalised(packText(version.pack));
+  field(t("catalog.entries.entry.fieldPack"), packOf(before), packOf(after));
+  const added = after.aliases.filter((a) => !before.aliases.includes(a));
+  if (added.length > 0) lines.push(t("catalog.entries.change.aliasesAdded", { values: listed(added) }));
+  const removed = before.aliases.filter((a) => !after.aliases.includes(a));
+  if (removed.length > 0) lines.push(t("catalog.entries.change.aliasesRemoved", { values: listed(removed) }));
+  const imageBefore = `${before.image?.id ?? ""}/${before.image?.kind ?? ""}/${String(before.placeholder === true)}`;
+  const imageAfter = `${after.image?.id ?? ""}/${after.image?.kind ?? ""}/${String(after.placeholder === true)}`;
+  if (imageAfter !== imageBefore) lines.push(t("catalog.entries.change.image", { value: imageText(after) }));
+  if (after.gtin !== before.gtin) {
+    lines.push(
+      after.gtin === undefined
+        ? t("catalog.entries.change.fieldRemoved", { label: t("catalog.entries.entry.fieldGtin") })
+        : t("catalog.entries.change.gtin", { value: after.gtin }),
+    );
+  }
+  const was = new Map(before.attributes.map((a) => [a.key, a]));
+  const now = new Map(after.attributes.map((a) => [a.key, a]));
+  const newly = after.attributes.filter((a) => !was.has(a.key));
+  if (newly.length > 0)
+    lines.push(t("catalog.entries.change.attributesAdded", { values: listed(newly.map(attributeText)) }));
+  const changed = after.attributes.filter((a) => {
+    const old = was.get(a.key);
+    return old !== undefined && (old.display !== a.display || old.label !== a.label);
+  });
+  if (changed.length > 0)
+    lines.push(t("catalog.entries.change.attributesChanged", { values: listed(changed.map(attributeText)) }));
+  const dropped = before.attributes.filter((a) => !now.has(a.key));
+  if (dropped.length > 0)
+    lines.push(t("catalog.entries.change.attributesRemoved", { values: listed(dropped.map((a) => a.label)) }));
+  const labelOf = (key: string) => now.get(key)?.label ?? was.get(key)?.label ?? key;
+  const requiredBefore = before.required_attribute_keys ?? [];
+  const requiredAfter = after.required_attribute_keys ?? [];
+  const required = requiredAfter.filter((k) => !requiredBefore.includes(k));
+  if (required.length > 0)
+    lines.push(t("catalog.entries.change.requiredAdded", { values: listed(required.map(labelOf)) }));
+  const released = requiredBefore.filter((k) => !requiredAfter.includes(k));
+  if (released.length > 0)
+    lines.push(t("catalog.entries.change.requiredRemoved", { values: listed(released.map(labelOf)) }));
+  const conditionWords = (conditions: readonly Condition[]) =>
+    listed(conditions.map((c) => t(`catalog.entries.condition.${c}`)));
+  const conditionsBefore = before.conditions ?? [];
+  const conditionsAfter = after.conditions ?? [];
+  const allowed = conditionsAfter.filter((c) => !conditionsBefore.includes(c));
+  if (allowed.length > 0) lines.push(t("catalog.entries.change.conditionsAdded", { values: conditionWords(allowed) }));
+  const withdrawn = conditionsBefore.filter((c) => !conditionsAfter.includes(c));
+  if (withdrawn.length > 0)
+    lines.push(t("catalog.entries.change.conditionsRemoved", { values: conditionWords(withdrawn) }));
+  return lines;
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((value) => b.includes(value));
+const attributeKeys = (version: EntryVersion) => version.attributes.map((a) => `${a.key}=${a.display}`);
+
+/** Whether a new version keeps what identifies the entry, the line F18 and F21 state under the
+ * changes: a variant's brand, model, generic flag and stated values; a family's values and the
+ * attributes it requires. Only then does Studio say they're unchanged. */
+export function identityKept(kind: EntryKind, before: EntryVersion, after: EntryVersion): boolean {
+  if (kind === "family") {
+    return (
+      sameSet(attributeKeys(before), attributeKeys(after)) &&
+      sameSet(before.required_attribute_keys ?? [], after.required_attribute_keys ?? [])
+    );
+  }
+  return (
+    before.brand === after.brand &&
+    before.model === after.model &&
+    (before.generic === true) === (after.generic === true) &&
+    attributeKeys(before).every((key) => attributeKeys(after).includes(key))
+  );
+}
+
+/** One check's name, in the words the preview lists. */
+export function checkWords(check: CheckName): string {
+  return t(`catalog.entries.check.${check}`);
+}
+
+/** What stops a publication: every failed check but the duplicates, which the operator resolves by
+ * naming each probable duplicate as a different product (CatalogPublication.not_duplicate_ids). */
+export function blockingChecks(preview: PublishPreviewBody): readonly BlockingCheck[] {
+  return preview.checks
+    .map((c) => (c.passed ? null : c.check))
+    .filter((check): check is BlockingCheck => check !== null && check !== "duplicates");
+}
+
+/** What a publication still needs: a check that failed, a duplicate not yet named different, a
+ * note too long. */
+export type PublishMissing =
+  | { readonly kind: "checks"; readonly checks: readonly BlockingCheck[] }
+  | { readonly kind: "duplicates"; readonly ids: readonly string[] }
+  | { readonly kind: "note" };
+
+export interface PublishBody {
+  readonly draft_number: number;
+  readonly not_duplicate_ids?: readonly string[];
+  readonly reason?: string;
+}
+
+/** The body that publishes the previewed draft, or what it still lacks. The note is the contract's
+ * optional reason: kept in the audit trail when typed (spec §19). */
+export function publishBody(
+  preview: PublishPreviewBody,
+  notDuplicate: readonly string[],
+  note: string,
+): { readonly body: PublishBody } | { readonly missing: PublishMissing } {
+  const blocking = blockingChecks(preview);
+  if (blocking.length > 0) return { missing: { kind: "checks", checks: blocking } };
+  const named = new Set(notDuplicate);
+  const unnamed = preview.duplicates.map((d) => d.id).filter((id) => !named.has(id));
+  if (unnamed.length > 0) return { missing: { kind: "duplicates", ids: unnamed } };
+  const typed = note.trim();
+  if (typed.length > REASON_MAX) return { missing: { kind: "note" } };
+  const reason = cleanReason(typed);
+  const ids = preview.duplicates.map((d) => d.id);
+  return {
+    body: {
+      draft_number: preview.draft_number,
+      ...(ids.length === 0 ? {} : { not_duplicate_ids: ids }),
+      ...(reason === null ? {} : { reason }),
+    },
+  };
+}

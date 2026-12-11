@@ -18,6 +18,14 @@ import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } f
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
 import { CatalogCountsRequest } from "./schemas/catalog.ts";
+import {
+  BuyerUploadCreate,
+  IntentChange,
+  IntentCreate,
+  OfferCreate,
+  OfferRevise,
+  ThreadMessageCreate,
+} from "./schemas/intents.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
 import {
   CatalogImageDecision,
@@ -90,7 +98,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(88);
+    expect(OPERATIONS.length).toBe(114);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -380,8 +388,23 @@ describe("the projection rules (T9, T13, T14)", () => {
     expect(list.filter((p) => /phone/iu.test(p.split(".").pop() ?? "") && !p.endsWith("phone_suffix"))).toEqual([]);
   });
 
-  it("carries no budget or price ceiling", () => {
-    expect(list.filter((p) => /budget|max_total|ceiling|plafond/iu.test(p))).toEqual([]);
+  it("carries a budget or price ceiling only in the request's own projection, for its buyer (T8)", () => {
+    expect(list.filter((p) => /budget|max_total|ceiling|plafond/iu.test(p))).toEqual(["Intent.max_total_xof"]);
+    // The operations whose answer reaches it are the buyer's own reads and writes of their request:
+    // none of a shop, a guest or Studio.
+    const reaching = OPERATIONS.filter(
+      (op) =>
+        "json" in op.ok &&
+        properties({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` }).includes("Intent.max_total_xof"),
+    );
+    expect(reaching.map((op) => op.id).sort()).toEqual(
+      ["closeIntent", "createIntent", "getIntent", "renewIntent", "updateIntent"].sort(),
+    );
+    for (const op of reaching) {
+      expect(op.public, op.id).toBeUndefined();
+      expect(op.studioRoles, op.id).toBeUndefined();
+      expect(op.path, op.id).toMatch(/^\/v1\/intents(?:\/\{intent_id\}(?:\/(?:renewal|closure))?)?$/u);
+    }
   });
 
   it("carries a URL only where the audience is the caller alone or the file is public", () => {
@@ -390,6 +413,9 @@ describe("the projection rules (T9, T13, T14)", () => {
       "CatalogImageSize.url",
       "DocumentReadUrl.url",
       "ImageReadUrl.url",
+      // Signed for each reader after the authorization check, short-lived (T14): a request's photos
+      // for its buyer and its eligible branches, an offer's photos for its buyer and its branch.
+      "PrivatePhoto.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
       "StorefrontPhoto.url",
@@ -582,6 +608,179 @@ describe("the projection rules (T9, T13, T14)", () => {
     const counts = OPERATIONS.find((op) => op.id === "countCatalogRegistrations");
     expect(counts?.public).toBeUndefined();
     expect(counts?.method).toBe("post");
+  });
+
+  it("shows a request to a branch's staff, and their own offer back, only through their own fields, at every depth (spec §5; ai §7.2; T8, T9, T10; FQ48)", () => {
+    // No budget, buyer's name or phone, other zones, other shops' offers or whether the buyer sees
+    // the offer. Whoever adds a field here adds it to the shop's whitelist on purpose.
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...of("ZoneRef", ["id", "name"])];
+    const image = [
+      ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+      ...of("CatalogImageSize", ["width", "url"]),
+    ];
+    const pack = [...of("Pack", ["count", "container", "size"]), ...of("PackSize", ["value", "unit"])];
+    const summary = [
+      ...of("CatalogVariantSummary", [
+        "id",
+        "title",
+        "attributes",
+        "image",
+        "brand",
+        "model",
+        "grade",
+        "generic",
+        "pack",
+      ]),
+      ...["ChoiceValue", "NumberValue", "BooleanValue"].flatMap((schema) =>
+        of(schema, ["type", "key", "label", "display", "on_card", "value"]),
+      ),
+      ...image,
+      ...pack,
+    ];
+    const photo = of("PrivatePhoto", ["id", "url", "url_expires_at"]);
+    const requirement = ["type", "key", "label", "display", "importance", "source", "value"];
+    const requirements = [
+      ...of("ChoiceRequirement", requirement),
+      ...of("NumberRequirement", [...requirement, "comparison"]),
+      ...of("BooleanRequirement", requirement),
+    ];
+    const match = of("LeadMatch", ["registration_id", "variant", "condition", "alternative"]);
+    const offerProduct = of("OfferProduct", ["variant", "catalog_version", "condition", "alternative"]);
+    const lead = ["id", "branch", "state", "quantity", "condition", "zone", "expires_at", "received_at"];
+    const thread = of("Thread", ["id", "intent_id", "branch", "state", "last_message_at", "created_at"]);
+    const pinned: Record<string, string[]> = {
+      LeadPage: [
+        ...of("LeadPage", ["items", "next_cursor", "server_time"]),
+        ...of("LeadSummary", [...lead, "title", "image", "requirements", "matches", "offer_state"]),
+        ...requirements,
+        ...match,
+        ...branch,
+        ...summary,
+      ],
+      Lead: [
+        ...of("Lead", [
+          ...lead,
+          "revision",
+          "product",
+          "requirements",
+          "description",
+          "accepts_alternatives",
+          "warranty",
+          "photos",
+          "matches",
+          "offers",
+          "thread_id",
+          "server_time",
+        ]),
+        ...of("IntentProduct", [
+          "kind",
+          "entry_id",
+          "version",
+          "title",
+          "brand",
+          "model",
+          "grade",
+          "pack",
+          "image",
+          "archived",
+        ]),
+        ...requirements,
+        ...match,
+        ...of("LeadOfferSummary", ["id", "version", "state"]),
+        ...branch,
+        ...photo,
+        ...summary,
+      ],
+      BranchOffer: [
+        ...of("BranchOffer", [
+          "id",
+          "version",
+          "intent_id",
+          "intent_revision",
+          "branch",
+          "product",
+          "quantity",
+          "unit_price_xof",
+          "fees",
+          "total_xof",
+          "valid_until",
+          "warranty_months",
+          "note",
+          "thread_id",
+          "server_time",
+          "photo_ids",
+          "state",
+          "sent_at",
+        ]),
+        ...offerProduct,
+        ...of("OfferFee", ["label", "amount_xof"]),
+        ...branch,
+        ...summary,
+      ],
+      // The branch's own offers carry its photos by id alone: the actual item's photos are read by
+      // the buyer and Studio (T71), so no URL at any depth.
+      BranchOfferPage: [
+        ...of("BranchOfferPage", ["items", "next_cursor", "server_time"]),
+        ...of("BranchOfferSummary", [
+          "id",
+          "version",
+          "intent_id",
+          "intent_revision",
+          "branch",
+          "product",
+          "quantity",
+          "total_xof",
+          "valid_until",
+          "state",
+          "sent_at",
+        ]),
+        ...offerProduct,
+        ...branch,
+        ...summary,
+      ],
+      // A thread is read by its buyer and its branch alike: the author is a side, never a name.
+      Thread: [...thread, ...branch],
+      ThreadMessagePage: [
+        ...of("ThreadMessagePage", ["thread", "items", "next_cursor", "server_time"]),
+        ...of("ThreadMessage", ["id", "author", "body", "sent_at"]),
+        ...thread,
+        ...branch,
+      ],
+    };
+    for (const [schema, fields] of Object.entries(pinned)) {
+      expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
+        [...new Set(fields)].sort(),
+      );
+    }
+    // Every operation a branch's staff call on demand answers one of the pinned schemas, or a receipt.
+    const answers: Record<string, string> = {
+      listLeads: "LeadPage",
+      getLead: "Lead",
+      reportIntent: "ReportReceipt",
+      createOffer: "BranchOffer",
+      reviseOffer: "BranchOffer",
+      withdrawOffer: "BranchOffer",
+      getBranchOffer: "BranchOffer",
+      listBranchOffers: "BranchOfferPage",
+      openLeadThread: "Thread",
+      listThreadMessages: "ThreadMessagePage",
+      sendThreadMessage: "ThreadMessage",
+      reportThreadMessage: "ReportReceipt",
+    };
+    for (const [id, schema] of Object.entries(answers)) {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      if (!op) throw new Error(`${id} isn't declared`);
+      const responses = operationOf(op.path, op.method).responses as Record<string, JsonObject>;
+      const content = (responses[String(op.ok.status)]?.content as JsonObject)["application/json"] as JsonObject;
+      expect(refName(content.schema), id).toBe(schema);
+    }
+    expect(properties({ $ref: "#/components/schemas/ReportReceipt" }).sort()).toEqual(
+      ["ReportReceipt.id", "ReportReceipt.received_at"].sort(),
+    );
+    expect(((schemas.ThreadMessage as JsonObject).properties as JsonObject).author).toEqual(
+      expect.objectContaining({ enum: ["buyer", "branch"] }),
+    );
   });
 
   it("carries no document's contents or storage path", () => {
@@ -781,6 +980,104 @@ describe("the request schemas", () => {
     expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(51) })).toBe(false);
     expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], zone_ids: zones(1) })).toBe(false);
     expect(counts.Check({ entry_ids: zones(21) })).toBe(false);
+  });
+
+  it("publish a request by catalog identity, with typed requirements, a whole budget and at most 50 added zones (spec §4; ai §5.1; T8, T64)", () => {
+    const create = Schema.Compile(IntentCreate);
+    const request = {
+      product: { entry_id: "prd_smart_tv_43", version: 2 },
+      requirements: [
+        { type: "number", key: "ecran_pouces", importance: "required", source: "explicit", value: 43 },
+        { type: "boolean", key: "wifi", importance: "preferred", source: "confirmed", value: true },
+      ],
+      condition: "new",
+      quantity: 1,
+      max_total_xof: 185000,
+      description: "Pour le salon.",
+      accepts_alternatives: false,
+      warranty: "preferred",
+    };
+    expect(create.Check(request)).toBe(true);
+    expect(create.Check({ ...request, extra_zone_ids: ["zone_pissy"], photo_upload_ids: ["upl_tv43_reference"] })).toBe(
+      true,
+    );
+    // The product by its catalog id and version, never free text or a category alone (T64, T65).
+    expect(create.Check({ ...request, product: { entry_id: "prd_smart_tv_43" } })).toBe(false);
+    expect(create.Check({ ...request, product: { title: "Télé 43 pouces", version: 2 } })).toBe(false);
+    expect(create.Check({ ...request, category_id: "cat_tv" })).toBe(false);
+    // A requirement's value has its attribute's type; an inferred source waits for Stage 2A.
+    const [screen] = request.requirements;
+    expect(create.Check({ ...request, requirements: [{ ...screen, value: "43" }] })).toBe(false);
+    expect(create.Check({ ...request, requirements: [{ ...screen, type: "choice" }] })).toBe(false);
+    expect(create.Check({ ...request, requirements: [{ ...screen, source: "inferred" }] })).toBe(false);
+    expect(create.Check({ ...request, requirements: [{ ...screen, comparison: "at_least" }] })).toBe(false);
+    // The budget is whole F CFA and above zero (T32).
+    expect(create.Check({ ...request, max_total_xof: 185000.5 })).toBe(false);
+    expect(create.Check({ ...request, max_total_xof: 0 })).toBe(false);
+    const zones = (n: number) => Array.from({ length: n }, (_, i) => `zone_${String(i)}`);
+    expect(create.Check({ ...request, extra_zone_ids: zones(51) })).toBe(false);
+    expect(create.Check({ ...request, zone_ids: zones(1) })).toBe(false);
+    expect(create.Check({ ...request, photo_upload_ids: zones(5) })).toBe(false);
+    expect(create.Check({ ...request, quantity: 0 })).toBe(false);
+    // An edit names at least one field, and zones are only ever added.
+    const change = Schema.Compile(IntentChange);
+    expect(change.Check({ max_total_xof: 175000 })).toBe(true);
+    expect(change.Check({ extra_zone_ids: ["zone_pissy"] })).toBe(true);
+    expect(change.Check({})).toBe(false);
+    expect(change.Check({ zone_ids: ["zone_pissy"] })).toBe(false);
+  });
+
+  it("answer a lead from one of the branch's registrations, in whole F CFA, for the revision read (spec §5; cat §7; T26, T32)", () => {
+    const create = Schema.Compile(OfferCreate);
+    const terms = {
+      intent_revision: 1,
+      quantity: 1,
+      unit_price_xof: 165000,
+      fees: [{ label: "Installation", amount_xof: 5000 }],
+      valid_until: "2026-12-12T18:00:00Z",
+      warranty_months: 12,
+    };
+    const offer = { branch_id: "br_boutique_a_gounghin", registration_id: "bpr_boutique_a_ecranor_new", ...terms };
+    expect(create.Check(offer)).toBe(true);
+    expect(create.Check({ ...offer, registration_id: undefined })).toBe(false);
+    expect(create.Check({ ...offer, variant_id: "var_ecranor_43ex1" })).toBe(false);
+    expect(create.Check({ ...offer, intent_revision: undefined })).toBe(false);
+    expect(create.Check({ ...offer, unit_price_xof: 165000.5 })).toBe(false);
+    expect(create.Check({ ...offer, fees: [{ label: "Livraison", amount_xof: 0 }] })).toBe(false);
+    expect(create.Check({ ...offer, fees: Array.from({ length: 6 }, () => terms.fees[0]) })).toBe(false);
+    expect(create.Check({ ...offer, total_xof: 170000 })).toBe(false);
+    // The quantity is stated, as spec §28 lists it; the server holds it to the revision's (spec §5).
+    const unstated: Record<string, unknown> = { ...offer };
+    delete unstated.quantity;
+    expect(create.Check(unstated)).toBe(false);
+    expect(create.Check({ ...offer, quantity: 0 })).toBe(false);
+    // A revision restates every term, for the request's current revision; it can't move branch.
+    const revise = Schema.Compile(OfferRevise);
+    expect(revise.Check({ ...terms, intent_revision: 2 })).toBe(true);
+    expect(revise.Check({ ...terms, branch_id: "br_boutique_a_gounghin" })).toBe(false);
+    expect(revise.Check({ unit_price_xof: 160000 })).toBe(false);
+  });
+
+  it("write a message as the buyer, or as the branch it names, never as a named person (spec §5; T10, T20; FQ48)", () => {
+    const message = Schema.Compile(ThreadMessageCreate);
+    expect(message.Check({ body: "Merci, je passe demain matin." })).toBe(true);
+    expect(message.Check({ body: "Il est en boutique.", branch_id: "br_boutique_a_gounghin" })).toBe(true);
+    expect(message.Check({ body: "" })).toBe(false);
+    expect(message.Check({ body: "x".repeat(1001) })).toBe(false);
+    expect(message.Check({ body: "Bonjour", author: "branch" })).toBe(false);
+    expect(message.Check({ body: "Bonjour", author_name: "Awa" })).toBe(false);
+  });
+
+  it("take a buyer's own photo as JPEG or PNG up to 10 MB, for a request or a support case (spec §4; T14)", () => {
+    const upload = Schema.Compile(BuyerUploadCreate);
+    const photo = { purpose: "request_photo", content_type: "image/jpeg", byte_size: 2_400_000 };
+    expect(upload.Check(photo)).toBe(true);
+    expect(upload.Check({ ...photo, purpose: "case_evidence", content_type: "image/png" })).toBe(true);
+    expect(upload.Check({ ...photo, purpose: "verification_document" })).toBe(false);
+    expect(upload.Check({ ...photo, purpose: "offer_photo" })).toBe(false);
+    expect(upload.Check({ ...photo, content_type: "application/pdf" })).toBe(false);
+    expect(upload.Check({ ...photo, byte_size: 10_000_001 })).toBe(false);
+    expect(upload.Check({ ...photo, merchant_id: "mer_boutique_a" })).toBe(false);
   });
 
   it("invite only to a role below owner, at one branch (spec §18)", () => {

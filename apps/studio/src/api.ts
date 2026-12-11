@@ -5,6 +5,7 @@
 import type { Static } from "typebox";
 import type {
   ApiError,
+  CatalogPublishPreview,
   CategoryList,
   CodeChallenge,
   DocumentReadUrl,
@@ -21,8 +22,11 @@ import type {
   SignInStep,
   StudioLocalityList,
   StudioOverview,
+  StudioCatalogEntry,
+  StudioCatalogPage,
   StudioCatalogProposal,
   StudioCatalogProposalPage,
+  StudioCategoryList,
   StudioMerchantPage,
   StudioStaffList,
   StudioVerification,
@@ -62,6 +66,10 @@ export type FeatureSwitchChangeBody = Static<typeof FeatureSwitchChange>;
 export type FeatureSwitchChangePageBody = Static<typeof FeatureSwitchChangePage>;
 export type StaffListBody = Static<typeof StudioStaffList>;
 export type MerchantPageBody = Static<typeof StudioMerchantPage>;
+export type StudioCategoryListBody = Static<typeof StudioCategoryList>;
+export type CatalogEntryBody = Static<typeof StudioCatalogEntry>;
+export type CatalogPageBody = Static<typeof StudioCatalogPage>;
+export type PublishPreviewBody = Static<typeof CatalogPublishPreview>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -93,7 +101,13 @@ export type OperationId =
   | "applyFeatureSwitch"
   | "listFeatureSwitchChanges"
   | "listStudioMerchants"
-  | "listStudioStaff";
+  | "listStudioStaff"
+  | "listStudioCategories"
+  | "listStudioCatalog"
+  | "getStudioCatalogEntry"
+  | "previewCatalogPublish"
+  | "publishCatalogEntry"
+  | "discardCatalogDraft";
 
 export type ApiResult<T> =
   | {

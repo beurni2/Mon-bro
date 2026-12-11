@@ -4,7 +4,8 @@
 //   its JSON body the `installation_id`, a geography change's fields (`action`, `target_id`,
 //   `preview_id`, `reason`), a switch's (`key`, `scope`, `scope_id`, `enabled`) and a verification
 //   decision's (`decision`, and its `permitted_activities` and `requested_items` joined by
-//   commas), which a test reads at GET
+//   commas) and a catalog publication's (`draft_number`, `reason`, and its `not_duplicate_ids`
+//   joined by commas), which a test reads at GET
 //   /__test/seen, so a test can show what Studio's server sent (Prism checks none of these values);
 //   nothing else of a body is kept;
 // - a `wait=N` in the Prefer header (RFC 7240's own preference, N up to 5 seconds) holds the answer
@@ -54,8 +55,9 @@ const FIELDS = [
   "scope",
   "scope_id",
   "enabled",
+  "draft_number",
 ] as const;
-const LISTS = ["permitted_activities", "requested_items"] as const;
+const LISTS = ["permitted_activities", "requested_items", "not_duplicate_ids"] as const;
 
 /** The body's JSON object, or null. */
 function jsonOf(body: Buffer): Record<string, unknown> | null {
@@ -140,7 +142,9 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
   const fields: Record<string, string> = {};
   for (const name of FIELDS) {
     const value = json?.[name];
-    if (typeof value === "string" || typeof value === "boolean") fields[name] = String(value);
+    if (typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
+      fields[name] = String(value);
+    }
   }
   for (const name of LISTS) {
     const value = json?.[name];

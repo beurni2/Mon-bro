@@ -31,7 +31,13 @@ import app_steps  # noqa: E402
 import web_evidence  # noqa: E402
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
-PNG = web_evidence.PNG + b"rest"
+def png(width=1170, height=2532):
+    """A PNG's signature and header, enough for `web_evidence.png_size`, then filler."""
+    return (web_evidence.PNG + (13).to_bytes(4, "big") + b"IHDR" + width.to_bytes(4, "big")
+            + height.to_bytes(4, "big") + b"rest")
+
+
+PNG = png()
 JPEG = web_evidence.JPEG + b"rest"
 PROJECT = "11111111-2222-4333-8444-555555555555"
 GROUP = "66666666-7777-4888-9999-aaaaaaaaaaaa"
@@ -111,9 +117,10 @@ class Workflows(unittest.TestCase):
         step = text[text.index("      - name: the Lab's states on the emulator\n"):]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
         n, variants = app_steps.MAX_STATES, app_steps.VARIANTS
-        worst = (2 * app_steps.TOOL_TIMEOUT + app_steps.INSTALL_TIMEOUT
-                 + sum((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.display_timeout(n)
-                       + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
+        settle = app_steps.SETTLE_LIMIT + 2  # its last look gets at least 1 s, then a 1 s wait
+        worst = (2 * app_steps.TOOL_TIMEOUT + settle + app_steps.ADB_TIMEOUT + app_steps.INSTALL_TIMEOUT
+                 + sum((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.DEMO_TIMEOUT
+                       + app_steps.display_timeout(n) + 4 * app_steps.DIAGNOSE_TIMEOUT for v in variants)
                  + len(app_steps.RESET) * app_steps.ADB_TIMEOUT)
         boot = 5 * 60  # the emulator ready in about 1.3 minutes on GitHub (run 47933369346)
         self.assertLessEqual(worst + boot, minutes * 60)
@@ -371,6 +378,11 @@ class States(Scratch):
         with self.assertRaises(app_steps.StepError):
             app_steps.parse_states("not json", root=self.work)
 
+    def test_screens_whose_sheets_would_differ_only_in_case_are_refused(self):
+        with self.assertRaisesRegex(app_steps.StepError, "the screens B02 and b02 differ only in case"):
+            self.parse([{"id": "B02-a"}, {"id": "b02-b"}])
+        self.assertEqual(len(self.parse([{"id": "B02-a"}, {"id": "B02-b"}, {"id": "B03-a"}])), 3)
+
     def test_the_states_come_from_the_apps_script(self):
         seen = []
 
@@ -435,18 +447,25 @@ class FakeDevice:
     """adb, Maestro and the app's scripts: Maestro writes each screenshot where 2.13 does, under its
     output folder's takeScreenshot/, or in its working folder."""
 
-    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None):
+    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None, demo_fails=None):
         self.states, self.fail_at, self.in_cwd, self.skip, self.hang_at = states, fail_at, in_cwd, skip, hang_at
+        self.demo_fails = demo_fails
         self.commands = []
 
     def __call__(self, args, **kwargs):
         self.commands.append(list(args))
+        if args == app_steps.DEMO:
+            self.demo_timeouts = getattr(self, "demo_timeouts", []) + [kwargs.get("timeout")]
+            if self.demo_fails is not None:
+                raise self.demo_fails
         if args[:5] == ["pnpm", "--dir", "apps/mobile", "exec", "expo"]:
             return done(out=json.dumps(CONFIG))
         if args[-1] == "lab:states":
             return done(out=json.dumps(self.states))
         if args[:3] == ["adb", "exec-out", "cat"]:
             return done(out=WINDOW)
+        if args == app_steps.TUNER_CHECK:
+            return done(out="version=4 allowed=0\n")
         if args[:2] == ["adb", "logcat"]:
             return done(out="\n".join(f"log line {i}" for i in range(300)))
         if args[:4] == ["adb", "shell", "dumpsys", "activity"]:
@@ -458,7 +477,9 @@ class FakeDevice:
             if variant == self.hang_at:
                 raise subprocess.TimeoutExpired(args, kwargs["timeout"])
             with open(flow_file, encoding="utf-8") as f:
-                names = re.findall(r'takeScreenshot: "([^"]+)"', f.read())
+                text = f.read()
+            self.flows = getattr(self, "flows", []) + [text]
+            names = re.findall(r'takeScreenshot: "([^"]+)"', text)
             for name in names:
                 if variant == self.fail_at and name == names[-1]:
                     write(os.path.join(output, "logs", "maestro.log"), "failed")
@@ -482,22 +503,112 @@ class Shoot(Scratch):
                              sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
             with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
                 self.assertEqual([s["id"] for s in json.load(f)], ["B01-home", "B01-empty"])
+            # SystemUI's tuner has cleared its settings before anything is set or installed.
             install = device.commands.index(["adb", "install", "-r", "/tmp/app.apk"])
-            self.assertEqual(device.commands[install - 1], app_steps.HIDE_ERROR_DIALOGS)
+            self.assertEqual(device.commands[:install + 1][-3:],
+                             [app_steps.TUNER_CHECK, app_steps.PREPARE, ["adb", "install", "-r", "/tmp/app.apk"]])
+            self.assertEqual(device.commands.count(app_steps.TUNER_CHECK), 1)
+            # Each flow leaves the app's own not-responding dialog alone: the pattern names the app.
+            self.assertEqual(len(device.flows), 3)
+            for text in device.flows:
+                self.assertIn(json.dumps(app_steps.OTHERS_NOT_RESPONDING.format(name="Mon Bro")), text)
             maestro = [c for c in device.commands if c[0] == "maestro"]
             self.assertEqual(len(maestro), 3)
-            self.assertEqual(device.commands[-3:], app_steps.RESET)
-            # Each display is set, and the app stopped, before its flow.
-            first = device.commands.index(maestro[0])
-            self.assertEqual(device.commands[first - 4:first],
-                             [*app_steps.display("390"), ["adb", "shell", "am", "force-stop", "com.monbro.app"]])
+            self.assertEqual(device.commands[-len(app_steps.RESET):], app_steps.RESET)
+            # Each display is set, the app stopped and the status bar put in demo mode before each flow.
+            for variant, command in zip(app_steps.VARIANTS, maestro):
+                at = device.commands.index(command)
+                self.assertEqual(device.commands[at - 5:at],
+                                 [*app_steps.display(variant), ["adb", "shell", "am", "force-stop", "com.monbro.app"],
+                                  app_steps.DEMO])
+
+    def test_demo_mode_commands(self):
+        self.assertEqual(app_steps.DEMO[:2], ["adb", "shell"])
+        steps = app_steps.DEMO[2].split(" && ")
+        demo = "am broadcast -a com.android.systemui.demo -e command"
+        self.assertEqual(steps, ["settings put global sysui_demo_allowed 1",
+                                 "settings put secure icon_blacklist mobile,wifi,airplane,ethernet,vpn,location,sync,battery",
+                                 f"{demo} enter", f"{demo} clock -e hhmm 0840",
+                                 f"{demo} battery -e level 100 -e plugged false",
+                                 f"{demo} network -e wifi show -e level 4 -e fully true -e mobile hide -e airplane hide",
+                                 f"{demo} notifications -e visible false"])
+        # Demo mode ends with the run, its hidden icons shown again, before the display is reset.
+        self.assertEqual(app_steps.PREPARE, ["adb", "shell", "settings put global hide_error_dialogs 1"])
+        self.assertEqual(app_steps.RESET[0], ["adb", "shell", f"{demo} exit; settings delete secure icon_blacklist"])
+        self.assertEqual(app_steps.TUNER_CHECK, ["adb", "shell", "echo version=$(settings get secure sysui_tuner_version)"
+                                                                 " allowed=$(settings get global sysui_demo_allowed)"])
+        self.assertEqual(app_steps.tuner_facts("version=4 allowed=0\n"), ("4", "0"))
+        self.assertEqual(app_steps.tuner_facts("version= allowed=1"), ("null", "1"))
+        self.assertEqual(app_steps.tuner_facts(""), ("null", "null"))
+
+    def settle(self, answers):
+        """`settle` against a device that answers the tuner check with each of `answers` in turn
+        (the last one again once they run out), on a fake clock: a wait moves it by its seconds, a
+        look that times out by its whole timeout. What it printed, and the seconds it took."""
+        clock, seen = [0.0], []
+
+        def device(args, **kwargs):
+            self.assertEqual(args, app_steps.TUNER_CHECK)
+            self.assertTrue(1 <= kwargs["timeout"] <= app_steps.ADB_TIMEOUT)
+            answer = answers[min(len(seen), len(answers) - 1)]
+            seen.append(args)
+            if answer is TimeoutError:
+                clock[0] += kwargs["timeout"]
+                raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+            return done(out=answer)
+
+        def wait(seconds):
+            clock[0] += seconds
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            app_steps.settle(device, wait=wait, now=lambda: clock[0])
+        return printed.getvalue().strip(), clock[0]
+
+    NO_TUNER, SET_UP, CLEARED, = "version=null allowed=null\n", "version=4 allowed=null\n", "version=4 allowed=0\n"
+
+    def test_settle_waits_for_systemuis_first_clear(self):
+        # A new emulator: no tuner yet, a look that hangs, then its version, then its clear.
+        said, took = self.settle([self.NO_TUNER, TimeoutError] + [self.SET_UP] * 6 + [self.CLEARED])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner cleared its settings (37 s)", 37))
+        # Already cleared before the first look.
+        self.assertEqual(self.settle([self.CLEARED]), ("app-steps: SystemUI's tuner cleared its settings (0 s)", 0))
+
+    def test_settle_doesnt_wait_forever(self):
+        # A tuner set up on an earlier boot: no clear comes, and demo mode may already be allowed.
+        said, took = self.settle(["version=4 allowed=1\n"])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come",
+                                        app_steps.TUNER_CLEAR))
+        # The version seen late: 30 s from then.
+        self.assertEqual(self.settle([self.NO_TUNER] * 10 + [self.SET_UP])[1], 10 + app_steps.TUNER_CLEAR)
+        # The version seen at the last look for it: still 30 s from then.
+        said, took = self.settle([self.NO_TUNER] * app_steps.TUNER_START + [self.SET_UP])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner set up, no clear in 30 s: none to come",
+                                        app_steps.SETTLE_LIMIT))
+        # No tuner at all: the shots go on, and the log says the first display may differ.
+        said, took = self.settle([self.NO_TUNER])
+        self.assertEqual((said, took), ("app-steps: SystemUI's tuner not seen in 60 s: demo mode may not hold "
+                                        "on the first display", app_steps.TUNER_START))
+        self.assertEqual(self.settle([""])[1], app_steps.TUNER_START)
+
+    def test_settle_keeps_to_its_time_when_adb_hangs(self):
+        # Every look hangs: each gets only the time left, so it ends at 60 s, not 61 looks of 30 s.
+        said, took = self.settle([TimeoutError])
+        self.assertEqual(said, "app-steps: SystemUI's tuner not seen in 60 s: demo mode may not hold on the first display")
+        self.assertEqual(took, app_steps.TUNER_START)
+        # Hanging once the version is there: it ends 30 s after it.
+        said, took = self.settle([self.SET_UP, TimeoutError])
+        self.assertEqual(said, "app-steps: SystemUI's tuner set up, no clear in 30 s: none to come")
+        self.assertEqual(took, app_steps.TUNER_CLEAR)
+        # A look that hangs at the end of the wait for the version gets only the second left.
+        self.assertEqual(self.settle([self.NO_TUNER] * 59 + [TimeoutError, self.SET_UP])[1], app_steps.TUNER_START)
+        # The version seen at 59 s, then adb hanging: never past SETTLE_LIMIT.
+        self.assertEqual(self.settle([self.NO_TUNER] * 59 + [self.SET_UP, TimeoutError])[1], 59 + app_steps.TUNER_CLEAR)
 
     def test_a_failure_resets_the_display_keeps_maestros_output_and_names_whats_missing(self):
         out = os.path.join(self.root, "out")
         device = FakeDevice(self.STATES, fail_at="320")
         with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 320; screenshots missing \(1\): B01-empty-320\.png$"):
             app_steps.shoot("/tmp/app.apk", out, run=device)
-        self.assertEqual(device.commands[-3:], app_steps.RESET)
+        self.assertEqual(device.commands[-len(app_steps.RESET):], app_steps.RESET)
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "output-320", "logs", "maestro.log")))
         # What the emulator showed, for the failed display only.
         self.assertFalse(os.path.exists(os.path.join(out, "maestro", "diagnosis-390.txt")))
@@ -521,9 +632,22 @@ class Shoot(Scratch):
             with self.assertRaisesRegex(app_steps.StepError, "Maestro failed at 390;"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
         self.assertEqual(device.timeouts, [app_steps.display_timeout(2)] * 3)
-        self.assertEqual(app_steps.display_timeout(2), 80)
-        self.assertIn("still running at 390 after 80 s", printed.getvalue())
+        self.assertEqual(app_steps.display_timeout(2), 99.0)
+        self.assertIn("still running at 390 after 99 s", printed.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-390.txt")))
+
+    def test_demo_mode_failing_costs_only_the_repeat(self):
+        # Demo mode gets its own time; if it fails or hangs, the log says so and every state is still shot.
+        for failure in (subprocess.CalledProcessError(1, app_steps.DEMO),
+                        subprocess.TimeoutExpired(app_steps.DEMO, app_steps.DEMO_TIMEOUT)):
+            device = FakeDevice(self.STATES, demo_fails=failure)
+            out = os.path.join(self.root, f"out-{type(failure).__name__}")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_steps.shoot("/tmp/app.apk", out, run=device)
+            self.assertEqual(device.demo_timeouts, [app_steps.DEMO_TIMEOUT] * 3)
+            self.assertIn(f"demo mode not set at 390 ({type(failure).__name__}): its status bar may differ",
+                          printed.getvalue())
+            self.assertEqual(len(os.listdir(os.path.join(out, "shots"))), 6)
 
     def test_a_diagnosis_never_hides_the_failure(self):
         folder = os.path.join(self.root, "d")
@@ -815,8 +939,9 @@ def evidence_folder(root, states=("B01-home", "B01-empty"), sheets=True):
         for variant in app_steps.VARIANTS:
             write(os.path.join(folder, "shots", f"{state}-{variant}.png"), PNG)
     if sheets:
-        for variant in app_steps.VARIANTS:
-            write(os.path.join(folder, f"contact-{variant}.jpg"), JPEG)
+        for screen in sorted({app_steps.family(state) for state in states}):
+            for variant in app_steps.VARIANTS:
+                write(os.path.join(folder, f"contact-{screen}-{variant}.jpg"), JPEG)
         write(os.path.join(folder, f"beside-{states[0]}.jpg"), JPEG)
     return folder
 
@@ -851,29 +976,112 @@ class Sheets(Scratch):
             subprocess.run(["convert", "-size", "117x253", "xc:#1F5C3A", f"png:{path}"], check=True)
         app_steps.sheets(self.folder)
         shots, sheet_names, beside = app_steps.check(self.folder)
-        self.assertEqual(sheet_names, ["contact-320.jpg", "contact-390-200.jpg", "contact-390.jpg"])
+        self.assertEqual(sheet_names, ["contact-B01-320.jpg", "contact-B01-390-200.jpg", "contact-B01-390.jpg"])
         self.assertEqual(beside, ["beside-B01-home.jpg"])
-        width = subprocess.run(["identify", "-format", "%w", "jpg:" + os.path.join(self.folder, "contact-390.jpg")],
+        width = subprocess.run(["identify", "-format", "%w", "jpg:" + os.path.join(self.folder, "contact-B01-390.jpg")],
                                capture_output=True, text=True, check=True).stdout
         self.assertEqual(width, str(2 * (390 + 16)))
 
     def test_a_sheet_is_six_screenshots_wide_at_most(self):
-        states = [{"id": f"S{i}"} for i in range(8)]
-        for item in states:
-            for variant in app_steps.VARIANTS:
-                write(os.path.join(self.folder, "shots", f"{item['id']}-{variant}.png"), PNG)
-        write(os.path.join(self.folder, "states.json"), json.dumps(states))
+        states = [{"id": f"S01-{i}"} for i in range(8)]
+        self.shots(states)
         seen = []
         app_steps.sheets(self.folder, run=lambda args, **kwargs: seen.append(args))
         self.assertEqual([args[args.index("-tile") + 1] for args in seen], ["6x"] * 3)
+
+    def shots(self, states, data=PNG):
+        for item in states:
+            for variant in app_steps.VARIANTS:
+                write(os.path.join(self.folder, "shots", f"{item['id']}-{variant}.png"), data)
+        write(os.path.join(self.folder, "states.json"), json.dumps(states))
+
+    def test_one_sheet_per_screen_and_display_with_its_states_in_the_labs_order(self):
+        states = [{"id": "M04-b"}, {"id": "B02-z"}, {"id": "M04-a"}, {"id": "components-boutons"},
+                  {"id": "B02-a"}, {"id": "components-champs"}]
+        self.shots(states)
+        seen = []
+        app_steps.sheets(self.folder, run=lambda args, **kwargs: seen.append(args))
+        made = {os.path.basename(args[-1]): [os.path.basename(a)[:-len("-390.png")] for a in args
+                                              if a.startswith("png:") and a.endswith("-390.png")]
+                for args in seen}
+        self.assertEqual(sorted(made), sorted(f"contact-{screen}-{variant}.jpg" for screen in ("M04", "B02", "components")
+                                              for variant in app_steps.VARIANTS))
+        self.assertEqual(made["contact-M04-390.jpg"], ["M04-b", "M04-a"])
+        self.assertEqual(made["contact-B02-390.jpg"], ["B02-z", "B02-a"])
+        self.assertEqual(made["contact-components-390.jpg"], ["components-boutons", "components-champs"])
+        self.assertEqual([args[args.index("-tile") + 1] for args in seen], ["2x"] * 9)
+
+    def test_a_screen_too_tall_for_one_sheet_is_cut_into_pages(self):
+        # 390 points wide and 8 440 tall once scaled: two rows of 8 480-pixel tiles fit under 24 000.
+        states = [{"id": f"B05-{i:02}"} for i in range(13)]
+        self.shots(states, png(1170, 25320))
+        seen = []
+        app_steps.sheets(self.folder, run=lambda args, **kwargs: seen.append(args))
+        pages = {os.path.basename(args[-1]): sum(a.startswith("png:") for a in args) for args in seen}
+        self.assertEqual(pages, {f"contact-B05-{variant}-p{n}.jpg": count for variant in app_steps.VARIANTS
+                                 for n, count in ((1, 12), (2, 1))})
+        # Every page is laid out six screenshots wide, so a screen's pages line up.
+        self.assertEqual({args[args.index("-tile") + 1] for args in seen}, {"6x"})
+
+    def test_a_screen_of_more_pages_than_names_allow_is_refused(self):
+        self.shots([{"id": "B05-a"}])
+        with mock.patch.object(web_evidence, "pages", return_value=[["x"]] * 100):
+            with self.assertRaisesRegex(app_steps.StepError, "100 pages of B05's 390 screenshots: more than 99"):
+                app_steps.sheets(self.folder, run=lambda args, **kwargs: None)
+
+    def test_a_screenshot_no_sheet_can_hold_is_refused_by_name(self):
+        self.shots([{"id": "B05-long"}], png(1170, 40000))
+        with self.assertRaisesRegex(ValueError, "too large for a contact sheet .*B05-long-390.png"):
+            app_steps.sheets(self.folder, run=lambda args, **kwargs: None)
 
 
 class Check(Scratch):
     def test_what_shoot_and_sheets_make(self):
         shots, sheet_names, beside = app_steps.check(evidence_folder(self.root))
         self.assertEqual(len(shots), 6)
-        self.assertEqual(len(sheet_names), 3)
+        self.assertEqual(sheet_names, ["contact-B01-320.jpg", "contact-B01-390-200.jpg", "contact-B01-390.jpg"])
         self.assertEqual(beside, ["beside-B01-home.jpg"])
+
+    def test_the_readme_lists_a_screens_sheets_by_display_then_page(self):
+        names = ["contact-B05-390-p10.jpg", "contact-B05-320.jpg", "contact-A01-390.jpg", "contact-B05-390-p2.jpg"]
+        text = app_steps.readme("b", SHA, "https://example.invalid/run/1", ["B05-a-390.png"], names, [])
+        listed = re.findall(r"^- `(contact-[^`]+)`", text, re.M)
+        self.assertEqual(listed, ["contact-A01-390.jpg", "contact-B05-390-p2.jpg", "contact-B05-390-p10.jpg",
+                                  "contact-B05-320.jpg"])
+        self.assertIn("B05's contact sheet at 390 points, page 10.", text)
+        self.assertEqual(list(app_steps.DISPLAYS), list(app_steps.VARIANTS))
+
+    def test_a_sheets_name_says_its_screen_display_and_page(self):
+        self.assertEqual(app_steps.SHEET.fullmatch("contact-B02-390-200.jpg").groups(), ("B02", "390-200", None))
+        self.assertEqual(app_steps.SHEET.fullmatch("contact-B02-390-p2.jpg").groups(), ("B02", "390", "2"))
+        self.assertEqual(app_steps.SHEET.fullmatch("contact-components-320.jpg").groups(), ("components", "320", None))
+        for name in ("contact-390.jpg", "contact-B02-1280.jpg", "contact-B02-390-p0.jpg", "contact-B-02-390.jpg",
+                     "contact-B02-390.png"):
+            self.assertIsNone(app_steps.SHEET.fullmatch(name), name)
+
+    def test_each_screen_has_its_sheets_at_each_display_whole_or_in_pages(self):
+        states = ("B01-home", "M04-vide")
+        good = evidence_folder(os.path.join(self.root, "good"), states)
+        for variant in app_steps.VARIANTS:
+            os.remove(os.path.join(good, f"contact-M04-{variant}.jpg"))
+            for n in (1, 2):
+                write(os.path.join(good, f"contact-M04-{variant}-p{n}.jpg"), JPEG)
+        self.assertEqual(len(app_steps.check(good)[1]), 9)
+        cases = {
+            "a screen without its sheet": (["contact-M04-390.jpg"], []),
+            "a sheet for a screen with no screenshot": ([], ["contact-B09-390.jpg"]),
+            "one page alone": (["contact-M04-390.jpg"], ["contact-M04-390-p1.jpg"]),
+            "a page missing": (["contact-M04-390.jpg"], ["contact-M04-390-p1.jpg", "contact-M04-390-p3.jpg"]),
+            "a sheet and its pages": ([], ["contact-M04-390-p1.jpg", "contact-M04-390-p2.jpg"]),
+        }
+        for case, (removed, added) in cases.items():
+            folder = evidence_folder(os.path.join(self.root, case.replace(" ", "-")), states)
+            for name in removed:
+                os.remove(os.path.join(folder, name))
+            for name in added:
+                write(os.path.join(folder, name), JPEG)
+            with self.assertRaisesRegex(ValueError, "not a contact sheet for each screen and display", msg=case):
+                app_steps.check(folder)
 
     def test_anything_else_is_refused(self):
         cases = [
@@ -895,8 +1103,8 @@ class Check(Scratch):
         with self.assertRaisesRegex(ValueError, "screenshots missing: B01-empty-320.png"):
             app_steps.check(folder)
         folder = evidence_folder(os.path.join(self.root, "b"))
-        os.remove(os.path.join(folder, "contact-390-200.jpg"))
-        with self.assertRaisesRegex(ValueError, "a contact sheet for each display"):
+        os.remove(os.path.join(folder, "contact-B01-390-200.jpg"))
+        with self.assertRaisesRegex(ValueError, "a contact sheet for each screen and display: B01 at 390-200 has none"):
             app_steps.check(folder)
 
     def test_links_are_refused(self):
@@ -947,13 +1155,16 @@ class Publish(Scratch):
                                            wait=lambda s: None), 0)
         clone = self.evidence()
         folder = os.path.join(clone, "api/st0-app-check/0123456/app")
-        self.assertEqual(sorted(os.listdir(folder)), ["README.md", "beside-B01-home.jpg", "contact-320.jpg",
-                                                      "contact-390-200.jpg", "contact-390.jpg", "expo-go.md", "shots"])
+        self.assertEqual(sorted(os.listdir(folder)), ["README.md", "beside-B01-home.jpg", "contact-B01-320.jpg",
+                                                      "contact-B01-390-200.jpg", "contact-B01-390.jpg", "expo-go.md",
+                                                      "shots"])
         self.assertNotIn("OLD-390.png", os.listdir(os.path.join(folder, "shots")))
         self.assertTrue(os.path.isfile(os.path.join(clone, "api/st0-app-check/0123456/web/x.png")))
         with open(os.path.join(folder, "README.md"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn("`shots/`: 6 screenshots of 2 states.", text)
+        self.assertIn("- `contact-B01-390-200.jpg`: B01's contact sheet at 390 points with 200 % text.", text)
+        self.assertIn("demo mode (8:40, and no other icon)", text)
         self.assertIn("https://example.invalid/run/2", text)
         log = self.sh("git", "log", "--format=%an|%s", "-1", cwd=clone).strip()
         self.assertEqual(log, "github-actions[bot]|api/st0-app-check 0123456: app screenshots")
