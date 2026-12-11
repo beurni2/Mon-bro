@@ -327,5 +327,5 @@ The spec's targets (spec §33). They are engineering objectives to measure, on a
 - **Does it need a third party?** Not without the founder's approval (T63).
 - **Does it touch demand?** Only the eligibility predicate decides which branch sees it, at every read and write (T65).
 - **Does it touch AI?** The mode bound by the server; output validated and rendered from templates, never as model text, and every id it names inside the actor's authorized set; no mutation from an AI route; no phone, payment detail, document, competing offer or other person's data in the prompt, contact details removed first; descriptions, transcripts and catalog text treated as untrusted (prompt injection); retrieval scoped to the feature and the authorized records; nothing raw in logs (T66 to T68).
-- **Does it record audio?** Consent first, the length limit (30 seconds, FQ60's default), private storage, deleted after processing (T70).
+- **Does it record audio?** Consent first, the length limit (30 seconds, FQ60), private storage, deleted after processing (T70).
 - **Does it publish an image?** Studio-approved, rights recorded, metadata stripped, labelled exact or representative (T71).

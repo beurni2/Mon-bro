@@ -322,7 +322,7 @@ Each is written in the file's form: Context, Decision, Alternatives, Consequence
         - **FQ57. Bulk import.** **Default:** CSV with an image manifest, a dry run and duplicate review, built in Stage 8 before the pilot's seeding (cat §3.3).
         - **FQ58. The pilot's catalog depth.** **Default:** the spec's (cat §3.3, §16.2). Seed the pilot's high-demand families and variants in a few categories, then grow by merchants' submissions and Studio's "Recherches sans résultat". Read with FQ20.
         - **FQ59. The AI provider** (T63). **Default:**
-            - Cloudflare Workers AI is approved for evaluation on `dev` with synthetic or consented data;
+            - *(Superseded in the rulebook PR: FQ59's default is "not approved"; the provider needs the founder's own yes, and only synthetic text and recordings reach it before counsel's review. `docs/QUESTIONS.md` is right.)* Cloudflare Workers AI is approved for evaluation on `dev` with synthetic or consented data;
             - a real person's text or voice reaches it only after counsel's review (FQ22) and a check of its retention, processing location and terms;
             - Founder Studio shows the model in use.
         - **FQ60. Voice limits.** **Default:** the spec's (ai §11.2, §16.1). 30 seconds per recording and no daily quota. Audio is deleted after processing and within 24 hours after a failure, and transcripts are kept only for their draft's or request's life.

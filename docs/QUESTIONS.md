@@ -283,87 +283,110 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** yes. Each feature shows its own records: a request's results are its private offers alone; Le Prix du Jour shows retail quotes alone; A11's budget-against-campaign case is checked only inside Les bons plans, against a plan's maximum payable amount (ai §10.2); deduplication works within one feature.
     - The other readings: keep the build spec's mixed results beside the isolated AI guidance; or keep only spec §6's campaign beside a retail price.
     - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ52. Home's search.**
     - The AI spec: "Home search entry belongs to Trouve-moi ça" (ai §7.1), and no "public general-purpose merchant listings" (ai §1.2). The UI/UX spec's B05 is a global search, and Stage 2's api plan returns "a catalog entry or a shop in the buyer's zones" (`docs/plans/stage-2-api.md`, slice 7).
     - **Default:** B05 becomes Trouve-moi ça's entry. Its results are catalog entries with their official photographs and the honest count of eligible branches in the buyer's zones (ai §7.3). Shops aren't results; a storefront stays reachable from an offer, a pickup or a link.
     - The other readings: B05 stays global, with a separate entry for Trouve-moi ça; or shops stay among the results.
     - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ53. Generic saleable entries.**
     - The catalog spec lets a branch register an exact variant, or a generic saleable entry for unbranded goods with a precise attribute set ("local millet, 50 kg, defined grade"), and calls the family and variant hierarchy proposed (cat §2.2, §16.2).
     - **Default:** the spec's: a family and variant hierarchy, and generic saleable entries only with precise category attributes. No category-only or family-only registration.
     - The other readings: exact variants only; or broader generic entries for some categories.
     - Needed by: the api lane's catalog v2 slices (2b and 2c).
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ54. Missing products** (reopens FQ33).
     - The catalog spec proposes a review workflow for shops' missing products: draft, pending, needs information, approved, merged, rejected or withdrawn, with the shop's explicit consent "register at this branch if approved as described", which registers the product once on approval if everything still holds (cat §6.1, §6.2, §16.2). FQ33 decided accept, match or reject with a reason.
     - **Default:** the spec's. Studio reviews each before activation, with those seven states; the shop's conditional consent registers the product once, atomically, only if the approved identity and condition match, the branch is still authorized and the consent still holds. A pending product unlocks nothing (T64, T65).
     - The other readings: keep FQ33's three outcomes, with registration always a separate step by the shop.
     - Needed by: the api lane's slice 2c and the web lane's S02.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ55. A buyer's product that isn't in the catalog.**
     - The catalog spec proposes that a buyer can describe an unlisted product, keep a private draft and send a catalog suggestion; nothing is published to category merchants (cat §6.3). It calls this proposed, "not yet an explicit founder decision". A request then can't be published without a catalog identity (T64).
     - **Default:** the spec's. A private draft and a catalog suggestion; once Studio approves an identity, the buyer reviews it and publishes. A Plan d'achat may wait as a draft with a clean category placeholder. Trouve-moi ça works only for products in the catalog and registered by a branch in the buyer's zones.
     - The other readings: publish the request to branches registered for the product's family; or let Studio publish it on the buyer's behalf once approved.
     - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ56. Catalog photographs, the pilot's and `dev`'s** (reopens FQ19).
     - The catalog spec proposes square images on a neutral background, sanitized, with 160, 320, 640 and 1200 px derivatives and rights records (cat §4.2, §16.2). T50 forbids drawn, generated or stock images; T60 keeps `dev` synthetic.
     - **Default:** the spec's pipeline. The pilot's photographs come from the founder: the founder's own pictures, or images the founder has permission to use, with the basis recorded. On `dev`, synthetic entries carry the design system's labelled placeholder, approved as representative and marked synthetic; `prod` refuses a placeholder on a published entry.
     - The other readings: photographs from shops, approved by Studio; or no image required on `dev`.
     - Needed by: the api lane's slice 2b.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ57. Bulk import.**
     - The catalog spec asks for CSV with an image manifest, a dry run, duplicate detection and idempotent batches (cat §3.1, §3.3).
     - **Default:** built in Stage 8, before the pilot's seeding; until then Studio adds entries one by one.
     - The other readings: build it in Stage 2 with the editor.
     - Needed by: Stage 8.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ58. The pilot's catalog depth.**
     - The catalog spec proposes seeding high-demand families and variants in a few categories, then growing by shops' submissions and failed searches, with no exhaustive catalog before launch (cat §3.3, §14.3, §16.2).
     - **Default:** the spec's, read with FQ20: the founder chooses the pilot's categories and seed list; Studio's "Recherches sans résultat" and the submissions' backlog guide the growth.
     - The other readings: a broad catalog before the pilot.
     - Needed by: Stage 8.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ59. The AI provider** (T63).
     - The AI spec's candidates for all three roles run on Cloudflare Workers AI: Granite 4.0 H Micro (language), EmbeddingGemma 2 at 768 dimensions (embedding), Whisper Large V3 Turbo (cloud speech) (ai §2.2). The provider would see buyers' and merchants' query text and short recordings, processed outside Paris; its "retention, processing location, contract … must be reviewed before launch" (ai §16.1). ADR-003 keeps the data in Paris, and FQ22 asks counsel before real data.
     - **Default:** not approved. A third party that sees personal data needs the founder's explicit yes (T63), so this default never approves it; "defaults OK" doesn't either. Until the founder says yes, the AI routes run on the fake adapter and the manual paths. The proposal for that yes: Cloudflare Workers AI for evaluation on `dev`, with synthetic text and synthetic recordings only; a real person's text or voice, the founder's own included, reaches it only after counsel's review (FQ22) and a check of its retention, processing location and terms; Founder Studio shows the model in use. With the yes, the founder supplies a Cloudflare account and a token limited to Workers AI, and adds `api.cloudflare.com` and `developers.cloudflare.com` to the environment.
     - The other readings: approve it for `dev` with the founder's own voice and text as well, knowing they leave Paris; no provider until counsel's review; or another provider. Before use, check which EmbeddingGemma Cloudflare lists (`embeddinggemma-300m` and an `embeddinggemma-2` both appeared in its documentation on 10 December 2026).
     - Needed by: Stage 2A.
+    - Answered by the founder on 11 December 2026 ("Defaults OK" for FQ51 to FQ68, 00:07 UTC): the default, which approves nothing. The provider still needs the founder's own yes before Stage 2A.
 - **FQ60. Voice limits.**
     - The AI spec proposes recordings of typically 5 to 20 seconds and at most 30, no daily quota, audio deleted after processing and within 24 hours after a failure, and transcripts kept only for their draft's or request's life (ai §11.2, §16.1).
     - **Default:** the spec's.
     - The other readings: a shorter limit; or no cloud transcription at all.
     - Needed by: Stage 2A.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ61. The default order of proposal cards.**
     - The AI spec asks for buyer-controlled sorting with a neutral default, "receipt order proposed" (ai §10.2; AI-08). T28 asks for transparent sorting with a stable id as tie-break.
     - **Default:** receipt order, with the buyer's own sorts (comparable total, recency).
     - The other readings: comparable total first.
     - Needed by: the api lane's Stage 2 offers slice.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ62. The evaluation dataset.**
     - The AI spec proposes 1,000 labelled French cases and a consented voice corpus, with acceptance targets as a release gate (ai §18.1).
     - **Default:** Claude Code writes the harness and the synthetic part of the 1,000 cases; the founder supplies consented real text and voice samples before Stage 8's release gate, sent to the provider only after counsel's review (FQ22, FQ59); ai §18.1's targets are that gate.
     - The other readings: a smaller set for the pilot; or real samples from the start.
     - Needed by: Stage 2A (the harness), Stage 8 (the gate).
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ63. The AI budget.**
     - The AI spec asks for budget alerts at 50, 80 and 100 % and a kill switch per workflow (ai §15.3); its own estimate is US$0.47 a month at 1,000 monthly users (ai §15.2).
     - **Default:** US$25 a month across `dev` and the pilot; alerts at 50, 80 and 100 %; at 100 % inference switches off and the manual path stays.
     - The other readings: another amount; or alerts only.
     - Needed by: Stage 2A.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ64. Where the work lands.**
     - **Default:** ADR-050: catalog v2, Mes produits and the predicate in Stage 2, before Gate A; AI guidance and cloud voice for Trouve-moi ça in a new Stage 2A after Gate A; each feature's guidance in its own stage; the evaluation gate in Stage 8. Gate A comes a few slices later.
     - The other readings: everything in Stage 2; or the catalog after Gate A.
     - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ65. Where the new states go.**
     - The specs list new states (ai §19; cat §15) that the UI/UX spec's screen ids don't name.
     - **Default:** in existing families, with no new screen ids: M07 becomes Mes produits; S02 holds the catalog editor, photos, import, shop types, schemas, vocabulary and indexing; S13 AI usage, quality and searches without results; S14 models, prompts, switches and budgets; B05 to B07 Trouve-moi ça's guidance and voice; later, in their stages, B10 to B12, B15, B16, B32 to B34, M08, M13 and M23.
     - The other readings: new screen ids for Mes produits and Studio's AI pages.
     - Needed by: each lane's Stage 2 plan revision and handoff 3.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ66. The request's description.**
     - Spec §4's composer takes a category and a description; the AI spec's requirements name a catalog identity and structured attributes (ai §5.1).
     - **Default:** the description is kept (spec §4); the catalog identity and the requirements are added; shops read the buyer's description and photos as spec §4 says, never the budget (T8).
     - The other readings: structured requirements only.
     - Needed by: each lane's Stage 2 plan revision.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ67. A Plan d'offre without a catalog identity or image.**
     - The catalog spec: "Missing catalog identity or image blocks new Offering Plan publication until approved; proposed for V1" (cat §10.3).
     - **Default:** the spec's: its publication waits for Studio's approval.
     - The other readings: publish with the labelled placeholder.
     - Needed by: Stage 6.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
 - **FQ68. Demander le prix for a product that isn't in the catalog.**
     - The catalog spec: "Prix du Jour requires a published comparable variant; no invented price quote" (cat §6.3, §9.3).
     - **Default:** the spec's: Le Prix du Jour needs a published comparable variant; no inquiry is made otherwise, and the buyer can suggest the product.
     - The other readings: an inquiry by family, answered by registered branches.
     - Needed by: Stage 3.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+- **FQ69. An offer whose branch lost eligibility before the buyer revises the request.**
+    - T26 suspends an offer for an older revision until its shop reconfirms ("À reconfirmer"). T65 keeps an offer holder to the revision its offer answered: a branch that lost eligibility (a registration paused or removed, its zone dropped, its merchant suspended) sees no later revision, so it can never reconfirm, and the buyer would see an offer that can't come back. cat §8.3 keeps "lawful transactional access" for sent offers without settling this. Raised by the rulebook PR's second review (`claude/ai-catalog-r1`); reserved through the coordinator, 2026-12-11.
+    - **Default:** when the buyer publishes a revision and the offer's branch isn't eligible for it, the offer is withdrawn from the buyer's comparison with a neutral line ("Cette offre n'est plus disponible pour ta recherche modifiée."), stays readable in the buyer's history with its action disabled (T27), and the shop sees the same neutral end as any withdrawn lead, with no reason. A reservation already made keeps its snapshot (T26).
+    - The other readings: keep it suspended until the request expires; or let the branch see the revision once, only to reconfirm or withdraw.
+    - Needed by: the api lane's Stage 2 requests slice (revisions).

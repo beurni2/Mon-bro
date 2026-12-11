@@ -221,7 +221,7 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
     - no SMS provider, push provider or crash SDK until approved (FQ11 to FQ13); AI guidance and voice are in V1 by the founder's December 10 specs (FQ14, answered with the rulebook PR), and the AI provider waits for approval (FQ59);
     - Fly's hosts until a domain exists (FQ15);
     - light only (FQ18), and the missing-photo state instead of product photographs in fixtures (FQ19, reopened by FQ56);
-    - FQ51 to FQ68, the December 10 specs' proposals (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
+    - FQ51 to FQ68, the December 10 specs' proposals, whose defaults the founder accepted on 11 December 2026 ("Defaults OK"; FQ59's approves no provider) (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
     - the simulated partner until a contract (FQ21), and no `prod` data or pilot before counsel's review (FQ22).
 
 ### 0.8 Where the build departs from its sources
@@ -666,7 +666,7 @@ The reviewer also noted that the zip went straight to `main`, against `CLAUDE.md
 #### 2026-12-05 · handoff · starter-pack · PR none
 **Did:** Wrote the starter pack for `beurni2/Mon-bro`, from the founder's three specifications, his V1 handoff bundle of 5 December 2026, and his answers of 2 December. He renamed the product twice before anything reached the repository, from Faso Bro to Allo Bro on 3 December and to Mon Bro on 5 December, so nothing here uses the earlier names but the records of the changes (`docs/reference/README.md`, FQ3):
 - the sources: the build spec (`docs/mon-bro-build-spec-v1.md`, his own Markdown edition with only the wordmark's image path changed), the UI/UX spec (`docs/mon-bro-uiux-spec-v1.md`, converted from his Word file with pandoc), and the brand guide (`docs/mon-bro-brand-guide-v1.md`, transcribed). His bundle as delivered is in `docs/reference/v1-handoff/` with `docs/reference/MANIFEST-v1-handoff.sha256`, without its two `.docx` files; the UI/UX spec's 31 pictures are in `design/reference/ux-v1/` and his brand files in `design/reference/brand/`;
-- the rulebook: `CLAUDE.md`, `docs/INVARIANTS.md` (T1 to T63), `docs/TECH-DESIGN.md`, `docs/MILESTONES.md`, `docs/GITHUB.md` and `docs/DESIGN-HANDOFF.md`;
+- the rulebook: `CLAUDE.md`, `docs/INVARIANTS.md` (T1 to T73), `docs/TECH-DESIGN.md`, `docs/MILESTONES.md`, `docs/GITHUB.md` and `docs/DESIGN-HANDOFF.md`;
 - design handoff 0's brief (`docs/design/handoff-0/brief.md`): the component sheet and 23 key screens with the renders' known differences corrected;
 - the logs: `docs/DECISIONS.md` (ADR-001 to ADR-026), `docs/QUESTIONS.md` (FQ1 to FQ26), `docs/LIMITATIONS.md`, `docs/PROGRESS.md`, `docs/GATES.md` and this journal;
 - `design/reference/INVENTORY.md` (generated from the UI/UX spec's index of 72 families) and the READMEs, `README.md`, `.github/pull_request_template.md`, `.gitignore`, `.claude/settings.json` and `.yamllint.yaml`;
