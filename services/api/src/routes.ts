@@ -31,6 +31,12 @@ import {
   saveCatalogVersion,
 } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
+import {
+  archiveCatalogEntry,
+  previewCatalogArchive,
+  previewCatalogPublish,
+  publishCatalogEntry,
+} from "./catalog-publish.ts";
 import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
@@ -145,10 +151,12 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   saveCatalogVersion,
   discardCatalogDraft,
   getCatalogEntry,
+  previewCatalogPublish,
+  publishCatalogEntry,
+  previewCatalogArchive,
+  archiveCatalogEntry,
 };
 
-const SLICE_2B_PUBLISH =
-  "Stage 2, slice 2b part 3 (api/st2-catalog-publish): publishing and archiving (docs/plans/stage-2-catalog.md section 3)";
 const SLICE_2B_SEARCH =
   "Stage 2, slice 2b part 4 (api/st2-catalog-search): shop types and search (docs/plans/stage-2-catalog.md section 4)";
 const SLICE_2P =
@@ -175,10 +183,6 @@ export const PLANNED: Readonly<Record<string, string>> = {
   createShopType: SLICE_2B_SEARCH,
   updateShopType: SLICE_2B_SEARCH,
   previewShopType: SLICE_2B_SEARCH,
-  previewCatalogPublish: SLICE_2B_PUBLISH,
-  publishCatalogEntry: SLICE_2B_PUBLISH,
-  previewCatalogArchive: SLICE_2B_PUBLISH,
-  archiveCatalogEntry: SLICE_2B_PUBLISH,
   listShopTypes: SLICE_2B_SEARCH,
   searchCatalog: SLICE_2B_SEARCH,
   listCatalogBrands: SLICE_2B_SEARCH,

@@ -1382,6 +1382,100 @@ function discardRequest(
   };
 }
 
+/**
+ * A publication (publishCatalogEntry; S02) by the cell's caller of an entry's draft 1 under version 1,
+ * after the admin's same key and body before (`replay`, on `publishing.replay`); or under another
+ * version (`stale`), or with no key.
+ */
+function publishRequest(kind: "fresh" | "replay" | "stale" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": kind === "stale" ? '"7"' : '"1"' };
+    const body = { draft_number: 1 };
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-entries/${planted(world).entries.publishing.replay}/publications`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's publication answered ${answer.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch } };
+  };
+}
+
+/** A step: the world's admin previews archiving an entry; answers the preview's id. */
+async function adminArchivePreview(context: CellContext, token: string, entryId: string): Promise<string> {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/catalog-archive-previews",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { entry_id: entryId },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 200) throw new Error(`privacy: the admin's archive preview answered ${answer.body}`);
+  return answer.json<Record<string, unknown>>()["preview_id"] as string;
+}
+
+/** A step: the world's admin archives from a preview with a reason, under a key. */
+async function adminArchive(context: CellContext, token: string, previewId: string, reason: string, key: string) {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/catalog-archives",
+    headers: { authorization: `Bearer ${token}`, "idempotency-key": key },
+    payload: { preview_id: previewId, reason },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 201) throw new Error(`privacy: the admin's archive answered ${answer.body}`);
+}
+
+/**
+ * An archive (archiveCatalogEntry; S02) of a preview of the world's admin's, of a new published
+ * family, with a planted reason, after the steps `kind` names: the same key and body archived before
+ * (a replay), the same key with another reason, a draft of the family saved since (the preview
+ * stale), another operator's preview, or no key. A reason is in the archive's answer, which Studio's
+ * admin alone reads.
+ */
+function archiveRequest(kind: "fresh" | "replay" | "mismatch" | "stale" | "foreign" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const admin = await adminToken(context);
+    const reasonOf = (label: string) => nameSentinel(label, ["studio.admin"]);
+    const reason = reasonOf(`an archive's reason (${kind})`);
+    const sentinels: Sentinel[] = [...admin.sentinels, reason];
+    const key = randomUUID();
+    let previewId: string;
+    if (kind === "foreign") previewId = await w.foreignArchivePreview();
+    else {
+      const entry = await w.archivable();
+      previewId = await adminArchivePreview(context, admin.token, entry);
+      if (kind === "replay") await adminArchive(context, admin.token, previewId, reason.name, key);
+      if (kind === "mismatch") {
+        const first = reasonOf("the first archive's reason under the key");
+        sentinels.push(first);
+        await adminArchive(context, admin.token, previewId, first.name, key);
+      }
+      if (kind === "stale") {
+        const saved = await context.inject({
+          method: "PUT",
+          url: `/v1/studio/catalog-entries/${entry}/draft`,
+          headers: { authorization: `Bearer ${admin.token}`, "if-match": '"1"' },
+          payload: { aliases: [random("alias")] },
+          as: AS_ADMIN,
+        });
+        if (saved.statusCode !== 200) throw new Error(`privacy: the admin's save answered ${saved.body}`);
+      }
+    }
+    return {
+      body: { preview_id: previewId, reason: reason.name },
+      ...(kind === "keyless" ? {} : { headers: { "idempotency-key": key } }),
+      sentinels,
+    };
+  };
+}
+
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
 export const MATRIX: readonly Row[] = [
   {
@@ -3709,6 +3803,159 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: (world) => ({ entry_id: planted(world).entries.archived }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A publication's checks (S02; cat §3.2): the draft's public card as it will read, its title
+    // planted for Studio's admin alone, who alone reads a draft; the probable duplicates.
+    operationId: "previewCatalogPublish",
+    states: [
+      {
+        name: "a family never published, its title planted",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.draft }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a published family with a draft of its next version, and its variants",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a published variant with no draft",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.variant }),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("prd") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A publication (T54): its receipt, the locks, the entry's version, the draft as read, the checks.
+    operationId: "publishCatalogEntry",
+    states: [
+      {
+        name: "a family's draft that passes every check",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.publishing.fresh }),
+        request: publishRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.publishing.replay }),
+        request: publishRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a draft without an image (the check `image`)",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.draft }),
+        request: publishRequest("fresh"),
+        cells: ADMIN_ONLY(studio(409, "CATALOG_CHECKS_FAILED")),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        request: publishRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a published variant with no draft",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.variant }),
+        request: publishRequest("fresh"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        request: publishRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("prd") }),
+        request: publishRequest("fresh"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // An archive's preview (S02; cat §2.3): counts only (T8), for the operator who made it.
+    operationId: "previewCatalogArchive",
+    states: [
+      {
+        name: "a published family with its variants",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: { entry_id: planted(world).entries.family } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a family never published",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: { entry_id: planted(world).entries.draft } }),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        request: () => Promise.resolve({ body: { entry_id: random("prd") } }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // An archive (T54): its receipt, the entry's Stage 1 row then the entry locked, the preview
+    // checked again; the reason, Studio's admin's alone.
+    operationId: "archiveCatalogEntry",
+    states: [
+      {
+        name: "a fresh preview",
+        database: "answers",
+        request: archiveRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: archiveRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        request: archiveRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a draft of the entry saved since",
+        database: "answers",
+        request: archiveRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "another operator's preview",
+        database: "answers",
+        request: archiveRequest("foreign"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: archiveRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
     ],
   },

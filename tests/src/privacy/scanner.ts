@@ -47,6 +47,7 @@ const ERROR_FIELDS = [
   "retry_after_seconds",
   "available",
   "missing",
+  "failed_checks",
 ];
 
 /** A staff grant's fields (the contract's StaffGrant), for its owner and for the person who accepted it. */
@@ -78,6 +79,42 @@ const SCANNED_VALUES = {
   NumberValue: ["type", "key", "label", "display", "on_card", "value"],
   BooleanValue: ["type", "key", "label", "display", "on_card", "value"],
   CatalogFamilyRef: ["id", "title"],
+} as const;
+
+/** A catalog entry's public card, for everyone and for Studio's preview of a publication. */
+const SCANNED_CARD = {
+  CatalogFamilyEntry: [
+    "kind",
+    "id",
+    "title",
+    "attributes",
+    "status",
+    "version",
+    "category_id",
+    "schema_version",
+    "required_attribute_keys",
+    "variants",
+  ],
+  CatalogVariantEntry: [
+    "kind",
+    "id",
+    "title",
+    "attributes",
+    "brand",
+    "model",
+    "grade",
+    "generic",
+    "pack",
+    "status",
+    "version",
+    "category_id",
+    "schema_version",
+    "family",
+    "conditions",
+    "merged_into",
+  ],
+  CatalogVariantSummary: ["id", "title", "attributes", "brand", "model", "grade", "generic", "pack"],
+  CatalogVariantRef: ["id", "title"],
 } as const;
 
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
@@ -116,38 +153,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ...SCANNED_ATTRIBUTES,
     // A published catalog entry, published or archived (cat §2.3, §11): never a draft, an alias, a
     // barcode, an operator or a registration count.
-    CatalogFamilyEntry: [
-      "kind",
-      "id",
-      "title",
-      "attributes",
-      "status",
-      "version",
-      "category_id",
-      "schema_version",
-      "required_attribute_keys",
-      "variants",
-    ],
-    CatalogVariantEntry: [
-      "kind",
-      "id",
-      "title",
-      "attributes",
-      "brand",
-      "model",
-      "grade",
-      "generic",
-      "pack",
-      "status",
-      "version",
-      "category_id",
-      "schema_version",
-      "family",
-      "conditions",
-      "merged_into",
-    ],
-    CatalogVariantSummary: ["id", "title", "attributes", "brand", "model", "grade", "generic", "pack"],
-    CatalogVariantRef: ["id", "title"],
+    ...SCANNED_CARD,
     ...SCANNED_VALUES,
     Error: ERROR_FIELDS,
   },
@@ -460,6 +466,15 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     StudioCatalogImageRef: ["id", "kind"],
     ...SCANNED_VALUES,
+    // Publishing and archiving (S02; cat §2.3, §3.2): the checks, the probable duplicates, the public
+    // card as it will read; an archive's counts, never what they count (T8); the archive made.
+    CatalogPublishPreview: ["entry_id", "draft_number", "checks", "publishable", "duplicates", "card", "server_time"],
+    CatalogCheck: ["check", "passed"],
+    StudioCatalogEntryRef: ["id", "kind", "title"],
+    ...SCANNED_CARD,
+    CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
+    "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
+    CatalogArchive: ["id", "entry", "reason", "by", "archived_at"],
   },
 };
 

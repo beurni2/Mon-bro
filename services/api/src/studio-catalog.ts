@@ -22,6 +22,8 @@ import {
   proposedOf,
   type ProposalRow,
 } from "./catalog.ts";
+import { familyAgrees, familyKeysStated } from "./catalog-checks.ts";
+import { contentOf, entriesById } from "./catalog-entries.ts";
 import { baseSize, fold, searchText, searchWords, variantLabel } from "./catalog-text.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -220,7 +222,7 @@ async function acceptedVariant(
   tx: postgres.TransactionSql,
   row: ProposalRow,
   at: string,
-): Promise<{ id: string } | null> {
+): Promise<{ id: string; productId: string } | null> {
   const [held] = await tx`SELECT 1 FROM app.variant WHERE equivalence_key = ${row.equivalence_key}`;
   if (held !== undefined) return null;
   const nameKey = fold(row.product_name);
@@ -253,16 +255,39 @@ async function acceptedVariant(
     ON CONFLICT DO NOTHING
     RETURNING id
   `;
-  return variant ?? null;
+  return variant === undefined ? null : { id: variant.id, productId: product.id };
+}
+
+/**
+ * Whether the variant an accept adopted agrees with the family it joined, as a publication's checks
+ * require of a variant (./catalog-checks.ts `family`, and the family's half of `required_attributes`):
+ * the family not archived, and each value its published version states, and each key it requires of
+ * its variants, stated by the variant. A family Stage 1's catalog carried over states and requires
+ * nothing; one Studio published may (docs/plans/stage-2-catalog.md section 3.1). The schema's own
+ * required attributes stay a carried-over variant's reading (section 2.3).
+ */
+async function agreesWithFamily(tx: postgres.TransactionSql, variantId: string, familyId: string): Promise<boolean> {
+  const rows = await entriesById(tx, [variantId, familyId]);
+  const variant = rows.get(variantId)?.published ?? null;
+  const family = rows.get(familyId);
+  if (variant === null || family === undefined)
+    throw new Error("studio-catalog: an adopted variant or its family is gone");
+  const facts = {
+    published: family.published === null ? null : contentOf(family.published),
+    archived: family.archived_us !== null,
+  };
+  const content = contentOf(variant);
+  return familyAgrees(content, facts) && familyKeysStated(content, facts);
 }
 
 /**
  * Decides a proposal waiting for Studio (decideCatalogProposal; S02), for admin: the proposal locked,
  * and a match's variant shared, so a merge can't take it meanwhile; then the clock, the policy and
  * the state (a decided proposal answers STATE_CONFLICT before anything about the body). A match names
- * an active variant, else NOT_FOUND naming `variant_id`; an accept of a key a variant holds, or in a
- * category whose schema versions are all drafts, answers INVALID_REQUEST naming `outcome`. An
- * accepted variant joins the catalog at once. Nothing is written on a refusal.
+ * an active variant, else NOT_FOUND naming `variant_id`; an accept of a key a variant holds, in a
+ * category whose schema versions are all drafts, or into a family that's archived or states what the
+ * variant doesn't (`agreesWithFamily`), answers INVALID_REQUEST naming `outcome`. An accepted variant
+ * joins the catalog at once. Nothing is written on a refusal.
  */
 export async function decideCatalogProposal(
   deps: Deps,
@@ -325,7 +350,9 @@ export async function decideCatalogProposal(
         // schema saves take it (ADR-051): a category whose schema versions are all drafts refuses
         // (publish its schema first); one with none gets version 1 from its variants' specs. The
         // lock first, then the reads, in statements of their own, so they see what a save or a
-        // publication committed while this waited.
+        // publication committed while this waited. The family the variant joins (its product's entry,
+        // when it has one) is shared first, so it isn't archived, or published again, meanwhile.
+        await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${made.productId} FOR SHARE`;
         const [held] = await tx`SELECT 1 FROM app.category WHERE id = ${row.category_id} FOR NO KEY UPDATE`;
         if (held === undefined) throw new Error("studio-catalog: a proposal's category is gone");
         const [schemas] = await tx<{ versions: number; published: number; family: string; family_made: boolean }[]>`
@@ -342,6 +369,9 @@ export async function decideCatalogProposal(
           return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
         }
         await tx`SELECT app.adopt_catalog_variant(${made.id}, ${at}::timestamptz, ${operator.userId})`;
+        if (!(await agreesWithFamily(tx, made.id, made.productId))) {
+          return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
+        }
         variantId = made.id;
         // What the adoption published goes to the outbox as Studio's own publications do (T55): the
         // category's first schema version, when it made one; the family, when it was new; the variant.

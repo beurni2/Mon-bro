@@ -104,6 +104,16 @@ describe("the equivalence key (spec §6, §26)", () => {
     expect(equivalenceKey(polo([m]))).not.toBe(equivalenceKey(polo([{ ...m, value: "L" }])));
     expect(equivalenceKey(polo([]))).not.toBe(equivalenceKey(polo([m])));
   });
+
+  it("adds a catalog variant's folded model after the rest, and reads a key without one as Stage 1's", () => {
+    const tv = { productName: "Téléviseur", brand: "Écranor", pack: { count: 1 }, specs: [] };
+    expect(equivalenceKey({ ...tv, model: undefined })).toBe(equivalenceKey(tv));
+    expect(equivalenceKey({ ...tv, model: "43EX1" })).not.toBe(equivalenceKey({ ...tv, model: "50EX1" }));
+    expect(equivalenceKey({ ...tv, model: "43-ex 1" })).toBe(equivalenceKey({ ...tv, model: "43 EX 1" }));
+    const parts = (key: string) => JSON.parse(key) as unknown[];
+    expect(parts(equivalenceKey({ ...tv, model: "43EX1" }))).toEqual([...parts(equivalenceKey(tv)), "43ex1"]);
+    expect(searchText({ ...tv, model: "43EX1" }, "Écranor 43EX1").split(" ")).toContain("43ex1");
+  });
 });
 
 describe("the label", () => {
