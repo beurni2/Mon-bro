@@ -3,10 +3,12 @@
 # (tools/ops/src/deploy.ts), so there is no [build]; its command is the image's own
 # (infra/site/Dockerfile). It has no secret.
 #
-# Only public values are set here (T57): the API's address is the contract's `dev` server, which the
-# site's server calls for W03 (getPublicStorefront, listStorefrontReviews); SUPABASE_URL is the API's
-# own (infra/api/fly.toml), whose Storage host the site's img-src allows for a storefront's photos.
-# Without either the site still starts and answers /, and a storefront shows its unavailable state.
+# Only public values are set here (T57), for W03, which the web lane builds on web/st2-storefront:
+# the API's address is the contract's `dev` server, which the site's server will call
+# (getPublicStorefront, listStorefrontReviews); SUPABASE_URL is the API's own (infra/api/fly.toml),
+# whose Storage host the site's img-src will allow for a storefront's photos. The site never calls
+# Supabase (T15): the address only names where the API's signed photo URLs point. Without either
+# value the site still starts and answers / (`ops deploy` checks it so, tools/ops/src/web-image.ts).
 # tools/ops/src/deploy-files.test.ts reads this file against the Dockerfile and the repository.
 
 app = "monbro-site-dev"

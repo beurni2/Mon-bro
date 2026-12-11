@@ -246,14 +246,14 @@ describe.each(APPS)("infra/%s/fly.toml", (app) => {
     const env = toml().get("env")?.[0] ?? {};
     expect(Object.keys(env)).toEqual(ENV_ALLOWED[app]);
     for (const name of Object.keys(env)) expect(name).not.toMatch(SECRET_LIKE);
-    if (app === "api") {
-      expect(env["MONBRO_ENV"]).toBe("dev");
+    if (app === "api") expect(env["MONBRO_ENV"]).toBe("dev");
+    if (app === "api" || app === "site") {
       // `dev`'s Supabase project, as tools/ci/ops_steps.py pins it: a public address, its ref public.
+      // The site's is the API's own, whose Storage host its img-src will allow for W03's photos.
       const ref = /^DEV_PROJECT_REF = "([a-z]{20})"$/mu.exec(read("tools/ci/ops_steps.py"))?.[1];
       expect(env["SUPABASE_URL"]).toBe(`https://${ref ?? "(none)"}.supabase.co`);
     }
     if (app === "site") {
-      // The API's own Storage address, whose host the site's img-src allows (W03's photos).
       const api = flyToml("infra/api/fly.toml").get("env")?.[0] ?? {};
       expect(env["SUPABASE_URL"]).toBe(api["SUPABASE_URL"]);
     }
