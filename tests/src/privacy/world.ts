@@ -291,7 +291,8 @@ export interface PlantedWorld extends World {
    * The categories (S02; cat §3.1), each at version 1. The world's own has schema version 1
    * published and version 2 a draft, whose attribute's label is planted for Studio's admin alone;
    * under it, a subcategory (`taken`, its name) and a category under that (`leaf`, three deep);
-   * `closed`, a closed category, its schema published; `unpublished`, its version 1 a draft. And one
+   * `closed`, a closed category, its schema published, and `underClosed`, open under it, its schema
+   * published too; `unpublished`, its version 1 a draft. And one
    * for each change the admin's cells make: `saved` (published, with a draft), and `publishing`'s,
    * each with a draft to publish.
    */
@@ -299,6 +300,7 @@ export interface PlantedWorld extends World {
     readonly leaf: string;
     readonly taken: string;
     readonly closed: string;
+    readonly underClosed: string;
     readonly unpublished: string;
     readonly saved: string;
     readonly publishing: Readonly<Record<"fresh" | "replay" | "mismatch", string>>;
@@ -491,6 +493,7 @@ export async function plantWorld(
   const subcategoryName = random("Rayon");
   const leaf = random("cat");
   const closedCategory = random("cat");
+  const underClosed = random("cat");
   const unpublished = random("cat");
   const saved = random("cat");
   const publishing = { fresh: random("cat"), replay: random("cat"), mismatch: random("cat") };
@@ -543,9 +546,11 @@ export async function plantWorld(
     await tx`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
              VALUES (${subcategory}, ${subcategoryName}, ${category}, true, ${AT}, ${AT})`;
     await tx`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
-             VALUES (${leaf}, ${random("Rayon")}, ${subcategory}, true, ${AT}, ${AT})`;
+             VALUES (${leaf}, ${random("Rayon")}, ${subcategory}, true, ${AT}, ${AT}),
+                    (${underClosed}, ${random("Rayon")}, ${closedCategory}, true, ${AT}, ${AT})`;
     await plantSchema(tx, category, "both", draftLabel.name);
     await plantSchema(tx, closedCategory, "published");
+    await plantSchema(tx, underClosed, "published");
     for (const [id, schema] of [
       [unpublished, "draft"],
       [saved, "both"],
@@ -1481,7 +1486,7 @@ export async function plantWorld(
                 pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
       return id;
     },
-    categories: { leaf, taken: subcategoryName, closed: closedCategory, unpublished, saved, publishing },
+    categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
     async remove() {
       await removeAccounts(sql, phones, installations);
       const localities = [locality, listed, closed, changes];

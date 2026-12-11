@@ -17,6 +17,7 @@ const LATER = "2026-12-02T09:40:00Z";
 const CHECK = "23514";
 const UNIQUE = "23505";
 const REFUSED = "23000";
+const FOREIGN_KEY = "23503";
 const REQUEST = `req_${"c".repeat(22)}`;
 
 const id = (prefix: string) => randomId(prefix);
@@ -69,6 +70,21 @@ describe("a category's depth (the journal's follow-up from PR #42's reviews)", (
       await tx`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at, depth)
                VALUES (${told}, ${id("Rayon")}, ${second}, true, ${AT}, ${AT}, 1)`;
       expect(await depthOf(tx, told)).toBe(3);
+    });
+  });
+
+  it("refuses a child listed before its parent in one insert, so no chain grows past 3 under a wrong depth", async () => {
+    await rolledBack(sql, async (tx) => {
+      const top = await category(tx);
+      const [parent, child] = [id("cat"), id("cat")];
+      const both = (sp: TransactionSql, first: [string, string], second: [string, string]) =>
+        sp`INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
+           VALUES (${first[0]}, ${id("Rayon")}, ${first[1]}, true, ${AT}, ${AT}),
+                  (${second[0]}, ${id("Rayon")}, ${second[1]}, true, ${AT}, ${AT})`;
+      expect(await sqlState(tx, (sp) => both(sp, [child, parent], [parent, top]))).toBe(FOREIGN_KEY);
+      expect(await sqlState(tx, (sp) => both(sp, [parent, top], [child, parent]))).toBe("none");
+      expect([await depthOf(tx, parent), await depthOf(tx, child)]).toEqual([2, 3]);
+      expect(await sqlState(tx, (sp) => category(sp, id("cat")))).toBe(FOREIGN_KEY);
     });
   });
 
@@ -230,6 +246,7 @@ describe("the audit trail and the outbox (spec §19; T55)", () => {
         expect(await sqlState(tx, (sp) => audit(sp, action))).toBe("none");
       }
       expect(await sqlState(tx, (sp) => audit(sp, "category.delete"))).toBe(CHECK);
+      // Other actions still need their reason: only the three new ones may go without (`reason_given`).
       expect(await sqlState(tx, (sp) => audit(sp, "catalog.merge", "category"))).toBe(CHECK);
       expect(
         await sqlState(

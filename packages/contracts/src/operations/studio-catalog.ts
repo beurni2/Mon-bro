@@ -27,7 +27,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/categories",
     summary: "Create a category",
     description:
-      "A new category, at most three deep (the journal's follow-up from PR #42's reviews), offered at once; its schema starts as an empty draft. A parent already three deep answers INVALID_REQUEST naming `parent_id`; a sibling with the same name, whatever its accents, case or punctuation, INVALID_REQUEST naming `name`.",
+      "A new category, at most three deep (the journal's follow-up from PR #42's reviews), offered at once; its schema starts as an empty draft. A parent that isn't there answers NOT_FOUND naming `parent_id`; one already three deep, INVALID_REQUEST naming `parent_id`; a sibling with the same name, whatever its accents, case or punctuation, INVALID_REQUEST naming `name`.",
     studioRoles: ["admin"],
     idempotent: true,
     body: sc.StudioCategoryCreate,
@@ -60,7 +60,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/categories/{category_id}/schema-publications",
     summary: "Publish a category's schema",
     description:
-      "Publishes the draft schema as read: it never changes again (cat §3.1). Entries keep the version they follow until a new version of theirs follows this one. A draft that changed since it was read answers VERSION_CONFLICT; a category with no draft, STATE_CONFLICT.",
+      "Publishes the draft schema as read: it never changes again (cat §3.1). Entries keep the version they follow until a new version of theirs follows this one. A draft that changed since it was read answers VERSION_CONFLICT; a category with no draft, STATE_CONFLICT; a `draft_number` that isn't the draft's, INVALID_REQUEST naming `draft_number`.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

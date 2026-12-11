@@ -302,6 +302,9 @@ describe("publishing a schema (publishCategorySchema)", () => {
       schema: { number: 1, attributes: [screen(), wifi()] },
       draft_schema: { number: 2, attributes: [screen()] },
     });
+    const late = await publish(id, 1, 2, key, "Première version du rayon.");
+    expect(late.statusCode).toBe(201);
+    expect(late.body).toBe(answer.body);
     const [audit] = await kit.sql<{ actor_id: string; reason: string }[]>`
       SELECT actor_id, reason FROM app.audit_event WHERE target_id = ${id} AND action = 'category_schema.publish'`;
     expect(audit).toEqual({ actor_id: admin.id, reason: "Première version du rayon." });
@@ -316,14 +319,18 @@ describe("publishing a schema (publishCategorySchema)", () => {
     const id = category["id"] as string;
     await published(id, [screen()]);
     const now = (await read(id)).json<Json>()["version"] as number;
-    expect((await publish(id, 2, now)).json<Json>()["code"]).toBe("STATE_CONFLICT");
+    const undrafted = await publish(id, 2, now);
+    expect(undrafted.statusCode).toBe(409);
+    expect(undrafted.json<Json>()["code"]).toBe("STATE_CONFLICT");
     expect((await save(id, [screen(), wifi()], now)).statusCode).toBe(200);
     const stale = await publish(id, 2, now);
     expect(stale.statusCode).toBe(409);
     expect(stale.json<Json>()).toMatchObject({ code: "VERSION_CONFLICT", current_version: now + 1 });
     const wrong = await publish(id, 1, now + 1);
+    expect(wrong.statusCode).toBe(422);
     expect(wrong.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "draft_number" });
     const keyless = await publish(id, 2, now + 1, null);
+    expect(keyless.statusCode).toBe(422);
     expect(keyless.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "Idempotency-Key" });
     expect((await publish(`cat_${randomUUID().slice(0, 8)}`, 1, 1, null)).statusCode).toBe(404);
   });
@@ -349,11 +356,101 @@ describe("the public schema (getCategorySchema)", () => {
     const leaf = await made(undefined, middle["id"] as string);
     await published(leaf["id"] as string, [screen()]);
     expect((await schemaOf(leaf["id"] as string)).statusCode).toBe(200);
-    await kit.sql`UPDATE app.category SET active = false WHERE id = ${top["id"] as string}`;
-    expect((await schemaOf(leaf["id"] as string)).statusCode).toBe(404);
-    const offered = (await call(kit, "GET", "/v1/categories", undefined)).json<{ items: Json[] }>().items;
-    expect(offered.map((item) => item["id"])).not.toContain(leaf["id"]);
-    await kit.sql`UPDATE app.category SET active = true WHERE id = ${top["id"] as string}`;
-    expect((await schemaOf(leaf["id"] as string)).statusCode).toBe(200);
+    for (const closed of [top, middle, leaf]) {
+      await kit.sql`UPDATE app.category SET active = false WHERE id = ${closed["id"] as string}`;
+      const answer = await schemaOf(leaf["id"] as string);
+      expect(answer.statusCode).toBe(404);
+      expect(answer.json<Json>()["code"]).toBe("NOT_FOUND");
+      const offered = (await call(kit, "GET", "/v1/categories", undefined)).json<{ items: Json[] }>().items;
+      expect(offered.map((item) => item["id"])).not.toContain(leaf["id"]);
+      await kit.sql`UPDATE app.category SET active = true WHERE id = ${closed["id"] as string}`;
+      expect((await schemaOf(leaf["id"] as string)).statusCode).toBe(200);
+    }
+  });
+});
+
+/**
+ * Runs `requests` while this test holds the category's row, until each waits on it, then lets them go,
+ * so every one starts before any finishes, in an order Postgres picks.
+ */
+async function whileHeld(id: string, requests: (() => Promise<LightMyRequestResponse>)[]) {
+  const started: Promise<LightMyRequestResponse>[] = [];
+  await kit.sql.begin(async (tx) => {
+    await tx`SELECT 1 FROM app.category WHERE id = ${id} FOR NO KEY UPDATE`;
+    for (const request of requests) started.push(request());
+    for (let look = 0; ; look += 1) {
+      const [row] = await kit.sql<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND query LIKE '%FOR NO KEY UPDATE OF c%'
+      `;
+      if ((row?.waiting ?? 0) >= requests.length) break;
+      if (look === 250) throw new Error("categories: the requests never waited on the category");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  });
+  return Promise.all(started);
+}
+
+describe("two operators at once (T54)", () => {
+  it("makes one category of two names written alike, created together, and refuses the other", async () => {
+    const parent = await made();
+    const name = `Téléviseurs ${tag} ${randomUUID().slice(0, 8)}`;
+    const answers = await Promise.all([
+      create({ name, parent_id: parent["id"] }),
+      create({ name: name.toUpperCase().replace("É", "E"), parent_id: parent["id"] }),
+    ]);
+    for (const answer of answers) if (answer.statusCode === 201) places.track(answer.json<Json>()["id"] as string);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 422]);
+    expect(answers.find((answer) => answer.statusCode === 422)?.json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "name",
+    });
+    const rows = await kit.sql`SELECT 1 FROM app.category WHERE parent_id = ${parent["id"] as string}`;
+    expect(rows).toHaveLength(1);
+  });
+
+  it("lets one of two saves under one version through, and answers the other with the version now", async () => {
+    const id = (await made())["id"] as string;
+    const answers = await whileHeld(id, [() => save(id, [screen()], 1), () => save(id, [wifi()], 1)]);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409]);
+    expect(answers.find((answer) => answer.statusCode === 409)?.json<Json>()).toMatchObject({
+      code: "VERSION_CONFLICT",
+      current_version: 2,
+    });
+    const drafts = await kit.sql`SELECT 1 FROM app.category_schema WHERE category_id = ${id}`;
+    expect(drafts).toHaveLength(1);
+  });
+
+  it("lets a save or a publication under one version through, never both", async () => {
+    const id = (await made())["id"] as string;
+    expect((await save(id, [screen()], 1)).statusCode).toBe(200);
+    const answers = await whileHeld(id, [() => save(id, [screen(), wifi()], 2), () => publish(id, 1, 2)]);
+    const statuses = answers.map((answer) => answer.statusCode);
+    expect(statuses.filter((status) => status === 409)).toHaveLength(1);
+    expect(statuses.filter((status) => status === 200 || status === 201)).toHaveLength(1);
+    expect(answers.find((answer) => answer.statusCode === 409)?.json<Json>()).toMatchObject({
+      code: "VERSION_CONFLICT",
+      current_version: 3,
+    });
+    const after = (await read(id)).json<Json>();
+    if (statuses.includes(201)) {
+      expect(after).toMatchObject({ version: 3, schema: { number: 1, attributes: [screen()] } });
+      expect(after["draft_schema"]).toBeUndefined();
+    } else {
+      expect(after).toMatchObject({ version: 3, draft_schema: { number: 1, attributes: [screen(), wifi()] } });
+      expect(after["schema"]).toBeUndefined();
+    }
+  });
+
+  it("answers one publication sent twice at once with one answer, and publishes once", async () => {
+    const id = (await made())["id"] as string;
+    expect((await save(id, [screen()], 1)).statusCode).toBe(200);
+    const key = randomUUID();
+    const answers = await Promise.all([publish(id, 1, 2, key), publish(id, 1, 2, key)]);
+    expect(answers.map((answer) => answer.statusCode)).toEqual([201, 201]);
+    expect(answers[0].body).toBe(answers[1].body);
+    const events = await kit.sql`
+      SELECT 1 FROM app.outbox_event WHERE event_type = 'category_schema.published' AND aggregate_id = ${id}`;
+    expect(events).toHaveLength(1);
   });
 });

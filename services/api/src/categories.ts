@@ -142,7 +142,11 @@ async function categoryRows(sql: postgres.Sql | postgres.TransactionSql, one: st
   `;
 }
 
-/** The category locked for a change: its version and its draft's number, or null for none. */
+/**
+ * The category locked for a change: its version and its draft's number, or null for none. `FOR NO KEY
+ * UPDATE`: a change writes only the version and `updated_at`, so a child created under the category
+ * meanwhile (its foreign key's `FOR KEY SHARE`) doesn't wait for it.
+ */
 async function lockCategory(
   tx: postgres.TransactionSql,
   categoryId: string,
@@ -151,7 +155,7 @@ async function lockCategory(
     SELECT c.version,
            (SELECT number FROM app.category_schema s WHERE s.category_id = c.id AND s.state = 'draft') AS draft
     FROM app.category c WHERE c.id = ${categoryId}
-    FOR UPDATE OF c
+    FOR NO KEY UPDATE OF c
   `;
   return row ?? null;
 }
@@ -278,6 +282,9 @@ export async function saveCategorySchemaDraft(
   const body = request.body as { attributes: Attribute[] };
   const expected = ifMatch(request.headers["if-match"]);
   return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
+    // The policy before any lock, so a role it refuses holds nothing; again after the lock (T54).
+    const first = studioActor(request, "saveCategorySchemaDraft", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
     const locked = await lockCategory(tx, categoryId);
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "saveCategorySchemaDraft", now);
@@ -346,6 +353,9 @@ export async function publishCategorySchema(
     mayReplay: (tx: postgres.TransactionSql) => refusalBefore(deps, request, "publishCategorySchema", categoryId, tx),
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    // The policy before any lock, so a role it refuses holds nothing; again after the lock (T54).
+    const first = studioActor(request, "publishCategorySchema", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
     const locked = await lockCategory(tx, categoryId);
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "publishCategorySchema", now);

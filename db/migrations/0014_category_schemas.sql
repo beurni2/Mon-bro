@@ -32,19 +32,25 @@ ALTER TABLE app.category
   ALTER COLUMN depth SET NOT NULL,
   ADD CONSTRAINT category_depth CHECK (depth BETWEEN 1 AND 3);
 
--- A new category's depth comes from its parent, whatever the insert says. A parent that doesn't
--- exist gives depth 1 here, and the foreign key then refuses the row, as it did before this
--- migration; so does a category named as its own parent, by its check.
+-- A new category's depth comes from its parent, whatever the insert says. A parent not there yet is
+-- refused here, as the foreign key would refuse it: the foreign key is checked only at the end of
+-- the statement, so a child listed before its parent in one insert would otherwise take depth 1 and
+-- stay (part 1's review). A category named as its own parent is left to its check, as before
+-- this migration.
 CREATE FUNCTION app.place_category() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   above smallint;
 BEGIN
-  IF NEW.parent_id IS NULL THEN
+  IF NEW.parent_id IS NULL OR NEW.parent_id = NEW.id THEN
     NEW.depth := 1;
   ELSE
     SELECT depth INTO above FROM app.category WHERE id = NEW.parent_id;
-    NEW.depth := COALESCE(above + 1, 1);
+    IF above IS NULL THEN
+      RAISE EXCEPTION 'app.category: its parent is not there'
+        USING ERRCODE = 'foreign_key_violation';
+    END IF;
+    NEW.depth := above + 1;
   END IF;
   RETURN NEW;
 END

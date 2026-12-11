@@ -3338,6 +3338,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(404, "NOT_FOUND")),
       },
       {
+        name: "an open category under a closed one, its schema published",
+        database: "answers",
+        params: (world) => ({ category_id: planted(world).categories.underClosed }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
         name: "a category with only a draft",
         database: "answers",
         params: (world) => ({ category_id: planted(world).categories.unpublished }),

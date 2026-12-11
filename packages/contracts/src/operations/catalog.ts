@@ -196,7 +196,7 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/categories/{category_id}/schema",
     summary: "Read a category's attributes",
     description:
-      "The category's published attribute schema, for the composer's manual form and the filters (cat §3.1; ai §5.2). A category without a published schema answers NOT_FOUND. Public.",
+      "The category's published attribute schema, for the composer's manual form and the filters (cat §3.1; ai §5.2). A category without a published schema, or not offered (closed, or under a closed category), answers NOT_FOUND. Public.",
     public: true,
     ok: { status: 200, json: CategorySchema },
   },
