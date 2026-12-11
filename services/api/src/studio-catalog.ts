@@ -322,21 +322,61 @@ export async function decideCatalogProposal(
         if (made === null) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
         // The variant joins the catalog as a published variant of its product's family (ADR-044;
         // db/migrations/0015 `app.adopt_catalog_variant`), under the category's lock, as Studio's
-        // schema saves take it: a category whose schema versions are all drafts refuses (publish its
-        // schema first); one with none gets version 1 from its variants' specs.
-        const [schemas] = await tx<{ versions: number; published: number }[]>`
-          SELECT (SELECT count(*)::int FROM app.category_schema s WHERE s.category_id = c.id) AS versions,
+        // schema saves take it (ADR-051): a category whose schema versions are all drafts refuses
+        // (publish its schema first); one with none gets version 1 from its variants' specs. The
+        // lock first, then the reads, in statements of their own, so they see what a save or a
+        // publication committed while this waited.
+        const [held] = await tx`SELECT 1 FROM app.category WHERE id = ${row.category_id} FOR NO KEY UPDATE`;
+        if (held === undefined) throw new Error("studio-catalog: a proposal's category is gone");
+        const [schemas] = await tx<{ versions: number; published: number; family: string; family_made: boolean }[]>`
+          SELECT (SELECT count(*)::int FROM app.category_schema s WHERE s.category_id = v.category_id) AS versions,
                  (SELECT count(*)::int FROM app.category_schema s
-                  WHERE s.category_id = c.id AND s.state = 'published') AS published
-          FROM app.category c WHERE c.id = ${row.category_id}
-          FOR NO KEY UPDATE
+                  WHERE s.category_id = v.category_id AND s.state = 'published') AS published,
+                 v.product_id AS family,
+                 EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = v.product_id) AS family_made
+          FROM (SELECT p.category_id, x.product_id FROM app.variant x JOIN app.product p ON p.id = x.product_id
+                WHERE x.id = ${made.id}) AS v
         `;
-        if (schemas === undefined) throw new Error("studio-catalog: a proposal's category is gone");
+        if (schemas === undefined) throw new Error("studio-catalog: the accepted variant went missing");
         if (schemas.versions > 0 && schemas.published === 0) {
           return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
         }
         await tx`SELECT app.adopt_catalog_variant(${made.id}, ${at}::timestamptz, ${operator.userId})`;
         variantId = made.id;
+        // What the adoption published goes to the outbox as Studio's own publications do (T55): the
+        // category's first schema version, when it made one; the family, when it was new; the variant.
+        if (schemas.versions === 0) {
+          const [category] = await tx<{ version: number }[]>`
+            SELECT version FROM app.category WHERE id = ${row.category_id}
+          `;
+          if (category === undefined) throw new Error("studio-catalog: a proposal's category is gone");
+          await outbox(tx, {
+            type: "category_schema.published",
+            aggregateType: "category",
+            aggregateId: row.category_id,
+            aggregateVersion: category.version,
+            requestId: request.id,
+            now,
+            payload: { category_id: row.category_id, number: 1 },
+          });
+        }
+        const published = schemas.family_made
+          ? [{ id: made.id, kind: "variant" as const }]
+          : [
+              { id: schemas.family, kind: "family" as const },
+              { id: made.id, kind: "variant" as const },
+            ];
+        for (const entry of published) {
+          await outbox(tx, {
+            type: "catalog_entry.published",
+            aggregateType: "catalog_entry",
+            aggregateId: entry.id,
+            aggregateVersion: 1,
+            requestId: request.id,
+            now,
+            payload: { entry_id: entry.id, kind: entry.kind, category_id: row.category_id, number: 1 },
+          });
+        }
       }
       const status = STATUS_AFTER[body.outcome];
       const reason = body.reason ?? null;

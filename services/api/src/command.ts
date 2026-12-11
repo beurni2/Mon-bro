@@ -335,9 +335,18 @@ export interface OutboxEvent {
     | "catalog_proposal.decided"
     | "variant.merged"
     | "feature_switch.changed"
-    | "category_schema.published";
+    | "category_schema.published"
+    | "catalog_entry.published"
+    | "catalog_entry.archived";
   readonly aggregateType:
-    "locality" | "zone" | "verification" | "catalog_proposal" | "variant" | "feature_switch" | "category";
+    | "locality"
+    | "zone"
+    | "verification"
+    | "catalog_proposal"
+    | "variant"
+    | "feature_switch"
+    | "category"
+    | "catalog_entry";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

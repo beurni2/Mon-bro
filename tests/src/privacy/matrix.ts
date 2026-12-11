@@ -3618,6 +3618,13 @@ export const MATRIX: readonly Row[] = [
         request: entrySaveRequest("archived"),
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("var") }),
+        request: entrySaveRequest("current"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
     ],
   },
   {

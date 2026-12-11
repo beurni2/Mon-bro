@@ -6,13 +6,16 @@
 //     and in that version, of its type, a choice's value one of its choices.
 //   - A variant is exact, with a brand and a model, or generic, with neither, stating every attribute
 //     the schema requires (FQ53); checked until its first publication, after which neither may change.
-//   - After the first publication, a stated attribute's value, the brand, model, grade, pack,
-//     `generic`, an allowed condition and a family's required keys never change: a different model,
-//     pack or specification is a new entry. The title, aliases, the image, a barcode, a newly stated
-//     attribute and a newly allowed condition may (cat §8.2: a television's Wi-Fi, once verified).
+//   - After the first publication, a stated attribute's value, the brand, model, grade, pack (its
+//     count and its size in base units: the container's name, as in Stage 1's equivalence key, may),
+//     `generic`, an allowed condition, a family's stated attributes and its required keys never
+//     change: a different model, pack or specification is a new entry. The title, aliases, the image,
+//     a barcode, a variant's newly stated attribute and a newly allowed condition may (cat §8.2: a
+//     television's Wi-Fi, once verified). A family states no new attribute once published: it would
+//     narrow what its published variants and the requests naming it already mean.
 
 import type { Attribute } from "./category-schema.ts";
-import { decimalText } from "./catalog-text.ts";
+import { baseSize, decimalText } from "./catalog-text.ts";
 
 /** An attribute's value as an entry states it (the contract's AttributeValueInput). */
 export type ValueInput =
@@ -88,16 +91,12 @@ export function kindProblem(content: Content): "brand" | "model" | null {
   return null;
 }
 
+/** One pack as the contract's PackSize compares them: its count and its size in base units (0,75 l is 750 ml). */
 function samePack(a: PackFacts | undefined, b: PackFacts | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return (
-    a.count === b.count &&
-    a.container === b.container &&
-    a.size?.unit === b.size?.unit &&
-    (a.size === undefined || b.size === undefined
-      ? a.size === b.size
-      : decimalText(a.size.value) === decimalText(b.size.value))
-  );
+  if (a.count !== b.count) return false;
+  if (a.size === undefined || b.size === undefined) return a.size === b.size;
+  return baseSize(a.size) === baseSize(b.size);
 }
 
 function sameValue(a: ValueInput, b: ValueInput): boolean {
@@ -109,12 +108,13 @@ function sameValue(a: ValueInput, b: ValueInput): boolean {
  * published version, or null when it changes only what a version may (the contract's
  * CatalogVersionChange: MATERIAL_CHANGE names that field).
  */
-export function materialChange(published: Content, next: Content): string | null {
+export function materialChange(kind: "family" | "variant", published: Content, next: Content): string | null {
   const nextValues = new Map(next.attributes.map((value) => [value.key, value]));
   for (const value of published.attributes) {
     const kept = nextValues.get(value.key);
     if (kept === undefined || !sameValue(value, kept)) return "attributes";
   }
+  if (kind === "family" && next.attributes.length !== published.attributes.length) return "attributes";
   for (const field of ["brand", "model", "grade"] as const) {
     if (published[field] !== next[field]) return field;
   }

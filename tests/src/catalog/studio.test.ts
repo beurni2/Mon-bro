@@ -368,6 +368,63 @@ describe("deciding (decideCatalogProposal)", () => {
     expect(entry.json<Json>()).toMatchObject({ status: "published", category_id: drafted.id, schema_version: 1 });
   });
 
+  it("reads the category's schema after its lock, so a first draft saved meanwhile refuses the accept", async () => {
+    const fresh = await places.category(true, undefined, `Lessives ${tag}`);
+    const id = await proposal({ category_id: fresh.id, product_name: `Lessive ${label()}`, brand: undefined });
+    let answer: ReturnType<typeof decide> | undefined;
+    // Studio's first schema save, held on the category's row: the accept waits for it, then sees its draft.
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.category WHERE id = ${fresh.id} FOR NO KEY UPDATE`;
+      answer = decide(admin.access, id, { outcome: "accept" });
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%FROM app.category%FOR NO KEY UPDATE%'
+            AND pid <> pg_catalog.pg_backend_pid()`;
+        if ((row?.waiting ?? 0) >= 1) break;
+        if (look === 250) throw new Error("studio: the accept never waited on the category");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await tx`INSERT INTO app.category_schema (category_id, number, state, attributes, saved_at, saved_by)
+               VALUES (${fresh.id}, 1, 'draft', '[]'::jsonb, now(), ${admin.id})`;
+    });
+    const refused = await (answer ?? Promise.reject(new Error("studio: no accept started")));
+    expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "outcome"]);
+    expect((await read(admin.access, id)).json<Json>()["status"]).toBe("submitted");
+    expect(await kit.sql`SELECT 1 FROM app.product WHERE category_id = ${fresh.id}`).toHaveLength(0);
+  });
+
+  it("sends what an accept published to the outbox: the category's first schema, the new family, the variant", async () => {
+    const fresh = await places.category(true, undefined, `Bougies ${tag}`);
+    const id = await proposal({ category_id: fresh.id, product_name: `Bougie ${label()}`, brand: undefined });
+    const accepted = await decide(admin.access, id, { outcome: "accept" });
+    expect(accepted.statusCode).toBe(201);
+    const variant = accepted.json<{ variant: { id: string } }>().variant;
+    const [made] = await kit.sql<{ product_id: string }[]>`SELECT product_id FROM app.variant WHERE id = ${variant.id}`;
+    const events = await kit.sql<{ event_type: string; aggregate_id: string; payload: Json }[]>`
+      SELECT event_type, aggregate_id, payload FROM app.outbox_event
+      WHERE event_type IN ('category_schema.published', 'catalog_entry.published')
+        AND aggregate_id IN (${fresh.id}, ${made?.product_id ?? ""}, ${variant.id})
+      ORDER BY event_type, aggregate_id = ${variant.id}`;
+    expect(events).toEqual([
+      {
+        event_type: "catalog_entry.published",
+        aggregate_id: made?.product_id,
+        payload: { entry_id: made?.product_id, kind: "family", category_id: fresh.id, number: 1 },
+      },
+      {
+        event_type: "catalog_entry.published",
+        aggregate_id: variant.id,
+        payload: { entry_id: variant.id, kind: "variant", category_id: fresh.id, number: 1 },
+      },
+      {
+        event_type: "category_schema.published",
+        aggregate_id: fresh.id,
+        payload: { category_id: fresh.id, number: 1 },
+      },
+    ]);
+  });
+
   it("joins the product a name spelled another way names, and writes the label with that product's name", async () => {
     const id = await proposal({
       product_name: `riz PARFUME ${tag}`,

@@ -118,7 +118,7 @@ describe("a variant before its first publication (FQ53)", () => {
 describe("a version after the first publication (T64; CAT-07; cat §8.2)", () => {
   it("may change the title, aliases, the barcode, a newly stated attribute, a newly allowed condition and review", () => {
     expect(
-      materialChange(tv, {
+      materialChange("variant", tv, {
         ...tv,
         title: "Écranor 43EX1 · 43 pouces · Full HD",
         aliases: ["télé 43", "tv 43"],
@@ -133,34 +133,49 @@ describe("a version after the first publication (T64; CAT-07; cat §8.2)", () =>
 
   it("may not change a stated attribute's value, nor leave it out", () => {
     expect(
-      materialChange(tv, {
+      materialChange("variant", tv, {
         ...tv,
         attributes: [{ ...size43, value: 50 }, fullHd],
       }),
     ).toBe("attributes");
-    expect(materialChange(tv, { ...tv, attributes: [size43] })).toBe("attributes");
+    expect(materialChange("variant", tv, { ...tv, attributes: [size43] })).toBe("attributes");
   });
 
   it("may not change the brand, the model, the grade, whether it's generic or the pack", () => {
-    expect(materialChange(tv, { ...tv, brand: "Autre" })).toBe("brand");
-    expect(materialChange(tv, { ...tv, model: "43EX2" })).toBe("model");
-    expect(materialChange(tv, { ...tv, grade: "extra" })).toBe("grade");
-    expect(materialChange(tv, { ...tv, generic: true })).toBe("generic");
-    expect(materialChange(tv, { ...tv, pack: { count: 2 } })).toBe("pack");
-    expect(materialChange(tv, { ...tv, pack: { count: 1, container: "carton" } })).toBe("pack");
+    expect(materialChange("variant", tv, { ...tv, brand: "Autre" })).toBe("brand");
+    expect(materialChange("variant", tv, { ...tv, model: "43EX2" })).toBe("model");
+    expect(materialChange("variant", tv, { ...tv, grade: "extra" })).toBe("grade");
+    expect(materialChange("variant", tv, { ...tv, generic: true })).toBe("generic");
+    expect(materialChange("variant", tv, { ...tv, pack: { count: 2 } })).toBe("pack");
   });
 
-  it("reads a pack's size as the same amount however it's written, but not another unit", () => {
-    const oil: Content = { ...tv, pack: { count: 1, size: { value: 5, unit: "l" } } };
-    expect(materialChange(oil, { ...oil, pack: { count: 1, size: { value: 5.0, unit: "l" } } })).toBeNull();
-    expect(materialChange(oil, { ...oil, pack: { count: 1, size: { value: 5000, unit: "ml" } } })).toBe("pack");
-    expect(materialChange(oil, { ...oil, pack: { count: 1 } })).toBe("pack");
+  it("reads a pack by its count and its size in base units, whatever the unit or the container's name", () => {
+    const oil: Content = { ...tv, pack: { count: 1, container: "bidon", size: { value: 0.75, unit: "l" } } };
+    expect(materialChange("variant", oil, { ...oil, pack: { count: 1, size: { value: 750, unit: "ml" } } })).toBeNull();
+    expect(
+      materialChange("variant", oil, {
+        ...oil,
+        pack: { count: 1, container: "bouteille", size: { value: 0.75, unit: "l" } },
+      }),
+    ).toBeNull();
+    const rice: Content = { ...tv, pack: { count: 1, size: { value: 25, unit: "kg" } } };
+    expect(
+      materialChange("variant", rice, { ...rice, pack: { count: 1, size: { value: 25000, unit: "g" } } }),
+    ).toBeNull();
+    expect(materialChange("variant", oil, { ...oil, pack: { count: 1, size: { value: 1, unit: "l" } } })).toBe("pack");
+    expect(materialChange("variant", oil, { ...oil, pack: { count: 2, size: { value: 0.75, unit: "l" } } })).toBe(
+      "pack",
+    );
+    expect(materialChange("variant", oil, { ...oil, pack: { count: 1, size: { value: 750, unit: "g" } } })).toBe(
+      "pack",
+    );
+    expect(materialChange("variant", oil, { ...oil, pack: { count: 1 } })).toBe("pack");
   });
 
   it("may not take back an allowed condition", () => {
     const both: Content = { ...tv, conditions: ["new", "used"] };
-    expect(materialChange(both, { ...both, conditions: ["new"] })).toBe("conditions");
-    expect(materialChange(both, { ...both, conditions: ["used", "new"] })).toBeNull();
+    expect(materialChange("variant", both, { ...both, conditions: ["new"] })).toBe("conditions");
+    expect(materialChange("variant", both, { ...both, conditions: ["used", "new"] })).toBeNull();
   });
 
   it("may not change a family's required attributes, though their order doesn't matter", () => {
@@ -172,13 +187,34 @@ describe("a version after the first publication (T64; CAT-07; cat §8.2)", () =>
       placeholder: false,
       ready_for_review: false,
     };
-    expect(materialChange(family, { ...family, required_attribute_keys: ["wifi", "ecran_pouces"] })).toBeNull();
-    expect(materialChange(family, { ...family, required_attribute_keys: ["ecran_pouces"] })).toBe(
+    expect(
+      materialChange("family", family, { ...family, required_attribute_keys: ["wifi", "ecran_pouces"] }),
+    ).toBeNull();
+    expect(materialChange("family", family, { ...family, required_attribute_keys: ["ecran_pouces"] })).toBe(
       "required_attribute_keys",
     );
-    expect(materialChange(family, { ...family, required_attribute_keys: ["ecran_pouces", "wifi", "resolution"] })).toBe(
-      "required_attribute_keys",
-    );
+    expect(
+      materialChange("family", family, { ...family, required_attribute_keys: ["ecran_pouces", "wifi", "resolution"] }),
+    ).toBe("required_attribute_keys");
+  });
+
+  it("may not state a new attribute for a family, which would narrow what its published variants mean", () => {
+    const family: Content = {
+      title: "Smart TV",
+      attributes: [],
+      required_attribute_keys: [],
+      aliases: [],
+      placeholder: false,
+      ready_for_review: false,
+    };
+    expect(materialChange("family", family, { ...family, attributes: [size43] })).toBe("attributes");
+    expect(
+      materialChange("variant", tv, {
+        ...tv,
+        attributes: [...tv.attributes, { type: "boolean", key: "wifi", value: true }],
+      }),
+    ).toBeNull();
+    expect(materialChange("family", family, { ...family, title: "Téléviseur connecté" })).toBeNull();
   });
 });
 

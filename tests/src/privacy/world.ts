@@ -311,7 +311,9 @@ export interface PlantedWorld extends World {
    * and a draft of the family's next version, its title planted for Studio's admin alone; `draft`, a
    * family never published, its title planted the same way; `archived`, a family discarded before any
    * publication. And one for each change the admin's cells make: `saved` (a draft at version 1),
-   * `material` (a published variant), and `discarding`'s, each a draft at version 1.
+   * `material` (a published variant in `family`, with a draft of its next version whose title is
+   * planted for Studio's admin alone, so the family's list of variants is scanned for it too), and
+   * `discarding`'s, each a draft at version 1.
    */
   readonly entries: {
     readonly family: string;
@@ -1365,7 +1367,8 @@ export async function plantWorld(
     const draftTitle = nameSentinel("a published family's draft title", ["studio.admin"]);
     const neverTitle = nameSentinel("a family never published's title", ["studio.admin"]);
     const alias = nameSentinel("a published variant's alias", ["studio.admin"]);
-    sentinels.push(draftTitle, neverTitle, alias);
+    const variantDraft = nameSentinel("a published variant's draft title, in its family's list", ["studio.admin"]);
+    sentinels.push(draftTitle, neverTitle, alias, variantDraft);
     const ids = {
       family: random("prd"),
       variant: random("var"),
@@ -1413,6 +1416,7 @@ export async function plantWorld(
       await version(ids.variant, false, random("Variante"), "published", [alias.name]);
       await entry(ids.material, ids.family);
       await version(ids.material, false, random("Variante"), "published");
+      await version(ids.material, false, variantDraft.name, "draft");
       await entry(ids.draft, null);
       await version(ids.draft, true, neverTitle.name, "draft");
       await entry(ids.archived, null, true);

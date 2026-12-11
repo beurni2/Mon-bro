@@ -327,6 +327,20 @@ ALTER TABLE app.outbox_event ADD CONSTRAINT outbox_event_aggregate_type_check
 
 -- ---- Stage 1's catalog carried over (ADR-044).
 
+-- Text cut to at most `max` characters for a display field: whole when it fits; else at the last
+-- " · " that leaves something before it (Stage 1's label joins its parts so, "Riz parfumé · Marque du
+-- Marché · sac de 25 kg", so a cut drops whole parts and never leaves half a number: "250 L" never
+-- reads "25"), else at `max`; then without the spaces and invisible characters app.is_display_text
+-- refuses at either end (U+202F groups thousands in Stage 1's sizes, "1 000 g").
+CREATE FUNCTION app.display_cut(written text, max integer) RETURNS text
+  LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
+  SELECT pg_catalog.regexp_replace(
+           CASE WHEN pg_catalog.char_length(written) <= max THEN written
+                ELSE COALESCE((pg_catalog.regexp_match(pg_catalog.left(written, max + 3), '^(.+) · '))[1],
+                              pg_catalog.left(written, max)) END,
+           '^[\s ­ᅟᅠ ᠎ -‏  ‪-  ⁠-⁤⁦-⁩⠀　ㅤ﻿ﾠ]+|[\s ­ᅟᅠ ᠎ -‏  ‪-  ⁠-⁤⁦-⁩⠀　ㅤ﻿ﾠ]+$', '', 'g')
+$$;
+
 -- A choice's value for text as written: folded as the API folds text (app.fold), its words joined
 -- by "_", with "v_" before a leading digit, at most 40 characters ("43 pouces" is "v_43_pouces",
 -- "Taille M" "taille_m").
@@ -378,8 +392,11 @@ $$;
 -- A category's attributes made from the specs its Stage 1 variants carry, every one optional and on
 -- the cards, by key: a key whose every value is "oui" or "non" (folded) is a yes-or-no; one whose
 -- every value reads as a number with one unit (folded alike, at most 16 characters) a number in that
--- unit as first written; any other a choice of its values,
--- folded, each labelled as first written (at most 60 characters). Its label is the first spec's.
+-- unit as first written; any other a choice of its values, folded, each labelled as first written
+-- (at most 60 characters), when it has 2 to 50 of them, as the contract's ChoiceAttributeInput takes,
+-- so Studio can save the schema again. A key with one value or more than 50, or not written as the
+-- contract's keys are, is left out: its specs stay unstated, which satisfies nothing (cat §8.1). At
+-- most the 40 keys first written. Its label is the first spec's.
 CREATE FUNCTION app.spec_attributes(which app.id) RETURNS jsonb
   LANGUAGE sql STABLE SET search_path = '' AS $$
   WITH spec AS (
@@ -391,9 +408,12 @@ CREATE FUNCTION app.spec_attributes(which app.id) RETURNS jsonb
     JOIN app.product p ON p.id = v.product_id
     CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(v.specs) WITH ORDINALITY AS s (item, at)
     WHERE p.category_id = which
+      AND s.item OPERATOR(pg_catalog.->>) 'key' OPERATOR(pg_catalog.~) '^[a-z][a-z0-9_]{0,39}$'
   ),
   keyed AS (
     SELECT key,
+           min(created_at) AS first_at,
+           count(DISTINCT app.choice_value(written)) AS distinct_values,
            (pg_catalog.array_agg(label ORDER BY created_at, id, at))[1] AS label,
            bool_and(app.fold(written) IN ('oui', 'non')) AS yes_no,
            bool_and(EXISTS (SELECT 1 FROM app.spec_number(written))) AS numbers,
@@ -404,7 +424,7 @@ CREATE FUNCTION app.spec_attributes(which app.id) RETURNS jsonb
   ),
   choices AS (
     SELECT key, app.choice_value(written) AS value,
-           (pg_catalog.array_agg(pg_catalog.btrim(pg_catalog.left(written, 60)) ORDER BY created_at, id, at))[1] AS label,
+           (pg_catalog.array_agg(app.display_cut(written, 60) ORDER BY created_at, id, at))[1] AS label,
            min(created_at) AS first_at
     FROM spec GROUP BY key, app.choice_value(written)
   )
@@ -418,7 +438,7 @@ CREATE FUNCTION app.spec_attributes(which app.id) RETURNS jsonb
              pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object(
                'type', 'number', 'key', k.key, 'label', k.label, 'required', false, 'on_card', true,
                'comparison', 'equal', 'unit', NULLIF(k.unit, '')))
-           ELSE
+           WHEN k.distinct_values BETWEEN 2 AND 50 THEN
              pg_catalog.jsonb_build_object(
                'type', 'choice', 'key', k.key, 'label', k.label, 'required', false, 'on_card', true,
                'comparison', 'equal',
@@ -426,8 +446,9 @@ CREATE FUNCTION app.spec_attributes(which app.id) RETURNS jsonb
                                                        ORDER BY c.first_at, c.value)
                            FROM choices c WHERE c.key = k.key))
            END AS attribute
-    FROM keyed k
+    FROM (SELECT * FROM keyed ORDER BY first_at, key LIMIT 40) AS k
   ) AS made
+  WHERE attribute IS NOT NULL
 $$;
 
 -- A Stage 1 product as a published family (its name as the title; no attribute, nothing required,
@@ -512,7 +533,7 @@ BEGIN
                                    title, brand, grade, generic, pack_count, pack_container, size_value, size_unit,
                                    attributes, conditions, aliases, placeholder, saved_at, saved_by)
   VALUES (made.id, 'variant', category, 1, 'draft', false, followed,
-          pg_catalog.btrim(pg_catalog.left(made.label, 120)), made.brand, made.grade, made.brand IS NULL,
+          app.display_cut(made.label, 120), made.brand, made.grade, made.brand IS NULL,
           made.pack_count, made.pack_container, made.size_value, made.size_unit,
           stated, ARRAY['new'], '{}', false, at, operator);
   UPDATE app.catalog_version SET state = 'published', published_at = at, published_by = operator
@@ -550,6 +571,20 @@ BEGIN
               ORDER BY v.created_at, v.id LOOP
     PERFORM app.adopt_catalog_variant(item.id, item.created_at, NULL);
   END LOOP;
+  -- The counts checked (T59): every Stage 1 product and variant has its entry, of its kind, with a
+  -- published version.
+  IF EXISTS (SELECT 1 FROM app.product p LEFT JOIN app.catalog_entry e ON e.id = p.id AND e.kind = 'family'
+             WHERE e.id IS NULL)
+     OR EXISTS (SELECT 1 FROM app.variant v LEFT JOIN app.catalog_entry e ON e.id = v.id AND e.kind = 'variant'
+                WHERE e.id IS NULL)
+     OR EXISTS (SELECT 1 FROM app.catalog_entry e
+                WHERE (EXISTS (SELECT 1 FROM app.product p WHERE p.id = e.id)
+                       OR EXISTS (SELECT 1 FROM app.variant v WHERE v.id = e.id))
+                  AND NOT EXISTS (SELECT 1 FROM app.catalog_version cv WHERE cv.entry_id = e.id AND cv.state = 'published'))
+  THEN
+    RAISE EXCEPTION 'app.catalog_entry: Stage 1''s catalog not wholly carried over'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
 END
 $$;
 

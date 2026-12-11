@@ -255,6 +255,54 @@ describe("merging (mergeVariants)", () => {
     expect([late.statusCode, codeOf(late)]).toEqual([409, "STATE_CONFLICT"]);
   });
 
+  it("archives the duplicate's entry, then discards its draft, after a save holding the entry (ADR-051)", async () => {
+    const [duplicate, target] = [await article(), await article()];
+    kit.clock.advance(1_000);
+    const saved = await call(kit, "PUT", `/v1/studio/catalog-entries/${duplicate.id}/draft`, admin.access, {
+      payload: { aliases: ["riz 25"] },
+      headers: { "if-match": '"1"' },
+    });
+    expect(saved.statusCode).toBe(200);
+    const previewId = await previewed(duplicate.id, target.id);
+    let answer: Promise<LightMyRequestResponse> | undefined;
+    // A save's order, held: the entry's row, then its draft. The merge takes them in that order too,
+    // so it waits for the save and the save's write to the draft never waits for the merge.
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${duplicate.id} FOR NO KEY UPDATE`;
+      answer = merge(admin.access, previewId);
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE app.catalog_entry SET archived_at%'
+            AND pid <> pg_catalog.pg_backend_pid()`;
+        if ((row?.waiting ?? 0) >= 1) break;
+        if (look === 250) throw new Error("merges: the merge never waited on the entry");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await tx`UPDATE app.catalog_version SET aliases = '{riz 25,riz du marché}'
+               WHERE entry_id = ${duplicate.id} AND state = 'draft'`;
+    });
+    const merged = await (answer ?? Promise.reject(new Error("merges: no merge started")));
+    expect(merged.statusCode).toBe(201);
+    const versions = await kit.sql<{ number: number; state: string; aliases: string[] }[]>`
+      SELECT number, state, aliases FROM app.catalog_version WHERE entry_id = ${duplicate.id} ORDER BY number`;
+    expect(versions).toEqual([
+      { number: 1, state: "published", aliases: [] },
+      { number: 2, state: "discarded", aliases: ["riz 25", "riz du marché"] },
+    ]);
+    const [entry] = await kit.sql<{ version: number; archived: boolean }[]>`
+      SELECT version, archived_at IS NOT NULL AS archived FROM app.catalog_entry WHERE id = ${duplicate.id}`;
+    expect(entry).toEqual({ version: 3, archived: true });
+    // The archive goes to the outbox as Studio's own archive will (T55).
+    const [sent] = await kit.sql<{ payload: Json; aggregate_version: number }[]>`
+      SELECT payload, aggregate_version FROM app.outbox_event
+      WHERE event_type = 'catalog_entry.archived' AND aggregate_id = ${duplicate.id}`;
+    expect(sent).toEqual({
+      payload: { entry_id: duplicate.id, kind: "variant", category_id: category },
+      aggregate_version: 3,
+    });
+  });
+
   it("answers a retry with the first answer, and refuses another operator's preview or Studio's other roles", async () => {
     const [duplicate, target] = [await article(), await article()];
     const previewId = await previewed(duplicate.id, target.id);

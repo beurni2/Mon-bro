@@ -7,7 +7,8 @@
 // draft; publishing and archiving are part 3's. An entry's versions are kept
 // (db/migrations/0015_catalog_entries.sql): a draft changes only by being saved again, a published
 // version never. Each change is a command (./command.ts): a creation under an `Idempotency-Key`
-// (nothing is locked but a variant's family, shared, so it can't be archived under it); a save under
+// (nothing is locked but a variant's family, shared, so it isn't discarded while the variant is made;
+// a never-published family with live variants can't be discarded after); a save under
 // `If-Match` on the entry's version, and a discard under both; the entry's row locked, with the
 // policy before the lock and again after it with the clock (T1, T6); then the write with its audit
 // event. The rules on what a version holds are ./catalog-entry-rules.ts's. The public read gives an
@@ -545,7 +546,9 @@ interface FamilyBody {
 
 /**
  * A new family, as a draft (createCatalogFamily; cat §2.1): in any category that has a published
- * schema (an inactive category may hold entries; they reach buyers only once it's offered), its
+ * schema (an inactive category may hold entries; part 4's search lists only offered categories, while
+ * getCatalogEntry reads an entry whatever its category's state, as Stage 1's getVariant does, so a
+ * request or an offer that names it stays readable), its
  * stated and required attributes from that schema's latest version.
  */
 export async function createCatalogFamily(
@@ -626,8 +629,9 @@ interface VariantBody {
 /**
  * A new variant, as a draft, in a family (createCatalogVariant; cat §2.1; FQ53): exact with a brand
  * and a model, or generic with neither and every attribute the schema requires; its attributes from
- * its category's latest published schema. The family is shared, so it can't be archived under the
- * new variant; an archived family takes none.
+ * its category's latest published schema. The family is shared, so it isn't discarded while the
+ * variant is made, and discardCatalogDraft refuses it afterwards while the variant lives; an archived
+ * family takes none.
  */
 export async function createCatalogVariant(
   deps: Deps,
@@ -731,8 +735,10 @@ const FAMILY_FIELDS = ["required_attribute_keys"] as const;
 
 /**
  * The entry locked for a change: its kind, category, version and whether it's archived, or null for
- * none. `FOR NO KEY UPDATE`: a change writes only the version, `updated_at` and `archived_at`, so a
- * variant created in a family meanwhile (its foreign key's `FOR KEY SHARE`) doesn't wait for it.
+ * none. `FOR NO KEY UPDATE`: a change writes only the version, `updated_at` and `archived_at`. A
+ * variant created in a family takes the family `FOR SHARE` (createCatalogVariant), so it and a change
+ * of that family wait for each other; a variant Studio's accept makes takes only its foreign key's
+ * `FOR KEY SHARE`, which doesn't wait (ADR-051).
  */
 async function lockEntry(
   tx: postgres.TransactionSql,
@@ -806,7 +812,7 @@ export async function saveCatalogVersion(
       const kind = locked.kind === "variant" ? kindProblem(next) : null;
       if (kind !== null) return { refusal: "INVALID_REQUEST", facts: { param: kind } };
     } else {
-      const changed = materialChange(contentOf(row.published), next);
+      const changed = materialChange(locked.kind, contentOf(row.published), next);
       if (changed !== null) return { refusal: "MATERIAL_CHANGE", facts: { param: changed } };
     }
     const latest = await latestSchema(tx, locked.category_id);
@@ -863,7 +869,9 @@ async function refusalBefore(
 /**
  * Discards the entry's draft as read (discardCatalogDraft; S02; cat §11.1): a published entry keeps
  * its published version; an entry never published is archived as never published, which no public
- * read finds. Nothing is deleted.
+ * read finds. A family never published that still has variants not archived answers STATE_CONFLICT:
+ * Studio discards those first, so no variant is left in a family that can't be published. Nothing is
+ * deleted.
  */
 export async function discardCatalogDraft(
   deps: Deps,
@@ -897,6 +905,15 @@ export async function discardCatalogDraft(
     if (locked === null) return { refusal: "NOT_FOUND" };
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
     if (locked.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
+    if (locked.kind === "family") {
+      // Read after the family's lock, which a variant's creation waits for (`FOR SHARE`).
+      const [held] = await tx<{ held: boolean }[]>`
+        SELECT NOT EXISTS (SELECT 1 FROM app.catalog_version WHERE entry_id = ${entryId} AND state = 'published')
+               AND EXISTS (SELECT 1 FROM app.catalog_entry WHERE family_id = ${entryId} AND archived_at IS NULL)
+               AS held
+      `;
+      if (held?.held === true) return { refusal: "STATE_CONFLICT" };
+    }
     const discarded = await tx`
       UPDATE app.catalog_version SET state = 'discarded' WHERE entry_id = ${entryId} AND state = 'draft' RETURNING 1
     `;

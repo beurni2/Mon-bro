@@ -531,6 +531,45 @@ describe("saving an entry's next version (saveCatalogVersion)", () => {
 });
 
 describe("discarding a draft (discardCatalogDraft)", () => {
+  it("refuses a family never published while it has variants not archived, then takes it once they're gone", async () => {
+    const parent = await family();
+    const familyId = parent["id"] as string;
+    const child = await variant(familyId);
+    const childId = child["id"] as string;
+    const refused = await discard(familyId, 1);
+    expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([409, "STATE_CONFLICT"]);
+    expect((await discard(childId, 1)).statusCode).toBe(201);
+    const taken = await discard(familyId, 1);
+    expect(taken.statusCode).toBe(201);
+    expect(taken.json<Json>()).toMatchObject({ state: "archived" });
+  });
+
+  it("makes a variant's creation wait for its family's discard, then refuse it", async () => {
+    const parent = await family();
+    const familyId = parent["id"] as string;
+    let answer: Promise<LightMyRequestResponse> | undefined;
+    // The discard's order, held: the family's row, then its draft and its archive.
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${familyId} FOR NO KEY UPDATE`;
+      answer = createVariant(variantBody(familyId));
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%FROM app.catalog_entry%FOR SHARE%'
+            AND pid <> pg_catalog.pg_backend_pid()`;
+        if ((row?.waiting ?? 0) >= 1) break;
+        if (look === 250) throw new Error("entries: the creation never waited on its family");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await tx`UPDATE app.catalog_version SET state = 'discarded' WHERE entry_id = ${familyId} AND state = 'draft'`;
+      await tx`UPDATE app.catalog_entry SET archived_at = now(), updated_at = now(), version = version + 1
+               WHERE id = ${familyId}`;
+    });
+    const refused = await (answer ?? Promise.reject(new Error("entries: no creation started")));
+    expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "family_id"]);
+    expect(await kit.sql`SELECT 1 FROM app.catalog_entry WHERE family_id = ${familyId}`).toHaveLength(0);
+  });
+
   it("keeps a published entry's published version, and archives one never published, which no public read finds", async () => {
     const parent = await family();
     const made = await variant(parent["id"] as string);
@@ -619,9 +658,11 @@ describe("the public read (getCatalogEntry)", () => {
     const other = await variant(familyId, { title: `Bravo 43 ${tag}`, model: "B43" });
     const drafted = await variant(familyId, { title: `Draft 43 ${tag}`, model: "D43" });
     await plantPublication(familyId);
-    await plantPublication(exact["id"] as string);
+    const exactAt = await plantPublication(exact["id"] as string);
     await plantPublication(other["id"] as string);
     expect((await publicRead(drafted["id"] as string)).statusCode).toBe(404);
+    // A published variant's next draft waits unseen, in its family's list as in its own read.
+    expect((await save(exact["id"] as string, { title: `Zéphyr 43 brouillon ${tag}` }, exactAt)).statusCode).toBe(200);
     const read = await publicRead(familyId);
     expect(read.statusCode).toBe(200);
     expect(read.json<Json>()).toEqual({
@@ -669,7 +710,8 @@ describe("the public read (getCatalogEntry)", () => {
       conditions: ["new"],
     });
     // No alias, barcode, operator or draft reaches the public read.
-    expect(JSON.stringify(one)).not.toMatch(/écranor 43|06123456789012|Awa Studio|saved_/u);
+    expect(JSON.stringify(one)).not.toMatch(/écranor 43|06123456789012|Awa Studio|saved_|brouillon/u);
+    expect(JSON.stringify(read.json<Json>())).not.toMatch(/brouillon/u);
     // An archived variant reads alone, as archived, and leaves its family's list.
     await kit.sql`UPDATE app.catalog_entry SET archived_at = now(), updated_at = now(), version = version + 1
                   WHERE id = ${other["id"] as string}`;

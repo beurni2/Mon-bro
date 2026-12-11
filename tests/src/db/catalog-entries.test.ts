@@ -301,7 +301,7 @@ describe("an entry's versions (cat §11.2; T64)", () => {
 async function stageOne(
   tx: TransactionSql,
   cat: string,
-  variants: { specs: unknown[]; brand?: string; status?: string; at?: string }[],
+  variants: { specs: unknown[]; brand?: string; status?: string; at?: string; changed?: string; label?: string }[],
 ): Promise<{ product: string; variants: string[] }> {
   const product = id("prd");
   await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
@@ -312,9 +312,9 @@ async function stageOne(
     await tx`INSERT INTO app.variant (id, product_id, label, brand, grade, pack_count, pack_container, size_value,
                                       size_unit, specs, equivalence_key, search_text, status, version, created_at,
                                       updated_at)
-             VALUES (${made}, ${product}, ${`Smart TV ${String(at)}`}, ${variant.brand ?? null}, NULL, 1, NULL, NULL, NULL,
-                     ${tx.json(variant.specs)}, ${`key ${made}`}, 'smart tv', ${variant.status ?? "active"}, 1,
-                     ${variant.at ?? AT}, ${variant.at ?? AT})`;
+             VALUES (${made}, ${product}, ${variant.label ?? `Smart TV ${String(at)}`}, ${variant.brand ?? null}, NULL, 1,
+                     NULL, NULL, NULL, ${tx.json(variant.specs)}, ${`key ${made}`}, 'smart tv',
+                     ${variant.status ?? "active"}, 1, ${variant.at ?? AT}, ${variant.changed ?? variant.at ?? AT})`;
     ids.push(made);
   }
   return { product, variants: ids };
@@ -481,6 +481,112 @@ describe("Stage 1's catalog carried over (ADR-044; `app.adopt_catalog_variant`)"
       // "43 cm" isn't in pouces and "couleur" isn't in the schema: unstated (cat §8.1).
       expect(of(generic)).toMatchObject({ generic: true, attributes: [] });
       expect(versions).toHaveLength(4);
+    });
+  });
+
+  it("cuts a title over 120 characters at a whole part, never in a number, and keeps it displayable", async () => {
+    await rolledBack(sql, async (tx) => {
+      const cat = await category(tx);
+      await schema(tx, cat, []);
+      const parts = [
+        "Réfrigérateur combiné",
+        "Froidor",
+        "carton de 1",
+        "capacité 250 L",
+        "classe A+",
+        "porte réversible",
+      ];
+      // Stage 1's sizes group thousands with U+202F (catalog-text.ts `sizeText`): "1 000 g".
+      const long = `${parts.join(" · ")} · ${"x".repeat(20)} · poids 1\u202f000 g · 250 L`;
+      const fits = "Riz · sac de 25\u202fkg";
+      const made = await stageOne(tx, cat, [
+        { specs: [], label: long },
+        { specs: [], label: `${"a".repeat(119)}\u202f000 kg` },
+        { specs: [], label: fits },
+      ]);
+      for (const variant of made.variants)
+        await tx`SELECT app.adopt_catalog_variant(${variant}, ${LATER}::timestamptz, NULL)`;
+      const titles = await tx<{ entry_id: string; title: string }[]>`
+        SELECT entry_id, title FROM app.catalog_version WHERE entry_id = ANY(${made.variants})`;
+      const of = (entryId: string | undefined) => titles.find((row) => row.entry_id === entryId)?.title;
+      const [cut, noPart, whole] = made.variants;
+      expect(of(cut)).toBe(`${parts.join(" · ")} · ${"x".repeat(20)}`);
+      expect(of(cut)?.length).toBeLessThanOrEqual(120);
+      // No " · " to cut at: at 120, without the U+202F the cut would end on.
+      expect(of(noPart)).toBe("a".repeat(119));
+      expect(of(whole)).toBe(fits);
+    });
+  });
+
+  it("leaves out a choice of one value or of more than 50, which Studio couldn't save again", async () => {
+    await rolledBack(sql, async (tx) => {
+      const cat = await category(tx);
+      const many = Array.from({ length: 51 }, (_, at) => ({
+        specs: [spec("couleur", "Couleur", "Noir"), spec("modele", "Modèle", `Série ${String(at)}`)],
+      }));
+      const made = await stageOne(tx, cat, [
+        {
+          specs: [
+            spec("couleur", "Couleur", "Noir"),
+            spec("modele", "Modèle", "Série A"),
+            spec("wifi", "Wi-Fi", "oui"),
+          ],
+        },
+        ...many,
+      ]);
+      await tx`SELECT app.adopt_catalog_variant(${made.variants[0] ?? ""}, ${LATER}::timestamptz, NULL)`;
+      const [row] = await tx<{ attributes: { key: string }[] }[]>`
+        SELECT attributes FROM app.category_schema WHERE category_id = ${cat}`;
+      // A yes-or-no of one value stays: only a choice needs two (the contract's ChoiceAttributeInput).
+      expect(row?.attributes.map((attribute) => attribute.key)).toEqual(["wifi"]);
+    });
+  });
+
+  it("carries every row over at its own times: an archived or merged variant archived at its last change", async () => {
+    await rolledBack(sql, async (tx) => {
+      const cat = await category(tx);
+      await schema(tx, cat, []);
+      const made = await stageOne(tx, cat, [
+        { specs: [], at: "2026-12-02T08:41:00Z" },
+        { specs: [], status: "archived", at: "2026-12-02T08:42:00Z", changed: "2026-12-03T10:00:00Z" },
+        { specs: [], at: "2026-12-02T08:43:00Z" },
+      ]);
+      const [kept, archived, duplicate] = made.variants as [string, string, string];
+      const vmp = id("vmp");
+      await tx`
+        INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
+                                               target_version, branches, stock_lines, units, lines, created_at,
+                                               expires_at)
+        VALUES (${vmp}, 'usr_x', ${duplicate}, ${kept}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+      await tx`
+        INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                       movements, merged_at)
+        VALUES (${id("vmg")}, ${vmp}, ${duplicate}, ${kept}, 'Doublon', 'usr_x', 0, ${AT})`;
+      await tx`UPDATE app.variant SET status = 'merged', merged_into = ${kept}, version = 2,
+                                      updated_at = '2026-12-04T09:00:00Z' WHERE id = ${duplicate}`;
+      await tx`SELECT app.adopt_stage_one_catalog()`;
+      const rows = await tx<{ id: string; created: string; archived: string | null; published: string }[]>`
+        SELECT e.id, to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI') AS created,
+               to_char(e.archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI') AS archived,
+               to_char(v.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI') AS published
+        FROM app.catalog_entry e JOIN app.catalog_version v ON v.entry_id = e.id AND v.state = 'published'
+        WHERE e.category_id = ${cat}`;
+      const of = (entryId: string) => rows.find((row) => row.id === entryId);
+      expect(of(made.product)).toEqual({
+        id: made.product,
+        created: "2026-12-02T08:40",
+        archived: null,
+        published: "2026-12-02T08:40",
+      });
+      expect(of(kept)).toEqual({
+        id: kept,
+        created: "2026-12-02T08:41",
+        archived: null,
+        published: "2026-12-02T08:41",
+      });
+      expect(of(archived)).toMatchObject({ created: "2026-12-02T08:42", archived: "2026-12-03T10:00" });
+      expect(of(duplicate)).toMatchObject({ created: "2026-12-02T08:43", archived: "2026-12-04T09:00" });
+      expect(rows).toHaveLength(4);
     });
   });
 
