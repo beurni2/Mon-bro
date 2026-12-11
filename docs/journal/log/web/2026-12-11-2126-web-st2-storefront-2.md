@@ -1,0 +1,7 @@
+#### 2026-12-11 21:26 UTC · web · web/st2-storefront-2 · PR none
+**Did:** Restarted slice 5's branch as `web/st2-storefront-2` from `web/st2-storefront` at `515b01b`, with the same code, and closed PR #105. On `web/st2-storefront`, commit `0e9ec03` wrote a correction under the same minute's name as the entry of 21:23 UTC (`2026-12-11-2123-web-st2-storefront.md`), so it replaced that entry instead of adding one; `ci`'s journal guard refuses that commit, and published history isn't rewritten, as with PR #54 and #55. The correction it carried: PR #105 opened at 21:22 UTC (GitHub's `created_at`, 21:22:18Z), not 21:26 as the 21:23 entry says, and `dev`'s storefront route was checked with `curl` at 21:23 UTC, not 21:30; section 1 says so.
+**Why:** The log is append-only and its facts exact (CLAUDE.md, "The journal"; "Git": never force-push or rewrite published history).
+**Verified:** `python3 tools/ci/journal_check.py --branch` passes on this branch and named `0e9ec03` on the old one; `gh api repos/beurni2/Mon-bro/pulls/105 --jq .created_at` answered 2026-12-11T21:22:18Z.
+**Not verified:** `ci` and `web` on this branch.
+**Decisions and questions:** An entry's file name now waits for a minute no entry of the branch has (`test ! -e` before writing): the guard before a commit checks the staged tree, not the commit it makes, so it didn't see the replacement.
+**Next:** `ci` green; the PR from this branch; a journal-only commit with its number; then the founder's card.
