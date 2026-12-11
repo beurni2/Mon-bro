@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
 import { color, radius, touch } from "./theme.ts";
-import { Txt } from "./Txt.tsx";
+import { HANG, Txt } from "./Txt.tsx";
 
 type Props = {
   label: string;
@@ -51,7 +51,8 @@ export function Button({ label, onPress, kind = "primary", disabled, busy, busyL
               disabled && kind === "text" ? styles.strike : null,
             ]}
           >
-            {busy && busyLabel ? busyLabel : label}
+            {/* HANG: on Android a label a pixel short of its box lost its last word ("Voir les produits du"). */}
+            {(busy && busyLabel ? busyLabel : label) + HANG}
           </Txt>
         </>
       )}

@@ -5,6 +5,11 @@
 import type { Static } from "typebox";
 import type {
   Branch,
+  BranchProduct,
+  BranchProductBatch,
+  BranchProductPage,
+  CatalogEntry,
+  CatalogEntryPage,
   CatalogProposal,
   CatalogProposalPage,
   CategoryList,
@@ -12,6 +17,7 @@ import type {
   Me,
   Merchant,
   ProContext,
+  ShopTypeList,
   StaffGrant,
   StaffGrantList,
   StockLine,
@@ -48,6 +54,12 @@ export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
 export type StaffGrantListBody = Static<typeof StaffGrantList>;
+export type BranchProductBody = Static<typeof BranchProduct>;
+export type BranchProductPageBody = Static<typeof BranchProductPage>;
+export type BranchProductBatchBody = Static<typeof BranchProductBatch>;
+export type CatalogEntryBody = Static<typeof CatalogEntry>;
+export type CatalogEntryPageBody = Static<typeof CatalogEntryPage>;
+export type ShopTypeListBody = Static<typeof ShopTypeList>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -422,3 +434,115 @@ export function isStaffGrant(value: unknown): value is StaffGrantBody {
 export function isStaffGrantList(value: unknown): value is StaffGrantListBody {
   return isObject(value) && isListOf(value.items, isStaffGrant);
 }
+
+// Slice 3a: catalog v2 and Mes produits (M07; cat §2, §5; T64, T65, T71).
+const isAttributeValue = (value: unknown) =>
+  isObject(value) &&
+  oneOf("choice", "number", "boolean")(value.type) &&
+  isText(value.key) &&
+  typeof value.label === "string" &&
+  typeof value.display === "string" &&
+  typeof value.on_card === "boolean";
+const isImageSize = (value: unknown) =>
+  isObject(value) && isWhole(value.width, 1) && typeof value.url === "string" && value.url.startsWith("https://");
+/** A Studio-approved photograph (T71): exact or representative, labelled so, at least one size. */
+const isCatalogImage = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf("exact", "representative")(value.kind) &&
+  typeof value.alt_text === "string" &&
+  Array.isArray(value.sizes) &&
+  value.sizes.length > 0 &&
+  isListOf(value.sizes, isImageSize);
+const CONDITIONS = ["new", "used"];
+const isCondition = (value: unknown) => typeof value === "string" && CONDITIONS.includes(value);
+
+/** A variant as a card shows it: its identity, its pack and its distinguishing attributes. */
+const isVariantSummary = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isText(value.title) &&
+  isListOf(value.attributes, isAttributeValue) &&
+  isOptional(value.image, isCatalogImage) &&
+  isOptional(value.brand, (brand) => typeof brand === "string") &&
+  isOptional(value.model, (model) => typeof model === "string") &&
+  typeof value.generic === "boolean" &&
+  isPack(value.pack);
+
+/** A published family or variant (`searchCatalog`, `getCatalogEntry`): a variant with the
+ * conditions a branch may register it in, a family with its variants when read alone. */
+export function isCatalogEntry(value: unknown): value is CatalogEntryBody {
+  if (!isObject(value) || !oneOf("published", "archived")(value.status) || !isWhole(value.version, 1)) return false;
+  if (!isText(value.category_id)) return false;
+  if (value.kind === "variant")
+    return (
+      isVariantSummary(value) &&
+      isObject(value.family) &&
+      isText(value.family.id) &&
+      Array.isArray(value.conditions) &&
+      value.conditions.length > 0 &&
+      isListOf(value.conditions, isCondition)
+    );
+  return (
+    value.kind === "family" &&
+    isText(value.id) &&
+    isText(value.title) &&
+    isListOf(value.attributes, isAttributeValue) &&
+    isOptional(value.image, isCatalogImage) &&
+    isOptional(value.variants, (variants) => isListOf(variants, isVariantSummary))
+  );
+}
+
+/** `GET /v1/catalog/entries`. */
+export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody => isPageOf(value, isCatalogEntry);
+
+/** `GET /v1/shop-types`: a filter for choosing products, never a grant (T65). */
+export const isShopTypeList = (value: unknown): value is ShopTypeListBody =>
+  isObject(value) &&
+  isListOf(
+    value.items,
+    (type) => isObject(type) && isText(type.id) && isText(type.name) && isListOf(type.category_ids, isText),
+  );
+
+/** A branch's registration of a variant in one condition (cat §5.1). */
+export const isBranchProduct = (value: unknown): value is BranchProductBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isBranchRef(value.branch) &&
+  isVariantSummary(value.variant) &&
+  oneOf("published", "archived")(value.variant_status) &&
+  isCondition(value.condition) &&
+  oneOf("active", "paused", "removed")(value.state) &&
+  oneOf("unknown", "available", "unavailable")(value.availability) &&
+  isInstant(value.confirmed_at) &&
+  isWhole(value.version, 1) &&
+  isInstant(value.registered_at) &&
+  isInstant(value.updated_at);
+
+/** `GET /v1/branches/{id}/products`. */
+export const isBranchProductPage = (value: unknown): value is BranchProductPageBody => isPageOf(value, isBranchProduct);
+
+const REJECTIONS = ["not_published", "archived", "family", "condition_not_allowed", "version_conflict", "removed"];
+const isResult = (value: unknown) => {
+  if (!isObject(value)) return false;
+  switch (value.outcome) {
+    case "registered":
+      return isText(value.variant_id) && isCondition(value.condition) && isBranchProduct(value.registration);
+    case "changed":
+      return isText(value.registration_id) && isBranchProduct(value.registration);
+    case "unchanged":
+      return isBranchProduct(value.registration);
+    case "rejected":
+      return typeof value.reason === "string" && REJECTIONS.includes(value.reason);
+    default:
+      return false;
+  }
+};
+
+/** A batch's results, in the order sent (cat §12.1): `registerBranchProducts`, `updateBranchProducts`. */
+export const isBranchProductBatch = (value: unknown): value is BranchProductBatchBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isBranchRef(value.branch) &&
+  isListOf(value.results, isResult) &&
+  isInstant(value.server_time);

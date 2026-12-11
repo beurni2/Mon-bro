@@ -17,6 +17,12 @@ export const keys = {
   catalog: (words: string) => ["catalog", words] as const,
   /** One variant of the shared catalog (M11's count of an article not yet stocked): memory only. */
   variant: (variantId: string) => ["variant", variantId] as const,
+  /** Slice 3a (M07): the shop types, public, kept for reading offline. */
+  shopTypes: () => ["shop-types"] as const,
+  /** A page of catalog v2's variants, by its filters and cursor: kept in memory only. */
+  entries: (filters: string, cursor: string) => ["entries", filters, cursor] as const,
+  /** One catalog v2 variant (F06): memory only. */
+  entry: (entryId: string) => ["entry", entryId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -43,6 +49,10 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["branch", "*", "stock"],
   ["branch", "*", "movements", "*"],
   ["merchant", "*", "proposals"],
+  // Slice 3a (M07): the shop types, and the branch's registrations, read offline with the time of
+  // their last refresh (Mes produits); their fields whitelisted (src/api/products.ts `ownProduct`).
+  ["shop-types"],
+  ["branch", "*", "products"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

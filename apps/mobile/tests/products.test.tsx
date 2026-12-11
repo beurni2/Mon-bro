@@ -1,0 +1,642 @@
+// M07 · Mes produits as a person uses it (docs/plans/stage-2-app-mes-produits.md), over Expo
+// Router's testing library and the fake API in tests/fake-api.ts:
+// - nothing is registered without "Enregistrer mes produits", and a shop type preselects nothing
+//   (cat §5.2, T65);
+// - the selection is kept on the phone for its branch, across pages and a restart (T52); a retry
+//   after a lost answer reuses its key and body (T54), a changed selection gets a new key; a row is
+//   said registered only once the server says so;
+// - a rejected row never reads as registered, and stays in the selection (cat §12.1);
+// - pausing and removing say first what stops; a version conflict is said; an availability shows
+//   only as the server answers it;
+// - a role without a catalog task reads the list and changes nothing (T20, FQ41);
+// - only the registrations' whitelisted fields reach the phone's storage; sign-out deletes the
+//   selection.
+import { dehydrate, onlineManager } from "@tanstack/react-query";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router as navigation } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+
+import { asAnswered, persistOptions } from "../src/api/cache.ts";
+import { queryClient } from "../src/api/client.ts";
+import { tp } from "../src/copy/index.ts";
+import { forgetSelections, restoreSelections, selectionAt } from "../src/pro/selection.ts";
+import { clearAccount, PRO_SELECTION } from "../src/session/storage.ts";
+import {
+  addMerchant,
+  app,
+  ben,
+  gounghin,
+  held,
+  HISENSE,
+  installFakeApi,
+  POLO_M,
+  POLO_S,
+  registered,
+  removeFakeApi,
+  refusal,
+  reply,
+  sent,
+  session,
+  TCL,
+  world,
+} from "./fake-api.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+// Each new command its own key, as on a phone (tests/setup.ts gives every one the same).
+let mockKeys = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `00000000-0000-4000-8000-${String(mockKeys).padStart(12, "0")}`;
+  },
+}));
+
+beforeEach(installFakeApi);
+afterEach(() => {
+  forgetSelections();
+  removeFakeApi();
+});
+afterAll(() => {
+  queryClient.clear();
+});
+
+const BRANCH = "brn_mer_1_1";
+const PRODUCTS = `/v1/branches/${BRANCH}/products`;
+const CHANGES = `/v1/branches/${BRANCH}/product-changes`;
+
+function signIn() {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
+  world.profile = ben();
+}
+
+/** Ben owns Maison Awa, approved, with one branch in Gounghin. */
+async function openAs(url: string) {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  return renderRouter(app, { initialUrl: url });
+}
+
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
+const writesSent = () => world.calls.filter((call) => call.method !== "GET");
+
+/** The server does it, and its answer is lost on the way back. */
+const lostAfterDone = (next: () => Response) => {
+  next();
+  return Promise.reject(new TypeError("Network request failed"));
+};
+
+const savedCache = () =>
+  JSON.stringify(
+    asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
+  );
+
+/** Ticks a search result, chooses its condition on F06 and comes back to F05. */
+async function choose(id: string, condition?: "new" | "used") {
+  await fireEvent.press(await screen.findByTestId(`products-sell-${id}`));
+  expect(await screen.findByTestId("products-variant")).toBeTruthy();
+  if (condition) await fireEvent.press(await screen.findByTestId(`products-condition-${condition}`));
+  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+}
+
+test("Boutique opens Mes produits; with nothing registered, F03; Ajouter des produits opens the shop types, which register nothing", async () => {
+  const router = await openAs("/pro/boutique");
+  await fireEvent.press(await screen.findByTestId("verification-products"));
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
+  expect(screen.getByText(tp("products.emptyTitle"))).toBeTruthy();
+  // F03 names the branch in its panel and above "Ajouter des produits".
+  expect(screen.getAllByText("Maison Awa · Gounghin")).toHaveLength(2);
+  // Every M07 frame names the person's role at the branch under the header.
+  expect(screen.getByTestId("products-role")).toBeTruthy();
+  expect(screen.getByText("Rôle · Propriétaire")).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId("products-add"));
+  expect(await screen.findByTestId("products-types")).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId("products-type-sht_electronique"));
+  expect(screen.getByTestId("products-type-sht_electronique").props.accessibilityState).toMatchObject({
+    checked: true,
+  });
+  await fireEvent.press(screen.getByTestId("products-types-go"));
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+  await settle();
+  // One shop type: the search shows what it browses, variants only, and nothing is ticked.
+  const [search] = sent("GET", "/v1/catalog/entries");
+  expect(search?.query).toBe("?kind=variant&limit=10&shop_type_id=sht_electronique");
+  expect(await screen.findByTestId(`products-result-${TCL.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`products-result-${POLO_M.id}`)).toBeNull();
+  expect(screen.getByTestId(`products-sell-${TCL.id}`).props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByTestId("products-selected").props.children).toBe("0 produit sélectionné");
+  expect(writesSent()).toEqual([]);
+});
+
+test("a product chosen with its condition is kept, and nothing is registered before Enregistrer mes produits; then F09 with the server's answer", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  // A product sold in two conditions has none chosen: F06 asks.
+  await fireEvent.press(await screen.findByTestId(`products-sell-${TCL.id}`));
+  expect(await screen.findByTestId("products-variant")).toBeTruthy();
+  // F06's "Variante exacte": the title, then the exact line under it.
+  expect(screen.getByText("Écran 43 pouces · Smart TV · Wi-Fi")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
+  expect(screen.getByTestId("products-condition-error")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-condition-new"));
+  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+  // A product sold in one condition only has it chosen already.
+  await choose(POLO_M.id);
+  expect(screen.getByTestId("products-selected").props.children).toBe("2 produits sélectionnés");
+  expect(selectionAt(BRANCH).items.map((one) => [one.card.id, one.condition])).toEqual([
+    [TCL.id, "new"],
+    [POLO_M.id, "new"],
+  ]);
+
+  await fireEvent.press(screen.getByTestId("products-review"));
+  expect(await screen.findByTestId("products-review-screen")).toBeTruthy();
+  expect(screen.getByText("Vos 2 choix pour cette boutique")).toBeTruthy();
+  expect(writesSent()).toEqual([]);
+
+  await fireEvent.press(screen.getByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const [registration] = sent("POST", PRODUCTS);
+  expect(sent("POST", PRODUCTS)).toHaveLength(1);
+  expect(registration?.body).toEqual({
+    selections: [
+      { variant_id: TCL.id, condition: "new" },
+      { variant_id: POLO_M.id, condition: "new" },
+    ],
+    confirmed: true,
+  });
+  expect(registration?.key).toBeTruthy();
+  expect(screen.getByText(tp("products.done.title"))).toBeTruthy();
+  expect(screen.getByText("2 produits actifs dans cette boutique")).toBeTruthy();
+  expect(screen.getByText("L’enregistrement de vos 2 sélections est confirmé.")).toBeTruthy();
+  // The settled rows leave the selection.
+  expect(selectionAt(BRANCH).items).toEqual([]);
+  expect(selectionAt(BRANCH).inFlight).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("products-see"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(screen.getByTestId("products-item-bpr_1_var_tcl_43")).toBeTruthy();
+  expect(screen.getByText("43 pouces · Smart TV · Wi-Fi")).toBeTruthy();
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Inconnue",
+  );
+});
+
+test("a lost answer keeps the selection and its key: F08 says what the server confirmed, and the retry sends the same body under the same key", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  // The server did it, and a fresh list says so: that row reads confirmed.
+  expect(await screen.findByText(tp("products.resume.received"))).toBeTruthy();
+  expect(selectionAt(BRANCH).inFlight?.key).toBe(sent("POST", PRODUCTS)[0]?.key);
+
+  await fireEvent.press(screen.getByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const [first, second] = sent("POST", PRODUCTS);
+  expect(second?.key).toBe(first?.key);
+  expect(second?.body).toEqual(first?.body);
+  expect(world.products.get(BRANCH)).toHaveLength(1);
+  // The server replays its first answer for the same key: registered, not "already there".
+  expect(screen.getByText(tp("products.done.registered"))).toBeTruthy();
+  expect(screen.queryByText(tp("products.done.unchanged"))).toBeNull();
+});
+
+test("a registration in flight keeps its key across a restart, and the retry sends it", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  const key = sent("POST", PRODUCTS)[0]?.key;
+  // The app starts again in the same session.
+  forgetSelections();
+  await restoreSelections("tag-ben");
+  expect(selectionAt(BRANCH).inFlight?.key).toBe(key);
+  await act(() => {
+    navigation.replace("/pro/boutique/produits/verifier");
+  });
+  await fireEvent.press(await screen.findByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  expect(sent("POST", PRODUCTS)[1]?.key).toBe(key);
+});
+
+test("a receipt replayed after a later change doesn't undo it in Mes produits", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  // Paused meanwhile, from another phone (version 2), and read by this one.
+  const row = world.products.get(BRANCH)?.[0];
+  if (row) Object.assign(row, { state: "paused", version: 2 });
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["branch", BRANCH, "products"] });
+  });
+  await settle();
+  await fireEvent.press(await screen.findByTestId("products-retry"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  // The replayed answer holds version 1, active: the list keeps version 2, paused.
+  expect(screen.queryByText("1 produit actif dans cette boutique")).toBeNull();
+  await fireEvent.press(screen.getByTestId("products-see"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(screen.getByTestId("products-state-bpr_1_var_tcl_43").props.label ?? "").not.toBe(tp("products.state.active"));
+  expect(screen.getByText(tp("products.state.paused"))).toBeTruthy();
+});
+
+test("a row whose answer didn't come never reads as registered", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  expect(screen.getByText(tp("products.resume.notReceived"))).toBeTruthy();
+  expect(screen.getByText(tp("products.resume.notShown"))).toBeTruthy();
+  expect(screen.queryByText(tp("products.resume.received"))).toBeNull();
+  expect(screen.getByText(/1 choix reste en attente de confirmation\./)).toBeTruthy();
+});
+
+test("a selection changed after a failure is another registration, with a new key", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  const first = sent("POST", PRODUCTS)[0];
+
+  // Back to the search, where another product joins the selection.
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+  await choose(HISENSE.id, "used");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  expect(await screen.findByTestId("products-review-screen")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  const second = sent("POST", PRODUCTS)[1];
+  expect(second?.key).not.toBe(first?.key);
+  expect(second?.body).toEqual({
+    selections: [
+      { variant_id: TCL.id, condition: "new" },
+      { variant_id: HISENSE.id, condition: "used" },
+    ],
+    confirmed: true,
+  });
+});
+
+test("a rejected row reads Non enregistré with its reason, and stays in the selection", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await choose(POLO_M.id);
+  // Studio archives the polo before the send.
+  const polo = world.entries.find((one) => one.id === POLO_M.id);
+  if (polo) polo.status = "archived";
+  await fireEvent.press(screen.getByTestId("products-review"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  expect(screen.getByText(tp("products.done.partTitle"))).toBeTruthy();
+  expect(screen.getByText(tp("products.done.rejected"))).toBeTruthy();
+  expect(screen.getByText(tp("products.done.reasons.archived"))).toBeTruthy();
+  expect(screen.getByText("1 produit actif dans cette boutique")).toBeTruthy();
+  expect(screen.getByText(tp("products.done.keptRejected"))).toBeTruthy();
+  expect(selectionAt(BRANCH).items.map((one) => one.card.id)).toEqual([POLO_M.id]);
+});
+
+test("F09 counts the branch's active products after the answer, not only the ones just sent; a paused one isn't active", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, HISENSE);
+  registered(BRANCH, POLO_S, { state: "paused" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits/recherche" });
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-done")).toBeTruthy();
+  expect(screen.getByText("2 produits actifs dans cette boutique")).toBeTruthy();
+  expect(screen.getByText("L’enregistrement de votre sélection est confirmé.")).toBeTruthy();
+});
+
+test("an availability shows only once the server answers it, with the version read", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { availability: "available", version: 3 });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  const field = await screen.findByTestId("products-availability-bpr_1_var_tcl_43");
+  await fireEvent.press(field);
+  const gate = held();
+  reply(`POST ${CHANGES}`, gate.reply);
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    `Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, ${tp("products.availabilityBusy")}`,
+  );
+  await gate.release();
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
+  );
+  expect(screen.getByText(tp("products.noDemand"))).toBeTruthy();
+  expect(sent("POST", CHANGES)[0]?.body).toEqual({
+    changes: [
+      {
+        action: "set_availability",
+        registration_id: "bpr_1_var_tcl_43",
+        expected_version: 3,
+        availability: "unavailable",
+      },
+    ],
+    confirmed: true,
+  });
+});
+
+test("an availability change refused keeps the value the server holds, and says so", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { availability: "available" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
+  reply(`POST ${CHANGES}`, refusal(422, "INVALID_REQUEST", { param: "changes" }));
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(await screen.findByTestId("products-error-bpr_1_var_tcl_43")).toBeTruthy();
+  expect(screen.getByText(tp("products.availabilityFailed"))).toBeTruthy();
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Disponible",
+  );
+});
+
+test("an availability change whose answer was lost says nobody knows yet and reads the list again; the value the server holds then needs no send", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { availability: "available" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
+  const reads = sent("GET", PRODUCTS).length;
+  reply(`POST ${CHANGES}`, lostAfterDone);
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(await screen.findByText(tp("products.availabilityUnknown"))).toBeTruthy();
+  expect(screen.queryByText(tp("products.availabilityFailed"))).toBeNull();
+  await settle();
+  expect(sent("GET", PRODUCTS).length).toBeGreaterThan(reads);
+  // The server did it: the list read again shows it, and choosing it again sends nothing.
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    "Disponibilité de TCL 43″ Smart TV Wi-Fi, 43 pouces · Smart TV · Wi-Fi, Neuf, Indisponible",
+  );
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43"));
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-unavailable"));
+  expect(sent("POST", CHANGES)).toHaveLength(1);
+  expect(screen.queryByText(tp("products.availabilityUnknown"))).toBeNull();
+});
+
+test("while one availability is on its way, the other cards' choices wait", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL);
+  registered(BRANCH, POLO_M);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-availability-bpr_1_var_tcl_43"));
+  const gate = held();
+  reply(`POST ${CHANGES}`, gate.reply);
+  await fireEvent.press(screen.getByTestId("products-availability-bpr_1_var_tcl_43-available"));
+  expect(screen.getByTestId("products-availability-bpr_2_var_polo_m").props.accessibilityState).toMatchObject({
+    disabled: true,
+  });
+  await gate.release();
+  expect(screen.getByTestId("products-availability-bpr_2_var_polo_m").props.accessibilityState).toMatchObject({
+    disabled: false,
+  });
+});
+
+test("pausing several says first what stops and what stays, asks for the action, then sends each with its version", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { version: 2 });
+  registered(BRANCH, POLO_M);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-select"));
+  await fireEvent.press(screen.getByTestId("products-select-bpr_1_var_tcl_43"));
+  await fireEvent.press(screen.getByTestId("products-select-bpr_2_var_polo_m"));
+  await fireEvent.press(screen.getByTestId("products-manage-selected"));
+  expect(await screen.findByTestId("products-change")).toBeTruthy();
+  expect(screen.getByText(tp("products.change.stopsBody"))).toBeTruthy();
+  expect(screen.getByText(tp("products.change.staysBody"))).toBeTruthy();
+  // Nothing is chosen for the person.
+  await fireEvent.press(screen.getByTestId("products-change-go"));
+  expect(screen.getByTestId("products-action-error")).toBeTruthy();
+  expect(writesSent()).toEqual([]);
+
+  await fireEvent.press(screen.getByTestId("products-action-pause"));
+  expect(screen.getByText("Mettre en pause les 2 produits")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-change-go"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(sent("POST", CHANGES)[0]?.body).toEqual({
+    changes: [
+      { action: "pause", registration_id: "bpr_2_var_polo_m", expected_version: 1 },
+      { action: "pause", registration_id: "bpr_1_var_tcl_43", expected_version: 2 },
+    ],
+    confirmed: true,
+  });
+  expect(screen.getByTestId("products-notice").props.children).toBe("2 produits mis à jour.");
+  expect(screen.getAllByText(tp("products.state.paused"))).toHaveLength(2);
+});
+
+test("a registration changed elsewhere since it was read is said, and the list is read again", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  const row = registered(BRANCH, TCL);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-manage-bpr_1_var_tcl_43"));
+  expect(await screen.findByTestId("products-change")).toBeTruthy();
+  row.version = 5;
+  await fireEvent.press(screen.getByTestId("products-action-remove"));
+  expect(screen.getByText(tp("products.change.removeBody"))).toBeTruthy();
+  const reads = sent("GET", PRODUCTS).length;
+  await fireEvent.press(screen.getByTestId("products-change-go"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(screen.getByTestId("products-notice").props.children).toBe(tp("products.conflictOne"));
+  expect(sent("GET", PRODUCTS).length).toBeGreaterThan(reads);
+});
+
+test("a pause whose answer was lost is sent again as it was, under the same key, even once the list shows it done", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL);
+  registered(BRANCH, POLO_M, { state: "paused" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await fireEvent.press(await screen.findByTestId("products-select"));
+  await fireEvent.press(screen.getByTestId("products-select-bpr_1_var_tcl_43"));
+  await fireEvent.press(screen.getByTestId("products-select-bpr_2_var_polo_m"));
+  await fireEvent.press(screen.getByTestId("products-manage-selected"));
+  await fireEvent.press(await screen.findByTestId("products-action-pause"));
+  // Only the active one pauses: the button says one, not two.
+  expect(screen.getByText(tp("products.change.go.pauseOne"))).toBeTruthy();
+  reply(`POST ${CHANGES}`, lostAfterDone);
+  await fireEvent.press(screen.getByTestId("products-change-go"));
+  expect(await screen.findByTestId("products-change-stopped")).toBeTruthy();
+  await settle();
+  await fireEvent.press(screen.getByTestId("products-change-retry"));
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  const [first, second] = sent("POST", CHANGES);
+  expect(second?.key).toBe(first?.key);
+  expect(second?.body).toEqual(first?.body);
+  expect(screen.getByTestId("products-notice").props.children).toBe("1 produit mis à jour.");
+});
+
+test("a branch whose products were all removed shows F03, not an empty filter", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { state: "removed" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+});
+
+test("an answer naming another branch is taken as no answer", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  await fireEvent.press(screen.getByTestId("products-review"));
+  reply(`POST ${PRODUCTS}`, (next: () => Response) => {
+    const answer = next();
+    return answer
+      .json()
+      .then((body: { branch: { id: string } }) =>
+        Response.json({ ...body, branch: { ...body.branch, id: "brn_other" } }, { status: 201 }),
+      );
+  });
+  await fireEvent.press(await screen.findByTestId("products-send"));
+  expect(await screen.findByTestId("products-resume")).toBeTruthy();
+  expect(selectionAt(BRANCH).inFlight).not.toBeNull();
+});
+
+test("a role without a catalog task reads Mes produits and changes nothing", async () => {
+  world.pro = {
+    merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
+    branches: [
+      {
+        branch: { id: "brn_awa", merchant_id: "mer_awa", name: "Maison Awa", zone: gounghin },
+        roles: ["cashier"],
+        capabilities: ["confirm_pickups"],
+      },
+    ],
+    invitations: [],
+  };
+  registered("brn_awa", TCL, { availability: "available" });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-item-bpr_1_var_tcl_43")).toBeTruthy();
+  expect(screen.queryByTestId("products-add")).toBeNull();
+  expect(screen.queryByTestId("products-select")).toBeNull();
+  expect(screen.queryByTestId("products-manage-bpr_1_var_tcl_43")).toBeNull();
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityLabel).toBe(
+    "Disponibilité, Disponible",
+  );
+  // Typed by hand, the search goes back to Mes produits.
+  await act(() => {
+    navigation.push("/pro/boutique/produits/recherche");
+  });
+  expect(await screen.findByTestId("products")).toBeTruthy();
+  expect(writesSent()).toEqual([]);
+});
+
+test("offline, Mes produits reads from the phone with the time of its last answer, and offers no change", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-item-bpr_1_var_tcl_43")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(await screen.findByTestId("products-stale")).toBeTruthy();
+  expect(screen.getByTestId("products-add").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("products-availability-bpr_1_var_tcl_43").props.accessibilityState).toMatchObject({
+    disabled: true,
+  });
+});
+
+test("only the registrations' whitelisted fields reach the phone's storage", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  const row = registered(BRANCH, TCL);
+  (row as unknown as Record<string, unknown>).planted = "sentinel-registration-5c1e";
+  row.variant.planted = "sentinel-variant-9d02";
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-item-bpr_1_var_tcl_43")).toBeTruthy();
+  const stored = savedCache();
+  expect(stored).toContain('"products"');
+  expect(stored).toContain(TCL.title);
+  expect(stored).not.toContain("sentinel-registration-5c1e");
+  expect(stored).not.toContain("sentinel-variant-9d02");
+  // A catalog search is read, never saved.
+  expect(stored).not.toContain('"entries"');
+});
+
+test("the selection is kept for its session across a restart, and sign-out deletes it", async () => {
+  await openAs("/pro/boutique/produits/recherche");
+  await settle();
+  await choose(TCL.id, "new");
+  const note = JSON.parse((await AsyncStorage.getItem(PRO_SELECTION)) ?? "null") as {
+    tag: string;
+    branches: Record<string, { items: { card: { id: string }; condition: string }[] }>;
+  };
+  expect(note.tag).toBe("tag-ben");
+  expect(note.branches[BRANCH]?.items.map((one) => [one.card.id, one.condition])).toEqual([[TCL.id, "new"]]);
+
+  // The app starts again: the same session reads it back; another session doesn't.
+  forgetSelections();
+  await restoreSelections("tag-other");
+  expect(selectionAt(BRANCH).items).toEqual([]);
+  expect(await AsyncStorage.getItem(PRO_SELECTION)).toBeNull();
+  await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify(note));
+  await restoreSelections("tag-ben");
+  expect(selectionAt(BRANCH).items.map((one) => one.card.id)).toEqual([TCL.id]);
+  // What doesn't read back is left out, never trusted; a note left with nothing is deleted.
+  await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify({ ...note, branches: { [BRANCH]: { items: "x" } } }));
+  await restoreSelections("tag-ben");
+  expect(selectionAt(BRANCH).items).toEqual([]);
+  expect(await AsyncStorage.getItem(PRO_SELECTION)).toBeNull();
+  // A product that doesn't read back goes alone: the registration in flight keeps its key, and a
+  // long catalog text (no length in the contract) reads back.
+  const card = note.branches[BRANCH]?.items[0]?.card;
+  const inFlight = { key: "key-in-flight", body: "[]", triedAt: "2026-12-02T09:05:00.000Z" };
+  await AsyncStorage.setItem(
+    PRO_SELECTION,
+    JSON.stringify({
+      tag: "tag-ben",
+      branches: {
+        [BRANCH]: {
+          items: [{ card: { ...card, title: "T".repeat(500) }, condition: "new" }, { card: { id: "bad id" } }],
+          types: [],
+          inFlight,
+        },
+      },
+    }),
+  );
+  await restoreSelections("tag-ben");
+  expect(selectionAt(BRANCH).inFlight).toEqual(inFlight);
+  expect(selectionAt(BRANCH).items).toHaveLength(1);
+  const kept = JSON.parse((await AsyncStorage.getItem(PRO_SELECTION)) ?? "null") as typeof note;
+  expect(kept.branches[BRANCH]?.items).toHaveLength(1);
+
+  await AsyncStorage.setItem(PRO_SELECTION, JSON.stringify(note));
+  await clearAccount();
+  expect(await AsyncStorage.getItem(PRO_SELECTION)).toBeNull();
+});

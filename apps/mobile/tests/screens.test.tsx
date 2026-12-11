@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, within, type RenderResult } from "@test
 import { AccessibilityInfo, Dimensions, StyleSheet, TextInput, type StyleProp, type ViewStyle } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { fixtures, labCatalog } from "../fixtures/lab.ts";
+import { fixtures, labCatalog, labProducts } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
@@ -1056,7 +1056,7 @@ describe("M07 and M11 (slice 6)", () => {
   const NNBSP = "\u202F";
 
   test("a result's Choisir cette référence says which reference it chooses; the missing photo is labelled (FQ19)", async () => {
-    await show("M07-recherche");
+    await show("M07-catalogue-partage");
     const choose = screen.getByTestId("catalog-choose-var_riz_parfume_marque_du_marche_25kg");
     expect(choose.props.accessibilityHint).toBe(
       tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · sac de 25${NBSP}kg` }),
@@ -1079,7 +1079,7 @@ describe("M07 and M11 (slice 6)", () => {
     await show("M07-en-revue");
     expect(screen.getByText(tp("catalog.sentAt", { when: "2 décembre à 09:05" }))).toBeTruthy();
     expect(screen.getByLabelText(tp("catalog.sentAt", { when: "mercredi 2 décembre 2026 à 09:05" }))).toBeTruthy();
-    await show("M07-recherche-bas");
+    await show("M07-catalogue-partage");
     expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
     expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
       `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,
@@ -1184,6 +1184,21 @@ describe("M07 and M11 (slice 6)", () => {
       await show("M07-proposition-refusee");
       const line = screen.getByLabelText(`${tp("catalog.category")}, Alimentation`);
       const style = StyleSheet.flatten(line.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
+
+    // Mes produits' card heads: beside the photo, "Photo du catalogue" broke mid-word at 200 %; F38
+    // puts the photo under the title.
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps the photo beside the title", true],
+      [320, 1, "keeps the photo beside the title", true],
+    ])("%i points at text ×%d, a product card's head %s", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("M07-variante-et-etat");
+      const head = screen.getByTestId(`products-head-${labProducts.cards.tcl.id}`);
+      const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
   });

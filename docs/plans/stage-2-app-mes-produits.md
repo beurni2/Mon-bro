@@ -1,0 +1,175 @@
+# Stage 2, app lane, slice 3a: Mes produits (M07)
+
+Branch `app/st2-mes-produits`, from `main` at `ab9eaf1` (11 December 2026). This is the app lane's Stage 2 plan, row 3 (`docs/plans/stage-2-app.md`), split in two as that plan allows (section 2: "A slice too large for one review splits into lettered parts").
+
+**Sources:**
+- cat §5 (5.1 to 5.3), §8.1, §12.1 and §15; ux §16, row M07.
+- Handoff 3's part 2 frames F02 to F11, with F38 (200 % text), and handoff 2's F50 (320 points). They are in `design/reference/screens/M07-*.png` and checked in `docs/design/handoff-3/check.md`.
+- The contract's catalog v2 operations (`packages/contracts/src/operations/catalog.ts` `CATALOG_V2_OPERATIONS`, `schemas/assortment.ts`, `schemas/catalog.ts`; api PR #90).
+- T20, T50, T52, T54, T65, T71; FQ41, FQ53, FQ56, FQ65.
+
+## The two parts
+
+- **3a, this branch:** Mes produits as the frames F02 to F11 draw it. The branch's registered products, filtered. Shop types, the catalog search with its kept selection, the variant and its condition, the review, the registration with its retry, the result. Pause, resume, removal and re-confirm in bulk, and each product's availability.
+- **3b, `app/st2-submissions`, after the api lane's slice 2d puts submissions v2 in the contract (its first commit):** "Ajouter un produit non répertorié" with the shop's consent, and the submission's states: F12 Produit proposé, F13 En revue, F14 Informations demandées, F15 Ma proposition, and F02's pending card. 3b also retires Stage 1's proposal flow (R12).
+- **Until 3b,** F11's "Mon produit n’est pas dans le catalogue" opens Stage 1's proposal form (`ProposeFlow`, `proposeVariant`), which keeps its shape until 2d. Stage 1's search stays at `/pro/offres/catalogue` for M11's stock count: the api plan keeps `searchVariants` for stock (T59).
+
+## What the endpoints give, and when
+
+All seven operations are in the contract and its mock since PR #90. They reach `dev` with the api lane's slices:
+- 2b: `listShopTypes`, `searchCatalog` and `getCatalogEntry`.
+- 2c: `listBranchProducts`, `registerBranchProducts` and `updateBranchProducts`.
+
+Until then this slice runs on the fake API (`tests/fake-api.ts`) and the Lab's fixtures, as Stage 1's slices did. Its PR says which flows were tried on `dev`.
+
+**Agreed with the api lane (its thread, 11 December 04:34 UTC).** The api lane adds three things in the first commit of its contract part 3 (`api/st2-contract-counter`, after PR #92):
+- an optional `availability` in `BranchProductSelection`, unknown by default;
+- `listCatalogBrands` (`GET /v1/catalog/brands`, searchCatalog's filters, each brand with its count);
+- `total` in `CatalogEntryPage`.
+
+Until that commit is on `main`, this slice builds the readings agreed for "no":
+- F06 has no availability choice, and a registered product reads "Inconnue" until it is set on Mes produits.
+- "Marque" is a text field, which `searchCatalog`'s `brand` takes.
+- The page line reads "Page 1", with previous and next, and no "sur N".
+
+When part 3 merges, the three come in: in this branch if it is still open, otherwise in 3b.
+
+## Where it lives
+
+The frames put Mes produits under **Boutique**: F02's tab bar has Boutique active, and Android's Back returns to Boutique. The Stage 2 plan's row said Offres. The UI/UX spec names no tab for M07, and Claude Design's frame decides, so it goes under Boutique. Boutique's Verification and Rôle actif views gain a "Mes produits" link before "Stock de la boutique" (built from components, as Stage 1's stock link was).
+
+Its routes are in `app/pro/boutique/produits/`:
+- `index`: F02 and F03;
+- `types`: F04;
+- `recherche`: F05 and F11;
+- `variante`: F06;
+- `verifier`: F07, F08 and F09, by the selection's state: F07 before a send, F08 while a sent body's answer is missing, F09 once it arrives (one route, so Back from F09 can't resend);
+- `gerer`: F10.
+
+The flow is in `src/pro/ProductsFlow.tsx` and the screens in `src/screens/Products.tsx`. The calls are in `src/api/products.ts` and the note on the phone in `src/pro/selection.ts`.
+
+## The screens
+
+**M07 / Mes produits (F02) and Aucun produit (F03)** read `listBranchProducts` for the active branch (T20), page by page.
+- The two filters, as pickers:
+  - "Filtrer par état": Tous les états, Actifs, En pause, Retirés. Tous leaves removed products out on the phone, since the API's unfiltered list includes them.
+  - "Filtrer par disponibilité": Toutes les disponibilités, Disponible, Inconnue, Indisponible.
+- Each card shows:
+  - the title, and the line of its `on_card` attributes;
+  - the catalog photo with its label, "exacte" or "représentative", or the labelled placeholder (FQ56: "Photo du catalogue", "Visuel non disponible");
+  - the state, "Actif" or "En pause";
+  - "État vendu", Neuf or D’occasion;
+  - "Disponibilité", a picker for a role with a catalog task, a plain row otherwise;
+  - "Ce produit ne reçoit aucune nouvelle demande." when it is paused, unavailable, or its variant archived;
+  - "Gérer ce produit".
+- An archived variant reads "Retiré du catalogue Mon Bro". The contract lets it only be removed.
+- Under the cards: F02's notice. A sticky "Ajouter des produits" with the branch's name above it (ux §16: the branch above an action that changes inventory).
+- **Bulk selection is built from components.** F10 draws "Gérer les produits sélectionnés" but no frame shows how they're chosen. "Sélectionner des produits" shows a checkbox on each card, as F05's "Je vends ce produit", and a sticky "Gérer les N produits".
+- **The availability picker** sends one `set_availability` change under its own key. The card shows the new value only once the server answers it. A failure keeps the old value, with the error's words.
+- **Offline:** the last list, with the time of its refresh (T52, `Stale`), and no command.
+
+**M07 / Type de boutique (F04)** reads `listShopTypes`.
+- The types are checkboxes, several allowed, with F04's words: a navigation aid that registers nothing and opens no demand (T65).
+- The choice is kept with the selection for the branch, and offered again next time. It never preselects a product.
+
+**M07 / Recherche (F05) and Aucun résultat (F11)** read `searchCatalog` with `kind=variant`, because a family is never registered (FQ53).
+- The query sent:
+  - `q`, once the typing settles;
+  - `category_id`, from the "Sous-catégorie" picker, whose choices are the chosen shop types' categories and their subcategories;
+  - `shop_type_id`, when one type is chosen and the subcategory is Toutes;
+  - `brand`.
+- Each card has its photo labelled, its title, its attributes line and "Je vends ce produit". A product the branch already registered says "Déjà dans Mes produits", with its condition.
+- "Je vends ce produit" opens F06; unticking takes the product out of the selection.
+- Pages go by cursor: "Page précédente" and "Page suivante", with F05's "Votre sélection reste conservée."
+- The counts: "N sélection(s) sur cette page", and the sticky "N produit(s) sélectionné(s)" with "Vérifier ma sélection" and "Aucun produit n’est enregistré avant votre confirmation."
+- With no result, F11 shows the search and "Mon produit n’est pas dans le catalogue" (Stage 1's form, until 3b) and "Modifier la recherche".
+
+**M07 / Variante et état (F06)** reads `getCatalogEntry` for the variant.
+- It shows the card and "Variante exacte", with every stated attribute as "label display".
+- "État vendu dans cette boutique" offers the variant's `conditions`. None is chosen unless the variant allows only one.
+- F06's note, then "Confirmer ce choix", which adds the product to the selection and returns to F05.
+
+**M07 / Vérifier la sélection (F07)** lists "Vos N choix pour cette boutique", each with its État and Disponibilité.
+- It shows F07's notice, "Enregistrer mes produits" and "Modifier ma sélection".
+- One batch holds at most 100 products, the contract's limit. The selection stops at 100 and says so.
+- **The send:** `registerBranchProducts` with `confirmed: true` and one idempotency key, kept in the note with the body.
+  - A retry of the same selection reuses the key (T54).
+  - A selection changed after a failure gets a new key. That is safe, since registering an active product again answers `unchanged` and never makes a second one (one registration per branch, variant and condition).
+
+**M07 / Enregistrement à reprendre (F08)** appears when the answer didn't arrive (offline, a timeout, a server error).
+- The selection and its key are kept. "Dernier essai" shows the phone's time of the try, a local fact that decides nothing (T1).
+- A row reads "Enregistré · confirmation reçue" only when a fresh `listBranchProducts` lists it as active. Otherwise it reads "Confirmation non reçue", with F08's line.
+- "Vérifier et reprendre l’enregistrement" sends the same body under the same key.
+
+**M07 / Produits enregistrés (F09)** shows the batch's answer, row by row, in the order sent.
+- Registered rows read "Enregistré", and unchanged ones "Déjà dans Mes produits".
+- A rejected row reads "Non enregistré" with its reason's words (not_published, archived, condition_not_allowed). It is never shown as registered (cat §12.1).
+- The time and branch line come from `server_time` (T1). Then "Voir Mes produits".
+- The products registered or unchanged leave the selection; a rejected one stays, so it can be changed.
+
+**M07 / Mettre en pause (F10)** lists the chosen products and the actions that fit them:
+- "Mettre en pause" for active ones, "Reprendre" for paused ones;
+- "Retirer de Mes produits";
+- "Reconfirmer les produits vendus".
+
+It shows F10's "Ce qui s’arrête" and "Ce qui reste" for a pause or a removal. A re-confirm or a resume stops nothing, so it says what changes. Then the button naming the action and the count, and "Annuler".
+- **The send:** `updateBranchProducts` with each registration's `expected_version` and one key.
+- **The answer:** each row's outcome. `version_conflict` says the product changed since it was read, and the list refreshes. Back on Mes produits, a notice gives the results.
+
+**Roles (T20; FQ41):**
+- Adding, choosing an availability and "Gérer" are only for a role holding a catalog task: `CATALOG_TASKS`, Stage 1's list, which `tests/catalog.test.tsx` checks against the server's.
+- Any other staff member reads the list, with no action.
+- The server checks again, and FORBIDDEN reads as M03's refusal.
+
+## On the phone
+
+**The list:** `listBranchProducts` is kept for reading offline under `["branch", "*", "products"]`: every page of the branch's registrations, filtered on the phone. A batch's answer is folded into it only when it was read before, a row replaced only by the same version or a newer one (a replayed receipt never undoes a later change), then the list is read again. Its fields are whitelisted as the app reads them (`ownProduct`), so a field the server adds later stays off the phone. The catalog image's address is a public derivative, not a signed one (ADR-046), so it may be kept.
+
+**The search:** results stay in memory only.
+
+**The selection** is kept in AsyncStorage, under `mb.pro.selection.v1`:
+- It holds, per branch, each product's card fields, its condition, the shop types, and the pending batch's key, body and time of its last try.
+- It is named with the session that wrote it and read only in it.
+- It is deleted at sign-out and when a session ends elsewhere (`clearAccount`), and dropped for a branch `GET /v1/me/pro` no longer lists.
+- Nothing personal is in it. It is AsyncStorage rather than secure storage because 100 products pass secure storage's 2 KB.
+
+## Tests first (`tests/products.test.tsx`, `tests/api-shapes.test.ts`)
+
+**Registering:**
+- Nothing is registered without "Enregistrer mes produits", and no request leaves the phone before it.
+- A shop type preselects no product.
+- The selection survives a restart, a page change and a branch switch (each branch its own).
+- A retry after a lost answer reuses its key and body. A changed selection gets a new key.
+- A failure registers nothing on screen: F08 says "Confirmation non reçue" unless the list shows the row active.
+- A rejected row never reads as registered, and stays in the selection.
+
+**Changing:**
+- Pausing and removing ask first, naming what stops.
+- `version_conflict` refreshes and says so.
+- An availability change shows only as the server answers it.
+
+**Roles and data:**
+- A role without a catalog task sees no action.
+- The persisted cache holds the products' whitelisted fields only.
+- Sign-out deletes the selection.
+- Each new guard is checked against the contract's examples.
+
+## The Lab's states
+
+All of them are at 390 and 320 points and 200 % text:
+- M07 / Mes produits (and its foot, "-bas"), Aucun produit, Type de boutique, Recherche (and "-bas"), Variante et état, Vérifier la sélection, Enregistrement à reprendre, Produits enregistrés, Mettre en pause (and "-bas") and Aucun résultat, each beside its handoff 3 frame;
+- M07 / Mes produits hors connexion (no frame; spec §22's offline: the list as last read, with its time, and no action);
+- M07 / Catalogue partagé: Stage 1's shared-catalog search, still used by M11's stock count until slice 3b (no frame).
+
+Loading, error and denied use the shared components that Stage 1's Lab already shows. The Lab now holds 118 states, and `main`'s `MAX_STATES` is 150, so this fits without slice 2.
+
+## Known differences, for the inventory
+
+- F06's availability choice and F05's "sur N" wait for the api lane's part 3. "Marque" is a text field until then.
+- The bulk selection's entry on F02 is built from components.
+- F02's pending card is 3b's.
+- F09's count spells digits ("vos 2 sélections"), where the frame writes "deux".
+- The missing-photo placeholder has no "exacte" chip: a registration's card has no kind until a photo exists (FQ56's labelled missing-photo state).
+- The Boutique tab bar stays under F04 to F11, as under every Espace Pro screen; the frames draw those steps without it.
+- "Mon produit n’est pas dans le catalogue" stays at the foot of F05's results; F05 offers it only with no result (F11).
+- F09 keeps each row's outcome badge, which its all-registered frame leaves out, so a mixed answer reads row by row.

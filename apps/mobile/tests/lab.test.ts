@@ -69,6 +69,29 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2-mes-produits)", () => {
+  const framed: [string, string][] = [
+    ["M07-mes-produits", "M07-mes-produits"],
+    ["M07-mes-produits-bas", "M07-mes-produits"],
+    ["M07-aucun-produit", "M07-aucun-produit"],
+    ["M07-type-de-boutique", "M07-type-de-boutique"],
+    ["M07-recherche", "M07-recherche"],
+    ["M07-recherche-bas", "M07-recherche"],
+    ["M07-aucun-resultat", "M07-aucun-resultat"],
+    ["M07-variante-et-etat", "M07-variante-et-etat"],
+    ["M07-verifier-la-selection", "M07-verifier-la-selection"],
+    ["M07-enregistrement-a-reprendre", "M07-enregistrement-a-reprendre"],
+    ["M07-produits-enregistres", "M07-produits-enregistres"],
+    ["M07-mettre-en-pause", "M07-mettre-en-pause"],
+    ["M07-mettre-en-pause-bas", "M07-mettre-en-pause"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  // Stage 1's shared-catalog search, kept for M11 until slice 3b, and the offline list: no frame.
+  for (const id of ["M07-catalogue-partage", "M07-mes-produits-hors-connexion"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("B03's states each sit beside their own frame of handoff 1 (app/st1-preferences)", () => {
   for (const id of [
     "B03-nom-et-ville",
