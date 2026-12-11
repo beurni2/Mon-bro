@@ -129,6 +129,8 @@ const SLICE_5 =
 const SLICE_6 =
   "Stage 2, slice 6 (api/st2-handover): the handover, purchases, reviews and M04 (docs/plans/stage-2-api.md section 9)";
 const SLICE_7 = "Stage 2, slice 7 (api/st2-storefront): the public storefront (docs/plans/stage-2-api.md section 10)";
+const SLICE_8 =
+  "Stage 2, slice 8 (api/st2-support): support cases, Studio's S04 and S05 (docs/plans/stage-2-api.md section 11)";
 
 /**
  * The operations not built yet, and what builds each: Stage 2's, which its contract slice declared
@@ -216,6 +218,30 @@ export const PLANNED: Readonly<Record<string, string>> = {
   reportReview: SLICE_6,
   getPublicStorefront: SLICE_7,
   listStorefrontReviews: SLICE_7,
+  createSupportCase: SLICE_8,
+  listMySupportCases: SLICE_8,
+  getSupportCase: SLICE_8,
+  addSupportCaseMessage: SLICE_8,
+  appealSupportCase: SLICE_8,
+  searchStudioAccounts: SLICE_8,
+  createStudioSupportCase: SLICE_8,
+  openStudioAccount: SLICE_8,
+  getStudioAccount: SLICE_8,
+  revokeStudioAccountSessions: SLICE_8,
+  recordStudioAccountRequest: SLICE_8,
+  listStudioSupportCases: SLICE_8,
+  getStudioSupportCase: SLICE_8,
+  updateStudioSupportCase: SLICE_8,
+  listStudioIntentReports: SLICE_8,
+  getStudioIntent: SLICE_8,
+  previewStudioIntentRemoval: SLICE_8,
+  dismissStudioIntentReports: SLICE_8,
+  removeStudioIntent: SLICE_8,
+  listStudioReviewReports: SLICE_8,
+  getStudioReviewReport: SLICE_8,
+  decideStudioReviewReport: SLICE_8,
+  listStudioMessageReports: SLICE_8,
+  decideStudioMessageReport: SLICE_8,
 };
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */

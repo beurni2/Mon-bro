@@ -619,11 +619,12 @@ export const ThreadList = named(
 
 export const ThreadMessage = named(
   "ThreadMessage",
-  "One message, by the buyer or by the branch: a buyer's name or phone and a staff member's name never show (FQ48).",
+  "One message, by the buyer or by the branch: a buyer's name or phone and a staff member's name never show (FQ48). A message Studio hid after a report reads `hidden` with an empty body; it stays recorded (spec §19).",
   Type.Object({
     id: id(),
     author: Type.Enum(["buyer", "branch"]),
-    body: Type.String(),
+    body: Type.String({ description: "Empty once Studio hid it." }),
+    hidden: Type.Boolean({ description: "Studio hid it after a report (spec §19)." }),
     sent_at: instant("When the server received it."),
   }),
 );

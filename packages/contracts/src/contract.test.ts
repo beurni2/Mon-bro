@@ -12,6 +12,7 @@ import { ApiError, ERROR_CODES, ERRORS, messageOf, statusOf } from "./errors.ts"
 import { errorExample, SUCCESS_EXAMPLES } from "./fixtures/examples.ts";
 import { pathParameters, type StudioRoleName } from "./operation.ts";
 import { OPERATIONS } from "./operations/index.ts";
+import { SUPPORT_OPERATIONS } from "./operations/support.ts";
 import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
@@ -36,6 +37,13 @@ import {
   CategorySchemaDraft,
 } from "./schemas/studio-catalog.ts";
 import { StudioRole } from "./schemas/studio.ts";
+import {
+  StudioAccountAccessCreate,
+  StudioAccountSearch,
+  StudioSupportCaseAction,
+  SupportCaseCreate,
+  SupportCaseMessageCreate,
+} from "./schemas/support.ts";
 import { unknownKeys } from "./strict.ts";
 import strings from "../strings/shared.errors.json" with { type: "json" };
 
@@ -100,7 +108,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(135);
+    expect(OPERATIONS.length).toBe(159);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -277,8 +285,14 @@ describe("the answers", () => {
         expect(n("total_xof"), where).toBe(n("unit_price_xof") * n("quantity") + fees);
         checked += 1;
       }
-      if ("paid_at_counter_xof" in node) {
+      if ("paid_at_counter_xof" in node && "outstanding_xof" in node) {
         expect(n("total_xof"), where).toBe(n("paid_at_counter_xof") + n("paid_online_xof") + n("outstanding_xof"));
+        checked += 1;
+      }
+      // A case's money (B30): never a refund beyond what was paid, and nothing online in Stage 2 (T44).
+      if ("refund_due_xof" in node) {
+        expect(n("refund_due_xof"), where).toBeLessThanOrEqual(n("paid_online_xof") + n("paid_at_counter_xof"));
+        expect(n("paid_online_xof"), where).toBe(0);
         checked += 1;
       }
       if (node.state === "collected" && "amount_due_xof" in node) {
@@ -387,13 +401,21 @@ describe("the errors", () => {
       previewFeatureSwitch: ["PAID_JOINS_LOCKED"],
       applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED"],
       archiveCatalogEntry: ["PREVIEW_STALE"],
+      removeStudioIntent: ["PREVIEW_STALE"],
     };
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
       expect(codes(id), id).not.toContain("STATE_CONFLICT");
     }
-    for (const id of ["decideCatalogProposal", "decideVerification"]) expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the six above use the three codes.
+    for (const id of [
+      "decideCatalogProposal",
+      "decideVerification",
+      "dismissStudioIntentReports",
+      "decideStudioReviewReport",
+      "decideStudioMessageReport",
+    ])
+      expect(codes(id), id).toContain("STATE_CONFLICT");
+    // Only the seven above use the three codes.
     const users = OPERATIONS.filter((op) =>
       errorsOf(op).some((code) => ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED"].includes(code)),
     ).map((op) => op.id);
@@ -815,7 +837,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       Thread: [...thread, ...branch],
       ThreadMessagePage: [
         ...of("ThreadMessagePage", ["thread", "items", "next_cursor", "server_time"]),
-        ...of("ThreadMessage", ["id", "author", "body", "sent_at"]),
+        ...of("ThreadMessage", ["id", "author", "body", "hidden", "sent_at"]),
         ...thread,
         ...branch,
       ],
@@ -1044,6 +1066,403 @@ describe("the projection rules (T9, T13, T14)", () => {
         .map((op) => op.id)
         .sort(),
     ).toEqual(["getPublicStorefront", "listStorefrontReviews"]);
+  });
+
+  it("shows a case to its buyer, and accounts, cases and reported content to Studio, only through their own fields, at every depth (spec §17, §19, §20, §32; T8, T9, T13, T14; FQ44)", () => {
+    // A buyer reads their case without Studio's internal notes or who acted; Studio reads an account
+    // masked to a reference and two digits, a request without its budget, a review without its
+    // author, a message as its snapshot. Whoever adds a field here adds it to its audience's
+    // whitelist on purpose.
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...of("ZoneRef", ["id", "name"])];
+    const photo = of("PrivatePhoto", ["id", "url", "url_expires_at"]);
+    const operator = of("Operator", ["user_id", "display_name"]);
+    const money = of("SupportMoney", ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"]);
+    const appeal = of("SupportAppeal", ["statement", "sent_at", "answer", "answered_at"]);
+    const subject = [...of("SupportSubject", ["type", "id", "reference", "title", "branch"]), ...branch];
+    const buyerCase = [
+      ...of("SupportCase", [
+        "id",
+        "reference",
+        "kind",
+        "state",
+        "subject",
+        "statement",
+        "evidence",
+        "on_hold",
+        "history",
+        "resolution",
+        "appeal",
+        "version",
+        "opened_at",
+        "updated_at",
+        "server_time",
+      ]),
+      ...subject,
+      ...photo,
+      ...of("SupportEvent", ["kind", "at", "text", "photos"]),
+      ...of("SupportResolution", ["outcome", "message", "decided_at", "new_deadline", "money"]),
+      ...money,
+      ...appeal,
+    ];
+    const caseRef = of("StudioCaseRef", ["id", "reference", "kind", "state"]);
+    const caseAccount = of("StudioCaseAccount", ["account_id", "reference", "phone_suffix"]);
+    const studioCase = [
+      ...of("StudioSupportCase", [
+        "id",
+        "reference",
+        "kind",
+        "state",
+        "account",
+        "subject",
+        "statement",
+        "evidence",
+        "on_hold",
+        "assignee",
+        "history",
+        "resolution",
+        "appeal",
+        "version",
+        "opened_at",
+        "updated_at",
+        "server_time",
+      ]),
+      ...caseAccount,
+      ...of("StudioSupportSubject", [
+        "type",
+        "id",
+        "reference",
+        "title",
+        "branch",
+        "reservation_state",
+        "purchase_state",
+        "total_xof",
+        "amount_due_xof",
+        "deadline",
+      ]),
+      ...branch,
+      ...photo,
+      ...operator,
+      ...of("StudioSupportEvent", ["kind", "at", "text", "photos", "by"]),
+      ...of("StudioSupportResolution", ["outcome", "message", "reason", "by", "decided_at", "new_deadline", "money"]),
+      ...money,
+      ...appeal,
+    ];
+    const accountAction = [
+      ...of("StudioAccountAction", [
+        "id",
+        "kind",
+        "case",
+        "reason",
+        "by",
+        "at",
+        "sessions_ended",
+        "state_before",
+        "state_after",
+        "active_sessions_after",
+        "server_time",
+      ]),
+      ...caseRef,
+      ...operator,
+    ];
+    const offer = [...of("StudioIntentOffer", ["id", "branch", "state", "total_xof"]), ...branch];
+    const effect = of("StudioIntentEffect", ["offers_suspended", "threads_read_only", "reservations_kept"]);
+    const decision = [
+      ...of("StudioIntentDecision", [
+        "id",
+        "intent_id",
+        "outcome",
+        "reason",
+        "by",
+        "decided_at",
+        "applied",
+        "server_time",
+      ]),
+      ...operator,
+      ...effect,
+    ];
+    const reportDecision = [...of("StudioReportDecision", ["outcome", "reason", "by", "decided_at"]), ...operator];
+    const reviewReport = [
+      ...of("StudioReviewReport", [
+        "id",
+        "state",
+        "review_id",
+        "branch",
+        "price_compliance",
+        "accuracy",
+        "availability",
+        "service",
+        "collection",
+        "text",
+        "purchase_month",
+        "response",
+        "hidden",
+        "reason",
+        "note",
+        "received_at",
+        "decision",
+      ]),
+      ...branch,
+      ...reportDecision,
+    ];
+    const messageReport = [
+      ...of("StudioMessageReport", [
+        "id",
+        "state",
+        "message_id",
+        "thread_id",
+        "branch",
+        "author",
+        "body",
+        "sent_at",
+        "reported_by",
+        "reason",
+        "note",
+        "received_at",
+        "decision",
+      ]),
+      ...branch,
+      ...reportDecision,
+    ];
+    const pinned: Record<string, string[]> = {
+      SupportCase: buyerCase,
+      SupportCasePage: [
+        ...of("SupportCasePage", ["items", "next_cursor", "server_time"]),
+        ...of("SupportCaseSummary", [
+          "id",
+          "reference",
+          "kind",
+          "state",
+          "subject",
+          "on_hold",
+          "opened_at",
+          "updated_at",
+        ]),
+        ...subject,
+      ],
+      StudioAccountSearchResult: [
+        ...of("StudioAccountSearchResult", ["items", "more", "server_time"]),
+        ...of("StudioAccountMatch", ["account_id", "reference", "phone_suffix", "cases"]),
+        ...caseRef,
+      ],
+      StudioAccountView: [
+        ...of("StudioAccountView", ["access", "account", "allowed_actions", "server_time"]),
+        ...of("StudioAccountAccess", ["id", "case", "reason", "opened_by", "opened_at", "expires_at"]),
+        ...caseRef,
+        ...operator,
+        ...of("StudioAccount", [
+          "id",
+          "reference",
+          "phone_suffix",
+          "state",
+          "zones",
+          "active_sessions",
+          "created_at",
+          "cases",
+        ]),
+        ...of("ZoneRef", ["id", "name"]),
+      ],
+      StudioAccountAction: accountAction,
+      StudioSupportCase: studioCase,
+      StudioSupportCasePage: [
+        ...of("StudioSupportCasePage", ["items", "next_cursor", "server_time"]),
+        ...of("StudioSupportCaseSummary", [
+          "id",
+          "reference",
+          "kind",
+          "state",
+          "account",
+          "subject_title",
+          "on_hold",
+          "assignee",
+          "opened_at",
+          "updated_at",
+        ]),
+        ...caseAccount,
+        ...operator,
+      ],
+      StudioIntentReportPage: [
+        ...of("StudioIntentReportPage", ["items", "next_cursor", "server_time"]),
+        ...of("StudioIntentReportSummary", [
+          "intent_id",
+          "title",
+          "condition",
+          "quantity",
+          "buyer",
+          "reasons",
+          "reports",
+          "state",
+          "first_reported_at",
+        ]),
+      ],
+      StudioIntent: [
+        ...of("StudioIntent", [
+          "id",
+          "state",
+          "buyer",
+          "product",
+          "requirements",
+          "condition",
+          "quantity",
+          "zones",
+          "description",
+          "accepts_alternatives",
+          "warranty",
+          "photos",
+          "removed",
+          "reports",
+          "offers",
+          "threads",
+          "reservations",
+          "decisions",
+          "expires_at",
+          "created_at",
+          "server_time",
+        ]),
+        ...of("IntentProduct", [
+          "kind",
+          "entry_id",
+          "version",
+          "title",
+          "brand",
+          "model",
+          "grade",
+          "pack",
+          "image",
+          "archived",
+        ]),
+        ...of("Pack", ["count", "container", "size"]),
+        ...of("PackSize", ["value", "unit"]),
+        ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+        ...of("CatalogImageSize", ["width", "url"]),
+        ...of("ChoiceRequirement", ["type", "key", "label", "display", "importance", "source", "value"]),
+        ...of("NumberRequirement", ["type", "key", "label", "display", "importance", "source", "value", "comparison"]),
+        ...of("BooleanRequirement", ["type", "key", "label", "display", "importance", "source", "value"]),
+        ...photo,
+        ...of("StudioIntentReport", ["id", "branch", "reason", "note", "received_at"]),
+        ...offer,
+        ...decision,
+      ],
+      StudioIntentRemovalPreview: [
+        ...of("StudioIntentRemovalPreview", [
+          "preview_id",
+          "intent_id",
+          "buyer",
+          "offers",
+          "effect",
+          "expires_at",
+          "server_time",
+        ]),
+        ...offer,
+        ...effect,
+      ],
+      StudioIntentDecision: decision,
+      StudioReviewReport: reviewReport,
+      StudioReviewReportPage: [
+        ...of("StudioReviewReportPage", ["items", "next_cursor", "server_time"]),
+        ...reviewReport,
+      ],
+      StudioMessageReport: messageReport,
+      StudioMessageReportPage: [
+        ...of("StudioMessageReportPage", ["items", "next_cursor", "server_time"]),
+        ...messageReport,
+      ],
+    };
+    for (const [schema, fields] of Object.entries(pinned)) {
+      expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
+        [...new Set(fields)].sort(),
+      );
+    }
+    const answers: Record<string, string> = {
+      createSupportCase: "SupportCase",
+      listMySupportCases: "SupportCasePage",
+      getSupportCase: "SupportCase",
+      addSupportCaseMessage: "SupportCase",
+      appealSupportCase: "SupportCase",
+      searchStudioAccounts: "StudioAccountSearchResult",
+      createStudioSupportCase: "StudioSupportCase",
+      openStudioAccount: "StudioAccountView",
+      getStudioAccount: "StudioAccountView",
+      revokeStudioAccountSessions: "StudioAccountAction",
+      recordStudioAccountRequest: "StudioAccountAction",
+      listStudioSupportCases: "StudioSupportCasePage",
+      getStudioSupportCase: "StudioSupportCase",
+      updateStudioSupportCase: "StudioSupportCase",
+      listStudioIntentReports: "StudioIntentReportPage",
+      getStudioIntent: "StudioIntent",
+      previewStudioIntentRemoval: "StudioIntentRemovalPreview",
+      dismissStudioIntentReports: "StudioIntentDecision",
+      removeStudioIntent: "StudioIntentDecision",
+      listStudioReviewReports: "StudioReviewReportPage",
+      getStudioReviewReport: "StudioReviewReport",
+      decideStudioReviewReport: "StudioReviewReport",
+      listStudioMessageReports: "StudioMessageReportPage",
+      decideStudioMessageReport: "StudioMessageReport",
+    };
+    for (const [id, schema] of Object.entries(answers)) {
+      const op = OPERATIONS.find((candidate) => candidate.id === id);
+      if (!op) throw new Error(`${id} isn't declared`);
+      const responses = operationOf(op.path, op.method).responses as Record<string, JsonObject>;
+      const content = (responses[String(op.ok.status)]?.content as JsonObject)["application/json"] as JsonObject;
+      expect(refName(content.schema), id).toBe(schema);
+    }
+    // The map is every such operation, found from the paths, so a new one can't answer an unpinned
+    // schema unseen.
+    const support =
+      /^\/v1\/(?:(?:me\/)?support-cases|studio\/(?:account-|support-cases|intent|intents\/|review-reports|message-reports))/u;
+    expect(
+      OPERATIONS.filter((op) => support.test(op.path))
+        .map((op) => op.id)
+        .sort(),
+    ).toEqual(Object.keys(answers).sort());
+  });
+
+  it("let Studio find an account only by a body it never logs, open it only through a case and a reason, and decide what was reported only as admin (spec §19, §32; T13)", () => {
+    const op = (id: string) => {
+      const found = OPERATIONS.find((candidate) => candidate.id === id);
+      if (!found) throw new Error(`${id} isn't declared`);
+      return found;
+    };
+    // The digits go in a POST's body: never in a path or a query string, which logs and caches keep.
+    const search = op("searchStudioAccounts");
+    expect(search.method).toBe("post");
+    expect(search.query).toBeUndefined();
+    expect(pathParameters(search.path)).toEqual([]);
+    for (const candidate of OPERATIONS) {
+      const names = Object.keys(candidate.query?.properties ?? {});
+      expect(
+        names.filter((name) => /digit|phone|reference/iu.test(name)),
+        candidate.id,
+      ).toEqual(candidate.id === "listBranchPurchases" ? ["reference"] : []);
+    }
+    // Opening an account names its case and a reason.
+    const access = Schema.Compile(StudioAccountAccessCreate);
+    expect(access.Check({ account_id: "acc_ben", case_id: "cas_ben", reason: "Examiner la déclaration." })).toBe(true);
+    expect(access.Check({ account_id: "acc_ben", reason: "Examiner la déclaration." })).toBe(false);
+    expect(access.Check({ account_id: "acc_ben", case_id: "cas_ben" })).toBe(false);
+    const find = Schema.Compile(StudioAccountSearch);
+    expect(find.Check({ by: "phone_digits", digits: "0001" })).toBe(true);
+    expect(find.Check({ by: "phone_digits", digits: "22600000001" })).toBe(false);
+    expect(find.Check({ by: "phone_digits", digits: "001" })).toBe(false);
+    expect(find.Check({ by: "reference", reference: "B3KD-5RWU" })).toBe(true);
+    expect(find.Check({ by: "reference", reference: "b3kd-5rwu" })).toBe(false);
+    expect(find.Check({ by: "name", name: "Ben" })).toBe(false);
+    // Support finds, opens and works cases; finance has nothing here until Stage 4; only admin decides
+    // what's reported (spec §32: least privilege).
+    for (const candidate of SUPPORT_OPERATIONS.filter((o) => o.path.startsWith("/v1/studio/")))
+      expect(candidate.studioRoles, candidate.id).not.toContain("finance");
+    const deciders = SUPPORT_OPERATIONS.filter((o) => o.studioRoles && !o.studioRoles.includes("support")).map(
+      (o) => o.id,
+    );
+    expect(deciders.sort()).toEqual(
+      [
+        "decideStudioMessageReport",
+        "decideStudioReviewReport",
+        "dismissStudioIntentReports",
+        "removeStudioIntent",
+      ].sort(),
+    );
+    for (const id of deciders) expect(op(id).studioRoles, id).toEqual(["admin"]);
   });
 
   it("carries no document's contents or storage path", () => {
@@ -1400,6 +1819,47 @@ describe("the request schemas", () => {
     const report = Schema.Compile(ReportCreate);
     expect(report.Check({ reason: "abusive" })).toBe(true);
     expect(report.Check({ reason: "unfavourable" })).toBe(false);
+  });
+
+  it("open a case with a statement and at most five photos, add to it with text or photos, and act on it one step at a time (spec §17; B30, S04)", () => {
+    const create = Schema.Compile(SupportCaseCreate);
+    const ok = {
+      kind: "pickup_problem",
+      subject: { type: "reservation", id: "res_debby_a" },
+      statement: "Le produit présenté ne correspond pas à l’offre.",
+      photo_ids: ["upl_case_debby_1"],
+    };
+    expect(create.Check(ok)).toBe(true);
+    expect(create.Check({ kind: "deletion_request", statement: "Je veux supprimer mon compte." })).toBe(true);
+    // A recovery is Studio's to open: the buyer who lost their number can't sign in.
+    expect(create.Check({ ...ok, kind: "account_recovery" })).toBe(false);
+    expect(create.Check({ ...ok, statement: undefined })).toBe(false);
+    expect(create.Check({ ...ok, photo_ids: [] })).toBe(false);
+    expect(create.Check({ ...ok, photo_ids: ["a", "b", "c", "d", "e", "f"] })).toBe(false);
+    expect(create.Check({ ...ok, photo_ids: ["a", "a"] })).toBe(false);
+    expect(create.Check({ ...ok, subject: { type: "offer", id: "off_tv43_boutique_a" } })).toBe(false);
+    const add = Schema.Compile(SupportCaseMessageCreate);
+    expect(add.Check({ text: "La boutique m’a proposé un autre modèle." })).toBe(true);
+    expect(add.Check({ photo_ids: ["upl_case_debby_1"] })).toBe(true);
+    expect(add.Check({})).toBe(false);
+    const act = Schema.Compile(StudioSupportCaseAction);
+    expect(act.Check({ action: "take" })).toBe(true);
+    expect(act.Check({ action: "note", text: "Boutique appelée." })).toBe(true);
+    expect(
+      act.Check({
+        action: "resolve",
+        outcome: "reservation_cancelled",
+        message: "Ta réservation est annulée.",
+        reason: "Photo et déclaration concordantes.",
+      }),
+    ).toBe(true);
+    // A resolution always says what the buyer reads and why, apart.
+    expect(act.Check({ action: "resolve", outcome: "closed", message: "Dossier clos." })).toBe(false);
+    expect(act.Check({ action: "resolve", outcome: "refunded", message: "x", reason: "y" })).toBe(false);
+    expect(act.Check({ action: "answer_appeal", message: "Décision maintenue.", reason: "Rien de nouveau." })).toBe(
+      true,
+    );
+    expect(act.Check({ action: "close" })).toBe(false);
   });
 
   it("take a buyer's own photo as JPEG or PNG up to 10 MB, for a request or a support case (spec §4; T14)", () => {

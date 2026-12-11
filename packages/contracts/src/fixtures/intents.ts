@@ -179,12 +179,14 @@ const messages = [
     id: "msg_tv43_boutique_a_2",
     author: "buyer",
     body: "Merci, je passe demain matin.",
+    hidden: false,
     sent_at: "2026-12-02T09:25:00Z",
   },
   {
     id: "msg_tv43_boutique_a_1",
     author: "branch",
     body: "Bonjour, le téléviseur est en boutique, vous pouvez passer le voir.",
+    hidden: false,
     sent_at: "2026-12-02T09:12:00Z",
   },
 ];
