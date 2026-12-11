@@ -1,6 +1,7 @@
 "use server";
-// S02's server action for one catalog entry's forms (./steps.ts): check the draft before publishing,
-// check it again, publish it, open the discard's confirmation, discard it, or go back to the entry.
+// S02's server action for one catalog entry's forms (./steps.ts, ./save.ts): save the editor's
+// changes as the draft, check the draft before publishing, check it again, publish it, open the
+// discard's confirmation, discard it, or go back to the entry.
 // A discard recorded, a conflict, a check run again, and every way back read the entry again
 // (`refresh`), so the entry shown is never the one a lost answer or a conflict left behind; a
 // publication keeps the entry as read, which says what it changed (F21), until "Ouvrir l'entrée
@@ -11,7 +12,9 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { formValuesOf } from "../../../../../src/entry-form.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
+import { save } from "./save.ts";
 import {
   checkAgain,
   discard,
@@ -68,6 +71,10 @@ export async function entryStep(previous: unknown, form: FormData): Promise<Entr
       form.getAll("not_duplicate").filter((v): v is string => typeof v === "string"),
     );
     return settle(await publish(from, ticked, field(form, "reason"), session.access_token, mock));
+  }
+  if (intent === "save" && from.view === "entry") {
+    const doubt = from.saveDoubt === true;
+    return settle(await save(target, formValuesOf(form), doubt, session.access_token, mock));
   }
   if (intent === "discard-open" && from.view === "entry") return openDiscard(target);
   if (intent === "discard" && from.view === "discard") return settle(await discard(from, session.access_token, mock));

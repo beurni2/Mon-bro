@@ -44,6 +44,7 @@ test("every web fixture is an answer its operation's contract allows", () => {
         expect.arrayContaining(Object.keys(fixture.body as object)),
       );
       expect(fixture.bodies, `${name}: an error answers with one body`).toBeUndefined();
+      expect(fixture.inTurn, `${name}: an error answers with one body`).toBeUndefined();
       const code = (fixture.body as { code: ErrorCodeName }).code;
       expect([...standardErrors(operation), ...(operation.errors ?? [])], name).toContain(code);
       expect(fixture.status, name).toBe(statusOf(code));
@@ -53,7 +54,8 @@ test("every web fixture is an answer its operation's contract allows", () => {
     expect("json" in operation.ok, `${name}: ${fixture.operation} answers JSON`).toBe(true);
     if (!("json" in operation.ok)) continue;
     const check = Schema.Compile(operation.ok.json);
-    for (const [id, body] of [["body", fixture.body], ...Object.entries(fixture.bodies ?? {})] as const) {
+    const inTurn = (fixture.inTurn ?? []).map((body, turn) => [`turn ${String(turn + 1)}`, body] as const);
+    for (const [id, body] of [["body", fixture.body], ...Object.entries(fixture.bodies ?? {}), ...inTurn] as const) {
       expect(check.Check(body), `${name} (${id}): ${JSON.stringify(check.Errors(body))}`).toBe(true);
     }
   }

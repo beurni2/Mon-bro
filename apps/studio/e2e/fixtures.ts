@@ -12,13 +12,16 @@
 
 export interface WebFixture {
   readonly operation: string;
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "POST" | "PUT";
   readonly path: string;
   readonly status: number;
   readonly body: unknown;
   /** Bodies by id, for an operation read twice on one page (getVariant for the duplicate and the
    * variant kept): the request's last path segment chooses one, and `body` answers any other. */
   readonly bodies?: Readonly<Record<string, unknown>>;
+  /** Bodies answered in turn, one a request since the test's last reset, the last one repeated:
+   * an entry read before a save, then read again after it. */
+  readonly inTurn?: readonly unknown[];
 }
 
 const SERVER_TIME = "2026-12-02T08:40:00Z";
@@ -486,6 +489,98 @@ const draftDiscard = {
   path: `${ENTRIES}/{entry_id}/draft-discards`,
   status: 201,
 } as const;
+// S02's editors (Stage 2, slice 2b).
+const saveDraft = {
+  operation: "saveCatalogVersion",
+  method: "PUT",
+  path: `${ENTRIES}/{entry_id}/draft`,
+  status: 200,
+} as const;
+// A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
+const telesahel32 = {
+  id: "var_telesahel_32ts",
+  kind: "variant",
+  state: "draft",
+  category_id: "cat_televiseurs",
+  family: { id: "prd_smart_tv_32", title: "Smart TV 32 pouces" },
+  draft: {
+    ...telesahelV2,
+    number: 1,
+    title: "Télésahel 32TS · 32 pouces",
+    model: "32TS",
+    attributes: [{ ...screen43, value: 32, display: "32 pouces" }],
+    conditions: ["new"],
+    aliases: [],
+    placeholder: false,
+    ready_for_review: false,
+    saved_at: SERVER_TIME,
+  },
+  registrations: 0,
+  version: 1,
+  created_at: SERVER_TIME,
+  updated_at: SERVER_TIME,
+};
+// Télésahel 43TS's draft saved again with an alias added: version 4 of the entry.
+const telesahelSaved = {
+  ...telesahelDraft,
+  draft: { ...telesahelV2, aliases: ["télé télésahel 43", "tv télésahel 43"], saved_at: SERVER_TIME },
+  version: 4,
+  updated_at: SERVER_TIME,
+};
+// The draft saved by someone else meanwhile: its title respelled (cat §8.2).
+const telesahelMoved = {
+  ...telesahelDraft,
+  draft: { ...telesahelV2, title: "Télésahel 43TS · écran 43 pouces", saved_at: "2026-12-02T08:39:00Z" },
+  version: 4,
+  updated_at: "2026-12-02T08:39:00Z",
+};
+// F17's family, as the contract's example: Smart TV 43 pouces, version 2 published.
+const familyTv43 = {
+  id: "prd_smart_tv_43",
+  kind: "family",
+  state: "published",
+  category_id: "cat_televiseurs",
+  published: {
+    number: 2,
+    title: "Smart TV 43 pouces",
+    attributes: [screen43],
+    required_attribute_keys: ["ecran_pouces"],
+    aliases: ["télé 43", "tv 43"],
+    image: { id: "img_tv_43_representative", kind: "representative" },
+    schema_version: 1,
+    ready_for_review: false,
+    saved_at: "2026-12-01T09:40:00Z",
+    saved_by: founderOperator,
+    published_at: "2026-12-01T09:45:00Z",
+    published_by: founderOperator,
+  },
+  registrations: 3,
+  version: 3,
+  created_at: "2026-12-01T09:30:00Z",
+  updated_at: "2026-12-01T09:45:00Z",
+};
+// The family Smart TV 32 pouces, a draft just created.
+const familyTv32 = {
+  id: "prd_smart_tv_32",
+  kind: "family",
+  state: "draft",
+  category_id: "cat_televiseurs",
+  draft: {
+    number: 1,
+    title: "Smart TV 32 pouces",
+    attributes: [{ ...screen43, value: 32, display: "32 pouces" }],
+    required_attribute_keys: ["ecran_pouces"],
+    aliases: ["télé 32"],
+    schema_version: 1,
+    ready_for_review: false,
+    saved_at: SERVER_TIME,
+    saved_by: founderOperator,
+  },
+  registrations: 0,
+  version: 1,
+  created_at: SERVER_TIME,
+  updated_at: SERVER_TIME,
+};
 const catalogError = (code: string, message: string, request_id: string, extra: object = {}) => ({
   code,
   message,
@@ -1045,32 +1140,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S02 / Variante (F18): Télésahel 43TS, version 1 published, its draft of version 2 ready for review.
   "web-entry-telesahel": { ...entry, body: telesahelDraft },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
-  "web-entry-telesahel-32": {
-    ...entry,
-    body: {
-      id: "var_telesahel_32ts",
-      kind: "variant",
-      state: "draft",
-      category_id: "cat_televiseurs",
-      family: { id: "prd_smart_tv_32", title: "Smart TV 32 pouces" },
-      draft: {
-        ...telesahelV2,
-        number: 1,
-        title: "Télésahel 32TS · 32 pouces",
-        model: "32TS",
-        attributes: [{ ...screen43, value: 32, display: "32 pouces" }],
-        conditions: ["new"],
-        aliases: [],
-        placeholder: false,
-        ready_for_review: false,
-        saved_at: SERVER_TIME,
-      },
-      registrations: 0,
-      version: 1,
-      created_at: SERVER_TIME,
-      updated_at: SERVER_TIME,
-    },
-  },
+  "web-entry-telesahel-32": { ...entry, body: telesahel32 },
   // S02 / Famille (F17)'s variants: the family's, drafts included.
   "web-tv43-variants": {
     operation: "listStudioCatalog",
@@ -1161,6 +1231,39 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     path: ENTRIES,
     status: 403,
     body: catalogError("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_catalog_forbidden"),
+  },
+  // S02's editors (slice 2b): the draft saved, and the entry read again after it.
+  "web-telesahel-saved": { ...saveDraft, body: telesahelSaved },
+  "web-entry-telesahel-saved": { ...entry, body: telesahelSaved },
+  // Télésahel 43TS as the save reads it first, then as it reads it again once saved.
+  "web-entry-telesahel-then-saved": { ...entry, body: telesahelDraft, inTurn: [telesahelDraft, telesahelSaved] },
+  // The same after someone else's save: the moved draft, then the operator's own on top of it.
+  "web-entry-moved-then-saved": {
+    ...entry,
+    body: telesahelMoved,
+    inTurn: [
+      telesahelMoved,
+      { ...telesahelSaved, draft: { ...telesahelSaved.draft, title: telesahelMoved.draft.title }, version: 5 },
+    ],
+  },
+  // The draft saved by someone else since the page read it.
+  "web-entry-telesahel-moved": { ...entry, body: telesahelMoved },
+  // The API's refusal of a materially different specification (CAT-07): a new entry, not an edit.
+  "web-save-material": {
+    ...saveDraft,
+    status: 422,
+    body: catalogError(
+      "MATERIAL_CHANGE",
+      "Ce changement en ferait un autre produit. Créer une nouvelle fiche au catalogue.",
+      "req_web_save_material",
+      { param: "attributes" },
+    ),
+  },
+  // The entries a creation reads, by id: the family a variant is created in, and the new drafts.
+  "web-entries-by-id": {
+    ...entry,
+    body: familyTv43,
+    bodies: { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32, var_telesahel_32ts: telesahel32 },
   },
   "web-entry-missing": {
     ...entry,

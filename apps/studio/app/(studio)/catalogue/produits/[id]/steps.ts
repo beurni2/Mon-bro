@@ -40,6 +40,7 @@ import {
   type CommandKey,
 } from "../../../../../src/command.ts";
 import { CHECKS, entryIdOf, publishBody, type CheckName, type PublishMissing } from "../../../../../src/entries.ts";
+import type { InvalidFields } from "../../../../../src/entry-form.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 
@@ -48,12 +49,15 @@ export type Problem =
   | { readonly kind: "unreachable" }
   /** The API refused, with its request id; null when its answer was for another entry. */
   | { readonly kind: "refused"; readonly reference: string | null }
+  /** A save that got no answer: the draft may have been saved. */
+  | { readonly kind: "unsaved" }
   | { readonly kind: "gone" }
   /** The API refused the publication: these checks failed (CATALOG_CHECKS_FAILED). */
   | { readonly kind: "checks"; readonly checks: readonly CheckName[] };
 
-/** What the entry, read again, says happened meanwhile. */
-export type Notice = "changed" | "noDraft";
+/** What the entry, read again, says happened meanwhile: its draft changed, it has no draft any
+ * more, or it was archived, so it takes no new version. */
+export type Notice = "changed" | "noDraft" | "archived";
 
 export type PreviewState = {
   readonly view: "preview";
@@ -85,6 +89,18 @@ export type EntryState =
       readonly notice?: Notice;
       /** True when an earlier attempt got no answer: the change made may be the operator's own. */
       readonly uncertain?: true;
+      /** The draft just saved, by its number, and the entry's version after it (the form starts
+       * again from it). */
+      readonly saved?: { readonly number: number; readonly version: number };
+      /** The editor's fields Studio or the API refused, and why. */
+      readonly invalid?: InvalidFields;
+      /** The save changed nothing, so nothing was sent. */
+      readonly unchanged?: true;
+      /** A save that got no answer: it may have been made (src/command.ts's doubt, for a write that
+       * carries `If-Match` and no key: its retry meets VERSION_CONFLICT if the first went through). */
+      readonly saveDoubt?: true;
+      /** The problem or notice is a save's (the editor's words), not a check's. */
+      readonly saving?: true;
       readonly problem?: Problem;
     }
   | PreviewState
@@ -95,7 +111,7 @@ export type EntryState =
   | { readonly view: "discarded"; readonly record: CatalogEntryBody }
   | {
       readonly view: "refused";
-      readonly operation: "previewCatalogPublish" | "publishCatalogEntry" | "discardCatalogDraft";
+      readonly operation: EntryOperation;
       readonly roles: readonly StudioRole[] | null;
       readonly reference: string;
     };
@@ -119,13 +135,14 @@ export function targetOf(id: string, version: string): Target | null {
   return checkedId === null || number === null ? null : { id: checkedId, version: number };
 }
 
-const stay = (state: EntryState): StepOutcome => ({ ended: false, state, reread: false });
-const reread = (state: EntryState): StepOutcome => ({ ended: false, state, reread: true });
+export const stay = (state: EntryState): StepOutcome => ({ ended: false, state, reread: false });
+export const reread = (state: EntryState): StepOutcome => ({ ended: false, state, reread: true });
 
-async function refused(
-  operation: "previewCatalogPublish" | "publishCatalogEntry" | "discardCatalogDraft",
-  reference: string,
-): Promise<StepOutcome> {
+/** The operations the entry's steps send, as a refusal names them. */
+export type EntryOperation =
+  "previewCatalogPublish" | "publishCatalogEntry" | "discardCatalogDraft" | "saveCatalogVersion";
+
+export async function refused(operation: EntryOperation, reference: string): Promise<StepOutcome> {
   return stay({ view: "refused", operation, roles: await viewerRoles(), reference });
 }
 
@@ -376,6 +393,7 @@ function targetFrom(value: unknown): Target | null {
 /** The step a form came from, as the browser sent it back; anything malformed is the entry. */
 export function stateOf(value: unknown): EntryState {
   if (!isRecord(value)) return ENTRY;
+  if (value["view"] === "entry") return entryOf(value);
   const target = targetFrom(value["target"]);
   const command = commandOf(value["command"]);
   if (target === null || command === null) return ENTRY;
@@ -394,6 +412,13 @@ export function stateOf(value: unknown): EntryState {
   }
   if (value["view"] === "discard") return { view: "discard", target, command, ...unansweredOf(value["unanswered"]) };
   return ENTRY;
+}
+
+/** The entry's view as the browser sent it back: only whether a save is in doubt is kept. */
+function entryOf(value: unknown): EntryState {
+  return isRecord(value) && value["view"] === "entry" && value["saveDoubt"] === true
+    ? { view: "entry", saveDoubt: true }
+    : ENTRY;
 }
 
 /** Whether a form names the entry and version its step was opened for. */

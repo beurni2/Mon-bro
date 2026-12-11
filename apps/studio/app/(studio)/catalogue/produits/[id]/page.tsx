@@ -3,10 +3,11 @@
 // publishing (F19, F20), publish it (F21), or discard it. The entry is read with the contract's
 // getStudioCatalogEntry; a family's category is named from Studio's list (listStudioCategories) and
 // its variants, drafts included, from listStudioCatalog with `family_id` (F17's "Variantes de cette
-// famille"). Editing a version is slice 2b's (docs/plans/stage-2-web.md): F17's and F18's fields are
-// shown read, as they stand. An id Studio wouldn't send, or an entry the API doesn't show, is missing
-// either way (T7); another role than an administrator's gets the refused state (cat §13.1); a session
-// the API no longer takes (401) is signed out at /deconnexion.
+// famille"). An administrator edits the entry there (slice 2b: F17's and F18's fields, from its
+// category's published schema); anyone else reads it. `?cree=1` says the entry was just created. An
+// id Studio wouldn't send, or an entry the API doesn't show, is missing either way (T7); another role
+// than an administrator's gets the refused state (cat §13.1); a session the API no longer takes (401)
+// is signed out at /deconnexion.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -19,6 +20,7 @@ import {
 } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
+import { schemaOf } from "../../../../../src/entry-form.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
@@ -29,10 +31,17 @@ import { EntryFlow, type Variants } from "./flow.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.entry.pageTitle") };
 
-export default async function EntryPage({ params }: { readonly params: Promise<{ readonly id: string }> }) {
+export default async function EntryPage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const { id } = await params;
+  const { cree } = await searchParams;
   const entryId = entryIdOf(id);
   const section = t("catalog.section");
   const back = "/catalogue/produits";
@@ -132,6 +141,9 @@ export default async function EntryPage({ params }: { readonly params: Promise<{
       now={result.answeredAt ?? null}
       canPublish={roles === null || allows(roles, "publishCatalogEntry")}
       canDiscard={roles === null || allows(roles, "discardCatalogDraft")}
+      canEdit={roles === null || allows(roles, "saveCatalogVersion")}
+      schema={schemaOf(known, entry.category_id)}
+      created={cree === "1"}
     />
   );
 }

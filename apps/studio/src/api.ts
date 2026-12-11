@@ -107,7 +107,10 @@ export type OperationId =
   | "getStudioCatalogEntry"
   | "previewCatalogPublish"
   | "publishCatalogEntry"
-  | "discardCatalogDraft";
+  | "discardCatalogDraft"
+  | "saveCatalogVersion"
+  | "createCatalogFamily"
+  | "createCatalogVariant";
 
 export type ApiResult<T> =
   | {
@@ -122,7 +125,7 @@ export type ApiResult<T> =
   | { readonly ok: false; readonly kind: "unreachable" };
 
 export interface CallOptions {
-  readonly method: "get" | "post";
+  readonly method: "get" | "post" | "put";
   readonly path: string;
   readonly body?: unknown;
   readonly token?: string | undefined;
