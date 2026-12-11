@@ -4,9 +4,11 @@
 // link.
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { join } from "node:path";
-import { BackHandler, Linking } from "react-native";
+import { router as navigation } from "expo-router";
+import { BackHandler, Linking, ScrollView } from "react-native";
 
 import { tb } from "../src/copy/index.ts";
+import { MOST_HELD_MS, SETTLED_MS, STILL_MS } from "../src/ui/Screen.tsx";
 import { expectNothingSaid, watchConsole } from "./console.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -33,6 +35,22 @@ const ben = {
   version: 3,
   created_at: "2026-11-20T10:00:00.000Z",
 };
+
+type Grown = (width: number, height: number) => void;
+type Host = { type: unknown; props: Record<string, unknown>; children: (Host | string)[] };
+
+/** A screen's scrolling body, the host scroll view inside the frame with this testID. */
+function bodyOf(frame: string): Host {
+  const find = (node: Host | string): Host | undefined =>
+    typeof node === "string"
+      ? undefined
+      : node.type === "RCTScrollView"
+        ? node
+        : node.children.reduce<Host | undefined>((found, child) => found ?? find(child), undefined);
+  const body = find(screen.getByTestId(frame));
+  if (body === undefined) throw new Error(`no scroll view in ${frame}`);
+  return body;
+}
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -275,6 +293,102 @@ test("a Lab state opens at its link, marked ready for the screenshot", async () 
   await renderRouter(app, { initialUrl: "/lab/B02-code" });
   expect(await screen.findByTestId("lab-ready-B02-code")).toBeTruthy();
   expect(screen.getByTestId("signin-code-screen")).toBeTruthy();
+});
+
+test("a Lab state's body shows no scroll bar, as at rest; the app's own body keeps Android's", async () => {
+  // Android shows the bar for a moment as a body appears, so each run's screenshot differed by it
+  // (docs/LIMITATIONS.md, 2026-12-10).
+  let router = await renderRouter(app, { initialUrl: "/lab/B02-code" });
+  await screen.findByTestId("lab-ready-B02-code");
+  expect(bodyOf("signin-code-screen").props.showsVerticalScrollIndicator).toBe(false);
+  await router.unmount();
+  router = await renderRouter(app, { initialUrl: "/lab/components-boutons" });
+  expect(bodyOf("lab-ready-components-boutons").props.showsVerticalScrollIndicator).toBe(false);
+  await router.unmount();
+  await renderRouter(app, { initialUrl: "/connexion" });
+  await screen.findByTestId("signin-number");
+  expect(bodyOf("signin-number").props.showsVerticalScrollIndicator).not.toBe(false);
+});
+
+test('a "-bas" Lab state is marked ready only once its body has stopped changing height', async () => {
+  // The scroll view's mock shares one `scrollToEnd` among its instances.
+  const toEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
+  await renderRouter(app, { initialUrl: "/lab/B02-numero-bas" });
+  const mark = () => screen.queryByTestId("lab-ready-B02-numero-bas");
+  expect(screen.getByTestId("signin-number")).toBeTruthy();
+  expect(mark()).toBeNull();
+  const body = () => bodyOf("signin-number").props;
+  toEnd.mockClear();
+  // Each change of the content's height, or of the body's own, scrolls it to its end again and
+  // starts the wait over.
+  await act(() => {
+    (body().onContentSizeChange as Grown)(390, 1800);
+    jest.advanceTimersByTime(STILL_MS - 1);
+  });
+  expect(mark()).toBeNull();
+  await act(() => {
+    (body().onLayout as () => void)();
+    jest.advanceTimersByTime(STILL_MS - 1);
+  });
+  expect(mark()).toBeNull();
+  expect(toEnd).toHaveBeenCalledTimes(2);
+  // Once still, one more scroll on the settled layout, and the mark a moment later.
+  await act(() => {
+    jest.advanceTimersByTime(1);
+  });
+  expect(toEnd).toHaveBeenCalledTimes(3);
+  expect(mark()).toBeNull();
+  await act(() => {
+    jest.advanceTimersByTime(SETTLED_MS);
+  });
+  expect(mark()).toBeTruthy();
+  // A change after the mark takes it back until the body is still again.
+  await act(() => {
+    (body().onContentSizeChange as Grown)(390, 2400);
+  });
+  expect(mark()).toBeNull();
+  await act(() => {
+    jest.advanceTimersByTime(STILL_MS + SETTLED_MS);
+  });
+  expect(mark()).toBeTruthy();
+});
+
+test('a "-bas" body that never stops changing lets the mark go after MOST_HELD_MS', async () => {
+  await renderRouter(app, { initialUrl: "/lab/B02-numero-bas" });
+  const mark = () => screen.queryByTestId("lab-ready-B02-numero-bas");
+  for (let at = 0; at < MOST_HELD_MS - STILL_MS; at += STILL_MS - 100) {
+    await act(() => {
+      (bodyOf("signin-number").props.onContentSizeChange as Grown)(390, 1800 + at);
+      jest.advanceTimersByTime(STILL_MS - 100);
+    });
+    expect(mark()).toBeNull();
+  }
+  await act(() => {
+    jest.advanceTimersByTime(MOST_HELD_MS);
+  });
+  expect(mark()).toBeTruthy();
+  await act(() => {
+    (bodyOf("signin-number").props.onContentSizeChange as Grown)(390, 9000);
+  });
+  expect(mark()).toBeTruthy();
+});
+
+test('each Lab id renders afresh, even on the same screen: a "-bas" state reached from its twin waits too', async () => {
+  // Two states of one screen (B01's), so only the id's own key makes the second start over.
+  await renderRouter(app, { initialUrl: "/lab/B01-nouvel-invite-bas" });
+  await act(() => {
+    jest.advanceTimersByTime(STILL_MS + SETTLED_MS);
+  });
+  expect(screen.getByTestId("lab-ready-B01-nouvel-invite-bas")).toBeTruthy();
+  // A link may push a new screen or give this one new parameters; the second is the harder case.
+  await act(() => {
+    navigation.setParams({ state: "B01-invite-de-retour-bas" });
+  });
+  expect(screen.queryByTestId("lab-ready-B01-invite-de-retour-bas")).toBeNull();
+  await act(() => {
+    jest.advanceTimersByTime(STILL_MS + SETTLED_MS);
+  });
+  expect(screen.getByTestId("lab-ready-B01-invite-de-retour-bas")).toBeTruthy();
 });
 
 test("a link the app has no screen for opens the app's start", async () => {

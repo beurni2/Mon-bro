@@ -1,5 +1,6 @@
 // The Lab's component specimens, set out like handoff 0's sheets (02a to 02c buttons, 10b number
-// and code, 11 navigation, 12 status feedback) so the `app` workflow puts each beside its sheet.
+// and code, 11 navigation, 12 status feedback) so the `app` workflow puts each beside its sheet,
+// with no scroll bar, as at rest (docs/LIMITATIONS.md, 2026-12-10).
 // Every specimen is the app's own component with the fixtures; nothing here is drawn for the Lab.
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -46,7 +47,11 @@ const codeProps = {
 export function ComponentsSheet({ part }: { part: "buttons" | "fields" | "navigation" | "feedback" }) {
   const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={[styles.root, { paddingTop: insets.top }]} contentContainerStyle={styles.body}>
+    <ScrollView
+      style={[styles.root, { paddingTop: insets.top }]}
+      contentContainerStyle={styles.body}
+      showsVerticalScrollIndicator={false}
+    >
       {part === "buttons" ? (
         <>
           <Txt variant="title">{tl("components.buttons")}</Txt>
