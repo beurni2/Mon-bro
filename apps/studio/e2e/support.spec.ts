@@ -31,7 +31,26 @@ async function noWholeNumber(page: Page): Promise<void> {
   expect(html).not.toMatch(/\+226\s*\d/u);
 }
 
-/** Searches what's typed, and answers the page's own answer to the search, as the browser got it. */
+/** The page's own answers to its server action at `path`, as Studio's server sent them: read through
+ * the route, since the browser may not keep a streamed answer's body for the test to read. */
+async function actionAnswers(page: Page, path: string): Promise<string[]> {
+  const bodies: string[] = [];
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      bodies.push(await response.text());
+      await route.fulfill({ response });
+    },
+  );
+  return bodies;
+}
+
+/** Searches what's typed, once the page has answered the search. */
 async function searchFor(page: Page, typed: string): Promise<Response> {
   await field(page).fill(typed);
   const answer = page.waitForResponse(
@@ -53,12 +72,15 @@ test("S04 / Recherche masquée: the digits go to the API in the body, never in t
   await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("aria-current", "page");
   // The browser keeps no history of what's typed there.
   await expect(field(page)).toHaveAttribute("autocomplete", "off");
-  const answer = await searchFor(page, "70 00 00 01");
+  const answers = await actionAnswers(page, "/litiges");
+  await searchFor(page, "70 00 00 01");
   await expect(page.getByRole("heading", { name: "Comptes trouvés" })).toBeFocused();
   // The address holds no digits, and neither does the page's answer: the field keeps them itself.
   expect(page.url()).toBe(`${BASE}/litiges`);
-  expect(await answer.text()).not.toContain("70000001");
-  expect(await answer.text()).not.toContain("70 00 00 01");
+  expect(answers).toHaveLength(1);
+  expect(answers[0]).toContain("B3KD-5RWU");
+  expect(answers[0]).not.toContain("70000001");
+  expect(answers[0]).not.toContain("70 00 00 01");
   await expect(field(page)).toHaveValue("70 00 00 01");
   const [searched] = await sent("/v1/studio/account-searches");
   expect(searched).toMatchObject({
