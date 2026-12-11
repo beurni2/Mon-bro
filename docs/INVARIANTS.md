@@ -61,7 +61,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
     - a notification, a log or an analytics event;
     - a public page or a share card.
 
-    One path is allowed beside matching, once the AI provider is approved (FQ59): the buyer's own words, which may state the budget, reach the language model inside that buyer's own AI session, through the server's adapter, and the model may return it as a proposed value for the buyer to confirm (ai §5.1, §12.2; T68). It's never logged, never in a shared cache, never in a merchant mode, and never in a plan's embedding.
+    One path is allowed beside matching, once the AI provider is approved for that data (FQ59; a real buyer's words only after counsel's review, FQ22): the buyer's own words, which may state the budget, reach the language model inside that buyer's own AI session, through the server's adapter, and the model may return it as a proposed value for the buyer to confirm (ai §5.1, §12.2; T68). It's never logged, never in a shared cache, never in a merchant mode, and never in a plan's embedding.
 
     Lowering it recomputes the buyer's matches without telling any shop. An offer above it is left out of the buyer's eligible results, and its shop gets the same neutral acknowledgement as any other submission. A public buying plan shows only the desired price its creator published, never anyone's private budget. (spec §4, §5, §7; A03, A11; P05; UX02)
 - **T9. Projections are whitelists.**
@@ -462,7 +462,7 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
 - **T63. No third party sees personal data without approval.**
     - Each service or SDK that would see personal data needs the founder's approval first: crash reporting, analytics, SMS, push, maps, the AI provider. `docs/TECH-DESIGN.md` section 11 lists the approved ones and what each sees.
     - AI guidance and voice keep a manual path, and never authorize publication, spending, refunds or stock changes (T67).
-    - The AI provider, Cloudflare Workers AI, is approved by the founder for `dev` with synthetic text and recordings only (FQ59, 11 December 2026). No real person's text or voice reaches it before counsel's review of its retention, processing location and terms (FQ22; ai §16.1), and `prod` needs the founder's own yes.
+    - The AI provider, Cloudflare Workers AI, is approved by the founder for `dev` with synthetic text and recordings only (FQ59, 11 December 2026). No real person's text or voice, the founder's own included, reaches it before counsel's review of its retention, processing location and terms (FQ22; ai §16.1), and `prod` needs the founder's own yes.
 
     (spec §25; ai §16.1; FQ11 to FQ14; FQ22; FQ59)
 

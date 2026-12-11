@@ -168,7 +168,7 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
 - **Checks only get stronger,** and CI configuration changes alone (T58).
 - **Only a registered, compatible product opens demand:** one predicate in the authorization module, no category fallback, rechecked at every read and write (T65).
 - **Three features, three scopes:** no cross-feature result, suggestion or notification; Home's search starts Trouve-moi ça (T66).
-- **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes; no phone, payment detail, document, competing offer or other person's data reaches a model, and the provider waits for the founder's explicit yes (T67, T68).
+- **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes; no phone, payment detail, document, competing offer or other person's data reaches a model, and the provider, approved for `dev` with synthetic data only, sees real people's data only after counsel (T67, T68; FQ59, FQ22).
 
 ### 0.7 Decisions in force
 
