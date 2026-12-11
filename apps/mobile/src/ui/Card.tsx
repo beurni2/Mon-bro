@@ -220,7 +220,8 @@ export function Rows({
  * at 150 % (260) stack them. */
 const STACK_BELOW = 300;
 
-function useStacked(): boolean {
+/** Whether the text is large for the screen (see `STACK_BELOW`): what sits side by side stacks. */
+export function useStacked(): boolean {
   const { width, fontScale } = useWindowDimensions();
   return width / fontScale < STACK_BELOW;
 }

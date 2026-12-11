@@ -22,7 +22,7 @@ import type { Availability } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import { counted } from "../pro/productWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -67,14 +67,15 @@ export const silent = (product: ProductView) =>
 const spokenOf = (product: ProductView) =>
   tp("products.namedWith", { name: product.named, condition: product.condition });
 
-/** The catalog photo with its label, or the placeholder (F02's dashed box). */
-export function ProductPhoto({ photo }: { photo: PhotoView }) {
+/** The catalog photo with its label, or the placeholder (F02's dashed box); `wide` under the title
+ * when the text is large (F38, F05 at 200 %). */
+export function ProductPhoto({ photo, wide }: { photo: PhotoView; wide?: boolean | undefined }) {
   if (photo)
     return (
-      <View style={styles.photo}>
+      <View style={[styles.photo, wide && styles.photoWide]}>
         <Image
           source={{ uri: photo.url }}
-          style={styles.image}
+          style={[styles.image, wide && styles.imageWide]}
           accessible
           accessibilityLabel={tp("products.photoSpokenOf", {
             alt: photo.alt,
@@ -85,7 +86,11 @@ export function ProductPhoto({ photo }: { photo: PhotoView }) {
       </View>
     );
   return (
-    <View style={[styles.photo, styles.dashed]} accessible accessibilityLabel={tp("products.photoNoneSpoken")}>
+    <View
+      style={[styles.photo, wide && styles.photoWide, styles.dashed]}
+      accessible
+      accessibilityLabel={tp("products.photoNoneSpoken")}
+    >
       <Icon name="image" color={color.ink} size={24} />
       <Txt variant="fine" tone="ink" style={styles.centred}>
         {tp("products.photo")}
@@ -97,15 +102,17 @@ export function ProductPhoto({ photo }: { photo: PhotoView }) {
   );
 }
 
-/** A card's head: the title and its line beside the photo. */
+/** A card's head: the title and its line beside the photo, or above it when the text is large for
+ * the screen, as F38 draws F05 at 200 % (beside it, the photo's box broke "catalogue" mid-word). */
 function CardHead({ card }: { card: CardView }) {
+  const stacked = useStacked();
   return (
-    <View style={styles.headRow}>
-      <View style={styles.grow}>
+    <View style={stacked ? styles.headStacked : styles.headRow} testID={`products-head-${card.id}`}>
+      <View style={stacked ? undefined : styles.grow}>
         <Txt variant="section">{card.title}</Txt>
         {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
       </View>
-      <ProductPhoto photo={card.photo} />
+      <ProductPhoto photo={card.photo} wide={stacked} />
     </View>
   );
 }
@@ -1149,6 +1156,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   centred: { textAlign: "center" },
   headRow: { flexDirection: "row", gap: 12, alignItems: "center" },
+  headStacked: { gap: 12 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   photo: {
     width: 104,
@@ -1160,7 +1168,9 @@ const styles = StyleSheet.create({
     padding: 6,
   },
   dashed: { borderWidth: 1.5, borderStyle: "dashed", borderColor: hairline.card, backgroundColor: color.cream },
+  photoWide: { width: "100%", minHeight: 160 },
   image: { width: 92, height: 92, borderRadius: radius.control },
+  imageWide: { width: 160, height: 160 },
   field: {
     minHeight: touch,
     flexDirection: "row",

@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, within, type RenderResult } from "@test
 import { AccessibilityInfo, Dimensions, StyleSheet, TextInput, type StyleProp, type ViewStyle } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { fixtures, labCatalog } from "../fixtures/lab.ts";
+import { fixtures, labCatalog, labProducts } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
@@ -1184,6 +1184,21 @@ describe("M07 and M11 (slice 6)", () => {
       await show("M07-proposition-refusee");
       const line = screen.getByLabelText(`${tp("catalog.category")}, Alimentation`);
       const style = StyleSheet.flatten(line.props.style as StyleProp<ViewStyle>);
+      expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
+
+    // Mes produits' card heads: beside the photo, "Photo du catalogue" broke mid-word at 200 %; F38
+    // puts the photo under the title.
+    test.each([
+      [390, 2, "stacks", false],
+      [320, 1.3, "stacks", false],
+      [390, 1.3, "keeps the photo beside the title", true],
+      [320, 1, "keeps the photo beside the title", true],
+    ])("%i points at text ×%d, a product card's head %s", async (width, fontScale, _what, row) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show("M07-variante-et-etat");
+      const head = screen.getByTestId(`products-head-${labProducts.cards.tcl.id}`);
+      const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
   });
