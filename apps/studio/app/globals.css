@@ -141,7 +141,8 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
@@ -192,7 +193,8 @@ a.secondary-button {
 
 /* Disabled as handoff 1's F07 draws a waiting resend, and as the primary button: cream, secondary
    text, a dashed edge. */
-.secondary-button:disabled {
+.secondary-button:disabled,
+.secondary-button[aria-disabled="true"] {
   background: var(--mon_bro-cream);
   color: var(--mon_bro-secondary);
   border: 1px dashed var(--mon_bro-control);
@@ -208,7 +210,10 @@ a.secondary-button {
   text-underline-offset: 3px;
 }
 
-.text-button:disabled {
+/* F23's "Monter" on the first row and "Descendre" on the last stay focusable (aria-disabled), so they
+   read as disabled the same way. */
+.text-button:disabled,
+.text-button[aria-disabled="true"] {
   color: var(--mon_bro-secondary);
   text-decoration: none;
 }

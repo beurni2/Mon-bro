@@ -415,6 +415,33 @@ describe("saveDraft", () => {
     const state = saveState(await saveDraft(SAVE, json(wider), false, "tok", undefined));
     expect(state).toMatchObject({ view: "form", changed: { version: 6 } });
     expect(state).not.toHaveProperty("unanswered");
+    // Only what the editor needs comes back (T9).
+    expect(Object.keys((state as { changed: object }).changed).sort()).toEqual(["draft", "id", "published", "version"]);
+  });
+
+  it("claims nothing when VERSION_CONFLICT meets the category still at the form's version", async () => {
+    called
+      .mockResolvedValueOnce(ok(televiseurs()))
+      .mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"))
+      .mockResolvedValueOnce(ok(televiseurs()));
+    // Never a silent "changed" the editor wouldn't show: the answers disagree, nothing was saved, and
+    // the doubt of an earlier save is settled, since the version never moved.
+    expect(saveState(await saveDraft(SAVE, json(wider), true, "tok", undefined))).toEqual({
+      view: "form",
+      problem: { kind: "refused", reference: "req_version_conflict" },
+    });
+  });
+
+  it("never saves a category holding a type Studio doesn't know", async () => {
+    const unknown = televiseurs();
+    called.mockResolvedValueOnce(
+      ok({ ...unknown, draft_schema: { ...unknown.draft_schema, attributes: [{ ...hdr, type: "text" }] } }),
+    );
+    expect(saveState(await saveDraft(SAVE, json(wider), false, "tok", undefined))).toEqual({
+      view: "form",
+      problem: { kind: "refused", reference: null },
+    });
+    expect(called).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a save that got no answer in doubt", async () => {
@@ -499,7 +526,8 @@ describe("saveStep", () => {
     const data = new FormData();
     data.set("category", "cat_televiseurs");
     data.set("version", "x");
-    expect(await saveStep({ view: "form", unchanged: true }, data)).toEqual({ view: "form", unchanged: true });
+    // Nothing the browser sent back is returned to it.
+    expect(await saveStep({ view: "form", unchanged: true, changed: { id: "x" } }, data)).toEqual({ view: "form" });
     expect(called).not.toHaveBeenCalled();
   });
 });

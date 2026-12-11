@@ -6,7 +6,8 @@
 // opens the editor (./brouillon). The category is read with getStudioCategory, picked field by field
 // before it reaches the page (src/schemas.ts pickedCategory, T9); the times are the API's, written
 // against its answer's Date header (T52). The page says what was just done (`?publiee=`,
-// `?enregistre=`, `?cree=`) only when the category reads so. An id Studio wouldn't send, or a category
+// `?enregistre=`, `?cree=`) only when the category reads so, and once (./forget-done.tsx). A category
+// holding an attribute of a type Studio doesn't know isn't shown, rather than shown as another. An id Studio wouldn't send, or a category
 // the API doesn't show, is missing either way (T7); another role than an administrator's gets the
 // refused state; a session the API no longer takes (401) is signed out at /deconnexion.
 import { formatDateTime } from "@monbro/domain/format";
@@ -33,6 +34,7 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CatalogSections } from "../../sections.tsx";
 import { CategoryTree } from "../tree.tsx";
+import { ForgetDone } from "./forget-done.tsx";
 import { startPublish } from "./publish.ts";
 import { PublishFlow } from "./publish-flow.tsx";
 import { SchemaTable } from "./schema-table.tsx";
@@ -111,12 +113,13 @@ export default async function CategoryPage({
       </>
     );
   }
-  if (!read.ok) {
+  const category = read.ok ? pickedCategory(read.data) : null;
+  if (!read.ok || category === null) {
     return (
       <>
         {head}
         <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
-          {read.kind === "error" ? (
+          {!read.ok && read.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
               <p className="secondary">{t("common.reference", { reference: read.error.request_id })}</p>
@@ -133,7 +136,6 @@ export default async function CategoryPage({
     );
   }
 
-  const category = pickedCategory(read.data);
   const now = read.answeredAt;
   const when = (at: string) => formatDateTime(at, { now: now ?? at });
   const { published, draft } = category;
@@ -246,9 +248,11 @@ function Done({
   const publishedNumber = numberOf(query["publiee"]);
   const savedNumber = numberOf(query["enregistre"]);
   const { published, draft } = category;
+  const forget = <ForgetDone href={`/catalogue/schemas/${encodeURIComponent(category.id)}`} />;
   if (publishedNumber !== null && published !== null && published.number === publishedNumber) {
     return (
       <div role="status">
+        {forget}
         <CircleCard
           id="done-title"
           icon="check"
@@ -264,15 +268,18 @@ function Done({
   if (savedNumber !== null && draft !== null && draft.number === savedNumber) {
     return (
       <div role="status">
+        {forget}
         <CircleCard id="done-title" icon="check" tone="confirmed" title={t("catalog.schemas.savedTitle")}>
           <p>{t("catalog.schemas.saved", { number: savedNumber })}</p>
         </CircleCard>
       </div>
     );
   }
-  if (query["cree"] === "1") {
+  // Just created: nothing published, and the empty draft numbered 1 the API starts it with.
+  if (query["cree"] === "1" && published === null && draft?.number === 1 && draft.attributes.length === 0) {
     return (
       <div role="status">
+        {forget}
         <CircleCard id="done-title" icon="check" tone="confirmed" title={t("catalog.schemas.createdTitle")}>
           <p>{t("catalog.schemas.created")}</p>
         </CircleCard>

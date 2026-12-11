@@ -1,7 +1,8 @@
 // S02 / Schémas de catégorie's draft editor (F23; cat §3.1; T64): the next version of a category's
 // attribute schema, from its draft or, with none, from its version published ("Préparer la version
 // N"). The category is read with getStudioCategory and picked field by field (src/schemas.ts
-// pickedCategory, T9); the editor is ./editor.tsx and its save ./save.ts. An id Studio wouldn't send,
+// pickedCategory), and the editor gets only what it needs (editedOf, T9); the editor is ./editor.tsx
+// and its save ./save.ts. A category holding a type Studio doesn't know isn't edited. An id Studio wouldn't send,
 // or a category the API doesn't show, is missing either way (T7); another role than an
 // administrator's gets the refused state; a session the API no longer takes (401) is signed out at
 // /deconnexion.
@@ -13,7 +14,7 @@ import { redirect } from "next/navigation";
 import { call } from "../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { allows } from "../../../../../../src/roles.ts";
-import { categoryIdOf, pickedCategory, type StudioCategory } from "../../../../../../src/schemas.ts";
+import { categoryIdOf, editedOf, pickedCategory, type StudioCategory } from "../../../../../../src/schemas.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
@@ -79,12 +80,13 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
       </>
     );
   }
-  if (!read.ok) {
+  const category = read.ok ? pickedCategory(read.data) : null;
+  if (!read.ok || category === null) {
     return (
       <>
         <PageHead section={section} badge={badge} title={t("catalog.schemas.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
-          {read.kind === "error" ? (
+          {!read.ok && read.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
               <p className="secondary">{t("common.reference", { reference: read.error.request_id })}</p>
@@ -104,7 +106,6 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
       </>
     );
   }
-  const category = pickedCategory(read.data);
   const { published, draft } = category;
   const sub =
     draft !== null
@@ -120,7 +121,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
       <PageHead section={section} badge={badge} title={t("catalog.schemas.editTitle", { name: category.name })}>
         <p className="secondary">{sub}</p>
       </PageHead>
-      <SchemaEditor category={category} />
+      <SchemaEditor category={editedOf(category)} />
     </>
   );
 }

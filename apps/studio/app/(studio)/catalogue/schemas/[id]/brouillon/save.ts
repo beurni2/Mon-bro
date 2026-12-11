@@ -10,10 +10,13 @@
 //   says, the save is done (perhaps by the attempt in doubt); otherwise the editor shows it changed,
 //   keeps the operator's form and lets them take the draft saved or keep their own.
 // - A save that got no answer is in doubt; the next save reads the category first, as above. Any
-//   answer of the API but VERSION_CONFLICT settles the doubt: `If-Match` comes before every other
-//   check, so a save that went through would have moved the version.
-// - INVALID_REQUEST naming `attributes` is a key an older published version gave another meaning;
-//   NOT_FOUND, the category is gone (T7); FORBIDDEN shows the refused state; 401 ends the session.
+//   answer of the API but VERSION_CONFLICT settles the doubt: a save that went through would have
+//   moved the version, and the API checks `If-Match` before the schema's rules (the body's shape,
+//   checked before it, Studio checks itself). VERSION_CONFLICT reads the category again: moved, it
+//   is shown as above; at the form's version still, the answers disagree and nothing is claimed.
+// - INVALID_REQUEST naming `attributes` is the schema refused, most likely a key an older published
+//   version gave another meaning; NOT_FOUND, the category is gone (T7); FORBIDDEN shows the refused
+//   state; 401 ends the session. A category holding a type Studio doesn't know is never saved.
 import { call, type ApiResult } from "../../../../../../src/api.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import {
@@ -21,9 +24,11 @@ import {
   draftBody,
   fixedOf,
   formsFrom,
-  pickedAttribute,
+  editedOf,
+  pickedAttributes,
   pickedCategory,
   sameAttributes,
+  type EditedCategory,
   type PickedCategory,
   type SchemaInvalidFields,
   type StudioCategory,
@@ -46,7 +51,7 @@ export type SaveState =
       readonly unanswered?: true;
       readonly unchanged?: true;
       /** The category as read again, when it moved since the editor was made: nothing was sent. */
-      readonly changed?: PickedCategory;
+      readonly changed?: EditedCategory;
     }
   | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
 
@@ -104,7 +109,7 @@ function moved(category: PickedCategory, attributes: Parameters<typeof sameAttri
   if (category.draft !== null && sameAttributes(category.draft.attributes, attributes)) {
     return { ended: false, saved: { number: category.draft.number } } as const;
   }
-  return stay({ view: "form", changed: category, ...(doubt ? { unanswered: true as const } : {}) });
+  return stay({ view: "form", changed: editedOf(category), ...(doubt ? { unanswered: true as const } : {}) });
 }
 
 /** Saves the form's attributes as the category's draft. `doubt`: an earlier save got no answer. */
@@ -125,6 +130,7 @@ export async function saveDraft(
     return stay({ view: "form", problem: { kind: "refused", reference: null }, ...unanswered });
   }
   const category = pickedCategory(read.data);
+  if (category === null) return stay({ view: "form", problem: { kind: "refused", reference: null }, ...unanswered });
   const built = draftBody(forms, fixedOf(category.published?.attributes ?? null));
   if ("invalid" in built) return stay({ view: "form", invalid: built.invalid, ...unanswered });
   const { attributes } = built.body;
@@ -144,10 +150,12 @@ export async function saveDraft(
   });
   if (result.ok) {
     const draft = result.data.draft_schema;
+    const saved = draft === undefined ? null : pickedAttributes(draft.attributes);
     if (
       result.data.id === target.categoryId &&
       draft !== undefined &&
-      sameAttributes(draft.attributes.map(pickedAttribute), attributes)
+      saved !== null &&
+      sameAttributes(saved, attributes)
     ) {
       return { ended: false, saved: { number: draft.number } };
     }
@@ -159,10 +167,13 @@ export async function saveDraft(
     case "VERSION_CONFLICT": {
       const again = await call<StudioCategory>("getStudioCategory", { method: "get", path, token, mock });
       if (!again.ok) return failure(again, doubt);
-      if (again.data.id !== target.categoryId) {
-        return stay({ view: "form", problem: { kind: "refused", reference: null }, ...unanswered });
+      const current = again.data.id === target.categoryId ? pickedCategory(again.data) : null;
+      if (current === null) return stay({ view: "form", problem: { kind: "refused", reference: null }, ...unanswered });
+      // Still at the form's version: nothing of this save, or of one in doubt, went through.
+      if (current.version === target.version) {
+        return stay({ view: "form", problem: { kind: "refused", reference: result.error.request_id } });
       }
-      return moved(pickedCategory(again.data), attributes, doubt);
+      return moved(current, attributes, doubt);
     }
     case "INVALID_REQUEST":
       return stay({

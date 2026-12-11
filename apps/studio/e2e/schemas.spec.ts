@@ -148,9 +148,10 @@ test("the tree, a category’s versions, its draft’s attributes and changes, a
 
   await reason(page).fill(`  ${REASON} `);
   await publish(page).click();
-  await expect(page).toHaveURL(`${TV}?publiee=2`);
   const done = page.getByRole("status").filter({ hasText: "Version 2 publiée" });
   await expect(done).toContainText(/Publiée le 2\s+décembre à 08:40/u);
+  // Said once: the address loses `?publiee=2`, so a reload doesn't say it again.
+  await expect(page).toHaveURL(TV);
   await expect(page.getByRole("region", { name: "Versions du schéma Téléviseurs" }).locator(".row")).toHaveText([
     /^v2 · active\s*2\s+décembre à 08:40$/u,
   ]);
@@ -183,7 +184,8 @@ test("a publication that got no answer goes again with the same key; a draft cha
     publishCategorySchema: "example=web-schema-published",
   });
   await publish(page).click();
-  await expect(page).toHaveURL(`${TV}?publiee=2`);
+  await expect(page.getByRole("status").filter({ hasText: "Version 2 publiée" })).toBeVisible();
+  await expect(page).toHaveURL(TV);
   const posts = await sent(PUBLICATIONS, "POST");
   expect(posts).toHaveLength(2);
   expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
@@ -251,6 +253,15 @@ test("the draft’s editor reads fixed what the published version fixes, and a n
   await accessible(page);
   await shoot(page, "S02-schema-brouillon");
 
+  // A key not yet published stays editable, even through a published key on the way ("wifi").
+  const smartKey = smart.getByRole("textbox", { name: "Clé" });
+  await smartKey.fill("");
+  await smartKey.pressSequentially("wifi_direct");
+  await expect(smartKey).toHaveValue("wifi_direct");
+  await expect(smart.getByRole("combobox", { name: "Type" })).toBeEnabled();
+  await expect(smart.getByText(/^Fixé par la version publiée/u)).toHaveCount(0);
+  await smartKey.fill("smart_tv");
+
   // Moving an attribute keeps the focus on its button.
   await page.getByRole("button", { name: "Descendre l’attribut 2" }).click();
   await expect(attribute(page, 3)).toHaveAccessibleName(/^Attribut 3 · Smart TV/u);
@@ -258,11 +269,14 @@ test("the draft’s editor reads fixed what the published version fixes, and a n
   await page.getByRole("button", { name: "Monter l’attribut 3" }).click();
   await expect(attribute(page, 2)).toHaveAccessibleName(/^Attribut 2 · Smart TV/u);
 
-  // A new choice's value follows its label until typed.
+  // A new choice's value follows its label until typed, even through a published value on the way
+  // ("HD" gives "hd"): only what was read fixed stays fixed.
   await resolution.getByRole("button", { name: "Ajouter un choix" }).click();
-  await expect(resolution.getByRole("textbox", { name: "Valeur du choix 5" })).toBeFocused();
-  await resolution.getByRole("textbox", { name: "Libellé du choix 5" }).fill("Ultra HD");
-  await expect(resolution.getByRole("textbox", { name: "Valeur du choix 5" })).toHaveValue("ultra_hd");
+  const label5 = resolution.getByRole("textbox", { name: "Libellé du choix 5" });
+  await expect(label5).toBeFocused();
+  await label5.pressSequentially("HD Ready");
+  await expect(resolution.getByRole("textbox", { name: "Valeur du choix 5" })).toHaveValue("hd_ready");
+  await expect(resolution.getByRole("textbox", { name: "Valeur du choix 5" })).not.toHaveAttribute("readonly", "");
   await resolution.getByRole("button", { name: "Retirer le choix 5" }).click();
   await expect(resolution.getByRole("button", { name: "Ajouter un choix" })).toBeFocused();
   await addDolby(page);
@@ -294,7 +308,7 @@ test("refusals show beside their fields, the form kept and nothing sent; the API
   await expect(attribute(page, 6).getByText("Cette clé est déjà prise dans ce schéma.")).toBeVisible();
   expect(await sent(SAVES, "PUT")).toEqual([]);
   await accessible(page);
-  await shoot(page, "S02-schema-champ-refuse", ["1280", "390"]);
+  await shoot(page, "S02-schema-champ-refuse");
   // A field typed again no longer says it.
   await attribute(page, 2).getByRole("textbox", { name: "Libellé" }).fill("Smart TV");
   await expect(attribute(page, 2).getByText("Champ obligatoire.")).toHaveCount(0);
@@ -303,7 +317,7 @@ test("refusals show beside their fields, the form kept and nothing sent; the API
   await attribute(page, 6).getByRole("textbox", { name: "Clé" }).fill("wifi_6");
   await save(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "Brouillon non enregistré" })).toContainText(
-    "une clé déjà publiée garde son type, son unité et les valeurs de ses choix",
+    "Une clé déjà publiée garde son type, son unité et les valeurs de ses choix",
   );
   const puts = await sent(SAVES, "PUT");
   expect(puts).toHaveLength(1);
@@ -321,9 +335,9 @@ test("a draft saved goes as a PUT with If-Match and no key, and the category’s
   await page.goto(DRAFT);
   await addDolby(page);
   await save(page).click();
-  await expect(page).toHaveURL(`${TV}?enregistre=2`);
   const done = page.getByRole("status").filter({ hasText: "Brouillon enregistré" });
   await expect(done).toContainText("La version 2 attend sa publication.");
+  await expect(page).toHaveURL(TV);
   await expect(page.getByRole("table", { name: "Attributs de la version 2, en brouillon" })).toContainText(
     "Dolby Vision",
   );
@@ -351,6 +365,8 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
   await save(page).click();
   const changed = page.getByRole("alert").filter({ hasText: "Schéma modifié entre-temps" });
   await expect(changed).toContainText("rien n’a été enregistré");
+  // What keeping one's own would replace is said: the saved draft has no HDR.
+  await expect(changed.getByRole("listitem")).toHaveText([/^Ajouté\s:\sHDR$/u, /^Ajouté\s:\sDolby Vision$/u]);
   await expect(page.getByRole("heading", { name: "Schéma modifié entre-temps" })).toBeFocused();
   await expect(save(page)).toBeDisabled();
   await expect(attribute(page, 6)).toHaveAccessibleName(/^Attribut 6 · Dolby Vision/u);
@@ -366,7 +382,7 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
   const puts = await sent(SAVES, "PUT");
   expect(puts.map((r) => r.ifMatch)).toEqual(['"4"']);
 
-  // Keeping one's own: the next save goes against the version read again.
+  // Keeping one's own: the next save goes against the version read again, and goes through.
   await signIn(context, {
     getStudioCategory: "example=web-category-televiseurs-moved",
     saveCategorySchemaDraft: "code=409, example=VERSION_CONFLICT",
@@ -375,10 +391,38 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
   await addDolby(page);
   await save(page).click();
   await page.getByRole("button", { name: "Garder mes modifications" }).click();
+  await expect(changed).toHaveCount(0);
   await expect(attribute(page, 6)).toHaveAccessibleName(/^Attribut 6 · Dolby Vision/u);
+  await expect(page.getByRole("heading", { name: "Attributs, dans l’ordre des formulaires" })).toBeFocused();
+  await mock(context, {
+    listStudioCategories: "example=web-categories",
+    getStudioCategory: "example=web-category-televiseurs-moved",
+    saveCategorySchemaDraft: "example=web-schema-saved",
+  });
   await save(page).click();
-  await expect.poll(async () => (await sent(SAVES, "PUT")).map((r) => r.ifMatch)).toEqual(['"4"', '"6"']);
+  await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré" })).toBeVisible();
+  await expect(page).toHaveURL(TV);
+  const kept = await sent(SAVES, "PUT");
+  expect(kept.map((r) => r.ifMatch)).toEqual(['"4"', '"6"']);
+  expect(kept[1]?.body).toEqual({ attributes: [...draftAttributes, dolby] });
+});
+
+test("a conflict the API reports while the category reads unchanged claims nothing, and says so", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, {
+    getStudioCategory: "example=web-category-televiseurs-draft",
+    saveCategorySchemaDraft: "code=409, example=VERSION_CONFLICT",
+  });
+  await page.goto(DRAFT);
+  await addDolby(page);
+  await save(page).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Brouillon non enregistré" });
+  await expect(problem).toContainText("Référence");
+  await expect(page.getByRole("heading", { name: "Brouillon non enregistré" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "Schéma modifié entre-temps" })).toHaveCount(0);
+  expect(await sent(SAVES, "PUT")).toHaveLength(1);
 });
 
 test("a save that got no answer may have gone through: the next one reads the category first and finds it saved (T54)", async ({
@@ -397,8 +441,8 @@ test("a save that got no answer may have gone through: the next one reads the ca
   await accessible(page);
   await shoot(page, "S02-schema-sans-reponse", ["1280"]);
   await save(page).click();
-  await expect(page).toHaveURL(`${TV}?enregistre=2`);
   await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré" })).toBeVisible();
+  await expect(page).toHaveURL(TV);
   expect(await sent(SAVES, "PUT")).toHaveLength(1);
 });
 
@@ -425,7 +469,7 @@ test("a new category under a parent at most two deep, a name already taken there
   await expect(page.getByRole("textbox", { name: "Nom" })).toBeFocused();
   expect(await sent(CREATIONS, "POST")).toEqual([]);
   await accessible(page);
-  await shoot(page, "S02-nouvelle-categorie", ["1280", "390"]);
+  await shoot(page, "S02-nouvelle-categorie");
 
   await page.getByRole("textbox", { name: "Nom" }).fill("Polos");
   await parent.selectOption({ label: "Vêtements" });
@@ -440,8 +484,8 @@ test("a new category under a parent at most two deep, a name already taken there
   await page.getByRole("textbox", { name: "Nom" }).fill(" Réfrigérateurs ");
   await parent.selectOption({ label: "Électronique" });
   await page.getByRole("button", { name: "Créer la catégorie" }).click();
-  await expect(page).toHaveURL(`${SCHEMAS}/cat_refrigerateurs?cree=1`);
   await expect(page.getByRole("status").filter({ hasText: "Catégorie créée" })).toBeVisible();
+  await expect(page).toHaveURL(`${SCHEMAS}/cat_refrigerateurs`);
   const versions = page.getByRole("region", { name: "Versions du schéma Réfrigérateurs" });
   await expect(versions.locator(".row")).toHaveText([
     /^Aucune version publiée$/u,
@@ -461,6 +505,14 @@ test("a new category under a parent at most two deep, a name already taken there
   expect(posts[1]?.idempotencyKey).not.toBe(posts[0]?.idempotencyKey);
   await accessible(page);
   await shoot(page, "S02-categorie-creee", ["1280"]);
+  // Said once: a reload doesn't say it again, and `?cree=1` on a category that isn't new says nothing.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Versions du schéma Réfrigérateurs" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Catégorie créée" })).toHaveCount(0);
+  await mock(context, { getStudioCategory: "example=web-category-televiseurs-draft" });
+  await page.goto(`${TV}?cree=1`);
+  await expect(page.getByRole("heading", { name: "Versions du schéma Téléviseurs" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Catégorie créée" })).toHaveCount(0);
 });
 
 test("an empty tree, the service not answering, a refusal and a missing category each say so", async ({

@@ -15,6 +15,7 @@ import {
   keyFrom,
   nameOf,
   parentChoices,
+  pickedAttribute,
   pickedCategory,
   ruleWords,
   sameAttributes,
@@ -158,9 +159,19 @@ describe("pickedCategory", () => {
 
   it("reads a category with neither version", () => {
     const picked = pickedCategory(electronique);
-    expect(picked.published).toBeNull();
-    expect(picked.draft).toBeNull();
-    expect(picked.parentId).toBeNull();
+    expect(picked?.published).toBeNull();
+    expect(picked?.draft).toBeNull();
+    expect(picked?.parentId).toBeNull();
+  });
+
+  it("reads nothing of a category holding a type Studio doesn't know, rather than rewrite it", () => {
+    const unknown = { ...hdr, type: "text" };
+    const widened = {
+      ...televiseurs,
+      draft_schema: { ...televiseurs.draft_schema, attributes: [ecran, unknown] },
+    } as unknown as StudioCategory;
+    expect(pickedCategory(widened)).toBeNull();
+    expect(pickedAttribute(unknown as unknown as PickedAttribute)).toBeNull();
   });
 });
 
@@ -273,7 +284,11 @@ describe("keyFrom", () => {
   it("suggests a key from a label", () => {
     expect(keyFrom("Taille d’écran")).toBe("taille_d_ecran");
     expect(keyFrom("Wi-Fi")).toBe("wi_fi");
-    expect(keyFrom("4K")).toBe("k");
+    expect(keyFrom(" Wi-Fi ")).toBe("wi_fi");
+    expect(keyFrom("HD Ready")).toBe("hd_ready");
+    // A key starts with a letter: a label starting with a figure suggests nothing, never "k" for both.
+    expect(keyFrom("4K")).toBe("");
+    expect(keyFrom("8K")).toBe("");
     expect(keyFrom("  ")).toBe("");
     expect(keyFrom("Référence fabricant très longue pour une clé de quarante lettres")).toBe(
       "reference_fabricant_tres_longue_pour_une",
@@ -326,6 +341,8 @@ describe("draftBody", () => {
       ),
     ).toEqual({ invalid: { "0.label": "missing", "0.key": "format", "2.key": "duplicate" } });
     expect(draftBody([form({ label: "Poids" })], {})).toEqual({ invalid: { "0.key": "missing" } });
+    // Too long is said as such, not as a format the operator can't see is wrong.
+    expect(draftBody([form({ key: "k".repeat(41), label: "Poids" })], {})).toEqual({ invalid: { "0.key": "tooLong" } });
   });
 
   it("marks a label or unit too long, and text with a control character", () => {
@@ -394,6 +411,8 @@ describe("invalidWords", () => {
     expect(invalidWords("format", "0.label")).toContain("Texte non valable");
     expect(invalidWords("tooLong", "0.unit")).toBe("16 caractères au plus.");
     expect(invalidWords("tooLong", "0.label")).toBe("60 caractères au plus.");
+    expect(invalidWords("tooLong", "0.key")).toBe("40 caractères au plus.");
+    expect(invalidWords("tooLong", "0.choices.1.value")).toBe("40 caractères au plus.");
     expect(invalidWords("duplicate", "0.choices.1.value")).toBe("Cette valeur est déjà prise dans cette liste.");
     expect(invalidWords("fewChoices", "0.choices")).toBe("Une liste de choix compte de 2 à 50 choix.");
   });

@@ -16,8 +16,9 @@ const field = (form: FormData, name: string) => {
 
 export async function saveStep(previous: unknown, form: FormData): Promise<SaveState> {
   const target = saveTargetOf(field(form, "category"), field(form, "version"));
-  // A form that names nothing Studio would send does nothing: the editor keeps what it shows.
-  if (target === null) return previous as SaveState;
+  // A form that names nothing Studio would send does nothing: the editor keeps what it shows, and
+  // nothing the browser sent back is returned to it.
+  if (target === null) return { view: "form" };
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const outcome = await saveDraft(

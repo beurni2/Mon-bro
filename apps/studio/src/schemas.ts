@@ -106,8 +106,9 @@ interface LooseAttribute {
   readonly choices?: readonly { readonly value: string; readonly label: string }[];
 }
 
-/** One attribute, as the contract writes it, with only the fields the schema's pages show. */
-export function pickedAttribute(attribute: Attribute | PickedAttribute): PickedAttribute {
+/** One attribute, as the contract writes it, with only the fields the schema's pages show; null for a
+ * type Studio doesn't know, which it must never rewrite as another. */
+export function pickedAttribute(attribute: Attribute | PickedAttribute): PickedAttribute | null {
   const loose = attribute as LooseAttribute;
   const shared = { key: loose.key, label: loose.label, required: loose.required, on_card: loose.on_card };
   switch (loose.type) {
@@ -125,15 +126,34 @@ export function pickedAttribute(attribute: Attribute | PickedAttribute): PickedA
         comparison: loose.comparison === "at_least" || loose.comparison === "at_most" ? loose.comparison : "equal",
         ...(loose.unit === undefined ? {} : { unit: loose.unit }),
       };
-    default:
+    case "boolean":
       return { type: "boolean", ...shared, comparison: "equal" };
+    default:
+      return null;
   }
 }
 
-/** The category as the schema's pages show it. */
-export function pickedCategory(category: StudioCategory): PickedCategory {
+/** Every attribute picked, or null if one has a type Studio doesn't know. */
+export function pickedAttributes(
+  attributes: readonly (Attribute | PickedAttribute)[],
+): readonly PickedAttribute[] | null {
+  const picked: PickedAttribute[] = [];
+  for (const attribute of attributes) {
+    const one = pickedAttribute(attribute);
+    if (one === null) return null;
+    picked.push(one);
+  }
+  return picked;
+}
+
+/** The category as the schema's pages show it; null if a version holds an attribute of a type Studio
+ * doesn't know, so no page shows or saves it as something else. */
+export function pickedCategory(category: StudioCategory): PickedCategory | null {
   const published = category.schema;
   const draft = category.draft_schema;
+  const publishedAttributes = published === undefined ? [] : pickedAttributes(published.attributes);
+  const draftAttributes = draft === undefined ? [] : pickedAttributes(draft.attributes);
+  if (publishedAttributes === null || draftAttributes === null) return null;
   return {
     id: category.id,
     name: category.name,
@@ -146,13 +166,33 @@ export function pickedCategory(category: StudioCategory): PickedCategory {
         ? null
         : {
             number: published.number,
-            attributes: published.attributes.map(pickedAttribute),
+            attributes: publishedAttributes,
             at: published.published_at ?? published.saved_at,
           },
-    draft:
-      draft === undefined
-        ? null
-        : { number: draft.number, attributes: draft.attributes.map(pickedAttribute), at: draft.saved_at },
+    draft: draft === undefined ? null : { number: draft.number, attributes: draftAttributes, at: draft.saved_at },
+  };
+}
+
+/** What the draft's editor needs of a category, and no more (T9): its id and version, and its
+ * versions' numbers and attributes, with the draft's time. */
+export interface EditedCategory {
+  readonly id: string;
+  readonly version: number;
+  readonly published: { readonly number: number; readonly attributes: readonly PickedAttribute[] } | null;
+  readonly draft: {
+    readonly number: number;
+    readonly attributes: readonly PickedAttribute[];
+    readonly at: string;
+  } | null;
+}
+
+export function editedOf(category: PickedCategory): EditedCategory {
+  const { published, draft } = category;
+  return {
+    id: category.id,
+    version: category.version,
+    published: published === null ? null : { number: published.number, attributes: published.attributes },
+    draft: draft === null ? null : { number: draft.number, attributes: draft.attributes, at: draft.at },
   };
 }
 
@@ -196,9 +236,10 @@ export function parentChoices(
   categories: readonly StudioCategory[],
 ): readonly { readonly id: string; readonly path: string }[] {
   const byId = new Map(categories.map((category) => [category.id, category]));
-  const pathOf = (category: StudioCategory): string => {
+  // At most three levels: a parent loop in the data stops there rather than going round.
+  const pathOf = (category: StudioCategory, levels = 1): string => {
     const parent = category.parent_id === undefined ? undefined : byId.get(category.parent_id);
-    return parent === undefined || parent.id === category.id ? category.name : `${pathOf(parent)} · ${category.name}`;
+    return parent === undefined || levels >= 3 ? category.name : `${pathOf(parent, levels + 1)} · ${category.name}`;
   };
   return categories
     .filter((category) => category.depth <= PARENT_DEPTH_MAX)
@@ -366,7 +407,8 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 /** The editor's attributes as the browser sent them (a JSON field), checked field by field; null for
  * anything the editor wouldn't send. */
 export function formsFrom(json: string): readonly AttributeForm[] | null {
-  if (json.length > 200_000) return null;
+  // Forty attributes of fifty choices, each as long as the editor lets it be typed, stay under this.
+  if (json.length > 800_000) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -406,14 +448,15 @@ export function formsFrom(json: string): readonly AttributeForm[] | null {
 }
 
 /** A key suggested from a label, while the operator hasn't typed one: "Taille d'écran" gives
- * "taille_d_ecran". Empty when the label gives nothing usable. */
+ * "taille_d_ecran". Empty when the label gives nothing usable, or starts with a figure ("4K"): a key
+ * starts with a letter, and a guess dropping the figure would make "4K" and "8K" the same. */
 export function keyFrom(label: string): string {
   const folded = label
     .normalize("NFD")
-    .replace(/[̀-ͯ]/gu, "")
+    .replace(/[\u0300-\u036f]/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/gu, "_")
-    .replace(/^[^a-z]+/u, "")
+    .replace(/^_+/u, "")
     .slice(0, KEY_MAX)
     .replace(/_+$/u, "");
   return KEY.test(folded) ? folded : "";
@@ -456,6 +499,7 @@ export function draftBody(
     if ("invalid" in label) invalid[at("label")] = label.invalid;
     const key = form.key.trim();
     if (key === "") invalid[at("key")] = "missing";
+    else if (key.length > KEY_MAX) invalid[at("key")] = "tooLong";
     else if (!KEY.test(key)) invalid[at("key")] = "format";
     else if (keys.has(key)) invalid[at("key")] = "duplicate";
     keys.add(key);
@@ -475,6 +519,7 @@ export function draftBody(
           const where = (field: string) => at(`choices.${String(place)}.${field}`);
           const value = choice.value.trim();
           if (value === "") invalid[where("value")] = "missing";
+          else if (value.length > KEY_MAX) invalid[where("value")] = "tooLong";
           else if (!KEY.test(value)) invalid[where("value")] = "format";
           else if (values.has(value)) invalid[where("value")] = "duplicate";
           values.add(value);
@@ -520,7 +565,9 @@ export function invalidWords(why: SchemaInvalid, field: string): string {
         ? t("catalog.schemas.invalid.keyFormat")
         : t("catalog.schemas.invalid.textFormat");
     case "tooLong":
-      return t("catalog.schemas.invalid.tooLong", { max: field.endsWith("unit") ? UNIT_MAX : LABEL_MAX });
+      return t("catalog.schemas.invalid.tooLong", {
+        max: field.endsWith("unit") ? UNIT_MAX : field.endsWith("key") || field.endsWith("value") ? KEY_MAX : LABEL_MAX,
+      });
     case "duplicate":
       return field.endsWith("value")
         ? t("catalog.schemas.invalid.duplicateValue")

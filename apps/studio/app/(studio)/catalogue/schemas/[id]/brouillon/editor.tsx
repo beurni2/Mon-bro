@@ -2,15 +2,18 @@
 // S02 / Schémas de catégorie's editor (F23; cat §3.1; T64): the next version's attributes, in the
 // order forms show them, each with its label, its key, its type, a number's unit and comparison, a
 // choice's choices, whether a variant must state it and whether the catalog's cards show it. What the
-// published version fixes for a key (its key, its type, its unit, its choices' values) reads fixed,
-// and is never sent changed; the server checks it again against the version it reads itself
-// (./save.ts). The attributes go as one JSON field; Studio's server checks every field. A new row's
+// published version fixes for a key (its key, its type, its unit, its choices' values) reads fixed
+// where the editor read it so, and only there: a row or a choice added here, whatever its key or
+// value, stays editable, and draftBody says what it may not be. The server checks it all again
+// against the version it reads itself (./save.ts). The attributes go as one JSON field; Studio's server checks every field. A new row's
 // key follows its label until the key is typed. F23 draws the table read, not its editing: the
 // fieldsets are built from the brand's components (T50).
 // After a save that went through, the category's page opens and says so (./actions.ts). A category
-// saved by someone else meanwhile is never overwritten unasked: the editor says so and offers the
-// draft saved or keeping the operator's own, which the next save then puts over it.
+// saved by someone else meanwhile is never overwritten unasked: the editor says so, lists how the
+// operator's attributes differ from what was saved, and offers the draft saved (or the version
+// published) or keeping the operator's own, which the next save then puts over it.
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -18,18 +21,21 @@ import {
   blankChoice,
   blankForm,
   CHOICES_MAX,
+  draftBody,
   fixedOf,
   formsOf,
   invalidWords,
   keyFrom,
   LABEL_MAX,
+  schemaChanges,
   stillInvalid,
   UNIT_MAX,
   type AttributeForm,
   type AttributeType,
   type ChoiceForm,
   type Comparison,
-  type PickedCategory,
+  type EditedCategory,
+  type FixedKeys,
   type SchemaInvalidFields,
 } from "../../../../../../src/schemas.ts";
 import { t } from "../../../../../../src/strings.ts";
@@ -43,26 +49,50 @@ interface Row {
   /** Stable across moves, for React and the fields' ids. */
   readonly id: number;
   readonly form: AttributeForm;
-  /** Read from a version, rather than added here: what the published version fixes is locked. */
-  readonly fromVersion: boolean;
-  /** The key was typed, so the label no longer suggests it. */
+  /** The key, when the row was read with a key the published version fixes, of the type it fixes:
+   * its key, type and unit stay. Null for a row added here, or read with a key not yet published. */
+  readonly fixedKey: string | null;
+  /** For each choice, whether it was read with a value the published version fixes: those stay, and
+   * only those. Kept beside the form, never sent. */
+  readonly fixedChoices: readonly boolean[];
+  /** The key was typed (or read), so the label no longer suggests it. */
   readonly keyTyped: boolean;
 }
 
-// Ids come from the rows' places, so the server's render and the browser's agree.
-const rowsFrom = (category: PickedCategory, first = 0): readonly Row[] =>
-  formsOf((category.draft ?? category.published)?.attributes ?? []).map((form, index) => ({
-    id: first + index,
+/** The row as read from a version, with what the published version fixes in it. */
+const rowOf = (id: number, form: AttributeForm, fixed: FixedKeys): Row => {
+  const before = Object.hasOwn(fixed, form.key) ? fixed[form.key] : undefined;
+  const fixedKey = before !== undefined && before.type === form.type ? form.key : null;
+  return {
+    id,
     form,
-    fromVersion: true,
+    fixedKey,
+    fixedChoices: form.choices.map((choice) => fixedKey !== null && (before?.values.includes(choice.value) ?? false)),
     keyTyped: true,
-  }));
+  };
+};
+
+// Ids come from the rows' places, so the server's render and the browser's agree.
+const rowsFrom = (category: EditedCategory, first = 0): readonly Row[] => {
+  const fixed = fixedOf(category.published?.attributes ?? null);
+  return formsOf((category.draft ?? category.published)?.attributes ?? []).map((form, index) =>
+    rowOf(first + index, form, fixed),
+  );
+};
+
+/** Whether a row's key, type and unit stay: read fixed, and fixed still by the version read. */
+const lockedOf = (row: Row, fixed: FixedKeys) =>
+  row.fixedKey !== null &&
+  row.fixedKey === row.form.key &&
+  Object.hasOwn(fixed, row.fixedKey) &&
+  fixed[row.fixedKey]?.type === row.form.type;
 const nextIdOf = (rows: readonly Row[]) => rows.reduce((max, row) => Math.max(max, row.id), -1) + 1;
 
 const TYPES: readonly AttributeType[] = ["choice", "number", "boolean"];
 const COMPARISONS: readonly Comparison[] = ["equal", "at_least", "at_most"];
 
-export function SchemaEditor({ category }: { readonly category: PickedCategory }) {
+export function SchemaEditor({ category }: { readonly category: EditedCategory }) {
+  const router = useRouter();
   const [base, setBase] = useState(category);
   const [rows, setRows] = useState<readonly Row[]>(() => rowsFrom(category));
   const [state, act, pending] = useActionState(saveStep, { view: "form" } satisfies SaveState as SaveState);
@@ -125,7 +155,14 @@ export function SchemaEditor({ category }: { readonly category: PickedCategory }
   };
   const add = () => {
     if (rows.length >= ATTRIBUTES_MAX) return;
-    const row: Row = { id: nextIdOf(rows), form: blankForm(), fromVersion: false, keyTyped: false };
+    const form = blankForm();
+    const row: Row = {
+      id: nextIdOf(rows),
+      form,
+      fixedKey: null,
+      fixedChoices: form.choices.map(() => false),
+      keyTyped: false,
+    };
     focusNext.current = `a${String(row.id)}-label`;
     setRows((all) => [...all, row]);
   };
@@ -139,6 +176,8 @@ export function SchemaEditor({ category }: { readonly category: PickedCategory }
     setBase(next);
     if (take) setRows(rowsFrom(next, nextIdOf(rows)));
     focusNext.current = "attributes-title";
+    // The page's line under its title says which version the next save makes: read it again.
+    router.refresh();
   };
 
   const invalidCount = Object.keys(invalid).length;
@@ -155,34 +194,17 @@ export function SchemaEditor({ category }: { readonly category: PickedCategory }
       <input type="hidden" name="version" value={base.version} />
       <input type="hidden" name="attributes" value={JSON.stringify(forms)} />
       {changed ? (
-        <StatusPanel tone="critical" title={t("catalog.schemas.editChangedTitle")} role="alert" titleId="changed-title">
-          <p>{t("catalog.schemas.editChanged")}</p>
-          {state.unanswered === true ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
-          <div className="actions-row">
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                resolve(true);
-              }}
-            >
-              {t("catalog.schemas.takeSaved")}
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
-              aria-describedby="keep-mine-help"
-              onClick={() => {
-                resolve(false);
-              }}
-            >
-              {t("catalog.schemas.keepMine")}
-            </button>
-          </div>
-          <p id="keep-mine-help" className="secondary">
-            {t("catalog.schemas.keepMineHelp")}
-          </p>
-        </StatusPanel>
+        <ChangedPanel
+          other={state.changed}
+          forms={forms}
+          doubt={state.unanswered === true}
+          onTake={() => {
+            resolve(true);
+          }}
+          onKeep={() => {
+            resolve(false);
+          }}
+        />
       ) : null}
       {state.problem === undefined ? null : <ProblemPanel problem={state.problem} doubt={state.unanswered === true} />}
       {invalidCount > 0 ? (
@@ -207,7 +229,7 @@ export function SchemaEditor({ category }: { readonly category: PickedCategory }
             row={row}
             index={index}
             last={index === rows.length - 1}
-            locked={row.fromVersion && Object.hasOwn(fixed, row.form.key)}
+            locked={lockedOf(row, fixed)}
             fixedValues={Object.hasOwn(fixed, row.form.key) ? (fixed[row.form.key]?.values ?? []) : []}
             invalid={invalid}
             onForm={(fields) => {
@@ -216,17 +238,14 @@ export function SchemaEditor({ category }: { readonly category: PickedCategory }
             onLabel={(label) => {
               update(row.id, (current) => ({
                 ...current,
-                form: {
-                  ...current.form,
-                  label,
-                  ...(current.keyTyped || (current.fromVersion && Object.hasOwn(fixed, current.form.key))
-                    ? {}
-                    : { key: keyFrom(label) }),
-                },
+                form: { ...current.form, label, ...(current.keyTyped ? {} : { key: keyFrom(label) }) },
               }));
             }}
             onKey={(key) => {
               update(row.id, (current) => ({ ...current, keyTyped: key !== "", form: { ...current.form, key } }));
+            }}
+            onChoices={(choices, fixedChoices) => {
+              update(row.id, (current) => ({ ...current, fixedChoices, form: { ...current.form, choices } }));
             }}
             onMove={(by) => {
               move(index, by);
@@ -266,6 +285,59 @@ export function SchemaEditor({ category }: { readonly category: PickedCategory }
         </Link>
       </div>
     </form>
+  );
+}
+
+/** A category saved by someone else since the editor read it: nothing was saved. How the operator's
+ * attributes differ from the draft saved (or, once it was published, the version published) is listed,
+ * so keeping them over it is a choice made seeing what it replaces. */
+function ChangedPanel({
+  other,
+  forms,
+  doubt,
+  onTake,
+  onKeep,
+}: {
+  readonly other: EditedCategory;
+  readonly forms: readonly AttributeForm[];
+  readonly doubt: boolean;
+  readonly onTake: () => void;
+  readonly onKeep: () => void;
+}) {
+  const published = other.draft === null;
+  const saved = other.draft ?? other.published;
+  const mine = draftBody(forms, fixedOf(other.published?.attributes ?? null));
+  const lines = saved !== null && "body" in mine ? schemaChanges(saved.attributes, mine.body.attributes) : [];
+  return (
+    <StatusPanel tone="critical" title={t("catalog.schemas.editChangedTitle")} role="alert" titleId="changed-title">
+      <p>{published ? t("catalog.schemas.editChangedPublished") : t("catalog.schemas.editChanged")}</p>
+      {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
+      {lines.length > 0 ? (
+        <>
+          <p className="strong">
+            {published ? t("catalog.schemas.mineVsPublished") : t("catalog.schemas.mineVsSaved")}
+          </p>
+          <ul className="plain-list">
+            {lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <div className="actions-row">
+        <button type="button" className="secondary-button" onClick={onTake}>
+          {published ? t("catalog.schemas.takePublished") : t("catalog.schemas.takeSaved")}
+        </button>
+        <button type="button" className="secondary-button" aria-describedby="keep-mine-help" onClick={onKeep}>
+          {t("catalog.schemas.keepMine")}
+        </button>
+      </div>
+      <p id="keep-mine-help" className="secondary">
+        {published
+          ? t("catalog.schemas.keepMineHelpPublished", { number: (other.published?.number ?? 0) + 1 })
+          : t("catalog.schemas.keepMineHelp")}
+      </p>
+    </StatusPanel>
   );
 }
 
@@ -335,6 +407,7 @@ function AttributeFields({
   onForm,
   onLabel,
   onKey,
+  onChoices,
   onMove,
   onRemove,
   focusLater,
@@ -348,6 +421,7 @@ function AttributeFields({
   readonly onForm: (fields: Partial<AttributeForm>) => void;
   readonly onLabel: (label: string) => void;
   readonly onKey: (key: string) => void;
+  readonly onChoices: (choices: readonly ChoiceForm[], fixedChoices: readonly boolean[]) => void;
   readonly onMove: (by: -1 | 1) => void;
   readonly onRemove: () => void;
   readonly focusLater: (id: string) => void;
@@ -363,8 +437,9 @@ function AttributeFields({
       : t("catalog.schemas.attributeLegend", { n, label: form.label.trim() });
   const described = (field: string, help: boolean) =>
     [help ? `${id}-${field}-help` : null, `${id}-${field}-error`].filter(Boolean).join(" ");
+  // An edit keeps each choice's place; adding or removing one moves what was read fixed with it.
   const setChoices = (choices: readonly ChoiceForm[]) => {
-    onForm({ choices });
+    onChoices(choices, row.fixedChoices);
   };
   return (
     <div className="card attribute">
@@ -372,7 +447,7 @@ function AttributeFields({
         <legend className="card-lead">{legend}</legend>
         {locked ? (
           <p id={`${id}-fixed`} className="secondary">
-            {t("catalog.schemas.fixedNote")}
+            {t(`catalog.schemas.fixedNote.${form.type}`)}
           </p>
         ) : null}
         <div className="fieldgrid">
@@ -469,6 +544,7 @@ function AttributeFields({
                   id={`${id}-comparison`}
                   className="select-input"
                   value={form.comparison}
+                  aria-describedby={`${id}-comparison-help`}
                   onChange={(event) => {
                     const comparison = COMPARISONS.find((one) => one === event.target.value);
                     if (comparison !== undefined) onForm({ comparison });
@@ -480,6 +556,9 @@ function AttributeFields({
                     </option>
                   ))}
                 </select>
+                <p id={`${id}-comparison-help`} className="secondary">
+                  {t("catalog.schemas.comparisonHelp")}
+                </p>
               </div>
             </>
           ) : null}
@@ -510,33 +589,12 @@ function AttributeFields({
             <div className="stack">
               {form.choices.map((choice, place) => {
                 const cid = `${id}-c${String(place)}`;
-                const fixedValue = locked && fixedValues.includes(choice.value);
+                const fixedValue = locked && row.fixedChoices[place] === true && fixedValues.includes(choice.value);
                 const valuePath = at(`choices.${String(place)}.value`);
                 const labelPath = at(`choices.${String(place)}.label`);
                 const m = place + 1;
                 return (
                   <div key={place} className="fieldgrid">
-                    <div className="fieldbox">
-                      <label htmlFor={`${cid}-value`}>{t("catalog.schemas.choiceValue", { n: m })}</label>
-                      <input
-                        id={`${cid}-value`}
-                        type="text"
-                        className={refused(valuePath) ? "text-input invalid" : "text-input"}
-                        value={choice.value}
-                        maxLength={60}
-                        readOnly={fixedValue}
-                        autoComplete="off"
-                        spellCheck={false}
-                        aria-invalid={refused(valuePath)}
-                        aria-describedby={`${cid}-value-error`}
-                        onChange={(event) => {
-                          setChoices(
-                            form.choices.map((one, i) => (i === place ? { ...one, value: event.target.value } : one)),
-                          );
-                        }}
-                      />
-                      <FieldError id={`${cid}-value`} path={valuePath} invalid={invalid} />
-                    </div>
                     <div className="fieldbox">
                       <label htmlFor={`${cid}-label`}>{t("catalog.schemas.choiceLabel", { n: m })}</label>
                       <input
@@ -562,13 +620,37 @@ function AttributeFields({
                       />
                       <FieldError id={`${cid}-label`} path={labelPath} invalid={invalid} />
                     </div>
+                    <div className="fieldbox">
+                      <label htmlFor={`${cid}-value`}>{t("catalog.schemas.choiceValue", { n: m })}</label>
+                      <input
+                        id={`${cid}-value`}
+                        type="text"
+                        className={refused(valuePath) ? "text-input invalid" : "text-input"}
+                        value={choice.value}
+                        maxLength={60}
+                        readOnly={fixedValue}
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={refused(valuePath)}
+                        aria-describedby={`${cid}-value-error`}
+                        onChange={(event) => {
+                          setChoices(
+                            form.choices.map((one, i) => (i === place ? { ...one, value: event.target.value } : one)),
+                          );
+                        }}
+                      />
+                      <FieldError id={`${cid}-value`} path={valuePath} invalid={invalid} />
+                    </div>
                     {fixedValue ? null : (
                       <button
                         type="button"
                         className="text-button"
                         onClick={() => {
                           focusLater(`${id}-add-choice`);
-                          setChoices(form.choices.filter((_, i) => i !== place));
+                          onChoices(
+                            form.choices.filter((_, i) => i !== place),
+                            row.fixedChoices.filter((_, i) => i !== place),
+                          );
                         }}
                       >
                         {t("catalog.schemas.removeChoice", { n: m })}
@@ -586,8 +668,8 @@ function AttributeFields({
               aria-disabled={form.choices.length >= CHOICES_MAX}
               onClick={() => {
                 if (form.choices.length >= CHOICES_MAX) return;
-                focusLater(`${id}-c${String(form.choices.length)}-value`);
-                setChoices([...form.choices, blankChoice()]);
+                focusLater(`${id}-c${String(form.choices.length)}-label`);
+                onChoices([...form.choices, blankChoice()], [...row.fixedChoices, false]);
               }}
             >
               {t("catalog.schemas.addChoice")}
