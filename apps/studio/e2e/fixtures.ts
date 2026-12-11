@@ -583,6 +583,27 @@ const familyTv32 = {
 };
 // The families a variant's page and save read by id, for the family values it states.
 const families = { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32 };
+// S02 / Archivage (F22, slice 2b′): the preview of archiving an entry, and the archive made.
+const archivePreview = {
+  operation: "previewCatalogArchive",
+  method: "POST",
+  path: "/v1/studio/catalog-archive-previews",
+  status: 200,
+} as const;
+const archive = {
+  operation: "archiveCatalogEntry",
+  method: "POST",
+  path: "/v1/studio/catalog-archives",
+  status: 201,
+} as const;
+const telesahelRef = { id: "var_telesahel_43ts", kind: "variant", title: telesahelV1.title };
+const telesahelArchivePreview = {
+  preview_id: "prv_archive_telesahel_43ts_web",
+  entry: telesahelRef,
+  affected: { variants: 0, registrations: 2, open_requests: 1, open_offers: 1 },
+  expires_at: "2026-12-02T08:50:00Z",
+  server_time: SERVER_TIME,
+};
 const catalogError = (code: string, message: string, request_id: string, extra: object = {}) => ({
   code,
   message,
@@ -1277,5 +1298,52 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...entry,
     status: 404,
     body: catalogError("NOT_FOUND", "Cet élément est introuvable.", "req_web_entry_missing"),
+  },
+  // F22: archiving Télésahel 43TS would stop two registrations; one open request and one open offer
+  // name it and keep their snapshot.
+  "web-archive-telesahel": { ...archivePreview, body: telesahelArchivePreview },
+  // The same preview, three seconds from running out on the API's clock (T1).
+  "web-archive-telesahel-soon": {
+    ...archivePreview,
+    body: {
+      ...telesahelArchivePreview,
+      preview_id: "prv_archive_telesahel_43ts_soon",
+      expires_at: "2026-12-02T08:40:03Z",
+    },
+  },
+  // F22 for the family Smart TV 43 pouces: its two published variants stay published, out of its
+  // browse.
+  "web-archive-tv43": {
+    ...archivePreview,
+    body: {
+      preview_id: "prv_archive_smart_tv_43_web",
+      entry: { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces" },
+      affected: { variants: 2, registrations: 5, open_requests: 2, open_offers: 1 },
+      expires_at: "2026-12-02T08:50:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // The archive made, by Ben.
+  "web-telesahel-archived": {
+    ...archive,
+    body: {
+      id: "car_telesahel_43ts_web",
+      entry: telesahelRef,
+      reason: "Modèle retiré de la vente par le fabricant.",
+      by: ben,
+      archived_at: "2026-12-02T08:41:00Z",
+    },
+  },
+  // Télésahel 43TS once archived: its published version kept, nothing more to archive.
+  "web-entry-telesahel-archived": {
+    ...entry,
+    body: {
+      ...telesahel,
+      state: "archived",
+      version: 4,
+      updated_at: "2026-12-02T08:41:00Z",
+      archived_at: "2026-12-02T08:41:00Z",
+    },
+    bodies: families,
   },
 };

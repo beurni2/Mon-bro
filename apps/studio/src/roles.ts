@@ -39,6 +39,8 @@ export const OPERATION_ROLES = {
   saveCatalogVersion: ["admin"],
   createCatalogFamily: ["admin"],
   createCatalogVariant: ["admin"],
+  previewCatalogArchive: ["admin"],
+  archiveCatalogEntry: ["admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;

@@ -120,6 +120,8 @@ interface Shared {
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
+  /** The viewer may archive (an administrator, or roles unknown: the API decides). */
+  readonly canArchive: boolean;
 }
 
 const START: EntryState = { view: "entry" };
@@ -135,6 +137,7 @@ export function EntryFlow({
   now,
   canPublish,
   canDiscard,
+  canArchive,
   canEdit,
   editor,
   created,
@@ -147,6 +150,7 @@ export function EntryFlow({
   readonly now: string | null;
   readonly canPublish: boolean;
   readonly canDiscard: boolean;
+  readonly canArchive: boolean;
   readonly canEdit: boolean;
   /** The editor's schema and family values; null when they couldn't be read. */
   readonly editor: Editor | null;
@@ -184,6 +188,7 @@ export function EntryFlow({
     act,
     pending,
     titleRef: title,
+    canArchive,
   };
   switch (state.view) {
     case "entry":
@@ -272,7 +277,7 @@ function entryLine(entry: CatalogEntryBody, lead?: string): string {
 /** The catalog photograph's box, as F16 to F21 draw it: its label, its kind, and "Visuel non
  * disponible" while Studio can't load it; that none is approved (null); or, on a public card without
  * an image, the labelled missing photo the app shows instead ("missing", FQ19, FQ56). */
-function CatalogPhoto({
+export function CatalogPhoto({
   kind,
   compact = false,
 }: {
@@ -408,6 +413,7 @@ function EntryView({
   variants,
   canPublish,
   canDiscard,
+  canArchive,
   unread = false,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
@@ -486,6 +492,7 @@ function EntryView({
           {version === undefined ? null : <PhotoCard entry={entry} version={version} />}
           <VersionsCard entry={entry} when={when} />
           <UsageCard entry={entry} when={when} />
+          <ArchiveLink entry={entry} canArchive={canArchive} />
           {entry.state === "archived" ? (
             <p className="secondary">{t("catalog.entries.entry.archivedBody")}</p>
           ) : entry.draft === undefined ? (
@@ -624,6 +631,17 @@ function UsageCard({ entry, when }: { readonly entry: CatalogEntryBody; readonly
   );
 }
 
+/** "Archiver l'entrée", to F22's preview: a published entry not archived yet, for an administrator
+ * (handoff 3's F18 draws no archive control; its place here is the web lane's). */
+function ArchiveLink({ entry, canArchive }: { readonly entry: CatalogEntryBody; readonly canArchive: boolean }) {
+  if (!canArchive || entry.state === "archived" || entry.published === undefined) return null;
+  return (
+    <Link className="secondary-button" href={`${hrefOf(entry.id)}/archiver`} prefetch={false}>
+      {t("catalog.entries.entry.archive")}
+    </Link>
+  );
+}
+
 /** Where a new variant of this family, or another entry beside this one, is created. */
 const newVariantHref = (familyId: string) => `${BACK}/nouvelle-variante?famille=${encodeURIComponent(familyId)}`;
 const anotherHref = (entry: CatalogEntryBody) =>
@@ -746,6 +764,7 @@ function EditorView({
   variants,
   canPublish,
   canDiscard,
+  canArchive,
   editor,
   created,
 }: Shared & {
@@ -944,6 +963,7 @@ function EditorView({
           </div>
           {variants === null ? null : <VersionsCard entry={entry} when={when} />}
           <UsageCard entry={entry} when={when} />
+          <ArchiveLink entry={entry} canArchive={canArchive} />
           <Link className="link-button" href={BACK} prefetch={false}>
             {t("catalog.entries.entry.back")}
           </Link>
