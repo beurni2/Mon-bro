@@ -48,6 +48,54 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * A catalog entry's public card (the contract's CatalogEntry), the same for everyone and for Studio's
+ * preview of a publication (previewCatalogPublish's `card`).
+ */
+const CARD: Readonly<Record<string, readonly string[]>> = {
+  CatalogFamilyEntry: [
+    "kind",
+    "id",
+    "title",
+    "attributes:AttributeValue[]",
+    "status",
+    "version",
+    "category_id",
+    "schema_version",
+    "required_attribute_keys[]",
+    "variants:CatalogVariantSummary[]",
+  ],
+  CatalogVariantEntry: [
+    "kind",
+    "id",
+    "title",
+    "attributes:AttributeValue[]",
+    "brand",
+    "model",
+    "grade",
+    "generic",
+    "pack:Pack",
+    "status",
+    "version",
+    "category_id",
+    "schema_version",
+    "family:CatalogFamilyRef",
+    "conditions[]",
+    "merged_into:CatalogVariantRef",
+  ],
+  CatalogVariantSummary: [
+    "id",
+    "title",
+    "attributes:AttributeValue[]",
+    "brand",
+    "model",
+    "grade",
+    "generic",
+    "pack:Pack",
+  ],
+  CatalogVariantRef: ["id", "title"],
+};
+
+/**
  * The tagged unions the answers carry: the field that tells the members apart, and each tag's
  * member. A unit test checks them against the contract's discriminators.
  */
@@ -101,47 +149,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ...ATTRIBUTES,
     // A published catalog entry, published or archived (cat §2.3, §11; T64): never a draft, an alias,
     // a barcode, an operator or a registration count. Images come with slice 2p.
-    CatalogFamilyEntry: [
-      "kind",
-      "id",
-      "title",
-      "attributes:AttributeValue[]",
-      "status",
-      "version",
-      "category_id",
-      "schema_version",
-      "required_attribute_keys[]",
-      "variants:CatalogVariantSummary[]",
-    ],
-    CatalogVariantEntry: [
-      "kind",
-      "id",
-      "title",
-      "attributes:AttributeValue[]",
-      "brand",
-      "model",
-      "grade",
-      "generic",
-      "pack:Pack",
-      "status",
-      "version",
-      "category_id",
-      "schema_version",
-      "family:CatalogFamilyRef",
-      "conditions[]",
-      "merged_into:CatalogVariantRef",
-    ],
-    CatalogVariantSummary: [
-      "id",
-      "title",
-      "attributes:AttributeValue[]",
-      "brand",
-      "model",
-      "grade",
-      "generic",
-      "pack:Pack",
-    ],
-    CatalogVariantRef: ["id", "title"],
+    ...CARD,
     ...VALUES,
   },
   self: {
@@ -545,6 +553,30 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     StudioCatalogImageRef: ["id", "kind"],
     ...VALUES,
+    // Publishing and archiving (S02; cat §2.3, §3.2): the checks, the probable duplicates by id, kind
+    // and title, the public card as it will read; an archive's counts (never what they count, T8),
+    // then the archive with its reason and operator.
+    CatalogPublishPreview: [
+      "entry_id",
+      "draft_number",
+      "checks:CatalogCheck[]",
+      "publishable",
+      "duplicates:StudioCatalogEntryRef[]",
+      "card:CatalogEntry",
+      "server_time",
+    ],
+    CatalogCheck: ["check", "passed"],
+    StudioCatalogEntryRef: ["id", "kind", "title"],
+    ...CARD,
+    CatalogArchivePreview: [
+      "preview_id",
+      "entry:StudioCatalogEntryRef",
+      "affected:CatalogArchivePreview.affected",
+      "expires_at",
+      "server_time",
+    ],
+    "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
+    CatalogArchive: ["id", "entry:StudioCatalogEntryRef", "reason", "by:Operator", "archived_at"],
   },
 };
 

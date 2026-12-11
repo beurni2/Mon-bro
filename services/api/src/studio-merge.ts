@@ -13,6 +13,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { lockEntryAndFamily } from "./catalog-entries.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
@@ -195,6 +196,12 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         if (out === undefined || into === undefined) throw new Error("studio-merge: a line went unlocked");
         pairs.push({ out, into, units: out.on_hand });
       }
+      // Then the duplicate's catalog entry, which the merge archives, with its family `FOR SHARE`
+      // (ADR-051: entries after branch stock), so a family's archive counts its variants while none merges.
+      const [entry] = await tx<{ family_id: string | null }[]>`
+        SELECT family_id FROM app.catalog_entry WHERE id = ${source.id}
+      `;
+      if (entry !== undefined) await lockEntryAndFamily(tx, source.id, entry.family_id);
     }
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, "mergeVariants", now);

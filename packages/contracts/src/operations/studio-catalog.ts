@@ -191,7 +191,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-entries/{entry_id}/publications",
     summary: "Publish an entry",
     description:
-      "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A variant publishes only once its family has (the check `family`), so no public read names a draft. A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT. Exact lookup and registration work at once, before any index job (cat §3.2).",
+      "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A variant publishes only once its family has (the check `family`), so no public read names a draft. A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT; a `draft_number` that isn't the draft's, or a `not_duplicate_ids` id the checks don't list as a probable duplicate, INVALID_REQUEST naming it. Exact lookup and registration work at once, before any index job (cat §3.2).",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

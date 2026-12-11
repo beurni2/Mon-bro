@@ -91,7 +91,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-proposals/{proposal_id}/decisions",
     summary: "Decide on a proposed product",
     description:
-      "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first). A decided proposal answers STATE_CONFLICT.",
+      "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first), and so does a family that's archived, or whose published version states a value or requires a key the variant doesn't state (the publication checks `family` and `required_attributes`; match or reject instead). A decided proposal answers STATE_CONFLICT.",
     studioRoles: ["admin"],
     idempotent: true,
     body: st.CatalogDecision,

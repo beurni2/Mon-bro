@@ -4,7 +4,7 @@
 // T6, T7, T9, T54, T64; docs/plans/stage-2-catalog.md part 2).
 //
 // Studio's admin creates a family or a variant as a draft, saves its next version, and discards a
-// draft; publishing and archiving are part 3's. An entry's versions are kept
+// draft; publishing and archiving are ./catalog-publish.ts's (part 3), from the helpers exported here. An entry's versions are kept
 // (db/migrations/0015_catalog_entries.sql): a draft changes only by being saved again, a published
 // version never. Each change is a command (./command.ts): a creation under an `Idempotency-Key`
 // (nothing is locked but a variant's family, shared, so it isn't discarded while the variant is made;
@@ -41,11 +41,11 @@ import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
 type Sql = postgres.Sql | postgres.TransactionSql;
-type Kind = "family" | "variant";
+export type Kind = "family" | "variant";
 type Unit = "g" | "kg" | "ml" | "l";
 
 /** A version's columns as one JSON object (`versionJson`), with its schema version's attributes. */
-interface VersionJson {
+export interface VersionJson {
   readonly number: number;
   readonly ready_for_review: boolean;
   readonly schema_version: number;
@@ -75,7 +75,7 @@ interface VersionJson {
   readonly schema: Attribute[];
 }
 
-interface EntryRow {
+export interface EntryRow {
   readonly id: string;
   readonly kind: Kind;
   readonly category_id: string;
@@ -109,7 +109,7 @@ const versionJson = (sql: Sql) => sql`
     'schema', s.attributes)`;
 
 /** One version of entry `entry` (a column) as `versionJson`: its draft, or its latest published one. */
-const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>, state: "draft" | "published") => sql`
+export const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>, state: "draft" | "published") => sql`
   SELECT ${versionJson(sql)} AS version
   FROM app.catalog_version v
   JOIN app.category_schema s ON s.category_id = v.category_id AND s.number = v.schema_version
@@ -123,7 +123,7 @@ const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>, state
  * from one snapshot. A variant's family by its current title (its draft's, else its published
  * version's); its comparison key and the variant Stage 1 merged it into once Stage 1's row exists.
  */
-async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map<string, EntryRow>> {
+export async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map<string, EntryRow>> {
   const rows = await sql<EntryRow[]>`
     SELECT e.id, e.kind, e.category_id, e.family_id, e.version,
            (EXTRACT(EPOCH FROM e.created_at) * 1000000)::int8::text AS created_us,
@@ -147,7 +147,7 @@ async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map<string
 
 const instant = (us: string | null): string => contractInstant(fromMicros(us) ?? 0n);
 
-const operator = (userId: string, name: string | null) => ({
+export const operator = (userId: string, name: string | null) => ({
   user_id: userId,
   ...(name === null ? {} : { display_name: name }),
 });
@@ -164,7 +164,7 @@ function packOf(version: VersionJson): PackFacts | undefined {
 }
 
 /** A version's content, as the rules read it. */
-function contentOf(version: VersionJson): Content {
+export function contentOf(version: VersionJson): Content {
   const pack = packOf(version);
   return {
     title: version.title,
@@ -187,7 +187,7 @@ function contentOf(version: VersionJson): Content {
 }
 
 /** The values a version states, in its schema version's order, as the contract's AttributeValue. */
-function valuesOf(values: readonly ValueInput[], schema: readonly Attribute[]): Record<string, unknown>[] {
+export function valuesOf(values: readonly ValueInput[], schema: readonly Attribute[]): Record<string, unknown>[] {
   const order = new Map(schema.map((attribute, at) => [attribute.key, at]));
   return [...values]
     .sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
@@ -275,14 +275,14 @@ function studioEntryOf(row: EntryRow): Record<string, unknown> {
 }
 
 /** The entry as Studio reads it, after a change in the same transaction. */
-async function readBack(tx: postgres.TransactionSql, entryId: string): Promise<Record<string, unknown>> {
+export async function readBack(tx: postgres.TransactionSql, entryId: string): Promise<Record<string, unknown>> {
   const row = (await entriesById(tx, [entryId])).get(entryId);
   if (row === undefined) throw new Error("catalog-entries: the entry went missing under its lock");
   return studioEntryOf(row);
 }
 
 /** A receipt's caller: the Studio session's account (the route's onRequest let only one through). */
-function callerOf(request: FastifyRequest): string {
+export function callerOf(request: FastifyRequest): string {
   const actor = request.authenticated?.actor;
   return actor?.kind === "studio" ? actor.userId : "";
 }
@@ -429,8 +429,15 @@ function chosenImage(choice: ImageChoice, deps: Deps): { readonly placeholder: t
   return null;
 }
 
+/**
+ * A title with no letter or digit: nothing to compare or search it by, and no Stage 1 name or label
+ * to make from it at its first publication (./catalog-publish.ts), so a creation or a save refuses
+ * it (INVALID_REQUEST naming `title`), as Stage 1's proposals refuse such a name.
+ */
+const unnamed = (title: string): boolean => fold(title) === "";
+
 /** The latest published schema version of a category, or null for none. */
-async function latestSchema(
+export async function latestSchema(
   tx: postgres.TransactionSql,
   categoryId: string,
 ): Promise<{ number: number; attributes: Attribute[] } | null> {
@@ -579,6 +586,7 @@ export async function createCatalogFamily(
     if (schema === null) return { refusal: "INVALID_REQUEST", facts: { param: "category_id" } };
     const image = body.image === undefined ? { placeholder: false } : chosenImage(body.image, deps);
     if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
+    if (unnamed(body.title)) return { refusal: "INVALID_REQUEST", facts: { param: "title" } };
     const content: Content = {
       title: body.title,
       attributes: body.attributes ?? [],
@@ -667,6 +675,7 @@ export async function createCatalogVariant(
     if (family.archived) return { refusal: "INVALID_REQUEST", facts: { param: "family_id" } };
     const image = body.image === undefined ? { placeholder: false } : chosenImage(body.image, deps);
     if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
+    if (unnamed(body.title)) return { refusal: "INVALID_REQUEST", facts: { param: "title" } };
     const content: Content = {
       title: body.title,
       ...(body.brand === undefined ? {} : { brand: body.brand }),
@@ -737,10 +746,10 @@ const FAMILY_FIELDS = ["required_attribute_keys"] as const;
  * The entry locked for a change: its kind, category, version and whether it's archived, or null for
  * none. `FOR NO KEY UPDATE`: a change writes only the version, `updated_at` and `archived_at`. A
  * variant created in a family takes the family `FOR SHARE` (createCatalogVariant), so it and a change
- * of that family wait for each other; a variant Studio's accept makes takes only its foreign key's
- * `FOR KEY SHARE`, which doesn't wait (ADR-051).
+ * of that family wait for each other; so do Studio's accept, a variant's publication and archive
+ * (`lockEntryAndFamily`) and a merge (ADR-051).
  */
-async function lockEntry(
+export async function lockEntry(
   tx: postgres.TransactionSql,
   entryId: string,
 ): Promise<{ kind: Kind; category_id: string; version: number; archived: boolean } | null> {
@@ -750,6 +759,25 @@ async function lockEntry(
     FOR NO KEY UPDATE
   `;
   return row ?? null;
+}
+
+/** The order rows of one kind are locked in (ADR-051): by code point. */
+export const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * An entry locked for a change (`lockEntry`) and, for a variant, its family `FOR SHARE`, in code-point
+ * order (ADR-051): a family's change or archive and its variant's publication, archive or merge wait
+ * for each other, so a family's archive counts variants none of which is moving.
+ */
+export async function lockEntryAndFamily(
+  tx: postgres.TransactionSql,
+  entryId: string,
+  familyId: string | null,
+): Promise<void> {
+  for (const id of [entryId, ...(familyId === null ? [] : [familyId])].sort(byCodePoint)) {
+    if (id === entryId) await lockEntry(tx, id);
+    else await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${id} FOR SHARE`;
+  }
 }
 
 /**
@@ -784,6 +812,8 @@ export async function saveCatalogVersion(
       (field) => body[field] !== undefined,
     );
     if (foreign !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: foreign } };
+    if (body.title !== undefined && unnamed(body.title))
+      return { refusal: "INVALID_REQUEST", facts: { param: "title" } };
     const row = (await entriesById(tx, [entryId])).get(entryId);
     if (row === undefined) throw new Error("catalog-entries: the entry went missing under its lock");
     const start = row.draft ?? row.published;
@@ -853,7 +883,7 @@ export async function saveCatalogVersion(
 }
 
 /** The policy, then the entry, so a guessed id learns nothing from a missing header (T7). */
-async function refusalBefore(
+export async function refusalBefore(
   deps: Deps,
   request: FastifyRequest,
   operationId: string,
@@ -945,16 +975,20 @@ export async function discardCatalogDraft(
 
 // ---- The public read.
 
-interface PublicRow {
+/** What a public card names about its entry besides the version it reads. */
+export interface CardEntry {
   readonly id: string;
   readonly kind: Kind;
   readonly category_id: string;
   readonly family_id: string | null;
   readonly archived: boolean;
-  readonly published: VersionJson;
   readonly family_title: string | null;
   readonly merged_id: string | null;
   readonly merged_title: string | null;
+}
+
+interface PublicRow extends CardEntry {
+  readonly published: VersionJson;
 }
 
 /** The contract's CatalogVariantSummary's fields, from a published version. Images come with slice 2p. */
@@ -970,6 +1004,60 @@ function variantCard(id: string, version: VersionJson): Record<string, unknown> 
     ...(content.grade === undefined ? {} : { grade: content.grade }),
     generic: content.generic === true,
     pack: packJson(content.pack),
+  };
+}
+
+/** A family's published variants not archived, by published title, as its public card lists them. */
+export async function publishedVariants(
+  sql: Sql,
+  familyId: string,
+): Promise<{ readonly id: string; readonly published: VersionJson }[]> {
+  return sql<{ id: string; published: VersionJson }[]>`
+    SELECT e.id, published.version AS published
+    FROM app.catalog_entry e
+    JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
+    WHERE e.family_id = ${familyId} AND e.archived_at IS NULL
+    ORDER BY published.version OPERATOR(pg_catalog.->>) 'title' COLLATE app.fr, e.id
+  `;
+}
+
+/**
+ * The contract's CatalogEntry: `entry` as the public read gives it from `version` (its latest
+ * published one; the publication's preview passes its draft, so the mobile preview reads exactly what
+ * will be published), a family with `variants`. Null for a variant with no family title.
+ */
+export function publicCard(
+  entry: CardEntry,
+  version: VersionJson,
+  variants: readonly { readonly id: string; readonly published: VersionJson }[],
+): Record<string, unknown> | null {
+  const common = {
+    status: entry.archived ? "archived" : "published",
+    version: version.number,
+    category_id: entry.category_id,
+    schema_version: version.schema_version,
+  };
+  if (entry.kind === "family") {
+    return {
+      kind: "family",
+      id: entry.id,
+      title: version.title,
+      attributes: valuesOf(version.attributes, version.schema),
+      ...common,
+      required_attribute_keys: version.required_attribute_keys ?? [],
+      variants: variants.map((variant) => variantCard(variant.id, variant.published)),
+    };
+  }
+  if (entry.family_id === null || entry.family_title === null) return null;
+  return {
+    kind: "variant",
+    ...variantCard(entry.id, version),
+    ...common,
+    family: { id: entry.family_id, title: entry.family_title },
+    conditions: version.conditions ?? [],
+    ...(entry.merged_id === null || entry.merged_title === null
+      ? {}
+      : { merged_into: { id: entry.merged_id, title: entry.merged_title } }),
   };
 }
 
@@ -997,49 +1085,13 @@ export async function getCatalogEntry(deps: Deps, request: FastifyRequest, reply
       WHERE e.id = ${entryId}
     `;
     if (!row) return null;
-    const variants =
-      row.kind === "family"
-        ? await tx<{ id: string; published: VersionJson }[]>`
-            SELECT e.id, published.version AS published
-            FROM app.catalog_entry e
-            JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
-            WHERE e.family_id = ${entryId} AND e.archived_at IS NULL
-            ORDER BY published.version OPERATOR(pg_catalog.->>) 'title' COLLATE app.fr, e.id
-          `
-        : [];
-    return { row, variants };
+    // An archived family's variants stay published but leave its browse (the contract's
+    // CatalogArchivePreview `affected.variants`): its card lists none.
+    return { row, variants: row.kind === "family" && !row.archived ? await publishedVariants(tx, entryId) : [] };
   });
-  if (answer === null) return problem(reply, "NOT_FOUND");
-  const { row, variants } = answer;
-  const version = row.published;
-  const common = {
-    status: row.archived ? "archived" : "published",
-    version: version.number,
-    category_id: row.category_id,
-    schema_version: version.schema_version,
-  };
-  if (row.kind === "family") {
-    return send(reply, 200, "everyone", "CatalogEntry", {
-      kind: "family",
-      id: row.id,
-      title: version.title,
-      attributes: valuesOf(version.attributes, version.schema),
-      ...common,
-      required_attribute_keys: version.required_attribute_keys ?? [],
-      variants: variants.map((variant) => variantCard(variant.id, variant.published)),
-    });
-  }
-  // A variant publishes only once its family has (part 3's check `family`; Stage 1's rows were
+  // A variant publishes only once its family has (./catalog-checks.ts `family`; Stage 1's rows were
   // adopted together), so a variant whose family has no published version is never public.
-  if (row.family_id === null || row.family_title === null) return problem(reply, "NOT_FOUND");
-  return send(reply, 200, "everyone", "CatalogEntry", {
-    kind: "variant",
-    ...variantCard(row.id, version),
-    ...common,
-    family: { id: row.family_id, title: row.family_title },
-    conditions: version.conditions ?? [],
-    ...(row.merged_id === null || row.merged_title === null
-      ? {}
-      : { merged_into: { id: row.merged_id, title: row.merged_title } }),
-  });
+  const card = answer === null ? null : publicCard(answer.row, answer.row.published, answer.variants);
+  if (card === null) return problem(reply, "NOT_FOUND");
+  return send(reply, 200, "everyone", "CatalogEntry", card);
 }

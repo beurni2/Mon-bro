@@ -92,14 +92,15 @@ export function kindProblem(content: Content): "brand" | "model" | null {
 }
 
 /** One pack as the contract's PackSize compares them: its count and its size in base units (0,75 l is 750 ml). */
-function samePack(a: PackFacts | undefined, b: PackFacts | undefined): boolean {
+export function samePack(a: PackFacts | undefined, b: PackFacts | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   if (a.count !== b.count) return false;
   if (a.size === undefined || b.size === undefined) return a.size === b.size;
   return baseSize(a.size) === baseSize(b.size);
 }
 
-function sameValue(a: ValueInput, b: ValueInput): boolean {
+/** One attribute's value, stated the same: its type and its value. */
+export function sameValue(a: ValueInput, b: ValueInput): boolean {
   return a.type === b.type && a.value === b.value;
 }
 

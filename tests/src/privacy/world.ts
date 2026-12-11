@@ -312,8 +312,9 @@ export interface PlantedWorld extends World {
    * family never published, its title planted the same way; `archived`, a family discarded before any
    * publication. And one for each change the admin's cells make: `saved` (a draft at version 1),
    * `material` (a published variant in `family`, with a draft of its next version whose title is
-   * planted for Studio's admin alone, so the family's list of variants is scanned for it too), and
-   * `discarding`'s, each a draft at version 1.
+   * planted for Studio's admin alone, so the family's list of variants is scanned for it too),
+   * `discarding`'s, each a draft at version 1, and `publishing`'s, each a family's draft at version 1
+   * with `dev`'s placeholder, which passes every check (part 3).
    */
   readonly entries: {
     readonly family: string;
@@ -323,7 +324,12 @@ export interface PlantedWorld extends World {
     readonly saved: string;
     readonly material: string;
     readonly discarding: Readonly<Record<"fresh" | "replay", string>>;
+    readonly publishing: Readonly<Record<"fresh" | "replay", string>>;
   };
+  /** A new published family in the world's category, at version 1, for an archive (S02; part 3). */
+  archivable(): Promise<string>;
+  /** A live archive preview of a new published family, made by an operator who isn't one of the world's. */
+  foreignArchivePreview(): Promise<string>;
 }
 
 /** The branches with stock: the merchant's first and second, and the competitor's. */
@@ -1377,6 +1383,7 @@ export async function plantWorld(
       saved: random("prd"),
       material: random("var"),
       discarding: { fresh: random("prd"), replay: random("prd") },
+      publishing: { fresh: random("prd"), replay: random("prd") },
     };
     const by = random("usr");
     const screen = [{ type: "number", key: "ecran_pouces", value: 43 }];
@@ -1392,6 +1399,7 @@ export async function plantWorld(
         title: string,
         state: "draft" | "published" | "discarded",
         aliases: string[] = [],
+        placeholder = false,
       ) => {
         await tx`
           INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
@@ -1400,7 +1408,7 @@ export async function plantWorld(
           SELECT ${id}, ${family ? "family" : "variant"}, ${category}, COALESCE(max(number), 0) + 1, 'draft', false, 1,
                  ${title}, ${family ? null : true}, ${family ? null : 1}, ${tx.json(screen)},
                  ${family ? ["ecran_pouces"] : null}::text[], ${family ? null : ["new"]}::text[], ${aliases}::text[],
-                 false, ${AT}, ${by}
+                 ${placeholder}, ${AT}, ${by}
           FROM app.catalog_version WHERE entry_id = ${id}`;
         if (state === "published") {
           await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
@@ -1425,8 +1433,33 @@ export async function plantWorld(
         await entry(id, null);
         await version(id, true, random("Famille"), "draft");
       }
+      for (const id of [ids.publishing.fresh, ids.publishing.replay]) {
+        await entry(id, null);
+        await version(id, true, random("Famille"), "draft", [], true);
+      }
     });
     return ids;
+  }
+
+  /** A published family in the world's category at version 1, as a publication leaves one (its Stage 1 product too). */
+  async function plantArchivable(): Promise<string> {
+    const id = random("prd");
+    const title = random("Famille");
+    const by = random("usr");
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+               VALUES (${id}, ${category}, ${title}, app.fold(${title}), ${AT})`;
+      await tx`INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
+               VALUES (${id}, 'family', ${category}, NULL, 1, ${AT}, ${AT})`;
+      await tx`
+        INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                         title, attributes, required_attribute_keys, aliases, placeholder, saved_at,
+                                         saved_by)
+        VALUES (${id}, 'family', ${category}, 1, 'draft', false, 1, ${title}, '[]', '{}', '{}', true, ${AT}, ${by})`;
+      await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
+               WHERE entry_id = ${id}`;
+    });
+    return id;
   }
 
   /** A person role's account. */
@@ -1537,6 +1570,18 @@ export async function plantWorld(
       return row?.version ?? 0;
     },
     mergeable: plantPair,
+    archivable: plantArchivable,
+    async foreignArchivePreview() {
+      const entry = await plantArchivable();
+      const id = random("cap");
+      await sql`
+        INSERT INTO app.catalog_archive_preview (id, operator_id, entry_id, entry_version, affected, created_at,
+                                                 expires_at)
+        VALUES (${id}, ${random("usr")}, ${entry}, 1,
+                ${sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0 })},
+                pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp() + interval '10 minutes')`;
+      return id;
+    },
     async foreignMergePreview() {
       const pair = await plantPair();
       const id = random("vmp");
