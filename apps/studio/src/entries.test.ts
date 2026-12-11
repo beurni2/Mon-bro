@@ -1,0 +1,258 @@
+// S02's catalog entries in words, and the body that publishes a draft (cat §2, §3; T64; FQ53).
+import { describe, expect, it } from "vitest";
+
+import type { CatalogEntryBody, PublishPreviewBody } from "./api.ts";
+import {
+  attributeText,
+  blockingChecks,
+  catalogHref,
+  catalogQuery,
+  changesOf,
+  codeLine,
+  conditionsText,
+  entryIdOf,
+  filtersOf,
+  imageText,
+  kindWords,
+  NO_FILTERS,
+  photoLine,
+  publishBody,
+  stateWords,
+  titleOf,
+  versionLine,
+  wordsOf,
+  type EntryVersion,
+} from "./entries.ts";
+
+const founder = { user_id: "usr_founder" };
+
+/** A copy without some optional fields (exactOptionalPropertyTypes forbids setting them undefined). */
+function without<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key as K))) as Omit<T, K>;
+}
+const screen = {
+  type: "number",
+  key: "ecran_pouces",
+  label: "Écran",
+  value: 43,
+  display: "43 pouces",
+  on_card: true,
+} as const;
+const wifi = { type: "boolean", key: "wifi", label: "Wi-Fi", value: true, display: "Oui", on_card: true } as const;
+
+const version = (fields: Partial<EntryVersion> = {}): EntryVersion => ({
+  number: 2,
+  title: "Télésahel 43TS · 43 pouces",
+  brand: "Télésahel",
+  model: "43TS",
+  pack: { count: 1 },
+  generic: false,
+  attributes: [screen, wifi],
+  conditions: ["new", "used"],
+  aliases: [],
+  schema_version: 1,
+  ready_for_review: true,
+  saved_at: "2026-12-02T08:35:00Z",
+  saved_by: founder,
+  ...fields,
+});
+
+const entry = (fields: Partial<CatalogEntryBody> = {}): CatalogEntryBody => ({
+  id: "var_telesahel_43ts",
+  kind: "variant",
+  state: "published",
+  category_id: "cat_televiseurs",
+  family: { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" },
+  published: version({ number: 1, attributes: [screen], ready_for_review: false }),
+  draft: version(),
+  registrations: 1,
+  version: 3,
+  created_at: "2026-12-01T10:20:00Z",
+  updated_at: "2026-12-02T08:35:00Z",
+  ...fields,
+});
+
+const preview = (fields: Partial<PublishPreviewBody> = {}): PublishPreviewBody => ({
+  entry_id: "var_telesahel_43ts",
+  draft_number: 2,
+  checks: [
+    { check: "schema", passed: true },
+    { check: "required_attributes", passed: true },
+    { check: "image", passed: true },
+    { check: "duplicates", passed: true },
+    { check: "conditions", passed: true },
+    { check: "family", passed: true },
+  ],
+  publishable: true,
+  duplicates: [],
+  card: {
+    kind: "variant",
+    id: "var_telesahel_43ts",
+    title: "Télésahel 43TS · 43 pouces",
+    brand: "Télésahel",
+    model: "43TS",
+    generic: false,
+    pack: { count: 1 },
+    attributes: [screen, wifi],
+    status: "published",
+    version: 2,
+    category_id: "cat_televiseurs",
+    schema_version: 1,
+    family: { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" },
+    conditions: ["new", "used"],
+  },
+  server_time: "2026-12-02T08:40:00Z",
+  ...fields,
+});
+
+describe("the catalog list's filters", () => {
+  it("reads only the filters a link may name, each checked", () => {
+    expect(filtersOf({ q: "  télé   43 ", type: "family", statut: "draft", categorie: "cat_televiseurs" })).toEqual({
+      q: "télé 43",
+      state: "draft",
+      category: "cat_televiseurs",
+    });
+    expect(filtersOf({ q: "   ", type: "famille", statut: "merged", categorie: "../x" })).toEqual(NO_FILTERS);
+    expect(filtersOf({ q: ["a", "b"] })).toEqual(NO_FILTERS);
+  });
+
+  it("keeps the words to the contract's 100 characters", () => {
+    expect(wordsOf("x".repeat(140))).toHaveLength(100);
+    expect(wordsOf(undefined)).toBeNull();
+  });
+
+  it("writes Studio's address and the API's query from the same filters", () => {
+    const filters = { q: "télé 43", state: "review", category: "cat_televiseurs" } as const;
+    expect(catalogHref(filters, "c2")).toBe(
+      "/catalogue/produits?q=t%C3%A9l%C3%A9+43&statut=review&categorie=cat_televiseurs&curseur=c2",
+    );
+    expect(catalogQuery(filters, "c2")).toBe("?q=t%C3%A9l%C3%A9+43&state=review&category_id=cat_televiseurs&cursor=c2");
+    expect(catalogHref(NO_FILTERS)).toBe("/catalogue/produits");
+    expect(catalogQuery(NO_FILTERS)).toBe("");
+  });
+
+  it("takes only ids the contract writes", () => {
+    expect(entryIdOf("var_telesahel_43ts")).toBe("var_telesahel_43ts");
+    expect(entryIdOf("var/../x")).toBeNull();
+    expect(entryIdOf("")).toBeNull();
+  });
+});
+
+describe("a version in words", () => {
+  it("names an attribute with its label and its value, a no-break space before the colon", () => {
+    expect(attributeText(screen)).toBe("Écran : 43 pouces");
+  });
+
+  it("says which conditions a variant allows", () => {
+    expect(conditionsText(["new"])).toBe("Neuf");
+    expect(conditionsText(["used"])).toBe("Occasion");
+    expect(conditionsText(["used", "new"])).toBe("Neuf ou occasion");
+    expect(conditionsText(undefined)).toBeNull();
+  });
+
+  it("sets a variant apart by brand, model and pack, a generic one as such, a family by its values", () => {
+    expect(versionLine("variant", version())).toBe("Télésahel · 43TS · À l’unité");
+    expect(versionLine("variant", { ...without(version(), "brand", "model"), generic: true })).toBe(
+      "Générique · À l’unité",
+    );
+    expect(versionLine("family", version({ attributes: [screen] }))).toBe("Écran : 43 pouces");
+    expect(versionLine("variant", undefined)).toBe("");
+  });
+
+  it("names the photograph as exact, representative, dev's placeholder or none (T71; FQ56)", () => {
+    expect(photoLine(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Photo du catalogue · exacte");
+    expect(photoLine(version({ image: { id: "img_b", kind: "representative" } }))).toBe(
+      "Photo du catalogue · représentative",
+    );
+    expect(photoLine(version({ placeholder: true }))).toBe("Photo du catalogue · provisoire");
+    expect(photoLine(version())).toBe("Aucune photo approuvée");
+    expect(imageText(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Approuvée · img_a");
+    expect(imageText(version({ placeholder: true }))).toContain("(dev)");
+    expect(imageText(version())).toBe("Aucune image approuvée");
+  });
+
+  it("names a variant exact or generic, and a family as such (FQ53)", () => {
+    expect(kindWords("variant", version())).toBe("Variante exacte");
+    expect(kindWords("variant", version({ generic: true }))).toBe("Variante générique");
+    expect(kindWords("family", version())).toBe("Famille");
+    expect(codeLine(entry())).toBe("var_telesahel_43ts · version 2");
+  });
+
+  it("never hides a published entry's pending draft behind its state", () => {
+    expect(stateWords(entry())).toEqual(["Publié", "En revue"]);
+    expect(stateWords(entry({ draft: version({ ready_for_review: false }) }))).toEqual(["Publié", "Brouillon"]);
+    expect(stateWords(without(entry(), "draft"))).toEqual(["Publié"]);
+    expect(stateWords(without(entry({ state: "draft" }), "published"))).toEqual(["Brouillon"]);
+  });
+
+  it("states what a new version changes, and nothing when only its flags moved (T64)", () => {
+    const before = version({ number: 1, attributes: [screen], conditions: ["new"], aliases: ["télé 43"] });
+    const after = version({
+      title: "Télésahel 43TS · 43 pouces (corrigé)",
+      attributes: [screen, wifi],
+      conditions: ["new", "used"],
+      aliases: ["télé 43", "télévision 43"],
+      image: { id: "img_a", kind: "exact" },
+      gtin: "61234567",
+    });
+    expect(changesOf(before, after)).toEqual([
+      "Titre corrigé · Télésahel 43TS · 43 pouces (corrigé)",
+      "Alias ajoutés · télévision 43",
+      "Photo changée · Approuvée · img_a",
+      "Code-barres vérifié · 61234567",
+      "Attributs ajoutés · Wi-Fi\u00A0: Oui",
+      "États ajoutés · Occasion",
+    ]);
+    expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Alias retirés · télévision 43"]);
+    expect(changesOf(before, { ...before, number: 2, ready_for_review: true })).toEqual([]);
+  });
+
+  it("titles an entry by its draft when it has one", () => {
+    expect(titleOf(entry({ draft: version({ title: "Télésahel 43TS · 43 pouces (corrigé)" }) }))).toBe(
+      "Télésahel 43TS · 43 pouces (corrigé)",
+    );
+    expect(titleOf(without(entry(), "draft"))).toBe("Télésahel 43TS · 43 pouces");
+  });
+});
+
+describe("publishing a previewed draft", () => {
+  it("sends the draft's number, and the note only when one was typed", () => {
+    expect(publishBody(preview(), [], "  ")).toEqual({ body: { draft_number: 2 } });
+    expect(publishBody(preview(), [], " Wi-Fi vérifié. ")).toEqual({
+      body: { draft_number: 2, reason: "Wi-Fi vérifié." },
+    });
+  });
+
+  it("is unavailable while a check other than the duplicates fails", () => {
+    const failing = preview({
+      checks: [
+        { check: "image", passed: false },
+        { check: "duplicates", passed: false },
+        { check: "schema", passed: true },
+      ],
+      publishable: false,
+      duplicates: [{ id: "var_x", kind: "variant", title: "X" }],
+    });
+    expect(blockingChecks(failing)).toEqual(["image"]);
+    expect(publishBody(failing, ["var_x"], "")).toEqual({ missing: { kind: "checks", checks: ["image"] } });
+  });
+
+  it("names every probable duplicate as a different product before publishing", () => {
+    const duplicated = preview({
+      checks: [{ check: "duplicates", passed: false }],
+      publishable: false,
+      duplicates: [
+        { id: "var_x", kind: "variant", title: "X" },
+        { id: "var_y", kind: "variant", title: "Y" },
+      ],
+    });
+    expect(publishBody(duplicated, ["var_x"], "")).toEqual({ missing: { kind: "duplicates", ids: ["var_y"] } });
+    expect(publishBody(duplicated, ["var_y", "var_x", "var_z"], "")).toEqual({
+      body: { draft_number: 2, not_duplicate_ids: ["var_x", "var_y"] },
+    });
+  });
+
+  it("refuses a note longer than the contract keeps, rather than cutting it", () => {
+    expect(publishBody(preview(), [], "x".repeat(501))).toEqual({ missing: { kind: "note" } });
+  });
+});

@@ -1,0 +1,136 @@
+// S02 / Famille and S02 / Variante, read (handoff 3's F17 and F18; cat §2, §3.2, §11; T64; FQ53):
+// one catalog entry as Studio manages it, with the steps on its draft (./flow.tsx): check it before
+// publishing (F19, F20), publish it (F21), or discard it. The entry is read with the contract's
+// getStudioCatalogEntry; a family's category is named from Studio's list (listStudioCategories) and
+// its variants, drafts included, from listStudioCatalog with `family_id` (F17's "Variantes de cette
+// famille"). Editing a version is slice 2b's (docs/plans/stage-2-web.md): F17's and F18's fields are
+// shown read, as they stand. An id Studio wouldn't send, or an entry the API doesn't show, is missing
+// either way (T7); another role than an administrator's gets the refused state (cat §13.1); a session
+// the API no longer takes (401) is signed out at /deconnexion.
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import {
+  call,
+  type CatalogEntryBody,
+  type CatalogPageBody,
+  type StudioCategoryListBody,
+} from "../../../../../src/api.ts";
+import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { entryIdOf } from "../../../../../src/entries.ts";
+import { allows } from "../../../../../src/roles.ts";
+import { t } from "../../../../../src/strings.ts";
+import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { PageHead } from "../../../head.tsx";
+import { Refused } from "../../../refused.tsx";
+import { StatusPanel } from "../../../status.tsx";
+import { EntryFlow, type Variants } from "./flow.tsx";
+
+export const metadata: Metadata = { title: t("catalog.entries.entry.pageTitle") };
+
+export default async function EntryPage({ params }: { readonly params: Promise<{ readonly id: string }> }) {
+  const session = await sessionState();
+  if (session === null) redirect("/connexion");
+  const { id } = await params;
+  const entryId = entryIdOf(id);
+  const section = t("catalog.section");
+  const back = "/catalogue/produits";
+  const mock = await mockCookie();
+  const [result, categories, roles, badge] = await Promise.all([
+    entryId === null
+      ? null
+      : call<CatalogEntryBody>("getStudioCatalogEntry", {
+          method: "get",
+          path: `/v1/studio/catalog-entries/${encodeURIComponent(entryId)}`,
+          token: session.access_token,
+          mock,
+        }),
+    call<StudioCategoryListBody>("listStudioCategories", {
+      method: "get",
+      path: "/v1/studio/categories",
+      token: session.access_token,
+      mock,
+    }),
+    viewerRoles(),
+    environmentBadge(),
+  ]);
+
+  if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
+    redirect("/deconnexion?motif=session");
+  }
+  if (result !== null && !result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
+    return (
+      <>
+        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <Refused operation="getStudioCatalogEntry" scope="page" roles={roles} reference={result.error.request_id} />
+      </>
+    );
+  }
+  if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
+    return (
+      <>
+        <PageHead section={section} badge={badge} title={t("catalog.entries.entry.notFoundTitle")} />
+        <StatusPanel tone="neutral" title={t("catalog.entries.entry.notFoundTitle")}>
+          <p>{t("catalog.entries.entry.notFound")}</p>
+          <Link className="link-button" href={back} prefetch={false}>
+            {t("catalog.entries.entry.back")}
+          </Link>
+        </StatusPanel>
+      </>
+    );
+  }
+  if (!result.ok) {
+    return (
+      <>
+        <PageHead section={section} badge={badge} title={t("catalog.entries.entry.unavailableTitle")} />
+        <StatusPanel tone="critical" title={t("catalog.entries.entry.unavailableTitle")} role="alert">
+          {result.kind === "error" ? (
+            <>
+              <p>{t("common.refusedRequest")}</p>
+              <p className="secondary">{t("common.reference", { reference: result.error.request_id })}</p>
+            </>
+          ) : (
+            <p>{t("common.unavailable")}</p>
+          )}
+          <p className="secondary">{t("common.help")}</p>
+          <div className="actions-row">
+            <Link className="link-button" href={`${back}/${encodeURIComponent(id)}`} prefetch={false}>
+              {t("common.retry")}
+            </Link>
+            <Link className="link-button" href={back} prefetch={false}>
+              {t("catalog.entries.entry.back")}
+            </Link>
+          </div>
+        </StatusPanel>
+      </>
+    );
+  }
+
+  const entry = result.data;
+  let variants: Variants = null;
+  if (entry.kind === "family") {
+    const listed = await call<CatalogPageBody>("listStudioCatalog", {
+      method: "get",
+      path: `/v1/studio/catalog-entries?kind=variant&family_id=${encodeURIComponent(entry.id)}`,
+      token: session.access_token,
+      mock,
+    });
+    variants = listed.ok ? { items: listed.data.items, more: listed.data.next_cursor !== undefined } : "unavailable";
+  }
+  const known = categories.ok ? categories.data.items : null;
+  const category =
+    known === null
+      ? entry.category_id
+      : (known.find((c) => c.id === entry.category_id)?.name ?? t("catalog.entries.entry.categoryUnknown"));
+  return (
+    <EntryFlow
+      entry={entry}
+      category={category}
+      variants={variants}
+      badge={badge}
+      now={result.answeredAt ?? null}
+      canPublish={roles === null || allows(roles, "publishCatalogEntry")}
+    />
+  );
+}
