@@ -178,16 +178,21 @@ export function Rows({
   title,
   rows,
   bare,
+  stacked: narrow,
   testID,
 }: {
   title?: string | undefined;
   rows: readonly { label: string; value: string; testID?: string }[];
   /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
   bare?: boolean | undefined;
+  /** Each label above its value whatever the text's size: in a card half the screen wide (B05's
+   * F03). Otherwise they stack only when the text is large for the screen. */
+  stacked?: boolean | undefined;
   testID?: string | undefined;
 }) {
   const Frame = bare ? View : Card;
-  const stacked = useStacked();
+  const large = useStacked();
+  const stacked = Boolean(narrow) || large;
   return (
     <Frame testID={testID} style={styles.rowsCard}>
       {title ? (

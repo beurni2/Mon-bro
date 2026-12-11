@@ -265,3 +265,44 @@ export const labProducts = {
   triedAt: "2026-12-02T09:05:00.000Z",
   doneAt: "2026-12-02T09:10:00.000Z",
 };
+
+/** Trouve-moi ça's data (slice 4a), as handoff 3's part 1 F02 to F05 draw B05 for Ben: the family
+ * "Téléviseur 43 pouces" and its Hisense and TCL models, none with an approved photograph yet (the
+ * labelled placeholder, FQ56), counted in his zones (3 for the family, 2 for each model), in the
+ * shapes src/api/requests.ts keeps. A model's card states its resolution; what the family fixes
+ * stays off its card. */
+const screenSize = { key: "taille_ecran", label: "Taille d’écran", display: "43 pouces", onCard: false };
+const smart = { key: "smart_tv", label: "Smart TV", display: "Oui", onCard: false, yes: true };
+const wifi = { key: "wifi", label: "Wi-Fi", display: "Oui", onCard: false, yes: true };
+const fullHd = { key: "resolution", label: "Résolution", display: "Full HD", onCard: true };
+const model = (id: string, title: string, brand: string) => ({
+  kind: "variant" as const,
+  id,
+  title,
+  brand,
+  attributes: [screenSize, smart, wifi, fullHd],
+  required: [],
+  version: 1,
+});
+const hisenseModel = model("var_hisense_43", "Hisense 43″ Smart TV Wi-Fi", "Hisense");
+const tclModel = model("var_tcl_43", "TCL 43″ Smart TV Wi-Fi", "TCL");
+const tvFamily = {
+  kind: "family" as const,
+  id: "fam_tv_43",
+  title: "Téléviseur 43 pouces",
+  attributes: [screenSize, smart, wifi],
+  required: ["taille_ecran", "smart_tv", "wifi"],
+  version: 1,
+};
+
+export const labFind = {
+  words: "téléviseur 43",
+  /** F04's words: a product the catalog doesn't hold yet. */
+  noneWords: "TCL 43″ Smart TV Wi-Fi",
+  results: [tvFamily, hisenseModel, tclModel],
+  family: { ...tvFamily, variants: [hisenseModel, tclModel] },
+  counts: { fam_tv_43: 3, var_hisense_43: 2, var_tcl_43: 2 },
+  /** F05's kept time, and the phone's time a little later the same day. */
+  keptAt: "2026-12-02T10:05:00.000Z",
+  now: "2026-12-02T10:20:00.000Z",
+};

@@ -110,6 +110,39 @@
     "reference": "design/reference/screens/B04-donnees-anciennes.png"
   },
   {
+    "id": "B05-resultats",
+    "reference": "design/reference/screens/B05-resultats.png"
+  },
+  {
+    "id": "B05-resultats-bas",
+    "reference": "design/reference/screens/B05-resultats.png"
+  },
+  {
+    "id": "B05-modele-a-preciser",
+    "reference": "design/reference/screens/B05-modele-a-preciser.png"
+  },
+  {
+    "id": "B05-modele-a-preciser-bas",
+    "reference": "design/reference/screens/B05-modele-a-preciser.png"
+  },
+  {
+    "id": "B05-aucun-resultat",
+    "reference": "design/reference/screens/B05-aucun-resultat.png"
+  },
+  {
+    "id": "B05-brouillon-hors-ligne",
+    "reference": "design/reference/screens/B05-brouillon-hors-ligne.png"
+  },
+  {
+    "id": "B05-recherche-invite"
+  },
+  {
+    "id": "B05-chargement"
+  },
+  {
+    "id": "B05-erreur"
+  },
+  {
     "id": "B08-aucune-recherche",
     "reference": "design/reference/screens/B08-aucune-recherche.png"
   },
