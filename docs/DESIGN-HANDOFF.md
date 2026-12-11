@@ -65,6 +65,8 @@ Questions I need answered in the design: <specific questions>
 Narrow and large-text frames: only where listed above, titled "<state> / 320" and "<state> / 200 %".
 ```
 
+**Catalog photographs in frames** (T71; cat §4): an official catalog photograph shows as the component sheet's labelled placeholder, marked "exact" or "representative" as the state needs, until real Studio-approved images exist; an offer's actual-item photographs are drawn apart from it, in their own labelled place. A brief that touches the catalog, Mes produits, a request's product or a proposal card says so in its Content line, and its Sources line adds `docs/mon-bro-catalog-ai-spec-v1.md` and `docs/mon-bro-ai-shopping-spec-v1.1.md`.
+
 Below the code block, outside it, tell the founder where the result goes: the branch name for "Send to Claude Code on the web", or the thread to attach the export in ("How frames come back"). Ask him to send each handoff in the Claude Design conversation that made handoff 0, or to link the repository, so the component sheet comes with the brief. Keep a brief to one stage's states. Name every frame you expect, so you can check what came back.
 
 ## Naming rule
