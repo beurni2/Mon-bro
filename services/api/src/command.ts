@@ -299,12 +299,20 @@ export interface AuditEvent {
   readonly actorId: string;
   readonly action: string;
   readonly targetType:
-    "locality" | "zone" | "verification" | "document" | "catalog_proposal" | "variant" | "feature_switch" | "category";
+    | "locality"
+    | "zone"
+    | "verification"
+    | "document"
+    | "catalog_proposal"
+    | "variant"
+    | "feature_switch"
+    | "category"
+    | "catalog_entry";
   readonly targetId: string;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes
-   * optional (db/migrations/0008, 0010), and with a category's creation and its schema's saves and
-   * publications (0014).
+   * optional (db/migrations/0008, 0010), with a category's creation and its schema's saves and
+   * publications (0014), and with a catalog entry's creation, saves, discards and publications (0015).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -327,9 +335,18 @@ export interface OutboxEvent {
     | "catalog_proposal.decided"
     | "variant.merged"
     | "feature_switch.changed"
-    | "category_schema.published";
+    | "category_schema.published"
+    | "catalog_entry.published"
+    | "catalog_entry.archived";
   readonly aggregateType:
-    "locality" | "zone" | "verification" | "catalog_proposal" | "variant" | "feature_switch" | "category";
+    | "locality"
+    | "zone"
+    | "verification"
+    | "catalog_proposal"
+    | "variant"
+    | "feature_switch"
+    | "category"
+    | "catalog_entry";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

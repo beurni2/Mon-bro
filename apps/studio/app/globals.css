@@ -141,7 +141,8 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
@@ -192,7 +193,8 @@ a.secondary-button {
 
 /* Disabled as handoff 1's F07 draws a waiting resend, and as the primary button: cream, secondary
    text, a dashed edge. */
-.secondary-button:disabled {
+.secondary-button:disabled,
+.secondary-button[aria-disabled="true"] {
   background: var(--mon_bro-cream);
   color: var(--mon_bro-secondary);
   border: 1px dashed var(--mon_bro-control);
@@ -208,7 +210,10 @@ a.secondary-button {
   text-underline-offset: 3px;
 }
 
-.text-button:disabled {
+/* F23's "Monter" on the first row and "Descendre" on the last stay focusable (aria-disabled), so they
+   read as disabled the same way. */
+.text-button:disabled,
+.text-button[aria-disabled="true"] {
   color: var(--mon_bro-secondary);
   text-decoration: none;
 }
@@ -1542,6 +1547,68 @@ h3 {
   gap: var(--mon_bro-space-3);
 }
 
+/* F23's category tree: each category a link of 48 points, its subcategories indented under it; the
+   one shown has a forest circle with a check, so it reads by shape and not only by colour. */
+.tree ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree ul ul {
+  padding-left: var(--mon_bro-space-5);
+}
+
+.tree a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--mon_bro-touch-target);
+  padding: var(--mon_bro-space-1) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tree a:hover .tree-name {
+  text-decoration: underline;
+}
+
+.tree a[aria-current="page"] .tree-name {
+  font-weight: 700;
+}
+
+.tree .tick {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--mon_bro-forest);
+  color: var(--mon_bro-cream);
+}
+
+.tree .tick.none {
+  background: none;
+}
+
+.tree-text {
+  display: grid;
+  min-width: 0;
+}
+
+.tree-name {
+  overflow-wrap: break-word;
+}
+
+.tree-meta {
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
 /* F22's card: its photograph's box goes under the title once the card is narrow, at 320 points or
  * at 200 % text, so the title keeps whole words (the query's rem follows the text size). */
 .entrycard {
@@ -1860,6 +1927,12 @@ h3 {
   font: inherit;
 }
 
+/* F23's fixed key, unit and choice values: read, not typed, so on cream like the page, never
+   the surface of a field that takes typing. */
+.text-input:read-only {
+  background: var(--mon_bro-cream);
+}
+
 .text-input.invalid,
 .select-input.invalid {
   border: 2px solid var(--mon_bro-critical);
@@ -1886,6 +1959,13 @@ h3 {
 .fieldset > legend {
   margin-bottom: var(--mon_bro-space-1);
   padding: 0;
+}
+
+/* F23's attribute: a card around its fieldset, so the legend reads as the card's title. */
+.attribute > .fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-2);
 }
 
 /* F17's "Ajouter une variante" and F18's "Créer une autre entrée": the card's width. */

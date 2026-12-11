@@ -49,8 +49,11 @@ export interface OpsContext {
   readonly repo: string;
   readonly spawn: Spawn;
   readonly fetch: typeof fetch;
-  /** Opens a connection as `monbro_app` (main.ts gives the API's own, services/api/src/db/connection.ts). */
-  readonly connect: (url: string) => postgres.Sql;
+  /**
+   * Opens a connection as `monbro_app` (main.ts gives the API's own, services/api/src/db/connection.ts);
+   * the server's notices go to `onnotice`, when given, and nowhere otherwise.
+   */
+  readonly connect: (url: string, onnotice?: (message: string) => void) => postgres.Sql;
   /** `bytes` random bytes: the keys' source. */
   readonly random: (bytes: number) => Buffer;
   readonly say: (line: string) => void;
@@ -129,8 +132,9 @@ async function asApp<T>(
   script: string,
   url: string,
   body: (sql: postgres.Sql) => Promise<T>,
+  onnotice?: (message: string) => void,
 ): Promise<T> {
-  const sql = ctx.connect(url);
+  const sql = ctx.connect(url, onnotice);
   try {
     let me: string | undefined;
     try {
@@ -204,8 +208,15 @@ const migrateScript: Script = {
   async run(ctx) {
     optionsOf(ctx.args, {}, "migrate");
     const db = devDatabase(ctx);
-    const applied = await asApp(ctx, "migrate", db.appUrl, (sql) =>
-      migrate(sql, join(ctx.repo, "db", "migrations"), ctx.say),
+    // A migration's notices are printed (0015 names a category it leaves out of the catalog).
+    const applied = await asApp(
+      ctx,
+      "migrate",
+      db.appUrl,
+      (sql) => migrate(sql, join(ctx.repo, "db", "migrations"), ctx.say),
+      (message) => {
+        ctx.say(`migrate: notice: ${message}`);
+      },
     );
     ctx.say(applied.length === 0 ? "migrate: nothing to apply" : `migrate: ${String(applied.length)} applied`);
   },

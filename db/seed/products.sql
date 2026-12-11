@@ -4,7 +4,7 @@
 -- products. Synthetic test data for `dev` only, nobody's. Runs after geography.sql (by name), which
 -- makes the categories. The folded forms (name_key, equivalence_key, search_text) are the API's
 -- (services/api/src/catalog-text.ts): tests/src/catalog/seed.test.ts checks them. A seed runs again
--- without changing anything (ON CONFLICT DO NOTHING).
+-- without changing anything (ON CONFLICT DO NOTHING, and an adoption only of what isn't adopted).
 
 INSERT INTO app.product (id, category_id, name, name_key, created_at)
 VALUES
@@ -46,3 +46,8 @@ VALUES
    '["polo en coton","","",1,"",[["taille","m"]]]', 'polo en coton taille m',
    'active', NULL, 1, '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')
 ON CONFLICT (id) DO NOTHING;
+
+-- The catalog carried over (db/migrations/0015, ADR-044): each product as a published family and each
+-- variant as a published variant of it, following its category's schema, version 1 made from the
+-- specs where the category has none; what's already adopted stays as it is.
+SELECT app.adopt_stage_one_catalog();

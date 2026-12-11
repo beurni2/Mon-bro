@@ -116,7 +116,11 @@ export type OperationId =
   | "createCatalogFamily"
   | "createCatalogVariant"
   | "previewCatalogArchive"
-  | "archiveCatalogEntry";
+  | "archiveCatalogEntry"
+  | "createStudioCategory"
+  | "getStudioCategory"
+  | "saveCategorySchemaDraft"
+  | "publishCategorySchema";
 
 export type ApiResult<T> =
   | {

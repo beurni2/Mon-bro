@@ -56,7 +56,7 @@ async function run(
   options: {
     env?: Readonly<Record<string, string | undefined>>;
     spawn?: (call: SpawnCall) => ReturnType<typeof ok>;
-    connect?: () => postgres.Sql;
+    connect?: (onnotice?: (message: string) => void) => postgres.Sql;
     random?: (bytes: number) => Buffer;
     fetch?: typeof fetch;
   } = {},
@@ -72,9 +72,9 @@ async function run(
     repo: REPO,
     spawn: recording.spawn satisfies Spawn,
     fetch: options.fetch ?? recordingFetch(() => undefined).fetch,
-    connect: (url) => {
+    connect: (url, onnotice) => {
       connected.push(url);
-      return (options.connect ?? asMonbroApp)();
+      return (options.connect ?? asMonbroApp)(onnotice);
     },
     random: options.random ?? ((bytes) => fakeKey((counter += 1), bytes)),
     say: (line) => said.push(line),
@@ -281,6 +281,17 @@ describe("the scripts that connect as monbro_app", () => {
       );
       expect(result.connected).toEqual([APP_URL]);
     }
+  });
+
+  it("print what migrate's connection hears from the server, and no other script's", async () => {
+    const hearing = (onnotice?: (message: string) => void) => {
+      onnotice?.("app.catalog_entry: category cat_x left out");
+      return fakeSql(() => [{ me: "postgres" }]);
+    };
+    const migrating = await run("migrate", [], { connect: hearing });
+    expect(migrating.said).toContain("migrate: notice: app.catalog_entry: category cat_x left out");
+    const seeding = await run("seed", [], { connect: hearing });
+    expect(seeding.said.join("\n")).not.toContain("cat_x");
   });
 
   it("refuse a connection that isn't monbro_app's", async () => {

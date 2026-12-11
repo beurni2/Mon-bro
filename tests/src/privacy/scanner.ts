@@ -72,6 +72,14 @@ const SCANNED_ATTRIBUTES = {
   AttributeChoice: ["value", "label"],
 } as const;
 
+/** The values a catalog entry states, by the union's members (the contract's AttributeValue; cat §8.1). */
+const SCANNED_VALUES = {
+  ChoiceValue: ["type", "key", "label", "display", "on_card", "value"],
+  NumberValue: ["type", "key", "label", "display", "on_card", "value"],
+  BooleanValue: ["type", "key", "label", "display", "on_card", "value"],
+  CatalogFamilyRef: ["id", "title"],
+} as const;
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
   everyone: {
@@ -106,6 +114,41 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     // A category's published schema (cat §3.1): never a draft, about no one.
     CategorySchema: ["category_id", "version", "attributes"],
     ...SCANNED_ATTRIBUTES,
+    // A published catalog entry, published or archived (cat §2.3, §11): never a draft, an alias, a
+    // barcode, an operator or a registration count.
+    CatalogFamilyEntry: [
+      "kind",
+      "id",
+      "title",
+      "attributes",
+      "status",
+      "version",
+      "category_id",
+      "schema_version",
+      "required_attribute_keys",
+      "variants",
+    ],
+    CatalogVariantEntry: [
+      "kind",
+      "id",
+      "title",
+      "attributes",
+      "brand",
+      "model",
+      "grade",
+      "generic",
+      "pack",
+      "status",
+      "version",
+      "category_id",
+      "schema_version",
+      "family",
+      "conditions",
+      "merged_into",
+    ],
+    CatalogVariantSummary: ["id", "title", "attributes", "brand", "model", "grade", "generic", "pack"],
+    CatalogVariantRef: ["id", "title"],
+    ...SCANNED_VALUES,
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -375,6 +418,48 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     StudioCategory: ["id", "name", "parent_id", "depth", "schema", "draft_schema", "entries", "version", "updated_at"],
     CategorySchemaVersion: ["number", "state", "attributes", "saved_at", "saved_by", "published_at", "published_by"],
     ...SCANNED_ATTRIBUTES,
+    // Studio's catalog entries (S02; cat §2, §11): drafts, aliases, barcodes and operators.
+    StudioCatalogPage: ["items", "next_cursor"],
+    StudioCatalogEntry: [
+      "id",
+      "kind",
+      "state",
+      "category_id",
+      "family",
+      "published",
+      "draft",
+      "merged_into",
+      "equivalence_key",
+      "registrations",
+      "version",
+      "created_at",
+      "updated_at",
+      "archived_at",
+    ],
+    StudioCatalogVersion: [
+      "number",
+      "title",
+      "brand",
+      "model",
+      "grade",
+      "gtin",
+      "pack",
+      "generic",
+      "attributes",
+      "required_attribute_keys",
+      "conditions",
+      "aliases",
+      "image",
+      "placeholder",
+      "schema_version",
+      "ready_for_review",
+      "saved_at",
+      "saved_by",
+      "published_at",
+      "published_by",
+    ],
+    StudioCatalogImageRef: ["id", "kind"],
+    ...SCANNED_VALUES,
   },
 };
 

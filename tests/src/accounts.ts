@@ -112,8 +112,8 @@ export async function removeSwitches(
 }
 
 /**
- * Removes the catalog's products and variants in the categories `categoryIds`, which the catalog
- * keeps (db/migrations/0010): their delete triggers set aside in this transaction alone, as
+ * Removes the catalog's products, variants and entries in the categories `categoryIds`, which the
+ * catalog keeps (db/migrations/0010, 0015): their delete triggers set aside in this transaction alone, as
  * `removeMerchants` does, once the proposals naming them are gone with their merchants.
  */
 export async function removeCatalog(tx: TransactionSql, categoryIds: readonly string[]): Promise<void> {
@@ -146,6 +146,23 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`ALTER TABLE app.product DISABLE TRIGGER product_kept`;
   await tx`DELETE FROM app.product WHERE category_id = ANY(${categories})`;
   await tx`ALTER TABLE app.product ENABLE TRIGGER product_kept`;
+  // What 0015 keeps of these categories' catalog entries: their versions, their archives and the
+  // previews of them. One statement for the entries: a family and its variants go together, the
+  // foreign key checked at its end.
+  await tx`
+    LOCK TABLE app.catalog_entry, app.catalog_version, app.catalog_archive, app.catalog_archive_preview
+    IN ACCESS EXCLUSIVE MODE`;
+  const entries = tx`SELECT id FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
+  await tx`ALTER TABLE app.catalog_archive DISABLE TRIGGER catalog_archive_kept`;
+  await tx`DELETE FROM app.catalog_archive WHERE entry_id IN (${entries})`;
+  await tx`ALTER TABLE app.catalog_archive ENABLE TRIGGER catalog_archive_kept`;
+  await tx`DELETE FROM app.catalog_archive_preview WHERE entry_id IN (${entries})`;
+  await tx`ALTER TABLE app.catalog_version DISABLE TRIGGER catalog_version_not_deleted`;
+  await tx`DELETE FROM app.catalog_version WHERE category_id = ANY(${categories})`;
+  await tx`ALTER TABLE app.catalog_version ENABLE TRIGGER catalog_version_not_deleted`;
+  await tx`ALTER TABLE app.catalog_entry DISABLE TRIGGER catalog_entry_not_deleted`;
+  await tx`DELETE FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
+  await tx`ALTER TABLE app.catalog_entry ENABLE TRIGGER catalog_entry_not_deleted`;
 }
 
 /** The categories `roots` and every category under them, the deepest first. */

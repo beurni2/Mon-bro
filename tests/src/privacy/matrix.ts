@@ -1268,6 +1268,120 @@ function schemaPublishRequest(
   };
 }
 
+/** The world's screen size, as an entry states it (its category's published schema). */
+const STATED = [{ type: "number", key: "ecran_pouces", value: 43 }];
+
+/**
+ * A family the cell's caller creates in the world's category (S02), its alias planted for Studio's
+ * admin alone, who alone reads it, after the steps `kind` names: the admin's same key and body before
+ * (a replay), or the same key with another title; or no key; or in a category that isn't there, or
+ * one whose schema is only a draft (`unpublished`).
+ */
+function familyCreateRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" | "unknown" | "unpublished") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const alias = nameSentinel(`a new family's alias (${kind})`, ["studio.admin"]);
+    const categoryId =
+      kind === "unknown" ? random("cat") : kind === "unpublished" ? w.categories.unpublished : world.ids.category;
+    const body = {
+      category_id: categoryId,
+      title: random("Famille"),
+      attributes: STATED,
+      required_attribute_keys: ["ecran_pouces"],
+      aliases: [alias.name],
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/catalog-families",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, title: random("Famille") },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's family answered ${answer.body}`);
+    }
+    return { body, headers, sentinels: [alias] };
+  };
+}
+
+/**
+ * An exact variant the cell's caller creates in the world's published family (S02), its alias planted
+ * for Studio's admin alone, after the admin's same key and body before (`replay`); or in a family that
+ * isn't there, or one discarded before any publication (`archived`); or without its model (FQ53).
+ */
+function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" | "unmodelled") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const alias = nameSentinel(`a new variant's alias (${kind})`, ["studio.admin"]);
+    const familyId = kind === "unknown" ? random("prd") : kind === "archived" ? w.entries.archived : w.entries.family;
+    const body = {
+      family_id: familyId,
+      title: random("Variante"),
+      brand: random("Marque"),
+      ...(kind === "unmodelled" ? {} : { model: random("Modele") }),
+      generic: false,
+      pack: { count: 1 },
+      attributes: STATED,
+      conditions: ["new"],
+      aliases: [alias.name],
+    };
+    const { key, headers } = keyed(false);
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/catalog-variants",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's variant answered ${answer.body}`);
+    }
+    return { body, headers, sentinels: [alias] };
+  };
+}
+
+/**
+ * An entry's next version the cell's caller saves (S02): a title planted for Studio's admin alone,
+ * who alone reads a draft; under the version read (`current`), another (`stale`) or none
+ * (`unmatched`); `material` gives a published variant a brand (CAT-07); `archived` names an entry
+ * discarded before any publication.
+ */
+function entrySaveRequest(kind: "current" | "stale" | "unmatched" | "material" | "archived") {
+  return (): Promise<Prepared> => {
+    const title = nameSentinel(`a draft's title sent (${kind})`, ["studio.admin"]);
+    return Promise.resolve({
+      body: kind === "material" ? { brand: random("Marque") } : { title: title.name },
+      headers: kind === "unmatched" ? {} : { "if-match": kind === "stale" ? '"7"' : '"1"' },
+      sentinels: kind === "material" ? [] : [title],
+    });
+  };
+}
+
+/**
+ * A discard of an entry's draft by the cell's caller (S02), under version 1 unless `stale`, after the
+ * admin's same key before (`replay`); or with no key.
+ */
+function discardRequest(
+  kind: "fresh" | "replay" | "keyless" | "stale" | "undrafted" | "unknown",
+  entryOf: (w: ReturnType<typeof planted>) => string,
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": kind === "stale" ? '"7"' : '"1"' };
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-entries/${entryOf(planted(world))}/draft-discards`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's discard answered ${answer.body}`);
+    }
+    return { headers: { ...headers, ...ifMatch } };
+  };
+}
+
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
 export const MATRIX: readonly Row[] = [
   {
@@ -3347,6 +3461,253 @@ export const MATRIX: readonly Row[] = [
         name: "a category with only a draft",
         database: "answers",
         params: (world) => ({ category_id: planted(world).categories.unpublished }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // S02's catalog (cat §2, §11): every entry with its published version, its draft, its aliases and
+    // operators, to Studio's admin alone.
+    operationId: "listStudioCatalog",
+    states: [
+      {
+        name: "the world's category's entries",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+    ],
+  },
+  {
+    operationId: "getStudioCatalogEntry",
+    states: [
+      {
+        name: "a published family with a draft of its next version",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a family never published",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.draft }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("prd") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The admin's command (T54): its receipt, the category and its published schema, the attributes.
+    operationId: "createCatalogFamily",
+    states: [
+      {
+        name: "a family in the world's category",
+        database: "answers",
+        request: familyCreateRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: familyCreateRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another title",
+        database: "answers",
+        request: familyCreateRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: familyCreateRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a category that isn't there",
+        database: "answers",
+        request: familyCreateRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "a category whose schema is only a draft",
+        database: "answers",
+        request: familyCreateRequest("unpublished"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The admin's command (T54): its receipt, the family shared, exact or generic (FQ53).
+    operationId: "createCatalogVariant",
+    states: [
+      {
+        name: "an exact variant in the world's published family",
+        database: "answers",
+        request: variantCreateRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: variantCreateRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a family that isn't there",
+        database: "answers",
+        request: variantCreateRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "a family discarded before any publication",
+        database: "answers",
+        request: variantCreateRequest("archived"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a brand without a model",
+        database: "answers",
+        request: variantCreateRequest("unmodelled"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A save (T54): under the entry's version; once published, the material rule (CAT-07).
+    operationId: "saveCatalogVersion",
+    states: [
+      {
+        name: "a draft under the version read",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.saved }),
+        request: entrySaveRequest("current"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        request: entrySaveRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        request: entrySaveRequest("unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a published variant given a brand",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.material }),
+        request: entrySaveRequest("material"),
+        cells: ADMIN_ONLY(studio(422, "MATERIAL_CHANGE")),
+      },
+      {
+        name: "an entry discarded before any publication",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.archived }),
+        request: entrySaveRequest("archived"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("var") }),
+        request: entrySaveRequest("current"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A discard (T54): its receipt, the entry's version, the draft as read; nothing deleted.
+    operationId: "discardCatalogDraft",
+    states: [
+      {
+        name: "a draft never published",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.discarding.fresh }),
+        request: discardRequest("fresh", () => ""),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.discarding.replay }),
+        request: discardRequest("replay", (w) => w.entries.discarding.replay),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        request: discardRequest("keyless", () => ""),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        request: discardRequest("stale", () => ""),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "a published variant with no draft",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.variant }),
+        request: discardRequest("undrafted", () => ""),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("prd") }),
+        request: discardRequest("unknown", () => ""),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Public (cat §2.3): the latest published version, never a draft, an alias or an operator, whose
+    // titles and aliases are planted for Studio's admin alone; an entry never published as none.
+    operationId: "getCatalogEntry",
+    states: [
+      {
+        name: "a published family with its variants, a draft of its next version waiting",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.family }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a published variant with an alias",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.variant }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a Stage 1 variant merged into another, archived",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).catalog.merged }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a family never published",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.draft }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "a family discarded before any publication",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).entries.archived }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
       },
     ],
