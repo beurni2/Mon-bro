@@ -1,6 +1,6 @@
 # app/st2-lab-room at cc9cb97: the app's screenshots
 
-Taken by the `app` workflow (https://github.com/beurni2/Mon-bro/actions/runs/48713568813) at commit `cc9cb970b1ede6550ba7e4b37f17c4c5e761d424`: a standalone Android build (`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with 200 % text. The status bar is in Android's demo mode: 8:40, and no other icon.
+Taken by the `app` workflow (https://github.com/beurni2/Mon-bro/actions/runs/48716965866) at commit `cc9cb970b1ede6550ba7e4b37f17c4c5e761d424`: a standalone Android build (`expo prebuild` and Gradle) on Android's emulator, where Maestro opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and at 390 with 200 % text. The status bar is in Android's demo mode: 8:40, and no other icon.
 
 - `shots/`: 318 screenshots of 106 states.
 - `contact-B01-390.jpg`: B01's contact sheet at 390 points.
