@@ -32,7 +32,8 @@ the scripts it runs, and by hand):
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
   for each display in VARIANTS (390 points, 320 points, 390 with 200 % text) has Maestro open each
   state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
-  a screenshot, `shots/<id>-<variant>.png`. The status bar is in Android's demo mode (DEMO), its
+  a screenshot, `shots/<id>-<variant>.png`; when Maestro stops at a display with states unshot,
+  one more flow of those alone, in the time the displays left unused (`again`). The status bar is in Android's demo mode (DEMO), its
   clock alone showing, set once SystemUI's first-start clear of its settings is over
   (`settle`), so that a state that didn't change can make the same file byte for byte, which
   `evidence` stores once.
@@ -580,7 +581,25 @@ def diagnose(run, folder, variant, lines=150):
         say(f"{variant}: {line}")
 
 
-def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
+# When Maestro stops at a display with states unshot, one more flow of those states alone. GitHub's
+# emulator sometimes drops out for an instant late in a run (adbd refusing Maestro's driver, or adb
+# losing the device for half a second), and Maestro has no way back; each time the state had been
+# ready, and the next ones shot fine (docs/LIMITATIONS.md, 2026-12-11). The second flow has the same
+# ready check, so a state that never gets ready fails it again. Not after a flow that ran out of time:
+# that isn't a dropout. It runs only in the time the earlier displays left unused, so the step's worst
+# case stays the three displays' own (`test_the_emulator_step_has_time_for_the_largest_lab`): the app
+# stopped first, and a diagnosis if it fails too.
+AGAIN_EXTRA = ADB_TIMEOUT + 4 * DIAGNOSE_TIMEOUT
+
+
+def display_worst(variant, states):
+    """The most one display may take: its settings, the app stopped, demo mode, its flow and the
+    diagnosis of a failure (`diagnose`'s four adb commands)."""
+    return ((len(display(variant)) + 1) * ADB_TIMEOUT + DEMO_TIMEOUT + display_timeout(states)
+            + 4 * DIAGNOSE_TIMEOUT)
+
+
+def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=time.monotonic):
     config = app_config(run)
     package, scheme = android_facts(config)
     name = app_name(config)
@@ -594,8 +613,52 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
     run(["adb", "install", "-r", apk], check=True, timeout=INSTALL_TIMEOUT)
     work = tempfile.mkdtemp(prefix="app-shots-")
     failed = []
+
+    def unshot(variant):
+        return [item for item in states if not os.path.isfile(os.path.join(shots, f"{item['id']}-{variant}.png"))]
+
+    def shoot_flow(chosen, variant, tag, limit):
+        """Maestro's flow of `chosen` at `variant`, its screenshots moved to `shots`: whether it
+        passed, and whether it ran out of time."""
+        flow_file = os.path.join(work, f"lab-{tag}.yaml")
+        with open(flow_file, "w", encoding="utf-8") as f:
+            f.write(flow(package, scheme, name, chosen, variant))
+        output = os.path.join(work, f"output-{tag}")
+        try:
+            passed, hung = run([maestro, "test", "--test-output-dir", output, flow_file], cwd=work,
+                               timeout=limit).returncode == 0, False
+        except subprocess.TimeoutExpired:
+            say(f"Maestro was still running at {tag} after {limit:g} s")
+            passed, hung = False, True
+        for item in chosen:
+            shot = f"{item['id']}-{variant}.png"
+            found = find_shot(shot, [work, output])
+            if found:
+                shutil.move(found, os.path.join(shots, shot))
+        return passed, hung
+
+    def again(variant, lost, room):
+        """One more flow of the states Maestro lost at `variant`, if it fits in `room` seconds."""
+        limit = display_timeout(len(lost))
+        if AGAIN_EXTRA + limit > room:
+            say(f"Maestro stopped at {variant}; no time left for a second flow of its {len(lost)} unshot")
+            return False
+        say(f"Maestro stopped at {variant} with {len(lost)} of {len(states)} unshot: one more flow of those alone")
+        try:
+            run(["adb", "shell", "am", "force-stop", package], timeout=ADB_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            say(f"adb shell am force-stop: no answer in {ADB_TIMEOUT} s")
+        passed, _ = shoot_flow(lost, variant, f"{variant}-again", limit)
+        if passed:
+            say(f"{variant}: a second flow shot the {len(lost)} Maestro lost")
+        else:
+            diagnose(run, work, f"{variant}-again")
+        return passed
+
+    begun = now()
+    budget = sum(display_worst(variant, len(states)) for variant in VARIANTS)
     try:
-        for variant in VARIANTS:
+        for done_before, variant in enumerate(VARIANTS):
             for command in display(variant):
                 run(command, check=True, timeout=ADB_TIMEOUT)
             run(["adb", "shell", "am", "force-stop", package], check=True, timeout=ADB_TIMEOUT)
@@ -603,26 +666,16 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
                 run(DEMO, check=True, timeout=DEMO_TIMEOUT)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as stopped:
                 say(f"demo mode not set at {variant} ({type(stopped).__name__}): its status bar may differ")
-            flow_file = os.path.join(work, f"lab-{variant}.yaml")
-            with open(flow_file, "w", encoding="utf-8") as f:
-                f.write(flow(package, scheme, name, states, variant))
-            output = os.path.join(work, f"output-{variant}")
             say(f"{len(states)} states at {variant}")
-            limit = display_timeout(len(states))
-            try:
-                passed = run([maestro, "test", "--test-output-dir", output, flow_file], cwd=work,
-                             timeout=limit).returncode == 0
-            except subprocess.TimeoutExpired:
-                say(f"Maestro was still running at {variant} after {limit:g} s")
-                passed = False
+            passed, hung = shoot_flow(states, variant, variant, display_timeout(len(states)))
+            if not passed:
+                diagnose(run, work, variant)
+                lost = unshot(variant)
+                if lost and not hung:
+                    later = sum(display_worst(v, len(states)) for v in list(VARIANTS)[done_before + 1:])
+                    passed = again(variant, lost, budget - (now() - begun) - later)
             if not passed:
                 failed.append(variant)
-                diagnose(run, work, variant)
-            for item in states:
-                shot = f"{item['id']}-{variant}.png"
-                found = find_shot(shot, [work, output])
-                if found:
-                    shutil.move(found, os.path.join(shots, shot))
     finally:
         for command in RESET:
             try:
@@ -633,8 +686,7 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep):
         if failed:
             shutil.copytree(work, os.path.join(out, "maestro"), dirs_exist_ok=True)
         shutil.rmtree(work, ignore_errors=True)
-    missing = [f"{item['id']}-{variant}.png" for variant in VARIANTS for item in states
-               if not os.path.isfile(os.path.join(shots, f"{item['id']}-{variant}.png"))]
+    missing = [f"{item['id']}-{variant}.png" for variant in VARIANTS for item in unshot(variant)]
     if failed or missing:
         problems = [f"Maestro failed at {', '.join(failed)}"] if failed else []
         if missing:

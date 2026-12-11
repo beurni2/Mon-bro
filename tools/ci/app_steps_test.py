@@ -447,9 +447,11 @@ class FakeDevice:
     """adb, Maestro and the app's scripts: Maestro writes each screenshot where 2.13 does, under its
     output folder's takeScreenshot/, or in its working folder."""
 
-    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None, demo_fails=None):
+    def __init__(self, states, fail_at=None, in_cwd=False, skip=None, hang_at=None, demo_fails=None, drop_at=None):
+        """`fail_at`: every flow at that display stops at its last state. `drop_at`: only the
+        display's first flow does, as when the emulator drops out for an instant."""
         self.states, self.fail_at, self.in_cwd, self.skip, self.hang_at = states, fail_at, in_cwd, skip, hang_at
-        self.demo_fails = demo_fails
+        self.demo_fails, self.drop_at = demo_fails, drop_at
         self.commands = []
 
     def __call__(self, args, **kwargs):
@@ -480,8 +482,9 @@ class FakeDevice:
                 text = f.read()
             self.flows = getattr(self, "flows", []) + [text]
             names = re.findall(r'takeScreenshot: "([^"]+)"', text)
+            stops = variant.removesuffix("-again") == self.fail_at or variant == self.drop_at
             for name in names:
-                if variant == self.fail_at and name == names[-1]:
+                if stops and name == names[-1]:
                     write(os.path.join(output, "logs", "maestro.log"), "failed")
                     return done(1)
                 place = kwargs["cwd"] if self.in_cwd else os.path.join(output, "takeScreenshot")
@@ -619,6 +622,53 @@ class Shoot(Scratch):
                                     "android.widget.TextView text='Mon Bro' [72,192][400,276]"])
         self.assertEqual((seen[3], seen[-1], len(seen)), ("log line 150", "log line 299", 153))
         self.assertIn(["adb", "shell", "uiautomator", "dump", "/sdcard/window.xml"], device.commands)
+        # A state that stops every flow fails a second flow of the state alone too, diagnosed again.
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 4)
+        # The flows: 390, 320, 320's second, 390-200.
+        self.assertEqual(re.findall(r'takeScreenshot: "([^"]+)"', device.flows[2]), ["B01-empty-320"])
+        self.assertTrue(os.path.isfile(os.path.join(out, "maestro", "diagnosis-320-again.txt")))
+
+    def test_states_lost_to_a_dropout_are_shot_by_one_more_flow(self):
+        out = os.path.join(self.root, "out")
+        device = FakeDevice(self.STATES, drop_at="390-200")
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            app_steps.shoot("/tmp/app.apk", out, run=device)
+        self.assertEqual(sorted(os.listdir(os.path.join(out, "shots"))),
+                         sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
+        # The second flow takes only the state lost, with its own time, after the app is stopped.
+        maestro = [c for c in device.commands if c[0] == "maestro"]
+        self.assertEqual(len(maestro), 4)
+        self.assertEqual(re.findall(r'takeScreenshot: "([^"]+)"', device.flows[-1]), ["B01-empty-390-200"])
+        self.assertEqual(device.timeouts[-1], app_steps.display_timeout(1))
+        at = device.commands.index(maestro[-1])
+        self.assertEqual(device.commands[at - 1], ["adb", "shell", "am", "force-stop", "com.monbro.app"])
+        # The log says the display stopped and what the second flow did; no failure artifact.
+        said = printed.getvalue()
+        self.assertIn("Maestro stopped at 390-200 with 1 of 2 unshot: one more flow of those alone", said)
+        self.assertIn("390-200: a second flow shot the 1 Maestro lost", said)
+        self.assertFalse(os.path.exists(os.path.join(out, "maestro")))
+
+    def test_one_more_flow_only_in_the_time_the_displays_left(self):
+        # Stopped at the first display: the second flow, its stop and its diagnosis must fit beside
+        # the two displays still to come, at their worst (the step's timeout counts on it).
+        first = app_steps.display_worst("390", 2)
+        self.assertEqual(first, 4 * 30 + 60 + 99 + 4 * 30)
+        last_start = first - app_steps.AGAIN_EXTRA - app_steps.display_timeout(1)
+        for elapsed, again in ((last_start, True), (last_start + 1, False)):
+            clock = iter([0.0, elapsed])
+            device = FakeDevice(self.STATES, drop_at="390")
+            out = os.path.join(self.root, f"out-{elapsed}")
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                if again:
+                    app_steps.shoot("/tmp/app.apk", out, run=device, now=lambda: next(clock))
+                else:
+                    with self.assertRaisesRegex(app_steps.StepError,
+                                                r"^Maestro failed at 390; screenshots missing \(1\): B01-empty-390\.png$"):
+                        app_steps.shoot("/tmp/app.apk", out, run=device, now=lambda: next(clock))
+            self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 4 if again else 3)
+            if not again:
+                self.assertIn("Maestro stopped at 390; no time left for a second flow of its 1 unshot",
+                              printed.getvalue())
 
     def test_maestro_passing_without_a_screenshot_still_fails(self):
         device = FakeDevice(self.STATES, skip="B01-home-390")
@@ -631,6 +681,7 @@ class Shoot(Scratch):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             with self.assertRaisesRegex(app_steps.StepError, "Maestro failed at 390;"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
+        # No second flow after one that ran out of time: that isn't the emulator dropping out.
         self.assertEqual(device.timeouts, [app_steps.display_timeout(2)] * 3)
         self.assertEqual(app_steps.display_timeout(2), 99.0)
         self.assertIn("still running at 390 after 99 s", printed.getvalue())
