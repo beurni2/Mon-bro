@@ -32,6 +32,7 @@ import {
   checkWords,
   codeLine,
   conditionsText,
+  identityKept,
   imageText,
   kindWords,
   latest,
@@ -52,7 +53,7 @@ import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { entryStep } from "./actions.ts";
-import type { EntryState, Notice, PreviewState, Problem } from "./steps.ts";
+import type { DiscardState, EntryState, Notice, PreviewState, Problem } from "./steps.ts";
 
 type Act = (form: FormData) => void;
 
@@ -82,6 +83,7 @@ export function EntryFlow({
   badge,
   now,
   canPublish,
+  canDiscard,
 }: {
   readonly entry: CatalogEntryBody;
   readonly category: string;
@@ -90,6 +92,7 @@ export function EntryFlow({
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly canPublish: boolean;
+  readonly canDiscard: boolean;
 }) {
   const [state, act, pending] = useActionState(entryStep, START);
   const title = useRef<HTMLHeadingElement>(null);
@@ -115,7 +118,9 @@ export function EntryFlow({
   };
   switch (state.view) {
     case "entry":
-      return <EntryView {...shared} state={state} variants={variants} canPublish={canPublish} />;
+      return (
+        <EntryView {...shared} state={state} variants={variants} canPublish={canPublish} canDiscard={canDiscard} />
+      );
     case "preview":
       return blockingChecks(state.preview).length > 0 ? (
         <ChecksView key={state.command.key} {...shared} state={state} />
@@ -125,7 +130,7 @@ export function EntryFlow({
     case "published":
       return <PublishedView {...shared} record={state.record} note={state.note} />;
     case "discard":
-      return <DiscardView {...shared} problem={state.problem} />;
+      return <DiscardView {...shared} state={state} />;
     case "discarded":
       return <DiscardedView {...shared} record={state.record} />;
     case "refused":
@@ -257,9 +262,31 @@ function FamilyFields({ version, category }: { readonly version: EntryVersion; r
   );
 }
 
-/** The line a published entry's fixed identity keeps (T64; CAT-07). */
-const unchanged = (entry: CatalogEntryBody) =>
-  t(entry.kind === "family" ? "catalog.entries.entry.unchangedFamily" : "catalog.entries.entry.unchangedVariant");
+/** The line a published entry's fixed identity keeps (T64; CAT-07), when the new version keeps it. */
+const unchanged = (kind: CatalogEntryBody["kind"], before: EntryVersion, after: EntryVersion) =>
+  identityKept(kind, before, after)
+    ? t(kind === "family" ? "catalog.entries.entry.unchangedFamily" : "catalog.entries.entry.unchangedVariant")
+    : null;
+
+/** An attempt that got no answer may have gone through: said until an answer settles it. */
+function Doubt({
+  step,
+  unanswered,
+  problem,
+}: {
+  readonly step: "publish" | "discard";
+  readonly unanswered: string | undefined;
+  readonly problem: Problem | undefined;
+}) {
+  if (unanswered === undefined || problem !== undefined) return null;
+  return (
+    <StatusPanel tone="neutral" role="status" titleId="doubt-title" title={t("catalog.entries.problem.unknownTitle")}>
+      <p>
+        {t(step === "discard" ? "catalog.entries.problem.unknownDiscard" : "catalog.entries.problem.unknownPublish")}
+      </p>
+    </StatusPanel>
+  );
+}
 
 function noticePanel(notice: Notice | undefined, uncertain: boolean, problem: Problem | undefined) {
   if (notice !== undefined) {
@@ -291,15 +318,21 @@ function EntryView({
   state,
   variants,
   canPublish,
+  canDiscard,
 }: Shared & {
   readonly state: Extract<EntryState, { view: "entry" }>;
   readonly variants: Variants;
   readonly canPublish: boolean;
+  readonly canDiscard: boolean;
 }) {
   const version = latest(entry);
   const when = (at: string) => formatDateTime(at, { now: today });
+  const before = entry.published;
+  const after = entry.draft;
   const changes =
-    entry.published !== undefined && entry.draft !== undefined ? changesOf(entry.published, entry.draft) : null;
+    before !== undefined && after !== undefined
+      ? { lines: changesOf(before, after), kept: unchanged(entry.kind, before, after) }
+      : null;
   return (
     <>
       <PageHead section={SECTION()} badge={badge} title={titleOf(entry)} titleRef={titleRef}>
@@ -335,16 +368,16 @@ function EntryView({
           {changes === null ? null : (
             <section className="card" aria-labelledby="changes">
               <h2 id="changes">{t("catalog.entries.entry.changesTitle")}</h2>
-              {changes.length === 0 ? (
+              {changes.lines.length === 0 ? (
                 <p>{t("catalog.entries.entry.changesNone")}</p>
               ) : (
                 <ul className="plain-list">
-                  {changes.map((line) => (
+                  {changes.lines.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
               )}
-              <p className="secondary">{unchanged(entry)}</p>
+              {changes.kept === null ? null : <p className="secondary">{changes.kept}</p>}
             </section>
           )}
           {variants === null ? null : <VariantsCard variants={variants} />}
@@ -434,7 +467,7 @@ function EntryView({
             <p className="secondary">{t("catalog.entries.entry.archivedBody")}</p>
           ) : entry.draft === undefined ? (
             <p className="secondary">{t("catalog.entries.entry.noDraft")}</p>
-          ) : canPublish ? (
+          ) : canPublish || canDiscard ? (
             <form action={act} className="decision">
               <Target entry={entry} />
               <p className="secondary">
@@ -444,12 +477,22 @@ function EntryView({
                     : "catalog.entries.entry.draftStudio",
                 )}
               </p>
-              <button type="submit" name="intent" value="check" className="primary" disabled={pending}>
-                {t("catalog.entries.entry.check")}
-              </button>
-              <button type="submit" name="intent" value="discard-open" className="secondary-button" disabled={pending}>
-                {t("catalog.entries.entry.discard")}
-              </button>
+              {canPublish ? (
+                <button type="submit" name="intent" value="check" className="primary" disabled={pending}>
+                  {t("catalog.entries.entry.check")}
+                </button>
+              ) : null}
+              {canDiscard ? (
+                <button
+                  type="submit"
+                  name="intent"
+                  value="discard-open"
+                  className="secondary-button"
+                  disabled={pending}
+                >
+                  {t("catalog.entries.entry.discard")}
+                </button>
+              ) : null}
             </form>
           ) : null}
           <Link className="link-button" href={BACK} prefetch={false}>
@@ -531,7 +574,9 @@ function ProblemPanel({
       {problem.kind === "refused" ? (
         <>
           <p>{t("common.unchangedRefused")}</p>
-          <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
+          {problem.reference === null ? null : (
+            <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
+          )}
         </>
       ) : null}
       {problem.kind === "unreachable" || problem.kind === "refused" ? (
@@ -554,7 +599,7 @@ function DuplicateCard({
   return (
     <section className="card" aria-labelledby={id}>
       <p className="card-lead">{t("catalog.entries.preview.duplicateTitle")}</p>
-      <h3 id={id}>{duplicate.title}</h3>
+      <h2 id={id}>{duplicate.title}</h2>
       <p className="secondary">
         {[t(`catalog.entries.kindWord.${duplicate.kind === "family" ? "family" : "exact"}`), duplicate.id].join(" · ")}
       </p>
@@ -586,7 +631,10 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
           })}
         </p>
       </PageHead>
-      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="preview" />}
+      <Doubt step="publish" unanswered={state.unanswered} problem={state.problem} />
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step={state.problem.kind === "checks" ? "publish" : "preview"} />
+      )}
       <div className="recordgrid">
         <div className="stack">
           {preview.duplicates.map((duplicate) => (
@@ -655,60 +703,65 @@ function CardPreviews({ card }: { readonly card: Card }) {
     </div>
   );
   return (
-    <div className="equalgrid">
-      <figure
-        className="phonepreview"
-        aria-label={t("catalog.entries.preview.previewLabel", { label: t("catalog.entries.preview.buyerLabel") })}
-      >
-        <div className="card">
-          <p className="card-lead">{t("catalog.entries.preview.buyerLabel")}</p>
-          {head}
-          {card.kind === "variant" ? (
-            <>
-              <p className="secondary">{versionLine("variant", card)}</p>
-              <span className="button-look">{t("catalog.entries.preview.choose")}</span>
-            </>
-          ) : (
-            <>
-              {card.variants === undefined ? null : (
-                <p className="secondary">
-                  {card.variants.length === 1
-                    ? t("catalog.entries.preview.familyVariantsOne")
-                    : t("catalog.entries.preview.familyVariantsMany", { count: card.variants.length })}
-                </p>
-              )}
-              <p className="secondary">{t("catalog.entries.preview.familyNote")}</p>
-            </>
-          )}
-        </div>
-      </figure>
-      {card.kind === "variant" ? (
+    <section className="stack" aria-labelledby="cards">
+      <h2 id="cards" className="visually-hidden">
+        {t("catalog.entries.preview.cardsTitle")}
+      </h2>
+      <div className="equalgrid">
         <figure
           className="phonepreview"
-          aria-label={t("catalog.entries.preview.previewLabel", { label: t("catalog.entries.preview.shopLabel") })}
+          aria-label={t("catalog.entries.preview.previewLabel", { label: t("catalog.entries.preview.buyerLabel") })}
         >
           <div className="card">
-            <p className="card-lead">{t("catalog.entries.preview.shopLabel")}</p>
+            <p className="card-lead">{t("catalog.entries.preview.buyerLabel")}</p>
             {head}
-            <span className="badge">{t("catalog.entries.preview.active")}</span>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("catalog.entries.preview.soldAs")}</dt>
-                <dd>{conditionsText(card.conditions) ?? "—"}</dd>
-              </div>
-              <div className="row">
-                <dt>{t("catalog.entries.preview.availability")}</dt>
-                <dd>{t("catalog.entries.preview.availabilityUnknown")}</dd>
-              </div>
-            </dl>
-            <span className="link-look">
-              {t("catalog.entries.preview.manage")}
-              <Icon name="chevron" />
-            </span>
+            {card.kind === "variant" ? (
+              <>
+                <p className="secondary">{versionLine("variant", card)}</p>
+                <span className="button-look">{t("catalog.entries.preview.choose")}</span>
+              </>
+            ) : (
+              <>
+                {card.variants === undefined ? null : (
+                  <p className="secondary">
+                    {card.variants.length === 1
+                      ? t("catalog.entries.preview.familyVariantsOne")
+                      : t("catalog.entries.preview.familyVariantsMany", { count: card.variants.length })}
+                  </p>
+                )}
+                <p className="secondary">{t("catalog.entries.preview.familyNote")}</p>
+              </>
+            )}
           </div>
         </figure>
-      ) : null}
-    </div>
+        {card.kind === "variant" ? (
+          <figure
+            className="phonepreview"
+            aria-label={t("catalog.entries.preview.previewLabel", { label: t("catalog.entries.preview.shopLabel") })}
+          >
+            <div className="card">
+              <p className="card-lead">{t("catalog.entries.preview.shopLabel")}</p>
+              {head}
+              <span className="badge">{t("catalog.entries.preview.active")}</span>
+              <dl className="rows">
+                <div className="row">
+                  <dt>{t("catalog.entries.preview.soldAs")}</dt>
+                  <dd>{conditionsText(card.conditions) ?? "—"}</dd>
+                </div>
+                <div className="row">
+                  <dt>{t("catalog.entries.preview.availability")}</dt>
+                  <dd>{t("catalog.entries.preview.availabilityUnknown")}</dd>
+                </div>
+              </dl>
+              <span className="link-look">
+                {t("catalog.entries.preview.manage")}
+                <Icon name="chevron" />
+              </span>
+            </div>
+          </figure>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -741,16 +794,7 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
       <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.preview.titleReady")} titleRef={titleRef}>
         <p className="secondary">{sub}</p>
       </PageHead>
-      {state.unanswered === undefined || state.problem !== undefined ? null : (
-        <StatusPanel
-          tone="neutral"
-          role="status"
-          titleId="doubt-title"
-          title={t("catalog.entries.problem.unknownTitle")}
-        >
-          <p>{t("catalog.entries.problem.unknownPublish")}</p>
-        </StatusPanel>
-      )}
+      <Doubt step="publish" unanswered={state.unanswered} problem={state.problem} />
       {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="publish" />}
       {state.missing === undefined ? null : (
         <StatusPanel
@@ -832,6 +876,7 @@ function PublishedView({
   const number = published?.number ?? 0;
   const before = entry.published !== undefined && entry.published.number < number ? entry.published : undefined;
   const changes = before === undefined || published === undefined ? null : changesOf(before, published);
+  const kept = before === undefined || published === undefined ? null : unchanged(record.kind, before, published);
   const who = published?.published_by?.display_name ?? t("catalog.entries.publishedView.unnamed");
   const at = published?.published_at ?? record.updated_at;
   return (
@@ -878,7 +923,7 @@ function PublishedView({
                       ))}
                     </ul>
                   )}
-                  <p>{unchanged(record)}</p>
+                  {kept === null ? null : <p>{kept}</p>}
                 </>
               )}
               {before === undefined ? null : (
@@ -919,19 +964,13 @@ function PublishedView({
 
 /** The discard's confirmation (no frame: built from components): what stays, and what becomes of
  * an entry never published. */
-function DiscardView({
-  entry,
-  badge,
-  act,
-  pending,
-  titleRef,
-  problem,
-}: Shared & { readonly problem: Problem | undefined }) {
+function DiscardView({ entry, badge, act, pending, titleRef, state }: Shared & { readonly state: DiscardState }) {
   const draft = entry.draft;
   return (
     <>
       <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.discardView.title")} titleRef={titleRef} />
-      {problem === undefined ? null : <ProblemPanel problem={problem} step="discard" />}
+      <Doubt step="discard" unanswered={state.unanswered} problem={state.problem} />
+      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="discard" />}
       <CircleCard
         id="discard"
         icon="warning"

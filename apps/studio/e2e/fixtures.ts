@@ -1149,6 +1149,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // Télésahel 43TS's draft discarded: its published version 1 unchanged.
   "web-telesahel-discarded": { ...draftDiscard, body: { ...telesahel, version: 4, updated_at: SERVER_TIME } },
   // The catalog refused to a role that isn't an administrator's (cat §13.1).
+  // The discard refused to this account (FORBIDDEN): the refused state, without signing out.
+  "web-discard-forbidden": {
+    ...draftDiscard,
+    status: 403,
+    body: catalogError("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_discard_forbidden"),
+  },
   "web-catalog-forbidden": {
     operation: "listStudioCatalog",
     method: "GET",

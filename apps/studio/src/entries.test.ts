@@ -8,6 +8,7 @@ import {
   catalogHref,
   catalogQuery,
   changesOf,
+  identityKept,
   codeLine,
   conditionsText,
   entryIdOf,
@@ -205,6 +206,50 @@ describe("a version in words", () => {
     ]);
     expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Alias retirés · télévision 43"]);
     expect(changesOf(before, { ...before, number: 2, ready_for_review: true })).toEqual([]);
+  });
+
+  it("compares every field of the content, so nothing it calls unchanged is assumed (T64)", () => {
+    const before = version({
+      number: 1,
+      attributes: [screen, wifi],
+      conditions: ["new", "used"],
+      gtin: "61234567",
+      grade: "Standard",
+    });
+    const after = version({
+      brand: "Telesahel",
+      attributes: [{ ...screen, display: "43 pouces (109 cm)" }],
+      conditions: ["new"],
+      pack: { count: 2 },
+    });
+    expect(changesOf(before, without(without(after, "gtin"), "grade"))).toEqual([
+      "Champ modifié · Marque\u00A0: Telesahel",
+      "Champ retiré · Qualité",
+      "Champ modifié · Conditionnement\u00A0: 2 unités",
+      "Champ retiré · Code-barres vérifié",
+      "Attributs modifiés · Écran\u00A0: 43 pouces (109 cm)",
+      "Attributs retirés · Wi-Fi",
+      "États retirés · Occasion",
+    ]);
+    expect(changesOf(version({ number: 1 }), version({ generic: true }))).toEqual([
+      "Champ modifié · Type\u00A0: Variante générique",
+    ]);
+    const family = version({ number: 1, attributes: [screen], required_attribute_keys: ["ecran_pouces"] });
+    expect(
+      changesOf(family, { ...family, required_attribute_keys: ["ecran_pouces", "wifi"], attributes: [screen, wifi] }),
+    ).toEqual(["Attributs ajoutés · Wi-Fi\u00A0: Oui", "Attributs exigés ajoutés · Wi-Fi"]);
+  });
+
+  it("says a version keeps the entry's identity only when it does", () => {
+    const before = version({ number: 1, attributes: [screen] });
+    expect(identityKept("variant", before, version({ attributes: [screen, wifi], aliases: ["télé"] }))).toBe(true);
+    expect(identityKept("variant", before, version({ attributes: [screen], brand: "Autre" }))).toBe(false);
+    expect(identityKept("variant", before, version({ attributes: [{ ...screen, display: "32 pouces" }] }))).toBe(false);
+    expect(identityKept("variant", before, version({ attributes: [screen], generic: true }))).toBe(false);
+    const family = version({ number: 1, attributes: [screen], required_attribute_keys: ["ecran_pouces"] });
+    expect(identityKept("family", family, { ...family, title: "Smart TV 43 pouces (corrigé)" })).toBe(true);
+    expect(identityKept("family", family, { ...family, attributes: [screen, wifi] })).toBe(false);
+    expect(identityKept("family", family, { ...family, required_attribute_keys: [] })).toBe(false);
   });
 
   it("titles an entry by its draft when it has one", () => {

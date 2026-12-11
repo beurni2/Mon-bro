@@ -982,7 +982,15 @@
         "image": "Photo changée · {value}",
         "gtin": "Code-barres vérifié · {value}",
         "attributesAdded": "Attributs ajoutés · {values}",
-        "conditionsAdded": "États ajoutés · {values}"
+        "conditionsAdded": "États ajoutés · {values}",
+        "field": "Champ modifié · {label} : {value}",
+        "fieldRemoved": "Champ retiré · {label}",
+        "attributesChanged": "Attributs modifiés · {values}",
+        "attributesRemoved": "Attributs retirés · {values}",
+        "requiredAdded": "Attributs exigés ajoutés · {values}",
+        "requiredRemoved": "Attributs exigés retirés · {values}",
+        "conditionsRemoved": "États retirés · {values}",
+        "typeLabel": "Type"
       },
       "preview": {
         "titleBlocked": "Vérifier avant de publier",
@@ -1022,11 +1030,12 @@
         "familyNote": "Une famille n’est jamais enregistrée en boutique : seules ses variantes le sont.",
         "noteLabel": "Motif",
         "noteHelp": "Facultatif. Il reste dans le journal de Studio ; les boutiques et les acheteurs ne le lisent pas.",
-        "noteTooLong": "La note dépasse 500 caractères.",
+        "noteTooLong": "Le motif dépasse 500 caractères.",
         "notePlaceholder": "Ex. Alias complétés sans changer l’identité du produit.",
         "publish": "Publier la version {number}",
         "footer": "Administration · prise d’effet à la confirmation",
-        "back": "Revenir à l’entrée"
+        "back": "Revenir à l’entrée",
+        "cardsTitle": "Fiche publique telle qu’elle sera lue"
       },
       "publishedView": {
         "title": "Version publiée",

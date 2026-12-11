@@ -4,20 +4,26 @@
 // - "Vérifier avant publication" reads the contract's previewCatalogPublish: each check, the probable
 //   duplicates by exact attributes and the public card as buyers and shops will read it. It changes
 //   nothing, and makes the publication's Idempotency-Key (T54).
+// - The preview and the discard's confirmation keep the entry and the version they were opened
+//   for (`target`): a form for another entry or version sends nothing, and says the entry changed.
 // - Publishing sends the draft's number as previewed, the duplicates the operator named different
-//   and the optional note (src/entries.ts publishBody), with `If-Match` the entry's version as the
-//   page read it and the key kept while the body is the same (src/command.ts keyFor): a double press
-//   or a retry after a lost answer gets the first receipt, never a second publication. Studio
-//   refuses to send while a check other than the duplicates failed; the API checks again and
-//   answers CATALOG_CHECKS_FAILED naming each, which the preview shows.
-// - Discarding sends no body (the contract's discardCatalogDraft), with its own key and `If-Match`.
+//   and the optional note (src/entries.ts publishBody), with `If-Match` the version the preview was
+//   opened for and the key kept while the body and that version are the same (src/command.ts
+//   keyFor): a double press or a retry after a lost answer gets the first receipt, never a second
+//   publication. Studio refuses to send while a check other than the duplicates failed; the API
+//   checks again and answers CATALOG_CHECKS_FAILED naming each, which turns the preview into the
+//   checks' view (F19) with those marked, to check again.
+// - "Vérifier à nouveau" reads the entry again first, so the preview is for its version now.
+// - Discarding sends no body (the contract's discardCatalogDraft), with its own key, kept for the
+//   version the confirmation was opened for, and `If-Match`.
 // - An attempt that got no answer may have gone through: the page says so, and a retry with nothing
 //   changed sends the same key, whose answer settles it. Until then it stays in doubt (`unanswered`,
 //   src/command.ts unansweredAfter), and a conflict answered to another key says the change made
 //   may be the operator's own.
 // - A draft changed since the page read it (VERSION_CONFLICT), or no draft any more (STATE_CONFLICT),
-//   shows the entry read again with a notice; nothing is sent again. NOT_FOUND says the entry is no
-//   longer accessible (T7); FORBIDDEN shows the refused state without signing out.
+//   shows the entry read again with a notice; nothing is sent again. NOT_FOUND reads the entry
+//   again, which then answers like any missing entry (T7); FORBIDDEN shows the refused state without
+//   signing out.
 // Each step says when the entry must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on.
 import { randomUUID } from "node:crypto";
@@ -40,7 +46,8 @@ import { viewerRoles } from "../../../../../src/viewer.ts";
 /** Why a step didn't go through, when the page stays where it was. */
 export type Problem =
   | { readonly kind: "unreachable" }
-  | { readonly kind: "refused"; readonly reference: string }
+  /** The API refused, with its request id; null when its answer was for another entry. */
+  | { readonly kind: "refused"; readonly reference: string | null }
   | { readonly kind: "gone" }
   /** The API refused the publication: these checks failed (CATALOG_CHECKS_FAILED). */
   | { readonly kind: "checks"; readonly checks: readonly CheckName[] };
@@ -50,6 +57,8 @@ export type Notice = "changed" | "noDraft";
 
 export type PreviewState = {
   readonly view: "preview";
+  /** The entry and version the preview was opened for: what a publication names (If-Match). */
+  readonly target: Target;
   readonly preview: PublishPreviewBody;
   readonly command: CommandKey;
   /** The duplicates named different, and the note, as the operator left them. */
@@ -63,6 +72,8 @@ export type PreviewState = {
 
 export type DiscardState = {
   readonly view: "discard";
+  /** The entry and version the confirmation was opened for. */
+  readonly target: Target;
   readonly command: CommandKey;
   readonly problem?: Problem;
   readonly unanswered?: string;
@@ -118,36 +129,89 @@ async function refused(
   return stay({ view: "refused", operation, roles: await viewerRoles(), reference });
 }
 
-/** Reads the draft's checks, duplicates and card, and opens the publication with a new key. */
-export async function openPreview(target: Target, token: string, mock: string | undefined): Promise<StepOutcome> {
+/** Reads the draft's checks, duplicates and card, and opens the publication for `target` with a
+ * new key. An attempt still in doubt (`unanswered`) stays in doubt. */
+export async function openPreview(
+  target: Target,
+  token: string,
+  mock: string | undefined,
+  unanswered?: string,
+): Promise<StepOutcome> {
   const result: ApiResult<PublishPreviewBody> = await call<PublishPreviewBody>("previewCatalogPublish", {
     method: "get",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/publish-preview`,
     token,
     mock,
   });
+  const doubt = unansweredOf(unanswered);
   if (result.ok) {
+    if (result.data.entry_id !== target.id) {
+      return stay({ view: "entry", problem: { kind: "refused", reference: null } });
+    }
     return stay({
       view: "preview",
+      target,
       preview: result.data,
       command: { key: randomUUID(), sentFor: null },
       ticked: [],
       note: "",
+      ...doubt,
     });
   }
   if (result.kind === "unreachable") return stay({ view: "entry", problem: { kind: "unreachable" } });
+  const uncertain = doubt.unanswered === undefined ? {} : { uncertain: true as const };
   switch (result.error.code) {
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
       return refused("previewCatalogPublish", result.error.request_id);
     case "NOT_FOUND":
-      return stay({ view: "entry", problem: { kind: "gone" } });
+      return reread({ view: "entry", problem: { kind: "gone" } });
     case "STATE_CONFLICT":
-      return reread({ view: "entry", notice: "noDraft" });
+      return reread({ view: "entry", notice: "noDraft", ...uncertain });
     default:
       return stay({ view: "entry", problem: { kind: "refused", reference: result.error.request_id } });
   }
+}
+
+/** "Vérifier à nouveau": reads the entry again, then its checks, for the version it has now; the
+ * page reads it again too. */
+export async function checkAgain(from: PreviewState, token: string, mock: string | undefined): Promise<StepOutcome> {
+  const read = await call<CatalogEntryBody>("getStudioCatalogEntry", {
+    method: "get",
+    path: `/v1/studio/catalog-entries/${encodeURIComponent(from.target.id)}`,
+    token,
+    mock,
+  });
+  if (!read.ok) {
+    if (read.kind === "unreachable") return stay({ ...kept(from), problem: { kind: "unreachable" } });
+    switch (read.error.code) {
+      case "UNAUTHENTICATED":
+        return { ended: true };
+      case "FORBIDDEN":
+        return refused("previewCatalogPublish", read.error.request_id);
+      case "NOT_FOUND":
+        return reread({ view: "entry", problem: { kind: "gone" } });
+      default:
+        return stay({ ...kept(from), problem: { kind: "refused", reference: read.error.request_id } });
+    }
+  }
+  if (read.data.id !== from.target.id) return stay({ ...kept(from), problem: { kind: "refused", reference: null } });
+  const outcome = await openPreview({ id: read.data.id, version: read.data.version }, token, mock, from.unanswered);
+  return outcome.ended ? outcome : reread(outcome.state);
+}
+
+/** The preview as it was, without the last attempt's problem or missing field. */
+function kept(from: PreviewState): PreviewState {
+  return {
+    view: "preview",
+    target: from.target,
+    preview: from.preview,
+    command: from.command,
+    ticked: from.ticked,
+    note: from.note,
+    ...unansweredOf(from.unanswered),
+  };
 }
 
 /** The note as kept between steps: what was typed, up to a little more than the contract takes, so
@@ -159,19 +223,20 @@ export function noteOf(typed: string): string {
 /** Publishes the previewed draft, or says what it still lacks. */
 export async function publish(
   from: PreviewState,
-  target: Target,
   ticked: readonly string[],
   note: string,
   token: string,
   mock: string | undefined,
 ): Promise<StepOutcome> {
   // `from` comes from stateOf, which keeps no earlier problem or missing field.
-  const base = { view: "preview", preview: from.preview, ticked, note: noteOf(note) } as const;
+  const { target } = from;
+  const base = { view: "preview", target, preview: from.preview, ticked, note: noteOf(note) } as const;
   const built = publishBody(from.preview, ticked, note);
   if ("missing" in built) {
     return stay({ ...base, command: from.command, ...unansweredOf(from.unanswered), missing: built.missing });
   }
-  const command = keyFor(from.command, await digestOf(built.body), randomUUID);
+  // The key is kept for this body at this version: another version is another command.
+  const command = keyFor(from.command, await digestOf({ body: built.body, version: target.version }), randomUUID);
   const result = await call<CatalogEntryBody>("publishCatalogEntry", {
     method: "post",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/publications`,
@@ -196,14 +261,20 @@ export async function publish(
     case "FORBIDDEN":
       return refused("publishCatalogEntry", result.error.request_id);
     case "NOT_FOUND":
-      return stay({ ...base, command, ...doubt, problem: { kind: "gone" } });
-    case "CATALOG_CHECKS_FAILED":
+      return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
+    case "CATALOG_CHECKS_FAILED": {
+      // The API's checks outrank the preview's: those it names are marked failed, which shows the
+      // checks' view (F19) and its "Vérifier à nouveau" rather than the same publication again.
+      const failed = (result.error.failed_checks ?? []).filter((c) => CHECKS.includes(c));
+      const checks = from.preview.checks.map((c) => (failed.includes(c.check) ? { ...c, passed: false } : c));
       return stay({
         ...base,
+        preview: { ...from.preview, checks, publishable: false },
         command,
         ...doubt,
-        problem: { kind: "checks", checks: (result.error.failed_checks ?? []).filter((c) => CHECKS.includes(c)) },
+        problem: { kind: "checks", checks: failed },
       });
+    }
     case "VERSION_CONFLICT":
       return reread({ view: "entry", notice: "changed", ...uncertain });
     case "STATE_CONFLICT":
@@ -221,22 +292,16 @@ export async function publish(
   }
 }
 
-/** Opens the discard's confirmation, with its key. */
-export function openDiscard(): EntryState {
-  return { view: "discard", command: { key: randomUUID(), sentFor: null } };
+/** Opens the discard's confirmation for `target`, with its key. */
+export function openDiscard(target: Target): EntryState {
+  return { view: "discard", target, command: { key: randomUUID(), sentFor: null } };
 }
 
-/** The digest the discard's key is kept for: it sends no body, so one key serves every retry. */
-const DISCARD = "discard";
-
-/** Discards the draft as the page read it. */
-export async function discard(
-  from: DiscardState,
-  target: Target,
-  token: string,
-  mock: string | undefined,
-): Promise<StepOutcome> {
-  const command = keyFor(from.command, DISCARD, randomUUID);
+/** Discards the draft at the version the confirmation was opened for. It sends no body, so its key
+ * is kept for that version: every retry sends the same. */
+export async function discard(from: DiscardState, token: string, mock: string | undefined): Promise<StepOutcome> {
+  const { target } = from;
+  const command = keyFor(from.command, await digestOf({ discard: target.version }), randomUUID);
   const result = await call<CatalogEntryBody>("discardCatalogDraft", {
     method: "post",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/draft-discards`,
@@ -249,7 +314,7 @@ export async function discard(
   const doubt = unanswered === undefined ? {} : { unanswered };
   if (result.ok) return reread({ view: "discarded", record: result.data });
   if (result.kind === "unreachable")
-    return stay({ view: "discard", command, ...doubt, problem: { kind: "unreachable" } });
+    return stay({ view: "discard", target, command, ...doubt, problem: { kind: "unreachable" } });
   const uncertain = unanswered === undefined ? {} : { uncertain: true as const };
   switch (result.error.code) {
     case "UNAUTHENTICATED":
@@ -257,7 +322,7 @@ export async function discard(
     case "FORBIDDEN":
       return refused("discardCatalogDraft", result.error.request_id);
     case "NOT_FOUND":
-      return stay({ view: "discard", command, ...doubt, problem: { kind: "gone" } });
+      return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
     case "VERSION_CONFLICT":
       return reread({ view: "entry", notice: "changed", ...uncertain });
     case "STATE_CONFLICT":
@@ -265,6 +330,7 @@ export async function discard(
     case "IDEMPOTENCY_MISMATCH":
       return stay({
         view: "discard",
+        target,
         command: { key: randomUUID(), sentFor: null },
         ...doubt,
         problem: { kind: "refused", reference: result.error.request_id },
@@ -272,6 +338,7 @@ export async function discard(
     default:
       return stay({
         view: "discard",
+        target,
         command,
         ...doubt,
         problem: { kind: "refused", reference: result.error.request_id },
@@ -299,20 +366,39 @@ function previewOf(value: unknown): PublishPreviewBody | null {
   return checked && named ? (value as unknown as PublishPreviewBody) : null;
 }
 
+/** A step's target as the browser sent it back: an id the contract writes and a version ≥ 1, as
+ * numbers (only a form's field sends it as text), or null. */
+function targetFrom(value: unknown): Target | null {
+  if (!isRecord(value) || typeof value["version"] !== "number") return null;
+  return targetOf(typeof value["id"] === "string" ? value["id"] : "", String(value["version"]));
+}
+
 /** The step a form came from, as the browser sent it back; anything malformed is the entry. */
 export function stateOf(value: unknown): EntryState {
   if (!isRecord(value)) return ENTRY;
+  const target = targetFrom(value["target"]);
+  const command = commandOf(value["command"]);
+  if (target === null || command === null) return ENTRY;
   if (value["view"] === "preview") {
     const preview = previewOf(value["preview"]);
-    const command = commandOf(value["command"]);
-    if (preview === null || command === null) return ENTRY;
-    return { view: "preview", preview, command, ticked: [], note: "", ...unansweredOf(value["unanswered"]) };
+    if (preview === null || preview.entry_id !== target.id) return ENTRY;
+    return {
+      view: "preview",
+      target,
+      preview,
+      command,
+      ticked: [],
+      note: "",
+      ...unansweredOf(value["unanswered"]),
+    };
   }
-  if (value["view"] === "discard") {
-    const command = commandOf(value["command"]);
-    return command === null ? ENTRY : { view: "discard", command, ...unansweredOf(value["unanswered"]) };
-  }
+  if (value["view"] === "discard") return { view: "discard", target, command, ...unansweredOf(value["unanswered"]) };
   return ENTRY;
+}
+
+/** Whether a form names the entry and version its step was opened for. */
+export function sameTarget(a: Target, b: Target): boolean {
+  return a.id === b.id && a.version === b.version;
 }
 
 /** The duplicates named different, as the form sent them: ids the preview lists, each once. */

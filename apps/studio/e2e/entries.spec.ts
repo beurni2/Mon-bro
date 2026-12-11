@@ -2,8 +2,8 @@
 // ux §19, §27; T7, T54, T64, T71; FQ53, FQ56): the catalog's list, filtered and empty (F16), a variant
 // and a family read (F17, F18), the checks before publishing (F19), the mobile preview and the
 // publication (F20, F21), the API's refusals at publication, a publication that got no answer, the
-// discard, and the refused and missing states, with what Studio's server sent the API: each query,
-// each publication's body, Idempotency-Key and If-Match.
+// discard and its retry, and the refused and missing states, with what Studio's server sent the API:
+// each query, each publication's body, Idempotency-Key and If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
@@ -243,10 +243,16 @@ test("a draft is checked, previewed as buyers and shops will read it, and publis
 });
 
 test("a failed check stops the publication and says what to do (F19)", async ({ page, context }) => {
-  await openEntry(page, context, { previewCatalogPublish: "example=duplicate" });
+  // The contract's preview of Télésahel 32TS, never published, with no image and a probable duplicate.
+  await signIn(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel-32",
+    previewCatalogPublish: "example=duplicate",
+  });
+  await page.goto("/catalogue/produits/var_telesahel_32ts");
+  await expect(title(page)).toHaveText("Télésahel 32TS · 32 pouces");
   await page.getByRole("button", { name: "Vérifier avant publication" }).click();
   await expect(title(page)).toHaveText("Vérifier avant de publier");
-  await expect(page.getByText("Variante exacte · Télésahel 43TS · 43 pouces · brouillon version 1")).toBeVisible();
+  await expect(page.getByText("Variante exacte · Télésahel 32TS · 32 pouces · brouillon version 1")).toBeVisible();
   const duplicate = page.getByRole("region", { name: "Smart TV 32 pouces" });
   await expect(duplicate).toContainText("Doublon probable");
   await expect(duplicate.getByRole("link", { name: "Ouvrir la référence (nouvelle fenêtre)" })).toHaveAttribute(
@@ -265,9 +271,18 @@ test("a failed check stops the publication and says what to do (F19)", async ({ 
   await expect(unavailable.getByRole("button", { name: "Publier" })).toBeDisabled();
   await accessible(page);
   await shoot(page, "S02-verifications");
-  await unavailable.getByRole("button", { name: "Revenir à l’entrée" }).click();
-  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
-  expect(await sent(PUBLICATIONS)).toHaveLength(0);
+  // Checking again reads the entry first, then its checks, for the version it has now.
+  await resetSeen();
+  await unavailable.getByRole("button", { name: "Vérifier à nouveau" }).click();
+  await expect.poll(async () => (await sent("/v1/studio/catalog-entries/var_telesahel_32ts")).length).toBe(2);
+  expect(await sent("/v1/studio/catalog-entries/var_telesahel_32ts/publish-preview")).toHaveLength(1);
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await page
+    .getByRole("region", { name: "Publication indisponible" })
+    .getByRole("button", { name: "Revenir à l’entrée" })
+    .click();
+  await expect(title(page)).toHaveText("Télésahel 32TS · 32 pouces");
+  expect(await sent("/v1/studio/catalog-entries/var_telesahel_32ts/publications")).toHaveLength(0);
 });
 
 test("each probable duplicate is named a different product before publishing", async ({ page, context }) => {
@@ -301,7 +316,25 @@ test("the API's checks again at publication: nothing is published, and the faile
   await expect(problem).toContainText("Rien n’a été publié.");
   await expect(problem).toContainText("En échec : Image approuvée et autorisée sur cette entrée");
   await expect(problem.getByRole("heading")).toBeFocused();
-  await expect(title(page)).toHaveText("Aperçu mobile avant publication");
+  // The API's checks outrank the preview's: the checks' view, with the image marked, to check again.
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  const checks = page.getByRole("region", { name: "Contrôles" }).getByRole("listitem");
+  await expect(checks.filter({ hasText: "Image approuvée et autorisée sur cette entrée" })).toContainText("À corriger");
+  const unavailable = page.getByRole("region", { name: "Publication indisponible" });
+  await expect(unavailable.getByRole("button", { name: "Publier" })).toBeDisabled();
+  await expect(unavailable.getByRole("button", { name: "Vérifier à nouveau" })).toBeEnabled();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+});
+
+test("a draft no longer there shows the entry read again, and nothing is sent again", async ({ page, context }) => {
+  await openEntry(page, context, { publishCatalogEntry: "example=web-publish-no-draft" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
+  const notice = page.getByRole("status").filter({ hasText: "Plus de brouillon à traiter" });
+  await expect(notice).toContainText("l’entrée a été rechargée");
+  await expect(notice.getByRole("heading")).toBeFocused();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
 });
 
 test("a draft changed since the page read it shows the entry read again, and nothing is sent again", async ({
@@ -363,6 +396,38 @@ test("a draft is discarded after a confirmation that says what stays", async ({ 
   expect(discard?.idempotencyKey).toMatch(UUID);
   expect(discard?.ifMatch).toBe('"3"');
   await accessible(page);
+});
+
+test("a discard that got no answer may have gone through: its retry sends the same key (T54)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { discardCatalogDraft: "code=502" });
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  const confirm = page.getByRole("region", { name: "Brouillon version 2 · Télésahel 43TS · 43 pouces" });
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
+  await expect(problem).toContainText("le brouillon a peut-être été abandonné");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await confirm.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await expect.poll(async () => (await sent(DISCARDS)).length).toBe(2);
+  const [first, second] = await sent(DISCARDS);
+  expect(first?.idempotencyKey).toMatch(UUID);
+  expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
+  expect(second?.ifMatch).toBe('"3"');
+});
+
+test("a discard refused to this account shows the refused state, without signing out", async ({ page, context }) => {
+  await openEntry(page, context, { discardCatalogDraft: "example=web-discard-forbidden" });
+  await page.getByRole("button", { name: "Abandonner le brouillon" }).click();
+  await page
+    .getByRole("region", { name: "Brouillon version 2 · Télésahel 43TS · 43 pouces" })
+    .getByRole("button", { name: "Abandonner le brouillon" })
+    .click();
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.getByText("Référence req_web_discard_forbidden")).toBeVisible();
+  await page.getByRole("button", { name: "Revenir à l’entrée" }).click();
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
 });
 
 test("a draft never published is archived as such when discarded; nothing is deleted", async ({ page, context }) => {

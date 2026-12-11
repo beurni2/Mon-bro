@@ -131,6 +131,7 @@ export default async function EntryPage({ params }: { readonly params: Promise<{
       badge={badge}
       now={result.answeredAt ?? null}
       canPublish={roles === null || allows(roles, "publishCatalogEntry")}
+      canDiscard={roles === null || allows(roles, "discardCatalogDraft")}
     />
   );
 }
