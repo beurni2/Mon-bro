@@ -1,0 +1,52 @@
+# Stage 2, slice 2p: catalog photographs (`api/st2-catalog-photos`)
+
+The api lane's slice 2p (`docs/plans/stage-2-api.md` section 4.2), in detail. It builds on ADR-046 as written, which the founder was asked on 2026-12-12; nothing here is built before the answer. Sources: cat §4.1 to §4.3; ai §2.2 (AI-03); FQ56; T14, T15, T24, T50, T54, T64, T71, T72; ADR-006, ADR-010, ADR-046. The contract's six operations are already in `packages/contracts/src/operations/studio-catalog.ts` (PR #90): `createStudioCatalogUpload`, `listStudioCatalogImages`, `getStudioCatalogImage`, `createCatalogImageReadUrl`, `decideCatalogImage`, `revokeCatalogImage`. Only Studio's admin calls them.
+
+## 1. What an image is
+
+- **An image is an upload plus a record.** Studio's file goes through Stage 1's upload path (`services/api/src/uploads.ts`, the worker's `upload.check` in `services/api/src/upload-check.ts`, `services/api/src/media/check.ts`): a pending object in `monbro-private` at a URL the API signed, checked by the worker (its declared size, its first bytes, decoded and written again by sharp, turned upright, every metadata block dropped, EXIF and GPS among them), kept private as the checked original. `app.catalog_image` adds what ADR-046 records and Studio's decisions.
+- **Its state, as the contract's `CatalogImageState`, is read, never stored twice:** `uploading` (the upload pending), `checking` (processing), `refused` (the worker refused it: `type`, `size`, `dimensions` or `unreadable`), `to_review` (checked, no decision), then Studio's `approved`, `rejected` or `revoked`.
+- **Public only once approved, and only its derivatives.** Approval queues a job; the worker reads the checked original and writes four square JPEG derivatives, 160, 320, 640 and 1200 px, the image contained whole on a neutral background with even padding, never cropped (cat §4.2), into `monbro-public` at `catalog/<image id>/<n>/<side>.jpg`, `<n>` the derivatives' own number, raised each time they're made, so a URL never serves two pictures (ADR-046's versioned URLs). The answer and every read name an approved image only once its derivatives are recorded; until then an entry shows what it would without it (another approved image it names, or the placeholder).
+- **A revocation hides it at once.** In the command's transaction the image becomes `revoked`, with the reason and the replacement named; from that commit every read resolves a version naming it to the replacement (when that is approved, with derivatives) or to the labelled placeholder. Versions never change (T64); agreed snapshots keep their identity (T72). A job then removes the public derivatives; the private original stays for the audit (ADR-046: a removal of this kind is part of the approved design; any other deletion stays on `CLAUDE.md`'s ask-first list).
+
+## 2. Migration 0017 (`db/migrations/0017_catalog_images.sql`)
+
+- `app.upload`: `merchant_id` nullable, with a check that a `catalog_image` upload has none and every other purpose has one; `purpose` gains `catalog_image`; `content_type` gains `image/webp`, for `catalog_image` only; `rejection` gains `dimensions`; `checksum` (SHA-256 of the checked copy, hex), set by the worker at `ready` from now on, required for a ready `catalog_image`. `app.keep_upload` keeps comparing owner, purpose and file (`IS DISTINCT FROM` takes the null owner).
+- `app.catalog_image`: `id` (`img_…`), `upload_id` (unique, the upload's), `decision` (`approved`, `rejected`, `revoked` or none), `kind` (`exact`, `representative`) and `exact_for` (a variant's entry id, with `exact` only), `rights_basis` (`owned`, `licensed`, `permission`), `source`, `alt_text`, `reason`, `replacement_id` (with `revoked`, an approved image or none), `derivatives` (their number, 0 before the first), `sides` (the sides made, empty before), `uploaded_by`, `decided_by`, `decided_at`, `version`, `created_at`, `updated_at`. Checks tie each decision to its fields (an approval has its rights basis, source, alt text, kind; a rejection and a revocation their reason); `app.keep_catalog_image` lets a decision move only `to_review → approved | rejected` and `approved → revoked`, and keeps the upload, the uploader and an approval's record once made.
+- `app.catalog_version.image_id` gains its foreign key to `app.catalog_image` (no version names one yet: Stage 1 and the seed have none), and `app.keep_catalog_version` already keeps a published version's image. A version may name only an approved image when it's saved or published; one revoked later stays named, resolved at read time.
+- `app.upload_in_use` counts every `catalog_image` upload as in use, so FQ40's retention never discards a library original (the audit keeps it; a rejected or refused one too).
+- `app.job.kind` gains `catalog_image.derive` and `catalog_image.withdraw`; the outbox gains `catalog_image.approved` and `catalog_image.revoked` (ids and numbers only), and the audit trail the three decisions.
+- The search index (migration 0016) carries no image: cards resolve it as they read (section 4).
+
+## 3. The operations (`services/api/src/catalog-images.ts`, Studio admin only, `decide`'s `studio.call`)
+
+- **`createStudioCatalogUpload`:** as `createUpload`'s prepared command (the receipt keeps the image's id; the row, its upload and its `upload.check` job commit before Storage signs, T24); a replay while the file hasn't arrived signs a fresh URL, after it answers STATE_CONFLICT.
+- **`listStudioCatalogImages`** (by state, newest first, keyset) and **`getStudioCatalogImage`:** the record as `StudioCatalogImage` says, with `used_by` (the entries whose published version or draft names it, none once revoked), never a URL to the original.
+- **`createCatalogImageReadUrl`:** a short-lived signed URL to the checked original for this operator (T14), `Cache-Control: no-store`; STATE_CONFLICT before it's checked or when refused.
+- **`decideCatalogImage`:** a versioned command (If-Match) on a `to_review` image. Approve: `shows` exact names a published or draft variant, not archived, else INVALID_REQUEST `shows`; records rights basis, source, alt text, the operator and the time; queues `catalog_image.derive`. Reject: its reason. Anything else STATE_CONFLICT.
+- **`revokeCatalogImage`:** a versioned command on an approved image: the reason; a replacement, when named, approved and allowed on every entry that showed it (representative, or exact for the one variant they all are), else INVALID_REQUEST `replacement_image_id`; answers each entry and what it shows now; queues `catalog_image.withdraw`.
+- **Entries naming images (`services/api/src/catalog-entries.ts`):** a draft's `image` of `{ source: "library", image_id }` is accepted only for an approved image, exact only on its own variant (else INVALID_REQUEST `image`); publication's `image` check (part 3) passes with such an image, or `dev`'s placeholder.
+- **Reads that show an entry** (search, a family's or variant's detail, the mobile card, Mes produits later): `CatalogImage` only for an image resolved as approved with derivatives, its `sizes` the public URLs on the environment's storage host (`SUPABASE_URL`'s `/storage/v1/object/public/monbro-public/…`), smallest first; else no `image` and the client shows the labelled placeholder (FQ19, FQ56).
+
+## 4. The worker
+
+- `upload.check` unchanged for every purpose, plus: a `catalog_image` accepts JPEG, PNG and WebP (WebP sniffed by its `RIFF…WEBP` header), keeps the checked copy in its declared type, refuses `dimensions` under 320 px on its shorter side (cat §4.2's target is 1200 or more; 320 is the smallest card that still reads), and records the checksum.
+- `catalog_image.derive`: reads the checked original, makes the four squares with sharp (`fit: contain`, the neutral background, even padding, JPEG quality 85, no metadata), puts them with a long public `Cache-Control` (the paths change when they're made again), then in one transaction records `derivatives` and `sides` if the image is still approved; if it was revoked meanwhile, it queues the withdrawal instead.
+- `catalog_image.withdraw`: removes the image's public objects at every derivative number made, then finishes.
+
+## 5. Tests first
+
+- Database (`tests/src/catalog/images.test.ts`): each operation as admin and refused to every other Studio role and to a merchant's and a buyer's session; the state as the upload and the decision make it; approve with `exact` on a family, an archived variant or an unknown id refused; a replay of an upload before and after its file; a revocation's entries and what each shows, with and without a replacement, a replacement not allowed refused; an entry's draft naming a pending, rejected or revoked image refused; a card resolving an image approved with derivatives, approved without, revoked with a replacement, revoked without; retention never discarding a library original; the derivative job after a revocation queuing the withdrawal; the migration's checks and triggers refusing each forbidden update.
+- The worker (`services/api/src/catalog-images-worker.test.ts`, the fake Storage): the four squares, their sides and padding (a wide and a tall image), no metadata in any (EXIF and GPS planted), WebP accepted only for a catalog image, a small image refused as `dimensions`.
+- The privacy matrix: the six operations as a guest, a buyer, a shop's staff and each Studio role, for an image pending, to review, approved and revoked; the leak scanner fails on any URL to `monbro-private` or a `pending/`/`checked/` path in any answer but `createCatalogImageReadUrl`'s and the upload ticket, and on a rejected or revoked image's derivative in a public read.
+- `tools/ops` Supabase probe: the public bucket refuses a write with the publishable key; the private bucket stays closed to it; `ops storage` puts `image/webp` among the private bucket's types (applied to `dev` after the merge, under a `dev` claim).
+
+## 6. Order of commits
+
+1. This plan (this commit's journal records PR #115).
+2. Migration 0017 with its database tests.
+3. The worker: the check's catalog rules and the two jobs, with their tests.
+4. The six operations, entries naming images, reads resolving them, the privacy matrix and scanner rows.
+5. The fresh reviews' fixes (general; privacy and security of the image pipeline).
+
+After the merge: `deploy-dev` applies 0017; `ops storage` (WebP) and the probe under a `dev` claim; the web lane told (S02 / Photothèque on `dev`).
