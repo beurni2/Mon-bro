@@ -1038,8 +1038,9 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
   if (method === "GET" && entry) {
     const family = world.families.find((one) => one.id === entry[1]);
     if (family) {
+      // An archived family lists no variants; they stay published and readable alone (api PR #108).
       const variants = world.entries
-        .filter((one) => one.family.id === family.id && one.status === "published")
+        .filter((one) => family.status === "published" && one.family.id === family.id && one.status === "published")
         .map(cardOfEntry)
         .sort((a, b) => a.title.localeCompare(b.title, "fr"));
       return json(200, { ...family, variants });

@@ -239,6 +239,15 @@ test("a family no longer in the catalog, or an id that isn't a family, says so",
   expect(screen.queryByTestId("find-keep-all")).toBeNull();
 });
 
+test("an archived family says it's gone, though its models stay readable alone", async () => {
+  signIn();
+  world.families = [{ ...TV_FAMILY, status: "archived" }];
+  await open(`/trouve-moi-ca/famille?id=${TV_FAMILY.id}`);
+  expect(await screen.findByTestId("find-family-gone")).toBeTruthy();
+  expect(screen.queryByTestId("find-keep-all")).toBeNull();
+  expect(screen.queryByTestId(`find-model-${HISENSE.id}`)).toBeNull();
+});
+
 test("a family the catalog answers NOT_FOUND for says it's gone", async () => {
   signIn();
   world.families = [];
