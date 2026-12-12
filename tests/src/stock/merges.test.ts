@@ -265,15 +265,16 @@ describe("merging (mergeVariants)", () => {
     expect(saved.statusCode).toBe(200);
     const previewId = await previewed(duplicate.id, target.id);
     let answer: Promise<LightMyRequestResponse> | undefined;
-    // A save's order, held: the entry's row, then its draft. The merge takes them in that order too,
-    // so it waits for the save and the save's write to the draft never waits for the merge.
+    // A save's order, held: the entry's row, then its draft. The merge takes them in that order too
+    // (the entry locked after its lines, with its family, catalog-entries.ts `lockEntryAndFamily`), so
+    // it waits for the save and the save's write to the draft never waits for the merge.
     await kit.sql.begin(async (tx) => {
       await tx`SELECT 1 FROM app.catalog_entry WHERE id = ${duplicate.id} FOR NO KEY UPDATE`;
       answer = merge(admin.access, previewId);
       for (let look = 0; ; look += 1) {
         const [row] = await kit.sql<{ waiting: number }[]>`
           SELECT count(*)::int AS waiting FROM pg_catalog.pg_stat_activity
-          WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE app.catalog_entry SET archived_at%'
+          WHERE wait_event_type = 'Lock' AND query LIKE '%FROM app.catalog_entry WHERE id = %FOR NO KEY UPDATE%'
             AND pid <> pg_catalog.pg_backend_pid()`;
         if ((row?.waiting ?? 0) >= 1) break;
         if (look === 250) throw new Error("merges: the merge never waited on the entry");

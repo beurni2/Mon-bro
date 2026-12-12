@@ -27,8 +27,9 @@ test("the empty overview says there is nothing to handle, with the time of the d
   await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
     "Demandes et offres",
     "Finances",
-    "Litiges",
   ]);
+  // Litiges is built for support and admin (S04), between Boutiques and Paramètres.
+  await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("href", "/litiges");
   // With nothing to examine, the tile leads nowhere.
   await expect(page.getByRole("link", { name: "Examiner les dossiers" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Examiner les propositions" })).toHaveCount(0);

@@ -10,6 +10,8 @@ import type {
   BranchProductPage,
   BranchProductRegistration,
   CatalogBrandPage,
+  CatalogCounts,
+  CatalogCountsRequest,
   CatalogEntry,
   CatalogEntryPage,
   CatalogProposal,
@@ -62,6 +64,8 @@ export type BranchProductBatchBody = Static<typeof BranchProductBatch>;
 export type CatalogEntryBody = Static<typeof CatalogEntry>;
 export type CatalogEntryPageBody = Static<typeof CatalogEntryPage>;
 export type CatalogBrandPageBody = Static<typeof CatalogBrandPage>;
+export type CatalogCountsBody = Static<typeof CatalogCounts>;
+export type CatalogCountsRequestBody = Static<typeof CatalogCountsRequest>;
 /** What `registerBranchProducts` sends (a request: checked at compile time, not by a guard). */
 export type BranchProductRegistrationBody = Static<typeof BranchProductRegistration>;
 export type ShopTypeListBody = Static<typeof ShopTypeList>;
@@ -493,6 +497,7 @@ export function isCatalogEntry(value: unknown): value is CatalogEntryBody {
     isText(value.id) &&
     isText(value.title) &&
     isListOf(value.attributes, isAttributeValue) &&
+    isListOf(value.required_attribute_keys, isText) &&
     isOptional(value.image, isCatalogImage) &&
     isOptional(value.variants, (variants) => isListOf(variants, isVariantSummary))
   );
@@ -507,6 +512,13 @@ export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBod
  * (`brandsQuery`), not refused here: the contract sets it no length. */
 export const isCatalogBrandPage = (value: unknown): value is CatalogBrandPageBody =>
   isPageOf(value, (brand) => isObject(brand) && typeof brand.name === "string" && isWhole(brand.entries, 0));
+
+/** `POST /v1/catalog/counts` (B05): per entry, the branches in the buyer's zones that registered
+ * it, a count naming no branch (T73). */
+export const isCatalogCounts = (value: unknown): value is CatalogCountsBody =>
+  isObject(value) &&
+  isListOf(value.items, (one) => isObject(one) && isText(one.entry_id) && isWhole(one.registrations, 0)) &&
+  isInstant(value.server_time);
 
 /** `GET /v1/shop-types`: a filter for choosing products, never a grant (T65). */
 export const isShopTypeList = (value: unknown): value is ShopTypeListBody =>

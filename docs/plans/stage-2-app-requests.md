@@ -1,0 +1,68 @@
+# Stage 2, app lane, slice 4: the buyer's request, catalog first (B05 to B08)
+
+Branch `app/st2-requests`, from `main` at `9a5702d` (11 December 2026), fast-forwarded to `3d8af21` (PR #107) before its first commit. This is row 4 of the app lane's Stage 2 plan (`docs/plans/stage-2-app.md`). It is split into lettered parts, as that plan allows (section 2: "A slice too large for one review splits into lettered parts").
+
+**Sources:**
+- ai §7.1 to §7.3; cat §6.3, §7 and §15; spec §4 ("Guest to account": publishing a request needs a verified account), §28 (extra zones); ux §04 (B05 to B08, the restored search).
+- Handoff 3's part 1 frames F02 to F28 (`design/reference/screens/B05-*.png` to `B08-*.png`) and handoff 2's F06 (B08 / Aucune recherche, built).
+- T8, T14, T15, T17, T26, T54, T64, T66, T71, T73.
+- FQ40, FQ49, FQ51, FQ52, FQ55 and FQ66.
+
+## The parts
+
+Each part is one PR. None draws an action that leads nowhere: Home's search field, which starts Trouve-moi ça (T66, FQ52), opens B05 only once a request can be published (part 4c). Until then the screens are reached in the Lab and by their routes.
+
+- **4a, `app/st2-requests`: B05, choosing the product.** The search of the published catalog, typed (voice is Stage 2A's). The family and its models, each with its labelled photo or placeholder (T71), its distinguishing attributes and, for a signed-in buyer, the honest count of branches in Mes zones that registered it (`countCatalogRegistrations`; ai §7.3; T73). "Un modèle précis ou toutes marques ?" for a family (cat §2.2). No match, kept as a draft. Offline, kept as a draft with its time. The query and scroll restored on return (ux §04). The choice is kept in the request's draft on the phone.
+- **4b, `app/st2-requests-composer`: B06, the composer.** The chosen product with "Changer de produit". The category schema's attributes (`getCategorySchema`), required or preferred, with "Je ne sais pas" for a preference, never turned into a requirement (ai §5.2). Condition, quantity, warranty and alternatives (spec §4, §5). The description (FQ66). "Budget total pour cette quantité" with "Ton budget reste privé." (T8). A reference photo through the signed upload URL (`createMyUpload`, T14, T15), its picked copy deleted, asked again when its upload lapsed (FQ40). No private note (FQ49). The draft on the phone per account and per feature (T66), cleared at sign-out and on an account switch.
+- **4c, `app/st2-requests-publish`: B07 and B08, and Home's search field.** Zones from Mes zones with additions for this request only (T17), the count again with the added zones. "Vérifie ta recherche" with "Visible uniquement par toi" apart (T8). None eligible (ai §7.2). The contact-details warning (spec §4, T14). "Publier ma recherche" under one key across retries (T54; `previewIntent`, `createIntent`). Sign-in before publishing for a guest, the draft and its destination kept (spec §4, "Guest to account"). B08: the buyer's requests and their states (`listMyIntents`, `getIntent`, `updateIntent`, `renewIntent`, `closeIntent`; T26).
+- **4d, `app/st2-requests-suggestions`, after the api lane's slice 2d puts buyer suggestions in the contract:** "Proposer ce produit" on B05 / Aucun résultat, B06 / Produit à suggérer and Suggestion envoyée, and B08's Suggestion en revue, Informations demandées and Produit ajouté (cat §6.3; FQ55).
+
+## Part 4a in detail
+
+### What the endpoints give
+
+All three are in the contract and its mock (api PR #90). They reach `dev` with the api lane's slices:
+- `searchCatalog` and `getCatalogEntry`: public. `getCatalogEntry` is live on `dev` since the api lane's PR #104 (`9a5702d`); `searchCatalog` comes with its slice 2b, part 3.
+- `countCatalogRegistrations`: a signed-in read, sent as a `POST` with at most 20 entry ids; comes with its slice 2c.
+
+Until then part 4a runs on the fake API (`tests/fake-api.ts`) and the Lab's fixtures, as slice 3a did.
+
+### Routes and data
+
+- Routes under the buyer's stack, outside the tabs, as Mes préférences is: `app/trouve-moi-ca/index.tsx` (B05) and `app/trouve-moi-ca/famille.tsx` (B05 / Modèle à préciser). Neither is linked from Home until part 4c.
+- `src/api/requests.ts`: the buyer's search (`searchCatalog` with `q`, families and variants together, best match first, each card from its checked fields), a family read alone (`getCatalogEntry`) and the counts (`countCatalogRegistrations`, one `POST` per page of results, never for a guest). The answers (searches, families, counts) are kept in memory only, like slice 3a's, never in the persisted cache; the words the buyer searched are kept in the draft alone (below), per session, for 7 days at most, deleted at sign-out.
+- `src/requests/draft.ts`: the request's draft on the phone, per account (or the guest) and for Trouve-moi ça alone (T66): the query, the chosen entry (kind, id, title, and its version when the read gave one; no photo, which part 4b reads again with the entry, T71: a model listed in its family's read has none, so the composer reads the entry it names before the request is sent, part 4b) and the time it was kept. Cleared at sign-out and on an account switch, as slice 3a's selection is. Part 4b adds the composer's fields to it.
+
+### Choices made while building
+
+- The search goes when the buyer asks, from the keyboard's search key, never as the words change: one request per search on a weak connection, and each search kept in the draft with its time (B05 / Brouillon hors ligne).
+- Until part 4b, choosing a model, or a family with "Garder toutes les marques", keeps it in the draft and closes Trouve-moi ça (`router.dismissTo("/accueil")`); part 4b opens the composer there instead. A new search keeps the entry chosen only if its words are the same.
+- A model's card shows its brand and the attributes its card states (`on_card`). F02's "Résolution · Non renseignée" (an attribute the model doesn't state) needs the category's schema, which part 4b reads; until then it isn't drawn. Without a photo, the placeholder's badge says the kind it would have: a family's representative, a model's exact (cat §4).
+- The counts are read by Mes zones and the page's ids together, so a change of Mes zones reads them again; nothing is drawn while they're unread or failed, never a guessed count. The family's page (F03) draws none, as its frame.
+- The kept time is the phone's (nothing else knows when an offline search was kept), written in branch time; no rule depends on it (T1 governs expiry, holds and cutoffs).
+
+### After the independent review
+
+One fresh review of `abad38c` (no must-fix, 9 should-fix, nits). Fixed: leaving B05 by any back (Android's, a swipe, the chevron) keeps the words typed (the screen's unmount, not the chevron alone; not over a choice, nor into another session); an entry the counts' answer leaves out draws no count (never a guessed zero), the note "Les nombres ne s'additionnent pas" only once two counts show; the counts keyed by Mes zones' ids and read once the profile is, drawn only as last answered (none once a refresh failed, none offline); "Réessayer" shows the search being read; each photo fetched at the size it's drawn (`PixelRatio`), the draft keeps no photo (part 4b reads the entry again, T71); the offline panel claims a kept search only when the words were kept; a draft older than 7 days is deleted when read (a shared phone); the offline panel and the results are announced politely; a photo's badge isn't read twice, an empty alternative text reads "Photo du catalogue, exacte"; "Obligatoire" only for a feature the family requires; a title longer than 200 characters isn't trusted; words typed before the draft is read aren't searched under the draft's. Tests added for each. Answered: the choose and see buttons name their product in their hint, as M07's do; there's no visible search button (the frames draw none; for the next handoff); more than 20 results aren't paged (B05's frames draw no paging; for the next handoff, with the api lane's `total`); the scroll is kept while B05 stays open, not after Trouve-moi ça closes.
+
+### States (the Lab)
+
+- `B05-resultats` and `B05-resultats-bas` beside F02: a family and its models, the count card for the family ("3 boutiques ont enregistré un produit correspondant dans tes zones."), each model's "2 boutiques dans tes zones" and "Une boutique peut proposer plusieurs modèles. Les nombres ne s'additionnent pas."
+- `B05-modele-a-preciser` and its "-bas" beside F03: the family's models, each "Choisir ce modèle", and the family with its required attributes and "Garder toutes les marques".
+- `B05-aucun-resultat` beside F04: "Aucun produit trouvé" and "Garder mon brouillon". Until part 4d, F04's privacy card and "Proposer ce produit" aren't drawn: the card says the buyer can suggest the product, which nothing offers yet. Its row in `design/reference/INVENTORY.md` says so.
+- `B05-brouillon-hors-ligne` beside F05: the query kept, "Recherche conservée sur ce téléphone", its time in branch time (T48) and "Réessayer".
+- Built from components, with no frame: `B05-recherche-invite` (a guest: no counts, since the count is a signed-in read and counts only Mes zones), `B05-chargement` and `B05-erreur` (the search failed; "Réessayer").
+- 200 % text and 320 points for each, by the `app` workflow.
+
+### Tests first
+
+- B05's results hold only catalog entries: no quote, plan, shop or price (T66, FQ52), and each photo says "exacte" or "représentative", or shows the labelled placeholder (T71).
+- The counts come from one `countCatalogRegistrations` per page, with at most 20 ids; a guest's search sends none and shows none; zero shows as zero, never as a shop.
+- Choosing a model or "Garder toutes les marques" keeps that entry and its version in the draft; returning to B05 restores the query.
+- Offline: the query kept on the phone with its time, nothing sent; "Réessayer" searches again.
+- The draft is cleared at sign-out and isn't read by another account.
+- The search's words are never in a persisted query (tests/api-cache.test.ts).
+
+### Not in 4a
+
+The composer, zones, publishing, B08 and Home's search field (4b, 4c); suggestions (4d); AI guidance and voice (Stage 2A).

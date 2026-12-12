@@ -22,6 +22,8 @@ export interface ErrorFacts {
   readonly available?: number;
   /** With VERIFICATION_INCOMPLETE: each item still missing, in the contract's VerificationItem order. */
   readonly missing?: readonly string[];
+  /** With CATALOG_CHECKS_FAILED: each check that failed, in the contract's CatalogCheckName order. */
+  readonly failed_checks?: readonly string[];
 }
 
 /** The body of an error, as the contract's Error. */

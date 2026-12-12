@@ -22306,7 +22306,7 @@
       "post": {
         "operationId": "publishCatalogEntry",
         "summary": "Publish an entry",
-        "description": "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A variant publishes only once its family has (the check `family`), so no public read names a draft. A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT. Exact lookup and registration work at once, before any index job (cat §3.2). Studio roles: admin.",
+        "description": "Publishes the draft as read, after its checks pass again (cat §3.2): it becomes the version registrations and discovery read, and earlier published versions stay for the snapshots that name them (T64, T72). A variant publishes only once its family has (the check `family`), so no public read names a draft. A failed check answers CATALOG_CHECKS_FAILED naming each; a draft that changed since it was read, VERSION_CONFLICT; no draft, or an archived entry, STATE_CONFLICT; a `draft_number` that isn't the draft's, or a `not_duplicate_ids` id the checks don't list as a probable duplicate, INVALID_REQUEST naming it. Exact lookup and registration work at once, before any index job (cat §3.2). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -24849,7 +24849,7 @@
       "post": {
         "operationId": "decideCatalogProposal",
         "summary": "Decide on a proposed product",
-        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first). A decided proposal answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Accept it as a new variant, match it to an existing one, or reject it with a reason (S02). An accepted variant joins the catalog as a published variant of its product's family, following its category's latest published schema (ADR-044); a category whose schema versions are all drafts answers INVALID_REQUEST naming `outcome` (publish its schema first), and so does a family that's archived, or whose published version states a value or requires a key the variant doesn't state (the publication checks `family` and `required_attributes`; match or reject instead). A decided proposal answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -37932,7 +37932,7 @@
         }
       },
       "CatalogCheckName": {
-        "description": "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes; at least one allowed condition; with a variant, its family is published and the variant states each attribute the family states, with the family's value.",
+        "description": "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes, and no name, label or identity the catalog already holds; at least one allowed condition; with a variant, its family is published (and not archived, at the variant's first publication: FQ78) and the variant states each attribute the family states, with the family's value.",
         "type": "string",
         "enum": [
           "schema",
@@ -38816,7 +38816,7 @@
             },
             "maxItems": 20,
             "uniqueItems": true,
-            "description": "The probable duplicates the operator checked and found different."
+            "description": "The probable duplicates the operator checked and found different, each one the checks list as probable."
           },
           "reason": {
             "type": "string",
@@ -38866,7 +38866,7 @@
             "items": {
               "$ref": "#/components/schemas/StudioCatalogEntryRef"
             },
-            "description": "Published entries with the same exact attributes. Publishing names each as not a duplicate, or Studio merges instead."
+            "description": "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve. `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog."
           },
           "card": {
             "$ref": "#/components/schemas/CatalogEntry"

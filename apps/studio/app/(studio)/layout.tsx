@@ -3,9 +3,9 @@
 // with its pictogram, then the page. Stage 0 builds only the overview, under Marchés; the others
 // are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
 // never as dead links (T49). "Se déconnecter" stays at the rail's foot, which F47 leaves out.
-// Stage 1 adds Géographie under Marchés, Catalogue, Boutiques and Paramètres (./rail.tsx), for the
-// roles that may read them: the roles come from the overview (src/viewer.ts), which the rail waits for on its
-// own, so the page and its skeleton never wait for the rail.
+// Stage 1 adds Géographie under Marchés, Catalogue, Boutiques and Paramètres (./rail.tsx), and Stage 2
+// Litiges (S04), for the roles that may read them: the roles come from the overview (src/viewer.ts),
+// which the rail waits for on its own, so the page and its skeleton never wait for the rail.
 import { Suspense, type ReactNode } from "react";
 
 import { allows } from "../../src/roles.ts";
@@ -20,7 +20,6 @@ import { RailLinks } from "./rail.tsx";
 const LATER: readonly (readonly [StringKey, IconName])[] = [
   ["nav.requests", "requests"],
   ["nav.finance", "finance"],
-  ["nav.disputes", "disputes"],
 ];
 
 /** The built destinations, once the viewer's roles are known. */
@@ -33,6 +32,7 @@ async function KnownRailLinks() {
       geography={roles === null || allows(roles, "listStudioLocalities")}
       catalog={roles === null || allows(roles, "listStudioCatalogProposals")}
       shops={roles === null || allows(roles, "listStudioVerifications")}
+      support={roles === null || allows(roles, "searchStudioAccounts")}
       switches={roles === null || allows(roles, "listFeatureSwitches")}
       team={roles === null || allows(roles, "listStudioStaff")}
     />
@@ -50,7 +50,16 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
           </div>
           <nav aria-label={t("nav.label")}>
             <Suspense
-              fallback={<RailLinks geography={false} catalog={false} shops={false} switches={false} team={false} />}
+              fallback={
+                <RailLinks
+                  geography={false}
+                  catalog={false}
+                  shops={false}
+                  support={false}
+                  switches={false}
+                  team={false}
+                />
+              }
             >
               <KnownRailLinks />
             </Suspense>

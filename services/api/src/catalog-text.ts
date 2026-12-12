@@ -26,6 +26,8 @@ export interface Spec {
 export interface VariantFacts {
   readonly productName: string;
   readonly brand?: string | undefined;
+  /** A catalog variant's model (cat §2.1): Stage 1's variants and proposals have none (FQ77). */
+  readonly model?: string | undefined;
   readonly grade?: string | undefined;
   readonly pack: Pack;
   readonly specs: readonly Spec[];
@@ -90,7 +92,9 @@ export function baseSize(size: PackSize): string {
 
 /**
  * The variant's equivalence key (spec §26): the folded product name, brand and grade, the pack's
- * count, its size in base units, and the specs' keys with their folded values, in key order. The
+ * count, its size in base units, and the specs' keys with their folded values, in key order; then a
+ * catalog variant's folded model, when it has one (docs/plans/stage-2-catalog.md section 3.3: two
+ * models of one family and brand are two variants), so a key without a model reads as Stage 1's. The
  * container's name isn't in it (a "sac" and a "carton" of 25 kg are one pack), nor the category; a
  * 25 kg bag and five 5 kg bags are two (spec §6).
  */
@@ -105,6 +109,7 @@ export function equivalenceKey(facts: VariantFacts): string {
     facts.pack.count,
     facts.pack.size === undefined ? "" : baseSize(facts.pack.size),
     specs,
+    ...(facts.model === undefined ? [] : [fold(facts.model)]),
   ]);
 }
 
@@ -190,7 +195,7 @@ function sizeWords(size: PackSize): string[] {
 }
 
 /**
- * What a search reads (searchVariants): the folded label, product, brand, grade, container and
+ * What a search reads (searchVariants): the folded label, product, brand, a model, grade, container and
  * specs, each number one word; then each number and unit written together, and the pack's size in
  * its other units ("25kg", "25000g"); each word once, in order.
  */
@@ -201,6 +206,7 @@ export function searchText(facts: VariantFacts, label: string): string {
         label,
         facts.productName,
         facts.brand ?? "",
+        facts.model ?? "",
         facts.grade ?? "",
         facts.pack.container ?? "",
         ...facts.specs.flatMap((spec) => [spec.label, spec.value]),

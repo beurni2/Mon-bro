@@ -96,6 +96,12 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     // Slice 3a: a catalog v2 search and one variant, memory only (src/api/products.ts).
     keys.entries("q=tv", ""),
     keys.entry("var-1"),
+    // Slice 4a: Trouve-moi ça's search, a family, the counts and the draft, memory only
+    // (src/api/requests.ts, src/requests/draft.ts).
+    keys.findSearch("téléviseur 43"),
+    keys.family("fam-1"),
+    keys.counts("zone-1", "fam-1,var-1"),
+    keys.findDraft("tag-a"),
     keys.branch("b-1", "products", "active"),
     keys.merchant("m-1", "submission"),
     keys.upload("u-1"),

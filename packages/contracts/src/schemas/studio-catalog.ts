@@ -350,7 +350,7 @@ export const CatalogPublishPreview = named(
     publishable: Type.Boolean({ description: "Every check passed." }),
     duplicates: Type.Array(StudioCatalogEntryRef, {
       description:
-        "Published entries with the same exact attributes. Publishing names each as not a duplicate, or Studio merges instead.",
+        "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve. `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog.",
     }),
     card: CatalogEntry,
     server_time: serverTime(),
@@ -366,7 +366,8 @@ export const CatalogPublication = named(
       Type.Array(id(), {
         maxItems: 20,
         uniqueItems: true,
-        description: "The probable duplicates the operator checked and found different.",
+        description:
+          "The probable duplicates the operator checked and found different, each one the checks list as probable.",
       }),
     ),
     reason: opt(reason()),

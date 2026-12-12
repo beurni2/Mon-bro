@@ -223,6 +223,10 @@ export const world: {
   entries: Entry[];
   shopTypes: { id: string; name: string; category_ids: string[]; family_ids: string[] }[];
   products: Map<string, Registration[]>;
+  /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
+   * it (`countCatalogRegistrations`); an entry left out counts nothing. */
+  families: Family[];
+  counts: Record<string, number>;
 } = {
   profile: newAccount(),
   open: {},
@@ -245,6 +249,8 @@ export const world: {
   entries: [],
   shopTypes: [],
   products: new Map(),
+  families: [],
+  counts: {},
 };
 
 const branchBody = (branch: Branch) => ({
@@ -838,6 +844,19 @@ export type Entry = {
   family: { id: string; title: string };
   conditions: ("new" | "used")[];
 };
+/** Slice 4a (B05): a published family, as `searchCatalog` and `getCatalogEntry` give it. */
+export type Family = {
+  kind: "family";
+  id: string;
+  title: string;
+  attributes: Entry["attributes"];
+  required_attribute_keys: string[];
+  image?: unknown;
+  status: "published" | "archived";
+  version: number;
+  category_id: string;
+  schema_version: number;
+};
 export type Registration = {
   id: string;
   branch: Branch["ref"];
@@ -906,6 +925,19 @@ export const HISENSE = tvEntry("var_hisense_43", "Hisense");
 export const POLO_M = poloEntry("var_polo_m", "M");
 export const POLO_S = poloEntry("var_polo_s", "S");
 const ENTRIES = [HISENSE, TCL, POLO_M, POLO_S];
+/** The televisions' family (B05): what every 43-inch smart TV with Wi-Fi states. */
+export const TV_FAMILY: Family = {
+  kind: "family",
+  id: "prd_smart_tv_43",
+  title: "Smart TV 43 pouces",
+  attributes: [screen43(43), smart, wifi],
+  required_attribute_keys: ["ecran_pouces", "smart_tv", "wifi"],
+  status: "published",
+  version: 1,
+  category_id: "cat_tv",
+  schema_version: 1,
+};
+const FAMILIES = [TV_FAMILY];
 export const SHOP_TYPES = [
   { id: "sht_electronique", name: "Électronique", category_ids: ["cat_electronique", "cat_tv"], family_ids: [] },
   { id: "sht_vetements", name: "Vêtements", category_ids: ["cat_vetements"], family_ids: [] },
@@ -982,7 +1014,17 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
         (category === null || entry.category_id === category) &&
         (brand === null || fold(entry.brand ?? "") === fold(brand)),
     );
-    if (path === "/v1/catalog/entries") return json(200, { ...paged(items, query), total: items.length });
+    if (path === "/v1/catalog/entries") {
+      // A search for families and variants (B05) gives the families first; M07's asks variants only.
+      const families =
+        query.get("kind") === "variant" || type !== undefined || category !== null || brand !== null
+          ? []
+          : world.families.filter(
+              (family) => family.status === "published" && words.every((word) => fold(family.title).includes(word)),
+            );
+      const found = [...families, ...items];
+      return json(200, { ...paged(found, query), total: found.length });
+    }
     const brands = new Map<string, { name: string; entries: number }>();
     for (const entry of items) {
       if (!entry.brand) continue;
@@ -994,8 +1036,25 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
   }
   const entry = /^\/v1\/catalog\/entries\/([^/]+)$/.exec(path);
   if (method === "GET" && entry) {
+    const family = world.families.find((one) => one.id === entry[1]);
+    if (family) {
+      // An archived family lists no variants; they stay published and readable alone (api PR #108).
+      const variants = world.entries
+        .filter((one) => family.status === "published" && one.family.id === family.id && one.status === "published")
+        .map(cardOfEntry)
+        .sort((a, b) => a.title.localeCompare(b.title, "fr"));
+      return json(200, { ...family, variants });
+    }
     const found = world.entries.find((one) => one.id === entry[1]);
-    return found ? json(200, found) : refusal(404, "NOT_FOUND");
+    return found ? json(200, found) : refusal(404, "NOT_FOUND", { param: "entry_id" });
+  }
+  if (method === "POST" && path === "/v1/catalog/counts") {
+    const ids = (body as { entry_ids: string[] }).entry_ids;
+    if (ids.length === 0 || ids.length > 20) return refusal(422, "INVALID_REQUEST", { param: "entry_ids" });
+    const items = ids.flatMap((id) =>
+      world.counts[id] === undefined ? [] : [{ entry_id: id, registrations: world.counts[id] }],
+    );
+    return json(200, { items, server_time: SERVER_TIME });
   }
   const products = /^\/v1\/branches\/([^/]+)\/(products|product-changes)$/.exec(path);
   if (!products) return null;
@@ -1182,6 +1241,8 @@ export async function installFakeApi(): Promise<void> {
   world.entries = ENTRIES.map((one) => ({ ...one }));
   world.shopTypes = SHOP_TYPES.map((one) => ({ ...one }));
   world.products = new Map();
+  world.families = FAMILIES.map((one) => ({ ...one }));
+  world.counts = {};
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a
