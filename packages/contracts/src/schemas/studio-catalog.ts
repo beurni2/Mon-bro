@@ -358,10 +358,12 @@ export const CatalogPublishDuplicate = named(
     id: id(),
     kind: CatalogEntryKind,
     title: Type.String(),
-    nameable: Type.Boolean({
-      description:
-        "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way.",
-    }),
+    nameable: opt(
+      Type.Boolean({
+        description:
+          "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way. The API always sends it; it is optional only so that a client written before it still reads the answer.",
+      }),
+    ),
   }),
 );
 

@@ -20,8 +20,8 @@ export function installationId(): string {
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
  * documents, the verification's history, catalog proposals with their photos, staff invitations, the
- * switches at them and the photo library's images are kept for audit (db/migrations/0006, 0008, 0010,
- * 0012, 0013, 0017), so their
+ * switches at them, the photo library's images and the branches' registrations are kept for audit
+ * (db/migrations/0006, 0008, 0010, 0012, 0013, 0017, 0018), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -78,9 +78,12 @@ export async function removeMerchants(
   await tx`DELETE FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
   await tx`DELETE FROM app.verification WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
-  // What 0011 keeps: the merchants' stock lines and their ledger.
-  await tx`LOCK TABLE app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
+  // What 0018 and 0011 keep: the merchants' registrations, their stock lines and their ledger.
+  await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
   const branches = tx`SELECT id FROM app.branch WHERE merchant_id = ANY(${merchants})`;
+  await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
+  await tx`DELETE FROM app.branch_product WHERE branch_id IN (${branches})`;
+  await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;
   await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
   await tx`DELETE FROM app.stock_move WHERE branch_id IN (${branches})`;
   await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
@@ -156,12 +159,16 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   // First, as in removeMerchants: the library and the versions, before any stock or catalog table.
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
-  // What 0011 keeps of these variants: their stock lines at any branch, their ledger, their merges
-  // and the previews of them.
+  // What 0018 and 0011 keep of these variants: their registrations and stock lines at any branch,
+  // their ledger, their merges and the previews of them.
   await tx`
-    LOCK TABLE app.stock_move, app.branch_stock, app.variant_merge, app.variant_merge_preview IN ACCESS EXCLUSIVE MODE`;
+    LOCK TABLE app.branch_product, app.stock_move, app.branch_stock, app.variant_merge, app.variant_merge_preview
+    IN ACCESS EXCLUSIVE MODE`;
   const variants = tx`
     SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
+  await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
+  await tx`DELETE FROM app.branch_product WHERE variant_id IN (${variants})`;
+  await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;
   const merges = tx`
     SELECT id FROM app.variant_merge WHERE source_variant_id IN (${variants}) OR target_variant_id IN (${variants})`;
   await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;

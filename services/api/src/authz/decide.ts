@@ -91,6 +91,12 @@ export type Request =
    */
   | { readonly action: "catalog.propose"; readonly branch: BranchFacts }
   /**
+   * A branch's registrations (registerBranchProducts, updateBranchProducts; M07; cat §5.2): the same
+   * people as a proposal (FQ41's reading: the owner, a manager, a sales clerk). The branch's other
+   * staff, who read them (`branch.read`), are refused; to anyone else the branch doesn't exist (T7).
+   */
+  | { readonly action: "catalog.register"; readonly branch: BranchFacts }
+  /**
    * An upload for a merchant (createUpload; ADR-010): a verification document, its owner alone, who
    * alone submits the verification it goes in; a branch or catalog photo, the owner or whoever holds
    * `manage_branches` at one of its branches (FQ35). Its other staff can see the merchant, so they're
@@ -254,7 +260,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return capableAt(actor.grants, request.branch, "manage_branches", now);
     case "branch.capability":
       return capableAt(actor.grants, request.branch, request.capability, now);
-    case "catalog.propose": {
+    case "catalog.propose":
+    case "catalog.register": {
       const roles = rolesAt(actor.grants, request.branch, now);
       if (capabilitiesOf(roles).some((capability) => CATALOG_TASKS.includes(capability))) return ALLOW;
       return roles.size > 0 ? refuse("FORBIDDEN") : refuse("NOT_FOUND");

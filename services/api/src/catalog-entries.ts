@@ -97,6 +97,8 @@ export interface EntryRow {
   readonly equivalence_key: string | null;
   readonly merged_id: string | null;
   readonly merged_title: string | null;
+  /** The branches' active registrations of it, or of a family's variants. */
+  readonly registrations: number;
 }
 
 /** A version's columns (`v`, its schema version `s`, its operators now `su`, `pu`) as one JSON object. */
@@ -128,7 +130,8 @@ export const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>
 /**
  * The entries as Studio reads them, by id, one statement so an entry's version and its versions come
  * from one snapshot. A variant's family by its current title (its draft's, else its published
- * version's); its comparison key and the variant Stage 1 merged it into once Stage 1's row exists.
+ * version's); its comparison key and the variant Stage 1 merged it into once Stage 1's row exists;
+ * the branches' active registrations of it, or of a family's variants (cat §5.1; slice 2c).
  */
 export async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map<string, EntryRow>> {
   const rows = await sql<EntryRow[]>`
@@ -141,7 +144,11 @@ export async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map
             ORDER BY f.state = 'draft' DESC, f.number DESC LIMIT 1) AS family_title,
            sv.equivalence_key, sv.merged_into AS merged_id,
            COALESCE((SELECT t.title FROM app.catalog_version t WHERE t.entry_id = sv.merged_into AND t.state = 'published'
-                     ORDER BY t.number DESC LIMIT 1), mv.label) AS merged_title
+                     ORDER BY t.number DESC LIMIT 1), mv.label) AS merged_title,
+           (SELECT count(*)::int FROM app.branch_product p
+            WHERE p.state = 'active'
+              AND (p.variant_id = e.id
+                   OR p.variant_id IN (SELECT c.id FROM app.catalog_entry c WHERE c.family_id = e.id))) AS registrations
     FROM app.catalog_entry e
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "draft")}) draft ON true
@@ -273,7 +280,7 @@ function studioEntryOf(row: EntryRow): Record<string, unknown> {
       ? {}
       : { merged_into: { id: row.merged_id, label: row.merged_title } }),
     ...(row.equivalence_key === null ? {} : { equivalence_key: row.equivalence_key }),
-    registrations: 0,
+    registrations: row.registrations,
     version: row.version,
     created_at: instant(row.created_us),
     updated_at: instant(row.updated_us),
@@ -1059,7 +1066,7 @@ const imageField = (version: VersionJson, storage: Squares) =>
   version.shown_image === null ? {} : { image: catalogImageOf(storage, version.shown_image) };
 
 /** The contract's CatalogVariantSummary's fields, from a published version. */
-function variantCard(id: string, version: VersionJson, storage: Squares): Record<string, unknown> {
+export function variantCard(id: string, version: VersionJson, storage: Squares): Record<string, unknown> {
   const content = contentOf(version);
   if (content.pack === undefined) throw new Error("catalog-entries: a published variant without its pack");
   return {

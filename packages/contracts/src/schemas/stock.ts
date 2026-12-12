@@ -1,4 +1,5 @@
-// A branch's stock: one physical ledger per branch and variant (spec §9, §26; M11; T22, T23).
+// A branch's stock: one physical ledger per branch, variant and condition (spec §9, §26; M11; T22, T23;
+// ADR-052: a used unit is never counted, offered or reserved as new).
 // Every unit is counted once: on hand is free stock, plus ordinary reservations drawn from it, plus
 // the units in Plan d’offre pools. Every movement is a reasoned, idempotent stock_move, and free
 // stock never goes below zero. A Plan d’achat has no pool.
@@ -6,6 +7,7 @@ import Type from "typebox";
 
 import { count, id, input, instant, noteText, page, VariantRef, version } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
+import { ItemCondition } from "./catalog.ts";
 
 export const StockCounts = named(
   "StockCounts",
@@ -22,9 +24,10 @@ export const StockCounts = named(
 
 export const StockLine = named(
   "StockLine",
-  "One variant's stock at a branch.",
+  "One variant's stock at a branch, in one condition (ADR-052).",
   Type.Object({
     variant: VariantRef,
+    condition: ItemCondition,
     counts: StockCounts,
     version: version(
       "The line's version: every movement raises it. A count sends it back as `expected_version`, so a count never overwrites a movement it didn't see.",
@@ -33,9 +36,15 @@ export const StockLine = named(
   }),
 );
 
-export const StockPage = page("StockPage", "A page of a branch's stock lines, by variant label.", StockLine);
+export const StockPage = page(
+  "StockPage",
+  "A page of a branch's stock lines, by variant label, then condition (new first).",
+  StockLine,
+);
 
 const variantId = () => id("The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT.");
+/** The line's condition (ADR-052): new when left out, as every Stage 1 line is. */
+const condition = () => opt(ItemCondition);
 const note = (description: string) => noteText(300, description);
 const units = () => Type.Integer({ minimum: 1, maximum: 1_000_000, description: "Whole units." });
 const expectedVersion = (description: string) => Type.Integer({ minimum: 0, description });
@@ -48,6 +57,7 @@ export const StockReceipt = named(
   input({
     reason: Type.Literal("received"),
     variant_id: variantId(),
+    condition: condition(),
     quantity: units(),
     expected_version: opt(expectedVersion(QUEUED)),
     note: opt(note("A note for the branch's history.")),
@@ -60,6 +70,7 @@ export const StockShelfSale = named(
   input({
     reason: Type.Literal("shelf_sale"),
     variant_id: variantId(),
+    condition: condition(),
     quantity: units(),
     expected_version: opt(expectedVersion(QUEUED)),
     note: opt(note("A note for the branch's history.")),
@@ -72,6 +83,7 @@ export const StockCount = named(
   input({
     reason: Type.Literal("count"),
     variant_id: variantId(),
+    condition: condition(),
     counted_on_hand: Type.Integer({ minimum: 0, maximum: 1_000_000 }),
     expected_version: expectedVersion("The line's version when the count started; 0 for a line that didn't exist."),
     note: opt(note("A note for the branch's history.")),
@@ -84,6 +96,7 @@ export const StockDiscrepancy = named(
   input({
     reason: Type.Literal("discrepancy"),
     variant_id: variantId(),
+    condition: condition(),
     quantity: units(),
     expected_version: opt(expectedVersion(QUEUED)),
     note: note("What happened: required."),
@@ -92,7 +105,7 @@ export const StockDiscrepancy = named(
 
 export const StockMovementCreate = tagged(
   "StockMovementCreate",
-  "A stock movement a branch records (M11), by its reason. In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
+  "A stock movement a branch records (M11), by its reason, on the line of its variant in its `condition`, new when left out (ADR-052). In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
   "reason",
   [StockReceipt, StockShelfSale, StockCount, StockDiscrepancy],
 );
@@ -110,6 +123,7 @@ export const StockMovement = named(
     id: id(),
     branch_id: id(),
     variant: VariantRef,
+    condition: ItemCondition,
     reason: StockMovementReason,
     on_hand_delta: Type.Integer({ description: "The change to on hand." }),
     free_delta: Type.Integer({ description: "The change to free stock." }),

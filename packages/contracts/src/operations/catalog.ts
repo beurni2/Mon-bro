@@ -26,6 +26,7 @@ import {
   CatalogProposalPage,
   CategoryList,
   CategorySchema,
+  ItemCondition,
   ShopTypeList,
   Variant,
   VariantPage,
@@ -94,8 +95,9 @@ export const CATALOG_OPERATIONS: Operation[] = [
     method: "get",
     path: "/v1/branches/{branch_id}/stock",
     summary: "Read a branch's stock",
-    description: "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant.",
-    query: Type.Object({ variant_id: opt(id("Only this variant.")), ...pageQuery }),
+    description:
+      "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant, in each condition it holds (ADR-052).",
+    query: Type.Object({ variant_id: opt(id("Only this variant.")), condition: opt(ItemCondition), ...pageQuery }),
     ok: { status: 200, json: StockPage },
   },
   {
@@ -116,7 +118,7 @@ export const CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/stock-movements",
     summary: "Read a branch's stock history",
     description: "For the branch's staff (M11: review allocation history).",
-    query: Type.Object({ variant_id: opt(id("Only this variant.")), ...pageQuery }),
+    query: Type.Object({ variant_id: opt(id("Only this variant.")), condition: opt(ItemCondition), ...pageQuery }),
     ok: { status: 200, json: StockMovementPage },
   },
 ];

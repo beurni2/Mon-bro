@@ -21,6 +21,7 @@ import {
   lockVariants,
   move,
   ON_HAND_MAX,
+  type Condition,
   type Counts,
   type Line,
   type Movement,
@@ -43,6 +44,7 @@ const counts = (row: Counts): Counts => ({
 interface LineRow extends Counts {
   variant_id: string;
   label: string;
+  condition: Condition;
   version: number;
   updated_us: string;
 }
@@ -51,6 +53,7 @@ interface LineRow extends Counts {
 function lineOf(row: LineRow): Record<string, unknown> {
   return {
     variant: { id: row.variant_id, label: row.label },
+    condition: row.condition,
     counts: counts(row),
     version: row.version,
     updated_at: contractInstant(fromMicros(row.updated_us) ?? 0n),
@@ -69,38 +72,51 @@ async function mayRead(
   return allowed(deps, tx, request, { action: "branch.read", branch: facts });
 }
 
+/** A stock page's cursor: the last line's variant id and condition (ADR-052). */
+const lineCursor = (row: { variant_id: string; condition: Condition }): string => `${row.variant_id}:${row.condition}`;
+
+/** The line a cursor names, or null when it isn't one. A bare variant id (before ADR-052) is its new line. */
+function cursorLine(cursor: string): { variantId: string; condition: Condition } | null {
+  const [variantId = "", condition = "new", ...rest] = cursor.split(":");
+  if (!ID.test(variantId) || rest.length > 0 || (condition !== "new" && condition !== "used")) return null;
+  return { variantId, condition };
+}
+
 /**
- * A branch's lines (listBranchStock; M11), by variant label in French order, then by variant id. A
- * line shows while its variant is active, or while it holds units: a merged duplicate's emptied line
- * goes, its history stays. The cursor is the last line's variant id.
+ * A branch's lines (listBranchStock; M11), by variant label in French order, then by variant id, then
+ * by condition, new first (ADR-052). A line shows while its variant is active, or while it holds
+ * units: a merged duplicate's emptied line goes, its history stays. The cursor names the last line.
  */
 export async function listBranchStock(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
-  const query = request.query as { variant_id?: string; cursor?: string; limit?: number };
+  const query = request.query as { variant_id?: string; condition?: Condition; cursor?: string; limit?: number };
   const limit = query.limit ?? 20;
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayRead(deps, tx, request, branchId);
     if ("refusal" in who) return who;
     const shown = tx`s.branch_id = ${branchId} AND s.version >= 1 AND (v.status = 'active' OR s.on_hand > 0)`;
-    let after: { label: string; id: string } | null = null;
+    let after: { label: string; id: string; condition: Condition } | null = null;
     if (query.cursor !== undefined) {
-      if (!ID.test(query.cursor)) return { invalid: "cursor" };
+      const line = cursorLine(query.cursor);
+      if (line === null) return { invalid: "cursor" };
       const [from] = await tx<{ label: string }[]>`
         SELECT v.label FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
-        WHERE ${shown} AND s.variant_id = ${query.cursor}
+        WHERE ${shown} AND s.variant_id = ${line.variantId} AND s.condition = ${line.condition}
       `;
       if (!from) return { invalid: "cursor" };
-      after = { label: from.label, id: query.cursor };
+      after = { label: from.label, id: line.variantId, condition: line.condition };
     }
     const rows = await tx<LineRow[]>`
-      SELECT s.variant_id, v.label, s.on_hand, s.free, s.reserved, s.pooled, s.version,
+      SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free, s.reserved, s.pooled, s.version,
              (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
       FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
       WHERE ${shown}
         AND (${query.variant_id === undefined} OR s.variant_id = ${query.variant_id ?? ""})
+        AND (${query.condition === undefined} OR s.condition = ${query.condition ?? "new"})
         AND (${after === null}
-             OR (v.label COLLATE app.fr, v.id) > (${after?.label ?? ""} COLLATE app.fr, ${after?.id ?? ""}::text))
-      ORDER BY v.label COLLATE app.fr, v.id
+             OR (v.label COLLATE app.fr, v.id, s.condition)
+                > (${after?.label ?? ""} COLLATE app.fr, ${after?.id ?? ""}::text, ${after?.condition ?? "new"}::text))
+      ORDER BY v.label COLLATE app.fr, v.id, s.condition
       LIMIT ${limit + 1}
     `;
     return { rows };
@@ -111,13 +127,14 @@ export async function listBranchStock(deps: Deps, request: FastifyRequest, reply
   const last = answer.rows.length > limit ? items[items.length - 1] : undefined;
   return send(reply, 200, "branch", "StockPage", {
     items: items.map(lineOf),
-    ...(last === undefined ? {} : { next_cursor: last.variant_id }),
+    ...(last === undefined ? {} : { next_cursor: lineCursor(last) }),
   });
 }
 
 interface MovementRow extends Movement {
   readonly branchId: string;
   readonly variantId: string;
+  readonly condition: Condition;
   readonly label: string;
   readonly note: string | null;
   readonly source: "branch" | "studio";
@@ -131,6 +148,7 @@ function movementOf(row: MovementRow): Record<string, unknown> {
     id: row.id,
     branch_id: row.branchId,
     variant: { id: row.variantId, label: row.label },
+    condition: row.condition,
     reason: row.reason,
     on_hand_delta: row.delta.on_hand,
     free_delta: row.delta.free,
@@ -156,6 +174,7 @@ interface MovementDbRow {
   seq: string;
   branch_id: string;
   variant_id: string;
+  condition: Condition;
   label: string;
   reason: Reason;
   on_hand_delta: number;
@@ -180,7 +199,7 @@ async function movementRows(
   where: postgres.PendingQuery<postgres.Row[]>,
 ): Promise<(MovementRow & { seq: string })[]> {
   const rows = await tx<MovementDbRow[]>`
-    SELECT m.id, m.seq::text AS seq, m.branch_id, m.variant_id, v.label, m.reason, m.on_hand_delta, m.free_delta,
+    SELECT m.id, m.seq::text AS seq, m.branch_id, m.variant_id, m.condition, v.label, m.reason, m.on_hand_delta, m.free_delta,
            m.reserved_delta, m.pooled_delta, m.on_hand_after, m.free_after, m.reserved_after, m.pooled_after,
            m.version_after, m.note, m.source, m.grant_id,
            CASE WHEN m.source = 'branch' THEN u.display_name END AS display_name,
@@ -195,6 +214,7 @@ async function movementRows(
     seq: row.seq,
     branchId: row.branch_id,
     variantId: row.variant_id,
+    condition: row.condition,
     label: row.label,
     reason: row.reason,
     delta: { on_hand: row.on_hand_delta, free: row.free_delta, reserved: row.reserved_delta, pooled: row.pooled_delta },
@@ -218,7 +238,7 @@ export async function listStockMovements(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
-  const query = request.query as { variant_id?: string; cursor?: string; limit?: number };
+  const query = request.query as { variant_id?: string; condition?: Condition; cursor?: string; limit?: number };
   const limit = query.limit ?? 20;
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayRead(deps, tx, request, branchId);
@@ -237,6 +257,7 @@ export async function listStockMovements(
       tx,
       tx`m.branch_id = ${branchId}
          AND (${query.variant_id === undefined} OR m.variant_id = ${query.variant_id ?? ""})
+         AND (${query.condition === undefined} OR m.condition = ${query.condition ?? "new"})
          AND (${after === null}
               OR ((EXTRACT(EPOCH FROM m.recorded_at) * 1000000)::int8, m.seq)
                  < (${after?.recordedUs ?? "0"}::int8, ${after?.seq ?? "0"}::int8))
@@ -261,11 +282,19 @@ type MovementBody =
   | {
       reason: "received" | "shelf_sale" | "discrepancy";
       variant_id: string;
+      condition?: Condition;
       quantity: number;
       expected_version?: number;
       note?: string;
     }
-  | { reason: "count"; variant_id: string; counted_on_hand: number; expected_version: number; note?: string };
+  | {
+      reason: "count";
+      variant_id: string;
+      condition?: Condition;
+      counted_on_hand: number;
+      expected_version: number;
+      note?: string;
+    };
 
 /** The roles whose capabilities hold `adjust_stock` (the owner, a manager: FQ35's default). */
 const ADJUSTERS: readonly StaffRole[] = (Object.keys(CAPABILITIES_BY_ROLE) as StaffRole[]).filter((role) =>
@@ -361,9 +390,13 @@ export async function recordStockMovement(
     // branch; it decides again below, at the clock after the locks (T54).
     const first = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in first || branch === null) return "refusal" in first ? first : { refusal: "NOT_FOUND" };
-    // The locks (./stock-ledger.ts): the variant shared, then the line, made empty if it isn't there.
+    // The locks (./stock-ledger.ts): the variant shared, then the line in the condition named (new
+    // when none is, ADR-052), made empty if it isn't there. Until ADR-052's contract step, a branch
+    // holds one condition of a variant: a line in the other answers STATE_CONFLICT (lockLine's null).
     const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
-    const line = variant?.status === "active" ? await lockLine(tx, branchId, body.variant_id) : null;
+    const condition = body.condition ?? "new";
+    const line =
+      variant?.status === "active" ? await lockLine(tx, { branchId, variantId: body.variant_id, condition }) : null;
     const who = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in who) return who;
     if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
@@ -398,6 +431,7 @@ export async function recordStockMovement(
           ...done.movement,
           branchId,
           variantId: variant.id,
+          condition: line.condition,
           label: variant.label,
           note: body.note ?? null,
           source: "branch",

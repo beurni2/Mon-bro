@@ -39,12 +39,38 @@ const ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
   AttributeChoice: ["value", "label"],
 };
 
-/** The values a catalog entry states, with their labels, the same for every audience that reads an entry. */
-const VALUES: Readonly<Record<string, readonly string[]>> = {
+/** The values an entry states, by the union's members (AttributeValue), wherever an entry's card is read. */
+const STATED: Readonly<Record<string, readonly string[]>> = {
   ChoiceValue: ["type", "key", "label", "display", "on_card", "value"],
   NumberValue: ["type", "key", "label", "display", "on_card", "value"],
   BooleanValue: ["type", "key", "label", "display", "on_card", "value"],
+};
+
+/** The values a catalog entry states, with their labels, the same for every audience that reads an entry. */
+const VALUES: Readonly<Record<string, readonly string[]>> = {
+  ...STATED,
   CatalogFamilyRef: ["id", "title"],
+};
+
+/**
+ * A variant's card (the contract's CatalogVariantSummary) with its approved photograph (T71; ADR-046):
+ * its id, what it shows, its alt text and its public squares on the storage host; never its original,
+ * its rights or who approved it. The same for everyone, Studio and a branch's Mes produits.
+ */
+const VARIANT_CARD: Readonly<Record<string, readonly string[]>> = {
+  CatalogVariantSummary: [
+    "id",
+    "title",
+    "attributes:AttributeValue[]",
+    "image:CatalogImage",
+    "brand",
+    "model",
+    "grade",
+    "generic",
+    "pack:Pack",
+  ],
+  CatalogImage: ["id", "kind", "alt_text", "sizes:CatalogImageSize[]"],
+  CatalogImageSize: ["width", "url"],
 };
 
 /**
@@ -84,22 +110,8 @@ const CARD: Readonly<Record<string, readonly string[]>> = {
     "conditions[]",
     "merged_into:CatalogVariantRef",
   ],
-  CatalogVariantSummary: [
-    "id",
-    "title",
-    "attributes:AttributeValue[]",
-    "image:CatalogImage",
-    "brand",
-    "model",
-    "grade",
-    "generic",
-    "pack:Pack",
-  ],
+  ...VARIANT_CARD,
   CatalogVariantRef: ["id", "title"],
-  // A Studio-approved photograph (T71; ADR-046): its id, what it shows, its alt text and its public
-  // squares on the storage host; never its original, its rights or who approved it.
-  CatalogImage: ["id", "kind", "alt_text", "sizes:CatalogImageSize[]"],
-  CatalogImageSize: ["width", "url"],
 };
 
 /**
@@ -118,6 +130,15 @@ export const UNIONS: Readonly<
     members: { choice: "ChoiceValue", number: "NumberValue", boolean: "BooleanValue" },
   },
   CatalogEntry: { key: "kind", members: { family: "CatalogFamilyEntry", variant: "CatalogVariantEntry" } },
+  BranchProductResult: {
+    key: "outcome",
+    members: {
+      registered: "BranchProductRegistered",
+      changed: "BranchProductChanged",
+      unchanged: "BranchProductUnchanged",
+      rejected: "BranchProductRejected",
+    },
+  },
 };
 
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
@@ -305,16 +326,18 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     PackSize: ["value", "unit"],
     Spec: ["key", "label", "value"],
     VariantRef: ["id", "label"],
-    // A branch's stock and its history (M11; spec §9): counts and movements, the person who recorded
-    // one by their name, never Studio's operator (a merge says `studio` alone: stock.ts `movementOf`).
+    // A branch's stock and its history (M11; spec §9): counts and movements, each line's and
+    // movement's condition (ADR-052), the person who recorded one by their name, never Studio's
+    // operator (a merge says `studio` alone: stock.ts `movementOf`).
     StockPage: ["items:StockLine[]", "next_cursor"],
-    StockLine: ["variant:VariantRef", "counts:StockCounts", "version", "updated_at"],
+    StockLine: ["variant:VariantRef", "condition", "counts:StockCounts", "version", "updated_at"],
     StockCounts: ["on_hand", "free", "reserved", "pooled"],
     StockMovementPage: ["items:StockMovement[]", "next_cursor"],
     StockMovement: [
       "id",
       "branch_id",
       "variant:VariantRef",
+      "condition",
       "reason",
       "on_hand_delta",
       "free_delta",
@@ -327,6 +350,31 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "recorded_at",
     ],
     "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
+    // Mes produits (M07; cat §5.1): the branch's registrations, each with its variant's card and
+    // approved photograph, its condition, state and availability; who registered or changed one is
+    // the audit trail's, never the answer's. A batch's rows answer as sent, with their registration
+    // or their reason (cat §12.1).
+    BranchProductPage: ["items:BranchProduct[]", "next_cursor"],
+    BranchProduct: [
+      "id",
+      "branch:BranchRef",
+      "variant:CatalogVariantSummary",
+      "variant_status",
+      "condition",
+      "state",
+      "availability",
+      "confirmed_at",
+      "version",
+      "registered_at",
+      "updated_at",
+    ],
+    BranchProductBatch: ["id", "branch:BranchRef", "results:BranchProductResult[]", "server_time"],
+    BranchProductRegistered: ["outcome", "variant_id", "condition", "registration:BranchProduct"],
+    BranchProductChanged: ["outcome", "registration_id", "registration:BranchProduct"],
+    BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration:BranchProduct"],
+    BranchProductRejected: ["outcome", "variant_id", "condition", "registration_id", "reason"],
+    ...VARIANT_CARD,
+    ...STATED,
   },
   storefront: {
     StorefrontPreview: ["storefront:PublicStorefront", "published", "server_time"],
@@ -458,7 +506,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "expires_at",
       "server_time",
     ],
-    "VariantMergePreview.affected": ["branches", "stock_lines", "units"],
+    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations"],
     VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names (a branch's with its zone), a
     // preview's counts, the history with its operators; the merchants with their branches for the

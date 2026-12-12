@@ -236,6 +236,11 @@ export const VariantMergePreview = named(
       branches: count("Branches that stock the duplicate."),
       stock_lines: count("The duplicate's stock lines, each added into the target's line at its branch."),
       units: count("Units on hand those lines hold."),
+      registrations: opt(
+        count(
+          "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c.",
+        ),
+      ),
     }),
     expires_at: instant("When the preview can no longer be applied."),
     server_time: serverTime(),

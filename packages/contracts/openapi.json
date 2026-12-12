@@ -5955,7 +5955,7 @@
       "get": {
         "operationId": "listBranchStock",
         "summary": "Read a branch's stock",
-        "description": "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant.",
+        "description": "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant, in each condition it holds (ADR-052).",
         "parameters": [
           {
             "name": "branch_id",
@@ -5974,6 +5974,14 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "condition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemCondition"
             }
           },
           {
@@ -6023,6 +6031,7 @@
                             "id": "var_smart_tv_43",
                             "label": "Smart TV 43 pouces"
                           },
+                          "condition": "new",
                           "counts": {
                             "on_hand": 50,
                             "free": 15,
@@ -6183,6 +6192,7 @@
                         "id": "var_smart_tv_43",
                         "label": "Smart TV 43 pouces"
                       },
+                      "condition": "new",
                       "reason": "received",
                       "on_hand_delta": 10,
                       "free_delta": 10,
@@ -6365,6 +6375,14 @@
             }
           },
           {
+            "name": "condition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemCondition"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -6413,6 +6431,7 @@
                             "id": "var_smart_tv_43",
                             "label": "Smart TV 43 pouces"
                           },
+                          "condition": "new",
                           "reason": "count",
                           "on_hand_delta": -1,
                           "free_delta": -1,
@@ -32687,7 +32706,8 @@
                       "affected": {
                         "branches": 1,
                         "stock_lines": 1,
-                        "units": 2
+                        "units": 2,
+                        "registrations": 1
                       },
                       "expires_at": "2026-12-02T09:10:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -38850,8 +38870,7 @@
         "required": [
           "id",
           "kind",
-          "title",
-          "nameable"
+          "title"
         ],
         "properties": {
           "id": {
@@ -38867,7 +38886,7 @@
           },
           "nameable": {
             "type": "boolean",
-            "description": "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way."
+            "description": "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way. The API always sends it; it is optional only so that a client written before it still reads the answer."
           }
         }
       },
@@ -44532,6 +44551,9 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
           "counted_on_hand": {
             "type": "integer",
             "minimum": 0,
@@ -44603,6 +44625,9 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
           "quantity": {
             "type": "integer",
             "minimum": 1,
@@ -44625,10 +44650,11 @@
         "additionalProperties": false
       },
       "StockLine": {
-        "description": "One variant's stock at a branch.",
+        "description": "One variant's stock at a branch, in one condition (ADR-052).",
         "type": "object",
         "required": [
           "variant",
+          "condition",
           "counts",
           "version",
           "updated_at"
@@ -44636,6 +44662,9 @@
         "properties": {
           "variant": {
             "$ref": "#/components/schemas/VariantRef"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "counts": {
             "$ref": "#/components/schemas/StockCounts"
@@ -44660,6 +44689,7 @@
           "id",
           "branch_id",
           "variant",
+          "condition",
           "reason",
           "on_hand_delta",
           "free_delta",
@@ -44683,6 +44713,9 @@
           },
           "variant": {
             "$ref": "#/components/schemas/VariantRef"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "reason": {
             "$ref": "#/components/schemas/StockMovementReason"
@@ -44748,7 +44781,7 @@
         }
       },
       "StockMovementCreate": {
-        "description": "A stock movement a branch records (M11), by its reason. In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
+        "description": "A stock movement a branch records (M11), by its reason, on the line of its variant in its `condition`, new when left out (ADR-052). In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/StockReceipt"
@@ -44807,7 +44840,7 @@
         ]
       },
       "StockPage": {
-        "description": "A page of a branch's stock lines, by variant label.",
+        "description": "A page of a branch's stock lines, by variant label, then condition (new first).",
         "type": "object",
         "required": [
           "items"
@@ -44844,6 +44877,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "quantity": {
             "type": "integer",
@@ -44883,6 +44919,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "quantity": {
             "type": "integer",
@@ -48802,6 +48841,11 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Units on hand those lines hold."
+              },
+              "registrations": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c."
               }
             }
           },

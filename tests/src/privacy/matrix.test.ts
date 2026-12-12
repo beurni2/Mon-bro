@@ -93,8 +93,9 @@ describe("the privacy matrix", () => {
 
   // The run is every row's states, as every role, each with its guessed and malformed ids and a
   // fresh session per request: thousands of answers, one at a time, growing with each slice. Its
-  // time limit is the run's size, not something it checks.
-  it("finds nothing wrong in any cell, answer or log line", { timeout: 10 * 60_000 }, async () => {
+  // time limit is the run's size, not something it checks: ten minutes until slice 2c's
+  // registrations brought `ci`'s run near it (549 s before them), fifteen since.
+  it("finds nothing wrong in any cell, answer or log line", { timeout: 15 * 60_000 }, async () => {
     const report = await runMatrix({ matrix: MATRIX, world, build });
     expect(report.findings).toEqual([]);
     // Each row, each state, each role at least once.
