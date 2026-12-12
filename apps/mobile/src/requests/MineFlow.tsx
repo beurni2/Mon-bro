@@ -6,19 +6,25 @@
 // its budget never reaches the phone's storage (T8); while it's open, a read again that stops shows
 // the request from memory under "Hors connexion" and the time of its answer (T52), or the failure. A request that isn't there, or isn't the buyer's,
 // reads as gone (T7). A guest has no requests: B08 / Aucune recherche, with "Créer une recherche".
+// The detail's commands (part 4e) are src/requests/ManageFlow.tsx's: closing, and reopening a
+// fulfilled request, ask first, on the detail itself; Android's Back closes the question.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { intentQuery, myIntentsQuery } from "../api/intents.ts";
+import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
+import { ManageAsk, type RequestManage } from "../screens/Manage.tsx";
 import { Request, RequestWaiting, type RequestStale, type RequestStopped } from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
+import { useFocusOnClose } from "../ui/a11y.ts";
+import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
 
 const LIST = "/recherches";
@@ -97,6 +103,26 @@ export function MineDetailScreen() {
     enabled: intentId !== "",
     refetchOnMount: "always",
   });
+  const found = intent.data?.data;
+  const manage = useManage(found);
+  const asking = manage.ask !== null;
+  const { dismiss } = manage;
+  // Android's Back closes the question (nothing while its command is out), never the request.
+  useEffect(() => {
+    if (!asking) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      dismiss();
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [asking, dismiss]);
+  // The button that opened the question has the reader's focus again once it closes.
+  const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
+  useFocusOnClose(asking, opener);
+  // iOS's swipe back would leave the request: off while a question shows.
+  const options = <Stack.Screen options={{ gestureEnabled: !asking }} />;
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.navigate(LIST);
@@ -116,7 +142,6 @@ export function MineDetailScreen() {
         .catch(() => undefined);
     })();
   };
-  const found = intent.data?.data;
   if (intentId === "" || found === null || !found) {
     const stopped: RequestStopped =
       intentId === "" || found === null
@@ -126,7 +151,12 @@ export function MineDetailScreen() {
           : intent.error && intent.fetchStatus !== "fetching"
             ? { kind: "failed" }
             : { kind: "loading" };
-    return <RequestWaiting onBack={back} stopped={stopped} onRetry={retry} />;
+    return (
+      <>
+        {options}
+        <RequestWaiting onBack={back} stopped={stopped} onRetry={retry} />
+      </>
+    );
   }
   const stopped: RequestStale | null =
     !online || offline(intent)
@@ -134,14 +164,67 @@ export function MineDetailScreen() {
       : intent.error && intent.fetchStatus !== "fetching"
         ? { kind: "failed", onRetry: retry }
         : null;
+  if (manage.ask) {
+    return (
+      <>
+        {options}
+        <ManageAsk
+          ask={manage.ask.which}
+          title={found.product.title}
+          onBack={dismiss}
+          onConfirm={manage.confirm}
+          busy={manage.busy !== null}
+          notice={manage.askNotice}
+          onRetry={manage.askRetry}
+        />
+      </>
+    );
+  }
+  const state = stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time);
+  const commands: RequestManage = {
+    busy: manage.busy,
+    notice: manage.notice,
+    onRetry: manage.retry,
+    reopenedAt: manage.reopenedAt,
+    ...(state === "active"
+      ? {
+          onZones: () => {
+            router.push({ pathname: "/recherches/[id]/zones", params: { id: found.id } });
+          },
+          onExtend: () => {
+            manage.run("extend");
+          },
+          onClose: () => {
+            manage.open("close");
+          },
+        }
+      : state === "expired"
+        ? {
+            onReopen: () => {
+              manage.run("reopen");
+            },
+          }
+        : state === "fulfilled"
+          ? {
+              onReopen: () => {
+                manage.open("reopen");
+              },
+            }
+          : {}),
+  };
   return (
-    <Request
-      intent={found}
-      stopped={stopped}
-      onBack={back}
-      onHelp={() => {
-        openSite("aide");
-      }}
-    />
+    <>
+      {options}
+      <Request
+        intent={found}
+        stopped={stopped}
+        onBack={back}
+        onHelp={() => {
+          openSite("aide");
+        }}
+        manage={commands}
+        openerRef={opener}
+      />
+    </>
   );
 }

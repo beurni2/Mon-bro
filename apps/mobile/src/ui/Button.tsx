@@ -2,6 +2,7 @@
 // components/): 48-point minimum, radius 12, forest fill, surface outline or text only; pressed
 // shows an inner ring and an underline; disabled is cream with a dashed edge, never colour alone
 // (T49); busy shows the spinner beside the busy label, and says so to a screen reader (ux §03).
+import type { ComponentRef, Ref } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "./Icon.tsx";
@@ -18,12 +19,26 @@ type Props = {
   icon?: IconName;
   hint?: string;
   testID?: string;
+  /** For the reader's focus to come back to it (src/ui/a11y.ts `useFocusOnClose`). */
+  ref?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
 };
 
-export function Button({ label, onPress, kind = "primary", disabled, busy, busyLabel, icon, hint, testID }: Props) {
+export function Button({
+  label,
+  onPress,
+  kind = "primary",
+  disabled,
+  busy,
+  busyLabel,
+  icon,
+  hint,
+  testID,
+  ref,
+}: Props) {
   const inactive = Boolean(disabled) || Boolean(busy);
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       onPress={inactive ? undefined : onPress}
       accessibilityRole="button"

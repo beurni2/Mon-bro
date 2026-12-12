@@ -6,13 +6,16 @@
 // - F22 · En pause ou réservée: "Réservée", "Nouvelles offres en pause"; the reservation's own card
 //   is slice 7's, and "Voir les 2 offres reçues" slice 5's.
 // - F23 · Fermée: "Fermée par toi le …", "Ta recherche est fermée", and its history's count.
-// - F24 · Expirée: "Ta recherche a expiré", with its date. "Rouvrir ma recherche" is part 4e's.
+// - F24 · Expirée: "Ta recherche a expiré", with its date, and "Rouvrir ma recherche" at the foot.
+// - F25 · Rouverte: "Recherche rouverte pour un autre article", once a fulfilled request opened again.
+// The commands (part 4e; src/screens/Manage.tsx) come with `manage`: F20's under an active request,
+// F24's under an expired one, "Rouvrir pour un autre article" under a fulfilled one; none for a
+// reserved, closed or removed one (the contract refuses them). "Modifier ma recherche" is part 4f's.
 // Built from components: offers received (comparing them is slice 5's B09), fulfilled ("Terminée"),
 // removed by Mon Bro (FQ74: "Retirée par Mon Bro" with the way to the help pages, never a reason),
 // the product archived since, being read, stopped, not there (T7), and shown from memory when a
-// read again stopped (offline with the time of the last answer, T52, or failed). The edit, extend, close and
-// reopen commands are part 4e's. The frames' "RCH-4827" has no field in the contract (FQ48): the
-// version is said alone.
+// read again stopped (offline with the time of the last answer, T52, or failed). The frames'
+// "RCH-4827" has no field in the contract (FQ48): the version is said alone.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { StyleSheet, View } from "react-native";
 
@@ -20,10 +23,12 @@ import { stateNow } from "../api/intents.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
 import { countText } from "../requests/terms.ts";
+import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { ActiveCommands, ManageNoticePanel, Reopened, type OpenerRef, type RequestManage } from "./Manage.tsx";
 import { DateLine, PrivateBudget, ZonesLine } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -93,12 +98,18 @@ export function Request({
   onBack,
   onHelp,
   stopped,
+  manage,
+  openerRef,
 }: {
   intent: IntentBody;
   onBack: () => void;
   /** "Contacter l’aide", for a request Mon Bro removed (FQ74). */
   onHelp: () => void;
   stopped?: RequestStale | null | undefined;
+  /** The commands its state allows, their progress and their last result (part 4e). */
+  manage?: RequestManage | undefined;
+  /** The button that opens a question: "Fermer ma recherche", or "Rouvrir pour un autre article". */
+  openerRef?: OpenerRef | undefined;
 }) {
   const now = intent.server_time;
   const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
@@ -109,8 +120,29 @@ export function Request({
     tb("mine.quantityLine", { count: countText(intent.quantity) }),
   ].join(" · ");
   const published = dated("publishedAt", intent.created_at, now);
+  const reopenedAt = state === "active" ? (manage?.reopenedAt ?? null) : null;
+  // F24's "Rouvrir ma recherche", or a fulfilled request's "Rouvrir pour un autre article".
+  const reopen =
+    manage?.onReopen && (state === "expired" || state === "fulfilled") ? (
+      <Button
+        label={state === "expired" ? tb("manage.reopen") : tb("manage.reopenAnother")}
+        onPress={manage.onReopen}
+        busy={manage.busy === "reopen"}
+        busyLabel={tb("manage.reopening")}
+        disabled={manage.busy !== null && manage.busy !== undefined && manage.busy !== "reopen"}
+        ref={state === "fulfilled" ? openerRef : undefined}
+        testID="manage-reopen"
+      />
+    ) : undefined;
   return (
-    <Screen title={tb("mine.detailTitle")} onBack={onBack} backLabel={tb("mine.backList")} tabbed testID="request">
+    <Screen
+      title={tb("mine.detailTitle")}
+      onBack={onBack}
+      backLabel={tb("mine.backList")}
+      tabbed
+      dock={reopen}
+      testID="request"
+    >
       {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="request" /> : null}
       {stopped?.kind === "failed" ? (
         <FailurePanel
@@ -137,11 +169,13 @@ export function Request({
       <View>
         <Badge label={tb(`mine.states.${state}`)} testID="request-state" />
       </View>
+      {manage?.notice ? <ManageNoticePanel notice={manage.notice} onRetry={manage.onRetry} /> : null}
       {state === "closed" ? (
         <DateLine {...dated("closedBy", intent.updated_at, now)} testID="request-closed-at" />
       ) : null}
+      {reopenedAt ? <Reopened at={reopenedAt} now={now} /> : null}
       {state === "active" ? <PrivateBudget budget={intent.max_total_xof} quantity={intent.quantity} /> : null}
-      {state === "active" && intent.offers_received === 0 ? (
+      {state === "active" && !reopenedAt && intent.offers_received === 0 ? (
         <StatusCard icon="clock" title={tb("mine.noAnswerTitle")} testID="request-no-answer">
           <Txt>
             {intent.eligible_branches === 0
@@ -156,7 +190,7 @@ export function Request({
           </Txt>
         </StatusCard>
       ) : null}
-      {state === "active" && intent.offers_received > 0 ? (
+      {state === "active" && !reopenedAt && intent.offers_received > 0 ? (
         <StatusCard
           icon="tag"
           title={
@@ -213,6 +247,7 @@ export function Request({
         <DateLine {...dated("validUntil", intent.expires_at, now)} testID="request-valid-until" />
       ) : null}
       {state === "active" ? <ZonesLine names={intent.zones.map((zone) => zone.name)} testID="request-zones" /> : null}
+      {state === "active" && manage ? <ActiveCommands manage={manage} openerRef={openerRef} /> : null}
     </Screen>
   );
 }

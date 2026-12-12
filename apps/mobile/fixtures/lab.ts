@@ -440,6 +440,12 @@ export const labMine = {
   },
   closedAt: "2026-12-02T14:10:00.000Z",
   expiredRead: "2026-12-09T10:05:00.000Z",
+  /** Part 4e: F25's reopening on the 9th at 10:05, for seven days; and an extension read on the 8th
+   * at 10:05, for seven days from then. */
+  reopenedAt: "2026-12-09T10:05:00.000Z",
+  reopenedUntil: "2026-12-16T10:05:00.000Z",
+  extendedRead: "2026-12-08T10:05:00.000Z",
+  extendedUntil: "2026-12-15T10:05:00.000Z",
   /** B08's list (built from components): the television in progress with 2 offers, a rice sack
    * reserved, and, in its history, a fan closed and a phone expired. */
   items: [
