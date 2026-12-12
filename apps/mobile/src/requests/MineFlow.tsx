@@ -6,19 +6,24 @@
 // its budget never reaches the phone's storage (T8); while it's open, a read again that stops shows
 // the request from memory under "Hors connexion" and the time of its answer (T52), or the failure. A request that isn't there, or isn't the buyer's,
 // reads as gone (T7). A guest has no requests: B08 / Aucune recherche, with "Créer une recherche".
+// The detail's commands (part 4e) are src/requests/ManageFlow.tsx's: closing, and reopening a
+// fulfilled request, ask first, on the detail itself; Android's Back closes the question.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { intentQuery, myIntentsQuery } from "../api/intents.ts";
+import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
+import { ManageAsk, type RequestManage } from "../screens/Manage.tsx";
 import { Request, RequestWaiting, type RequestStale, type RequestStopped } from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
+import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
 
 const LIST = "/recherches";
@@ -97,6 +102,20 @@ export function MineDetailScreen() {
     enabled: intentId !== "",
     refetchOnMount: "always",
   });
+  const manage = useManage();
+  const asking = manage.ask !== null;
+  const { setAsk } = manage;
+  // Android's Back closes the question (nothing while its command is out), never the request.
+  useEffect(() => {
+    if (!asking) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setAsk(null);
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [asking, setAsk]);
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.navigate(LIST);
@@ -134,14 +153,65 @@ export function MineDetailScreen() {
       : intent.error && intent.fetchStatus !== "fetching"
         ? { kind: "failed", onRetry: retry }
         : null;
+  const options = <Stack.Screen options={{ gestureEnabled: !asking }} />;
+  if (manage.ask) {
+    const action = manage.ask;
+    return (
+      <>
+        {options}
+        <ManageAsk
+          ask={action}
+          title={found.product.title}
+          onBack={() => {
+            manage.setAsk(null);
+          }}
+          onConfirm={() => void manage.run(action, found)}
+          busy={manage.busy !== null}
+          notice={manage.notice}
+          onRetry={() => void manage.run(action, found)}
+        />
+      </>
+    );
+  }
+  const state = stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time);
+  const last = manage.last;
+  const commands: RequestManage = {
+    busy: manage.busy,
+    notice: manage.notice,
+    reopenedAt: manage.reopenedAt,
+    onRetry: last ? () => void manage.run(last, found) : undefined,
+    ...(state === "active"
+      ? {
+          onZones: () => {
+            router.push({ pathname: "/recherches/[id]/zones", params: { id: found.id } });
+          },
+          onExtend: () => void manage.run("extend", found),
+          onClose: () => {
+            manage.setAsk("close");
+          },
+        }
+      : state === "expired"
+        ? { onReopen: () => void manage.run("reopen", found) }
+        : state === "fulfilled"
+          ? {
+              onReopen: () => {
+                manage.setAsk("reopen");
+              },
+            }
+          : {}),
+  };
   return (
-    <Request
-      intent={found}
-      stopped={stopped}
-      onBack={back}
-      onHelp={() => {
-        openSite("aide");
-      }}
-    />
+    <>
+      {options}
+      <Request
+        intent={found}
+        stopped={stopped}
+        onBack={back}
+        onHelp={() => {
+          openSite("aide");
+        }}
+        manage={commands}
+      />
+    </>
   );
 }

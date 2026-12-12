@@ -20,10 +20,12 @@ import type {
   CategoryList,
   CategorySchema,
   Intent,
+  IntentChange,
   IntentCreate,
   IntentPage,
   IntentPreview,
   IntentPreviewRequest,
+  IntentRevision,
   LocalityList,
   Me,
   Merchant,
@@ -84,6 +86,8 @@ export type IntentCreateBody = Static<typeof IntentCreate>;
 export type IntentBody = Static<typeof Intent>;
 export type IntentPageBody = Static<typeof IntentPage>;
 export type IntentSummaryBody = IntentPageBody["items"][number];
+export type IntentChangeBody = Static<typeof IntentChange>;
+export type IntentRevisionBody = Static<typeof IntentRevision>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -704,6 +708,16 @@ export const isIntent = (value: unknown): value is IntentBody =>
   isInstant(value.expires_at) &&
   isInstant(value.created_at) &&
   isInstant(value.updated_at) &&
+  isInstant(value.server_time);
+
+/** `PATCH /v1/intents/{id}` (B08, part 4e): the request after an edit, whether it made a new
+ * revision, and the offers it names to reconfirm or withdrawn (FQ69). */
+export const isIntentRevision = (value: unknown): value is IntentRevisionBody =>
+  isObject(value) &&
+  isIntent(value.intent) &&
+  typeof value.material === "boolean" &&
+  isListOf(value.reconfirm_offer_ids, isText) &&
+  isListOf(value.withdrawn_offer_ids, isText) &&
   isInstant(value.server_time);
 
 /** A request in the buyer's list (B08), without its budget or photos. */

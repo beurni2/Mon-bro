@@ -578,7 +578,77 @@ const summaryOf = (intent: FakeIntent) => ({
   updated_at: intent.updated_at,
 });
 
-function intentsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+/** A request's state as the server reads it now: an active one past its expiry has expired (T1). */
+const intentStateNow = (intent: FakeIntent) =>
+  intent.state === "active" && Date.parse(intent.expires_at) <= Date.parse(world.intentTime) ? "expired" : intent.state;
+
+/** Part 4e's commands on one request, as the contract describes them (`renewIntent`, `closeIntent`,
+ * `updateIntent` with zones added): `If-Match` first, then the state, then eligibility. */
+function intentCommand(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const match = /^\/v1\/intents\/([^/]+?)(\/renewal|\/closure)?$/.exec(path);
+  if (!match || !(method === "PATCH" ? match[2] === undefined : method === "POST" && match[2] !== undefined))
+    return null;
+  const intent = world.intents.find((each) => each.id === match[1]);
+  if (!intent) return refusal(404, "NOT_FOUND");
+  if (ifMatch !== `"${String(intent.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: intent.version });
+  const state = intentStateNow(intent);
+  const now = world.intentTime;
+  const later = new Date(Date.parse(now) + WEEK_MS).toISOString();
+  if (match[2] === "/renewal") {
+    if (state !== "active" && state !== "expired" && state !== "fulfilled") return refusal(409, "STATE_CONFLICT");
+    if (world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+    Object.assign(intent, {
+      state: "active",
+      revision: intent.revision + (state === "fulfilled" ? 1 : 0),
+      version: intent.version + 1,
+      eligible_branches: world.eligible,
+      expires_at: later,
+      updated_at: now,
+    });
+    return json(201, { ...intent, server_time: now });
+  }
+  if (match[2] === "/closure") {
+    if (state !== "active" && state !== "expired") return refusal(409, "STATE_CONFLICT");
+    Object.assign(intent, { state: "closed", version: intent.version + 1, updated_at: now });
+    return json(201, { ...intent, server_time: now });
+  }
+  const sent = body as { extra_zone_ids?: string[] };
+  if (Object.keys(sent).length !== 1 || !Array.isArray(sent.extra_zone_ids) || sent.extra_zone_ids.length === 0)
+    return refusal(422, "INVALID_REQUEST", { param: "extra_zone_ids" });
+  if (state === "expired") return refusal(409, "INTENT_EXPIRED");
+  if (state !== "active") return refusal(409, "STATE_CONFLICT");
+  const open = world.openZones.map((zone) => zone.id);
+  if (sent.extra_zone_ids.some((id) => !open.includes(id)))
+    return refusal(422, "ZONE_NOT_ACTIVE", { param: "extra_zone_ids" });
+  if (world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+  const added = world.openZones.filter(
+    (zone) => sent.extra_zone_ids?.includes(zone.id) && !intent.zones.some((one) => one.id === zone.id),
+  );
+  Object.assign(intent, {
+    zones: [...intent.zones, ...added],
+    version: intent.version + 1,
+    eligible_branches: world.eligible,
+    updated_at: now,
+  });
+  return json(200, {
+    intent: { ...intent, server_time: now },
+    material: false,
+    reconfirm_offer_ids: [],
+    withdrawn_offer_ids: [],
+    server_time: now,
+  });
+}
+
+function intentsAnswer(
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  ifMatch: string | undefined,
+  body: unknown,
+): Response | null {
+  const command = intentCommand(method, path, ifMatch, body);
+  if (command) return command;
   if (method === "POST" && path === "/v1/intent-previews") {
     const sent = body as IntentTerms & { max_total_xof?: unknown };
     // A count never needs the budget (T8): one sent here is a leak.
@@ -1456,7 +1526,7 @@ export function answer(
     catalogAnswer(method, path, query, body) ??
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body) ??
-    intentsAnswer(method, path, query, body) ??
+    intentsAnswer(method, path, query, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");

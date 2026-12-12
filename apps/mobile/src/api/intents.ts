@@ -1,7 +1,11 @@
 // Trouve-moi ça's requests (B07, B08; spec §4, §28; ai §7.2, §7.3; docs/plans/stage-2-app-requests.md,
 // part 4c): the terms a draft would publish, how many branches they reach now (`previewIntent`,
 // naming none, T65, T73), the publish under one key across its retries (`createIntent`, T54), and
-// the buyer's own requests (`listMyIntents`, `getIntent`).
+// the buyer's own requests (`listMyIntents`, `getIntent`). Part 4e adds B08's commands: extend or
+// reopen (`renewIntent`), close (`closeIntent`) and zones added (`updateIntent` with
+// `extra_zone_ids` alone), each under its key (T54) and `If-Match` with the version read, so a
+// command made on a request another phone changed meanwhile is refused, never applied to terms the
+// buyer didn't see.
 // The budget goes only in the publish's body and comes back only in the buyer's own detail (T8): it
 // is never in a query's key, the list, or anything kept on the phone but the draft. The preview and
 // the detail are kept in memory only (the detail also holds the photos' signed URLs, T14); the
@@ -16,10 +20,12 @@ import {
   isIntent,
   isIntentPage,
   isIntentPreview,
+  isIntentRevision,
   type IntentBody,
   type IntentCreateBody,
   type IntentPreviewBody,
   type IntentPreviewRequestBody,
+  type IntentRevisionBody,
   type IntentSummaryBody,
 } from "./shapes.ts";
 
@@ -71,6 +77,54 @@ export const previewQuery = (send: Send, body: IntentPreviewRequestBody) => (): 
 /** `POST /v1/intents` under the command's key: the same key for every retry of the same press. */
 export const publishIntent = (send: Send, key: string, body: IntentCreateBody): Promise<Fetched<IntentBody>> =>
   fetched(send, { method: "POST", path: "/v1/intents", body, headers: commandHeaders(key) }, isIntent);
+
+/** `POST /v1/intents/{id}/renewal`: seven more days from now (an active or expired request), or a
+ * fulfilled one opened again for another unit, as a new revision. */
+export const renewIntent = (send: Send, key: string, intentId: string, version: number): Promise<Fetched<IntentBody>> =>
+  fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/intents/{intent_id}/renewal",
+      params: { intent_id: intentId },
+      headers: commandHeaders(key, version),
+    },
+    isIntent,
+  );
+
+/** `POST /v1/intents/{id}/closure`: no new offer from now; nothing opens it again. */
+export const closeIntent = (send: Send, key: string, intentId: string, version: number): Promise<Fetched<IntentBody>> =>
+  fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/intents/{intent_id}/closure",
+      params: { intent_id: intentId },
+      headers: commandHeaders(key, version),
+    },
+    isIntent,
+  );
+
+/** `PATCH /v1/intents/{id}` with the zones added alone (T17: Mes zones never change here): nothing
+ * of the terms or the budget goes with them. The operation takes no idempotency key; `If-Match`
+ * makes a second try of one that went through a VERSION_CONFLICT, never a second change. */
+export const addIntentZones = (
+  send: Send,
+  intentId: string,
+  version: number,
+  zoneIds: readonly string[],
+): Promise<Fetched<IntentRevisionBody>> =>
+  fetched(
+    send,
+    {
+      method: "PATCH",
+      path: "/v1/intents/{intent_id}",
+      params: { intent_id: intentId },
+      body: { extra_zone_ids: [...zoneIds] },
+      headers: commandHeaders(null, version),
+    },
+    isIntentRevision,
+  );
 
 /** `GET /v1/intents/{id}`: the buyer's own request, or null for one that isn't there or isn't theirs
  * (T7: the server can't tell them apart either). Memory only. */
