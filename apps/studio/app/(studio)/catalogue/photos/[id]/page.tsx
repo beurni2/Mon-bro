@@ -8,9 +8,10 @@
 //   referrer, from the storage origin alone (src/photos.ts pickReadUrl), with its expiry; "Dérivés
 //   prévus · 160, 320, 640 et 1 200 px" and its dimensions. Then the decision (./decision.tsx), with
 //   the variant search above it (`?variante=`, listStudioCatalog, variants only). Without the original
-//   shown, no decision is offered: the identity can't be checked.
+//   drawn by the browser (./original.tsx), no decision is offered: the identity can't be checked.
 // - approved, rejected, revoked: the record (what it shows, the rights, the source, the alt text, the
-//   operator and the time, the reason), the 320 px derivative once made, and the entries showing it.
+//   checksum of the checked original, the operator and the time, the reason; cat §4.2), the 320 px
+//   derivative once made, and the entries showing it.
 // The last refresh is the answer's `Date` header: an image carries no `server_time` (T52). Only the
 // fields shown reach the page (src/photos.ts pickPhoto). A session the API no longer takes (401) is
 // signed out at /deconnexion; a role the page lacks (403) shows the refused state; an image the API
@@ -26,6 +27,7 @@ import { storageOrigin } from "../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import {
   foundVariants,
+  moreVariants,
   kindWords,
   photoIdOf,
   pickPhoto,
@@ -48,6 +50,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { CatalogSections } from "../../sections.tsx";
 import { PhotoSquare } from "../photo-square.tsx";
 import { PhotoDecision, type Found } from "./decision.tsx";
+import { OriginalSquares, OriginalWatch } from "./original.tsx";
 import { UNSENT } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("photos.image.pageTitle") };
@@ -115,6 +118,8 @@ export default async function PhotoPage({
   const storage = storageOrigin();
   const photo = result.ok ? pickPhoto(result.data, storage) : null;
   const href = `/catalogue/photos/${encodeURIComponent(imageId)}`;
+  // "Actualiser" reads the page again as it is, the variant's search with it.
+  const refresh = words === null ? href : `${href}?variante=${encodeURIComponent(words)}`;
   if (photo === null) {
     return (
       <>
@@ -167,7 +172,11 @@ export default async function PhotoPage({
   }
   const original = read?.ok === true ? pickReadUrl(read.data, storage) : null;
   const found: Found | null =
-    words === null || search === null ? null : { q: words, variants: search.ok ? foundVariants(search.data) : null };
+    words === null || search === null
+      ? null
+      : search.ok
+        ? { q: words, variants: foundVariants(search.data), more: moreVariants(search.data) }
+        : { q: words, variants: null, more: false };
 
   const answeredAt = result.ok ? result.answeredAt : undefined;
   const now = answeredAt ?? photo.decidedAt ?? photo.uploadedAt;
@@ -193,27 +202,30 @@ export default async function PhotoPage({
         )}
       </PageHead>
       <CatalogSections current="photos" />
-      <div className="recordgrid">
-        <div className="stack">
-          <StateCard photo={photo} original={original} href={href} when={when} />
-          {photo.state === "approved" || photo.state === "rejected" || photo.state === "revoked" ? (
-            <RecordCard photo={photo} when={when} />
-          ) : null}
+      <OriginalWatch>
+        <div className="recordgrid">
+          <div className="stack">
+            <StateCard photo={photo} original={original} href={refresh} when={when} />
+            {photo.state === "approved" || photo.state === "rejected" || photo.state === "revoked" ? (
+              <RecordCard photo={photo} when={when} />
+            ) : null}
+          </div>
+          <div className="stack">
+            <PhotoDecision
+              key={photo.id}
+              image={photo.id}
+              version={photo.version}
+              open={review && original !== null}
+              admin={admin}
+              found={found}
+              search={<VariantSearch href={href} words={words} found={found} />}
+              back={BACK}
+              initial={UNSENT}
+            />
+            {backLink}
+          </div>
         </div>
-        <div className="stack">
-          <PhotoDecision
-            image={photo.id}
-            version={photo.version}
-            open={review && original !== null}
-            admin={admin}
-            found={found}
-            search={<VariantSearch href={href} words={words} found={found} />}
-            back={BACK}
-            initial={UNSENT}
-          />
-          {backLink}
-        </div>
-      </div>
+      </OriginalWatch>
     </>
   );
 }
@@ -273,13 +285,7 @@ function StateCard({
           <h2 id="preview-title" className="card-lead">
             {t("photos.image.previewTitle")}
           </h2>
-          <div className="previewsquares">
-            <PreviewSquare url={original.url} size="large" alt={t("photos.image.originalAlt", { id: photo.id })} />
-            <div className="smallsquares">
-              <PreviewSquare url={original.url} size="list" alt="" />
-              <PreviewSquare url={original.url} size="thumb" alt="" />
-            </div>
-          </div>
+          <OriginalSquares url={original.url} alt={t("photos.image.originalAlt", { id: photo.id })} />
           {photo.width === null || photo.height === null ? null : (
             <p className="secondary">
               {t("photos.image.dimensions", { width: grouped(photo.width), height: grouped(photo.height) })}
@@ -300,33 +306,6 @@ function StateCard({
   }
 }
 
-const PREVIEW_WORDS = {
-  large: "photos.image.large",
-  list: "photos.image.list",
-  thumb: "photos.image.thumb",
-} as const;
-
-/** The original in one of F26's squares, whole on the neutral ground, with its caption. The smaller
- * two repeat the large one, so their alt text is empty. */
-function PreviewSquare({
-  url,
-  size,
-  alt,
-}: {
-  readonly url: string;
-  readonly size: keyof typeof PREVIEW_WORDS;
-  readonly alt: string;
-}) {
-  return (
-    <figure className={`previewsquare preview-${size}`}>
-      {/* The original for review, from the storage origin alone; see ../photo-square.tsx. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={alt} referrerPolicy="no-referrer" decoding="async" />
-      <figcaption className="secondary">{t(PREVIEW_WORDS[size])}</figcaption>
-    </figure>
-  );
-}
-
 /** A number of pixels with the French narrow no-break space between thousands: "1 400". */
 function grouped(value: number): string {
   return new Intl.NumberFormat("fr-FR").format(value);
@@ -335,7 +314,7 @@ function grouped(value: number): string {
 /** A decided image's record: what it shows, the rights, the source, the alt text, who decided and
  * when, the reason, and the entries showing it. */
 function RecordCard({ photo, when }: { readonly photo: Photo; readonly when: (at: string) => string }) {
-  const rows: [string, string][] = [];
+  const rows: [string, string, string?][] = [];
   if (photo.kind !== null) {
     rows.push([
       t("photos.image.kind"),
@@ -347,6 +326,7 @@ function RecordCard({ photo, when }: { readonly photo: Photo; readonly when: (at
   if (photo.rights !== null) rows.push([t("photos.image.rights"), rightsWords(photo.rights)]);
   if (photo.source !== null) rows.push([t("photos.image.source"), photo.source]);
   if (photo.alt !== null) rows.push([t("photos.image.alt"), photo.alt]);
+  if (photo.checksum !== null) rows.push([t("photos.image.checksum"), photo.checksum, "code"]);
   return (
     <>
       <section className="card stack" aria-labelledby="record-title">
@@ -355,10 +335,10 @@ function RecordCard({ photo, when }: { readonly photo: Photo; readonly when: (at
         </h2>
         {rows.length === 0 ? null : (
           <dl className="rows">
-            {rows.map(([label, value]) => (
+            {rows.map(([label, value, className]) => (
               <div key={label} className="row">
                 <dt>{label}</dt>
-                <dd>{value}</dd>
+                <dd className={className}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -435,7 +415,7 @@ function VariantSearch({
           className="search-input"
           maxLength={100}
           defaultValue={words ?? ""}
-          aria-describedby="variant-q-help"
+          aria-describedby="variant-q-help variant-error"
         />
         <p id="variant-q-help" className="secondary">
           {t("photos.decision.searchHelp")}
@@ -448,6 +428,10 @@ function VariantSearch({
       {found === null ? null : found.variants === null ? (
         <p className="field-error" role="alert">
           {t("photos.decision.variantsUnavailable")}
+        </p>
+      ) : found.more ? (
+        <p className="secondary" role="status">
+          {t("photos.decision.variantsMore", { q: found.q })}
         </p>
       ) : found.variants.length === 0 ? (
         <p className="secondary" role="status">

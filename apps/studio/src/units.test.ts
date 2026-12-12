@@ -224,8 +224,12 @@ describe("headers", () => {
 
   it("name the one storage origin for images and uploads, and nothing else", () => {
     const csp = contentSecurityPolicy("abc", false, "https://ref.supabase.co");
-    expect(csp).toContain("img-src 'self' https://ref.supabase.co;");
-    expect(csp).toContain("connect-src 'self' https://ref.supabase.co;");
+    // By its paths: the public derivatives and the signed originals; uploads to their signed URLs.
+    expect(csp).toContain(
+      "img-src 'self' https://ref.supabase.co/storage/v1/object/public/ https://ref.supabase.co/storage/v1/object/sign/;",
+    );
+    expect(csp).toContain("connect-src 'self' https://ref.supabase.co/storage/v1/object/upload/sign/;");
+    expect(csp).not.toMatch(/https:\/\/ref\.supabase\.co[ ;]/u);
     expect(csp).toContain("default-src 'self';");
     expect(csp).toContain("form-action 'self';");
   });

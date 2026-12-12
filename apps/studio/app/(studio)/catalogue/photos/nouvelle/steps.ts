@@ -56,8 +56,11 @@ export type TicketOutcome =
       readonly roles: readonly StudioRole[] | null;
       readonly reference: string;
     }
-  /** No storage origin, or a ticket Studio wouldn't send a file to: nothing is sent. */
+  /** No storage origin: nothing is asked. */
   | { readonly kind: "unconfigured"; readonly state: UploadState }
+  /** A ticket Studio won't send a file to (elsewhere than the storage origin's upload path, or
+   * declaring another type): the image exists, nothing is sent. */
+  | { readonly kind: "mismatch"; readonly state: UploadState; readonly image: string | null }
   | { readonly kind: "ended" };
 
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -116,7 +119,9 @@ export async function askTicket(
     const ticket = pickTicket(result.data, storage);
     // Storage is told the type the API was asked for, the file's own, or nothing is sent.
     const declared = ticket?.headers.find((header) => header.name.toLowerCase() === "content-type");
-    if (ticket === null || declared?.value.toLowerCase() !== facts.type) return { kind: "unconfigured", state };
+    if (ticket === null || declared?.value.toLowerCase() !== facts.type) {
+      return { kind: "mismatch", state, image: state.image ?? null };
+    }
     return { kind: "ticket", state, ticket };
   }
   if (result.kind === "unreachable") return { kind: "unknown", state: kept };

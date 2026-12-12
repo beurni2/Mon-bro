@@ -35,7 +35,7 @@ export function PhotoSquare({ photo }: { readonly photo: Photo }) {
       <span>{t("photos.square.title")}</span>
       {photo.kind === null ? null : <span className="imagekind">{kindWords(photo.kind)}</span>}
       <span className="missingcaption">
-        {photo.state === "approved" ? t("photos.square.preparing") : t("photos.square.missing")}
+        {photo.state === "approved" && !photo.withheld ? t("photos.square.preparing") : t("photos.square.missing")}
       </span>
     </div>
   );

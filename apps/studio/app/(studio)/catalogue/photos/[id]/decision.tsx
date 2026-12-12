@@ -7,10 +7,13 @@
 // then "Approuver l’image" or "Refuser avec ce motif". F26 puts the identity under the preview; here it
 // opens the form, which can't span the two columns around the variant's own search form. How the last
 // send ended shows above, and focus moves there, or to the first field a send lacked. The form posts
-// to the server action before the page's scripts run too (T13); what was chosen and typed is the
-// page's own state, kept on every failure (`sendWith`) and cleared once the decision is recorded.
+// to the server action (T13), but its buttons wait until the browser has drawn the original
+// (./original.tsx), which needs the page's scripts: an image never seen can't be approved, and once
+// the original failed, the form isn't offered. Enter in a text field sends nothing, so one key never
+// approves. What was chosen and typed is the page's own state, kept on every failure (`sendWith`) and
+// cleared once the decision is recorded.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   ALT_MAX,
@@ -31,6 +34,7 @@ import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { decisionStep } from "./actions.ts";
+import { useOriginalShown } from "./original.tsx";
 import type { DecisionState, Result } from "./steps.ts";
 
 /** The fields in the form's order, so a send lacking several focuses the first one shown. */
@@ -45,10 +49,17 @@ const TARGETS: Readonly<Record<DecisionField, string>> = {
   reason: "field-reason",
 };
 
-/** What the variant search found: its words, and the variants, or null when it couldn't be read. */
+/** Enter in a text field submits the form with its first button, "Approuver l’image": not here. */
+const noImplicitSend = (event: KeyboardEvent<HTMLInputElement>) => {
+  if (event.key === "Enter") event.preventDefault();
+};
+
+/** What the variant search found: its words, and the variants, or null when it couldn't be read; and
+ * whether more match than its first page. */
 export interface Found {
   readonly q: string;
   readonly variants: readonly FoundVariant[] | null;
+  readonly more: boolean;
 }
 
 function ResultPanel({
@@ -154,12 +165,21 @@ export function PhotoDecision({
   readonly initial: DecisionState;
 }) {
   const [state, act, pending] = useActionState(decisionStep, initial);
+  const shownOriginal = useOriginalShown();
+  const results = found?.variants ?? [];
   // What was chosen and typed, kept when the send didn't go through; a decision recorded starts the
   // form empty, also when the page was answered before its scripts ran.
   const typed = state.last !== undefined && state.last.result.kind !== "done" ? state.last.typed : null;
   const [kind, setKind] = useState<PhotoKind | null>(() => typed?.kind ?? null);
-  const [variant, setVariant] = useState<{ readonly id: string; readonly title: string } | null>(() =>
-    typed?.variant == null ? null : { id: typed.variant, title: typed.variant },
+  // A variant kept from the last send: as the search finds it, or by its id.
+  const [variant, setVariant] = useState<FoundVariant | null>(() =>
+    typed?.variant == null
+      ? null
+      : (results.find((item) => item.id === typed.variant) ?? {
+          id: typed.variant,
+          title: typed.variant,
+          draft: false,
+        }),
   );
   const [identity, setIdentity] = useState(() => typed?.identity ?? false);
   const [rights, setRights] = useState<Rights | null>(() => typed?.rights ?? null);
@@ -207,11 +227,9 @@ export function PhotoDecision({
   const ended = state.last?.result.kind === "forbidden" || state.last?.result.kind === "gone";
   // The variants offered: the search's, in its order, and the one chosen first when a later search
   // no longer finds it, so a choice is never lost.
-  const results = found?.variants ?? [];
-  const offered =
-    variant === null || results.some((item) => item.id === variant.id)
-      ? results
-      : [{ id: variant.id, title: variant.title, draft: false }, ...results];
+  const offered = variant === null || results.some((item) => item.id === variant.id) ? results : [variant, ...results];
+  // The buttons wait for the original to be drawn (and so for the page's scripts).
+  const blocked = pending || shownOriginal !== "shown";
 
   const error = (field: DecisionField, words: string, id = `${field}-error`) => (
     <p id={id} className="field-error" role="alert">
@@ -224,7 +242,7 @@ export function PhotoDecision({
       {state.last === undefined ? null : (
         <ResultPanel result={state.last.result} reason={state.last.typed.reason} back={back} />
       )}
-      {!open || ended ? null : admin ? (
+      {!open || ended || shownOriginal === "failed" ? null : admin ? (
         <>
           {search}
           <section className="card stack" aria-labelledby="identity-title">
@@ -272,7 +290,7 @@ export function PhotoDecision({
                         value={item.id}
                         checked={variant?.id === item.id}
                         onChange={() => {
-                          setVariant({ id: item.id, title: item.title });
+                          setVariant(item);
                         }}
                       />
                       <span>
@@ -319,6 +337,7 @@ export function PhotoDecision({
                   autoComplete="off"
                   aria-invalid={missing("source")}
                   aria-describedby="source-help source-error"
+                  onKeyDown={noImplicitSend}
                   value={source}
                   onChange={(event) => {
                     setSource(event.target.value);
@@ -362,6 +381,7 @@ export function PhotoDecision({
                   autoComplete="off"
                   aria-invalid={missing("alt")}
                   aria-describedby="alt-help alt-error"
+                  onKeyDown={noImplicitSend}
                   value={alt}
                   onChange={(event) => {
                     setAlt(event.target.value);
@@ -384,12 +404,31 @@ export function PhotoDecision({
                 onBlur={() => undefined}
               />
               <p className="secondary">{t("photos.decision.footer")}</p>
-              <button type="submit" name="outcome" value="approve" className="primary wide-button" disabled={pending}>
+              <button
+                type="submit"
+                name="outcome"
+                value="approve"
+                className="primary wide-button"
+                disabled={blocked}
+                aria-describedby={shownOriginal === "shown" ? undefined : "decision-waiting"}
+              >
                 {pending ? t("photos.decision.sending") : t("photos.decision.approve")}
               </button>
-              <button type="submit" name="outcome" value="reject" className="secondary-button wide" disabled={pending}>
+              <button
+                type="submit"
+                name="outcome"
+                value="reject"
+                className="secondary-button wide"
+                disabled={blocked}
+                aria-describedby={shownOriginal === "shown" ? undefined : "decision-waiting"}
+              >
                 {t("photos.decision.reject")}
               </button>
+              {shownOriginal === "shown" ? null : (
+                <p id="decision-waiting" className="secondary">
+                  {t("photos.decision.waitingOriginal")}
+                </p>
+              )}
             </form>
           </section>
         </>

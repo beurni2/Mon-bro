@@ -2230,7 +2230,7 @@
     },
     "refusals": {
       "type": "Le fichier n’est pas une image JPEG, PNG ou WebP.",
-      "size": "Le fichier dépasse 10 Mo.",
+      "size": "Le fichier dépasse 10 Mo.",
       "dimensions": "Les dimensions de l’image ne conviennent pas au catalogue.",
       "unreadable": "Le fichier n’a pas pu être lu."
     },
@@ -2272,9 +2272,9 @@
     },
     "upload": {
       "title": "Ajouter une photo",
-      "sub": "Photothèque · JPEG, PNG ou WebP, 10 Mo au plus",
+      "sub": "Photothèque · JPEG, PNG ou WebP, 10 Mo au plus",
       "fileLabel": "Fichier de la photo",
-      "fileHelp": "JPEG, PNG ou WebP, 10 Mo au plus. Mon Bro vérifie le fichier, retire ses métadonnées et garde l’original privé : rien n’est public avant l’approbation.",
+      "fileHelp": "JPEG, PNG ou WebP, 10 Mo au plus. Mon Bro vérifie le fichier, retire ses métadonnées et garde l’original privé : rien n’est public avant l’approbation.",
       "rightsNote": "N’envoyez qu’une photo que Mon Bro a le droit de montrer, jamais une image copiée d’un site.",
       "submit": "Envoyer la photo",
       "preparing": "Préparation de l’envoi…",
@@ -2282,12 +2282,13 @@
       "waiting": "Le bouton s’active une fois la page chargée.",
       "missingFile": "Choisissez un fichier.",
       "badType": "Ce type de fichier n’est pas accepté : JPEG, PNG ou WebP.",
-      "tooLarge": "Ce fichier dépasse 10 Mo.",
+      "tooLarge": "Ce fichier dépasse 10 Mo.",
       "empty": "Ce fichier est vide.",
       "putFailedTitle": "Fichier non envoyé",
       "putFailed": "L’envoi du fichier n’a pas abouti. Réessayez : la même image sera reprise.",
       "retry": "Réessayer l’envoi",
       "seeImage": "Voir l’image {id}",
+      "mismatch": "Le stockage indiqué pour ce fichier n’est pas celui de Mon Bro : rien n’a été envoyé. L’image reste en attente de son fichier.",
       "unknownTitle": "Envoi peut-être préparé",
       "unknown": "Le service n’a pas répondu : l’image a peut-être été créée. Réessayez sans changer de fichier : elle ne le sera qu’une fois.",
       "failedTitle": "Envoi non préparé",
@@ -2307,7 +2308,7 @@
       "notFound": "Cette image n’existe pas ou n’est plus accessible.",
       "unavailableTitle": "Image indisponible",
       "uploadingTitle": "Fichier en attente",
-      "uploading": "Le fichier n’est pas encore arrivé. Si l’envoi a été interrompu, envoyez la photo à nouveau.",
+      "uploading": "Le fichier n’est pas encore arrivé. Si l’envoi a été interrompu, ajoutez la photo à nouveau : une nouvelle image sera créée, et celle-ci restera en attente.",
       "checkingTitle": "Vérification du fichier en cours",
       "checking": "Mon Bro vérifie le type, les dimensions et le contenu du fichier, et retire ses métadonnées. Actualisez dans un instant.",
       "refusedTitle": "Fichier refusé",
@@ -2317,7 +2318,7 @@
       "large": "Original",
       "list": "80 px · aperçu de liste",
       "thumb": "48 px · miniature",
-      "planned": "Dérivés prévus · 160, 320, 640 et 1 200 px",
+      "planned": "Dérivés prévus · 160, 320, 640 et 1 200 px",
       "dimensions": "Original · {width} × {height} px",
       "until": "Aperçu de l’original valable jusqu’à {time}. Actualisez pour le revoir.",
       "originalUnavailableTitle": "Original indisponible",
@@ -2335,7 +2336,6 @@
       "reason": "Motif",
       "usedByTitle": "Entrées qui la montrent",
       "usedByNone": "Aucune entrée ne la montre pour l’instant.",
-      "approvedSquare": "Dérivé de 320 px",
       "adminOnly": "Seul un administrateur peut décider de cette image."
     },
     "decision": {
@@ -2350,6 +2350,7 @@
       "search": "Chercher",
       "variantLabel": "Variante",
       "variantsNone": "Aucune variante ne correspond à « {q} ».",
+      "variantsMore": "D’autres variantes correspondent à « {q} » : précisez la recherche si celle que montre l’image n’est pas proposée.",
       "variantsUnavailable": "La recherche n’a pas abouti. Réessayez.",
       "draft": "{title} · brouillon",
       "source": "Source",
@@ -2382,7 +2383,8 @@
       "typed": "Votre motif, non enregistré",
       "goneTitle": "Image introuvable",
       "gone": "Cette image n’est plus accessible.",
-      "failedTitle": "Décision non enregistrée"
+      "failedTitle": "Décision non enregistrée",
+      "waitingOriginal": "Les boutons s’activent une fois l’original affiché."
     }
   }
 }

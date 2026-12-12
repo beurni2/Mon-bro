@@ -133,10 +133,11 @@ describe("the upload's ticket", () => {
 
   it("sends nothing to a URL elsewhere, or one declaring another type (T15)", async () => {
     called.mockResolvedValueOnce(ok(ticket("image/jpeg", "https://storage.example.invalid/upload/sign/x?token=mock")));
-    expect((await ask({})).kind).toBe("unconfigured");
+    // The image was made: the page names it, and says nothing was sent rather than a missing setting.
+    expect(await ask({})).toMatchObject({ kind: "mismatch", image: "img_new" });
     called.mockResolvedValueOnce(ok(ticket("image/png")));
     const outcome = await ask({});
-    expect(outcome.kind).toBe("unconfigured");
+    expect(outcome).toMatchObject({ kind: "mismatch", image: "img_new" });
     // The image made is known, so a retry under the same key names it.
     expect(stateIn(outcome).image).toBe("img_new");
   });
@@ -268,7 +269,7 @@ describe("an image's decision", () => {
   });
 
   it("reads the image again after a conflict, without doubt when none was left", async () => {
-    called.mockResolvedValueOnce(refusal(412, "VERSION_CONFLICT"));
+    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
     const moved = await run(UNSENT, APPROVE);
     expect(resultIn(moved)).toEqual({ kind: "conflict", uncertain: false });
     expect(rereads(moved)).toBe(true);

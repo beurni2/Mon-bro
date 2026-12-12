@@ -8,7 +8,8 @@
 // A `PUT` that fails offers a retry, which asks again under the same key: a fresh URL for the same
 // image while its file hasn't arrived, or the image's page once it has (the contract's replay). The
 // ticket lives only in this function's scope while it's sent: never in the page's state, its address,
-// a cookie or a log. The upload needs the page's scripts, so its button waits for them.
+// a cookie or a log. The upload needs the page's scripts, so its button waits for them; the file is
+// read from its field at each send, so one chosen before the scripts ran is the one sent.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
@@ -27,7 +28,7 @@ type Phase =
   | { readonly kind: "sending" }
   /** The `PUT` failed: the image is known, its file may or may not have arrived. */
   | { readonly kind: "putFailed"; readonly image: string }
-  | Exclude<PageOutcome, { readonly kind: "ticket" | "arrived" | "file" }>;
+  | Exclude<PageOutcome, { readonly kind: "ticket" | "arrived" | "file" | "ended" }>;
 
 const PROBLEM_WORDS = {
   none: "photos.upload.missingFile",
@@ -63,7 +64,7 @@ async function put(ticket: Ticket, file: File): Promise<boolean> {
 export function PhotoUpload() {
   const hydrated = useHydrated();
   const router = useRouter();
-  const [file, setFile] = useState<File | null>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   // The key and the image it made: kept for this page while the file is the same (./steps.ts).
@@ -81,6 +82,7 @@ export function PhotoUpload() {
   }, [focus]);
 
   async function send(): Promise<void> {
+    const file = input.current?.files?.[0] ?? null;
     const wrong = fileProblem(file);
     if (wrong !== null || file === null) {
       setProblem(wrong ?? "none");
@@ -96,6 +98,11 @@ export function PhotoUpload() {
       // Studio's own server didn't answer: nothing is known of the image, the same file sends the same key.
       setPhase({ kind: "unknown", state: command.current });
       setFocusOn("result");
+      return;
+    }
+    if (outcome.kind === "ended") {
+      // The session ended: nothing was asked, and the sign-in says why.
+      router.replace(outcome.to);
       return;
     }
     command.current = outcome.state;
@@ -152,6 +159,7 @@ export function PhotoUpload() {
             </label>
             <input
               id="field-file"
+              ref={input}
               name="file"
               type="file"
               accept={CONTENT_TYPES.join(",")}
@@ -159,8 +167,7 @@ export function PhotoUpload() {
               aria-invalid={problem !== null}
               aria-describedby="file-help file-error"
               disabled={busy}
-              onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null);
+              onChange={() => {
                 setProblem(null);
                 if (!busy) setPhase({ kind: "idle" });
               }}
@@ -234,6 +241,24 @@ function ResultPanel({ phase, onRetry }: { readonly phase: Phase; readonly onRet
           <p>{t("common.unchangedRefused")}</p>
           <p className="secondary">{t("common.reference", { reference: phase.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
+        </StatusPanel>
+      );
+    case "mismatch":
+      return (
+        <StatusPanel tone="critical" title={t("photos.upload.putFailedTitle")} role="alert" titleId="result-title">
+          <p>{t("photos.upload.mismatch")}</p>
+          <p className="secondary">{t("common.help")}</p>
+          {phase.image === null ? (
+            back
+          ) : (
+            <Link
+              className="link-button"
+              href={`/catalogue/photos/${encodeURIComponent(phase.image)}`}
+              prefetch={false}
+            >
+              {t("photos.upload.seeImage", { id: phase.image })}
+            </Link>
+          )}
         </StatusPanel>
       );
     case "unconfigured":

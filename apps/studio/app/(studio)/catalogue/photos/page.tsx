@@ -106,9 +106,17 @@ export default async function PhotoLibraryPage({
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <Link className="link-button" href={libraryHref(filter, cursor)} prefetch={false}>
-            {t("common.retry")}
-          </Link>
+          <div className="actions-row">
+            <Link className="link-button" href={libraryHref(filter, cursor)} prefetch={false}>
+              {t("common.retry")}
+            </Link>
+            {/* A page the API refused may be its cursor's: the first page asks without one. */}
+            {cursor === null ? null : (
+              <Link className="link-button" href={libraryHref(filter)} prefetch={false}>
+                {t("photos.library.first")}
+              </Link>
+            )}
+          </div>
         </StatusPanel>
       </>
     );

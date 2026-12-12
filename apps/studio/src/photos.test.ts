@@ -12,6 +12,7 @@ import {
   decisionTypedOf,
   fileProblem,
   foundVariants,
+  moreVariants,
   kindWords,
   libraryHref,
   libraryQuery,
@@ -124,16 +125,43 @@ describe("an image as the contract answers it", () => {
     expect(JSON.stringify(photo)).not.toContain("usr_founder");
     expect(JSON.stringify(photo)).not.toContain("+22670000000");
     expect(photo).not.toHaveProperty("extra");
+    // Each field the image's pages show, and nothing else.
+    expect(Object.keys(photo ?? {}).sort()).toEqual(
+      [
+        "alt",
+        "checksum",
+        "contentType",
+        "decidedAt",
+        "decidedBy",
+        "exactFor",
+        "height",
+        "id",
+        "kind",
+        "reason",
+        "refusal",
+        "rights",
+        "sizes",
+        "source",
+        "state",
+        "uploadedAt",
+        "uploadedBy",
+        "usedBy",
+        "version",
+        "width",
+        "withheld",
+      ].sort(),
+    );
   });
 
   it("shows no derivative off the storage origin, and none before approval", () => {
     const elsewhere = sizes("img_telesahel_43ts").map((size, index) =>
       index === 2 ? { ...size, url: "https://cdn.example.invalid/x.jpg" } : size,
     );
-    expect(pickPhoto({ ...approved, sizes: elsewhere }, STORAGE)?.sizes).toEqual([]);
-    expect(pickPhoto(approved, null)?.sizes).toEqual([]);
-    // An approval whose derivatives aren't made yet.
-    expect(pickPhoto({ ...approved, sizes: undefined }, STORAGE)?.sizes).toEqual([]);
+    expect(pickPhoto({ ...approved, sizes: elsewhere }, STORAGE)).toMatchObject({ sizes: [], withheld: true });
+    expect(pickPhoto(approved, null)).toMatchObject({ sizes: [], withheld: true });
+    expect(pickPhoto(approved, STORAGE)?.withheld).toBe(false);
+    // An approval whose derivatives aren't made yet: being made, not withheld.
+    expect(pickPhoto({ ...approved, sizes: undefined }, STORAGE)).toMatchObject({ sizes: [], withheld: false });
     expect(pickPhoto({ ...toReview, sizes: sizes("img_telesahel_43ts") }, STORAGE)?.sizes).toEqual([]);
   });
 
@@ -320,6 +348,13 @@ describe("the variant an exact image shows", () => {
     expect(foundVariants({})).toBeNull();
   });
 
+  it("says when more variants match than the first page holds", () => {
+    expect(moreVariants({ items: [], next_cursor: "c2" })).toBe(true);
+    expect(moreVariants({ items: [] })).toBe(false);
+    expect(moreVariants({ items: [], next_cursor: "" })).toBe(false);
+    expect(moreVariants(null)).toBe(false);
+  });
+
   it("asks for variants by their words, one page at a time", () => {
     expect(variantSearchQuery("télé 43")).toBe("?kind=variant&q=t%C3%A9l%C3%A9+43&limit=20");
     expect(variantWordsOf("  télé \n 43 ")).toBe("télé 43");
@@ -338,7 +373,7 @@ describe("the words", () => {
       "Refusée",
       "Retirée",
     ]);
-    expect(refusalWords("size")).toBe("Le fichier dépasse 10 Mo.");
+    expect(refusalWords("size")).toBe("Le fichier dépasse 10\u00a0Mo.");
     expect(rightsWords("owned")).toBe("Photo prise par Mon Bro");
     expect(rightsWords("permission")).toBe("Autorisation du titulaire");
     expect(kindWords("representative")).toBe("représentative");

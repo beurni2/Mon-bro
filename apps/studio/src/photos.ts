@@ -137,6 +137,10 @@ export interface Photo {
   readonly alt: string | null;
   /** The public derivatives under the storage origin, smallest first; none if any isn't. */
   readonly sizes: readonly PhotoSize[];
+  /** Approved, with derivatives the API listed and Studio didn't keep (off the storage origin, or no
+   * origin set): they exist, but aren't shown, so the square says "Visuel non disponible" rather than
+   * that they're being made. */
+  readonly withheld: boolean;
   readonly usedBy: readonly PhotoEntry[];
   readonly reason: string | null;
   readonly uploadedBy: string | null;
@@ -229,6 +233,7 @@ export function pickPhoto(value: unknown, storage: string | null): Photo | null 
     source,
     alt,
     sizes: state === "approved" ? sizes : [],
+    withheld: state === "approved" && sizes.length === 0 && Array.isArray(value["sizes"]) && value["sizes"].length > 0,
     usedBy,
     reason,
     uploadedBy: uploadedBy.name,
@@ -363,6 +368,12 @@ export function foundVariants(value: unknown): readonly FoundVariant[] | null {
     found.push({ id: item["id"], title: shortened(version["title"]), draft: !isRecord(item["published"]) });
   }
   return found;
+}
+
+/** More variants match than the first page holds (the answer's `next_cursor`): the search's words
+ * should be narrowed, since an archived or merged one left out may have hidden one that's offered. */
+export function moreVariants(value: unknown): boolean {
+  return isRecord(value) && typeof value["next_cursor"] === "string" && value["next_cursor"] !== "";
 }
 
 /** The variant search's query for the contract: variants only, the words given, one page of 20. */
