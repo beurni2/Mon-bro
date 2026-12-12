@@ -7,7 +7,11 @@
 // before the page's scripts run (`action`), and through them without React's reset (`sendWith`), to
 // ./actions.ts, which checks every field. A refusal shows beside its field while the field is as
 // sent; a change that got no answer says the type may have been saved, and the next press reads it
-// first (./steps.ts). Built from components (T50).
+// first (./steps.ts). The form sends what it started from (`base-*`, with its version as `If-Match`):
+// after a change made meanwhile, it starts again from the type as read then, the other operator's
+// values laid under the fields this one didn't touch; the page's address is the form's permalink, so
+// a press before the scripts run finds its answer even when the page reads the type at a new version.
+// Built from components (T50).
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
@@ -215,13 +219,25 @@ function ProblemPanel({
   switch (problem.kind) {
     case "unreachable":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone="critical"
+          title={t("catalog.shopTypes.unknownTitle")}
+          role="alert"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("catalog.shopTypes.saveUnknown")}</p>
         </StatusPanel>
       );
     case "refused":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.failedTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone="critical"
+          title={t("catalog.shopTypes.failedTitle")}
+          role="alert"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("common.unchangedRefused")}</p>
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
@@ -231,13 +247,25 @@ function ProblemPanel({
       );
     case "unchanged":
       return (
-        <StatusPanel tone="neutral" title={t("catalog.shopTypes.failedTitle")} role="status" titleId="problem-title">
+        <StatusPanel
+          tone="neutral"
+          title={t("catalog.shopTypes.unchangedTitle")}
+          role="status"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("catalog.shopTypes.unchanged")}</p>
         </StatusPanel>
       );
     case "gone":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.goneTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone="critical"
+          title={t("catalog.shopTypes.goneTitle")}
+          role="alert"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("catalog.shopTypes.gone")}</p>
           <Link className="link-button" href="/catalogue/types" prefetch={false}>
             {t("catalog.shopTypes.back")}
@@ -248,7 +276,13 @@ function ProblemPanel({
       const none = t("catalog.shopTypes.changedNone");
       const { current } = problem;
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.changedTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone="critical"
+          title={t("catalog.shopTypes.changedTitle")}
+          role="alert"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("catalog.shopTypes.changed")}</p>
           <ul className="plain-list">
             <li>{t("catalog.shopTypes.changedName", { name: current.name })}</li>
@@ -278,7 +312,13 @@ function ProblemPanel({
     }
     case "doubtChanged":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.failedTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone="critical"
+          title={t("catalog.shopTypes.failedTitle")}
+          role="alert"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("catalog.shopTypes.doubtChanged")}</p>
           <Link className="link-button" href="/catalogue/types" prefetch={false}>
             {t("catalog.shopTypes.back")}
@@ -290,35 +330,82 @@ function ProblemPanel({
 
 /** F24's form for one type: its name, categories, families and the reason. The page keys it by the
  * type's id and version, so a save that went through starts it again from the type as saved. */
+/** What the form started from: the type as the page read it, or as read again after a change made
+ * meanwhile. Its version goes as `If-Match`; its fields go back with the form (`base-*`), so the next
+ * change made meanwhile is laid under the fields the operator didn't touch (./steps.ts `moved`). */
+interface Base {
+  readonly version: number;
+  readonly name: string;
+  readonly categoryIds: readonly string[];
+  readonly families: readonly ShopTypeFamily[];
+}
+
+type Family = ShopTypeFamily | FoundFamily;
+
+/** The families ticked that the base doesn't hold, by title: found by a search, or kept from one. */
+function addedOf(familyIds: readonly string[], base: Base, known: readonly (readonly Family[])[]): readonly Family[] {
+  const onBase = new Set(base.families.map((family) => family.id));
+  return familyIds
+    .filter((id) => !onBase.has(id))
+    .map(
+      (id) =>
+        known.flat().find((family) => family.id === id) ?? {
+          id,
+          title: t("catalog.shopTypes.unknownFamily", { id }),
+        },
+    );
+}
+
 export function EditTypeForm({
   type,
   categories,
   found,
   initial,
+  permalink,
 }: {
   readonly type: PickedShopType;
   readonly categories: readonly CategoryChoice[];
   readonly found: FoundFamilies | null;
   readonly initial: SaveState;
+  /** The page's address: a press before the scripts run posts there, and its answer finds this form
+   * by it, even when the page then reads the type at another version. */
+  readonly permalink: string;
 }) {
-  const [state, act, pending] = useActionState(saveTypeStep, initial);
+  const [state, act, pending] = useActionState(saveTypeStep, initial, permalink);
   // What was typed, when the page is the answer to a press before its scripts ran; read at the start.
   const typed = state.view === "form" ? state.typed : undefined;
-  const onType = new Set(type.families.map((family) => family.id));
-  const titleOf = (id: string) =>
-    found?.families?.find((family) => family.id === id)?.title ?? t("catalog.shopTypes.unknownFamily", { id });
+  const [base, setBase] = useState<Base>(() => ({
+    version: type.version,
+    name: type.name,
+    categoryIds: type.categoryIds,
+    families: type.families,
+  }));
   const [values, setValues] = useState<Values>(() => ({
     name: typed?.name ?? type.name,
     categoryIds: typed?.categoryIds ?? type.categoryIds,
     familyIds: typed?.familyIds ?? type.families.map((family) => family.id),
     reason: typed?.reason ?? "",
   }));
-  // The families ticked that the type doesn't show yet, by title, kept through later searches.
-  const [added, setAdded] = useState<readonly (ShopTypeFamily | FoundFamily)[]>(() =>
-    (typed?.familyIds ?? []).filter((id) => !onType.has(id)).map((id) => ({ id, title: titleOf(id) })),
+  const [added, setAdded] = useState<readonly Family[]>(() =>
+    addedOf(typed?.familyIds ?? [], base, [found?.families ?? []]),
   );
-  const [sent, setSent] = useState<Values | null>(null);
+  // The form as last sent, so a refusal shows only while its field is as sent; a page answered before
+  // the scripts ran was sent as typed.
+  const [sent, setSent] = useState<Values | null>(() => (typed === undefined ? null : { ...typed }));
   const [touched, setTouched] = useState(false);
+  // A change made meanwhile (./steps.ts `moved`): the form now starts from the type as read again, and
+  // shows what the step laid under the fields the operator didn't touch.
+  const [answered, setAnswered] = useState(state);
+  if (answered !== state) {
+    setAnswered(state);
+    if (state.view === "form" && state.problem?.kind === "changed" && state.version !== undefined) {
+      const next: Base = { version: state.version, ...state.problem.current };
+      const form = state.typed ?? values;
+      setBase(next);
+      setValues({ ...form, reason: values.reason });
+      setAdded(addedOf(form.familyIds, next, [added, base.families, found?.families ?? []]));
+    }
+  }
   const invalid = state.view === "form" ? state.invalid : undefined;
   useFocusAfter(state, state.view === "form" && state.problem !== undefined, invalid);
 
@@ -343,13 +430,14 @@ export function EditTypeForm({
       : null;
   const reasonInvalid = (touched && values.reason.trim() === "") || (invalid?.reason !== undefined && asSent("reason"));
   const doubt = state.unanswered === true;
+  const onBase = new Set(base.families.map((family) => family.id));
   // A family found stays where it was found while ticked, so the focus stays on its box (T51); one
   // ticked in an earlier search joins the type's families.
-  const results = (found?.families ?? []).filter((family) => !onType.has(family.id));
-  const shown = [...type.families, ...added.filter((family) => !results.some((other) => other.id === family.id))];
-  const toggleFamily = (family: ShopTypeFamily | FoundFamily, on: boolean) => {
+  const results = (found?.families ?? []).filter((family) => !onBase.has(family.id));
+  const shown = [...base.families, ...added.filter((family) => !results.some((other) => other.id === family.id))];
+  const toggleFamily = (family: Family, on: boolean) => {
     setValues((before) => ({ ...before, familyIds: toggled(before.familyIds, family.id, on) }));
-    if (!onType.has(family.id) && on) setAdded((before) => [...before.filter((x) => x.id !== family.id), family]);
+    if (!onBase.has(family.id) && on) setAdded((before) => [...before.filter((x) => x.id !== family.id), family]);
   };
   return (
     <form
@@ -362,9 +450,16 @@ export function EditTypeForm({
       aria-labelledby="edit-title"
       noValidate
     >
-      <h2 id="edit-title">{t("catalog.shopTypes.editTitle", { name: type.name })}</h2>
+      <h2 id="edit-title">{t("catalog.shopTypes.editTitle", { name: base.name })}</h2>
       <input type="hidden" name="type" value={type.id} />
-      <input type="hidden" name="version" value={String(state.version ?? type.version)} />
+      <input type="hidden" name="version" value={String(base.version)} />
+      <input type="hidden" name="base-name" value={base.name} />
+      {base.categoryIds.map((id) => (
+        <input key={`c-${id}`} type="hidden" name="base-category" value={id} />
+      ))}
+      {base.families.map((family) => (
+        <input key={`f-${family.id}`} type="hidden" name="base-family" value={family.id} />
+      ))}
       {state.problem === undefined ? null : (
         <ProblemPanel problem={state.problem} doubt={doubt} categories={categories} />
       )}
@@ -473,7 +568,8 @@ export function NewTypeForm({
     familyIds: [],
     reason: typed?.reason ?? "",
   }));
-  const [sent, setSent] = useState<Values | null>(null);
+  // A page answered before the scripts ran was sent as typed.
+  const [sent, setSent] = useState<Values | null>(() => (typed === undefined ? null : { ...typed, familyIds: [] }));
   const [touched, setTouched] = useState(false);
   const invalid = state.view === "form" ? state.invalid : undefined;
   useFocusAfter(state, state.view === "form" && state.problem !== undefined, invalid);
@@ -510,7 +606,13 @@ export function NewTypeForm({
         {t("catalog.shopTypes.newTitle")}
       </h2>
       {state.problem === undefined ? null : state.problem.kind === "unreachable" ? (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone="critical"
+          title={t("catalog.shopTypes.unknownTitle")}
+          role="alert"
+          titleId="problem-title"
+          level={3}
+        >
           <p>{t("catalog.shopTypes.createUnknown")}</p>
         </StatusPanel>
       ) : (

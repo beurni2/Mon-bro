@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { categoryChoices, type StudioCategory } from "./schemas.ts";
 import {
+  baseOf,
   byPath,
   changeBody,
   checkedType,
@@ -15,6 +16,7 @@ import {
   pickedPreview,
   pickedShopType,
   pickedShopTypes,
+  rebased,
   sameAsForm,
   type CheckedType,
   type PickedShopType,
@@ -123,6 +125,8 @@ describe("checkedType", () => {
 
   it("marks each field the contract would refuse", () => {
     expect(checkedType(form({ name: " " }))).toEqual({ invalid: { name: "missing" } });
+    // The API folds a name to its letters and digits: one with none would be refused as another's.
+    expect(checkedType(form({ name: "!!! ··· ?" }))).toEqual({ invalid: { name: "format" } });
     expect(checkedType(form({ name: "x".repeat(61) }))).toEqual({ invalid: { name: "tooLong" } });
     expect(checkedType(form({ reason: "  " }))).toEqual({ invalid: { reason: "missing" } });
     expect(checkedType(form({ reason: "x".repeat(501) }))).toEqual({ invalid: { reason: "tooLong" } });
@@ -176,6 +180,48 @@ describe("sameAsForm and changeBody", () => {
   });
 });
 
+describe("baseOf and rebased", () => {
+  it("takes a base Studio would send, each id once, else none", () => {
+    expect(baseOf("Électronique", ["cat_a", "cat_a"], ["prd_a"])).toEqual({
+      name: "Électronique",
+      categoryIds: ["cat_a"],
+      familyIds: ["prd_a"],
+    });
+    expect(baseOf("", [], [])).toBeNull();
+    expect(baseOf("Électronique", ["../x"], [])).toBeNull();
+    expect(baseOf("Électronique", [], ["prd x"])).toBeNull();
+  });
+
+  it("lays the type as now under each field left as it started, and keeps each one changed", () => {
+    const base = { name: picked.name, categoryIds: picked.categoryIds, familyIds: ["prd_smart_tv_43"] };
+    const now: PickedShopType = {
+      ...picked,
+      name: "Télévision",
+      categoryIds: ["cat_televiseurs"],
+      families: [...picked.families, { id: "prd_smart_tv_50", title: "Smart TV 50 pouces" }],
+      version: 3,
+    };
+    // Only the families changed, in another order: the categories as typed count as untouched.
+    const typedForm = form({ categoryIds: ["cat_televiseurs", "cat_electronique"], familyIds: [] });
+    expect(
+      rebased(typedForm, checked({ categoryIds: ["cat_televiseurs", "cat_electronique"], familyIds: [] }), base, now),
+    ).toEqual({
+      name: "Télévision",
+      categoryIds: ["cat_televiseurs"],
+      familyIds: [],
+      reason: REASON,
+    });
+    const renamed = form({ name: "Électronique" });
+    expect(rebased(renamed, checked({ name: "Électronique" }), base, now)).toEqual({
+      name: "Électronique",
+      categoryIds: ["cat_televiseurs"],
+      familyIds: ["prd_smart_tv_43", "prd_smart_tv_50"],
+      reason: REASON,
+    });
+    expect(rebased(renamed, checked({ name: "Électronique" }), null, now)).toBe(renamed);
+  });
+});
+
 describe("foundFamilies and familySearchQuery", () => {
   const family = (id: string, state: string, version: Record<string, unknown>) => ({
     id,
@@ -194,6 +240,7 @@ describe("foundFamilies and familySearchQuery", () => {
             draft: { title: "Smart TV 32 pouces HD" },
           }),
           family("prd_smart_tv_50", "draft", { draft: { title: "Smart TV 50 pouces" } }),
+          family("prd_smart_tv_55", "review", { draft: { title: "Smart TV 55 pouces" } }),
           family("prd_smart_tv_24", "archived", { published: { title: "Smart TV 24 pouces" } }),
           { id: "var_ecranor_43ex1", kind: "variant", state: "published", published: { title: "Écranor 43EX1" } },
         ],
@@ -201,6 +248,7 @@ describe("foundFamilies and familySearchQuery", () => {
     ).toEqual([
       { id: "prd_smart_tv_32", title: "Smart TV 32 pouces HD", draft: false },
       { id: "prd_smart_tv_50", title: "Smart TV 50 pouces", draft: true },
+      { id: "prd_smart_tv_55", title: "Smart TV 55 pouces", draft: true },
     ]);
     expect(foundFamilies({ items: [] })).toEqual([]);
   });

@@ -46,6 +46,10 @@ export const metadata: Metadata = { title: t("catalog.shopTypes.title") };
 
 type Params = Readonly<Record<string, string | string[] | undefined>>;
 
+/** A type's address, with the family searched if any. */
+const typeHref = (typeId: string, words: string | null) =>
+  `/catalogue/types?${new URLSearchParams({ type: typeId, ...(words === null ? {} : { famille: words }) }).toString()}`;
+
 const counted = (count: number, none: StringKey, one: StringKey, many: StringKey) =>
   count === 0 ? t(none) : count === 1 ? t(one) : t(many, { count });
 
@@ -174,7 +178,14 @@ function FamilySearch({ type, words }: { readonly type: PickedShopType; readonly
   );
 }
 
-function Unavailable({ result }: { readonly result: { readonly kind: string; readonly request_id?: string } }) {
+function Unavailable({
+  result,
+  retry = "/catalogue/types",
+}: {
+  readonly result: { readonly kind: string; readonly request_id?: string };
+  /** The address the retry reads again. */
+  readonly retry?: string;
+}) {
   return (
     <StatusPanel tone="critical" title={t("catalog.shopTypes.unavailableTitle")} role="alert">
       {result.request_id === undefined ? (
@@ -186,7 +197,7 @@ function Unavailable({ result }: { readonly result: { readonly kind: string; rea
         </>
       )}
       <p className="secondary">{t("common.help")}</p>
-      <Link className="link-button" href="/catalogue/types" prefetch={false}>
+      <Link className="link-button" href={retry} prefetch={false}>
         {t("common.retry")}
       </Link>
     </StatusPanel>
@@ -208,7 +219,11 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
     environmentBadge(),
   ]);
   const section = t("catalog.section");
-  if (!listed.ok && listed.kind === "error" && listed.error.code === "UNAUTHENTICATED") {
+  if (
+    [listed, categories].some(
+      (result) => !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED",
+    )
+  ) {
     redirect("/deconnexion?motif=session");
   }
   if (!listed.ok && listed.kind === "error" && listed.error.code === "FORBIDDEN") {
@@ -311,7 +326,7 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
       {done === null || type === null ? null : (
         <StatusPanel tone="neutral" role="status" title={t(`catalog.shopTypes.${done}Title`)} titleId="done-title">
           <p>{t(`catalog.shopTypes.${done}`)}</p>
-          <ForgetDone href={`/catalogue/types?type=${encodeURIComponent(type.id)}`} />
+          <ForgetDone href={typeHref(type.id, null)} />
         </StatusPanel>
       )}
       {create}
@@ -328,6 +343,7 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
                   categories={byPath(categoryChoices(categories.data.items))}
                   found={found}
                   initial={{ view: "form" }}
+                  permalink={typeHref(type.id, words)}
                 />
               ) : (
                 <Unavailable
@@ -336,6 +352,7 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
                       ? { kind: "error", request_id: categories.error.request_id }
                       : { kind: "unreachable" }
                   }
+                  retry={typeHref(type.id, words)}
                 />
               )}
             </>

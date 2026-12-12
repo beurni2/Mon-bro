@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { endSession } from "../../../../src/sign-out.ts";
-import type { TypeForm } from "../../../../src/shop-types.ts";
+import { baseOf, type TypeForm } from "../../../../src/shop-types.ts";
 import {
   createStateOf,
   createType,
@@ -48,7 +48,16 @@ export async function saveTypeStep(previous: unknown, form: FormData): Promise<S
   if (target === null) return { view: "form" };
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const outcome = await saveType(target, typedOf(form), doubtOf(previous), session.access_token, await mockCookie());
+  // What the form started from: laid under the fields the operator didn't touch if the type changed.
+  const base = baseOf(field(form, "base-name"), list(form, "base-category"), list(form, "base-family"));
+  const outcome = await saveType(
+    target,
+    typedOf(form),
+    base,
+    doubtOf(previous),
+    session.access_token,
+    await mockCookie(),
+  );
   if (outcome.ended) {
     await endSession();
     redirect("/connexion?motif=session");

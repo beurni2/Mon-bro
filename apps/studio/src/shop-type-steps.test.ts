@@ -20,7 +20,7 @@ import {
 } from "../app/(studio)/catalogue/types/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
-import type { TypeForm } from "./shop-types.ts";
+import type { TypeBase, TypeForm } from "./shop-types.ts";
 import { endSession } from "./sign-out.ts";
 
 vi.mock("next/navigation", () => ({
@@ -76,6 +76,12 @@ const refusal = (status: number, code: string, param?: string): ApiResult<never>
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 
 const TARGET: SaveTarget = { typeId: "sht_electronique_tv", version: 2 };
+// The type as the form's page read it, at version 2.
+const BASE: TypeBase = {
+  name: "Électronique et télévision",
+  categoryIds: ["cat_electronique", "cat_televiseurs"],
+  familyIds: ["prd_smart_tv_43"],
+};
 const typed = (fields: Partial<TypeForm> = {}): TypeForm => ({
   name: "Électronique et télévision",
   categoryIds: ["cat_electronique", "cat_televiseurs"],
@@ -119,7 +125,7 @@ describe("saveTargetOf and doubtOf", () => {
 describe("saveType", () => {
   it("reads the type, then sends only what changed, with the reason, under If-Match and no key", async () => {
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(ok(tv({ families: both, version: 3 })));
-    expect(await saveType(TARGET, typed(), false, "tok", undefined)).toEqual({
+    expect(await saveType(TARGET, typed(), BASE, false, "tok", undefined)).toEqual({
       ended: false,
       saved: "sht_electronique_tv",
     });
@@ -140,7 +146,7 @@ describe("saveType", () => {
   });
 
   it("marks the form's refused fields and sends nothing", async () => {
-    expect(saveState(await saveType(TARGET, typed({ name: "", reason: "" }), false, "tok", undefined))).toEqual({
+    expect(saveState(await saveType(TARGET, typed({ name: "", reason: "" }), BASE, false, "tok", undefined))).toEqual({
       view: "form",
       typed: typed({ name: "", reason: "" }),
       invalid: { name: "missing", reason: "missing" },
@@ -151,7 +157,7 @@ describe("saveType", () => {
   it("sends nothing when the form says what the type says", async () => {
     called.mockResolvedValueOnce(ok(listed()));
     const same = typed({ familyIds: ["prd_smart_tv_43"] });
-    expect(saveState(await saveType(TARGET, same, false, "tok", undefined))).toEqual({
+    expect(saveState(await saveType(TARGET, same, BASE, false, "tok", undefined))).toEqual({
       view: "form",
       typed: same,
       problem: { kind: "unchanged" },
@@ -159,17 +165,20 @@ describe("saveType", () => {
     expect(called).toHaveBeenCalledTimes(1);
   });
 
-  it("never sends to a type changed meanwhile: shows it and takes its version", async () => {
-    called.mockResolvedValueOnce(ok(listed(tv({ name: "Électronique", version: 3 }))));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toEqual({
+  it("never sends to a type changed meanwhile: shows it, lays it under the fields left untouched, takes its version", async () => {
+    called.mockResolvedValueOnce(
+      ok(listed(tv({ name: "Électronique", category_ids: ["cat_electronique"], version: 3 }))),
+    );
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toEqual({
       view: "form",
       version: 3,
-      typed: typed(),
+      // The name and categories as the other operator left them; the families as this one ticked them.
+      typed: typed({ name: "Électronique", categoryIds: ["cat_electronique"] }),
       problem: {
         kind: "changed",
         current: {
           name: "Électronique",
-          categoryIds: ["cat_electronique", "cat_televiseurs"],
+          categoryIds: ["cat_electronique"],
           families: [{ id: "prd_smart_tv_43", title: "Smart TV 43 pouces" }],
         },
       },
@@ -177,12 +186,31 @@ describe("saveType", () => {
     expect(called).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps every field as typed when the form sent no base it can read", async () => {
+    called.mockResolvedValueOnce(ok(listed(tv({ name: "Électronique", version: 3 }))));
+    expect(saveState(await saveType(TARGET, typed(), null, false, "tok", undefined))).toMatchObject({
+      version: 3,
+      typed: typed(),
+      problem: { kind: "changed" },
+    });
+  });
+
+  it("says a type someone else changed the same way, never claiming this change was saved", async () => {
+    called.mockResolvedValueOnce(ok(listed(tv({ families: both, version: 3 }))));
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
+      version: 3,
+      typed: typed(),
+      problem: { kind: "changed" },
+    });
+    expect(called).toHaveBeenCalledTimes(1);
+  });
+
   it("counts a change in doubt as saved when the type now says what the form says", async () => {
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(unreachable);
-    const first = saveState(await saveType(TARGET, typed(), false, "tok", undefined));
+    const first = saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined));
     expect(first).toEqual({ view: "form", typed: typed(), problem: { kind: "unreachable" }, unanswered: true });
     called.mockResolvedValueOnce(ok(listed(tv({ families: both, version: 3 }))));
-    expect(await saveType(TARGET, typed(), doubtOf(first), "tok", undefined)).toEqual({
+    expect(await saveType(TARGET, typed(), BASE, doubtOf(first), "tok", undefined)).toEqual({
       ended: false,
       saved: "sht_electronique_tv",
     });
@@ -191,17 +219,17 @@ describe("saveType", () => {
 
   it("keeps a change in doubt while the read fails, and through a throttle", async () => {
     called.mockResolvedValueOnce(unreachable);
-    expect(saveState(await saveType(TARGET, typed(), true, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, true, "tok", undefined))).toMatchObject({
       problem: { kind: "unreachable" },
       unanswered: true,
     });
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    expect(saveState(await saveType(TARGET, typed(), true, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, true, "tok", undefined))).toMatchObject({
       problem: { kind: "refused", reference: "req_rate_limited" },
       unanswered: true,
     });
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).not.toHaveProperty("unanswered");
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).not.toHaveProperty("unanswered");
   });
 
   it("reads the type again after VERSION_CONFLICT and shows it as changed", async () => {
@@ -209,7 +237,7 @@ describe("saveType", () => {
       .mockResolvedValueOnce(ok(listed()))
       .mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"))
       .mockResolvedValueOnce(ok(listed(tv({ category_ids: ["cat_electronique"], version: 3 }))));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
       version: 3,
       problem: { kind: "changed", current: { categoryIds: ["cat_electronique"] } },
     });
@@ -217,8 +245,28 @@ describe("saveType", () => {
       .mockResolvedValueOnce(ok(listed()))
       .mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"))
       .mockResolvedValueOnce(ok(listed()));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
       problem: { kind: "refused", reference: "req_version_conflict" },
+    });
+  });
+
+  it("keeps a change in doubt through VERSION_CONFLICT, which the attempt in doubt may have caused", async () => {
+    called
+      .mockResolvedValueOnce(ok(listed()))
+      .mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"))
+      .mockResolvedValueOnce(ok(listed(tv({ name: "Électronique", version: 3 }))));
+    expect(saveState(await saveType(TARGET, typed(), BASE, true, "tok", undefined))).toMatchObject({
+      version: 3,
+      problem: { kind: "changed" },
+      unanswered: true,
+    });
+    called
+      .mockResolvedValueOnce(ok(listed()))
+      .mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"))
+      .mockResolvedValueOnce(unreachable);
+    expect(saveState(await saveType(TARGET, typed(), BASE, true, "tok", undefined))).toMatchObject({
+      problem: { kind: "unreachable" },
+      unanswered: true,
     });
   });
 
@@ -229,7 +277,7 @@ describe("saveType", () => {
       ["family_ids", { families: "refused" }],
     ] as const) {
       called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", param));
-      expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toEqual({
+      expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toEqual({
         view: "form",
         typed: typed(),
         invalid,
@@ -239,34 +287,34 @@ describe("saveType", () => {
 
   it("says a type gone, from the list or from the change", async () => {
     called.mockResolvedValueOnce(ok({ items: [food] }));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
       problem: { kind: "gone" },
     });
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
       problem: { kind: "gone" },
     });
   });
 
   it("shows the refused state after FORBIDDEN, ends the session after 401", async () => {
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toEqual({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toEqual({
       view: "refused",
       roles: ["support"],
       reference: "req_forbidden",
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
-    expect(await saveType(TARGET, typed(), false, "tok", undefined)).toEqual({ ended: true });
+    expect(await saveType(TARGET, typed(), BASE, false, "tok", undefined)).toEqual({ ended: true });
   });
 
   it("keeps in doubt a change answered with another type, and refuses a list it can't read", async () => {
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(ok(food));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
       problem: { kind: "unreachable" },
       unanswered: true,
     });
     called.mockResolvedValueOnce(ok({ items: [{ ...food, id: 3 }] }));
-    expect(saveState(await saveType(TARGET, typed(), false, "tok", undefined))).toMatchObject({
+    expect(saveState(await saveType(TARGET, typed(), BASE, false, "tok", undefined))).toMatchObject({
       problem: { kind: "refused", reference: null },
     });
   });
@@ -316,7 +364,7 @@ describe("createType", () => {
     called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
     const first = createState(await createType(NEW, NEW_TYPE, "tok", undefined)) as CreateFormState;
     expect(createState(await createType(first, NEW_TYPE, "tok", undefined))).toMatchObject({ unanswered: KEY });
-    called.mockResolvedValueOnce(refusal(422, "IDEMPOTENCY_MISMATCH"));
+    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
     const mismatch = createState(await createType(NEW, NEW_TYPE, "tok", undefined)) as CreateFormState;
     expect(mismatch.command.key).not.toBe(KEY);
     expect(mismatch.command.key).toMatch(UUID);
@@ -362,11 +410,14 @@ describe("the actions", () => {
     return data;
   };
 
-  it("reads every box of a change and opens the type saved", async () => {
+  it("reads every box of a change and what it started from, and opens the type saved", async () => {
     called.mockResolvedValueOnce(ok(listed())).mockResolvedValueOnce(ok(tv({ families: both, version: 3 })));
     const data = formOf({
       type: "sht_electronique_tv",
       version: "2",
+      "base-name": "Électronique et télévision",
+      "base-category": ["cat_electronique", "cat_televiseurs"],
+      "base-family": ["prd_smart_tv_43"],
       name: "Électronique et télévision",
       category: ["cat_electronique", "cat_televiseurs"],
       family: ["prd_smart_tv_43", "prd_smart_tv_32"],
@@ -376,6 +427,38 @@ describe("the actions", () => {
       "redirect /catalogue/types?type=sht_electronique_tv&enregistre=1",
     );
     expect(called.mock.calls[1]?.[1]).toMatchObject({ ifMatch: 2, body: { family_ids: both.map((f) => f.id) } });
+  });
+
+  it("lays the type as now under the fields the form left as it started", async () => {
+    called.mockResolvedValueOnce(ok(listed(tv({ name: "Télévision", version: 3 }))));
+    const state = await saveTypeStep(
+      null,
+      formOf({
+        type: "sht_electronique_tv",
+        version: "2",
+        "base-name": "Électronique et télévision",
+        "base-category": ["cat_electronique", "cat_televiseurs"],
+        "base-family": ["prd_smart_tv_43"],
+        name: "Électronique et télévision",
+        category: ["cat_electronique", "cat_televiseurs"],
+        reason: REASON,
+      }),
+    );
+    expect(state).toMatchObject({ version: 3, typed: { name: "Télévision", familyIds: [] } });
+    // A base Studio wouldn't send is no base: every field stays as typed.
+    called.mockResolvedValueOnce(ok(listed(tv({ name: "Télévision", version: 3 }))));
+    const tampered = await saveTypeStep(
+      null,
+      formOf({
+        type: "sht_electronique_tv",
+        version: "2",
+        "base-name": "x",
+        "base-family": ["../x"],
+        name: "Électronique et télévision",
+        reason: REASON,
+      }),
+    );
+    expect(tampered).toMatchObject({ typed: { name: "Électronique et télévision" } });
   });
 
   it("does nothing for a change that names no type Studio would send", async () => {

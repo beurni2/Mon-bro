@@ -3,11 +3,13 @@
 // - A change is updateShopType: a PATCH with `If-Match` the version the form was made against and no
 //   key (the contract's operation is versioned, not idempotent), with only the fields the form
 //   changed and the reason (src/shop-types.ts changeBody). The type is read first, so one changed
-//   meanwhile sends nothing: if it now says what the form says, the change is done (perhaps by an
-//   attempt in doubt); otherwise the page says it changed, shows it, keeps the form and takes the
-//   version now read, so a second press is the operator's choice. A change that got no answer is in
-//   doubt until a read or an answer settles it: any answer of the API but a throttle (src/command.ts
-//   settlesDoubt) comes after it checked `If-Match`, so nothing in doubt went through.
+//   meanwhile sends nothing: if an attempt was in doubt and the type now says what the form says, the
+//   change is done; otherwise the page shows the type as it is now, lays it under the fields the
+//   operator didn't touch (the form sends what it started from, src/shop-types.ts `rebased`), keeps
+//   the ones they changed, and takes the version now read, so a second press is the operator's and
+//   never undoes another operator's change unseen. A change that got no answer is in doubt until a
+//   read or an answer settles it: a throttle comes before the change is looked at (src/command.ts
+//   settlesDoubt), and a version conflict may be the attempt in doubt itself.
 // - A creation is createShopType, idempotent: one Idempotency-Key, made with the page and kept while
 //   the body is the same (src/command.ts keyFor), so a double press or a retry gets the first receipt.
 //   While an attempt is in doubt, only the same body is sent again.
@@ -34,10 +36,12 @@ import {
   createBody,
   pickedShopType,
   pickedShopTypes,
+  rebased,
   sameAsForm,
   type CheckedType,
   type PickedShopType,
   type ShopTypeFamily,
+  type TypeBase,
   type TypeForm,
   type TypeInvalid,
 } from "../../../../src/shop-types.ts";
@@ -124,15 +128,23 @@ async function failure(failed: Failed, typed: TypeForm, doubt: boolean): Promise
   }
 }
 
-/** The type as read now, when it moved since the form was made: done if it says what the form says,
- * else shown as changed, the form kept and the version now read taken. */
-function moved(type: PickedShopType, checked: CheckedType, typed: TypeForm, doubt: boolean): SaveOutcome {
-  if (sameAsForm(type, checked)) return { ended: false, saved: type.id };
+/** The type as read now, when it moved since the form was made: done if an attempt was in doubt and
+ * it says what the form says; else shown as changed, laid under the fields the operator didn't touch,
+ * and the version now read taken. Someone else's identical change isn't this operator's: it's shown,
+ * and their reason is never claimed recorded. */
+function moved(
+  type: PickedShopType,
+  checked: CheckedType,
+  typed: TypeForm,
+  base: TypeBase | null,
+  doubt: boolean,
+): SaveOutcome {
+  if (doubt && sameAsForm(type, checked)) return { ended: false, saved: type.id };
   const current = { name: type.name, categoryIds: type.categoryIds, families: type.families };
   return stay({
     view: "form",
     version: type.version,
-    typed,
+    typed: rebased(typed, checked, base, type),
     problem: { kind: "changed", current },
     ...(doubt ? { unanswered: true as const } : {}),
   });
@@ -156,10 +168,12 @@ async function readType(
   return { type: types.find((type) => type.id === typeId) ?? null };
 }
 
-/** Saves the form's change to the type, or says why not. `doubt`: an earlier change got no answer. */
+/** Saves the form's change to the type, or says why not. `base`: what the form started from;
+ * `doubt`: an earlier change got no answer. */
 export async function saveType(
   target: SaveTarget,
   typed: TypeForm,
+  base: TypeBase | null,
   doubt: boolean,
   token: string,
   mock: string | undefined,
@@ -173,7 +187,7 @@ export async function saveType(
   if ("broken" in read) return stay({ ...kept, problem: { kind: "refused", reference: null } });
   if (read.type === null) return stay({ ...kept, problem: { kind: "gone" } });
   const type = read.type;
-  if (type.version !== target.version) return moved(type, checked, typed, doubt);
+  if (type.version !== target.version) return moved(type, checked, typed, base, doubt);
   // At the form's version: nothing in doubt went through, as it would have moved the version.
   const body = changeBody(type, checked);
   if (body === null) return stay({ view: "form", typed, problem: { kind: "unchanged" } });
@@ -196,17 +210,20 @@ export async function saveType(
   const settled = { view: "form" as const, typed };
   switch (result.error.code) {
     case "VERSION_CONFLICT": {
+      // The type moved between the read and the change: perhaps by the attempt in doubt itself, so
+      // the doubt stays until the type read again settles it.
+      const conflicted = { ...settled, ...(doubt ? { unanswered: true as const } : {}) };
       const again = await readType(target.typeId, token, mock);
-      if ("failed" in again) return failure(again.failed, typed, false);
+      if ("failed" in again) return failure(again.failed, typed, doubt);
       if ("broken" in again || again.type === null) {
         return stay({
-          ...settled,
+          ...conflicted,
           problem: "broken" in again ? { kind: "refused", reference: null } : { kind: "gone" },
         });
       }
-      if (again.type.version !== target.version) return moved(again.type, checked, typed, false);
+      if (again.type.version !== target.version) return moved(again.type, checked, typed, base, doubt);
       // Still at the form's version: the answers disagree, and nothing is claimed.
-      return stay({ ...settled, problem: { kind: "refused", reference: result.error.request_id } });
+      return stay({ ...conflicted, problem: { kind: "refused", reference: result.error.request_id } });
     }
     case "INVALID_REQUEST":
       if (result.error.param === "name") return stay({ ...settled, invalid: { name: "taken" } });

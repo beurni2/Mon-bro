@@ -121,7 +121,11 @@ const unique = (ids: readonly string[]) => [...new Set(ids)];
 /** The form's fields as the contract takes them, or what's wrong with each. An id Studio wouldn't
  * open (a tampered form) refuses its list rather than being dropped. */
 export function checkedType(form: TypeForm): { readonly checked: CheckedType } | { readonly invalid: TypeInvalid } {
-  const name = nameOf(form.name);
+  // The API folds a name to its letters and digits (accents, case and punctuation aside), and refuses
+  // one with none: refused here first, so it isn't said to be another type's.
+  const typedName = nameOf(form.name);
+  const name =
+    "name" in typedName && !/[\p{L}\p{N}]/u.test(typedName.name) ? { invalid: "format" as const } : typedName;
   const categoryIds = form.categoryIds.map(categoryIdOf);
   const familyIds = form.familyIds.map(categoryIdOf);
   const categoriesOk = categoryIds.every((id): id is string => id !== null);
@@ -149,6 +153,36 @@ export function checkedType(form: TypeForm): { readonly checked: CheckedType } |
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && new Set([...a, ...b]).size === a.length;
+
+/** What the form started from: the type as its page read it, or as read again after a change made
+ * meanwhile. Sent with the form, so a change made meanwhile is laid under the fields the operator
+ * didn't touch. */
+export interface TypeBase {
+  readonly name: string;
+  readonly categoryIds: readonly string[];
+  readonly familyIds: readonly string[];
+}
+
+/** The base a form sent back, each id checked and kept once, or null for one Studio wouldn't send. */
+export function baseOf(name: string, categoryIds: readonly string[], familyIds: readonly string[]): TypeBase | null {
+  const categories = categoryIds.map(categoryIdOf);
+  const families = familyIds.map(categoryIdOf);
+  const known = (id: string | null): id is string => id !== null;
+  if (name.trim() === "" || !categories.every(known) || !families.every(known)) return null;
+  return { name, categoryIds: unique(categories), familyIds: unique(families) };
+}
+
+/** The form laid over the type as read now: each field the operator left as it started takes the
+ * type's value now, each one they changed stays as they typed it. With no base, every field stays. */
+export function rebased(typed: TypeForm, checked: CheckedType, base: TypeBase | null, now: PickedShopType): TypeForm {
+  if (base === null) return typed;
+  return {
+    name: checked.name === base.name ? now.name : typed.name,
+    categoryIds: sameSet(checked.categoryIds, base.categoryIds) ? now.categoryIds : typed.categoryIds,
+    familyIds: sameSet(checked.familyIds, base.familyIds) ? now.families.map((family) => family.id) : typed.familyIds,
+    reason: typed.reason,
+  };
+}
 
 /** Whether the type, as read, already says what the form says. */
 export function sameAsForm(type: PickedShopType, checked: CheckedType): boolean {
@@ -202,7 +236,7 @@ export function createBody(checked: CheckedType): {
   };
 }
 
-/** A family a search found: a draft one is shown to shops only once published. */
+/** A family a search found: one never published is shown to shops only once it is. */
 export interface FoundFamily extends ShopTypeFamily {
   readonly draft: boolean;
 }
@@ -219,7 +253,8 @@ export function foundFamilies(value: unknown): readonly FoundFamily[] | null {
     if (item["kind"] !== "family" || item["state"] === "archived") continue;
     const version = isRecord(item["draft"]) ? item["draft"] : isRecord(item["published"]) ? item["published"] : null;
     if (version === null || !text(version["title"])) return null;
-    found.push({ id, title: version["title"], draft: item["state"] === "draft" });
+    // Never published (a draft, or one in review): shops see it once it is.
+    found.push({ id, title: version["title"], draft: !isRecord(item["published"]) });
   }
   return found;
 }

@@ -315,4 +315,33 @@ test.describe("before the page's scripts run", () => {
       ],
     ]);
   });
+
+  test("a shop type changed meanwhile, pressed before the scripts run, is said, with what was typed laid over it (T54)", async ({
+    page,
+    context,
+  }) => {
+    const choices = {
+      listStudioShopTypes: "example=web-shop-types",
+      listStudioCategories: "example=web-categories",
+      previewShopType: "example=web-shop-type-preview",
+      listStudioCatalog: "example=web-family-search",
+    };
+    await signIn(context, choices);
+    const here = "/catalogue/types";
+    await page.goto(`${here}?type=sht_electronique_tv&famille=smart+tv`);
+    await expect(title(page)).toHaveText("Types de boutique");
+    expect(refused).toBeGreaterThan(0);
+    await page.getByRole("checkbox", { name: "Smart TV 32 pouces", exact: true }).check();
+    await page.getByRole("textbox", { name: "Motif" }).fill("Ajouter les 32 pouces.");
+    // Another operator renames the type meanwhile: the page answering the press reads it at version 3.
+    await mock(context, { ...choices, listStudioShopTypes: "example=web-shop-types-renamed" });
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Enregistrer ces associations" }).click();
+    await pressed;
+    await expect(page.getByRole("heading", { name: "Type modifié entre-temps" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Nom du type" })).toHaveValue("Télévision");
+    await expect(page.getByRole("checkbox", { name: "Smart TV 32 pouces", exact: true })).toBeChecked();
+    await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Ajouter les 32 pouces.");
+    expect((await seenByApi()).filter((r) => r.method === "PATCH")).toEqual([]);
+  });
 });

@@ -168,25 +168,28 @@ test("a type changed by someone else meanwhile is shown, never overwritten unask
   ]);
   await expect(page.getByRole("heading", { name: "Type modifié entre-temps" })).toBeFocused();
   expect(await sent(TV_API, "PATCH")).toEqual([]);
-  // The form is as the operator left it.
+  // The other operator's name and categories, which this one didn't touch, are laid under the form;
+  // the family this one unticked stays so, and the heading names the type as it is now.
+  await expect(page.getByRole("heading", { name: "Modifier Télévision" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Nom du type" })).toHaveValue("Télévision");
+  await expect(box(page, "Électronique")).not.toBeChecked();
+  await expect(box(page, "Électronique · Téléviseurs")).toBeChecked();
   await expect(box(page, "Smart TV 43 pouces")).not.toBeChecked();
   await expect(reason(page)).toHaveValue("Retirer la famille 43 pouces.");
   await accessible(page);
   await shoot(page, "S02-types-modifie", ["1280", "390"]);
 
+  // A press the form refuses doesn't lose the version read again.
+  await reason(page).fill("");
+  await save(page).click();
+  await expect(page.getByText("Indiquez le motif, en 500 caractères au plus.")).toBeVisible();
+  await reason(page).fill("Retirer la famille 43 pouces.");
   await save(page).click();
   await expect(page.getByRole("status").filter({ hasText: "Type enregistré" })).toBeVisible();
+  // Only what this operator changed, under the version read again: the other's change stands.
   const patches = await sent(TV_API, "PATCH");
   expect(patches.map((r) => [r.ifMatch, r.body])).toEqual([
-    [
-      '"3"',
-      {
-        name: "Électronique et télévision",
-        category_ids: ["cat_electronique", "cat_televiseurs"],
-        family_ids: [],
-        reason: "Retirer la famille 43 pouces.",
-      },
-    ],
+    ['"3"', { family_ids: [], reason: "Retirer la famille 43 pouces." }],
   ]);
 });
 
@@ -234,7 +237,9 @@ test("refusals show beside their fields and take the focus; a form Studio refuse
   await resetSeen();
   await box(page, "Smart TV 43 pouces").check();
   await save(page).click();
-  await expect(page.getByText("Rien à enregistrer : le type dit déjà cela.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Aucune modification" })).toContainText(
+    /^Aucune modification\s*Le formulaire dit déjà ce que dit le type\s:\srien n’a été envoyé\.$/u,
+  );
   expect(await sent(TV_API, "PATCH")).toEqual([]);
 });
 
@@ -274,7 +279,7 @@ test("a new type with its name, its categories and the reason, under one key, op
   await expect(page.getByRole("heading", { name: "Modifier Électroménager" })).toBeVisible();
   const preview = page.getByRole("region", { name: "Aperçu pour une boutique Électroménager" });
   await expect(preview).toContainText("Aucune catégorie offerte.");
-  await expect(preview).toContainText("Aucune famille publiée · Aucune variante publiée");
+  await expect(preview).toContainText("Aucune famille publiée · aucune variante publiée");
   const posts = await sent("/v1/studio/shop-types", "POST");
   expect(posts.map((r) => r.body)).toEqual([
     {
