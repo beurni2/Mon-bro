@@ -747,9 +747,9 @@ const searches = (props: Partial<SearchesProps>) => (
   </WithTabs>
 );
 /** B08 · Ma recherche, as F20 to F24 draw it; each state's change on top. */
-const request = (change: Partial<IntentBody>) => (
+const request = (change: Partial<IntentBody>, stopped?: ComponentProps<typeof Request>["stopped"]) => (
   <WithTabs active="recherches">
-    <Request intent={{ ...labMine.intent, ...change }} onBack={noop} onHelp={noop} />
+    <Request intent={{ ...labMine.intent, ...change }} onBack={noop} onHelp={noop} stopped={stopped} />
   </WithTabs>
 );
 
@@ -867,6 +867,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added, count: { kind: "read", eligible: 4 } }),
   "B07-ajouter-des-zones": () => zonesForm({ adding: true, others: labPublish.others }),
   "B07-comptage": () => zonesForm({ count: { kind: "loading" } }),
+  "B07-zone-fermee": () => zonesForm({ count: { kind: "zoneClosed" } }),
   "B07-aucune-boutique": () =>
     zonesForm({
       count: { kind: "read", eligible: 0 },
@@ -881,6 +882,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B07-apercu-boutique": () => publishPreview({}),
   "B07-apercu-boutique-bas": () => atEnd(publishPreview({})),
   "B07-publication-impossible": () => publishPreview({ stopped: { kind: "offline" } }),
+  "B07-publication-non-confirmee": () => publishPreview({ stopped: { kind: "lost" } }),
   "B07-coordonnees-detectees": () => (
     <ContactWarning
       onBack={noop}
@@ -904,6 +906,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-hors-connexion": () =>
     searches({ stopped: { kind: "offline", stale: { refreshedAt: labMine.listTime, onRetry: noop } } }),
   "B08-aucune-reponse": () => request({}),
+  "B08-detail-hors-connexion": () =>
+    request({}, { kind: "offline", stale: { refreshedAt: labMine.intent.server_time, onRetry: noop } }),
   "B08-offres-recues": () => request({ offers_received: 2 }),
   "B08-en-pause-ou-reservee": () => request({ state: "reserved", offers_received: 2 }),
   "B08-fermee": () =>

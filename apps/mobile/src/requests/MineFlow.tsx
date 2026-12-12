@@ -3,7 +3,8 @@
 // summary's own fields (src/api/intents.ts `ownIntent`) so the list reads offline with the time of
 // its last refresh (T52), read again when Recherches is shown and the copy is older than the cache's
 // half minute; and one request (`getIntent`), read afresh each time it opens and kept in memory only:
-// its budget never reaches the phone's storage (T8). A request that isn't there, or isn't the buyer's,
+// its budget never reaches the phone's storage (T8); while it's open, a read again that stops shows
+// the request from memory under "Hors connexion" and the time of its answer (T52), or the failure. A request that isn't there, or isn't the buyer's,
 // reads as gone (T7). A guest has no requests: B08 / Aucune recherche, with "Créer une recherche".
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -15,7 +16,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
-import { Request, RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
+import { Request, RequestWaiting, type RequestStale, type RequestStopped } from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
 import { useOpenFind } from "./open.ts";
@@ -86,6 +87,8 @@ export function MineScreen() {
 export function MineDetailScreen() {
   const router = useRouter();
   const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const intentId = typeof id === "string" ? id : "";
   const intent = useQuery({
@@ -98,6 +101,21 @@ export function MineDetailScreen() {
     if (router.canGoBack()) router.back();
     else router.navigate(LIST);
   };
+  // "Réessayer": now, whatever the phone says of its connection; a failure keeps what's shown.
+  const retry = () => {
+    void (async () => {
+      await client.cancelQueries({ queryKey: keys.intent(intentId) });
+      await client
+        .query({
+          queryKey: keys.intent(intentId),
+          queryFn: intentQuery(send, intentId),
+          networkMode: "always",
+          retry: false,
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+    })();
+  };
   const found = intent.data?.data;
   if (intentId === "" || found === null || !found) {
     const stopped: RequestStopped =
@@ -108,11 +126,18 @@ export function MineDetailScreen() {
           : intent.error && intent.fetchStatus !== "fetching"
             ? { kind: "failed" }
             : { kind: "loading" };
-    return <RequestWaiting onBack={back} stopped={stopped} onRetry={() => void intent.refetch()} />;
+    return <RequestWaiting onBack={back} stopped={stopped} onRetry={retry} />;
   }
+  const stopped: RequestStale | null =
+    !online || offline(intent)
+      ? { kind: "offline", stale: { refreshedAt: intent.data?.at ?? null, onRetry: retry } }
+      : intent.error && intent.fetchStatus !== "fetching"
+        ? { kind: "failed", onRetry: retry }
+        : null;
   return (
     <Request
       intent={found}
+      stopped={stopped}
       onBack={back}
       onHelp={() => {
         openSite("aide");

@@ -5,17 +5,23 @@
 //   carries the budget (T8);
 // - none eligible shows F16 and offers no way to publish; nothing is sent (ai §7.2);
 // - "Publier ma recherche" sends the request once, its budget only there, under one key across its
-//   retries (T54); the draft goes on success alone; a retry's answer reads as Envoi en double;
+//   retries (T54), kept with the draft before it goes, so leaving B07 or restarting the app sends it
+//   again while the request is unchanged; a changed request, or one refused on its merits, takes a
+//   new one; a try with no answer says it may have published; a second press while one is out sends
+//   nothing; the draft goes on success alone; a retry's answer reads as Envoi en double;
 // - a phone number or an email in the description warns first (T14), and "Publier tel quel" sends
-//   the same body under the same key;
+//   the same body under the same key; its failures show on the preview, whose retry doesn't warn
+//   again;
+// - an added zone closed since stops the count on B07 and says how to take it off;
 // - NO_ELIGIBLE_BRANCH, ZONE_NOT_ACTIVE, MEDIA_NOT_READY and a catalog that moved on publish nothing
 //   and say what to do;
 // - a guest signs in from B06 and lands on B07 with the draft carried, marked, within its time; an
-//   unmarked guest's draft is never carried;
+//   unmarked guest's draft is never carried, nor one whose guest went back and signed in elsewhere;
 // - nothing of a request but its list's whitelisted fields reaches the phone's storage.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { formatAmount } from "@monbro/domain/format";
 import { dehydrate } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 
 import { persistOptions } from "../src/api/cache.ts";
@@ -30,6 +36,7 @@ import {
   checked,
   gounghin,
   installFakeApi,
+  json,
   ouaga2000,
   patteDoie,
   pissy,
@@ -233,8 +240,9 @@ test("a retry goes under the same key, and its answer reads as Envoi en double; 
   });
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
-  expect(await screen.findByTestId("preview-stopped")).toBeTruthy();
-  expect(screen.getByText(tb("publish.offlineTitle"))).toBeTruthy();
+  // Sent, and no answer: it may have published.
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  expect(screen.getByText(tb("publish.lostBody"))).toBeTruthy();
   // Kept, and the server has it: the answer was lost on the way.
   expect((await kept())?.draft.terms?.budget).toBe("150000");
   expect(world.intents).toHaveLength(1);
@@ -252,6 +260,83 @@ test("a retry goes under the same key, and its answer reads as Envoi en double; 
   await settle();
   expect(await screen.findByTestId("request")).toBeTruthy();
   expect(screen.getByTestId("request-no-answer")).toBeTruthy();
+});
+
+test("a try with no answer keeps its key with the draft: after a restart the same key goes again", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  reply("POST /v1/intents", (next) => {
+    next();
+    return Promise.reject(new TypeError("Network request failed"));
+  });
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  const first = sent("POST", "/v1/intents")[0];
+  // Kept with the draft before it went (T54).
+  expect((await kept())?.draft.pending?.key).toBe(first?.key);
+
+  // The app starts again and the buyer comes back to the preview: the same key, and the server's
+  // answer is the request it made.
+  queryClient.clear();
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/zones" });
+  await settle();
+  await toPreview();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published-double")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.key).toBe(first?.key);
+  expect(world.intents).toHaveLength(1);
+  expect(await kept()).toBeNull();
+});
+
+test("a changed request after a try with no answer is a new key; a refusal on its merits keeps none", async () => {
+  signIn();
+  await openWith({ extraZones: [ouaga2000] });
+  await toPreview();
+  reply("POST /v1/intents", () => Promise.reject(new TypeError("Network request failed")));
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  expect((await kept())?.draft.pending).toBeDefined();
+  // Back to the zones, the zone added taken off: another request, under another key.
+  await act(() => {
+    router.back();
+  });
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`publish-extra-${ouaga2000.id}`));
+  await settle();
+  await toPreview();
+  world.eligible = 0;
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("publish-none")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.key).not.toBe(posts[0]?.key);
+  // Refused on its merits: nothing published, and no key kept for the next try.
+  expect((await kept())?.draft.pending).toBeUndefined();
+  expect(world.intents).toEqual([]);
+});
+
+test("a second press while Publier ma recherche is out sends nothing more", async () => {
+  signIn();
+  await openWith();
+  await toPreview();
+  const button = screen.getByTestId("preview-publish");
+  // Two presses before the screen draws again.
+  await act(async () => {
+    void fireEvent.press(button);
+    void fireEvent.press(button);
+    await Promise.resolve();
+  });
+  await settle();
+  expect(await screen.findByTestId("published")).toBeTruthy();
+  expect(sent("POST", "/v1/intents")).toHaveLength(1);
+  expect(world.intents).toHaveLength(1);
 });
 
 test("a phone number or an email in the description warns first; Publier tel quel sends the same body", async () => {
@@ -290,6 +375,40 @@ test("a phone number or an email in the description warns first; Publier tel que
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("contact-warning")).toBeTruthy();
+});
+
+test("a failure after Publier tel quel shows on the preview, whose retry doesn't warn again", async () => {
+  signIn();
+  await openWith({ terms: terms({ description: "Appelle-moi au 70 12 34 56 pour le salon." }) });
+  await toPreview();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  reply("POST /v1/intents", json(500, { code: "INTERNAL", message: "x", request_id: "r" }));
+  await fireEvent.press(await screen.findByTestId("contact-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  expect(screen.queryByTestId("contact-warning")).toBeNull();
+  await fireEvent.press(screen.getByTestId("preview-retry"));
+  await settle();
+  expect(await screen.findByTestId("published")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.key).toBe(posts[0]?.key);
+  expect(world.intents).toHaveLength(1);
+});
+
+test("an added zone closed since stops the count on B07, until it's taken off", async () => {
+  signIn();
+  world.openZones = ZONES.filter((zone) => zone.id !== ouaga2000.id);
+  await openWith({ extraZones: [ouaga2000] });
+  expect(await screen.findByTestId("publish-count-zone-closed")).toBeTruthy();
+  expect(screen.getByText(tb("publish.zoneClosed"))).toBeTruthy();
+  // On B07's zones the buyer unticks it there: no other way is offered.
+  expect(screen.queryByTestId("publish-count-to-zones")).toBeNull();
+  await fireEvent.press(screen.getByTestId(`publish-extra-${ouaga2000.id}`));
+  await settle();
+  expect(await screen.findByTestId("publish-count")).toBeTruthy();
+  expect(screen.queryByTestId("publish-count-zone-closed")).toBeNull();
 });
 
 test("NO_ELIGIBLE_BRANCH at publishing shows F16 and publishes nothing; the draft stays", async () => {
@@ -376,6 +495,27 @@ test("a guest signs in from B06 and lands on B07 with the draft carried into the
   expect(taken?.tag).not.toBe("guest");
   expect(taken?.draft.carryUntil).toBeUndefined();
   expect(taken?.draft.terms?.description).toBe("Un téléviseur pour le salon.");
+});
+
+test("a guest who goes back from B02 and signs in elsewhere carries nothing into the account", async () => {
+  world.profile = ben();
+  await openWith({}, "/trouve-moi-ca/composer", "guest");
+  await fireEvent.press(await screen.findByTestId("compose-next"));
+  await settle();
+  expect((await kept())?.draft.carryUntil).toBeDefined();
+  // Back to B06 without signing in, then signed in from elsewhere (Moi, say).
+  await act(() => {
+    router.back();
+  });
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  await act(() => {
+    router.push({ pathname: "/connexion", params: { next: "/moi" } });
+  });
+  await settle();
+  await signInThroughB02();
+  await settle();
+  expect(await kept()).toBeNull();
 });
 
 test("a guest's draft not marked, or past its time, never goes into an account", async () => {

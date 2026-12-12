@@ -44,8 +44,13 @@ import { Txt } from "../ui/Txt.tsx";
 import { ProductHead } from "./Compose.tsx";
 import { ZoneBoxes, type Place } from "./Places.tsx";
 
-/** The count as it stands: being read, read, or stopped. */
-export type Count = { kind: "loading" } | { kind: "read"; eligible: number } | { kind: "offline" } | { kind: "failed" };
+/** The count as it stands: being read, read, or stopped (`zoneClosed`: a zone added closed since). */
+export type Count =
+  | { kind: "loading" }
+  | { kind: "read"; eligible: number }
+  | { kind: "offline" }
+  | { kind: "failed" }
+  | { kind: "zoneClosed" };
 
 /** "Gounghin, Pissy et Patte d’Oie". */
 export function zoneList(names: readonly string[]): string {
@@ -57,8 +62,10 @@ export function zoneList(names: readonly string[]): string {
 const reachText = (count: number) =>
   count === 1 ? tb("publish.countOne") : tb("publish.count", { count: countText(count) });
 
-/** The count's card: its forest edge, what it says, and what shops will confirm. */
-function CountCard({ count, onRetry }: { count: Count; onRetry: () => void }) {
+/** The count's card: its forest edge, what it says, and what shops will confirm. A zone closed
+ * since it was added names the way to take it off (`onZones`, from the preview; on B07's zones the
+ * buyer unticks it there). */
+function CountCard({ count, onRetry, onZones }: { count: Count; onRetry: () => void; onZones?: () => void }) {
   if (count.kind === "loading")
     return (
       <Card tone="neutral" testID="publish-counting">
@@ -66,6 +73,20 @@ function CountCard({ count, onRetry }: { count: Count; onRetry: () => void }) {
           {tb("publish.counting")}
         </Txt>
       </Card>
+    );
+  if (count.kind === "zoneClosed")
+    return (
+      <FailurePanel
+        tone="stopped"
+        icon="warning"
+        title={tb("publish.countFailedTitle")}
+        retry={
+          onZones ? { label: tb("publish.toZones"), onPress: onZones, testID: "publish-count-to-zones" } : undefined
+        }
+        testID="publish-count-zone-closed"
+      >
+        {tb("publish.zoneClosed")}
+      </FailurePanel>
     );
   if (count.kind === "offline" || count.kind === "failed")
     return (
@@ -426,7 +447,7 @@ export type PreviewProps = {
   onPublish: () => void;
   busy: boolean;
   /** Why the last press didn't publish, when it didn't. */
-  stopped?: { kind: "offline" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | null | undefined;
+  stopped?: { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | null | undefined;
   onRetry: () => void;
 };
 
@@ -480,15 +501,15 @@ export function Preview(props: PreviewProps) {
         {tb("publish.previewTitle")}
       </Txt>
       {stopped ? (
-        stopped.kind === "offline" || stopped.kind === "failed" ? (
+        stopped.kind === "offline" || stopped.kind === "lost" || stopped.kind === "failed" ? (
           <FailurePanel
             tone="stopped"
-            icon={stopped.kind === "offline" ? "offline" : "warning"}
-            title={stopped.kind === "offline" ? tb("publish.offlineTitle") : tb("publish.failedTitle")}
+            icon={stopped.kind === "failed" ? "warning" : "offline"}
+            title={tb(`publish.${stopped.kind}Title`)}
             retry={{ label: tb("publish.retry"), onPress: props.onRetry, testID: "preview-retry" }}
-            testID="preview-stopped"
+            testID={stopped.kind === "lost" ? "preview-lost" : "preview-stopped"}
           >
-            {stopped.kind === "offline" ? tb("publish.offlineBody") : tb("publish.failedBody")}
+            {tb(`publish.${stopped.kind}Body`)}
           </FailurePanel>
         ) : (
           <FailurePanel
@@ -536,7 +557,7 @@ export function Preview(props: PreviewProps) {
         <Txt testID="preview-zones">{props.zones.join(" · ")}</Txt>
       </Card>
       <PrivateBudget budget={budgetOf(terms.budget) ?? 0} quantity={quantity} />
-      <CountCard count={props.count} onRetry={props.onRetryCount} />
+      <CountCard count={props.count} onRetry={props.onRetryCount} onZones={props.onZones} />
       {expiry ? (
         <DateLine
           text={tb("publish.expires", { date: formatDateTime(expiry, { now: props.serverTime ?? expiry }) })}
@@ -588,6 +609,7 @@ export function ContactWarning({
             onPress={onPublish}
             busy={busy}
             busyLabel={tb("publish.publishing")}
+            disabled={count.kind !== "read" || count.eligible === 0}
             testID="contact-publish"
           />
         </View>

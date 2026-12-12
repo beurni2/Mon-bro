@@ -460,6 +460,8 @@
     "backContact": "Revenir à l’aperçu",
     "offlineTitle": "Connexion impossible",
     "offlineBody": "Ta recherche n’a pas été publiée. Elle est conservée sur ce téléphone. Réessaie quand la connexion revient.",
+    "lostTitle": "Publication non confirmée",
+    "lostBody": "Ta recherche a peut-être été publiée. Si tu réessaies, elle ne sera pas publiée deux fois.",
     "failedTitle": "La publication n’a pas abouti",
     "failedBody": "Ta recherche est conservée sur ce téléphone. Tu peux réessayer.",
     "zoneClosed": "Une zone ajoutée n’est plus desservie. Retire-la de cette recherche pour continuer.",

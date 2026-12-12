@@ -4,19 +4,21 @@
 // added to this request only (T17), kept in the draft as they're ticked; the count of branches the
 // terms reach in them, read again whenever the terms or zones change (`previewIntent`, ai §7.3;
 // T65, T73); then "Vérifie ta recherche", the contact-details warning (T14) and "Publier ma
-// recherche" under one key across its retries (T54). A request published clears the draft and
-// opens Recherche publiée over Recherches; a refusal publishes nothing and keeps the draft.
+// recherche" under one key across its retries (T54), kept with the draft before it's sent, so a
+// try after leaving B07 or restarting the app sends it again while the request is unchanged. A
+// request published clears the draft and opens Recherche publiée over Recherches; a refusal
+// publishes nothing and keeps the draft; a try whose answer never came says it may have published.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { useCommand } from "../api/commands.ts";
+import { newCommand } from "../api/commands.ts";
 import { intentBody, intentQuery, previewQuery, publishIntent, termsBody, type Zone } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { zonesQuery } from "../api/profile.ts";
-import { FailureError, type Fetched } from "../api/query.ts";
+import { FailureError, retryable, type Fetched } from "../api/query.ts";
 import { buyerImage, categorySchemaQuery, composeEntryQuery } from "../api/requests.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
@@ -28,7 +30,7 @@ import { ContactWarning, NoneEligible, Preview, Published, ZonesForm, type Count
 import { useSession } from "../session/SessionProvider.tsx";
 import { Button } from "../ui/Button.tsx";
 import { seemsToHoldContact } from "./contact.ts";
-import { useFindDraft } from "./draft.ts";
+import { bodyMark, MOST_EXTRA_ZONES, useFindDraft, type Pending } from "./draft.ts";
 import { budgetOf, neededOf, openOf, problemsOf, quantityOf, termsFor } from "./terms.ts";
 
 const HOME = "/accueil";
@@ -46,7 +48,7 @@ function useComposed() {
   const send = useApi();
   const { session } = useSession();
   const scope = useBuyerScope();
-  const { draft, keep } = useFindDraft();
+  const { draft, keep, now } = useFindDraft();
   const chosen = draft?.chosen ?? null;
   const entry = useQuery({
     queryKey: keys.composeEntry(chosen?.id ?? ""),
@@ -80,6 +82,7 @@ function useComposed() {
     guest: session.status === "guest",
     draft,
     keep,
+    now,
     product,
     schema: schema.data?.data,
     terms,
@@ -120,12 +123,16 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
     enabled: body !== null && composed.ready && composed.signedIn,
     staleTime: 0,
   });
+  const refused = preview.error ? failureOf(preview.error) : null;
   const count: Count = preview.data
     ? { kind: "read", eligible: preview.data.data.eligible_branches }
     : offline(preview)
       ? { kind: "offline" }
       : preview.error && preview.fetchStatus !== "fetching"
-        ? { kind: "failed" }
+        ? // A zone added that closed since: the buyer takes it off (B07), and the count reads again.
+          refused?.kind === "rule" && refused.code === "ZONE_NOT_ACTIVE"
+          ? { kind: "zoneClosed" }
+          : { kind: "failed" }
         : { kind: "loading" };
   return {
     count,
@@ -180,13 +187,17 @@ export function ZonesScreen() {
         .filter((zone) => !composed.defaults.some((one) => one.id === zone.id))
         .map((zone) => ({ id: zone.id, name: zone.name }))
     : null;
+  // From the draft as last kept, not as last drawn: two quick taps both count.
   const toggle = (zone: Zone) => {
-    const has = composed.extra.some((one) => one.id === zone.id);
-    const next = has ? composed.extra.filter((one) => one.id !== zone.id) : [...composed.extra, zone];
+    const kept = composed.now() ?? draft;
+    const extra = (kept.extraZones ?? []).filter((one) => !composed.defaults.some((own) => own.id === one.id));
+    const has = extra.some((one) => one.id === zone.id);
+    if (!has && extra.length >= MOST_EXTRA_ZONES) return;
+    const next = has ? extra.filter((one) => one.id !== zone.id) : [...extra, zone];
     void composed
       .keep({
-        words: draft.words,
-        chosen: draft.chosen,
+        words: kept.words,
+        chosen: kept.chosen,
         keptAt: new Date().toISOString(),
         extraZones: next,
       })
@@ -233,8 +244,10 @@ export function ZonesScreen() {
   );
 }
 
-/** Why the last press of "Publier ma recherche" published nothing. */
-type Stopped = { kind: "offline" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | { kind: "none" };
+/** Why the last press of "Publier ma recherche" published nothing, or may not have (`lost`: sent,
+ * and no answer came). */
+type Stopped =
+  { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | { kind: "none" };
 
 /** B07 · Étape 3 sur 3: Aperçu boutique, Coordonnées détectées, and Aucune boutique when the server
  * found none at publishing. */
@@ -247,9 +260,12 @@ export function PreviewScreen() {
   const composed = useComposed();
   const { count, serverTime, retry } = useCount(composed);
   const { drop } = useFindDraft();
-  const command = useCommand();
-  // The tries of the command held: an answer to the second or a later one says "Envoi en double".
-  const tries = useRef<{ key: string; count: number }>({ key: "", count: 0 });
+  // The publish under way, if any: a second press while it's out sends nothing.
+  const sending = useRef(false);
+  // The key of a try with no answer, for when the phone couldn't keep it with the draft.
+  const held = useRef<Pending | null>(null);
+  // The description the buyer chose to publish as is ("Publier tel quel"): not warned again.
+  const accepted = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState(false);
   const [stopped, setStopped] = useState<Stopped | null>(null);
@@ -278,38 +294,66 @@ export function PreviewScreen() {
   const zones = [...composed.defaults, ...composed.extra].map((zone) => zone.name);
   const body = intentBody(product, schema, terms, composed.extra);
 
+  // A stop shows on the preview, whichever screen pressed: the warning's "Publier tel quel" too.
+  const stop = (why: Stopped) => {
+    setStopped(why);
+    setContact(false);
+  };
+  // The pending publish of the draft as last kept, or held here when the phone couldn't keep it.
+  const pendingNow = () => composed.now()?.pending ?? held.current;
+  const hold = async (pending: Pending | null) => {
+    held.current = pending;
+    const kept = composed.now();
+    if (kept) await composed.keep({ ...kept, pending: pending ?? undefined }).catch(() => undefined);
+  };
+
   const publish = async () => {
-    if (busy) return;
+    if (sending.current) return;
+    const mark = bodyMark(JSON.stringify(body));
+    const pending = pendingNow();
+    // The same request as a try that got no answer: the key it went with (T54), and an answer to it
+    // may be the request that try made ("Envoi en double").
+    const again = pending?.body === mark ? pending : null;
     if (!online) {
-      setStopped({ kind: "offline" });
+      // Nothing goes; whether an earlier try published is still unknown.
+      stop({ kind: again ? "lost" : "offline" });
       return;
     }
-    const key = command.key(JSON.stringify(body));
-    tries.current = tries.current.key === key ? { key, count: tries.current.count + 1 } : { key, count: 1 };
-    const twice = tries.current.count > 1;
+    sending.current = true;
     setBusy(true);
     setStopped(null);
+    const key = again?.key ?? newCommand().key;
+    // Kept with the draft before it goes: a try after leaving B07 or a restart sends the same key.
+    if (!again) await hold({ key, body: mark });
     let answer: Fetched<IntentBody>;
     try {
       answer = await publishIntent(send, key, body);
     } catch (error) {
-      command.settle(error);
-      setBusy(false);
+      sending.current = false;
+      if (mounted.current) setBusy(false);
+      // No answer, or one that says nothing of what was done: the key stays for the next try.
+      if (retryable(error)) {
+        stop({ kind: "lost" });
+        return;
+      }
+      // An answer on its merits: nothing was published, and the next try is a new command.
+      await hold(null);
       const failure = error instanceof FailureError ? error.failure : null;
-      if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") setStopped({ kind: "none" });
-      else if (failure?.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") setStopped({ kind: "zoneClosed" });
-      else if (failure?.kind === "rule" && failure.code === "MEDIA_NOT_READY") setStopped({ kind: "photoLapsed" });
+      if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") stop({ kind: "none" });
+      else if (failure?.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") stop({ kind: "zoneClosed" });
+      else if (failure?.kind === "rule" && failure.code === "MEDIA_NOT_READY") stop({ kind: "photoLapsed" });
       else if (failure?.kind === "invalid" && failure.param === "version") {
         // The catalog moved on (T64): read the product again, and check the terms before publishing.
-        setStopped({ kind: "productMoved" });
+        stop({ kind: "productMoved" });
         void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
       } else if (failure?.kind === "missing") {
         void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
         router.dismissTo(COMPOSER);
-      } else setStopped({ kind: failure?.kind === "offline" ? "offline" : "failed" });
+      } else stop({ kind: "failed" });
       return;
     }
-    command.settle();
+    held.current = null;
+    const twice = again !== null;
     const intent = answer.data;
     client.setQueryData(keys.intent(intent.id), { data: intent, at: answer.at });
     void client.invalidateQueries({ queryKey: keys.myIntents() });
@@ -322,6 +366,7 @@ export function PreviewScreen() {
       params: { id: intent.id, ...(twice ? { envoi: "double" } : {}) },
     });
     void drop().catch(() => undefined);
+    sending.current = false;
     if (mounted.current) setBusy(false);
   };
 
@@ -368,7 +413,10 @@ export function PreviewScreen() {
         onEdit={() => {
           router.dismissTo(COMPOSER);
         }}
-        onPublish={() => void publish()}
+        onPublish={() => {
+          accepted.current = body.description;
+          void publish();
+        }}
         busy={busy}
       />
     );
@@ -389,7 +437,7 @@ export function PreviewScreen() {
         router.dismissTo(ZONES);
       }}
       onPublish={() => {
-        if (seemsToHoldContact(body.description)) setContact(true);
+        if (seemsToHoldContact(body.description) && accepted.current !== body.description) setContact(true);
         else void publish();
       }}
       busy={busy}

@@ -205,6 +205,9 @@
     "id": "B07-comptage"
   },
   {
+    "id": "B07-zone-fermee"
+  },
+  {
     "id": "B07-aucune-boutique",
     "reference": "design/reference/screens/B07-aucune-boutique.png"
   },
@@ -218,6 +221,9 @@
   },
   {
     "id": "B07-publication-impossible"
+  },
+  {
+    "id": "B07-publication-non-confirmee"
   },
   {
     "id": "B07-coordonnees-detectees",
@@ -250,6 +256,9 @@
   {
     "id": "B08-aucune-reponse",
     "reference": "design/reference/screens/B08-aucune-reponse.png"
+  },
+  {
+    "id": "B08-detail-hors-connexion"
   },
   {
     "id": "B08-offres-recues"

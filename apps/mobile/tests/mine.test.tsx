@@ -5,7 +5,8 @@
 //   active one past its expiry by the server's time reads as expired (T1, T26);
 // - a request's detail in each state, the budget for the buyer alone (T8); one removed by Mon Bro
 //   gives no reason and the way to the help pages (FQ74); one not there, or not the buyer's, reads
-//   as gone (T7);
+//   as gone (T7); one open when the connection goes stays shown under "Hors connexion", with the
+//   time of its answer (T52), and a read again that fails says so;
 // - the list kept on the phone with its whitelisted fields alone, and read offline with the time of
 //   its last refresh (T52);
 // - a guest has none, and "Créer une recherche" opens Trouve-moi ça;
@@ -176,6 +177,38 @@ test("a request not there, or not the buyer's, reads as gone; offline, it says s
   await fireEvent.press(screen.getByTestId("request-retry"));
   await settle();
   expect(await screen.findByTestId("request-no-answer")).toBeTruthy();
+});
+
+test("a request open when the connection goes: shown from memory under Hors connexion, then a failed read says so", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  expect(await screen.findByTestId("request-no-answer")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await settle();
+  expect(await screen.findByTestId("request-stale")).toBeTruthy();
+  expect(screen.getByTestId("request-no-answer")).toBeTruthy();
+  // "Réessayer" reads now, whatever the phone says; this read fails, and so does the read when the
+  // connection comes back (with its two retries): the request stays shown, and the failure says so.
+  const failing = () => json(500, { code: "INTERNAL", message: "x", request_id: "r" });
+  reply("GET /v1/intents/int_1", failing(), failing(), failing(), failing());
+  await fireEvent.press(screen.getByTestId("request-retry"));
+  await settle();
+  expect(screen.getByTestId("request-stale")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByTestId("request-failed")).toBeTruthy();
+  expect(screen.getByTestId("request-no-answer")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("request-retry"));
+  await settle();
+  expect(screen.queryByTestId("request-failed")).toBeNull();
+  expect(screen.queryByTestId("request-stale")).toBeNull();
 });
 
 test("the list is kept on the phone by its whitelisted fields, and read offline with its last refresh", async () => {

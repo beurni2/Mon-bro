@@ -9,7 +9,8 @@
 // - F24 · Expirée: "Ta recherche a expiré", with its date. "Rouvrir ma recherche" is part 4e's.
 // Built from components: offers received (comparing them is slice 5's B09), fulfilled ("Terminée"),
 // removed by Mon Bro (FQ74: "Retirée par Mon Bro" with the way to the help pages, never a reason),
-// the product archived since, being read, stopped, and not there (T7). The edit, extend, close and
+// the product archived since, being read, stopped, not there (T7), and shown from memory when a
+// read again stopped (offline with the time of the last answer, T52, or failed). The edit, extend, close and
 // reopen commands are part 4e's. The frames' "RCH-4827" has no field in the contract (FQ48): the
 // version is said alone.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -24,8 +25,12 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { DateLine, PrivateBudget, ZonesLine } from "./Publish.tsx";
+import { StalePanel, type Stale } from "./Stale.tsx";
 
 export type RequestStopped = { kind: "loading" } | { kind: "offline" } | { kind: "failed" } | { kind: "gone" };
+
+/** A read again that stopped while the request shows from the last answer. */
+export type RequestStale = { kind: "offline"; stale: Stale } | { kind: "failed"; onRetry: () => void };
 
 /** A dated phrase for the screen and for a screen reader (T4). */
 const dated = (key: "expires" | "expiredOn" | "closedBy" | "publishedAt" | "validUntil", at: string, now: string) => ({
@@ -87,11 +92,13 @@ export function Request({
   intent,
   onBack,
   onHelp,
+  stopped,
 }: {
   intent: IntentBody;
   onBack: () => void;
   /** "Contacter l’aide", for a request Mon Bro removed (FQ74). */
   onHelp: () => void;
+  stopped?: RequestStale | null | undefined;
 }) {
   const now = intent.server_time;
   const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
@@ -104,6 +111,18 @@ export function Request({
   const published = dated("publishedAt", intent.created_at, now);
   return (
     <Screen title={tb("mine.detailTitle")} onBack={onBack} backLabel={tb("mine.backList")} tabbed testID="request">
+      {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="request" /> : null}
+      {stopped?.kind === "failed" ? (
+        <FailurePanel
+          tone="stopped"
+          icon="warning"
+          title={tb("mine.failedTitle")}
+          retry={{ label: tb("mine.retry"), onPress: stopped.onRetry, testID: "request-retry" }}
+          testID="request-failed"
+        >
+          {tb("mine.failedBody")}
+        </FailurePanel>
+      ) : null}
       <View style={styles.stack}>
         <Txt variant="title" accessibilityRole="header">
           {intent.product.title}
