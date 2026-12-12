@@ -253,11 +253,19 @@ test("S04 / Compte: the access and the account, still masked, with the requests 
   await expect(accessCard).toContainText("Motif · Examiner la déclaration de numéro perdu.");
   await expect(accessCard.getByText(/^Ouvert par Ben · 4\s+décembre à 09:05$/u)).toBeVisible();
   await expect(accessCard.getByText(/^Accès valable jusqu’au 4\s+décembre à 10:05$/u)).toBeVisible();
+  // The access's case and each of the account's cases lead to their page in S04 / Dossiers.
+  await expect(accessCard.getByRole("link", { name: "Revenir au dossier" })).toHaveAttribute(
+    "href",
+    "/litiges/dossiers/cas_ben_recovery",
+  );
   const accountCard = page.getByRole("region", { name: "Compte B3KD-5RWU" });
   await expect(accountCard).toContainText(/Téléphone\s*\+226\s••\s••\s••\s01/u);
   await expect(accountCard).toContainText(/État du compte\s*Actif/u);
   await expect(accountCard).toContainText(/Zones\s*Gounghin · Pissy/u);
   await expect(accountCard).toContainText(/Sessions actives\s*2/u);
+  await expect(
+    accountCard.getByRole("link", { name: "R5JB-7TQS · Numéro perdu ou réattribué · À prendre en charge" }),
+  ).toHaveAttribute("href", "/litiges/dossiers/cas_ben_recovery");
   // A lost number's case offers the recovery, not the deletion (handoff 3's D1: the case's own).
   const actions = page.getByRole("region", { name: "Actions autorisées" });
   await expect(actions.getByRole("link", { name: "Examiner la récupération" })).toHaveAttribute(
@@ -341,6 +349,11 @@ test("S04 / Récupération: revoking asks for the reason, keeps its key across n
   ]);
   expect(revocations[0]?.idempotencyKey).toMatch(UUID);
   expect(revocations[1]?.idempotencyKey).toBe(revocations[0]?.idempotencyKey);
+  // F06's "Revenir au dossier" leads to the case's page.
+  await expect(page.getByRole("link", { name: "Revenir au dossier" })).toHaveAttribute(
+    "href",
+    "/litiges/dossiers/cas_ben_recovery",
+  );
   await accessible(page);
   await shoot(page, "S04-demande-traitee");
   // Back to the account, read again: no session left.

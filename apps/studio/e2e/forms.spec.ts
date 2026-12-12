@@ -142,6 +142,24 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioAccount: "example=web-account-deletion" },
   },
+  {
+    path: "/litiges/dossiers",
+    heading: "Dossiers d’assistance",
+    forms: 0,
+    choices: { listStudioSupportCases: "example=web-cases-queue" },
+  },
+  {
+    path: "/litiges/dossiers/cas_debby_a",
+    heading: "Dossier C2XL-9PDF",
+    forms: 3,
+    choices: { getStudioSupportCase: "example=web-case-held" },
+  },
+  {
+    path: "/litiges/dossiers/cas_ben_recovery",
+    heading: "Dossier R5JB-7TQS",
+    forms: 3,
+    choices: { getStudioSupportCase: "example=web-case-recovery" },
+  },
 ];
 
 /** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */
@@ -255,6 +273,36 @@ test.describe("before the page's scripts run", () => {
     expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
     expect(posts[1]?.body).toEqual(posts[0]?.body);
     expect(posts[0]?.body).toMatchObject({ category_id: "cat_televiseurs", title: "Smart TV 32 pouces" });
+  });
+
+  test("a case's internal note goes to Studio's server with the case's version, never to the address (spec §19; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioSupportCase: "example=web-case-held",
+      updateStudioSupportCase: "example=web-case-noted",
+    });
+    const here = "/litiges/dossiers/cas_debby_a";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
+    expect(refused).toBeGreaterThan(0);
+    const note = "Rappeler la boutique à 14 h pour la photo du rayon.";
+    await page.getByRole("textbox", { name: "Note", exact: true }).fill(note);
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Ajouter la note" }).click();
+    const answer = await pressed;
+    expect(answer.request().postData() ?? "").toContain("Rappeler la boutique");
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    await expect(page.getByRole("heading", { name: "Note ajoutée" })).toBeVisible();
+    // The note sent starts empty again, so a second press never sends it twice.
+    await expect(page.getByRole("textbox", { name: "Note", exact: true })).toHaveValue("");
+    const posts = (await seenByApi()).filter(
+      (r) => r.method === "POST" && r.path === "/v1/studio/support-cases/cas_debby_a/actions",
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ ifMatch: '"5"', body: { action: "note", text: note } });
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
   test("a new category's name goes to Studio's server, never to the address (cat §3.1; T13)", async ({

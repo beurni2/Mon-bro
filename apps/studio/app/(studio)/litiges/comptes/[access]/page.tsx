@@ -2,8 +2,10 @@
 // operator's own access, still masked: the access (its case, its reason, who opened it and when,
 // until when), the account (its reference to copy, "+226 •• •• •• 27", its state, its zones, its
 // active sessions, its cases), and the requests its case and the API's `allowed_actions` allow
-// (src/support.ts requestsFor; handoff 3's D1: the case's own). Only the fields shown reach the page
-// (src/support.ts pickAccount); what it shows instead of the account is ./account-read.tsx's.
+// (src/support.ts requestsFor; handoff 3's D1: the case's own). The access's case and each of the
+// account's cases link to their page in S04 / Dossiers ("Revenir au dossier"). Only the fields shown
+// reach the page (src/support.ts pickAccount); what it shows instead of the account is
+// ./account-read.tsx's.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -19,6 +21,9 @@ import { MaskedPhone, WithReferences } from "../../masked.tsx";
 import { NotShown, readAccount } from "./account-read.tsx";
 
 export const metadata: Metadata = { title: t("support.account.pageTitle") };
+
+/** A case's page in S04 / Dossiers. */
+const caseHref = (id: string) => `/litiges/dossiers/${encodeURIComponent(id)}`;
 
 export default async function AccountPage({ params }: { readonly params: Promise<{ readonly access: string }> }) {
   const { access } = await params;
@@ -61,6 +66,10 @@ export default async function AccountPage({ params }: { readonly params: Promise
                 : t("support.account.openedBy", { name: opened.access.openedBy, time: when(opened.access.openedAt) })}
             </p>
             <p className="strong">{t("support.account.until", { time: when(opened.access.expiresAt) })}</p>
+            <Link className="link-button" href={caseHref(opened.access.case.id)} prefetch={false}>
+              {t("support.account.backToCase")}
+              <Icon name="chevron" />
+            </Link>
           </section>
           <section className="card stack" aria-labelledby="account-title">
             <h2 id="account-title" className="card-lead">
@@ -105,7 +114,9 @@ export default async function AccountPage({ params }: { readonly params: Promise
             <ul className="plain-list">
               {opened.account.cases.map((c) => (
                 <li key={c.id}>
-                  <WithReferences text={caseLine(c)} />
+                  <Link className="link-button" href={caseHref(c.id)} prefetch={false}>
+                    <WithReferences text={caseLine(c)} />
+                  </Link>
                 </li>
               ))}
             </ul>

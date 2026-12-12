@@ -320,6 +320,13 @@ function Done({
           <Link className="secondary-button wide-button" href={back} prefetch={false}>
             {t("support.done.back")}
           </Link>
+          <Link
+            className="link-button"
+            href={`/litiges/dossiers/${encodeURIComponent(action.case.id)}`}
+            prefetch={false}
+          >
+            {t("support.account.backToCase")}
+          </Link>
         </div>
       </div>
     </>

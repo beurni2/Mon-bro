@@ -10,6 +10,7 @@
 // The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
+import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUPPORT_FIXTURES } from "./support-fixtures.ts";
 
@@ -1588,4 +1589,6 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...SUPPORT_FIXTURES,
   // S02's shop types (e2e/shop-type-fixtures.ts).
   ...SHOP_TYPE_FIXTURES,
+  // S04's cases (e2e/case-fixtures.ts).
+  ...CASE_FIXTURES,
 };
