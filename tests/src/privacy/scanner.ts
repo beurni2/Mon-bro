@@ -488,6 +488,7 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     CatalogPublishPreview: ["entry_id", "draft_number", "checks", "publishable", "duplicates", "card", "server_time"],
     CatalogCheck: ["check", "passed"],
     StudioCatalogEntryRef: ["id", "kind", "title"],
+    CatalogPublishDuplicate: ["id", "kind", "title", "nameable"],
     ...SCANNED_CARD,
     CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],

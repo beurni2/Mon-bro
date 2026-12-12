@@ -22698,7 +22698,8 @@
                         {
                           "id": "var_smart_tv_32_generique",
                           "kind": "variant",
-                          "title": "Smart TV 32 pouces"
+                          "title": "Smart TV 32 pouces",
+                          "nameable": true
                         }
                       ],
                       "card": {
@@ -38843,6 +38844,33 @@
         },
         "additionalProperties": false
       },
+      "CatalogPublishDuplicate": {
+        "description": "An entry the duplicates check lists, by id, kind and title, and whether the operator may name it as different.",
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "nameable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogEntryKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "nameable": {
+            "type": "boolean",
+            "description": "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way."
+          }
+        }
+      },
       "CatalogPublishPreview": {
         "description": "What publishing the draft would do (cat §3.2): each check, the probable duplicates by exact attributes, and the public card exactly as buyers and shops will read it, for the mobile preview. The exact lookup waits for no index job.",
         "type": "object",
@@ -38879,9 +38907,9 @@
           "duplicates": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StudioCatalogEntryRef"
+              "$ref": "#/components/schemas/CatalogPublishDuplicate"
             },
-            "description": "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve. `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog."
+            "description": "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve (`nameable` false, as is a probable one the catalog also holds). `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog."
           },
           "card": {
             "$ref": "#/components/schemas/CatalogEntry"

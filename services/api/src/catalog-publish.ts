@@ -76,6 +76,11 @@ interface Ref {
   readonly title: string;
 }
 
+/** A duplicate the preview lists: `nameable` when the operator may name it different (CatalogPublishDuplicate). */
+interface Duplicate extends Ref {
+  readonly nameable: boolean;
+}
+
 /** An entry's reference, by its latest published title, else its draft's. */
 function refOf(row: EntryRow): Ref | null {
   const title = row.published?.title ?? row.draft?.title;
@@ -249,7 +254,7 @@ interface Checked {
   readonly family: EntryRow | null;
   readonly results: CheckResult[];
   readonly probable: readonly Ref[];
-  readonly duplicates: readonly Ref[];
+  readonly duplicates: readonly Duplicate[];
   readonly stageOne: StageOne;
 }
 
@@ -276,12 +281,14 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
   const shown = new Set(probable.map((ref) => ref.id));
   const extra = stage.conflicts.filter((id) => !shown.has(id));
   const blocking = await entriesById(tx, extra);
-  const duplicates = [
-    ...probable,
+  // A probable duplicate the operator may name different, unless Stage 1's rows hold it too.
+  const held = new Set(stage.conflicts);
+  const duplicates: Duplicate[] = [
+    ...probable.map((ref) => ({ ...ref, nameable: !held.has(ref.id) })),
     ...extra.flatMap((id) => {
       const other = blocking.get(id);
       const ref = other === undefined ? null : refOf(other);
-      return ref === null ? [] : [ref];
+      return ref === null ? [] : [{ ...ref, nameable: false }];
     }),
   ];
   const results = runChecks({
