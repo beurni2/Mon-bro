@@ -6,21 +6,32 @@
 // a proposal on `dev` would miss them. Applied in a transaction rolled back, so it leaves nothing.
 import { join } from "node:path";
 import {
+  attributesFit,
   contentOf,
+  draftAllowed,
   equivalenceKey,
   failedChecks,
+  fixedBy,
   fold,
+  kindProblem,
+  requiredKeysFit,
+  requiredStated,
   runChecks,
   sameFamilyName,
   sameVariant,
   searchText,
   valueDisplay,
   versionOf,
+  type Attribute,
+  type Content,
   type VariantFacts,
   type VersionJson,
 } from "@monbro/api/testing";
+import { CatalogAttribute, CatalogFamilyCreate, CatalogVariantCreate, CategorySchemaDraft } from "@monbro/contracts";
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import { applySeed, readSeeds } from "@monbro/ops";
+import type { TransactionSql } from "postgres";
+import Schema from "typebox/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, ROOT } from "../database.ts";
 
@@ -155,8 +166,43 @@ interface Entry {
   kind: "family" | "variant";
   category_id: string;
   family_id: string | null;
+  entry_version: number;
   version: VersionJson;
 }
+
+/** The request Studio sends to make the entry as a draft (CatalogFamilyCreate, CatalogVariantCreate), from its content. */
+function createBody(entry: Entry, content: Content): Record<string, unknown> {
+  const image = { source: "placeholder" };
+  if (entry.kind === "family") {
+    return {
+      category_id: entry.category_id,
+      title: content.title,
+      attributes: content.attributes,
+      required_attribute_keys: content.required_attribute_keys ?? [],
+      aliases: content.aliases,
+      image,
+    };
+  }
+  return {
+    family_id: entry.family_id,
+    title: content.title,
+    ...(content.brand === undefined ? {} : { brand: content.brand }),
+    ...(content.model === undefined ? {} : { model: content.model }),
+    ...(content.grade === undefined ? {} : { grade: content.grade }),
+    ...(content.gtin === undefined ? {} : { gtin: content.gtin }),
+    generic: content.generic,
+    pack: content.pack,
+    attributes: content.attributes,
+    conditions: content.conditions,
+    aliases: content.aliases,
+    image,
+  };
+}
+
+const familyCreate = Schema.Compile(CatalogFamilyCreate);
+const variantCreate = Schema.Compile(CatalogVariantCreate);
+const schemaDraft = Schema.Compile(CategorySchemaDraft);
+const attributeRead = Schema.Compile(CatalogAttribute);
 
 describe("dev's synthetic catalog (part 4b)", () => {
   it("publishes each entry as a first publication would, every check passing, and runs again unchanged", async () => {
@@ -166,7 +212,7 @@ describe("dev's synthetic catalog (part 4b)", () => {
       for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
       // Every published entry not archived, by id: the seed's are checked against all of them.
       const all = await tx<Entry[]>`
-        SELECT e.id, e.kind, e.category_id, e.family_id, p.version
+        SELECT e.id, e.kind, e.category_id, e.family_id, e.version AS entry_version, p.version
         FROM app.catalog_entry e
         CROSS JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) p
         WHERE e.archived_at IS NULL
@@ -176,8 +222,46 @@ describe("dev's synthetic catalog (part 4b)", () => {
       expect(seeded.filter((entry) => entry.kind === "family")).toHaveLength(7);
       expect(seeded.filter((entry) => entry.kind === "variant")).toHaveLength(13);
 
+      // Each seeded category's schema as Studio saves and publishes one: the contract's draft and its
+      // read, each key once, version 1 published, and the category's version raised by it.
+      const categories = await tx<{ id: string; version: number; numbers: number[]; attributes: Attribute[] }[]>`
+        SELECT c.id, c.version,
+               ARRAY(SELECT s.number FROM app.category_schema s WHERE s.category_id = c.id ORDER BY s.number) AS numbers,
+               (SELECT s.attributes FROM app.category_schema s WHERE s.category_id = c.id AND s.state = 'published')
+                 AS attributes
+        FROM app.category c
+        WHERE c.id IN (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED})
+        ORDER BY c.id`;
+      expect(categories).toHaveLength(6);
+      for (const category of categories) {
+        expect({ version: category.version, numbers: category.numbers }, category.id).toEqual({
+          version: 2,
+          numbers: [1],
+        });
+        expect(schemaDraft.Check({ attributes: category.attributes }), category.id).toBe(true);
+        expect(draftAllowed(category.attributes, fixedBy([])), category.id).toBe(true);
+        for (const attribute of category.attributes) {
+          expect(attributeRead.Check(attribute), `${category.id} ${attribute.key}`).toBe(true);
+        }
+      }
+      // Each attribute type at least once, and a generic variant stating a required choice (FQ53).
+      const types = new Set(categories.flatMap((category) => category.attributes.map((attribute) => attribute.type)));
+      expect([...types].sort()).toEqual(["boolean", "choice", "number"]);
+
       for (const entry of seeded) {
         const content = contentOf(entry.version);
+        const schema = entry.version.schema;
+        // As Studio would make it: the contract's request, then the save rules createCatalogFamily and
+        // createCatalogVariant apply (FQ53's exact or generic; each value of the schema it follows).
+        const body = createBody(entry, content);
+        expect((entry.kind === "family" ? familyCreate : variantCreate).Check(body), entry.id).toBe(true);
+        expect(attributesFit(content.attributes, schema), entry.id).toBe(true);
+        if (entry.kind === "family") {
+          expect(requiredKeysFit(content.required_attribute_keys ?? [], schema), entry.id).toBe(true);
+        } else {
+          expect(kindProblem(content), entry.id).toBeNull();
+          if (content.generic === true) expect(requiredStated(content.attributes, schema), entry.id).toBe(true);
+        }
         const [latest] = await tx<{ number: number }[]>`
           SELECT max(number)::int AS number FROM app.category_schema
           WHERE category_id = ${entry.category_id} AND state = 'published'`;
@@ -216,7 +300,7 @@ describe("dev's synthetic catalog (part 4b)", () => {
             model: content.model,
             grade: content.grade,
             pack: content.pack ?? { count: 0 },
-            specs: entry.version.schema.flatMap((attribute) => {
+            specs: schema.flatMap((attribute) => {
               const value = content.attributes.find((each) => each.key === attribute.key);
               return value === undefined
                 ? []
@@ -238,7 +322,10 @@ describe("dev's synthetic catalog (part 4b)", () => {
             specs: facts.specs,
             status: "active",
             version: 1,
-            ...(content.brand === undefined ? {} : { brand: content.brand }),
+          });
+          expect({ brand: row.brand, grade: row.grade }, entry.id).toEqual({
+            brand: content.brand ?? null,
+            grade: content.grade ?? null,
           });
           expect(row.equivalence_key, entry.id).toBe(equivalenceKey(facts));
           expect(row.search_text, entry.id).toBe(searchText(facts, content.title));
@@ -251,7 +338,7 @@ describe("dev's synthetic catalog (part 4b)", () => {
         const results = runChecks({
           kind: entry.kind,
           draft: content,
-          followed: { number: entry.version.schema_version, attributes: entry.version.schema },
+          followed: { number: entry.version.schema_version, attributes: schema },
           latest: latest?.number ?? null,
           placeholderAllowed: true,
           family: family === null ? null : { published: contentOf(family.version), archived: false },
@@ -262,6 +349,8 @@ describe("dev's synthetic catalog (part 4b)", () => {
         });
         expect(failedChecks(results), entry.id).toEqual([]);
         expect(entry.version, entry.id).toMatchObject({ number: 1, placeholder: true, image_id: null });
+        // Its version raised by the publication, as catalog-publish.ts raises it.
+        expect(entry.entry_version, entry.id).toBe(2);
       }
 
       // In the search's index, and each seeded category offered under its parent.
@@ -280,15 +369,18 @@ describe("dev's synthetic catalog (part 4b)", () => {
       expect(shown).toEqual([
         { id: "sht_seed_alimentation", categories: ["cat_alimentation"] },
         { id: "sht_seed_electromenager", categories: ["cat_electromenager"] },
-        { id: "sht_seed_electronique", categories: ["cat_telephones", "cat_televiseurs"] },
+        { id: "sht_seed_electronique", categories: ["cat_electronique"] },
         { id: "sht_seed_quincaillerie", categories: ["cat_materiaux"] },
       ]);
 
-      // Again, unchanged: no new version, schema, row or type.
+      // Again, unchanged: no new version, schema, row or type, and no version raised again.
       const snapshot = () => tx`
         SELECT (SELECT count(*)::int FROM app.catalog_version WHERE entry_id LIKE ${SEEDED}) AS versions,
+               (SELECT sum(version)::int FROM app.catalog_entry WHERE id LIKE ${SEEDED}) AS entry_versions,
                (SELECT count(*)::int FROM app.category_schema WHERE category_id IN
                   (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED})) AS schemas,
+               (SELECT sum(version)::int FROM app.category WHERE id IN
+                  (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED})) AS category_versions,
                (SELECT count(*)::int FROM app.variant WHERE id LIKE ${SEEDED}) AS variants,
                (SELECT count(*)::int FROM app.shop_type_category WHERE shop_type_id LIKE 'sht\\_seed\\_%') AS shown,
                (SELECT pg_catalog.md5(pg_catalog.string_agg(s::text, ',' ORDER BY s.entry_id))
@@ -299,20 +391,66 @@ describe("dev's synthetic catalog (part 4b)", () => {
     });
   });
 
-  it("stops before writing anything when one of its categories was made under another id", async () => {
-    const files = await readSeeds(join(ROOT, "db", "seed"));
-    const seed = files.find((file) => file.name === "synthetic_catalog.sql");
-    if (seed === undefined) throw new Error("seed: no synthetic_catalog.sql");
-    await rolledBack(sql, async (tx) => {
-      for (const file of files.filter((each) => each !== seed)) await tx.savepoint((sp) => applySeed(sp, file));
-      await tx`
+  // What the seed would make, already there under another id (Studio's, on `dev`): the seed refuses
+  // with its guard's SQLSTATE before its first write. `ops seed` runs the file in its own transaction,
+  // so a refusal there leaves nothing of it either way; these prove the guard sees each clash, which
+  // the Stage 1 inserts would otherwise pass over or fail on with another code.
+  const clashes: { name: string; plant: (tx: TransactionSql, seededKey: string) => Promise<unknown> }[] = [
+    {
+      name: "a category of its name under its parent",
+      plant: (tx) => tx`
         INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
-        VALUES ('cat_studio_riz', 'RIZ', 'cat_alimentation', true, now(), now())`;
-      await expect(tx.savepoint((sp) => applySeed(sp, seed))).rejects.toThrow(
-        /synthetic_catalog\.sql failed: SQLSTATE 42710/u,
-      );
-      const written = await tx`SELECT 1 FROM app.catalog_entry WHERE id LIKE ${SEEDED}`;
-      expect(written).toHaveLength(0);
+        VALUES ('cat_studio_riz', 'RIZ', 'cat_alimentation', true, now(), now())`,
+    },
+    {
+      name: "a Stage 1 product of a family's name in its category",
+      plant: async (tx) => {
+        await tx`
+          INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
+          VALUES ('cat_riz', 'Riz', 'cat_alimentation', true, now(), now())`;
+        await tx`
+          INSERT INTO app.product (id, category_id, name, name_key, created_at)
+          VALUES ('prd_studio_riz', 'cat_riz', 'RIZ BRISÉ', 'riz brise', now())`;
+      },
+    },
+    {
+      name: "an active Stage 1 variant with a variant's label",
+      plant: (tx) => tx`
+        INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status,
+                                 version, created_at, updated_at)
+        SELECT 'var_studio_riz', p.id, 'Riz brisé · sac de 25 kg', 1, '[]', 'planted', 'planted', 'active', 1, now(), now()
+        FROM app.product p ORDER BY p.id LIMIT 1`,
+    },
+    {
+      name: "a Stage 1 variant with a variant's equivalence key",
+      plant: (tx, seededKey) => tx`
+        INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status,
+                                 version, created_at, updated_at)
+        SELECT 'var_studio_riz', p.id, 'Riz de Studio', 1, '[]', ${seededKey}, 'planted', 'active', 1, now(), now()
+        FROM app.product p ORDER BY p.id LIMIT 1`,
+    },
+  ];
+
+  for (const clash of clashes) {
+    it(`refuses before writing when ${clash.name} is already there under another id`, async () => {
+      const files = await readSeeds(join(ROOT, "db", "seed"));
+      const seed = files.find((file) => file.name === "synthetic_catalog.sql");
+      if (seed === undefined) throw new Error("seed: no synthetic_catalog.sql");
+      // The 25 kg rice's key, as the seed writes it, read in a transaction undone.
+      const seededKey = await rolledBack(sql, async (tx) => {
+        for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
+        const [row] = await tx<{ key: string }[]>`
+          SELECT equivalence_key AS key FROM app.variant WHERE id = 'var_seed_riz_brise_25kg'`;
+        return row?.key ?? "";
+      });
+      expect(seededKey).not.toBe("");
+      await rolledBack(sql, async (tx) => {
+        for (const file of files.filter((each) => each !== seed)) await tx.savepoint((sp) => applySeed(sp, file));
+        await clash.plant(tx, seededKey);
+        await expect(tx.savepoint((sp) => applySeed(sp, seed))).rejects.toThrow(
+          /synthetic_catalog\.sql failed: SQLSTATE 42710/u,
+        );
+      });
     });
-  });
+  }
 });
