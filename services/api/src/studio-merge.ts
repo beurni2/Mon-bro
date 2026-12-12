@@ -9,7 +9,8 @@
 // the clock; the policy; the preview checked again; then, at each branch and in each condition
 // (ADR-052), a `merge_out` emptying the duplicate's line and a `merge_in` adding its units to the
 // target's; each registration of the duplicate moved to the target, or removed where the branch has
-// the target registered in that condition already; the duplicate marked merged into the target, the
+// the target registered in that condition already or the target's catalog entry doesn't take it (not
+// a published variant, archived, or its latest version not allowing the condition); the duplicate marked merged into the target, the
 // merge's row, its audit event and its outbox events, together. Nothing that names the duplicate is
 // rewritten: its movements and proposals keep it (spec §26: a merge can't change an agreement).
 
@@ -17,7 +18,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { lockEntryAndFamily } from "./catalog-entries.ts";
-import { registrationChanged, type RegistrationFacts } from "./branch-products.ts";
+import { namedEntries, registrable, registrationChanged, type RegistrationFacts } from "./branch-products.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
@@ -317,12 +318,17 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     }
     // Each registration of the duplicate moves to the target, as it was; where the branch has the
     // target registered in that condition already, the duplicate's is removed and the target's keeps
-    // its own state, so a merge never grants a branch demand it didn't have (ADR-053).
+    // its own state, so a merge never grants a branch demand it didn't have (ADR-053). Where the
+    // target's catalog entry wouldn't take it (registerBranchProducts' rules, read under the target's
+    // lock, which a publication or an archive takes first), it is removed too.
+    const takes = await namedEntries(tx, [target.id]);
     for (const row of moving) {
-      const kept = registrations.some(
-        (other) =>
-          other.variant_id === target.id && other.branch_id === row.branch_id && other.condition === row.condition,
-      );
+      const kept =
+        !registrable(takes.get(target.id), row.condition) ||
+        registrations.some(
+          (other) =>
+            other.variant_id === target.id && other.branch_id === row.branch_id && other.condition === row.condition,
+        );
       const [changed] = await tx<RegistrationFacts[]>`
         UPDATE app.branch_product
         SET variant_id = ${kept ? row.variant_id : target.id}, state = ${kept ? "removed" : row.state},

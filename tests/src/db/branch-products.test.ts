@@ -302,6 +302,67 @@ describe("a branch's registration (app.branch_product)", () => {
     });
   });
 
+  it("moves with a merge only where the target would take it as a new registration", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { product: prd } = await product(tx);
+      const brn = await branch(tx);
+      const duplicate = await variant(tx, prd, { used: true });
+      const [newOnly, archived] = [await variant(tx, prd), await variant(tx, prd, { used: true })];
+      const used = await register(tx, brn, duplicate, { condition: "used" });
+      /** A merge of the duplicate into `target`, and the registration moved there, rolled back after. */
+      const moving = (target: string) =>
+        sqlState(tx, async (sp) => {
+          const [preview, merge] = [id("vmp"), id("vmg")];
+          await sp`
+            INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id,
+                                                   source_version, target_version, branches, stock_lines, units, lines,
+                                                   created_at, expires_at)
+            VALUES (${preview}, 'usr_admin', ${duplicate}, ${target}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+          await sp`
+            INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                           movements, merged_at, registrations)
+            VALUES (${merge}, ${preview}, ${duplicate}, ${target}, 'Doublon', 'usr_admin', 0, ${AT}, 1)`;
+          await change(sp, used, { variant: target });
+        });
+      // A used registration onto a target whose latest published version allows new goods alone: refused.
+      expect(await moving(newOnly)).toBe(REFUSED);
+      // Onto an archived target: refused; onto one allowing used goods: moved.
+      await tx`UPDATE app.catalog_entry SET archived_at = ${AT}, version = version + 1 WHERE id = ${archived}`;
+      expect(await moving(archived)).toBe(REFUSED);
+      expect(await stateOf(tx, used)).toMatchObject({ variant_id: duplicate, version: 1 });
+      const takes = await variant(tx, prd, { used: true });
+      expect(await moving(takes)).toBe("none");
+      expect(await stateOf(tx, used)).toMatchObject({ state: "active", variant_id: takes, version: 2 });
+    });
+  });
+
+  it("refuses at the commit a merge that leaves a registration of its duplicate standing", async () => {
+    await rolledBack(sql, async (tx) => {
+      /** A merge of a duplicate registered at a branch, its registration `left` as it was or removed; the commit's checks. */
+      const merging = (left: "standing" | "removed") =>
+        sqlState(tx, async (sp) => {
+          const { product: prd } = await product(sp);
+          const [duplicate, target] = [await variant(sp, prd), await variant(sp, prd)];
+          const bpr = await register(sp, await branch(sp), duplicate);
+          const [preview, merge] = [id("vmp"), id("vmg")];
+          await sp`
+            INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id,
+                                                   source_version, target_version, branches, stock_lines, units, lines,
+                                                   created_at, expires_at)
+            VALUES (${preview}, 'usr_admin', ${duplicate}, ${target}, 1, 1, 0, 0, 0, '[]'::jsonb, ${AT}, ${LATER})`;
+          await sp`
+            INSERT INTO app.variant_merge (id, preview_id, source_variant_id, target_variant_id, reason, operator_id,
+                                           movements, merged_at, registrations)
+            VALUES (${merge}, ${preview}, ${duplicate}, ${target}, 'Doublon', 'usr_admin', 0, ${AT}, 1)`;
+          if (left === "removed") await change(sp, bpr, { state: "removed" });
+          await sp`SET CONSTRAINTS ALL IMMEDIATE`;
+        });
+      expect(await merging("standing")).toBe(REFUSED);
+      await tx`SET CONSTRAINTS ALL DEFERRED`;
+      expect(await merging("removed")).toBe("none");
+    });
+  });
+
   it("is never deleted or truncated", async () => {
     await rolledBack(sql, async (tx) => {
       const { product: prd } = await product(tx);

@@ -11,6 +11,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person, StaffRole } from "./authz/actor.ts";
 import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
+import { namedEntries } from "./branch-products.ts";
 import { idempotencyKey, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
@@ -391,15 +392,29 @@ export async function recordStockMovement(
     const first = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in first || branch === null) return "refusal" in first ? first : { refusal: "NOT_FOUND" };
     // The locks (./stock-ledger.ts): the variant shared, then the line in the condition named (new
-    // when none is, ADR-052), made empty if it isn't there. Until ADR-052's contract step, a branch
-    // holds one condition of a variant: a line in the other answers STATE_CONFLICT (lockLine's null).
+    // when none is, ADR-052), made empty if it isn't there. A condition named must be one the
+    // variant's latest published catalog version allows (new alone for a variant never published), as
+    // a registration's must; none named reads as new, as Stage 1's movements did. Until ADR-052's
+    // contract step, a branch holds one condition of a variant: a line in the other answers
+    // STATE_CONFLICT (lockLine's null).
     const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
     const condition = body.condition ?? "new";
+    const named =
+      body.condition === undefined ? undefined : (await namedEntries(tx, [body.variant_id])).get(body.variant_id);
+    const allowedHere =
+      body.condition === undefined ||
+      (named?.published === true && named.conditions !== null
+        ? named.conditions.includes(body.condition)
+        : body.condition === "new");
     const line =
-      variant?.status === "active" ? await lockLine(tx, { branchId, variantId: body.variant_id, condition }) : null;
+      variant?.status === "active" && allowedHere
+        ? await lockLine(tx, { branchId, variantId: body.variant_id, condition })
+        : null;
     const who = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in who) return who;
     if (variant === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
+    if (variant.status === "active" && !allowedHere)
+      return { refusal: "INVALID_REQUEST", facts: { param: "condition" } };
     if (line === null) return { refusal: "STATE_CONFLICT" };
     const expected = body.expected_version;
     const versionMoved =

@@ -3962,7 +3962,7 @@
       "post": {
         "operationId": "registerBranchProducts",
         "summary": "Register products at a branch",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk; FQ41): registers the published variants the branch sells, each in a condition, explicitly (cat §5.2, §12.1). Each row is registered, unchanged (already active) or rejected with its reason, and a rejected row is never active. One Idempotency-Key per batch: a retry returns the first answer. A registration grants demand only through the eligibility predicate (T65); it needs no price or stock count.",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk; FQ41): registers the published variants the branch sells, each in a condition, explicitly (cat §5.2, §12.1). Each row is registered, unchanged (already active or paused) or rejected with its reason, and a rejected row is never active. One Idempotency-Key per batch: a retry returns the first answer. A registration grants demand only through the eligibility predicate (T65); it needs no price or stock count.",
         "parameters": [
           {
             "name": "branch_id",
@@ -6144,7 +6144,7 @@
       "post": {
         "operationId": "recordStockMovement",
         "summary": "Record a stock movement",
-        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT.",
+        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published) answers INVALID_REQUEST naming `condition`. Until ADR-052's contract step, a branch holds one condition of a variant: a movement in the other answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "branch_id",
@@ -32662,7 +32662,7 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Studio roles: admin.",
+        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Until ADR-052's contract step, a target holding the other condition at a branch where the duplicate holds units answers INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -32847,7 +32847,7 @@
       "post": {
         "operationId": "mergeVariants",
         "summary": "Merge a duplicate variant",
-        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired, or whose variants or stock changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED. Studio roles: admin.",
+        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). Each of the duplicate's registrations moves to the target, or is removed where the branch has the target registered in that condition already or the target's catalog entry doesn't allow it (ADR-053). A preview that's expired, or whose variants, stock or registrations changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -37024,7 +37024,7 @@
         "additionalProperties": false
       },
       "BranchProductUnchanged": {
-        "description": "The row asked for what already held: an active registration registered again, or a change to the state it has.",
+        "description": "The row asked for what already held: an active or paused registration registered again (`updateBranchProducts` resumes or changes it), or a change to the state it has.",
         "type": "object",
         "required": [
           "outcome",
@@ -45633,7 +45633,7 @@
           "registrations": {
             "type": "integer",
             "minimum": 0,
-            "description": "Active branch registrations of it (or, for a family, of its variants)."
+            "description": "Branch registrations of it in state active (or, for a family, of its variants), an archived variant's too, which grant nothing and only a removal changes."
           },
           "version": {
             "type": "integer",

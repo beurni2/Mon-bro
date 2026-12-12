@@ -73,7 +73,8 @@ $$;
 
 -- A merge moves each branch's units of the duplicate to the target in the same condition, once: one
 -- `merge_out` and one `merge_in` per branch and condition, whose units cancel out (0011's rule, by
--- condition too).
+-- condition too); and it leaves none of the duplicate's registrations standing (checked at commit, once
+-- `app.branch_product` exists below).
 CREATE OR REPLACE FUNCTION app.check_merge_moves(merge_ref app.id) RETURNS void
   LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
@@ -96,6 +97,11 @@ BEGIN
                     OR pg_catalog.sum(s.on_hand_delta) <> 0
                     OR pg_catalog.sum(s.free_delta) <> 0) THEN
     RAISE EXCEPTION 'app.variant_merge: commit refused: a merge moves each branch''s units from its duplicate to its target, once'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  -- And it leaves the duplicate no registration that isn't removed (ADR-053): each moved or removed.
+  IF EXISTS (SELECT 1 FROM app.branch_product p WHERE p.variant_id = duplicate AND p.state <> 'removed') THEN
+    RAISE EXCEPTION 'app.variant_merge: commit refused: a merge moves or removes each registration of its duplicate'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
 END
@@ -128,7 +134,7 @@ CREATE UNIQUE INDEX branch_product_one ON app.branch_product (branch_id, variant
   WHERE state <> 'removed';
 -- Mes produits' list and its filters, and the predicate's and the counts' reads by variant.
 CREATE INDEX branch_product_by_branch ON app.branch_product (branch_id, state, availability);
-CREATE INDEX branch_product_by_variant ON app.branch_product (variant_id, branch_id) WHERE state = 'active';
+CREATE INDEX branch_product_by_variant ON app.branch_product (variant_id, branch_id) WHERE state <> 'removed';
 
 -- A registration is made active at version 1, its times one instant, of a variant whose Stage 1 row is
 -- active and whose catalog entry is a published variant, not archived, whose latest published version
@@ -164,7 +170,9 @@ CREATE TRIGGER branch_product_made BEFORE INSERT ON app.branch_product
 -- A registration keeps its id, branch, condition and registration time; its version rises by one and
 -- its times never go back. Its state moves active ↔ paused, or to removed, which is final; once its
 -- variant isn't active (merged or archived, FQ78) or its entry is archived, only a removal. Its variant
--- changes only when a merge moves it, to the merge's target, keeping everything else.
+-- changes only when a merge moves it, to the merge's target, keeping everything else, and only where
+-- the target would take it as a new registration (a published variant, not archived, whose latest
+-- published version allows the condition); elsewhere the merge removes it.
 CREATE FUNCTION app.keep_branch_product() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -184,6 +192,18 @@ BEGIN
        OR NOT EXISTS (SELECT 1 FROM app.variant_merge m
                       WHERE m.source_variant_id = OLD.variant_id AND m.target_variant_id = NEW.variant_id) THEN
       RAISE EXCEPTION 'app.branch_product: update refused: only a merge moves a registration, to its target, as it was'
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NOT EXISTS (
+         SELECT 1
+         FROM app.catalog_entry e
+         WHERE e.id = NEW.variant_id AND e.kind = 'variant' AND e.archived_at IS NULL
+           AND ARRAY[NEW.condition] OPERATOR(pg_catalog.<@) (
+                 SELECT cv.conditions FROM app.catalog_version cv
+                 WHERE cv.entry_id = e.id AND cv.state = 'published'
+                 ORDER BY cv.number DESC LIMIT 1)
+       ) THEN
+      RAISE EXCEPTION 'app.branch_product: update refused: a merge moves a registration only to a published variant, not archived, in a condition it allows'
         USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     RETURN NEW;

@@ -92,7 +92,7 @@ export const BranchProductChanged = named(
 );
 export const BranchProductUnchanged = named(
   "BranchProductUnchanged",
-  "The row asked for what already held: an active registration registered again, or a change to the state it has.",
+  "The row asked for what already held: an active or paused registration registered again (`updateBranchProducts` resumes or changes it), or a change to the state it has.",
   Type.Object({ outcome: Type.Literal("unchanged"), ...rowOf, registration: BranchProduct }),
 );
 export const BranchProductRejected = named(

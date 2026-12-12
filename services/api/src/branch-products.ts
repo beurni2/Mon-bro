@@ -15,7 +15,9 @@
 // moves under the batch (each takes the variant whole first); then the registrations: a change's in
 // id order, `FOR NO KEY UPDATE`; a new one by its insert, in variant then condition order, the
 // partial unique key (db/migrations/0018 `branch_product_one`) making a second batch for the same
-// line wait for the first and find it there. The clock and the policy again after them.
+// line wait for the first and find it there. The policy again, and the clock, after the variants'
+// locks: a registration's insert that waits on another batch's for the same line keeps that time,
+// which records only when it was made.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -311,23 +313,50 @@ interface Selection {
   readonly availability?: Availability;
 }
 
-/** What the catalog says of a selection's variant now: its entry's kind, whether it's archived, its conditions. */
-interface Named {
+/**
+ * What the catalog says of an entry now: its kind, whether it was ever published, whether it's
+ * archived, its latest published version's conditions (none for a family), its Stage 1 row's status.
+ */
+export interface Named {
   readonly id: string;
   readonly kind: "family" | "variant";
+  readonly published: boolean;
   readonly archived: boolean;
   readonly conditions: Condition[] | null;
   readonly stage_one: string | null;
 }
 
-/** The rejection a selection meets, or none: not published, a family, archived, a condition it doesn't allow. */
+/** What the catalog says of these entries now, by id; read under the caller's locks on the variants. */
+export async function namedEntries(tx: postgres.TransactionSql, ids: readonly string[]): Promise<Map<string, Named>> {
+  const rows = await tx<Named[]>`
+    SELECT e.id, e.kind, e.archived_at IS NOT NULL AS archived, v.status AS stage_one,
+           EXISTS (SELECT 1 FROM app.catalog_version cv WHERE cv.entry_id = e.id AND cv.state = 'published')
+             AS published,
+           (SELECT cv.conditions FROM app.catalog_version cv
+            WHERE cv.entry_id = e.id AND cv.state = 'published'
+            ORDER BY cv.number DESC LIMIT 1) AS conditions
+    FROM app.catalog_entry e LEFT JOIN app.variant v ON v.id = e.id
+    WHERE e.id = ANY(${ids as string[]})
+  `;
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
+ * The rejection a selection meets, or none: not published (no entry, or never published, a family's
+ * draft too, so it answers as a missing id, T7), a family, archived, a condition it doesn't allow.
+ */
 function rejectionOf(selection: Selection, named: Named | undefined): Rejection | undefined {
-  if (named === undefined) return "not_published";
+  if (named === undefined || !named.published) return "not_published";
   if (named.kind === "family") return "family";
   if (named.conditions === null || named.stage_one === null) return "not_published";
   if (named.archived || named.stage_one !== "active") return "archived";
   if (!named.conditions.includes(selection.condition)) return "condition_not_allowed";
   return undefined;
+}
+
+/** Whether a registration in `condition` may stand on this entry: a published variant, active, not archived, allowing it. */
+export function registrable(named: Named | undefined, condition: Condition): boolean {
+  return rejectionOf({ variant_id: named?.id ?? "", condition }, named) === undefined;
 }
 
 const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -359,18 +388,7 @@ export async function registerBranchProducts(
     await lockVariants(tx, variantIds, "share");
     const who = await mayAt(deps, tx, request, branchId, "catalog.register");
     if ("refusal" in who) return who;
-    const named = new Map(
-      (
-        await tx<Named[]>`
-          SELECT e.id, e.kind, e.archived_at IS NOT NULL AS archived, v.status AS stage_one,
-                 (SELECT cv.conditions FROM app.catalog_version cv
-                  WHERE cv.entry_id = e.id AND cv.state = 'published'
-                  ORDER BY cv.number DESC LIMIT 1) AS conditions
-          FROM app.catalog_entry e LEFT JOIN app.variant v ON v.id = e.id
-          WHERE e.id = ANY(${variantIds})
-        `
-      ).map((row) => [row.id, row]),
-    );
+    const named = await namedEntries(tx, variantIds);
     const at = pgInstant(who.now.epochMicroseconds);
     const made = new Map<string, { id: string; made: boolean }>();
     // The inserts in variant, then condition, order, so two batches at one branch never wait on each
@@ -381,14 +399,27 @@ export async function registerBranchProducts(
     for (const selection of writable) {
       const id = newId("bpr");
       const availability = selection.availability ?? "unknown";
-      const inserted = await tx<{ id: string }[]>`
-        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
-                                        registered_at, updated_at, version)
-        VALUES (${id}, ${branchId}, ${selection.variant_id}, ${selection.condition}, 'active', ${availability},
-                ${at}, ${at}, ${at}, 1)
-        ON CONFLICT (branch_id, variant_id, condition) WHERE state <> 'removed' DO NOTHING
-        RETURNING id
-      `;
+      // The insert, or the registration in the way. A change batch holds the variant shared too, so it
+      // may remove that one between the two reads: then the insert is tried again, and finds room.
+      let held: { id: string } | undefined;
+      let inserted: { id: string }[] = [];
+      for (let attempt = 0; inserted.length === 0 && held === undefined; attempt += 1) {
+        if (attempt === 3) throw new Error("branch-products: a registration in the way kept going missing");
+        inserted = await tx<{ id: string }[]>`
+          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                          registered_at, updated_at, version)
+          VALUES (${id}, ${branchId}, ${selection.variant_id}, ${selection.condition}, 'active', ${availability},
+                  ${at}, ${at}, ${at}, 1)
+          ON CONFLICT (branch_id, variant_id, condition) WHERE state <> 'removed' DO NOTHING
+          RETURNING id
+        `;
+        if (inserted.length > 0) break;
+        [held] = await tx<{ id: string }[]>`
+          SELECT id FROM app.branch_product
+          WHERE branch_id = ${branchId} AND variant_id = ${selection.variant_id}
+            AND condition = ${selection.condition} AND state <> 'removed'
+        `;
+      }
       if (inserted.length > 0) {
         made.set(`${selection.variant_id} ${selection.condition}`, { id, made: true });
         await audit(tx, {
@@ -415,11 +446,6 @@ export async function registerBranchProducts(
         );
         continue;
       }
-      const [held] = await tx<{ id: string }[]>`
-        SELECT id FROM app.branch_product
-        WHERE branch_id = ${branchId} AND variant_id = ${selection.variant_id}
-          AND condition = ${selection.condition} AND state <> 'removed'
-      `;
       if (held === undefined) throw new Error("branch-products: a registration in the way went missing");
       made.set(`${selection.variant_id} ${selection.condition}`, { id: held.id, made: false });
     }
@@ -567,7 +593,10 @@ export async function updateBranchProducts(
         requestId: request.id,
         now: who.now,
       });
-      await registrationChanged(tx, written, { requestId: request.id, now: who.now });
+      // The outbox tells what demand reads (state, availability); a confirmation alone changes neither.
+      if (written.state !== row.state || written.availability !== row.availability) {
+        await registrationChanged(tx, written, { requestId: request.id, now: who.now });
+      }
       results.push({ outcome: "changed", row: sent, registrationId: row.id });
     }
     return batchAnswer(deps, tx, branchId, results, who.now);

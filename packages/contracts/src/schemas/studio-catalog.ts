@@ -218,7 +218,9 @@ export const StudioCatalogEntry = named(
     equivalence_key: opt(
       Type.String({ description: "A variant's comparison identity for Le Prix du Jour; never changes once made." }),
     ),
-    registrations: count("Active branch registrations of it (or, for a family, of its variants)."),
+    registrations: count(
+      "Branch registrations of it in state active (or, for a family, of its variants), an archived variant's too, which grant nothing and only a removal changes.",
+    ),
     version: version(),
     created_at: instant("When it was created."),
     updated_at: instant("When it last changed."),

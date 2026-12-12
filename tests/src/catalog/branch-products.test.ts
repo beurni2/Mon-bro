@@ -9,7 +9,7 @@ import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { buyer, call, label, operator, Places } from "../geography/places.ts";
+import { buyer, call, label, operator, Places, uid } from "../geography/places.ts";
 import { addBranch, shop, staff, type Person, type Shop } from "../pro/shops.ts";
 import { Catalog, word } from "./published.ts";
 
@@ -284,19 +284,118 @@ describe("registering products (registerBranchProducts)", () => {
     expect((await register(boutique.owner.access, "brn_nothing", selections)).statusCode).toBe(404);
   });
 
-  it("registers one variant at two branches as two registrations of one entry, one image (CAT-05)", async () => {
-    const tv = await variant();
+  it("registers one variant at two shops' branches as two registrations of one entry, one image (CAT-05)", async () => {
+    const imageId = await approvedImage();
+    const tv = await catalog.variant(idOf(family), `Écranor ${word("v")} ${tag}`, {
+      image: { source: "library", image_id: imageId },
+    });
     const [entries] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.catalog_entry`;
     const here = await registered(boutique.branchId, idOf(tv));
-    const there = await registered(annexe, idOf(tv));
+    const there = await registered(rival.branchId, idOf(tv), "new", rival.owner.access);
     expect(here["id"]).not.toBe(there["id"]);
+    expect(((here["variant"] as Json)["image"] as Json)["id"]).toBe(imageId);
     expect(here["variant"]).toEqual(there["variant"]);
     const [after] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.catalog_entry`;
     expect(after?.n).toBe(entries?.n);
   });
+
+  it("answers a family's draft as a missing id, not as a family (T7)", async () => {
+    const draft = await catalog.familyDraft(screens, `Projecteur ${word("p")} ${tag}`);
+    const answer = results(
+      await register(boutique.owner.access, boutique.branchId, [
+        { variant_id: idOf(draft), condition: "new" },
+        { variant_id: "var_nothing", condition: "new" },
+        { variant_id: idOf(family), condition: "new" },
+      ]),
+    );
+    expect(answer.map((row) => row["reason"])).toEqual(["not_published", "not_published", "family"]);
+  });
+
+  it("waits for another batch's registration of the same line, then answers it unchanged", async () => {
+    const tv = await variant();
+    const branch = await addBranch(kit, boutique, zone.id, `Ligne ${tag}`);
+    const heldId = uid("bpr");
+    const answer = await whileHolding(
+      (tx) => tx`
+        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                        registered_at, updated_at, version)
+        VALUES (${heldId}, ${branch}, ${idOf(tv)}, 'new', 'active', 'unknown', ${now()}, ${now()}, ${now()}, 1)`,
+      () => register(boutique.owner.access, branch, [{ variant_id: idOf(tv), condition: "new" }]),
+      () => Promise.resolve(),
+    );
+    expect(results(answer)[0]).toMatchObject({ outcome: "unchanged", registration: { id: heldId } });
+    expect(await countAt(branch)).toBe(1);
+  });
+
+  it("asks the policy again on a replay: a revoked clerk's retry finds no branch", async () => {
+    const tv = await variant();
+    const leaving = await staff(kit, boutique.merchantId, boutique.branchId, "sales_clerk");
+    const key = randomUUID();
+    const selections = [{ variant_id: idOf(tv), condition: "new" }];
+    expect((await register(leaving.access, boutique.branchId, selections, key)).statusCode).toBe(201);
+    await kit.sql`UPDATE app.staff_grant SET revoked_at = ${now()}, updated_at = ${now()} WHERE user_id = ${leaving.id}`;
+    const replay = await register(leaving.access, boutique.branchId, selections, key);
+    expect([replay.statusCode, codeOf(replay)]).toEqual([404, "NOT_FOUND"]);
+  });
 });
 
 describe("changing registrations (updateBranchProducts)", () => {
+  it("answers a retry as first sent, refuses the key with another body, and tells the outbox what demand reads", async () => {
+    const tv = await variant();
+    const branch = await addBranch(kit, boutique, zone.id, `Rejeu ${tag}`);
+    const made = await registered(branch, idOf(tv));
+    const key = randomUUID();
+    const pause = [{ action: "pause", registration_id: made["id"], expected_version: 1 }];
+    const first = await change(boutique.owner.access, branch, pause, key);
+    expect(results(first)[0]).toMatchObject({ outcome: "changed" });
+    const again = await change(boutique.owner.access, branch, pause, key);
+    expect(again.body).toBe(first.body);
+    expect(await registrationRow(made["id"] as string)).toMatchObject({ state: "paused", version: 2 });
+    const other = await change(
+      boutique.owner.access,
+      branch,
+      [{ action: "remove", registration_id: made["id"], expected_version: 1 }],
+      key,
+    );
+    expect([other.statusCode, codeOf(other)]).toEqual([409, "IDEMPOTENCY_MISMATCH"]);
+    // A confirmation changes neither state nor availability: no event; a removal does.
+    results(
+      await change(boutique.owner.access, branch, [
+        { action: "confirm", registration_id: made["id"], expected_version: 2 },
+      ]),
+    );
+    results(
+      await change(boutique.owner.access, branch, [
+        { action: "remove", registration_id: made["id"], expected_version: 3 },
+      ]),
+    );
+    const events = await kit.sql<{ event_type: string; payload: Json }[]>`
+      SELECT event_type, payload FROM app.outbox_event
+      WHERE aggregate_type = 'branch_product' AND aggregate_id = ${made["id"] as string}
+      ORDER BY aggregate_version`;
+    expect(events).toEqual([
+      {
+        event_type: "branch_product.registered",
+        payload: {
+          registration_id: made["id"],
+          branch_id: branch,
+          variant_id: idOf(tv),
+          condition: "new",
+          state: "active",
+          availability: "unknown",
+        },
+      },
+      {
+        event_type: "branch_product.changed",
+        payload: expect.objectContaining({ state: "paused", availability: "unknown" }) as Json,
+      },
+      {
+        event_type: "branch_product.changed",
+        payload: expect.objectContaining({ state: "removed", availability: "unknown" }) as Json,
+      },
+    ]);
+  });
+
   it("pauses, resumes, confirms, sets the availability and removes, each at its version", async () => {
     const tv = await variant();
     const branch = await addBranch(kit, boutique, zone.id, `Changes ${tag}`);
@@ -545,6 +644,24 @@ describe("stock in a condition (ADR-052)", () => {
     const beside = await receive(branch, idOf(tv), 1, "new");
     expect([beside.statusCode, codeOf(beside)]).toEqual([409, "STATE_CONFLICT"]);
   });
+
+  it("refuses a condition the variant's latest published version doesn't allow, and makes no line", async () => {
+    const newOnly = await variant();
+    const branch = await addBranch(kit, boutique, zone.id, `Neuf ${tag}`);
+    const refused = await receive(branch, idOf(newOnly), 2, "used");
+    expect([refused.statusCode, codeOf(refused), refused.json<Json>()["param"]]).toEqual([
+      422,
+      "INVALID_REQUEST",
+      "condition",
+    ]);
+    expect(await lines(idOf(newOnly))).toEqual([]);
+    const [made] = await kit.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM app.branch_stock WHERE variant_id = ${idOf(newOnly)}`;
+    expect(made?.n).toBe(0);
+    // New, named or not, still moves.
+    expect((await receive(branch, idOf(newOnly), 2, "new")).statusCode).toBe(201);
+    expect((await receive(branch, idOf(newOnly), 1)).statusCode).toBe(201);
+  });
 });
 
 describe("a merge moves registrations and lines condition by condition (ADR-052, ADR-053)", () => {
@@ -629,7 +746,103 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
     expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "source_variant_id"]);
   });
 
-  it("makes a batch wait for a merge holding the variant, then reads the duplicate as archived", async () => {
+  it("removes a duplicate's registration in a condition the target's catalog version doesn't allow", async () => {
+    const duplicate = await variant(["new", "used"]);
+    const target = await variant(["new"]);
+    const branch = await addBranch(kit, boutique, zone.id, `Etat ${tag}`);
+    const used = await registered(branch, idOf(duplicate), "used");
+    const fresh = await registered(branch, idOf(duplicate), "new");
+    const previewed = await preview(idOf(duplicate), idOf(target));
+    expect(previewed.json<Json>()["affected"]).toMatchObject({ registrations: 2 });
+    expect((await merge(previewed.json<Json>()["preview_id"] as string)).statusCode).toBe(201);
+    expect(await registrationRow(used["id"] as string)).toMatchObject({
+      state: "removed",
+      variant_id: idOf(duplicate),
+      version: 2,
+    });
+    expect(await registrationRow(fresh["id"] as string)).toMatchObject({
+      state: "active",
+      variant_id: idOf(target),
+      version: 2,
+    });
+  });
+
+  it("makes a batch wait for a real merge, then answers its rows archived and its changes stale (ADR-053)", async () => {
+    const duplicate = await variant();
+    const target = await variant();
+    const [first, second] = [
+      await addBranch(kit, boutique, zone.id, `Fusion A ${tag}`),
+      await addBranch(kit, boutique, zone.id, `Fusion B ${tag}`),
+    ];
+    const standing = await registered(first, idOf(duplicate));
+    const previewId = (await preview(idOf(duplicate), idOf(target))).json<Json>()["preview_id"] as string;
+    // The merge takes the variants, the registrations and the lines, then waits on the duplicate's entry,
+    // held here; the batches wait on the merge's variant locks.
+    const [merged, registering, changing] = await behind(
+      (tx) => tx`SELECT 1 FROM app.catalog_entry WHERE id = ${idOf(duplicate)} FOR UPDATE`,
+      () => merge(previewId),
+      [
+        () => register(boutique.owner.access, second, [{ variant_id: idOf(duplicate), condition: "new" }]),
+        () =>
+          change(boutique.owner.access, first, [
+            { action: "pause", registration_id: standing["id"], expected_version: 1 },
+          ]),
+      ],
+    );
+    expect(merged?.statusCode).toBe(201);
+    expect(results(registering as LightMyRequestResponse)[0]).toMatchObject({
+      outcome: "rejected",
+      reason: "archived",
+    });
+    expect(results(changing as LightMyRequestResponse)[0]).toMatchObject({
+      outcome: "rejected",
+      reason: "version_conflict",
+    });
+    expect(await countAt(second)).toBe(0);
+    expect(await registrationRow(standing["id"] as string)).toMatchObject({
+      state: "active",
+      variant_id: idOf(target),
+      version: 2,
+    });
+  });
+
+  it("makes batches wait for a real archive, then answers their rows archived (ADR-053)", async () => {
+    const tv = await variant();
+    const branch = await addBranch(kit, boutique, zone.id, `Archive ${tag}`);
+    const paused = await registered(annexe, idOf(tv));
+    results(
+      await change(boutique.owner.access, annexe, [
+        { action: "pause", registration_id: paused["id"], expected_version: 1 },
+      ]),
+    );
+    const archivePreview = await catalog.send("POST", "/v1/studio/catalog-archive-previews", { entry_id: idOf(tv) });
+    const previewId = archivePreview.json<Json>()["preview_id"] as string;
+    const [archived, registering, resuming] = await behind(
+      (tx) => tx`SELECT 1 FROM app.catalog_entry WHERE id = ${idOf(tv)} FOR UPDATE`,
+      () =>
+        catalog.send(
+          "POST",
+          "/v1/studio/catalog-archives",
+          { preview_id: previewId, reason: "Retiré du catalogue" },
+          { "idempotency-key": randomUUID() },
+        ),
+      [
+        () => register(boutique.owner.access, branch, [{ variant_id: idOf(tv), condition: "new" }]),
+        () =>
+          change(boutique.owner.access, annexe, [
+            { action: "resume", registration_id: paused["id"], expected_version: 2 },
+          ]),
+      ],
+    );
+    expect(archived?.statusCode).toBe(201);
+    for (const answer of [registering, resuming]) {
+      expect(results(answer as LightMyRequestResponse)[0]).toMatchObject({ outcome: "rejected", reason: "archived" });
+    }
+    expect(await countAt(branch)).toBe(0);
+    expect(await registrationRow(paused["id"] as string)).toMatchObject({ state: "paused", version: 2 });
+  });
+
+  it("makes a batch wait while the variant is held, then reads its Stage 1 row archived", async () => {
     const duplicate = await variant();
     const target = await variant();
     const branch = await addBranch(kit, boutique, zone.id, `Race ${tag}`);
@@ -646,6 +859,69 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
     expect((await registered(branch, idOf(target)))["state"]).toBe("active");
   });
 });
+
+/** The backends waiting on a lock `pid` holds. */
+async function waitingOn(pid: number): Promise<number[]> {
+  const rows = await kit.sql<{ pid: number }[]>`
+    SELECT pid FROM pg_catalog.pg_stat_activity WHERE ${pid}::int = ANY(pg_catalog.pg_blocking_pids(pid))`;
+  return rows.map((row) => row.pid);
+}
+
+/** Looks until `look` finds a backend, for about five seconds. */
+async function seen(look: () => Promise<number[]>, what: string): Promise<number[]> {
+  for (let tries = 0; ; tries += 1) {
+    const found = await look();
+    if (found.length > 0) return found;
+    if (tries === 250) throw new Error(`branch-products: ${what} never waited`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
+ * Holds `lock` while `first` starts and waits on it; then each of `others` starts and waits on
+ * `first`'s locks; then commits, and answers all of them, in that order.
+ */
+async function behind(
+  lock: (tx: TransactionSql) => Promise<unknown>,
+  first: () => Promise<LightMyRequestResponse>,
+  others: (() => Promise<LightMyRequestResponse>)[],
+): Promise<LightMyRequestResponse[]> {
+  const started: Promise<LightMyRequestResponse>[] = [];
+  await kit.sql.begin(async (tx) => {
+    const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+    await lock(tx);
+    started.push(first());
+    const [leader = 0] = await seen(() => waitingOn(me?.pid ?? 0), "the first request");
+    for (const other of others) {
+      const before = new Set(await waitingOn(leader));
+      started.push(other());
+      await seen(async () => (await waitingOn(leader)).filter((pid) => !before.has(pid)), "a request behind the first");
+    }
+  });
+  return Promise.all(started);
+}
+
+/** An approved representative image in the photo library, its squares made, as the worker leaves one: its id. */
+async function approvedImage(): Promise<string> {
+  const [upload, image] = [uid("upl"), uid("img")];
+  const at = now();
+  await kit.sql`
+    INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
+                            width, height, checksum, url_expires_at, created_at, ready_at, updated_at)
+    VALUES (${upload}, NULL, ${admin.id}, 'catalog_image', 'image/jpeg', 120000, 'ready', 54321, 1200, 900,
+            ${"a".repeat(64)}, ${at}::timestamptz + interval '15 minutes', ${at}, ${at}, ${at})`;
+  await kit.sql`
+    INSERT INTO app.catalog_image (id, upload_id, derivatives, sides, uploaded_by, version, created_at, updated_at)
+    VALUES (${image}, ${upload}, 0, '{}', ${admin.id}, 1, ${at}, ${at})`;
+  await kit.sql`
+    UPDATE app.catalog_image
+    SET decision = 'approved', kind = 'representative', rights_basis = 'owned', source = 'Photographie du fondateur',
+        alt_text = 'Téléviseur, vu de face', approved_by = ${admin.id}, approved_at = ${at}, decided_by = ${admin.id},
+        decided_at = ${at}, version = 2, updated_at = ${at}
+    WHERE id = ${image}`;
+  await kit.sql`UPDATE app.catalog_image SET derivatives = 1, sides = '{160,320,640,1200}' WHERE id = ${image}`;
+  return image;
+}
 
 /**
  * Runs `request` while another transaction holds `lock`: once the request is seen waiting on it,
