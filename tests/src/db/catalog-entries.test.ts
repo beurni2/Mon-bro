@@ -259,9 +259,10 @@ describe("an entry's versions (cat §11.2; T64)", () => {
       expect(
         await sqlState(tx, (sp) => version(sp, family, "family", cat, { imageId: id("img"), imageKind: "exact" })),
       ).toBe(CHECK);
+      // Since 0017 an image is a library image's id (tests/src/db/catalog-images.test.ts).
       expect(
         await sqlState(tx, (sp) => version(sp, variant, "variant", cat, { imageId: id("img"), imageKind: "exact" })),
-      ).toBe("none");
+      ).toBe(FOREIGN_KEY);
     });
   });
 
