@@ -7173,7 +7173,7 @@
       "get": {
         "operationId": "searchCatalog",
         "summary": "Search the catalog",
-        "description": "Published families and variants in their current version: exact identifiers (a model reference, a verified barcode) first, then Studio's aliases, then words, accents aside (cat §3.3). Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
+        "description": "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
         "security": [],
         "parameters": [
           {
@@ -7221,7 +7221,7 @@
             "name": "brand",
             "in": "query",
             "required": false,
-            "description": "Only this brand's variants, accents and case aside.",
+            "description": "Only this brand's variants, accents, case, punctuation and spacing aside.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -37900,7 +37900,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "As most of its variants spell it: \"Marque du Marché\". Spellings that differ only by accents or case are one brand, as `searchCatalog`'s `brand` filter treats them; that filter takes this name."
+            "description": "As most of its variants spell it: \"Marque du Marché\". Spellings that differ only by accents, case, punctuation or spacing (\"Coca-Cola\", \"coca cola\") are one brand, as `searchCatalog`'s `brand` filter treats them; that filter takes this name."
           },
           "entries": {
             "type": "integer",
@@ -38082,7 +38082,7 @@
         ]
       },
       "CatalogEntryPage": {
-        "description": "A page of published entries: exact identifiers first, then aliases, then words, then by title, then id (cat §3.3).",
+        "description": "A page of published entries: exact identifiers first, then every word's start, then the words' stems; within each, by title in French order, then id (cat §3.3, ADR-041).",
         "type": "object",
         "required": [
           "items",

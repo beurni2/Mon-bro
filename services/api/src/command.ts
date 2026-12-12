@@ -294,6 +294,20 @@ export async function lockSwitches(tx: postgres.TransactionSql, mode: "shared" |
   else await tx`SELECT pg_catalog.pg_advisory_xact_lock(${key}::pg_catalog.int8)`;
 }
 
+// Shop types' lock: the bytes of "monbro:t", as the switches' are "monbro:s".
+const SHOP_TYPES_LOCK = 0x6d6f6e62726f3a74n;
+
+/**
+ * Shop types' lock (S02's Types de boutique; migration 0016): taken by every creation and change,
+ * after the receipt and the policy, before the type's row, so changes come one at a time and two
+ * renames never wait on each other's name in the unique index (A taking B's name as B takes A's would
+ * otherwise deadlock). Nothing else takes it, and a type's join rows take only key-share locks, so it
+ * joins no lock order (T24). An advisory lock held to the transaction's end: a new type has no row yet.
+ */
+export async function lockShopTypes(tx: postgres.TransactionSql): Promise<void> {
+  await tx`SELECT pg_catalog.pg_advisory_xact_lock(${SHOP_TYPES_LOCK.toString()}::pg_catalog.int8)`;
+}
+
 /** An operator's change, for Studio's audit trail (spec §19), written with the change. */
 export interface AuditEvent {
   readonly actorId: string;

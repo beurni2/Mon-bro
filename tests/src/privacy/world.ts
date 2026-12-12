@@ -314,11 +314,13 @@ export interface PlantedWorld extends World {
    * `material` (a published variant in `family`, with a draft of its next version whose title is
    * planted for Studio's admin alone, so the family's list of variants is scanned for it too),
    * `discarding`'s, each a draft at version 1, and `publishing`'s, each a family's draft at version 1
-   * with `dev`'s placeholder, which passes every check (part 3).
+   * with `dev`'s placeholder, which passes every check (part 3). `alias` is the variant's planted
+   * alias, which the catalog's search finds it by (part 4).
    */
   readonly entries: {
     readonly family: string;
     readonly variant: string;
+    readonly alias: string;
     readonly draft: string;
     readonly archived: string;
     readonly saved: string;
@@ -1386,6 +1388,7 @@ export async function plantWorld(
     const ids = {
       family: random("prd"),
       variant: random("var"),
+      alias: alias.name,
       draft: random("prd"),
       archived: random("prd"),
       saved: random("prd"),

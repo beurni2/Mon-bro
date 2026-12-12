@@ -223,6 +223,29 @@ describe("the filters", () => {
     expect(ids((await search({ q: term, category_id: other })).page)).toHaveLength(2);
   });
 
+  it("takes the filters together", async () => {
+    const shown = await kit.app.inject({
+      method: "POST",
+      url: "/v1/studio/shop-types",
+      headers: { authorization: `Bearer ${admin.access}`, "idempotency-key": randomUUID() },
+      payload: { name: `Type ${term} ${tag}`, category_ids: [], family_ids: [idOf(family)] },
+    });
+    expect(shown.statusCode).toBe(201);
+    const type = shown.json<Json>()["id"] as string;
+    const all = { shop_type_id: type, q: term };
+    expect(ids((await search(all)).page).sort()).toEqual(
+      [idOf(family), idOf(below), idOf(below2), idOf(generic)].sort(),
+    );
+    expect(ids((await search({ ...all, kind: "variant", brand: "ECRANOR" })).page).sort()).toEqual(
+      [idOf(below), idOf(below2)].sort(),
+    );
+    expect(ids((await search({ ...all, kind: "family", brand: "Écranor" })).page)).toEqual([]);
+    expect(ids((await search({ ...all, category_id: other })).page)).toEqual([]);
+    const brandsOf = await brands({ shop_type_id: type, q: term });
+    // One "Écranor", one "ECRANOR": a tie, named by the first in code-point order.
+    expect(brandsOf.body).toEqual({ items: [{ name: "ECRANOR", entries: 2 }] });
+  });
+
   it("filters by kind, family and brand, accents and case aside", async () => {
     expect(ids((await search({ q: term, kind: "family", category_id: other })).page)).toHaveLength(1);
     const ofFamily = ids((await search({ family_id: idOf(family) })).page);
@@ -303,12 +326,74 @@ describe("paging", () => {
     expect(next.page.total).toBe(2);
   });
 
-  it("refuses a cursor it didn't make", async () => {
-    for (const cursor of ["nonsense", "9:prd_x", "1:prd_nothing_here", "1:"]) {
+  it("starts the next page where the last ended though its entry was published again under another title", async () => {
+    const term = word("titre");
+    const family = await catalog.family(smart, `Série ${term} ${tag}`, { attributes: [] });
+    const titles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
+    const made: Json[] = [];
+    for (const title of titles) {
+      made.push(await catalog.variant(idOf(family), `${title} ${term} ${tag}`, { attributes: [size(40)] }));
+    }
+    const ofTerm = { q: term, kind: "variant", limit: "2" };
+    const one = await search(ofTerm);
+    expect(ids(one.page)).toEqual([idOf(made[0] ?? {}), idOf(made[1] ?? {})]);
+    // Bravo, the page's last, published again as "Zulu…": the next page still starts after "Bravo".
+    const bravo = await catalog.save(made[1] ?? {}, { title: `Zulu ${term} ${tag}` });
+    await catalog.publish(bravo);
+    const two = await search({ ...ofTerm, cursor: one.page.next_cursor ?? "" });
+    expect(ids(two.page)).toEqual([idOf(made[2] ?? {}), idOf(made[3] ?? {})]);
+    const three = await search({ ...ofTerm, cursor: two.page.next_cursor ?? "" });
+    // Echo, then Bravo at its new place: shown again, and nothing skipped.
+    expect(ids(three.page)).toEqual([idOf(made[4] ?? {}), idOf(made[1] ?? {})]);
+    expect(three.page.next_cursor).toBeUndefined();
+  });
+
+  it("pages through entries of one title by their ids", async () => {
+    const term = word("meme");
+    // The same title three times: families in three categories (within one, Stage 1's product name
+    // key refuses a second).
+    const third = await catalog.category(`Écrans ${tag} ${randomUUID().slice(0, 4)}`);
+    const made: string[] = [];
+    for (const category of [televisions, smart, third]) {
+      made.push(idOf(await catalog.family(category, `Pareil ${term} ${tag}`)));
+    }
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const { page } = await search({
+        q: term,
+        limit: "1",
+        ...(cursor === undefined ? {} : { cursor }),
+      });
+      seen.push(...ids(page));
+      cursor = page.next_cursor;
+    } while (cursor !== undefined);
+    expect(seen).toEqual([...made].sort());
+  });
+
+  it("refuses a cursor it didn't make, or one naming a version that isn't published, as the same", async () => {
+    const term = word("brouillon");
+    const family = await catalog.family(smart, `Brouillon ${term} ${tag}`);
+    const draft = await catalog.save(family, { title: `Brouillon suivant ${term} ${tag}` });
+    const number = String((draft["draft"] as Json)["number"]);
+    for (const cursor of [
+      "nonsense",
+      "9:prd_x:1",
+      "1:prd_x",
+      "1:prd_nothing_here:1",
+      "1::1",
+      "1:prd_x:0",
+      "1:prd_x:1:2",
+      `1:${idOf(family)}:${number}`,
+      `1:${idOf(family)}:9`,
+    ]) {
       const { status, body } = await search({ q: "page", cursor });
       expect(status, cursor).toBe(422);
-      expect(body).toMatchObject({ code: "INVALID_REQUEST", param: "cursor" });
+      expect(body, cursor).toMatchObject({ code: "INVALID_REQUEST", param: "cursor" });
+      expect(Object.keys(body).sort()).toEqual(["code", "message", "param", "request_id"]);
     }
+    // The published version's number is a cursor.
+    expect((await search({ q: "page", cursor: `1:${idOf(family)}:1` })).status).toBe(200);
   });
 });
 
@@ -356,5 +441,24 @@ describe("the brands", () => {
     const refused = await brands({ cursor: "Not A Key!" });
     expect(refused.status).toBe(422);
     expect(refused.body).toMatchObject({ code: "INVALID_REQUEST", param: "cursor" });
+  });
+
+  it("reads none of the query but the contract's filters", async () => {
+    const only = await brands({ q: term });
+    // A brand, kind or repeated parameter the operation doesn't take changes nothing, and fails nothing.
+    for (const query of [
+      { q: term, brand: "Bélier" },
+      { q: term, kind: "family" },
+    ]) {
+      const { status, body } = await brands(query);
+      expect(status).toBe(200);
+      expect(body).toEqual(only.body);
+    }
+    const repeated = await kit.app.inject({
+      method: "GET",
+      url: `/v1/catalog/brands?q=${encodeURIComponent(term)}&brand=a&brand=b`,
+    });
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.json<Json>()).toEqual(only.body);
   });
 });

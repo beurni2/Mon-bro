@@ -7,21 +7,22 @@
 // the database's triggers at each publication and archive, so a draft never reaches it. Only
 // entries in an offered category are found (`app.category_offered`). With `q`, ADR-041's three steps
 // rank each entry by the first it meets: an exact identifier, then every word starting a word of
-// its folded text, then the French full-text configuration's stems. A result proposes and decides
-// nothing (T65): no registration, price or stock is read here. The query's text is never logged
-// (T68): the API's log line names the route's template alone (./app.ts).
+// its folded text, then the French full-text configuration's stems. The query and the brand are
+// folded by `app.fold`, the function that folded the index (ADR-041: the same at write and at query).
+// A result proposes and decides nothing (T65): no registration, price or stock is read here. The
+// query's text is never logged (T68): the API's log line names the route's template alone (./app.ts).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { publicCard, versionOf, type CardEntry, type Kind, type VersionJson } from "./catalog-entries.ts";
-import { fold } from "./catalog-text.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+const NUMBER = /^[1-9][0-9]{0,8}$/u;
 const BRAND_KEY = /^[a-z0-9]+( [a-z0-9]+)*$/u;
 
 /** searchCatalog's and listCatalogBrands' filters (the contract's query). */
@@ -34,7 +35,13 @@ export interface Filters {
   readonly kind?: Kind;
 }
 
-/** `q` folded (`fold`, the same as `app.fold`): its words, its text, and its exact identifier form. */
+/** `text` as `app.fold` folds it, the index's own folding (ADR-041). */
+export async function folded(sql: Sql, text: string): Promise<string> {
+  const [row] = await sql<{ text: string }[]>`SELECT app.fold(${text}) AS text`;
+  return row?.text ?? "";
+}
+
+/** `q` folded by `app.fold`: its words, its text, and its exact identifier form. */
 interface Query {
   readonly words: readonly string[];
   readonly text: string;
@@ -42,8 +49,8 @@ interface Query {
 }
 
 /** `q` as the steps read it; null when it folds to nothing, so finds nothing. */
-function queryOf(q: string): Query | null {
-  const text = fold(q);
+async function queryOf(sql: Sql, q: string): Promise<Query | null> {
+  const text = await folded(sql, q);
   if (text === "") return null;
   return { words: [...new Set(text.split(" "))], text, identifier: text.replaceAll(" ", "") };
 }
@@ -76,7 +83,7 @@ function matching(sql: Sql, filters: Filters, query: Query | undefined) {
       : sql`s.vector OPERATOR(pg_catalog.@@) pg_catalog.plainto_tsquery('pg_catalog.french'::pg_catalog.regconfig, ${query.text})`;
   const category = filters.category_id ?? null;
   const family = filters.family_id ?? null;
-  const brand = filters.brand === undefined ? null : fold(filters.brand);
+  const brand = filters.brand ?? null;
   const where = sql`
     app.category_offered(s.category_id)
     AND (${query === undefined} OR ${exact} OR ${starts} OR ${stems})
@@ -86,7 +93,7 @@ function matching(sql: Sql, filters: Filters, query: Query | undefined) {
            WHERE ${category} IN (c.id, c.parent_id, up.parent_id)))
     AND (${family}::text IS NULL
          OR (s.family_id = ${family} AND EXISTS (SELECT 1 FROM app.catalog_search f WHERE f.entry_id = ${family})))
-    AND (${brand}::text IS NULL OR s.brand_key = ${brand})
+    AND (${brand}::text IS NULL OR s.brand_key = app.fold(${brand}))
     AND ${filters.shop_type_id === undefined ? sql`true` : ofShopType(sql, filters.shop_type_id)}`;
   const rank = query === undefined ? sql`0` : sql`CASE WHEN ${exact} THEN 0 WHEN ${starts} THEN 1 ELSE 2 END`;
   return { where, rank };
@@ -111,57 +118,60 @@ interface SearchQuery extends Filters {
 interface Found extends Omit<CardEntry, "id"> {
   readonly id: string | null;
   readonly rank: number;
+  readonly number: number;
   readonly total: number;
   readonly published: VersionJson | null;
 }
 
-/** A cursor as searchCatalog writes it: the last item's rank and id. */
-function cursorOf(cursor: string): { rank: number; id: string } | null {
-  const at = cursor.indexOf(":");
-  const rank = cursor.slice(0, at);
-  const id = cursor.slice(at + 1);
-  if (at < 0 || !["0", "1", "2"].includes(rank) || !ID.test(id)) return null;
-  return { rank: Number(rank), id };
+/** A cursor as searchCatalog writes it: the last item's rank, id, and the number of the version its title came from. */
+function cursorOf(cursor: string): { rank: number; id: string; number: number } | null {
+  const [rank, id, number, ...rest] = cursor.split(":");
+  if (rank === undefined || id === undefined || number === undefined || rest.length > 0) return null;
+  if (!["0", "1", "2"].includes(rank) || !ID.test(id) || !NUMBER.test(number)) return null;
+  return { rank: Number(rank), id, number: Number(number) };
 }
 
 /**
- * Published entries (searchCatalog; public): by rank, then title in French order, then id. The page,
+ * Published entries (searchCatalog; public): by rank, then title in French order, then id in
+ * code-point order (whatever the database's locale). The page,
  * its cards and its total come from one statement, so one snapshot. The cursor is the last item's
- * rank and id; its title is read again from the entry's latest published version, so the next page
- * starts where it would stand now, whatever happened to it since (archived, published again). A
- * family's card comes without its variants, which only `getCatalogEntry` lists.
+ * rank, id and the number of the published version its title came from: a published version never
+ * changes, so the next page starts where the last one ended, whatever happened to that entry since
+ * (archived, published again under another title: it may then show again at its new place, and only
+ * it). A cursor naming no published version (a draft's, one that isn't there) is refused like one
+ * that isn't a cursor. A family's card comes without its variants, which only `getCatalogEntry` lists.
  */
 export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const filters = request.query as SearchQuery;
   const limit = filters.limit ?? 20;
-  const query = filters.q === undefined ? undefined : queryOf(filters.q);
   const after = filters.cursor === undefined ? undefined : cursorOf(filters.cursor);
   if (after === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
-  if (query === null) return send(reply, 200, "everyone", "CatalogEntryPage", { items: [], total: 0 });
   const answer = await deps.sql.begin(async (tx) => {
+    const query = filters.q === undefined ? undefined : await queryOf(tx, filters.q);
     let from: { rank: number; title: string; id: string } | null = null;
     if (after !== undefined) {
       const [row] = await tx<{ title: string }[]>`
         SELECT v.title FROM app.catalog_version v
-        WHERE v.entry_id = ${after.id} AND v.state = 'published'
-        ORDER BY v.number DESC LIMIT 1`;
+        WHERE v.entry_id = ${after.id} AND v.number = ${after.number} AND v.state = 'published'`;
       if (!row) return null;
       from = { rank: after.rank, title: row.title, id: after.id };
     }
+    // A query of nothing to fold finds nothing (after the cursor's check, as any query).
+    if (query === null) return [];
     const { where, rank } = matching(tx, filters, query);
     return tx<Found[]>`
       WITH matched AS (
-        SELECT s.entry_id, s.title, ${rank} AS rank FROM app.catalog_search s WHERE ${where}
+        SELECT s.entry_id, s.title, s.number, ${rank} AS rank FROM app.catalog_search s WHERE ${where}
       ),
       page AS (
         SELECT m.* FROM matched m
-        WHERE ${from === null} OR (m.rank, m.title COLLATE app.fr, m.entry_id)
+        WHERE ${from === null} OR (m.rank, m.title COLLATE app.fr, m.entry_id COLLATE "C")
                                   > (${from?.rank ?? 0}::int, ${from?.title ?? ""}::text COLLATE app.fr,
-                                     ${from?.id ?? ""}::text)
-        ORDER BY m.rank, m.title COLLATE app.fr, m.entry_id
+                                     ${from?.id ?? ""}::text COLLATE "C")
+        ORDER BY m.rank, m.title COLLATE app.fr, m.entry_id COLLATE "C"
         LIMIT ${limit + 1}
       )
-      SELECT t.total, p.entry_id AS id, p.rank, e.kind, e.category_id, e.family_id, false AS archived,
+      SELECT t.total, p.entry_id AS id, p.rank, p.number, e.kind, e.category_id, e.family_id, false AS archived,
              published.version AS published,
              (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
               ORDER BY f.number DESC LIMIT 1) AS family_title,
@@ -170,7 +180,7 @@ export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: 
       LEFT JOIN page p ON true
       LEFT JOIN app.catalog_entry e ON e.id = p.entry_id
       LEFT JOIN LATERAL (${versionOf(tx, tx`p.entry_id`, "published")}) published ON true
-      ORDER BY p.rank, p.title COLLATE app.fr, p.entry_id
+      ORDER BY p.rank, p.title COLLATE app.fr, p.entry_id COLLATE "C"
     `;
   });
   if (answer === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
@@ -186,7 +196,7 @@ export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: 
   const last = rows.length > limit ? shown.at(-1) : undefined;
   return send(reply, 200, "everyone", "CatalogEntryPage", {
     items,
-    ...(last === undefined ? {} : { next_cursor: `${String(last.rank)}:${last.id}` }),
+    ...(last === undefined ? {} : { next_cursor: `${String(last.rank)}:${last.id}:${String(last.number)}` }),
     total: answer[0]?.total ?? 0,
   });
 }
@@ -197,8 +207,9 @@ interface BrandQuery extends Omit<Filters, "brand" | "kind"> {
 }
 
 /**
- * The brands of the published variants `searchCatalog` would find with the same filters
- * (listCatalogBrands; public), grouped by their folded spelling, as the `brand` filter matches them,
+ * The brands of the published variants `searchCatalog` would find with the same filters (the
+ * contract's four, nothing else of the query; listCatalogBrands; public), grouped by their folded
+ * spelling, as the `brand` filter matches them,
  * each named by the spelling most of them use (on a tie, the first in code-point order), with their
  * count; by folded spelling, which the cursor names. A variant with no brand (generic) lists none.
  */
@@ -212,11 +223,17 @@ export async function listCatalogBrands(
   if (filters.cursor !== undefined && !BRAND_KEY.test(filters.cursor)) {
     return problem(reply, "INVALID_REQUEST", { param: "cursor" });
   }
-  const query = filters.q === undefined ? undefined : queryOf(filters.q);
-  if (query === null) return send(reply, 200, "everyone", "CatalogBrandPage", { items: [] });
   const after = filters.cursor ?? null;
   const rows = await deps.sql.begin(async (tx) => {
-    const { where } = matching(tx, { ...filters, kind: "variant" }, query);
+    const query = filters.q === undefined ? undefined : await queryOf(tx, filters.q);
+    if (query === null) return [];
+    const only: Filters = {
+      ...(filters.category_id === undefined ? {} : { category_id: filters.category_id }),
+      ...(filters.shop_type_id === undefined ? {} : { shop_type_id: filters.shop_type_id }),
+      ...(filters.family_id === undefined ? {} : { family_id: filters.family_id }),
+      kind: "variant",
+    };
+    const { where } = matching(tx, only, query);
     return tx<{ key: string; name: string; entries: number }[]>`
       WITH found AS (
         SELECT s.brand_key, s.brand FROM app.catalog_search s WHERE ${where} AND s.brand_key IS NOT NULL

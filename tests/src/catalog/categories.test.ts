@@ -351,6 +351,12 @@ describe("a category migration 0015 left out, its schema versions all drafts (pa
     kit.sql<{ id: string; kind: string; archived: boolean }[]>`
       SELECT id, kind, archived_at IS NOT NULL AS archived FROM app.catalog_entry WHERE id IN ${kit.sql(ids)}
       ORDER BY kind, id`;
+  /** The entries among `ids` the catalog's search holds (migration 0016's index). */
+  const indexed = async (ids: string[]) =>
+    (
+      await kit.sql<{ entry_id: string }[]>`
+        SELECT entry_id FROM app.catalog_search WHERE entry_id IN ${kit.sql(ids)} ORDER BY entry_id COLLATE "C"`
+    ).map((row) => row.entry_id);
   const publishedEvents = (ids: string[]) =>
     kit.sql<{ aggregate_id: string; aggregate_version: number; payload: Json }[]>`
       SELECT aggregate_id, aggregate_version, payload FROM app.outbox_event
@@ -387,6 +393,8 @@ describe("a category migration 0015 left out, its schema versions all drafts (pa
     expect(await read(kept.id)).toMatchObject({ id: kept.id, status: "published" });
     // An archived entry stays readable for what names it (getCatalogEntry), as archived.
     expect(await read(gone.id)).toMatchObject({ id: gone.id, status: "archived" });
+    // The search holds what it published, never the archived variant.
+    expect(await indexed(ids)).toEqual([kept.productId, kept.id].sort());
     const events = [
       { aggregate_id: kept.productId, kind: "family" },
       { aggregate_id: kept.id, kind: "variant" },
@@ -459,6 +467,8 @@ describe("a category migration 0015 left out, its schema versions all drafts (pa
     expect((await publication)?.statusCode).toBe(201);
     expect((await merging)?.statusCode).toBe(201);
     expect(await entryRows([source.id])).toEqual([{ id: source.id, kind: "variant", archived: true }]);
+    // The merge took the duplicate out of the search, the target stays.
+    expect(await indexed([source.id, target.id])).toEqual([target.id]);
     const events = await kit.sql<{ event_type: string; aggregate_version: number }[]>`
       SELECT event_type, aggregate_version FROM app.outbox_event
       WHERE aggregate_type = 'catalog_entry' AND aggregate_id = ${source.id} ORDER BY aggregate_version`;

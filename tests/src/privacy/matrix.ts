@@ -4018,6 +4018,14 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        // The alias, planted for Studio's admin alone, finds its variant: the card carries no alias,
+        // and no log line the query (T68).
+        name: "the published variant's alias",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).entries.alias } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "what the world's shop type shows",
         database: "answers",
         request: ({ world }) => Promise.resolve({ query: { shop_type_id: planted(world).shopTypes.shown } }),

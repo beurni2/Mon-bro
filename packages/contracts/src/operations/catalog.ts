@@ -142,7 +142,7 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/catalog/entries",
     summary: "Search the catalog",
     description:
-      "Published families and variants in their current version: exact identifiers (a model reference, a verified barcode) first, then Studio's aliases, then words, accents aside (cat §3.3). Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
+      "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
     public: true,
     query: Type.Object({
       q: opt(
@@ -155,7 +155,7 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
         Type.String({
           minLength: 1,
           maxLength: 60,
-          description: "Only this brand's variants, accents and case aside.",
+          description: "Only this brand's variants, accents, case, punctuation and spacing aside.",
         }),
       ),
       kind: opt(CatalogEntryKind),

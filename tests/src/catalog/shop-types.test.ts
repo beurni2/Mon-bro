@@ -233,11 +233,63 @@ describe("changing a shop type", () => {
     expect((await studioList()).find((item) => item["id"] === idOf(type))?.["version"]).toBe(1);
   });
 
+  it("takes two changes under one version one at a time: one goes through, the other is stale", async () => {
+    const type = await made({ name: fresh(), category_ids: [], family_ids: [] });
+    const answers = await Promise.all([
+      update(idOf(type), { name: fresh("Maison") }, 1),
+      update(idOf(type), { category_ids: [radios] }, 1),
+    ]);
+    expect(answers.map((answer) => [answer.statusCode, codeOf(answer)]).sort()).toEqual([
+      [200, undefined],
+      [409, "VERSION_CONFLICT"],
+    ]);
+    expect((await studioList()).find((item) => item["id"] === idOf(type))?.["version"]).toBe(2);
+  });
+
+  it("takes every write one at a time, so two types taking each other's name are both refused, never deadlocked", async () => {
+    const one = await made({ name: fresh("Alimentation"), category_ids: [], family_ids: [] });
+    const two = await made({ name: fresh("Boissons"), category_ids: [], family_ids: [] });
+    // Shop types' lock (services/api/src/command.ts `lockShopTypes`: the bytes of "monbro:t"), held
+    // here while the two renames and a creation start, each then waiting for it.
+    const [high, low] = [0x6d6f6e62, 0x726f3a74];
+    const writes: Promise<LightMyRequestResponse>[] = [];
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT pg_catalog.pg_advisory_xact_lock(${String((BigInt(high) << 32n) | BigInt(low))}::pg_catalog.int8)`;
+      writes.push(
+        update(idOf(one), { name: two["name"] }, 1),
+        update(idOf(two), { name: one["name"] }, 1),
+        create({ name: fresh("Épicerie"), category_ids: [], family_ids: [] }),
+      );
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks
+          WHERE locktype = 'advisory' AND NOT granted AND classid = ${high} AND objid = ${low} AND objsubid = 1`;
+        if ((row?.waiting ?? 0) === 3) break;
+        if (look === 250) throw new Error("shop-types: the three writes never waited for the lock");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const answers = await Promise.all(writes);
+    expect(answers.map((answer) => [answer.statusCode, paramOf(answer)])).toEqual([
+      [422, "name"],
+      [422, "name"],
+      [201, undefined],
+    ]);
+  });
+
   it("keeps a family archived since it was added, and refuses one added once archived", async () => {
     const family = await catalog.family(radios, `Radio portable ${word("r")} ${tag}`);
+    const portable = word("r");
+    const set = await catalog.variant(idOf(family), `Poste portable ${portable} ${tag}`, { brand: "Ondes" });
     const later = await catalog.family(radios, `Radio de poche ${word("r")} ${tag}`);
     const type = await made({ name: fresh(), category_ids: [], family_ids: [idOf(family)] });
+    expect((await searchIds({ shop_type_id: idOf(type) })).ids.sort()).toEqual([idOf(family), idOf(set)].sort());
     await catalog.archive(idOf(family));
+    // Out of the public reads at once: the type lists it no more, and shows neither it nor its variant,
+    // which stays published.
+    expect((await publicList()).find((item) => item["id"] === idOf(type))?.["family_ids"]).toEqual([]);
+    expect((await searchIds({ shop_type_id: idOf(type) })).ids).toEqual([]);
+    expect((await searchIds({ q: portable })).ids).toEqual([idOf(set)]);
     await catalog.archive(idOf(later));
     const kept = await update(idOf(type), { family_ids: [idOf(family)], name: fresh() }, 1);
     expect(kept.statusCode).toBe(200);

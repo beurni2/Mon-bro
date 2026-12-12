@@ -6,18 +6,27 @@
 // variants) a merchant browses when choosing products in Mes produits. It grants nothing: no
 // eligibility, request or count of demand reads it (T65), and changing one registers or unregisters
 // nothing (cat §5.1). Studio's admin alone reads and writes them (T6). A creation is a command under
-// an `Idempotency-Key` that locks nothing (the database's unique index on the folded name decides
-// between two operators naming one type); a change is a command under `If-Match` that locks the
-// type's row alone, with the policy before the lock and again after it with the clock (T1, T54).
-// Neither takes another row's lock, so a type stands outside ADR-051's order: its join rows' foreign
-// keys take only key-share locks, which nothing a category or an entry ever holds blocks.
+// an `Idempotency-Key`, a change one under `If-Match`; each takes shop types' advisory lock
+// (command.ts `lockShopTypes`), so writes come one at a time, a change the type's row too, with the
+// policy before the locks and again after them with the clock (T1, T54). The database's unique index
+// on the folded name refuses a name another type has. Neither takes another row's lock, so a type
+// stands outside ADR-051's order: its join rows' foreign keys take only key-share locks, which nothing
+// a category or an entry ever holds blocks. Names are folded by `app.fold`, as the index folds them.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { countFound } from "./catalog-search.ts";
-import { fold } from "./catalog-text.ts";
-import { audit, idempotencyKey, ifMatch, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
+import { countFound, folded } from "./catalog-search.ts";
+import {
+  audit,
+  idempotencyKey,
+  ifMatch,
+  lockShopTypes,
+  requestHash,
+  runCommand,
+  type Outcome,
+  type Refusing,
+} from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { send } from "./respond.ts";
@@ -93,7 +102,10 @@ function sqlState(error: unknown): string | undefined {
  * What a write names, checked: each category one, each family a family's entry, and a family not on
  * the type yet (`kept` lists those that are) not archived (an archive, a merge, or a draft discarded
  * before any publication), since an archived entry takes nothing new (cat §2.3). A draft family may be
- * added: the public reads leave it out until it's published. INVALID_REQUEST naming the field.
+ * added: the public reads leave it out until it's published. INVALID_REQUEST naming the field. Read
+ * without the entries' locks: an archive committing meanwhile may leave an archived family on a type,
+ * as an archive after the write does, and the public reads leave it out at each read
+ * (`catalog-search.ts`: only what `app.catalog_search` holds).
  */
 async function refusedIds(
   tx: postgres.TransactionSql,
@@ -159,10 +171,10 @@ interface TypeBody {
 }
 
 /**
- * A new type (createShopType; S02): its receipt; the policy; a name with nothing to fold, or one
- * another type has as `app.fold` folds it, INVALID_REQUEST naming `name`; the ids checked
- * (`refusedIds`); the type, what it shows, the audit event with the optional reason. No outbox
- * event: nothing consumes one.
+ * A new type (createShopType; S02): its receipt; the policy; shop types' lock; the clock; the policy
+ * again; a name with nothing to fold, or one another type has as `app.fold` folds it,
+ * INVALID_REQUEST naming `name`; the ids checked (`refusedIds`); the type, what it shows, the audit
+ * event with the optional reason. No outbox event: nothing consumes one.
  */
 export async function createShopType(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as Required<Omit<TypeBody, "reason">> & Pick<TypeBody, "reason">;
@@ -179,16 +191,20 @@ export async function createShopType(deps: Deps, request: FastifyRequest, reply:
     },
   };
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+    // The policy before the lock, so a role it refuses holds nothing; again after it (T54).
+    const first = studioActor(request, "createShopType", await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    await lockShopTypes(tx);
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "createShopType", now);
     if ("refusal" in actor) return actor;
-    if (fold(body.name) === "") return { refusal: "INVALID_REQUEST", facts: { param: "name" } };
+    if ((await folded(tx, body.name)) === "") return { refusal: "INVALID_REQUEST", facts: { param: "name" } };
     const refused = await refusedIds(tx, body.category_ids, body.family_ids, []);
     if (refused) return refused;
     const id = newId("sht");
     const at = pgInstant(now.epochMicroseconds);
-    // A type of the same folded name (0016's unique index) writes nothing, an operator's at the same
-    // moment included: the index waits for theirs.
+    // A type of the same folded name (0016's unique index) writes nothing: under the lock, any other
+    // operator's has committed.
     const made = await tx`
       INSERT INTO app.shop_type (id, name, version, created_at, updated_at)
       VALUES (${id}, ${body.name}, 1, ${at}, ${at})
@@ -211,8 +227,8 @@ export async function createShopType(deps: Deps, request: FastifyRequest, reply:
 }
 
 /**
- * A change (updateShopType; S02): the policy before the lock; the type's row `FOR NO KEY UPDATE`;
- * the clock; the policy again; NOT_FOUND; `If-Match` (missing, INVALID_REQUEST; stale,
+ * A change (updateShopType; S02): the policy before the locks; shop types' lock, then the type's row
+ * `FOR NO KEY UPDATE`; the clock; the policy again; NOT_FOUND; `If-Match` (missing, INVALID_REQUEST; stale,
  * VERSION_CONFLICT); the checks as a creation's, a family already on the type kept though archived
  * since; each field given replacing the old one; the version raised; the audit event.
  */
@@ -223,6 +239,7 @@ export async function updateShopType(deps: Deps, request: FastifyRequest, reply:
   return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
     const first = studioActor(request, "updateShopType", await deps.clock.sample(tx));
     if ("refusal" in first) return first;
+    await lockShopTypes(tx);
     const [locked] = await tx<{ version: number }[]>`
       SELECT version FROM app.shop_type WHERE id = ${id} FOR NO KEY UPDATE`;
     const now = await deps.clock.sample(tx);
@@ -231,7 +248,7 @@ export async function updateShopType(deps: Deps, request: FastifyRequest, reply:
     if (locked === undefined) return { refusal: "NOT_FOUND" };
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
     if (locked.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
-    if (body.name !== undefined && fold(body.name) === "") {
+    if (body.name !== undefined && (await folded(tx, body.name)) === "") {
       return { refusal: "INVALID_REQUEST", facts: { param: "name" } };
     }
     const kept = await tx<{ family_id: string }[]>`
