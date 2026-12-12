@@ -1,0 +1,347 @@
+// S04 / Avis signalés against the contract's mock (F07, F08; spec §19, §20; ux §19; FQ44; T6, T7, T9,
+// T54): the queue on "À examiner", "Décidés", "Tous" and one branch's reports, paged by the API's
+// cursor, with its two empty states; one report, its review ("Achat vérifié" with the month, the five
+// ratings, the text, the branch's response) and the branch's report; and an admin's decision, kept
+// or hidden with a reason, with what Studio's server sent the API: one key per body kept across a
+// retry, no If-Match, the body the contract names. Support reads that the decision is an admin's.
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const TOKEN = "mock-access-token-studio";
+
+async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, choices);
+  await resetSeen();
+}
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const sent = async (path: string, method = "GET") =>
+  (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
+const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
+const queue = (page: Page, name = "Avis signalés") => page.getByRole("table", { name, exact: true });
+const result = (page: Page) => page.locator("#result-title");
+const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer par état" });
+const byBranch = (page: Page) => page.getByRole("navigation", { name: "Filtrer par boutique" });
+
+/** Presses "Enregistrer la décision" and waits for Studio's server to answer it. */
+async function decideAndWait(page: Page): Promise<void> {
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/litiges/avis/"),
+  );
+  await page.getByRole("button", { name: "Enregistrer la décision" }).click();
+  await answered;
+}
+
+const REPORTS = "/v1/studio/review-reports";
+const AWA = "/v1/studio/review-reports/rpt_rev_awa_b";
+const KEPT_REASON = "L’avis décrit une expérience d’achat sans contenu interdit.";
+
+test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 draws them, then decided ones and every one", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { listStudioReviewReports: "example=one" });
+  await page.goto("/litiges/avis");
+  await expect(title(page)).toHaveText("Avis signalés");
+  const sections = page.getByRole("navigation", { name: "Rubriques de Litiges" });
+  await expect(sections.getByRole("link", { name: "Avis signalés" })).toHaveAttribute("aria-current", "page");
+  await expect(sections.getByRole("link", { name: "Dossiers" })).toHaveAttribute("href", "/litiges/dossiers");
+  await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à 10\s+h$/u)).toBeVisible();
+  // F07 opens on "À examiner": the API is asked for open reports.
+  await expect(byState(page).getByRole("link", { name: "À examiner" })).toHaveAttribute("aria-current", "page");
+  await expect(byBranch(page).getByRole("link", { name: "Toutes les boutiques" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const [listed] = await sent(REPORTS);
+  expect(listed).toMatchObject({ bearer: TOKEN });
+  expect(queryOf(listed?.path ?? "")).toEqual({ state: "open" });
+  const rows = queue(page).getByRole("row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText(
+    /rev_awa_b · Maison Awa · Gounghin.*Prix 5 · Produit 5 · Disponibilité 4 · Service 5 · Retrait 4.*Autre motif · Contenu contesté par la boutique\..*Achat vérifié · novembre 2026.*2\s+décembre à 09:05.*Examiner/su,
+  );
+  await expect(page.getByRole("link", { name: "Examiner l’avis rev_awa_b" })).toHaveAttribute(
+    "href",
+    "/litiges/avis/rpt_rev_awa_b",
+  );
+  await expect(queue(page).getByText("Avis masqué")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S04-avis-signales");
+
+  // Pages follow the API's cursor, opaque to Studio.
+  await mock(context, { listStudioReviewReports: "example=web-reviews-queue" });
+  await page.reload();
+  await expect(queue(page).getByRole("row")).toHaveCount(3);
+  await expect(queue(page).getByRole("row").nth(2)).toContainText(
+    /rev_wend_c · Wend Électronique · Pissy.*Prix 2 · Produit 3.*Coordonnées personnelles.*Achat vérifié · octobre 2026/su,
+  );
+  await mock(context, { listStudioReviewReports: "example=web-reviews-last" });
+  await page.getByRole("navigation", { name: "Pages de la file" }).getByRole("link", { name: "Page suivante" }).click();
+  await expect(page).toHaveURL(`${BASE}/litiges/avis?curseur=page-2`);
+  await expect(queue(page).getByRole("row").nth(1)).toContainText(/rev_wend_d.*Publicité ou spam/su);
+  expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "open", cursor: "page-2" });
+  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/litiges/avis");
+
+  // Decided: each with its decision, and a link that carries the filter back.
+  await mock(context, { listStudioReviewReports: "example=web-reviews-decided" });
+  await byState(page).getByRole("link", { name: "Décidés" }).click();
+  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=decided`);
+  expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided" });
+  const decided = queue(page, "Avis signalés filtrés").getByRole("row");
+  await expect(decided).toHaveCount(3);
+  await expect(decided.nth(1)).toContainText(/rev_awa_a.*Propos abusifs · Insultes envers le vendeur\..*Avis masqué/su);
+  await expect(decided.nth(2)).toContainText(/rev_awa_b.*Avis conservé.*Voir la décision/su);
+  await expect(page.getByRole("link", { name: "Voir la décision l’avis rev_awa_b" })).toHaveAttribute(
+    "href",
+    "/litiges/avis/rpt_rev_awa_b?etat=decided",
+  );
+
+  // Every report: no state in the API's query.
+  await byState(page).getByRole("link", { name: "Tous" }).click();
+  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=tous`);
+  expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
+});
+
+test("S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart from nothing for these filters", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { listStudioReviewReports: "example=empty" });
+  await page.goto("/litiges/avis");
+  await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
+  await expect(page.getByText("Les nouveaux dossiers apparaîtront ici.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S04-avis-signales-vide", ["390", "1280"]);
+
+  await page.goto("/litiges/avis?etat=decided");
+  await expect(page.getByRole("heading", { name: "Aucun résultat pour ces filtres" })).toBeVisible();
+  await expect(page.getByText("Modifiez ou effacez les filtres.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/litiges/avis");
+  await accessible(page);
+  await shoot(page, "S04-avis-signales-aucun-resultat", ["390", "1280"]);
+
+  // The API not answering: said, with a retry that keeps the filter.
+  await mock(context, { listStudioReviewReports: "code=502" });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Avis signalés indisponibles" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/avis?etat=decided");
+});
+
+test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it with a reason, once", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioReviewReport: "example=web-review-open-then-kept",
+    decideStudioReviewReport: "example=kept",
+  });
+  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await expect(title(page)).toHaveText("Examiner un avis signalé");
+  await expect(page).toHaveTitle(/Avis signalé/u);
+  await expect(page.getByText("rev_awa_b · Maison Awa · Gounghin", { exact: true })).toBeVisible();
+  const review = page.getByRole("region", { name: "L’avis" });
+  await expect(review).toContainText(
+    /Achat vérifié.*Novembre 2026.*Respect du prix.*5 \/ 5.*Conformité du produit.*5 \/ 5.*Disponibilité.*4 \/ 5.*Service.*5 \/ 5.*Retrait.*4 \/ 5.*Produit conforme, retrait bien organisé\..*Réponse de la boutique.*Merci pour votre retour\./su,
+  );
+  const report = page.getByRole("region", { name: "Signalement de la boutique" });
+  await expect(report).toContainText(/Autre motif.*Contenu contesté par la boutique\..*Reçu le 2\s+décembre à 09:05/su);
+  await expect(
+    page.getByText("La boutique peut signaler un avis ; elle ne peut pas le supprimer elle-même."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Voir les avis signalés de cette boutique" })).toHaveAttribute(
+    "href",
+    "/litiges/avis?etat=tous&boutique=br_maison_awa_gounghin",
+  );
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/avis");
+  const keep = page.getByRole("radio", { name: /Conserver l’avis/u });
+  const hide = page.getByRole("radio", { name: /Masquer l’avis/u });
+  await expect(keep).not.toBeChecked();
+  await expect(hide).not.toBeChecked();
+  await expect(page.getByText("Administration · prise d’effet à la confirmation")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S04-avis-signale");
+
+  // Nothing chosen and no reason: said beside each, and nothing sent.
+  await decideAndWait(page);
+  await expect(page.getByText("Choisissez de conserver ou de masquer l’avis.")).toBeVisible();
+  await expect(page.getByText("Indiquez le motif de la décision.")).toBeVisible();
+  await expect(page.locator("#outcome-legend")).toBeFocused();
+  expect(await sent(`${AWA}/decision`, "POST")).toHaveLength(0);
+
+  await keep.check();
+  await page.getByRole("textbox", { name: "Motif" }).fill(KEPT_REASON);
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  const [decided] = await sent(`${AWA}/decision`, "POST");
+  expect(decided).toMatchObject({ bearer: TOKEN, ifMatch: null, body: { outcome: "kept", reason: KEPT_REASON } });
+  expect(decided?.idempotencyKey).toMatch(UUID);
+  // Read again: the decision in place of the form.
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  const decision = page.getByRole("region", { name: "Décision de modération" });
+  await expect(decision).toContainText(
+    /Avis conservé.*L’avis décrit une expérience d’achat sans contenu interdit\..*Ben · 2\s+décembre à 10:15/su,
+  );
+  expect(await sent(AWA)).toHaveLength(2);
+  await accessible(page);
+  await shoot(page, "S04-avis-signale-decide", ["390", "1280"]);
+});
+
+test("S04 / Avis signalé / décision peut-être enregistrée and déjà décidé: the same words keep their key, edited ones take a new one", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioReviewReport: "example=web-review-open-then-hidden",
+    decideStudioReviewReport: "code=502",
+  });
+  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
+  const reason = page.getByRole("textbox", { name: "Motif" });
+  await reason.fill("L’avis contient un numéro de téléphone.");
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  await expect(result(page)).toBeFocused();
+  await expect(
+    page.getByText(
+      "Le service n’a pas répondu : la décision a peut-être été enregistrée. Enregistrez-la à nouveau sans rien modifier : elle ne le sera qu’une fois.",
+    ),
+  ).toBeVisible();
+  await expect(reason).toHaveValue("L’avis contient un numéro de téléphone.");
+  await expect(page.getByRole("radio", { name: /Masquer l’avis/u })).toBeChecked();
+  await accessible(page);
+  await shoot(page, "S04-avis-signale-decision-peut-etre-enregistree", ["390", "1280"]);
+  // The same choice and words: the same key, so the API records it once (T54).
+  await decideAndWait(page);
+  const tries = await sent(`${AWA}/decision`, "POST");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
+  expect(tries.map((r) => r.body)).toEqual([
+    { outcome: "hidden", reason: "L’avis contient un numéro de téléphone." },
+    { outcome: "hidden", reason: "L’avis contient un numéro de téléphone." },
+  ]);
+
+  // Edited, it's another body under a new key, which meets the report decided meanwhile.
+  await mock(context, {
+    getStudioReviewReport: "example=web-review-open-then-hidden",
+    decideStudioReviewReport: "example=web-review-already-decided",
+  });
+  await reason.fill("L’avis contient un numéro de téléphone personnel.");
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Signalement déjà décidé");
+  await expect(
+    page.getByText(
+      "Votre tentative précédente, restée sans réponse, est peut-être celle qui a été enregistrée : vérifiez la décision ci-dessous.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("L’avis contient un numéro de téléphone personnel.")).toBeVisible();
+  const all = await sent(`${AWA}/decision`, "POST");
+  expect(all).toHaveLength(3);
+  expect(all[2]?.idempotencyKey).toMatch(UUID);
+  expect(all[2]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
+  // Read again: hidden, its decision shown, no form.
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(
+    /Avis masqué.*L’avis contient un numéro de téléphone\..*Ben/su,
+  );
+  await expect(page.locator("p.hold-tag")).toHaveText("Avis masqué");
+  await accessible(page);
+  await shoot(page, "S04-avis-signale-deja-decide", ["390", "1280"]);
+});
+
+test("S04 / Avis signalé: an admin hides a review, and the API refusing a role that changed is said", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioReviewReport: "example=web-review-open-then-hidden",
+    decideStudioReviewReport: "example=web-review-decision-forbidden",
+  });
+  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill("L’avis contient un numéro de téléphone.");
+  // The operator's roles changed since the page's read: the API refuses, and says so (T6).
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Le service a refusé cette action.");
+  await expect(page.getByText("Référence req_web_review_forbidden")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("L’avis contient un numéro de téléphone.");
+
+  await mock(context, {
+    getStudioReviewReport: "example=web-review-open-then-hidden",
+    decideStudioReviewReport: "example=web-review-decided-hidden",
+  });
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(/Avis masqué/u);
+  const posts = await sent(`${AWA}/decision`, "POST");
+  expect(posts.map((r) => r.body)).toEqual([
+    { outcome: "hidden", reason: "L’avis contient un numéro de téléphone." },
+    { outcome: "hidden", reason: "L’avis contient un numéro de téléphone." },
+  ]);
+});
+
+test("S04 / Avis signalé / support: the review and the report, and that the decision is an admin's", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioOverview: "example=web-support", getStudioReviewReport: "example=open" });
+  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await expect(title(page)).toHaveText("Examiner un avis signalé");
+  await expect(page.getByText("Seul un administrateur peut décider de ce signalement.")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S04-avis-signale-support", ["390", "1280"]);
+});
+
+test("S04 / Avis signalé: one branch's reports from a report, a report with no text, and a report that isn't there", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioReviewReport: "example=web-review-hidden",
+    listStudioReviewReports: "example=web-reviews-branch",
+  });
+  await page.goto("/litiges/avis/rpt_rev_awa_b?etat=decided");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/litiges/avis?etat=decided",
+  );
+  await page.getByRole("link", { name: "Voir les avis signalés de cette boutique" }).click();
+  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=tous&boutique=br_maison_awa_gounghin`);
+  expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ branch_id: "br_maison_awa_gounghin" });
+  await expect(byState(page).getByRole("link", { name: "Tous" })).toHaveAttribute("aria-current", "page");
+  await expect(byBranch(page).getByRole("link", { name: "Maison Awa · Gounghin" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(byBranch(page).getByRole("link", { name: "Toutes les boutiques" })).toHaveAttribute(
+    "href",
+    "/litiges/avis?etat=tous",
+  );
+  await expect(queue(page, "Avis signalés filtrés").getByRole("row")).toHaveCount(3);
+
+  // A report with no text, response or note.
+  await mock(context, { getStudioReviewReport: "example=web-review-wend" });
+  await page.goto("/litiges/avis/rpt_rev_wend_c");
+  await expect(page.getByText("rev_wend_c · Wend Électronique · Pissy", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Signalement de la boutique" })).toContainText(
+    /Coordonnées personnelles.*Reçu le 2\s+décembre à 09:30/su,
+  );
+  await expect(page.getByText("Réponse de la boutique")).toHaveCount(0);
+
+  // Missing, and an id Studio wouldn't send: both "introuvable" (T7), the second without asking.
+  await mock(context, { getStudioReviewReport: "example=web-review-missing" });
+  await page.goto("/litiges/avis/rpt_rev_gone");
+  await expect(title(page)).toHaveText("Avis signalé introuvable");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/avis");
+  await resetSeen();
+  await page.goto("/litiges/avis/rpt%20rev");
+  await expect(title(page)).toHaveText("Avis signalé introuvable");
+  expect((await seenByApi()).filter((r) => r.path.startsWith(REPORTS))).toHaveLength(0);
+});

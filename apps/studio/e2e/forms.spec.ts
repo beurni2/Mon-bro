@@ -160,6 +160,18 @@ const PAGES: readonly Shown[] = [
     forms: 3,
     choices: { getStudioSupportCase: "example=web-case-recovery" },
   },
+  {
+    path: "/litiges/avis",
+    heading: "Avis signalés",
+    forms: 0,
+    choices: { listStudioReviewReports: "example=web-reviews-queue" },
+  },
+  {
+    path: "/litiges/avis/rpt_rev_awa_b",
+    heading: "Examiner un avis signalé",
+    forms: 1,
+    choices: { getStudioReviewReport: "example=open" },
+  },
 ];
 
 /** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */
@@ -302,6 +314,37 @@ test.describe("before the page's scripts run", () => {
     );
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ ifMatch: '"5"', body: { action: "note", text: note } });
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+  });
+
+  test("a reported review's decision goes to Studio's server with its key, never to the address (spec §20; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioReviewReport: "example=web-review-open-then-kept",
+      decideStudioReviewReport: "example=kept",
+    });
+    const here = "/litiges/avis/rpt_rev_awa_b";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Examiner un avis signalé");
+    expect(refused).toBeGreaterThan(0);
+    const reason = "L’avis décrit une expérience d’achat sans contenu interdit.";
+    await page.getByRole("radio", { name: /Conserver l’avis/u }).check();
+    await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Enregistrer la décision" }).click();
+    const answer = await pressed;
+    expect(answer.request().postData() ?? "").toContain("sans contenu interdit");
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    await expect(page.getByRole("heading", { name: "Décision enregistrée" })).toBeVisible();
+    // Read again: the decision in place of the form, so a second press can't send it twice.
+    await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
+    const posts = (await seenByApi()).filter(
+      (r) => r.method === "POST" && r.path === "/v1/studio/review-reports/rpt_rev_awa_b/decision",
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ ifMatch: null, body: { outcome: "kept", reason } });
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
