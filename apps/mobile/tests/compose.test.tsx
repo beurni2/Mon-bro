@@ -99,11 +99,13 @@ const kept = async () => {
   return raw === null ? null : (JSON.parse(raw) as { tag: string; draft: FindDraft });
 };
 
-/** Every request the app sent, but the composer's reads, the buyer's own photo and profile: a
- * request, a quote or an offer is none. */
+/** Every request the app sent, but the composer's reads, the buyer's own photo and profile, and
+ * B07's count (a read that names no shop and reaches none, without the budget): a request, a quote
+ * or an offer is none. */
 const shopFacing = () =>
   world.calls.filter(
     (call) =>
+      call.path !== "/v1/intent-previews" &&
       !call.path.startsWith("/v1/catalog/entries/") &&
       !call.path.startsWith("/v1/categories/") &&
       !call.path.startsWith("/v1/me/uploads") &&
@@ -186,7 +188,7 @@ test("a model: its brand and what it states fixed, preferences only, the conditi
   expect(screen.queryByTestId("compose-condition-either")).toBeNull();
 });
 
-test("Continuer vers les zones refuses an empty budget and description, focusing the first, and sends nothing", async () => {
+test("Continuer vers les zones refuses an empty budget and description, focusing the first, then opens B07 and sends nothing", async () => {
   signIn();
   await openWith({ terms: terms({ description: "", budget: "" }) });
   focus.mockClear();
@@ -216,7 +218,8 @@ test("Continuer vers les zones refuses an empty budget and description, focusing
   expect(screen.queryByText(tb("compose.budgetZero"))).toBeNull();
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  expect(await screen.findByTestId("home")).toBeTruthy();
+  // Part 4c: B07's zones, signed in (tests/publish.test.tsx).
+  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
   expect((await kept())?.draft.terms).toMatchObject({ description: "Pour le salon.", budget: "150000" });
   expect(shopFacing().filter((call) => call.method !== "GET")).toEqual([]);
   // The budget is in no request the app sent (T8).
@@ -269,7 +272,7 @@ test("a family's required attribute it doesn't state is asked, with no Je ne sai
   await fireEvent.changeText(size, "50");
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
   expect((await kept())?.draft.terms?.answers).toEqual({ ecran_pouces: { value: "50", required: false } });
 });
 
@@ -325,8 +328,8 @@ test("the draft keeps every field across a restart, for this account alone", asy
 
 test("Android's Back keeps the draft at once, before the pause", async () => {
   signIn();
-  await renderRouter(app, { initialUrl: "/accueil" });
   await saveDraft(TAG, { words: "smart tv", chosen: family, keptAt: recently() });
+  await renderRouter(app, { initialUrl: "/accueil" });
   await act(() => {
     navigation.push("/trouve-moi-ca/composer");
   });
@@ -364,8 +367,8 @@ test("the photo goes to the signed URL alone, its copy deleted once the server h
 
 test("what's typed while the photo is sent stays when it arrives; one arriving after leaving isn't kept", async () => {
   signIn();
-  await renderRouter(app, { initialUrl: "/accueil" });
   await saveDraft(TAG, { words: "smart tv", chosen: family, keptAt: recently(), terms: terms() });
+  await renderRouter(app, { initialUrl: "/accueil" });
   await act(() => {
     navigation.push("/trouve-moi-ca/composer");
   });
@@ -445,8 +448,8 @@ test("a photo that couldn't be sent keeps the other fields, and goes again under
 
 test("a refused photo says why and its copy goes; leaving deletes an unsent copy", async () => {
   signIn();
-  await renderRouter(app, { initialUrl: "/accueil" });
   await saveDraft(TAG, { words: "smart tv", chosen: family, keptAt: recently(), terms: terms() });
+  await renderRouter(app, { initialUrl: "/accueil" });
   await act(() => {
     navigation.push("/trouve-moi-ca/composer");
   });

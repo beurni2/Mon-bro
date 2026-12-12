@@ -1,12 +1,17 @@
 // The Lab's list (src/lab/states.json, which `lab:states` prints for the `app` workflow) and what
 // it renders (src/lab/registry.tsx) stay in step, within the workflow's rules (journal 0.2).
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 
 const repo = join(__dirname, "../../..");
+/** The workflow's own cap (tools/ci/app_steps.py `MAX_STATES`): 300 since PR #94, from 2026-12-10's
+ * measure (docs/LIMITATIONS.md); read from there, so the two can't drift apart again. */
+const MAX_STATES = Number(
+  /^MAX_STATES = (\d+)$/mu.exec(readFileSync(join(repo, "tools/ci/app_steps.py"), "utf8"))?.[1] ?? Number.NaN,
+);
 
 test("every listed state renders, and every rendered state is listed", () => {
   expect(Object.keys(REGISTRY).sort()).toEqual(STATES.map((s) => s.id).sort());
@@ -14,7 +19,8 @@ test("every listed state renders, and every rendered state is listed", () => {
 
 test("ids, references and count are ones the app workflow accepts", () => {
   expect(STATES.length).toBeGreaterThan(0);
-  expect(STATES.length).toBeLessThanOrEqual(150);
+  expect(MAX_STATES).toBeGreaterThan(0);
+  expect(STATES.length).toBeLessThanOrEqual(MAX_STATES);
   const seen = new Set<string>();
   for (const { id, reference } of STATES) {
     expect(id).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/);

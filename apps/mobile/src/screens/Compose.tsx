@@ -72,7 +72,7 @@ const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"
 
 /** The product's head: its badge, title and brand line beside its photo, or above it when the
  * text is large for the screen (as B05's families). */
-function ProductHead({
+export function ProductHead({
   product,
 }: {
   product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };

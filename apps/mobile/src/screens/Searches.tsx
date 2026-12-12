@@ -1,20 +1,226 @@
-// B08 / Aucune recherche, from handoff 2's F06: Recherches before the first request (spec §22's
-// first-use empty state), saying where the buyer's searches and the shops' answers will appear,
-// with the buyer's zones under it once B03 gives them (the Lab shows Ben's). Trouve-moi ça joins in
-// Stage 2.
-import { tb } from "../copy/index.ts";
-import { StatusCard } from "../ui/Card.tsx";
-import { Screen } from "../ui/Screen.tsx";
-import { Txt } from "../ui/Txt.tsx";
+// B08 · Recherches (ux §04; spec §4; docs/plans/stage-2-app-requests.md, part 4c).
+// - B08 / Aucune recherche, from handoff 2's F06: before the first request (spec §22's first-use
+//   empty state), saying where the buyer's searches and the shops' answers will appear, with the
+//   buyer's zones under it, and "Créer une recherche", which opens Trouve-moi ça (FQ52).
+// - The list, after handoff 3's F21: "En cours" (active and reserved) and "Historique" (closed,
+//   expired, fulfilled, removed) as chips; each request a card with its status in words, its title,
+//   its quantity, its offers ("2 offres", never a new match or a message, ux §04) and its date. An
+//   active request past its expiry by the answer's server time reads as expired (T1, T26). F21's
+//   new offer and new message, and "Comparer les 2 offres", are B09's (slice 5); "Mes alertes" is
+//   Stage 3's.
+// - Offline with the list kept: "Hors connexion" and the time of its last refresh (T52).
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { Pressable, StyleSheet, View } from "react-native";
 
-export function Searches({ zones }: { zones?: readonly string[] | undefined }) {
+import { stateNow, type OwnIntent } from "../api/intents.ts";
+import { tb } from "../copy/index.ts";
+import { countText } from "../requests/terms.ts";
+import { Button } from "../ui/Button.tsx";
+import { Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Chip } from "../ui/Choice.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { color, hairline, radius } from "../ui/theme.ts";
+import { Txt } from "../ui/Txt.tsx";
+import { StalePanel, type Stale } from "./Stale.tsx";
+
+export type SearchesTab = "current" | "history";
+
+/** Whether a request is in "En cours" or "Historique", as it reads now. */
+export const tabOf = (state: OwnIntent["state"]): SearchesTab =>
+  state === "active" || state === "reserved" ? "current" : "history";
+
+export type SearchesProps = {
+  zones?: readonly string[] | undefined;
+  /** The buyer's requests as last read, with the server's time of that read; none for none read
+   * (a guest, or before the first answer). */
+  mine?: { items: readonly OwnIntent[]; serverTime: string } | null | undefined;
+  tab?: SearchesTab | undefined;
+  onTab?: ((tab: SearchesTab) => void) | undefined;
+  loading?: boolean | undefined;
+  /** The list couldn't be read: offline (with what was kept, if anything) or failed. */
+  stopped?: { kind: "offline"; stale: Stale } | { kind: "failed"; onRetry: () => void } | null | undefined;
+  onOpen?: ((intentId: string) => void) | undefined;
+  /** "Créer une recherche": Trouve-moi ça (B05). */
+  onCreate?: (() => void) | undefined;
+};
+
+const offersText = (count: number) =>
+  count === 0
+    ? tb("mine.offersNone")
+    : count === 1
+      ? tb("mine.offersOne")
+      : tb("mine.offers", { count: countText(count) });
+
+type DateKey = "expires" | "expired" | "closedOn" | "updatedOn" | "validUntil";
+
+/** The card's dated line, as the request reads now, with its full date for a screen reader (T4). */
+function dateOf(intent: OwnIntent, state: OwnIntent["state"], serverTime: string): { text: string; spoken: string } {
+  const at = (key: DateKey, when: string) => ({
+    text: tb(`mine.${key}`, { date: formatDateTime(when, { now: serverTime }) }),
+    spoken: tb(`mine.${key}`, { date: formatFullDateTime(when) }),
+  });
+  switch (state) {
+    case "active":
+      return at("expires", intent.expiresAt);
+    case "reserved":
+      return at("validUntil", intent.expiresAt);
+    case "expired":
+      return at("expired", intent.expiresAt);
+    case "closed":
+      return at("closedOn", intent.updatedAt);
+    default:
+      return at("updatedOn", intent.updatedAt);
+  }
+}
+
+function RequestCard({
+  intent,
+  serverTime,
+  onOpen,
+}: {
+  intent: OwnIntent;
+  serverTime: string;
+  onOpen: (intentId: string) => void;
+}) {
+  const state = stateNow(intent, serverTime);
+  const words = tb(`mine.states.${state}`);
+  const date = dateOf(intent, state, serverTime);
+  const quantity = tb("mine.quantity", { count: countText(intent.quantity) });
+  return (
+    <Pressable
+      onPress={() => {
+        onOpen(intent.id);
+      }}
+      accessibilityRole="link"
+      accessibilityLabel={[
+        tb("mine.open", { title: intent.title, state: words }),
+        quantity,
+        offersText(intent.offersReceived),
+        date.spoken,
+      ].join(". ")}
+      testID={`mine-${intent.id}`}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
+      <View>
+        <Badge label={words} testID={`mine-${intent.id}-state`} />
+      </View>
+      <Txt variant="section">{intent.title}</Txt>
+      <Txt variant="sub">{quantity}</Txt>
+      <Txt variant="strong" testID={`mine-${intent.id}-offers`}>
+        {offersText(intent.offersReceived)}
+      </Txt>
+      <Txt variant="sub" style={styles.ruled}>
+        {date.text}
+      </Txt>
+    </Pressable>
+  );
+}
+
+export function Searches({ zones, mine, tab = "current", onTab, loading, stopped, onOpen, onCreate }: SearchesProps) {
+  const create = onCreate ? (
+    <Button kind="secondary" label={tb("searches.create")} onPress={onCreate} testID="searches-create" />
+  ) : null;
+  const empty = (
+    <StatusCard icon="search" title={tb("searches.emptyTitle")} testID="searches-empty">
+      <Txt>{tb("searches.emptyBody")}</Txt>
+      {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
+    </StatusCard>
+  );
+  if (!mine) {
+    return (
+      <Screen testID="searches" tabbed>
+        <Txt variant="title">{tb("searches.title")}</Txt>
+        {loading ? (
+          <Txt variant="sub" accessibilityLiveRegion="polite" testID="searches-loading">
+            {tb("mine.loading")}
+          </Txt>
+        ) : stopped?.kind === "failed" ? (
+          <FailurePanel
+            tone="stopped"
+            icon="warning"
+            title={tb("mine.failedTitle")}
+            retry={{ label: tb("mine.retry"), onPress: stopped.onRetry, testID: "searches-retry" }}
+            testID="searches-failed"
+          >
+            {tb("mine.failedBody")}
+          </FailurePanel>
+        ) : stopped?.kind === "offline" ? (
+          <FailurePanel
+            tone="stopped"
+            icon="offline"
+            title={tb("mine.offlineTitle")}
+            retry={{ label: tb("mine.retry"), onPress: stopped.stale.onRetry, testID: "searches-retry" }}
+            testID="searches-offline"
+          >
+            {tb("mine.offlineNone")}
+          </FailurePanel>
+        ) : (
+          <>
+            {empty}
+            {create}
+          </>
+        )}
+      </Screen>
+    );
+  }
+  const shown = mine.items.filter((one) => tabOf(stateNow(one, mine.serverTime)) === tab);
   return (
     <Screen testID="searches" tabbed>
       <Txt variant="title">{tb("searches.title")}</Txt>
-      <StatusCard icon="search" title={tb("searches.emptyTitle")}>
-        <Txt>{tb("searches.emptyBody")}</Txt>
-        {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
-      </StatusCard>
+      {stopped?.kind === "offline" ? <StalePanel stale={stopped.stale} id="searches" /> : null}
+      {mine.items.length === 0 ? (
+        <>
+          {empty}
+          {create}
+        </>
+      ) : (
+        <>
+          <View style={styles.chips} accessibilityRole="radiogroup">
+            <Chip
+              label={tb("mine.current")}
+              checked={tab === "current"}
+              role="radio"
+              onPress={() => onTab?.("current")}
+              testID="searches-current"
+            />
+            <Chip
+              label={tb("mine.history")}
+              checked={tab === "history"}
+              role="radio"
+              onPress={() => onTab?.("history")}
+              testID="searches-history"
+            />
+          </View>
+          {shown.length === 0 ? (
+            <StatusCard
+              icon="search"
+              title={tab === "current" ? tb("mine.noneCurrentTitle") : tb("mine.noneHistoryTitle")}
+              testID="searches-none"
+            >
+              <Txt>{tab === "current" ? tb("mine.noneCurrentBody") : tb("mine.noneHistoryBody")}</Txt>
+            </StatusCard>
+          ) : (
+            shown.map((intent) => (
+              <RequestCard key={intent.id} intent={intent} serverTime={mine.serverTime} onOpen={(id) => onOpen?.(id)} />
+            ))
+          )}
+          {tab === "current" ? create : null}
+        </>
+      )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  card: {
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    borderRadius: radius.card,
+    padding: 16,
+    gap: 8,
+  },
+  pressed: { opacity: 0.7 },
+  ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12 },
+});

@@ -191,8 +191,98 @@
     "id": "B06-taille-a-choisir"
   },
   {
+    "id": "B07-zones-par-defaut",
+    "reference": "design/reference/screens/B07-zones-par-defaut.png"
+  },
+  {
+    "id": "B07-zones-ajoutees",
+    "reference": "design/reference/screens/B07-zones-ajoutees.png"
+  },
+  {
+    "id": "B07-ajouter-des-zones"
+  },
+  {
+    "id": "B07-comptage"
+  },
+  {
+    "id": "B07-zone-fermee"
+  },
+  {
+    "id": "B07-aucune-boutique",
+    "reference": "design/reference/screens/B07-aucune-boutique.png"
+  },
+  {
+    "id": "B07-apercu-boutique",
+    "reference": "design/reference/screens/B07-apercu-boutique.png"
+  },
+  {
+    "id": "B07-apercu-boutique-bas",
+    "reference": "design/reference/screens/B07-apercu-boutique.png"
+  },
+  {
+    "id": "B07-publication-impossible"
+  },
+  {
+    "id": "B07-publication-non-confirmee"
+  },
+  {
+    "id": "B07-coordonnees-detectees",
+    "reference": "design/reference/screens/B07-coordonnees-detectees.png"
+  },
+  {
+    "id": "B07-recherche-publiee",
+    "reference": "design/reference/screens/B07-recherche-publiee.png"
+  },
+  {
+    "id": "B07-envoi-en-double",
+    "reference": "design/reference/screens/B07-envoi-en-double.png"
+  },
+  {
     "id": "B08-aucune-recherche",
     "reference": "design/reference/screens/B08-aucune-recherche.png"
+  },
+  {
+    "id": "B08-liste"
+  },
+  {
+    "id": "B08-historique"
+  },
+  {
+    "id": "B08-chargement"
+  },
+  {
+    "id": "B08-hors-connexion"
+  },
+  {
+    "id": "B08-aucune-reponse",
+    "reference": "design/reference/screens/B08-aucune-reponse.png"
+  },
+  {
+    "id": "B08-detail-hors-connexion"
+  },
+  {
+    "id": "B08-offres-recues"
+  },
+  {
+    "id": "B08-en-pause-ou-reservee",
+    "reference": "design/reference/screens/B08-en-pause-ou-reservee.png"
+  },
+  {
+    "id": "B08-fermee",
+    "reference": "design/reference/screens/B08-fermee.png"
+  },
+  {
+    "id": "B08-expiree",
+    "reference": "design/reference/screens/B08-expiree.png"
+  },
+  {
+    "id": "B08-terminee"
+  },
+  {
+    "id": "B08-retiree"
+  },
+  {
+    "id": "B08-introuvable"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

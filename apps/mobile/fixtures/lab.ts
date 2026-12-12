@@ -391,3 +391,94 @@ export const labCompose = {
   keptAt: "2026-12-02T10:05:00.000Z",
   now: "2026-12-02T10:20:00.000Z",
 };
+
+/** B07 and B08's data (slice 4c), as handoff 3's part 1 F13 to F25 draw them for Ben: his request
+ * for "Téléviseur 43 pouces" (`labCompose`), in Mes zones Gounghin, Pissy and Patte d’Oie, which 3
+ * branches can answer; Ouaga 2000 added for this request alone (F14, then 4); published on
+ * 2 December at 10 h, so it expires on the 9th at 10 h; 150 000 F CFA private. F17's description
+ * holds the fixtures' own phone number. Closed on the 2nd at 14:10 with 2 offers (F23); read again
+ * past its expiry on the 9th at 10:05 (F24). */
+const ouaga2000 = { id: "zone_ouaga_2000", name: "Ouaga 2000" };
+const published = "2026-12-02T10:00:00.000Z";
+const expires = "2026-12-09T10:00:00.000Z";
+export const labPublish = {
+  city: "Ouagadougou",
+  defaults: [gounghin, pissy, patteDoie],
+  added: [ouaga2000],
+  others: [ouaga2000],
+  serverTime: published,
+  contact: "Smart TV 43 pouces avec Wi-Fi. Contactez-moi au +226 00 00 00 27.",
+};
+export const labMine = {
+  intent: {
+    id: "int_tv43_a",
+    state: "active" as const,
+    revision: 1,
+    product: {
+      kind: "family" as const,
+      entry_id: "fam_tv_43",
+      version: 1,
+      title: "Téléviseur 43 pouces",
+      archived: false,
+    },
+    requirements: [],
+    condition: "new" as const,
+    quantity: 1,
+    max_total_xof: 150_000,
+    zones: [gounghin, pissy, patteDoie],
+    description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+    accepts_alternatives: true,
+    warranty: "not_needed" as const,
+    photos: [],
+    eligible_branches: 3,
+    offers_received: 0,
+    version: 1,
+    expires_at: expires,
+    created_at: published,
+    updated_at: published,
+    server_time: "2026-12-02T10:20:00.000Z",
+  },
+  closedAt: "2026-12-02T14:10:00.000Z",
+  expiredRead: "2026-12-09T10:05:00.000Z",
+  /** B08's list (built from components): the television in progress with 2 offers, a rice sack
+   * reserved, and, in its history, a fan closed and a phone expired. */
+  items: [
+    {
+      id: "int_tv43_a",
+      state: "active" as const,
+      title: "Téléviseur 43 pouces",
+      quantity: 1,
+      offersReceived: 2,
+      expiresAt: expires,
+      updatedAt: published,
+    },
+    {
+      id: "int_riz_25",
+      state: "reserved" as const,
+      title: "Riz parfumé 25 kg",
+      quantity: 2,
+      offersReceived: 3,
+      expiresAt: "2026-12-07T09:00:00.000Z",
+      updatedAt: "2026-12-02T09:30:00.000Z",
+    },
+    {
+      id: "int_ventilo",
+      state: "closed" as const,
+      title: "Ventilateur sur pied",
+      quantity: 1,
+      offersReceived: 1,
+      expiresAt: "2026-12-05T08:00:00.000Z",
+      updatedAt: "2026-11-30T16:45:00.000Z",
+    },
+    {
+      id: "int_tel",
+      state: "expired" as const,
+      title: "Téléphone Android 128 Go",
+      quantity: 1,
+      offersReceived: 0,
+      expiresAt: "2026-11-28T11:00:00.000Z",
+      updatedAt: "2026-11-21T11:00:00.000Z",
+    },
+  ],
+  listTime: "2026-12-02T10:20:00.000Z",
+};

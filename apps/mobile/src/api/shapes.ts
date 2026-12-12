@@ -19,6 +19,11 @@ import type {
   CatalogProposalPage,
   CategoryList,
   CategorySchema,
+  Intent,
+  IntentCreate,
+  IntentPage,
+  IntentPreview,
+  IntentPreviewRequest,
   LocalityList,
   Me,
   Merchant,
@@ -73,6 +78,12 @@ export type BranchProductRegistrationBody = Static<typeof BranchProductRegistrat
 export type ShopTypeListBody = Static<typeof ShopTypeList>;
 export type CategorySchemaBody = Static<typeof CategorySchema>;
 export type BuyerUploadBody = Static<typeof BuyerUpload>;
+export type IntentPreviewRequestBody = Static<typeof IntentPreviewRequest>;
+export type IntentPreviewBody = Static<typeof IntentPreview>;
+export type IntentCreateBody = Static<typeof IntentCreate>;
+export type IntentBody = Static<typeof Intent>;
+export type IntentPageBody = Static<typeof IntentPage>;
+export type IntentSummaryBody = IntentPageBody["items"][number];
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -613,3 +624,100 @@ export const isBuyerUpload = (value: unknown): value is BuyerUploadBody =>
   isOptional(value.rejection, oneOf("type", "size", "unreadable")) &&
   isInstant(value.created_at) &&
   isOptional(value.ready_at, isInstant);
+
+// Stage 2, part 4c: Trouve-moi ça's requests (B07, B08).
+
+/** `POST /v1/intent-previews` (B07): how many branches the draft would reach now, naming none
+ * (T65, T73), with the server's time. */
+export const isIntentPreview = (value: unknown): value is IntentPreviewBody =>
+  isObject(value) && isWhole(value.eligible_branches, 0) && isInstant(value.server_time);
+
+const INTENT_STATES = ["active", "reserved", "closed", "expired", "fulfilled", "removed"];
+const isIntentState = (value: unknown) => typeof value === "string" && INTENT_STATES.includes(value);
+
+/** A requirement as the request shows it: its label and value as the catalog writes them. */
+const isRequirement = (value: unknown) => {
+  if (
+    !isObject(value) ||
+    !isText(value.key) ||
+    typeof value.label !== "string" ||
+    typeof value.display !== "string" ||
+    !oneOf("required", "preferred")(value.importance) ||
+    !oneOf("explicit", "confirmed", "default")(value.source)
+  )
+    return false;
+  switch (value.type) {
+    case "choice":
+      return typeof value.value === "string";
+    case "number":
+      return (
+        typeof value.value === "number" &&
+        Number.isFinite(value.value) &&
+        oneOf("equal", "at_least", "at_most")(value.comparison)
+      );
+    case "boolean":
+      return typeof value.value === "boolean";
+    default:
+      return false;
+  }
+};
+
+/** The request's product as snapshotted (T64): its entry, the version, its title and photo. */
+const isIntentProduct = (value: unknown) =>
+  isObject(value) &&
+  oneOf("family", "variant")(value.kind) &&
+  isText(value.entry_id) &&
+  isWhole(value.version, 1) &&
+  isText(value.title) &&
+  isOptional(value.brand, (brand) => typeof brand === "string") &&
+  isOptional(value.image, isCatalogImage) &&
+  typeof value.archived === "boolean";
+
+/** A private photo through its short-lived URL (T14): read, never kept. */
+const isPrivatePhoto = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  typeof value.url === "string" &&
+  value.url.startsWith("https://") &&
+  isInstant(value.url_expires_at);
+
+/** `GET /v1/intents/{id}` and `POST /v1/intents` (B07, B08): the buyer's own request, with its
+ * private budget (T8). */
+export const isIntent = (value: unknown): value is IntentBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isIntentState(value.state) &&
+  isWhole(value.revision, 1) &&
+  isIntentProduct(value.product) &&
+  isListOf(value.requirements, isRequirement) &&
+  oneOf("new", "used", "either")(value.condition) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.max_total_xof, 0) &&
+  isListOf(value.zones, isRef) &&
+  typeof value.description === "string" &&
+  typeof value.accepts_alternatives === "boolean" &&
+  oneOf("required", "preferred", "not_needed")(value.warranty) &&
+  isListOf(value.photos, isPrivatePhoto) &&
+  isWhole(value.eligible_branches, 0) &&
+  isWhole(value.offers_received, 0) &&
+  isWhole(value.version, 1) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.created_at) &&
+  isInstant(value.updated_at) &&
+  isInstant(value.server_time);
+
+/** A request in the buyer's list (B08), without its budget or photos. */
+const isIntentSummary = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isIntentState(value.state) &&
+  isText(value.title) &&
+  isOptional(value.image, isCatalogImage) &&
+  isWhole(value.quantity, 1) &&
+  isWhole(value.offers_received, 0) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.updated_at);
+
+/** `GET /v1/me/intents` (B08): the buyer's requests, with the server's time. */
+export const isIntentPage = (value: unknown): value is IntentPageBody =>
+  isPageOf(value, isIntentSummary) && isInstant((value as Fields).server_time);

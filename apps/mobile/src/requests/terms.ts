@@ -334,3 +334,67 @@ export function termsFor(
     condition: conditions.includes(kept.condition) ? kept.condition : (conditions[0] ?? "new"),
   };
 }
+
+/** An answer as the preview writes it: a choice's label, yes or no, or a number with its unit and
+ * how it's compared. */
+export type ShownValue =
+  | { kind: "choice"; label: string }
+  | { kind: "yes" }
+  | { kind: "no" }
+  | { kind: "number"; value: string; unit?: string | undefined; comparison: "equal" | "at_least" | "at_most" };
+
+/** What shops will read of the terms (B07 · Vérifie ta recherche; T14): what the product fixes, by
+ * label and value ("Écran", "43 pouces"); the features a family requires ("Smart TV"); the buyer's
+ * requirements; and each preference, answered or "Je ne sais pas" (null). A model's stated values
+ * are all fixed; it requires no feature and takes preferences alone (cat §8.1). */
+export type Shown = {
+  fixed: { key: string; label: string; display: string }[];
+  features: { key: string; label: string }[];
+  required: { key: string; label: string; value: ShownValue }[];
+  preferences: { key: string; label: string; value: ShownValue | null }[];
+};
+
+/** A number as French writes it ("1,5"). */
+const frenchNumber = (value: number) => String(value).replace(".", ",");
+
+function shownValue(attribute: SchemaAttribute, answer: Answer): ShownValue | null {
+  switch (attribute.type) {
+    case "choice": {
+      const choice = attribute.choices.find((one) => one.value === answer.value);
+      return choice ? { kind: "choice", label: choice.label } : null;
+    }
+    case "boolean":
+      return answer.value === "true" ? { kind: "yes" } : answer.value === "false" ? { kind: "no" } : null;
+    case "number": {
+      const value = numberOf(answer.value);
+      return value === null
+        ? null
+        : { kind: "number", value: frenchNumber(value), unit: attribute.unit, comparison: attribute.comparison };
+    }
+  }
+}
+
+export function shownOf(product: ComposeProduct, schema: readonly SchemaAttribute[], terms: Terms): Shown {
+  const family = product.kind === "family";
+  const fixed = fixedOf(product);
+  const features = family ? fixed.filter((one) => one.type === "boolean" && one.value === true) : [];
+  const needed = neededOf(product);
+  const required: Shown["required"] = [];
+  const preferences: Shown["preferences"] = [];
+  for (const attribute of openOf(product, schema)) {
+    const answer = terms.entryId === product.id ? terms.answers[attribute.key] : undefined;
+    const value = answer ? shownValue(attribute, answer) : null;
+    const isRequired =
+      value !== null && (needed.includes(attribute.key) || (answer?.required === true && mayRequire(product)));
+    if (isRequired) required.push({ key: attribute.key, label: attribute.label, value });
+    else preferences.push({ key: attribute.key, label: attribute.label, value });
+  }
+  return {
+    fixed: fixed
+      .filter((one) => !features.includes(one))
+      .map((one) => ({ key: one.key, label: one.label, display: one.display })),
+    features: features.map((one) => ({ key: one.key, label: one.label })),
+    required,
+    preferences,
+  };
+}
