@@ -26,6 +26,7 @@ import { StatusPanel } from "../status.tsx";
 import { supportStep } from "./actions.ts";
 import { CopyButton } from "./copy-button.tsx";
 import { MaskedPhone, WithReferences } from "./masked.tsx";
+import { SupportSections } from "./sections.tsx";
 import type { Found, OpenProblem, ReasonState, SearchProblem, SearchState, SupportState } from "./steps.ts";
 
 type Act = (form: FormData) => void;
@@ -134,6 +135,7 @@ function SearchView({
       <PageHead section={t("support.section")} badge={badge} title={t("support.search.title")} titleRef={titleRef}>
         <p className="secondary">{t("support.search.sub")}</p>
       </PageHead>
+      <SupportSections current="accounts" />
       <div role="search" aria-label={t("support.search.title")}>
         <form action={act} onSubmit={sendWith(act)} className="search-row" noValidate>
           <input type="hidden" name="intent" value="search" />

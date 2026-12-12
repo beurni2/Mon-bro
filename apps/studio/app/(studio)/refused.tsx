@@ -18,6 +18,7 @@ export function Refused({
   scope,
   roles,
   reference,
+  titleId,
   children,
 }: {
   readonly operation: StudioOperation;
@@ -28,6 +29,8 @@ export function Refused({
   readonly reference?: string;
   /** The way back; the overview when none is given. */
   readonly children?: ReactNode;
+  /** The title's id, for a refusal that takes focus once an action ends (its title then takes it). */
+  readonly titleId?: string;
 }) {
   const asked: readonly StudioRole[] = OPERATION_ROLES[operation];
   const adminOnly = asked.length === 1 && asked[0] === "admin";
@@ -41,12 +44,12 @@ export function Refused({
   const many = roles !== null && roles.length > 1;
   return (
     <>
-      <section className="card neutral" aria-labelledby="refused-what">
+      <section className="card neutral" aria-labelledby={titleId ?? "refused-what"}>
         <div className="with-circle">
           <span className="circle">
             <Icon name="lock" />
           </span>
-          <h2 id="refused-what" className="card-lead">
+          <h2 id={titleId ?? "refused-what"} className="card-lead" tabIndex={titleId === undefined ? undefined : -1}>
             {what}
           </h2>
         </div>

@@ -2050,3 +2050,78 @@ h3 {
     width: 100%;
   }
 }
+
+/* S04's support cases (the plan's slice 6b, built from components): a line under a cell's first,
+   the hold's tag, and the history's internal notes set apart from what the buyer reads. */
+.cell-line {
+  display: block;
+}
+
+.hold-tag {
+  display: inline-flex;
+  /* Its own width, in a flex column or a grid alike. */
+  align-self: flex-start;
+  justify-self: start;
+  align-items: center;
+  gap: var(--mon_bro-space-1);
+  margin-top: var(--mon_bro-space-1);
+  padding: 3px 10px;
+  border: 1px solid var(--badge-edge);
+  border-radius: 99px;
+  background: var(--mon_bro-cream);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.cell-line + .hold-tag,
+td > .hold-tag {
+  display: flex;
+  width: fit-content;
+}
+
+/* In the wide table, the tag keeps to one line; stacked, it wraps like any text. */
+@media (min-width: 960px) {
+  td > .hold-tag {
+    white-space: nowrap;
+  }
+}
+
+.history-list .internal {
+  padding-left: var(--mon_bro-space-3);
+  border-left: 4px solid var(--mon_bro-control);
+}
+
+.event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--mon_bro-space-2);
+}
+
+.event-head .who {
+  color: var(--mon_bro-secondary);
+}
+
+.evidence-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+/* The queue's filters, each row of chips under its visible name. */
+.filter-set {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+/* A text a decision recorded, under its name. */
+.said {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+.said h3 {
+  font-weight: 400;
+}
