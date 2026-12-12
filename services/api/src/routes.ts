@@ -38,6 +38,7 @@ import {
   publishCatalogEntry,
 } from "./catalog-publish.ts";
 import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
+import { listCatalogBrands, listShopTypes, searchCatalog } from "./catalog-search.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
 import { getMe, replaceMyZones, updateMe } from "./me.ts";
@@ -74,6 +75,7 @@ import {
   previewFeatureSwitch,
 } from "./studio-switches.ts";
 import { getStudioOverview } from "./studio.ts";
+import { createShopType, listStudioShopTypes, previewShopType, updateShopType } from "./shop-types.ts";
 import { acceptStaffGrant, inviteStaff, listStaffGrants, revokeStaffGrant } from "./staff.ts";
 import { listBranchStock, listStockMovements, recordStockMovement } from "./stock.ts";
 import { createUpload, getUpload } from "./uploads.ts";
@@ -155,10 +157,15 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   publishCatalogEntry,
   previewCatalogArchive,
   archiveCatalogEntry,
+  listStudioShopTypes,
+  createShopType,
+  updateShopType,
+  previewShopType,
+  listShopTypes,
+  searchCatalog,
+  listCatalogBrands,
 };
 
-const SLICE_2B_SEARCH =
-  "Stage 2, slice 2b part 4 (api/st2-catalog-search): shop types and search (docs/plans/stage-2-catalog.md section 4)";
 const SLICE_2P =
   "Stage 2, slice 2p (api/st2-catalog-photos): catalog photographs (docs/plans/stage-2-api.md section 4.2)";
 const SLICE_2C =
@@ -179,13 +186,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listStudioShopTypes: SLICE_2B_SEARCH,
-  createShopType: SLICE_2B_SEARCH,
-  updateShopType: SLICE_2B_SEARCH,
-  previewShopType: SLICE_2B_SEARCH,
-  listShopTypes: SLICE_2B_SEARCH,
-  searchCatalog: SLICE_2B_SEARCH,
-  listCatalogBrands: SLICE_2B_SEARCH,
   createStudioCatalogUpload: SLICE_2P,
   listStudioCatalogImages: SLICE_2P,
   getStudioCatalogImage: SLICE_2P,

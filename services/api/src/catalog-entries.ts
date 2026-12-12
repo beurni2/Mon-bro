@@ -1024,12 +1024,13 @@ export async function publishedVariants(
 /**
  * The contract's CatalogEntry: `entry` as the public read gives it from `version` (its latest
  * published one; the publication's preview passes its draft, so the mobile preview reads exactly what
- * will be published), a family with `variants`. Null for a variant with no family title.
+ * will be published), a family with `variants`, or without the field when they're null (a search's
+ * card: only a family read alone lists them). Null for a variant with no family title.
  */
 export function publicCard(
   entry: CardEntry,
   version: VersionJson,
-  variants: readonly { readonly id: string; readonly published: VersionJson }[],
+  variants: readonly { readonly id: string; readonly published: VersionJson }[] | null,
 ): Record<string, unknown> | null {
   const common = {
     status: entry.archived ? "archived" : "published",
@@ -1045,7 +1046,7 @@ export function publicCard(
       attributes: valuesOf(version.attributes, version.schema),
       ...common,
       required_attribute_keys: version.required_attribute_keys ?? [],
-      variants: variants.map((variant) => variantCard(variant.id, variant.published)),
+      ...(variants === null ? {} : { variants: variants.map((variant) => variantCard(variant.id, variant.published)) }),
     };
   }
   if (entry.family_id === null || entry.family_title === null) return null;

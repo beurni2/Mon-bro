@@ -326,6 +326,13 @@ export interface PlantedWorld extends World {
     readonly discarding: Readonly<Record<"fresh" | "replay", string>>;
     readonly publishing: Readonly<Record<"fresh" | "replay", string>>;
   };
+  /**
+   * Shop types (S02; part 4), each at version 1: `shown` shows the world's category and two
+   * families, the published `entries.family` and the never-published `entries.draft`, whose id is
+   * planted for Studio's admin alone (the public reads list a type's published families only);
+   * `updating`, for the admin's change.
+   */
+  readonly shopTypes: { readonly shown: string; readonly updating: string };
   /** A new published family in the world's category, at version 1, for an archive (S02; part 3). */
   archivable(): Promise<string>;
   /** A live archive preview of a new published family, made by an operator who isn't one of the world's. */
@@ -1092,6 +1099,7 @@ export async function plantWorld(
 
   const catalog = await plantCatalog();
   const entries = await plantEntries();
+  const shopTypes = await plantShopTypes();
   const { keepers, receipts } = await plantStock();
 
   /**
@@ -1441,6 +1449,26 @@ export async function plantWorld(
     return ids;
   }
 
+  /** The shop types (`PlantedWorld["shopTypes"]`), as Studio's commands write them. */
+  async function plantShopTypes(): Promise<PlantedWorld["shopTypes"]> {
+    sentinels.push({
+      label: "a never-published family's id, on a shop type",
+      forms: [entries.draft],
+      visibleTo: ["studio.admin"],
+    });
+    const ids = { shown: random("sht"), updating: random("sht") };
+    await sql.begin(async (tx) => {
+      for (const id of [ids.shown, ids.updating]) {
+        await tx`INSERT INTO app.shop_type (id, name, version, created_at, updated_at)
+                 VALUES (${id}, ${random("Type")}, 1, ${AT}, ${AT})`;
+        await tx`INSERT INTO app.shop_type_category (shop_type_id, category_id) VALUES (${id}, ${category})`;
+      }
+      await tx`INSERT INTO app.shop_type_family (shop_type_id, family_id)
+               VALUES (${ids.shown}, ${entries.family}), (${ids.shown}, ${entries.draft})`;
+    });
+    return ids;
+  }
+
   /** A published family in the world's category at version 1, as a publication leaves one (its Stage 1 product too). */
   async function plantArchivable(): Promise<string> {
     const id = random("prd");
@@ -1627,6 +1655,7 @@ export async function plantWorld(
     },
     categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
     entries,
+    shopTypes,
     async remove() {
       await removeAccounts(sql, phones, installations);
       const localities = [locality, listed, closed, changes];

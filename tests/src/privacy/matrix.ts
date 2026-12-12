@@ -1061,6 +1061,47 @@ function mergeRequest(kind: "fresh" | "replay" | "mismatch" | "stale" | "foreign
 /** A query's parameters, for a list. */
 const queried = (query: Record<string, string>) => (): Promise<Prepared> => Promise.resolve({ query });
 
+/**
+ * A shop type the cell's caller creates (S02), showing the world's category and its never-published
+ * family, its reason planted for no one (the audit trail alone keeps it): after the admin's same key
+ * and body before (`replay`) or another name (`mismatch`); or with no key.
+ */
+function shopTypeCreateRequest(kind: "fresh" | "replay" | "mismatch" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const reason = nameSentinel(`a shop type's reason (${kind})`, []);
+    const body = {
+      name: random("Type"),
+      category_ids: [world.ids.category],
+      family_ids: [planted(world).entries.draft],
+      reason: reason.name,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/shop-types",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, name: random("Type") },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's shop type answered ${answer.body}`);
+    }
+    return { body, headers, sentinels: [reason] };
+  };
+}
+
+/** A change of a shop type's name by the cell's caller (S02), under version 1 unless `stale`, or with no `If-Match`; its reason planted for no one. */
+function shopTypeUpdateRequest(kind: "current" | "stale" | "unmatched") {
+  return (): Promise<Prepared> => {
+    const reason = nameSentinel(`a shop type change's reason (${kind})`, []);
+    return Promise.resolve({
+      body: { name: random("Type"), reason: reason.name },
+      headers: kind === "unmatched" ? {} : { "if-match": kind === "stale" ? '"7"' : '"1"' },
+      sentinels: [reason],
+    });
+  };
+}
+
 /** Admin's alone; support and finance FORBIDDEN, as Studio's sessions are before anything is looked up. */
 const ADMIN_ONLY = (admin: Cell) => studioCells({ admin, support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO });
 /** Admin's and support's (S03); finance FORBIDDEN. */
@@ -3956,6 +3997,154 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: archiveRequest("keyless"),
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Public (cat §3.3, §5.2; ADR-041): published cards and a total; never a draft's title, a shop type's
+    // never-published family, an alias or an operator; the query's text never logged (T68).
+    operationId: "searchCatalog",
+    states: [
+      {
+        name: "the world's category",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "words of the world's catalog",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).catalog.word } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "what the world's shop type shows",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { shop_type_id: planted(world).shopTypes.shown } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category, limit: "1" } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a cursor that isn't one of the search's",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("var") } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Public (M07 / Recherche's "Marque"): brands and counts, about no one.
+    operationId: "listCatalogBrands",
+    states: [
+      {
+        name: "the world's category",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a cursor that isn't a brand's",
+        database: "answers",
+        request: queried({ cursor: "Pas une marque" }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Public (cat §2.1; T65): navigation, its offered categories and published families by id; a
+    // never-published family on a type, planted, never listed.
+    operationId: "listShopTypes",
+    states: [{ name: "every shop type", database: "answers", cells: everyRole(everyone(200)) }],
+  },
+  {
+    // S02 / Types de boutique: the families by Studio's current title, a draft's included, to the admin alone.
+    operationId: "listStudioShopTypes",
+    states: [{ name: "every shop type", database: "answers", cells: ADMIN_ONLY(studio(200)) }],
+  },
+  {
+    // The admin's command (T54): its receipt, the name's folded form, the ids; the reason, no one's to read.
+    operationId: "createShopType",
+    states: [
+      {
+        name: "a type showing the world's category and its never-published family",
+        database: "answers",
+        request: shopTypeCreateRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: shopTypeCreateRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another name",
+        database: "answers",
+        request: shopTypeCreateRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: shopTypeCreateRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The admin's change (T54): the type's lock, its version; the reason, no one's to read.
+    operationId: "updateShopType",
+    states: [
+      {
+        name: "under the version read",
+        database: "answers",
+        params: (world) => ({ shop_type_id: planted(world).shopTypes.updating }),
+        request: shopTypeUpdateRequest("current"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ shop_type_id: planted(world).shopTypes.shown }),
+        request: shopTypeUpdateRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: (world) => ({ shop_type_id: planted(world).shopTypes.shown }),
+        request: shopTypeUpdateRequest("unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a type that isn't there",
+        database: "answers",
+        params: () => ({ shop_type_id: random("sht") }),
+        request: shopTypeUpdateRequest("current"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // What a merchant would browse (S02; cat §3.1): counts only, the type as Studio reads it.
+    operationId: "previewShopType",
+    states: [
+      {
+        name: "the world's shop type",
+        database: "answers",
+        params: (world) => ({ shop_type_id: planted(world).shopTypes.shown }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a type that isn't there",
+        database: "answers",
+        params: () => ({ shop_type_id: random("sht") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],
   },
