@@ -341,6 +341,8 @@ describe("dev's synthetic catalog (part 4b)", () => {
           followed: { number: entry.version.schema_version, attributes: schema },
           latest: latest?.number ?? null,
           placeholderAllowed: true,
+          // The seed's entries show `dev`'s placeholder: no library image (FQ56).
+          imageAllowed: false,
           family: family === null ? null : { published: contentOf(family.version), archived: false },
           firstPublication: true,
           duplicates,

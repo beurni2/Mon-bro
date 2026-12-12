@@ -39,6 +39,16 @@ export const PUBLIC_BUCKET: BucketSpec = {
   allowedMimeTypes: ["image/jpeg"],
 };
 
+/**
+ * A catalog square's path in the public bucket: the image, its derivatives' number (raised each time
+ * they're made, so a URL never serves two pictures: ADR-046), its side. The worker puts it
+ * (../catalog-image-jobs.ts); the API names it, through `publicUrl`, only for an image approved with
+ * its squares made (../catalog-images.ts).
+ */
+export function derivativePath(imageId: string, number: number, side: number): string {
+  return `catalog/${imageId}/${String(number)}/${String(side)}.jpg`;
+}
+
 export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];
 
 /**

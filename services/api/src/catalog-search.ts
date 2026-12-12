@@ -190,7 +190,7 @@ export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: 
   const shown = rows.slice(0, limit);
   const items = shown.flatMap((row) => {
     // An archived entry leaves the index, so `archived` is false; a family's variants aren't listed here.
-    const card = publicCard(row, row.published, null);
+    const card = publicCard(row, row.published, null, deps.storage);
     return card === null ? [] : [card];
   });
   const last = rows.length > limit ? shown.at(-1) : undefined;

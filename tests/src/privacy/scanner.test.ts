@@ -441,6 +441,71 @@ describe("the leak scanner", () => {
     ).toHaveLength(4);
   });
 
+  it("lets a public square through only in an image's sizes, of its own image, at its own side (ADR-046)", () => {
+    const op = (id: string) => {
+      const found = documentOperations().find((each) => each.id === id);
+      if (!found) throw new Error(`no ${id} in the document`);
+      return found;
+    };
+    const square = (id: string, side: number, made = 1) =>
+      `https://storage.invalid/storage/v1/object/public/monbro-public/catalog/${id}/${String(made)}/${String(side)}.jpg`;
+    const sizesOf = (id: string) => [160, 320, 640, 1200].map((width) => ({ width, url: square(id, width) }));
+    const image = (id: string) => ({ id, kind: "representative", alt_text: "Riz parfumé", sizes: sizesOf(id) });
+    const card = {
+      kind: "family",
+      id: "cat_family",
+      title: "Riz parfumé",
+      image: image("img_family"),
+      variants: [{ id: "cat_variant", title: "Riz parfumé 5 kg", image: image("img_variant") }],
+    };
+    const answer = (where: string, body: unknown) => ({
+      where,
+      role: "guest" as const,
+      status: 200,
+      headers: { "cache-control": "no-store", "content-type": "application/json; charset=utf-8" },
+      body: JSON.stringify(body),
+    });
+    const storage = (where: string, body: unknown, audience: string) =>
+      scanAnswer(answer(where, body), op(where), audience, [])
+        .filter((finding) => finding.check === "storage")
+        .map((finding) => finding.detail);
+    expect(storage("getCatalogEntry", card, "everyone")).toEqual([]);
+    expect(storage("searchCatalog", { items: [card], next_cursor: null }, "everyone")).toEqual([]);
+    expect(storage("getStudioCatalogImage", image("img_family"), "studio")).toEqual([]);
+    // Another image's square in this image's sizes, the variant's in the family's, or a later number's
+    // of another image.
+    const swapped = { ...card, image: { ...card.image, sizes: sizesOf("img_variant") } };
+    expect(storage("getCatalogEntry", swapped, "everyone")).toContain(
+      "$.image.sizes[0].url is a signed square URL of another object than its own",
+    );
+    const [first, second, ...rest] = sizesOf("img_family");
+    if (first === undefined || second === undefined) throw new Error("four sizes");
+    // A square at another side than its width says.
+    const sideways = { ...card, image: { ...card.image, sizes: [first, { ...second, url: first.url }, ...rest] } };
+    expect(storage("getCatalogEntry", sideways, "everyone")).toContain(
+      "$.image.sizes[1].url is a square of another side than its own",
+    );
+    // A private path, or a signed URL, where a square goes.
+    for (const url of [
+      "https://storage.invalid/storage/v1/object/sign/monbro-private/checked/upl_x?token=abc",
+      "https://storage.invalid/storage/v1/object/public/monbro-public/catalog/img_family/0/160.jpg",
+      "https://storage.invalid/storage/v1/object/public/monbro-public/catalog/img_family/1/200.jpg",
+    ]) {
+      const off = { ...card, image: { ...card.image, sizes: [{ width: 160, url }] } };
+      expect(storage("getCatalogEntry", off, "everyone"), url).toContain(
+        "$.image.sizes[0].url isn't a signed square URL",
+      );
+    }
+    // A square anywhere else in the card, or in an answer that has no place for one.
+    expect(
+      storage("getCatalogEntry", { ...card, title: square("img_family", 160) }, "everyone").length,
+    ).toBeGreaterThan(0);
+    expect(storage("getCatalogEntry", card, "studio").length).toBeGreaterThan(0);
+    expect(storage("getHealth", { status: "ok", note: square("img_family", 160) }, "everyone").length).toBeGreaterThan(
+      0,
+    );
+  });
+
   it("finds a number however it's written, each form on its own", () => {
     const line = (value: string) =>
       JSON.stringify({ level: 30, reqId: "req_AbCdEfGhIjKlMnOpQrStUv", msg: "answered", route: value });

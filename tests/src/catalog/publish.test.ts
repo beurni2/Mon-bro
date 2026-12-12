@@ -450,7 +450,7 @@ describe("publishing (publishCatalogEntry)", () => {
       expect(await events(id)).toEqual([]);
       expect(await stageOneVariant(id)).toBeUndefined();
     };
-    // `image`: no placeholder (and no approved image before slice 2p).
+    // `image`: no placeholder and no image (a library image's case is in images.test.ts).
     await expectRefused(await variant(familyId, { image: undefined }), ["image"]);
     // `family`: another value than the family's, and a family never published.
     await expectRefused(await variant(familyId, { attributes: [size(50), wifi(true)] }), ["family"]);

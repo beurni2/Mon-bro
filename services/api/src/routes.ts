@@ -38,6 +38,14 @@ import {
   publishCatalogEntry,
 } from "./catalog-publish.ts";
 import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
+import {
+  createCatalogImageReadUrl,
+  createStudioCatalogUpload,
+  decideCatalogImage,
+  getStudioCatalogImage,
+  listStudioCatalogImages,
+  revokeCatalogImage,
+} from "./catalog-images.ts";
 import { listCatalogBrands, listShopTypes, searchCatalog } from "./catalog-search.ts";
 import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
@@ -164,10 +172,14 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listShopTypes,
   searchCatalog,
   listCatalogBrands,
+  createStudioCatalogUpload,
+  listStudioCatalogImages,
+  getStudioCatalogImage,
+  createCatalogImageReadUrl,
+  decideCatalogImage,
+  revokeCatalogImage,
 };
 
-const SLICE_2P =
-  "Stage 2, slice 2p (api/st2-catalog-photos): catalog photographs (docs/plans/stage-2-api.md section 4.2)";
 const SLICE_2C =
   "Stage 2, slice 2c (api/st2-registrations): Mes produits and the predicate (docs/plans/stage-2-api.md section 5.1)";
 const SLICE_3 = "Stage 2, slice 3 (api/st2-requests): requests and Demandes (docs/plans/stage-2-api.md section 6)";
@@ -186,12 +198,6 @@ const SLICE_8 =
  * doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  createStudioCatalogUpload: SLICE_2P,
-  listStudioCatalogImages: SLICE_2P,
-  getStudioCatalogImage: SLICE_2P,
-  createCatalogImageReadUrl: SLICE_2P,
-  decideCatalogImage: SLICE_2P,
-  revokeCatalogImage: SLICE_2P,
   countCatalogRegistrations: SLICE_2C,
   listBranchProducts: SLICE_2C,
   registerBranchProducts: SLICE_2C,

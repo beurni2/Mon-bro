@@ -9,7 +9,7 @@ export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type Rec
 export type { AuthConfig } from "./auth/config.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";
 export { FAKE_STORAGE_BASE, fakeStorage, type FakeStorage, type StoredObject } from "./storage/testing.ts";
-export { PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
+export { derivativePath, PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
 export {
   imageFacts,
   plainPng,
@@ -20,7 +20,6 @@ export {
   plantedPng,
 } from "./media/testing.ts";
 export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
-export { derivativePath } from "./catalog-image-jobs.ts";
 export { failureKind, isTransient, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
 export {
   ensureRetention,

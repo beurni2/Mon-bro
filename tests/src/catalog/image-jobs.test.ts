@@ -1,7 +1,7 @@
 // The worker's two jobs for the photo library (ADR-046; cat §4.2, §4.3; T1, T24, T55, T71;
 // services/api/src/catalog-image-jobs.ts), against Postgres as `monbro_app`, with the fake clock and
-// the fake Storage, on images planted as Studio's commands leave them (slice 2p's operations come in
-// the next commit): an approved image's four squares are put in the public bucket at their versioned
+// the fake Storage, on images planted as Studio's commands leave them (the commands themselves are
+// tested in images.test.ts): an approved image's four squares are put in the public bucket at their versioned
 // paths, with a long cache, and recorded without moving Studio's version; one revoked before or while
 // they're made has them withdrawn instead; a revoked image's withdrawal removes every square and
 // keeps the private original; a lost original fails the job by its kind, never a path; no log line

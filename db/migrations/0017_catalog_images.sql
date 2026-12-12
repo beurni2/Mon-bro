@@ -271,12 +271,12 @@ BEGIN
   END IF;
   SELECT * INTO shown FROM app.catalog_image WHERE id = NEW.image_id FOR SHARE;
   IF shown.decision IS DISTINCT FROM 'approved' THEN
-    RAISE EXCEPTION 'app.catalog_version: refused: a version names only an approved image'
+    RAISE EXCEPTION 'app.catalog_version: image refused: a version names only an approved image'
       USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.image_kind IS DISTINCT FROM shown.kind
      OR (shown.kind = 'exact' AND shown.exact_for IS DISTINCT FROM NEW.entry_id) THEN
-    RAISE EXCEPTION 'app.catalog_version: refused: an image is shown as it was approved, an exact one on its own variant'
+    RAISE EXCEPTION 'app.catalog_version: image refused: shown as it was approved, an exact one on its own variant'
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NULL;
@@ -284,6 +284,24 @@ END
 $$;
 CREATE TRIGGER catalog_version_image AFTER INSERT OR UPDATE ON app.catalog_version
   FOR EACH ROW EXECUTE FUNCTION app.check_catalog_version_image();
+
+-- ---- The image a version naming `named` shows now (ADR-046), the API's one reading of it: itself
+-- while approved; once revoked, the replacement its revocation named, followed while each was revoked
+-- in turn; none (NULL) for one undecided or rejected, or revoked with no replacement. A replacement is
+-- approved when it's named (app.keep_catalog_image), so a chain never comes back to an image it
+-- passed; the depth bound only stops a bug from looping. Whether its derivatives are made yet is the
+-- reader's to check: an image is public only once they are.
+CREATE FUNCTION app.image_shown(named app.id) RETURNS app.id
+  LANGUAGE sql STABLE STRICT SET search_path = '' AS $$
+  WITH RECURSIVE chain (id, depth) AS (
+    SELECT named::text, 0
+    UNION ALL
+    SELECT i.replacement_id::text, chain.depth + 1
+    FROM chain JOIN app.catalog_image i ON i.id = chain.id
+    WHERE i.decision = 'revoked' AND i.replacement_id IS NOT NULL AND chain.depth < 64
+  )
+  SELECT t.id FROM chain JOIN app.catalog_image t ON t.id = chain.id WHERE t.decision = 'approved' LIMIT 1
+$$;
 
 -- ---- The worker's two jobs: an approved image's derivatives made, a revoked one's withdrawn.
 ALTER TABLE app.job

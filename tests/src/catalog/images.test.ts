@@ -1,0 +1,598 @@
+// The photo library through the API (createStudioCatalogUpload, listStudioCatalogImages,
+// getStudioCatalogImage, createCatalogImageReadUrl, decideCatalogImage, revokeCatalogImage, and the
+// entries and public cards that name its images; cat §4.1 to §4.3; S02 / Photothèque; ADR-046,
+// ADR-054; T6, T7, T14, T54, T64, T71; docs/plans/stage-2-catalog-photos.md section 5), against
+// Postgres as `monbro_app`, with the fake clock, the fake Storage and the worker run by hand: Studio's
+// admin alone uploads, reads and decides; an image's state is its upload's and Studio's decision; its
+// original is read through a URL signed for minutes; an approved image is public only by its squares,
+// once made; an entry names an approved image, an exact one on its own variant alone; a revocation
+// changes no version, and every read shows the replacement or the placeholder from its commit.
+import { createHash, randomUUID } from "node:crypto";
+import {
+  derivativePath,
+  FAKE_STORAGE_BASE,
+  plantedPhoto,
+  SQUARE_SIDES,
+  workOnce,
+  type WorkerDeps,
+} from "@monbro/api/testing";
+import type { LightMyRequestResponse } from "fastify";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { makeKit, type Json } from "../identity/kit.ts";
+import { buyer, call, label, operator, Places } from "../geography/places.ts";
+import { Catalog, word } from "./published.ts";
+
+const kit = makeKit();
+const places = new Places(kit);
+const logs: string[] = [];
+const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage };
+let admin: { access: string; id: string };
+let support: { access: string; id: string };
+let shopper: { access: string };
+let catalog: Catalog;
+let tag: string;
+let screens: string;
+
+beforeAll(async () => {
+  tag = label();
+  admin = await operator(kit, "admin");
+  support = await operator(kit, "support");
+  shopper = await buyer(kit);
+  catalog = new Catalog(kit, places, () => admin);
+  screens = await catalog.category(`Écrans ${tag}`);
+});
+afterAll(async () => {
+  await places.remove();
+  await kit.close();
+});
+beforeEach(async () => {
+  // Other files' jobs share the database: this file's worker runs meet only its own.
+  await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
+});
+
+const PRIVATE = "monbro-private";
+const PUBLIC = "monbro-public";
+const codeOf = (answer: LightMyRequestResponse) => answer.json<Json>()["code"];
+const paramOf = (answer: LightMyRequestResponse) => answer.json<Json>()["param"];
+const idOf = (value: Json) => value["id"] as string;
+
+interface Ticket {
+  image_id: string;
+  upload: { upload_id: string; upload_url: string; headers: { name: string; value: string }[]; expires_at: string };
+}
+
+function send(
+  method: "GET" | "POST" | "PUT",
+  url: string,
+  options: { payload?: Json; headers?: Record<string, string>; token?: string } = {},
+) {
+  kit.clock.advance(1_000);
+  return call(kit, method, url, options.token ?? admin.access, options);
+}
+
+function ask(body: Json, key: string = randomUUID(), token = admin.access) {
+  return send("POST", "/v1/studio/catalog-images", { payload: body, headers: { "idempotency-key": key }, token });
+}
+
+/** Works every due job until none is due at the clock's time (at most 50). */
+async function drain(): Promise<void> {
+  for (let index = 0; index < 50; index += 1) {
+    if ((await workOnce(deps, { log: { write: (line) => void logs.push(line) }, random: () => 0 })) === "idle") return;
+  }
+  throw new Error("images: the worker still had jobs after 50");
+}
+
+/** A new image whose file arrived, as Studio puts it, and that the worker then checked. */
+async function uploaded(bytes: Uint8Array, contentType = "image/jpeg"): Promise<Ticket> {
+  const answer = await ask({ content_type: contentType, byte_size: bytes.length });
+  expect(answer.statusCode).toBe(201);
+  const ticket = answer.json<Ticket>();
+  expect(kit.storage.arrive(ticket.upload.upload_url, bytes, contentType)).toBe(true);
+  await drain();
+  return ticket;
+}
+
+const read = (id: string, token = admin.access) => send("GET", `/v1/studio/catalog-images/${id}`, { token });
+
+async function image(id: string): Promise<Json> {
+  const answer = await read(id);
+  expect(answer.statusCode).toBe(200);
+  return answer.json<Json>();
+}
+
+/** A checked image, waiting for Studio. */
+async function toReview(width = 800, height = 600): Promise<Json> {
+  const ticket = await uploaded(await plantedPhoto(width, height, "jpeg"));
+  const made = await image(ticket.image_id);
+  expect(made["state"]).toBe("to_review");
+  return made;
+}
+
+function decide(subject: Json, body: Json, options: { version?: number | null; key?: string; token?: string } = {}) {
+  const version = options.version === undefined ? (subject["version"] as number) : options.version;
+  return send("POST", `/v1/studio/catalog-images/${idOf(subject)}/decisions`, {
+    payload: body,
+    headers: {
+      "idempotency-key": options.key ?? randomUUID(),
+      ...(version === null ? {} : { "if-match": `"${String(version)}"` }),
+    },
+    ...(options.token === undefined ? {} : { token: options.token }),
+  });
+}
+
+const approval = (shows: Json, alt = "Téléviseur Écranor, vu de face"): Json => ({
+  outcome: "approve",
+  shows,
+  rights_basis: "owned",
+  source: "Photographie du fondateur",
+  alt_text: alt,
+  identity_checked: true,
+});
+
+/** An approved image, its squares made, as Studio reads it. */
+async function approved(shows: Json = { kind: "representative" }): Promise<Json> {
+  const subject = await toReview();
+  const answer = await decide(subject, approval(shows));
+  expect(answer.statusCode).toBe(201);
+  await drain();
+  return image(idOf(subject));
+}
+
+function revoke(subject: Json, body: Json, version = subject["version"] as number) {
+  return send("POST", `/v1/studio/catalog-images/${idOf(subject)}/revocations`, {
+    payload: body,
+    headers: { "idempotency-key": randomUUID(), "if-match": `"${String(version)}"` },
+  });
+}
+
+const publicEntry = async (id: string): Promise<Json> =>
+  (await kit.app.inject({ method: "GET", url: `/v1/catalog/entries/${id}` })).json<Json>();
+const studioEntry = async (id: string): Promise<Json> =>
+  (await send("GET", `/v1/studio/catalog-entries/${id}`)).json<Json>();
+const squaresOf = (id: string, number = 1) =>
+  SQUARE_SIDES.map((side) => ({
+    width: side,
+    url: `${FAKE_STORAGE_BASE}/object/public/${PUBLIC}/${derivativePath(id, number, side)}`,
+  }));
+
+describe("the upload", () => {
+  it("makes an image and a signed URL for Studio's admin alone, replaying a fresh URL until the file arrives", async () => {
+    const body = { content_type: "image/jpeg", byte_size: 4_000 };
+    expect(codeOf(await ask(body, randomUUID(), support.access))).toBe("FORBIDDEN");
+    expect((await ask(body, randomUUID(), shopper.access)).statusCode).toBeGreaterThanOrEqual(401);
+    const keyless = await send("POST", "/v1/studio/catalog-images", { payload: body });
+    expect([keyless.statusCode, paramOf(keyless)]).toEqual([422, "Idempotency-Key"]);
+
+    const key = randomUUID();
+    const first = await ask(body, key);
+    expect(first.statusCode).toBe(201);
+    const ticket = first.json<Ticket>();
+    expect(ticket.image_id).toMatch(/^img_/u);
+    expect(ticket.upload.upload_url).toMatch(
+      new RegExp(`/object/upload/sign/${PRIVATE}/pending/${ticket.upload.upload_id}\\?token=`, "u"),
+    );
+    expect(ticket.upload.headers).toEqual([
+      { name: "Content-Type", value: "image/jpeg" },
+      { name: "Cache-Control", value: "no-store" },
+    ]);
+    const fresh = await image(ticket.image_id);
+    expect(fresh).toMatchObject({ state: "uploading", content_type: "image/jpeg", used_by: [], version: 1 });
+    expect(fresh["uploaded_by"]).toMatchObject({ user_id: admin.id });
+    expect(fresh).not.toHaveProperty("width");
+
+    // The same key and body: the same image, a fresh URL to the same object; another body: 409.
+    const again = await ask(body, key);
+    expect(again.statusCode).toBe(201);
+    const replayed = again.json<Ticket>();
+    expect([replayed.image_id, replayed.upload.upload_id]).toEqual([ticket.image_id, ticket.upload.upload_id]);
+    expect(replayed.upload.upload_url).not.toBe(ticket.upload.upload_url);
+    expect(codeOf(await ask({ ...body, byte_size: 4_001 }, key))).toBe("IDEMPOTENCY_MISMATCH");
+
+    // Its file arrived: a replay would make a second object nothing checks.
+    expect(kit.storage.arrive(replayed.upload.upload_url, await plantedPhoto(800, 600, "jpeg"), "image/jpeg")).toBe(
+      true,
+    );
+    await drain();
+    expect(codeOf(await ask(body, key))).toBe("STATE_CONFLICT");
+    const [audited] = await kit.sql<{ actor_id: string; reason: string | null }[]>`
+      SELECT actor_id, reason FROM app.audit_event WHERE action = 'catalog_image.create' AND target_id = ${ticket.image_id}`;
+    expect(audited).toEqual({ actor_id: admin.id, reason: null });
+  });
+
+  it("reads each image's state from its upload and Studio's decision, newest first, by state", async () => {
+    const photo = await plantedPhoto(900, 700, "webp");
+    const checked = await uploaded(photo, "image/webp");
+    const small = await uploaded(await plantedPhoto(300, 200, "jpeg"));
+    const lying = await uploaded(Buffer.from("not a picture at all"), "image/png");
+    const waiting = (await ask({ content_type: "image/png", byte_size: 9_000 })).json<Ticket>();
+
+    const ok = await image(checked.image_id);
+    const copy = kit.storage.objects.get(`${PRIVATE}/checked/${checked.upload.upload_id}`);
+    expect(ok).toMatchObject({ state: "to_review", content_type: "image/webp", width: 900, height: 700 });
+    expect(ok["checksum"]).toBe(
+      createHash("sha256")
+        .update(copy?.bytes ?? new Uint8Array())
+        .digest("hex"),
+    );
+    expect(ok).not.toHaveProperty("refusal");
+    expect(await image(small.image_id)).toMatchObject({ state: "refused", refusal: "dimensions" });
+    expect(await image(lying.image_id)).toMatchObject({ state: "refused", refusal: "type" });
+    expect(await image(waiting.image_id)).toMatchObject({ state: "uploading" });
+    expect(codeOf(await read(`img_${word("x")}`))).toBe("NOT_FOUND");
+    expect(codeOf(await read(checked.image_id, support.access))).toBe("FORBIDDEN");
+
+    // Newest first, one page at a time; by state.
+    const pageOf = async (query: string) => {
+      const answer = await send("GET", `/v1/studio/catalog-images?${query}`);
+      expect(answer.statusCode).toBe(200);
+      return answer.json<{ items: Json[]; next_cursor?: string }>();
+    };
+    const first = await pageOf("limit=2");
+    expect(first.items.map(idOf)).toEqual([waiting.image_id, lying.image_id]);
+    const second = await pageOf(`limit=2&cursor=${first.next_cursor ?? ""}`);
+    expect(second.items.map(idOf)).toEqual([small.image_id, checked.image_id]);
+    const refused = await pageOf("state=refused&limit=100");
+    expect(refused.items.map(idOf)).toEqual(expect.arrayContaining([small.image_id, lying.image_id]));
+    expect(refused.items.every((item) => item["state"] === "refused")).toBe(true);
+    const cursorless = await send("GET", `/v1/studio/catalog-images?cursor=img_${word("x")}`);
+    expect([cursorless.statusCode, paramOf(cursorless)]).toEqual([422, "cursor"]);
+  });
+
+  it("signs a five-minute URL to the checked original for the admin, none before the check or once refused", async () => {
+    const waiting = (await ask({ content_type: "image/jpeg", byte_size: 9_000 })).json<Ticket>();
+    const small = await uploaded(await plantedPhoto(300, 200, "jpeg"));
+    const checked = await toReview();
+    const urlOf = (id: string, token = admin.access) =>
+      send("POST", `/v1/studio/catalog-images/${id}/read-urls`, { token });
+    expect(codeOf(await urlOf(waiting.image_id))).toBe("STATE_CONFLICT");
+    expect(codeOf(await urlOf(small.image_id))).toBe("STATE_CONFLICT");
+    expect(codeOf(await urlOf(`img_${word("x")}`))).toBe("NOT_FOUND");
+    expect(codeOf(await urlOf(idOf(checked), support.access))).toBe("FORBIDDEN");
+    const answer = await urlOf(idOf(checked));
+    expect(answer.statusCode).toBe(200);
+    expect(answer.headers["cache-control"]).toBe("private, no-store");
+    const { url, expires_at: expires, server_time: now } = answer.json<Json>() as Record<string, string>;
+    const [row] = await kit.sql<
+      { upload_id: string }[]
+    >`SELECT upload_id FROM app.catalog_image WHERE id = ${idOf(checked)}`;
+    expect(kit.storage.readSigned(url ?? "")).toEqual({
+      name: `${PRIVATE}/checked/${row?.upload_id ?? ""}`,
+      seconds: 300,
+    });
+    expect(Date.parse(expires ?? "") - Date.parse(now ?? "")).toBe(270_000);
+  });
+});
+
+describe("decisions", () => {
+  it("approves a checked image with its record, and names its squares only once made", async () => {
+    const subject = await toReview();
+    const answer = await decide(subject, { ...approval({ kind: "representative" }), reason: "Photo nette" });
+    expect(answer.statusCode).toBe(201);
+    const made = answer.json<Json>();
+    expect(made).toMatchObject({
+      state: "approved",
+      kind: "representative",
+      rights_basis: "owned",
+      source: "Photographie du fondateur",
+      alt_text: "Téléviseur Écranor, vu de face",
+      version: 2,
+    });
+    expect(made["decided_by"]).toMatchObject({ user_id: admin.id });
+    expect(made).not.toHaveProperty("sizes");
+    expect(made).not.toHaveProperty("reason");
+
+    await drain();
+    const after = await image(idOf(subject));
+    expect(after["sizes"]).toEqual(squaresOf(idOf(subject)));
+    // The worker's record of the squares keeps Studio's version.
+    expect(after["version"]).toBe(2);
+    const events = await kit.sql<{ event_type: string; payload: Json }[]>`
+      SELECT event_type, payload FROM app.outbox_event WHERE aggregate_id = ${idOf(subject)}`;
+    expect(events).toEqual([
+      { event_type: "catalog_image.approved", payload: { image_id: idOf(subject), kind: "representative" } },
+    ]);
+    const audited = await kit.sql<{ action: string; reason: string | null }[]>`
+      SELECT action, reason FROM app.audit_event WHERE target_id = ${idOf(subject)} ORDER BY occurred_at`;
+    expect(audited).toEqual([
+      { action: "catalog_image.create", reason: null },
+      { action: "catalog_image.approve", reason: "Photo nette" },
+    ]);
+
+    // Decided: another decision is refused, whatever its version.
+    expect(codeOf(await decide(after, { outcome: "reject", reason: "Mauvais produit" }))).toBe("STATE_CONFLICT");
+    expect(codeOf(await decide(after, { outcome: "reject", reason: "Mauvais produit" }, { version: 1 }))).toBe(
+      "VERSION_CONFLICT",
+    );
+    const unmatched = await decide(after, { outcome: "reject", reason: "Mauvais produit" }, { version: null });
+    expect([unmatched.statusCode, paramOf(unmatched)]).toEqual([422, "If-Match"]);
+    expect(
+      codeOf(await decide(after, { outcome: "reject", reason: "Mauvais produit" }, { token: support.access })),
+    ).toBe("FORBIDDEN");
+  });
+
+  it("refuses an exact approval of a family, an archived variant or an unknown id, naming `shows`", async () => {
+    const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`);
+    const gone = await catalog.variant(idOf(family), `Écranor ${word("t")} ${tag}`);
+    await catalog.archive(idOf(gone));
+    const subject = await toReview();
+    for (const variant of [idOf(family), idOf(gone), `var_${word("x")}`]) {
+      const answer = await decide(subject, approval({ kind: "exact", variant_id: variant }));
+      expect([answer.statusCode, paramOf(answer)]).toEqual([422, "shows"]);
+    }
+    const live = await catalog.variant(idOf(family), `Écranor ${word("t")} ${tag}`);
+    const answer = await decide(subject, approval({ kind: "exact", variant_id: idOf(live) }));
+    expect(answer.statusCode).toBe(201);
+    expect(answer.json<Json>()).toMatchObject({ kind: "exact", exact_for: { id: idOf(live), kind: "variant" } });
+  });
+
+  it("rejects an image with its reason, and decides nothing on one not waiting for review", async () => {
+    const subject = await toReview();
+    const answer = await decide(subject, { outcome: "reject", reason: "Logo du magasin sur la photo" });
+    expect(answer.statusCode).toBe(201);
+    expect(answer.json<Json>()).toMatchObject({
+      state: "rejected",
+      reason: "Logo du magasin sur la photo",
+      version: 2,
+    });
+    expect(answer.json<Json>()).not.toHaveProperty("kind");
+    const waiting = (await ask({ content_type: "image/jpeg", byte_size: 9_000 })).json<Ticket>();
+    const pending = await image(waiting.image_id);
+    expect(codeOf(await decide(pending, approval({ kind: "representative" })))).toBe("STATE_CONFLICT");
+    expect(codeOf(await decide({ id: `img_${word("x")}`, version: 1 }, approval({ kind: "representative" })))).toBe(
+      "NOT_FOUND",
+    );
+  });
+});
+
+describe("entries naming images", () => {
+  it("takes an approved image, representative anywhere, exact on its own variant alone", async () => {
+    const look = await approved();
+    const family = await catalog.familyDraft(screens, `Téléviseur ${word("t")} ${tag}`, {
+      image: { source: "library", image_id: idOf(look) },
+    });
+    expect((family["draft"] as Json)["image"]).toEqual({ id: idOf(look), kind: "representative" });
+    const published = await catalog.publish(family);
+    const variant = await catalog.variant(idOf(published), `Écranor ${word("t")} ${tag}`);
+    const other = await catalog.variant(idOf(published), `Écranor ${word("t")} ${tag}`);
+    const own = await approved({ kind: "exact", variant_id: idOf(variant) });
+
+    // A new entry has no id for an exact image to show; another variant isn't its own.
+    const refusedNew = await send("POST", "/v1/studio/catalog-variants", {
+      payload: {
+        family_id: idOf(published),
+        title: `Écranor ${word("t")} ${tag}`,
+        brand: "Écranor",
+        model: `EX ${word("m")}`,
+        generic: false,
+        pack: { count: 1 },
+        attributes: [{ type: "number", key: "ecran_pouces", value: 43 }],
+        conditions: ["new"],
+        image: { source: "library", image_id: idOf(own) },
+      },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect([refusedNew.statusCode, paramOf(refusedNew)]).toEqual([422, "image"]);
+    const saveImage = (entry: Json, imageId: string) =>
+      send("PUT", `/v1/studio/catalog-entries/${idOf(entry)}/draft`, {
+        payload: { image: { source: "library", image_id: imageId } },
+        headers: { "if-match": `"${String(entry["version"])}"` },
+      });
+    const elsewhere = await saveImage(other, idOf(own));
+    expect([elsewhere.statusCode, paramOf(elsewhere)]).toEqual([422, "image"]);
+    // Nor one not approved, or no image at all.
+    const pending = (await ask({ content_type: "image/jpeg", byte_size: 9_000 })).json<Ticket>();
+    const rejected = await toReview();
+    expect((await decide(rejected, { outcome: "reject", reason: "Floue" })).statusCode).toBe(201);
+    for (const imageId of [pending.image_id, idOf(rejected), `img_${word("x")}`]) {
+      const answer = await saveImage(variant, imageId);
+      expect([answer.statusCode, paramOf(answer)]).toEqual([422, "image"]);
+    }
+
+    // Its own variant: saved, checked, published, and on every public card that shows the variant.
+    const saved = await saveImage(variant, idOf(own));
+    expect(saved.statusCode).toBe(200);
+    const preview = await send("GET", `/v1/studio/catalog-entries/${idOf(variant)}/publish-preview`);
+    expect(preview.statusCode).toBe(200);
+    const previewed = preview.json<{ checks: Json[]; card: Json }>();
+    expect(previewed.checks.find((check) => check["check"] === "image")).toEqual({ check: "image", passed: true });
+    const card = {
+      id: idOf(own),
+      kind: "exact",
+      alt_text: "Téléviseur Écranor, vu de face",
+      sizes: squaresOf(idOf(own)),
+    };
+    expect(previewed.card["image"]).toEqual(card);
+    await catalog.publish(saved.json<Json>());
+    expect((await publicEntry(idOf(variant)))["image"]).toEqual(card);
+    const familyCard = await publicEntry(idOf(published));
+    expect(familyCard["image"]).toEqual({
+      ...card,
+      id: idOf(look),
+      kind: "representative",
+      sizes: squaresOf(idOf(look)),
+    });
+    const listed = (familyCard["variants"] as Json[]).find((each) => idOf(each) === idOf(variant));
+    expect(listed?.["image"]).toEqual(card);
+    expect((familyCard["variants"] as Json[]).find((each) => idOf(each) === idOf(other))).not.toHaveProperty("image");
+    const found = await kit.app.inject({
+      method: "GET",
+      url: "/v1/catalog/entries",
+      query: { family_id: idOf(published) },
+    });
+    const searched = found.json<{ items: Json[] }>().items.find((each) => idOf(each) === idOf(variant));
+    expect(searched?.["image"]).toEqual(card);
+    expect((await image(idOf(own)))["used_by"]).toEqual([
+      { id: idOf(variant), kind: "variant", title: ((await studioEntry(idOf(variant)))["published"] as Json)["title"] },
+    ]);
+  });
+
+  it("shows an approved image on a card only once its squares are made", async () => {
+    const subject = await toReview();
+    expect((await decide(subject, approval({ kind: "representative" }))).statusCode).toBe(201);
+    const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`, {
+      image: { source: "library", image_id: idOf(subject) },
+    });
+    expect(await publicEntry(idOf(family))).not.toHaveProperty("image");
+    await drain();
+    expect((await publicEntry(idOf(family)))["image"]).toMatchObject({
+      id: idOf(subject),
+      sizes: squaresOf(idOf(subject)),
+    });
+  });
+});
+
+describe("revocations", () => {
+  it("shows every entry that showed the image the placeholder from the commit, its versions unchanged", async () => {
+    const look = await approved();
+    const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`, {
+      image: { source: "library", image_id: idOf(look) },
+    });
+    const draftOnly = await catalog.familyDraft(screens, `Téléviseur ${word("t")} ${tag}`, {
+      image: { source: "library", image_id: idOf(look) },
+    });
+    expect((await image(idOf(look)))["used_by"]).toHaveLength(2);
+    const answer = await revoke(await image(idOf(look)), { reason: "Droits retirés par le photographe" });
+    expect(answer.statusCode).toBe(201);
+    const revocation = answer.json<{ image: Json; entries: Json[] }>();
+    expect(revocation.image).toMatchObject({
+      state: "revoked",
+      reason: "Droits retirés par le photographe",
+      used_by: [],
+    });
+    expect(revocation.image).not.toHaveProperty("sizes");
+    expect(revocation.entries.map((each) => [(each["entry"] as Json)["id"], each["now_shows"]]).sort()).toEqual(
+      [
+        [idOf(family), "placeholder"],
+        [idOf(draftOnly), "placeholder"],
+      ].sort(),
+    );
+    expect(await publicEntry(idOf(family))).not.toHaveProperty("image");
+    // T64: the published version still names it; Studio reads the reference as written.
+    expect(((await studioEntry(idOf(family)))["published"] as Json)["image"]).toEqual({
+      id: idOf(look),
+      kind: "representative",
+    });
+    // The worker withdraws its squares and keeps the original.
+    await drain();
+    expect(
+      [...kit.storage.objects.keys()].filter((name) => name.startsWith(`${PUBLIC}/catalog/${idOf(look)}/`)),
+    ).toEqual([]);
+    const [row] = await kit.sql<
+      { upload_id: string }[]
+    >`SELECT upload_id FROM app.catalog_image WHERE id = ${idOf(look)}`;
+    expect(kit.storage.objects.has(`${PRIVATE}/checked/${row?.upload_id ?? ""}`)).toBe(true);
+    expect(codeOf(await revoke(await image(idOf(look)), { reason: "Encore" }))).toBe("STATE_CONFLICT");
+
+    // A save keeps no revoked image: Studio names another; a publication of a draft naming one fails `image`.
+    const title = await send("PUT", `/v1/studio/catalog-entries/${idOf(family)}/draft`, {
+      payload: { aliases: ["télé"] },
+      headers: { "if-match": `"${String((await studioEntry(idOf(family)))["version"])}"` },
+    });
+    expect([title.statusCode, paramOf(title)]).toEqual([422, "image"]);
+    const stuck = await studioEntry(idOf(draftOnly));
+    const publish = await send("POST", `/v1/studio/catalog-entries/${idOf(draftOnly)}/publications`, {
+      payload: { draft_number: (stuck["draft"] as Json)["number"] },
+      headers: { "idempotency-key": randomUUID(), "if-match": `"${String(stuck["version"])}"` },
+    });
+    expect([publish.statusCode, publish.json<Json>()["failed_checks"]]).toEqual([409, ["image"]]);
+    const replaced = await catalog.save(await studioEntry(idOf(family)), { image: { source: "placeholder" } });
+    expect((replaced["draft"] as Json)["placeholder"]).toBe(true);
+  });
+
+  it("names a replacement allowed on every entry, followed through a later revocation", async () => {
+    const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`);
+    const variant = await catalog.variant(idOf(family), `Écranor ${word("t")} ${tag}`);
+    const other = await catalog.variant(idOf(family), `Écranor ${word("t")} ${tag}`);
+    const first = await approved({ kind: "exact", variant_id: idOf(variant) });
+    await catalog.publish(
+      await catalog.save(await studioEntry(idOf(variant)), { image: { source: "library", image_id: idOf(first) } }),
+    );
+    const second = await approved();
+    const third = await approved({ kind: "exact", variant_id: idOf(variant) });
+    const wrong = await approved({ kind: "exact", variant_id: idOf(other) });
+    const pending = await toReview();
+
+    for (const replacement of [idOf(wrong), idOf(pending), idOf(first), `img_${word("x")}`]) {
+      const answer = await revoke(await image(idOf(first)), {
+        reason: "Mauvais angle",
+        replacement_image_id: replacement,
+      });
+      expect([answer.statusCode, paramOf(answer)]).toEqual([422, "replacement_image_id"]);
+    }
+    const answer = await revoke(await image(idOf(first)), {
+      reason: "Mauvais angle",
+      replacement_image_id: idOf(second),
+    });
+    expect(answer.statusCode).toBe(201);
+    expect(answer.json<{ entries: Json[] }>().entries).toEqual([
+      {
+        entry: { id: idOf(variant), kind: "variant", title: expect.any(String) as unknown },
+        now_shows: "image",
+        image_id: idOf(second),
+      },
+    ]);
+    expect((await publicEntry(idOf(variant)))["image"]).toMatchObject({ id: idOf(second), kind: "representative" });
+    expect((await image(idOf(second)))["used_by"]).toEqual([expect.objectContaining({ id: idOf(variant) })]);
+
+    // The replacement revoked in turn: the entry that showed it shows the next one.
+    const again = await revoke(await image(idOf(second)), { reason: "Droits", replacement_image_id: idOf(third) });
+    expect(again.statusCode).toBe(201);
+    expect((await publicEntry(idOf(variant)))["image"]).toMatchObject({ id: idOf(third), kind: "exact" });
+    expect((await image(idOf(third)))["used_by"]).toEqual([expect.objectContaining({ id: idOf(variant) })]);
+    expect((await image(idOf(second)))["used_by"]).toEqual([]);
+  });
+});
+
+describe("a revocation racing a write that names its image (ADR-054)", () => {
+  /**
+   * Runs `request` while another transaction holds the image's lock and revokes it, as
+   * revokeCatalogImage does: once the request waits on the lock (the database's trigger, after the
+   * version's write), the revocation commits.
+   */
+  async function whileRevoking(imageId: string, request: () => Promise<LightMyRequestResponse>) {
+    const started: Promise<LightMyRequestResponse>[] = [];
+    await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.catalog_image WHERE id = ${imageId} FOR NO KEY UPDATE`;
+      await tx`
+        UPDATE app.catalog_image SET decision = 'revoked', reason = 'Droits retirés', decided_by = ${admin.id},
+               decided_at = now(), version = version + 1, updated_at = now()
+        WHERE id = ${imageId}`;
+      started.push(request());
+      for (let look = 0; ; look += 1) {
+        const [row] = await kit.sql<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks WHERE locktype = 'transactionid' AND NOT granted`;
+        if ((row?.waiting ?? 0) > 0) break;
+        if (look === 250) throw new Error("images: the request never waited on the image");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+    const [answer] = await Promise.all(started);
+    if (answer === undefined) throw new Error("images: no answer");
+    return answer;
+  }
+
+  it("refuses the save as a revoked image, and the publication's check `image`", async () => {
+    const look = await approved();
+    const family = await catalog.familyDraft(screens, `Téléviseur ${word("t")} ${tag}`);
+    const saved = await whileRevoking(idOf(look), () =>
+      send("PUT", `/v1/studio/catalog-entries/${idOf(family)}/draft`, {
+        payload: { image: { source: "library", image_id: idOf(look) } },
+        headers: { "if-match": `"${String(family["version"])}"` },
+      }),
+    );
+    expect([saved.statusCode, paramOf(saved)]).toEqual([422, "image"]);
+
+    const next = await approved();
+    const named = await catalog.save(await studioEntry(idOf(family)), {
+      image: { source: "library", image_id: idOf(next) },
+    });
+    const published = await whileRevoking(idOf(next), () =>
+      send("POST", `/v1/studio/catalog-entries/${idOf(family)}/publications`, {
+        payload: { draft_number: (named["draft"] as Json)["number"] },
+        headers: { "idempotency-key": randomUUID(), "if-match": `"${String(named["version"])}"` },
+      }),
+    );
+    expect([published.statusCode, published.json<Json>()["failed_checks"]]).toEqual([409, ["image"]]);
+    expect(((await studioEntry(idOf(family)))["published"] as Json | undefined) ?? null).toBeNull();
+  });
+});

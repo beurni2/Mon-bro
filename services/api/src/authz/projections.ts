@@ -57,6 +57,7 @@ const CARD: Readonly<Record<string, readonly string[]>> = {
     "id",
     "title",
     "attributes:AttributeValue[]",
+    "image:CatalogImage",
     "status",
     "version",
     "category_id",
@@ -69,6 +70,7 @@ const CARD: Readonly<Record<string, readonly string[]>> = {
     "id",
     "title",
     "attributes:AttributeValue[]",
+    "image:CatalogImage",
     "brand",
     "model",
     "grade",
@@ -86,6 +88,7 @@ const CARD: Readonly<Record<string, readonly string[]>> = {
     "id",
     "title",
     "attributes:AttributeValue[]",
+    "image:CatalogImage",
     "brand",
     "model",
     "grade",
@@ -93,6 +96,10 @@ const CARD: Readonly<Record<string, readonly string[]>> = {
     "pack:Pack",
   ],
   CatalogVariantRef: ["id", "title"],
+  // A Studio-approved photograph (T71; ADR-046): its id, what it shows, its alt text and its public
+  // squares on the storage host; never its original, its rights or who approved it.
+  CatalogImage: ["id", "kind", "alt_text", "sizes:CatalogImageSize[]"],
+  CatalogImageSize: ["width", "url"],
 };
 
 /**
@@ -148,7 +155,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CategorySchema: ["category_id", "version", "attributes:CatalogAttribute[]"],
     ...ATTRIBUTES,
     // A published catalog entry, published or archived (cat §2.3, §11; T64): never a draft, an alias,
-    // a barcode, an operator or a registration count. Images come with slice 2p.
+    // a barcode, an operator or a registration count; its image only as approved, by its public squares.
     ...CARD,
     ...VALUES,
     // The catalog's search and brands (cat §3.3, §5.2; ADR-041): published cards and counts, never a
@@ -518,8 +525,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "published_by:Operator",
     ],
     ...ATTRIBUTES,
-    // Studio's catalog entries (S02; cat §2, §11): drafts, aliases, barcodes and operators, Studio's
-    // alone. Images come with slice 2p.
+    // Studio's catalog entries (S02; cat §2, §11): drafts, aliases, barcodes and operators, and the
+    // library image each version names, Studio's alone.
     StudioCatalogPage: ["items:StudioCatalogEntry[]", "next_cursor"],
     StudioCatalogEntry: [
       "id",
@@ -585,6 +592,44 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
     CatalogArchive: ["id", "entry:StudioCatalogEntryRef", "reason", "by:Operator", "archived_at"],
+    // The photo library (S02 / Photothèque; cat §4; ADR-046): the upload's signed URL, to the admin
+    // who asked, never stored (the receipt keeps the ids); each image's record and state, the entries
+    // that show it, its public squares once approved; the original only through ImageReadUrl, minutes
+    // long, after the check (T14); a revocation's entries and what each shows now.
+    CatalogImageUpload: ["image_id", "upload:UploadTicket"],
+    UploadTicket: ["upload_id", "upload_url", "headers:UploadTicket.headers[]", "expires_at", "server_time"],
+    "UploadTicket.headers": ["name", "value"],
+    StudioCatalogImagePage: ["items:StudioCatalogImage[]", "next_cursor"],
+    StudioCatalogImage: [
+      "id",
+      "state",
+      "content_type",
+      "width",
+      "height",
+      "checksum",
+      "refusal",
+      "kind",
+      "exact_for:StudioCatalogEntryRef",
+      "rights_basis",
+      "source",
+      "alt_text",
+      "sizes:CatalogImageSize[]",
+      "used_by:StudioCatalogEntryRef[]",
+      "reason",
+      "uploaded_by:Operator",
+      "uploaded_at",
+      "decided_by:Operator",
+      "decided_at",
+      "version",
+    ],
+    ImageReadUrl: ["url", "expires_at", "server_time"],
+    CatalogImageRevocation: [
+      "image:StudioCatalogImage",
+      "entries:CatalogImageReplacement[]",
+      "revoked_at",
+      "server_time",
+    ],
+    CatalogImageReplacement: ["entry:StudioCatalogEntryRef", "now_shows", "image_id"],
     // Shop types as Studio manages them (S02 / Types de boutique; cat §3.1): drafts' titles among
     // their families, the version; the preview's counts (never what they count) and offered categories.
     StudioShopTypeList: ["items:StudioShopType[]"],

@@ -17,14 +17,9 @@
 import { finishJob, jobDue, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { newId } from "./ids.ts";
 import { squares, SQUARE_SIDES } from "./media/squares.ts";
-import { PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
+import { derivativePath, PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
 import { pgInstant } from "./time/instants.ts";
 import { checkedPath } from "./uploads.ts";
-
-/** A square's path in the public bucket: the image, its derivatives' number, its side. */
-export function derivativePath(imageId: string, number: number, side: number): string {
-  return `catalog/${imageId}/${String(number)}/${String(side)}.jpg`;
-}
 
 /** What the derive job did, for its log line. */
 export type DeriveOutcome = "made" | "current" | "revoked" | "not_approved" | "gone" | "superseded";
@@ -47,7 +42,7 @@ async function done<T extends string>(deps: WorkerDeps, job: ClaimedJob, outcome
 /** Queues the image's withdrawal (or makes the open one due now), then finishes this job. */
 async function withdrawInstead(deps: WorkerDeps, job: ClaimedJob): Promise<DeriveOutcome> {
   return deps.sql.begin(async (tx) => {
-    await tx`SELECT 1 FROM app.catalog_image WHERE id = ${job.subjectId} FOR UPDATE`;
+    await tx`SELECT 1 FROM app.catalog_image WHERE id = ${job.subjectId} FOR NO KEY UPDATE`;
     const now = await deps.clock.sample(tx);
     await jobDue(tx, "catalog_image.withdraw", job.subjectId, newId("job"), now);
     return (await finishJob(tx, job, now)) ? "revoked" : "superseded";
@@ -85,7 +80,7 @@ export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Pro
 
   return deps.sql.begin(async (tx): Promise<DeriveOutcome> => {
     const [row] = await tx<Pick<ImageFacts, "decision" | "derivatives">[]>`
-      SELECT decision, derivatives FROM app.catalog_image WHERE id = ${job.subjectId} FOR UPDATE
+      SELECT decision, derivatives FROM app.catalog_image WHERE id = ${job.subjectId} FOR NO KEY UPDATE
     `;
     const now = await deps.clock.sample(tx);
     if (row?.decision === "approved" && row.derivatives === number - 1) {
