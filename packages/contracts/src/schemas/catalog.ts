@@ -444,7 +444,7 @@ export const CatalogEntry = tagged(
 
 export const CatalogEntryPage = named(
   "CatalogEntryPage",
-  "A page of published entries: exact identifiers first, then aliases, then words, then by title, then id (cat §3.3).",
+  "A page of published entries: exact identifiers first, then every word's start, then the words' stems; within each, by title in French order, then id (cat §3.3, ADR-041).",
   Type.Object({
     items: Type.Array(CatalogEntry),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
@@ -460,7 +460,7 @@ export const CatalogBrand = named(
   Type.Object({
     name: Type.String({
       description:
-        'As most of its variants spell it: "Marque du Marché". Spellings that differ only by accents or case are one brand, as `searchCatalog`\'s `brand` filter treats them; that filter takes this name.',
+        'As most of its variants spell it: "Marque du Marché". Spellings that differ only by accents, case, punctuation or spacing ("Coca-Cola", "coca cola") are one brand, as `searchCatalog`\'s `brand` filter treats them; that filter takes this name.',
     }),
     entries: count(
       "The published variants of that brand matching the filters: what `searchCatalog` counts with this `brand`.",

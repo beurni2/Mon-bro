@@ -105,7 +105,10 @@ export const StudioShopType = named(
     id: id(),
     name: Type.String(),
     category_ids: Type.Array(id()),
-    family_ids: Type.Array(id()),
+    families: Type.Array(CatalogFamilyRef, {
+      description:
+        "Its families, by name, each with Studio's current title: its draft's, else its latest published one. A write names them by `family_ids`.",
+    }),
     version: version(),
     updated_at: instant("When it last changed."),
   }),
@@ -117,18 +120,26 @@ export const StudioShopTypeList = named(
   Type.Object({ items: Type.Array(StudioShopType) }),
 );
 
-export const ShopTypeCreate = named("ShopTypeCreate", "A new shop type.", input(shopTypeFields));
+export const ShopTypeCreate = named(
+  "ShopTypeCreate",
+  "A new shop type.",
+  input({ ...shopTypeFields, reason: opt(reason()) }),
+);
 
 export const ShopTypeChange = named(
   "ShopTypeChange",
-  "Change a shop type: the fields given replace the old ones.",
-  input(
+  "Change a shop type: the fields given replace the old ones. A reason alone changes nothing: a change names its name, categories or families too.",
+  Type.Object(
     {
       name: opt(shopTypeFields.name),
       category_ids: opt(shopTypeFields.category_ids),
       family_ids: opt(shopTypeFields.family_ids),
+      reason: opt(reason()),
     },
-    { minProperties: 1 },
+    {
+      additionalProperties: false,
+      anyOf: [{ required: ["name"] }, { required: ["category_ids"] }, { required: ["family_ids"] }],
+    },
   ),
 );
 

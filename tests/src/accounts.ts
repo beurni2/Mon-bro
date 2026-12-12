@@ -153,6 +153,9 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
     LOCK TABLE app.catalog_entry, app.catalog_version, app.catalog_archive, app.catalog_archive_preview
     IN ACCESS EXCLUSIVE MODE`;
   const entries = tx`SELECT id FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
+  // A shop type's families among them (0016): the type stays, as a type is never deleted. The
+  // search index's rows go with their entries (its foreign key cascades).
+  await tx`DELETE FROM app.shop_type_family WHERE family_id IN (${entries})`;
   await tx`ALTER TABLE app.catalog_archive DISABLE TRIGGER catalog_archive_kept`;
   await tx`DELETE FROM app.catalog_archive WHERE entry_id IN (${entries})`;
   await tx`ALTER TABLE app.catalog_archive ENABLE TRIGGER catalog_archive_kept`;
@@ -187,6 +190,7 @@ export async function removeCategories(tx: TransactionSql, roots: readonly strin
   const ids = await categoryTree(tx, roots);
   await removeCatalog(tx, ids);
   await tx`DELETE FROM app.buyer_interest WHERE category_id = ANY(${ids})`;
+  await tx`DELETE FROM app.shop_type_category WHERE category_id = ANY(${ids})`;
   await tx`LOCK TABLE app.category_schema IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.category_schema DISABLE TRIGGER category_schema_not_deleted`;
   await tx`DELETE FROM app.category_schema WHERE category_id = ANY(${ids})`;

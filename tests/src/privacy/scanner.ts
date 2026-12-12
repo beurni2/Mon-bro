@@ -155,6 +155,13 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     // barcode, an operator or a registration count.
     ...SCANNED_CARD,
     ...SCANNED_VALUES,
+    // The catalog's search and brands (cat §3.3, §5.2): published cards and counts, never a draft, a
+    // shop, a price or stock; shop types, navigation only (T65), by id.
+    CatalogEntryPage: ["items", "next_cursor", "total"],
+    CatalogBrandPage: ["items", "next_cursor"],
+    CatalogBrand: ["name", "entries"],
+    ShopTypeList: ["items"],
+    ShopType: ["id", "name", "category_ids", "family_ids"],
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -475,6 +482,12 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
     CatalogArchive: ["id", "entry", "reason", "by", "archived_at"],
+    // Shop types as Studio manages them (S02 / Types de boutique): a draft family's title among
+    // their families; the preview's counts and offered categories.
+    StudioShopTypeList: ["items"],
+    StudioShopType: ["id", "name", "category_ids", "families", "version", "updated_at"],
+    ShopTypePreview: ["shop_type", "categories", "families", "variants", "server_time"],
+    Category: ["id", "name", "parent_id"],
   },
 };
 
