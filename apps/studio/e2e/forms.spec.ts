@@ -172,6 +172,24 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioReviewReport: "example=open" },
   },
+  {
+    path: "/catalogue/photos",
+    heading: "Photothèque",
+    forms: 0,
+    choices: { listStudioCatalogImages: "example=web-photos" },
+  },
+  // The upload needs the page's scripts: its button waits for them.
+  { path: "/catalogue/photos/nouvelle", heading: "Ajouter une photo", forms: 1 },
+  {
+    path: "/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel",
+    heading: "Vérifier une image",
+    forms: 2,
+    choices: {
+      getStudioCatalogImage: "example=web-photo-to-review",
+      createCatalogImageReadUrl: "example=web-photo-original",
+      listStudioCatalog: "example=web-photo-variants",
+    },
+  },
 ];
 
 /** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */

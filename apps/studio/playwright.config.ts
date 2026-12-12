@@ -49,6 +49,9 @@ export default defineConfig({
         MONBRO_MOCK: "1",
         MONBRO_API_URL: `http://127.0.0.1:${String(FRONT_PORT)}`,
         MONBRO_STUDIO_COOKIE_KEY: COOKIE_KEY,
+        // The photo library's storage origin (src/config.ts storageOrigin): a test host whose uploads
+        // and images e2e/photos.spec.ts answers itself (e2e/photo-fixtures.ts STORAGE).
+        SUPABASE_URL: "https://storage.monbro.test",
       },
     },
   ],
