@@ -27,8 +27,9 @@ function example(path: string, name: string): { id: string; name: string }[] {
 describe("dev's seed", () => {
   it("adds the contract's localities, Ouagadougou's four zones and the categories, both cities closed, and runs again unchanged", async () => {
     const files = await readSeeds(join(ROOT, "db", "seed"));
-    // products.sql (the catalog's fixture products) runs after it, by name: tests/src/catalog/seed.test.ts.
-    expect(files.map((file) => file.name)).toEqual(["geography.sql", "products.sql"]);
+    // products.sql (the catalog's fixture products) and synthetic_catalog.sql (part 4b's catalog) run
+    // after it, by name: tests/src/catalog/seed.test.ts.
+    expect(files.map((file) => file.name)).toEqual(["geography.sql", "products.sql", "synthetic_catalog.sql"]);
     await rolledBack(sql, async (tx) => {
       for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
       const read = async () => ({
