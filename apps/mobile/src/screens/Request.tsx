@@ -28,7 +28,7 @@ import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { ActiveCommands, ManageNoticePanel, Reopened, type RequestManage } from "./Manage.tsx";
+import { ActiveCommands, ManageNoticePanel, Reopened, type OpenerRef, type RequestManage } from "./Manage.tsx";
 import { DateLine, PrivateBudget, ZonesLine } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -99,6 +99,7 @@ export function Request({
   onHelp,
   stopped,
   manage,
+  openerRef,
 }: {
   intent: IntentBody;
   onBack: () => void;
@@ -107,6 +108,8 @@ export function Request({
   stopped?: RequestStale | null | undefined;
   /** The commands its state allows, their progress and their last result (part 4e). */
   manage?: RequestManage | undefined;
+  /** The button that opens a question: "Fermer ma recherche", or "Rouvrir pour un autre article". */
+  openerRef?: OpenerRef | undefined;
 }) {
   const now = intent.server_time;
   const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
@@ -127,6 +130,7 @@ export function Request({
         busy={manage.busy === "reopen"}
         busyLabel={tb("manage.reopening")}
         disabled={manage.busy !== null && manage.busy !== undefined && manage.busy !== "reopen"}
+        ref={state === "fulfilled" ? openerRef : undefined}
         testID="manage-reopen"
       />
     ) : undefined;
@@ -243,7 +247,7 @@ export function Request({
         <DateLine {...dated("validUntil", intent.expires_at, now)} testID="request-valid-until" />
       ) : null}
       {state === "active" ? <ZonesLine names={intent.zones.map((zone) => zone.name)} testID="request-zones" /> : null}
-      {state === "active" && manage ? <ActiveCommands manage={manage} /> : null}
+      {state === "active" && manage ? <ActiveCommands manage={manage} openerRef={openerRef} /> : null}
     </Screen>
   );
 }

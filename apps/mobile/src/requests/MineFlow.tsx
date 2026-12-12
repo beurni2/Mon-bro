@@ -10,8 +10,8 @@
 // fulfilled request, ask first, on the detail itself; Android's Back closes the question.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { BackHandler } from "react-native";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
@@ -23,6 +23,7 @@ import { ManageAsk, type RequestManage } from "../screens/Manage.tsx";
 import { Request, RequestWaiting, type RequestStale, type RequestStopped } from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
+import { useFocusOnClose } from "../ui/a11y.ts";
 import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
 
@@ -102,20 +103,26 @@ export function MineDetailScreen() {
     enabled: intentId !== "",
     refetchOnMount: "always",
   });
-  const manage = useManage();
+  const found = intent.data?.data;
+  const manage = useManage(found);
   const asking = manage.ask !== null;
-  const { setAsk } = manage;
+  const { dismiss } = manage;
   // Android's Back closes the question (nothing while its command is out), never the request.
   useEffect(() => {
     if (!asking) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setAsk(null);
+      dismiss();
       return true;
     });
     return () => {
       sub.remove();
     };
-  }, [asking, setAsk]);
+  }, [asking, dismiss]);
+  // The button that opened the question has the reader's focus again once it closes.
+  const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
+  useFocusOnClose(asking, opener);
+  // iOS's swipe back would leave the request: off while a question shows.
+  const options = <Stack.Screen options={{ gestureEnabled: !asking }} />;
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.navigate(LIST);
@@ -135,7 +142,6 @@ export function MineDetailScreen() {
         .catch(() => undefined);
     })();
   };
-  const found = intent.data?.data;
   if (intentId === "" || found === null || !found) {
     const stopped: RequestStopped =
       intentId === "" || found === null
@@ -145,7 +151,12 @@ export function MineDetailScreen() {
           : intent.error && intent.fetchStatus !== "fetching"
             ? { kind: "failed" }
             : { kind: "loading" };
-    return <RequestWaiting onBack={back} stopped={stopped} onRetry={retry} />;
+    return (
+      <>
+        {options}
+        <RequestWaiting onBack={back} stopped={stopped} onRetry={retry} />
+      </>
+    );
   }
   const stopped: RequestStale | null =
     !online || offline(intent)
@@ -153,49 +164,50 @@ export function MineDetailScreen() {
       : intent.error && intent.fetchStatus !== "fetching"
         ? { kind: "failed", onRetry: retry }
         : null;
-  const options = <Stack.Screen options={{ gestureEnabled: !asking }} />;
   if (manage.ask) {
-    const action = manage.ask;
     return (
       <>
         {options}
         <ManageAsk
-          ask={action}
+          ask={manage.ask.which}
           title={found.product.title}
-          onBack={() => {
-            manage.setAsk(null);
-          }}
-          onConfirm={() => void manage.run(action, found)}
+          onBack={dismiss}
+          onConfirm={manage.confirm}
           busy={manage.busy !== null}
-          notice={manage.notice}
-          onRetry={() => void manage.run(action, found)}
+          notice={manage.askNotice}
+          onRetry={manage.askRetry}
         />
       </>
     );
   }
   const state = stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time);
-  const last = manage.last;
   const commands: RequestManage = {
     busy: manage.busy,
     notice: manage.notice,
+    onRetry: manage.retry,
     reopenedAt: manage.reopenedAt,
-    onRetry: last ? () => void manage.run(last, found) : undefined,
     ...(state === "active"
       ? {
           onZones: () => {
             router.push({ pathname: "/recherches/[id]/zones", params: { id: found.id } });
           },
-          onExtend: () => void manage.run("extend", found),
+          onExtend: () => {
+            manage.run("extend");
+          },
           onClose: () => {
-            manage.setAsk("close");
+            manage.open("close");
           },
         }
       : state === "expired"
-        ? { onReopen: () => void manage.run("reopen", found) }
+        ? {
+            onReopen: () => {
+              manage.run("reopen");
+            },
+          }
         : state === "fulfilled"
           ? {
               onReopen: () => {
-                manage.setAsk("reopen");
+                manage.open("reopen");
               },
             }
           : {}),
@@ -211,6 +223,7 @@ export function MineDetailScreen() {
           openSite("aide");
         }}
         manage={commands}
+        openerRef={opener}
       />
     </>
   );

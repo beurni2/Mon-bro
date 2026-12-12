@@ -12,13 +12,16 @@
 import { formatDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import {
   app,
   ben,
   installFakeApi,
+  json,
   ouaga2000,
   patteDoie,
   pressBack,
@@ -352,4 +355,204 @@ test("zones on a request that expired meanwhile, or a zone that closed: said, an
   // Read again, now expired: nothing more can be sent.
   expect(screen.getByTestId("manage-zones-send").props.accessibilityState).toMatchObject({ disabled: true });
   expect(edits()).toHaveLength(2);
+});
+
+/** The request read again, as a reconnect or a return to the screen does. */
+const readAgain = () =>
+  act(async () => {
+    await queryClient.invalidateQueries({ queryKey: keys.intent("int_1") });
+    await jest.advanceTimersByTimeAsync(400);
+  });
+const noAnswer = () => Promise.reject(new TypeError("Network request failed"));
+
+test("a try with no answer, the request read again unchanged: Réessayer sends the same key and version", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  reply("POST /v1/intents/int_1/renewal", noAnswer);
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  expect(await screen.findByTestId("manage-lost")).toBeTruthy();
+  await readAgain();
+  expect(screen.getByTestId("manage-lost")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("manage-retry"));
+  await settle();
+  expect(renewals().map((call) => [call.key, call.ifMatch])).toEqual([
+    [renewals()[0]?.key, '"1"'],
+    [renewals()[0]?.key, '"1"'],
+  ]);
+  expect(world.intents[0]?.version).toBe(2);
+  expect(await screen.findByTestId("manage-extended")).toBeTruthy();
+});
+
+test("a try with no answer that went through, then read again: said changed, and a press again replays it", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  reply("POST /v1/intents/int_1/renewal", lostAfterDone);
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  expect(await screen.findByTestId("manage-lost")).toBeTruthy();
+  await readAgain();
+  // The read shows the request moved on: what it says now, with no Réessayer.
+  expect(await screen.findByTestId("manage-changed")).toBeTruthy();
+  expect(screen.queryByTestId("manage-retry")).toBeNull();
+  await fireEvent.press(screen.getByTestId("manage-extend"));
+  await settle();
+  // The same command again: its key and its version, answered from the server's receipt.
+  expect(renewals()[1]?.key).toBe(renewals()[0]?.key);
+  expect(renewals()[1]?.ifMatch).toBe('"1"');
+  expect(world.intents[0]?.version).toBe(2);
+  expect(await screen.findByTestId("manage-extended")).toBeTruthy();
+});
+
+test("a close with no answer, then Garder ma recherche: still said, the request read again, no Réessayer on the detail", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-close"));
+  reply("POST /v1/intents/int_1/closure", noAnswer);
+  await fireEvent.press(await screen.findByTestId("manage-confirm"));
+  await settle();
+  expect(await screen.findByTestId("manage-lost")).toBeTruthy();
+  expect(screen.getByTestId("manage-ask-close")).toBeTruthy();
+  const before = reads();
+  await fireEvent.press(screen.getByTestId("manage-keep"));
+  await settle();
+  expect(await screen.findByTestId("manage-commands")).toBeTruthy();
+  expect(screen.getByTestId("manage-lost")).toBeTruthy();
+  expect(screen.queryByTestId("manage-retry")).toBeNull();
+  expect(reads()).toBeGreaterThan(before);
+  // Closing again asks again, then sends the same command.
+  await fireEvent.press(screen.getByTestId("manage-close"));
+  await fireEvent.press(await screen.findByTestId("manage-confirm"));
+  await settle();
+  expect(closures().map((call) => [call.key, call.ifMatch])).toEqual([
+    [closures()[0]?.key, '"1"'],
+    [closures()[0]?.key, '"1"'],
+  ]);
+  expect(await screen.findByTestId("request-closed")).toBeTruthy();
+});
+
+test("a question open while the request changes sends the version it asked about: refused, and said", async () => {
+  signIn();
+  published({ state: "fulfilled", offers_received: 2 });
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-reopen"));
+  expect(await screen.findByTestId("manage-ask-reopen")).toBeTruthy();
+  // Another phone reopens it, and the detail reads it again behind the question.
+  Object.assign(world.intents[0] ?? {}, { state: "active", version: 2, revision: 2 });
+  await readAgain();
+  await fireEvent.press(screen.getByTestId("manage-confirm"));
+  await settle();
+  expect(renewals().map((call) => call.ifMatch)).toEqual(['"1"']);
+  expect(world.intents[0]?.version).toBe(2);
+  expect(await screen.findByTestId("manage-changed")).toBeTruthy();
+  expect(screen.queryByTestId("manage-ask-reopen")).toBeNull();
+  expect(screen.queryByTestId("manage-reopened-another")).toBeNull();
+});
+
+test("a read still out when a command answers can't draw the request as it was", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-close"));
+  // A read answered now (the request still active) but arriving only later.
+  let arrive: () => void = () => undefined;
+  const late = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  reply("GET /v1/intents/int_1", (next) => {
+    const asItWas = next();
+    return late.then(() => asItWas);
+  });
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: keys.intent("int_1") });
+    await Promise.resolve();
+  });
+  await fireEvent.press(await screen.findByTestId("manage-confirm"));
+  await settle();
+  expect(await screen.findByTestId("request-closed")).toBeTruthy();
+  await act(async () => {
+    arrive();
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByTestId("request-closed")).toBeTruthy();
+  expect(screen.queryByTestId("manage-commands")).toBeNull();
+});
+
+test("each result is said to a screen reader; closing a question gives focus back to its button", async () => {
+  const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  await screen.findByTestId("manage-extended");
+  expect(announce).toHaveBeenCalledWith(`${tb("manage.extendedTitle")}. ${tb("manage.extendedBody")}`);
+  await fireEvent.press(screen.getByTestId("manage-close"));
+  await fireEvent.press(await screen.findByTestId("manage-keep"));
+  await settle();
+  expect(focus).toHaveBeenCalledWith(expect.anything(), "focus");
+});
+
+test("too many tries: the server's wait said, with nothing to press", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  reply(
+    "POST /v1/intents/int_1/renewal",
+    json(429, { code: "RATE_LIMITED", message: "x", request_id: "r", retry_after_seconds: 42 }),
+  );
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
+  expect(screen.getByText(tb("manage.rateLimited", { time: "00:42" }))).toBeTruthy();
+  expect(screen.queryByTestId("manage-retry")).toBeNull();
+});
+
+test("adding zones: offline nothing goes; a second press sends once; the detail shows the new count", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-zones"));
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  expect(await screen.findByTestId("manage-offline")).toBeTruthy();
+  expect(edits()).toHaveLength(0);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  world.eligible = 5;
+  const send = screen.getByTestId("manage-zones-send");
+  await act(async () => {
+    void fireEvent.press(send);
+    void fireEvent.press(send);
+    await Promise.resolve();
+  });
+  await settle();
+  expect(edits()).toHaveLength(1);
+  await fireEvent.press(await screen.findByTestId("manage-zones-done"));
+  await settle();
+  expect(await screen.findByText(tb("mine.noAnswerBody", { count: "5" }))).toBeTruthy();
+});
+
+test("zones on a request that expired meanwhile: back on the detail, Rouvrir ma recherche", async () => {
+  signIn();
+  published();
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-zones"));
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  Object.assign(world.intents[0] ?? {}, { expires_at: "2026-12-09T07:00:00.000Z" });
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  await settle();
+  expect(await screen.findByTestId("manage-expired")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText(tb("manage.backAsk")));
+  await settle();
+  expect(await screen.findByTestId("manage-reopen")).toBeTruthy();
 });

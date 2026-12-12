@@ -625,12 +625,14 @@ function intentCommand(method: string, path: string, ifMatch: string | undefined
   const added = world.openZones.filter(
     (zone) => sent.extra_zone_ids?.includes(zone.id) && !intent.zones.some((one) => one.id === zone.id),
   );
-  Object.assign(intent, {
-    zones: [...intent.zones, ...added],
-    version: intent.version + 1,
-    eligible_branches: world.eligible,
-    updated_at: now,
-  });
+  // Zones the request already has change nothing (the api lane, 12 December).
+  if (added.length > 0)
+    Object.assign(intent, {
+      zones: [...intent.zones, ...added],
+      version: intent.version + 1,
+      eligible_branches: world.eligible,
+      updated_at: now,
+    });
   return json(200, {
     intent: { ...intent, server_time: now },
     material: false,

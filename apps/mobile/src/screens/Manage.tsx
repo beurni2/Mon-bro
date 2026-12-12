@@ -10,7 +10,8 @@
 // failure, and the screen that adds zones to a published request. The flow
 // (src/requests/ManageFlow.tsx) holds every piece of state; these only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { StyleSheet, View } from "react-native";
+import type { ComponentRef, RefObject } from "react";
+import { type Pressable, StyleSheet, View } from "react-native";
 
 import type { Zone } from "../api/intents.ts";
 import { tb } from "../copy/index.ts";
@@ -18,6 +19,7 @@ import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { waitText } from "./failures.ts";
 import type { Place } from "./Places.tsx";
 import { ZoneChoice, ZonesLine } from "./Publish.tsx";
 
@@ -27,7 +29,20 @@ export type ManageBusy = "extend" | "close" | "reopen" | null;
 /** What the last command did, or why it did nothing (or may have). */
 export type ManageNotice =
   | { kind: "extended" | "reopened" | "zonesAdded" }
-  | { kind: "changed" | "noneNow" | "lost" | "offline" | "failed" | "zoneClosed" | "expired" };
+  | {
+      kind:
+        | "changed"
+        | "noneNow"
+        | "lost"
+        | "offline"
+        | "failed"
+        | "zoneClosed"
+        | "expired"
+        | "tooMany"
+        | "expiredNow"
+        | "noZones";
+    }
+  | { kind: "rateLimited"; wait: number | null };
 
 /** The commands B08's detail offers, as its request's state allows them (the contract refuses the
  * rest): each present only when its handler is given. */
@@ -45,34 +60,64 @@ export type RequestManage = {
   reopenedAt?: string | null | undefined;
 };
 
-/** The result or failure of the last command, above the request. */
+/** The button that opens a question, for the reader's focus to come back to when it closes. */
+export type OpenerRef = RefObject<ComponentRef<typeof Pressable> | null>;
+
+/** A notice's words: its title and what follows, as shown and as a screen reader is told them. */
+export function noticeWords(notice: ManageNotice): { title: string; body: string } {
+  switch (notice.kind) {
+    case "extended":
+      return { title: tb("manage.extendedTitle"), body: tb("manage.extendedBody") };
+    case "reopened":
+      return { title: tb("manage.reopenedExpiredTitle"), body: tb("manage.reopenedExpiredBody") };
+    case "zonesAdded":
+      return { title: tb("manage.zonesAddedTitle"), body: tb("manage.zonesAddedBody") };
+    case "changed":
+    case "noneNow":
+    case "lost":
+    case "offline":
+    case "failed":
+      return { title: tb(`manage.${notice.kind}Title`), body: tb(`manage.${notice.kind}Body`) };
+    case "zoneClosed":
+      return { title: tb("manage.failedTitle"), body: tb("manage.zoneClosed") };
+    case "expired":
+      return { title: tb("manage.failedTitle"), body: tb("manage.zonesExpired") };
+    case "tooMany":
+      return { title: tb("manage.failedTitle"), body: tb("manage.zonesTooMany") };
+    case "expiredNow":
+      return { title: tb("manage.zonesExpiredNowTitle"), body: tb("manage.zonesExpiredNowBody") };
+    case "noZones":
+      return { title: tb("manage.zonesClosedNowTitle"), body: tb("manage.zonesClosedNowBody") };
+    case "rateLimited":
+      return {
+        // The server's wait as it gave it, or none: the app never invents one.
+        title:
+          notice.wait === null
+            ? tb("manage.rateLimitedLater")
+            : tb("manage.rateLimited", { time: waitText(notice.wait) }),
+        body: tb("manage.rateLimitedBody"),
+      };
+  }
+}
+
+/** The result or failure of the last command, above the request. "Réessayer" only where trying
+ * again can do something: after no answer, offline, or a failure the server may not repeat. */
 export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; onRetry?: (() => void) | undefined }) {
+  const words = noticeWords(notice);
   switch (notice.kind) {
     case "extended":
     case "reopened":
     case "zonesAdded":
       return (
-        <StatusCard
-          icon="check"
-          edge="confirmed"
-          title={tb(
-            notice.kind === "extended"
-              ? "manage.extendedTitle"
-              : notice.kind === "reopened"
-                ? "manage.reopenedExpiredTitle"
-                : "manage.zonesAddedTitle",
-          )}
-          testID={`manage-${notice.kind}`}
-        >
-          <Txt accessibilityLiveRegion="polite">
-            {tb(
-              notice.kind === "extended"
-                ? "manage.extendedBody"
-                : notice.kind === "reopened"
-                  ? "manage.reopenedExpiredBody"
-                  : "manage.zonesAddedBody",
-            )}
-          </Txt>
+        <StatusCard icon="check" edge="confirmed" title={words.title} testID={`manage-${notice.kind}`}>
+          <Txt>{words.body}</Txt>
+        </StatusCard>
+      );
+    case "expiredNow":
+    case "noZones":
+      return (
+        <StatusCard icon="info" title={words.title} testID={`manage-${notice.kind}`}>
+          <Txt>{words.body}</Txt>
         </StatusCard>
       );
     case "lost":
@@ -82,30 +127,23 @@ export function ManageNoticePanel({ notice, onRetry }: { notice: ManageNotice; o
         <FailurePanel
           tone="stopped"
           icon={notice.kind === "failed" ? "warning" : "offline"}
-          title={tb(`manage.${notice.kind}Title`)}
+          title={words.title}
           retry={onRetry ? { label: tb("manage.retry"), onPress: onRetry, testID: "manage-retry" } : undefined}
           testID={`manage-${notice.kind}`}
         >
-          {tb(`manage.${notice.kind}Body`)}
+          {words.body}
         </FailurePanel>
       );
-    case "changed":
-    case "noneNow":
+    case "rateLimited":
       return (
-        <FailurePanel
-          tone="stopped"
-          icon="warning"
-          title={tb(`manage.${notice.kind}Title`)}
-          testID={`manage-${notice.kind}`}
-        >
-          {tb(`manage.${notice.kind}Body`)}
+        <FailurePanel tone="wait" icon="clock" title={words.title} testID="manage-rateLimited">
+          {words.body}
         </FailurePanel>
       );
-    case "zoneClosed":
-    case "expired":
+    default:
       return (
-        <FailurePanel tone="stopped" icon="warning" title={tb("manage.failedTitle")} testID={`manage-${notice.kind}`}>
-          {tb(notice.kind === "zoneClosed" ? "manage.zoneClosed" : "manage.zonesExpired")}
+        <FailurePanel tone="stopped" icon="warning" title={words.title} testID={`manage-${notice.kind}`}>
+          {words.body}
         </FailurePanel>
       );
   }
@@ -124,7 +162,7 @@ export function Reopened({ at, now }: { at: string; now: string }) {
 }
 
 /** F20's commands under an active request. */
-export function ActiveCommands({ manage }: { manage: RequestManage }) {
+export function ActiveCommands({ manage, openerRef }: { manage: RequestManage; openerRef?: OpenerRef | undefined }) {
   const busy = manage.busy ?? null;
   return (
     <View style={styles.stack} testID="manage-commands">
@@ -154,6 +192,7 @@ export function ActiveCommands({ manage }: { manage: RequestManage }) {
           label={tb("manage.close")}
           onPress={manage.onClose}
           disabled={busy !== null}
+          ref={openerRef}
           testID="manage-close"
         />
       ) : null}
@@ -210,7 +249,6 @@ export function ManageAsk({
       <Txt variant="title" accessibilityRole="header">
         {closing ? tb("manage.closeTitle") : tb("manage.reopenTitle")}
       </Txt>
-      <Txt variant="strong">{title}</Txt>
       {notice ? <ManageNoticePanel notice={notice} onRetry={onRetry} /> : null}
       <StatusCard icon={closing ? "warning" : "info"} edge={closing ? "warn" : undefined} title={title}>
         <Txt>{closing ? tb("manage.closeBody") : tb("manage.reopenBody")}</Txt>
