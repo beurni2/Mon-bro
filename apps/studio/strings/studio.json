@@ -1954,6 +1954,7 @@
       "first": "Première page"
     },
     "case": {
+      "pageTitle": "Dossier d’assistance",
       "title": "Dossier {reference}",
       "sub": "{kind} · {state}",
       "back": "Revenir à la file",
@@ -1990,7 +1991,7 @@
       "photosOne": "1 photo",
       "photosMany": "{count} photos",
       "internal": "Jamais lue par l’acheteur",
-      "toBuyer": "Lu par l’acheteur",
+      "toBuyer": "Visible par l’acheteur",
       "resolutionTitle": "Décision",
       "outcome": "Issue",
       "message": "Ce que lit l’acheteur",

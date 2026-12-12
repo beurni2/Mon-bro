@@ -259,7 +259,8 @@ const benTaken = {
   ...benRecovery,
   state: "in_review",
   assignee: ben,
-  history: [...benRecovery.history, { kind: "taken", at: RECOVERY_TAKEN, by: ben }],
+  // The API names no operator for this step: Studio's page says someone at Mon Bro took it.
+  history: [...benRecovery.history, { kind: "taken", at: RECOVERY_TAKEN }],
   version: 2,
   updated_at: RECOVERY_TAKEN,
   server_time: RECOVERY_TAKEN,

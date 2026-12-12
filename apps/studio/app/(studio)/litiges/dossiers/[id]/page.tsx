@@ -25,7 +25,7 @@ import {
   purchaseWords,
   reservationWords,
   type CaseEvent,
-  type Operator,
+  type EventKind,
   type SupportCase,
 } from "../../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
@@ -43,7 +43,7 @@ import { fileQuery, filterOf } from "../filter.ts";
 import { CaseActions } from "./case-actions.tsx";
 import { caseIdOf, UNSENT } from "./steps.ts";
 
-export const metadata: Metadata = { title: t("cases.queue.title") };
+export const metadata: Metadata = { title: t("cases.case.pageTitle") };
 
 export default async function CasePage({
   params,
@@ -306,17 +306,16 @@ function EvidenceCard({ c, when }: { readonly c: SupportCase; readonly when: (at
   );
 }
 
-const byWords = (by: Operator | null) =>
-  by === null
-    ? t("cases.case.byBuyer")
-    : by.name === null
-      ? t("cases.case.byTeam")
-      : t("cases.case.by", { name: by.name });
+/** The steps a buyer takes: with no operator named, they're the buyer's. */
+const BUYER_STEPS: ReadonlySet<EventKind> = new Set(["opened", "evidence_added", "buyer_message", "appealed"]);
 
-/** Who took a step: the buyer's own steps name no operator; an account action or a step Studio took
- * names the operator who acted. */
+/** Who took a step: the operator the API names; with none, the buyer for the buyer's own steps, and
+ * someone at Mon Bro for every other, never the buyer for a step only Studio takes. */
 function eventWho(event: CaseEvent): string {
-  return byWords(event.by);
+  if (event.by !== null) {
+    return event.by.name === null ? t("cases.case.byTeam") : t("cases.case.by", { name: event.by.name });
+  }
+  return BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
 }
 
 function HistoryCard({ c, when }: { readonly c: SupportCase; readonly when: (at: string) => string }) {

@@ -202,7 +202,7 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await expect(history.nth(0)).toContainText(/Dossier ouvert.*Par l’acheteur/su);
   await expect(history.nth(1)).toContainText(/Preuve ajoutée.*1 photo/su);
   await expect(history.nth(2)).toContainText(/Pris en charge.*Par Ben/su);
-  await expect(history.nth(3)).toContainText(/Message à l’acheteur.*Lu par l’acheteur.*demandé des précisions/su);
+  await expect(history.nth(3)).toContainText(/Message à l’acheteur.*Visible par l’acheteur.*demandé des précisions/su);
   await expect(history.nth(4)).toContainText(/Note interne.*Par Ben.*Jamais lue par l’acheteur.*Boutique appelée/su);
   await expect(history.nth(4)).toHaveClass("internal");
 
@@ -463,6 +463,10 @@ test("S04 / Dossier: a case Studio opened, which its buyer never reads, taken, c
   expect(taken?.idempotencyKey).toMatch(UUID);
   await expect(page.getByText("Numéro perdu ou réattribué · Pris en charge", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Prendre en charge" })).toHaveCount(0);
+  // A step only Studio takes, with no operator named, is never the buyer's.
+  await expect(page.getByRole("region", { name: "Historique" }).getByRole("listitem").nth(1)).toContainText(
+    /Pris en charge.*Par un membre de l’équipe/su,
+  );
 
   // Taken by someone else meanwhile: the step the state no longer allows, and the case read again.
   await resetSeen();

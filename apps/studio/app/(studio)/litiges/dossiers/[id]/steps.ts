@@ -216,9 +216,14 @@ export async function act(
   if (!built.ok) return settle(base, { kind: "missing", fields: built.missing }, false);
   const sent = built.value;
 
-  // An attempt in doubt, sent at another version: read the case first, so a step it already shows
-  // is never sent again under a new key.
-  const doubts = (from.doubts[action] ?? []).filter((doubt) => doubt.version !== version);
+  // An attempt in doubt with this very body, sent at another version: read the case first, so a
+  // step it already shows is never sent again under a new key. An attempt with other words was
+  // another step: whether it was made or not, this one is the operator's own, and goes.
+  const same = JSON.stringify(sent.body);
+  const doubts = (from.doubts[action] ?? []).filter((doubt) => {
+    const body = actionBody(action, doubt.typed, REASON_MAX);
+    return doubt.version !== version && body.ok && JSON.stringify(body.value.body) === same;
+  });
   if (doubts.length > 0) {
     const read = await call<SupportCaseBody>("getStudioSupportCase", {
       method: "get",
@@ -226,15 +231,21 @@ export async function act(
       token,
       mock,
     });
-    if (!read.ok && read.kind === "error" && read.error.code === "UNAUTHENTICATED") return { ended: true };
+    if (!read.ok && read.kind === "error") {
+      const { code, request_id: reference } = read.error;
+      if (code === "UNAUTHENTICATED") return { ended: true };
+      if (code === "NOT_FOUND") return settle(base, { kind: "gone" }, false);
+      if (code === "FORBIDDEN")
+        return settle(base, { kind: "forbidden", roles: await viewerRoles(), reference }, false);
+    }
     const now = read.ok ? pickCase(read.data) : null;
     if (now === null) return settle(base, { kind: "unknown" }, false);
-    const shown = doubts.some((doubt) => {
-      const body = actionBody(action, doubt.typed, REASON_MAX);
-      return body.ok && shows(now, body.value, doubt.since);
-    });
-    if (shown) return settle(withoutDoubt(base, action), { kind: "done", version: now.version }, true);
-    // The case doesn't show them: those attempts weren't made, and this one goes on.
+    if (doubts.some((doubt) => shows(now, sent, doubt.since))) {
+      return settle(withoutDoubt(base, action), { kind: "done", version: now.version }, true);
+    }
+    // The case doesn't show it: that attempt wasn't made, and this one goes on.
+  }
+  if ((from.doubts[action] ?? []).some((doubt) => doubt.version !== version)) {
     return send(withoutDoubt(base, action), action, sent, caseId, version, readAt, typed, token, mock);
   }
   return send(base, action, sent, caseId, version, readAt, typed, token, mock);

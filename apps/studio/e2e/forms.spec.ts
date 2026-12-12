@@ -295,6 +295,8 @@ test.describe("before the page's scripts run", () => {
     expect(answer.request().postData() ?? "").toContain("Rappeler la boutique");
     await expect(page).toHaveURL(`${BASE}${here}`);
     await expect(page.getByRole("heading", { name: "Note ajoutée" })).toBeVisible();
+    // The note sent starts empty again, so a second press never sends it twice.
+    await expect(page.getByRole("textbox", { name: "Note", exact: true })).toHaveValue("");
     const posts = (await seenByApi()).filter(
       (r) => r.method === "POST" && r.path === "/v1/studio/support-cases/cas_debby_a/actions",
     );

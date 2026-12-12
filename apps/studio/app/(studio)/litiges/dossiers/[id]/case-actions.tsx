@@ -11,7 +11,7 @@
 // every failure (`sendWith`) and cleared once its step is done. How the last step ended shows above
 // the forms, and focus moves there.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { REASON_MAX } from "../../../../../src/command.ts";
 import { TEXT_MAX, type Allowed, type CaseAction, type Missing, type Outcome } from "../../../../../src/cases.ts";
@@ -36,7 +36,7 @@ const DONE: Readonly<Record<CaseAction, StringKey>> = {
  * beside the field) or before any step. */
 function ResultPanel({ action, result }: { readonly action: CaseAction; readonly result: Result }) {
   const panel = (tone: "neutral" | "critical", title: string, body: ReactNode, role: "status" | "alert") => (
-    <StatusPanel tone={tone} title={title} role={role} titleId="result-title" level={3}>
+    <StatusPanel tone={tone} title={title} role={role} titleId="result-title">
       {body}
     </StatusPanel>
   );
@@ -160,7 +160,20 @@ export function CaseActions({
   readonly initial: CaseActionState;
 }) {
   const [state, act, pending] = useActionState(caseStep, initial);
-  const typedFor = (action: CaseAction) => (state.last?.action === action ? state.last.typed : null);
+  // The step being sent: its button alone says "Envoi…"; the others keep their names, disabled.
+  const [pressed, setPressed] = useState<CaseAction | null>(null);
+  const submitFor = (action: CaseAction) => {
+    const send = sendWith(act);
+    return (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
+      setPressed(action);
+      send(event);
+    };
+  };
+  const sending = (action: CaseAction) => pending && pressed === action;
+  // What was typed for a step, kept when it didn't go through; a step done starts its fields empty,
+  // also when the page was answered before its scripts ran, so a second press never sends it twice.
+  const typedFor = (action: CaseAction) =>
+    state.last?.action === action && state.last.result.kind !== "done" ? state.last.typed : null;
   const [note, setNote] = useState(() => typedFor("note")?.text ?? "");
   const [message, setMessage] = useState(() => typedFor("message")?.text ?? "");
   const decided = typedFor("resolve") ?? typedFor("answer_appeal");
@@ -233,10 +246,10 @@ export function CaseActions({
             {t("cases.actions.title")}
           </h2>
           {allowed.take ? (
-            <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+            <form action={act} onSubmit={submitFor("take")} className="stack" noValidate>
               {hidden("take")}
               <button type="submit" className="primary wide-button" disabled={pending}>
-                {pending ? t("cases.actions.sending") : t("cases.actions.take")}
+                {sending("take") ? t("cases.actions.sending") : t("cases.actions.take")}
               </button>
               <p className="secondary">{t("cases.actions.takeHelp")}</p>
             </form>
@@ -254,7 +267,7 @@ export function CaseActions({
           <h2 id="decision-title" className="card-lead">
             {decision === "resolve" ? t("cases.actions.resolveTitle") : t("cases.actions.appealTitle")}
           </h2>
-          <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+          <form action={act} onSubmit={submitFor(decision)} className="stack" noValidate>
             {hidden(decision)}
             {decision === "resolve" ? (
               <fieldset className="choices" aria-invalid={missing("resolve", "outcome")}>
@@ -318,7 +331,7 @@ export function CaseActions({
               onBlur={() => undefined}
             />
             <button type="submit" className="primary wide-button" disabled={pending}>
-              {pending
+              {sending(decision)
                 ? t("cases.actions.sending")
                 : decision === "resolve"
                   ? t("cases.actions.resolveSubmit")
@@ -332,7 +345,7 @@ export function CaseActions({
           <h2 id="message-title" className="card-lead">
             {t("cases.actions.messageTitle")}
           </h2>
-          <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+          <form action={act} onSubmit={submitFor("message")} className="stack" noValidate>
             {hidden("message")}
             <TextField
               id="field-message"
@@ -344,7 +357,7 @@ export function CaseActions({
               onChange={setMessage}
             />
             <button type="submit" className="secondary-button wide-button" disabled={pending}>
-              {pending ? t("cases.actions.sending") : t("cases.actions.messageSubmit")}
+              {sending("message") ? t("cases.actions.sending") : t("cases.actions.messageSubmit")}
             </button>
           </form>
         </section>
@@ -353,7 +366,7 @@ export function CaseActions({
         <h2 id="note-title" className="card-lead">
           {t("cases.actions.noteTitle")}
         </h2>
-        <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+        <form action={act} onSubmit={submitFor("note")} className="stack" noValidate>
           {hidden("note")}
           <TextField
             id="field-note"
@@ -365,7 +378,7 @@ export function CaseActions({
             onChange={setNote}
           />
           <button type="submit" className="secondary-button wide-button" disabled={pending}>
-            {pending ? t("cases.actions.sending") : t("cases.actions.noteSubmit")}
+            {sending("note") ? t("cases.actions.sending") : t("cases.actions.noteSubmit")}
           </button>
         </form>
       </section>

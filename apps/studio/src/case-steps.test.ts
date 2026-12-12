@@ -190,12 +190,13 @@ describe("an attempt with no answer", () => {
   it("sent again at a new version, reads the case first: one that shows it is done, nothing sent", async () => {
     called.mockResolvedValueOnce(unreachable);
     const first = stateIn(await run(UNSENT, "note", { text: NOTE }));
-    called.mockResolvedValueOnce(ok(inReview));
+    // The note was made: the case, at version 6 since, shows it.
+    called.mockResolvedValueOnce(ok({ ...inReview, version: 6 }));
     const again = await run(first, "note", { text: NOTE }, 6, "2026-12-03T11:40:00Z");
     expect(called).toHaveBeenCalledTimes(2);
     expect(called.mock.calls[1]?.[0]).toBe("getStudioSupportCase");
     expect(sentWith(1)).toMatchObject({ method: "get", path: "/v1/studio/support-cases/cas_debby_a" });
-    expect(resultIn(again)).toEqual({ kind: "done", version: 5 });
+    expect(resultIn(again)).toEqual({ kind: "done", version: 6 });
     expect(again).toMatchObject({ reread: true });
     expect(stateIn(again).doubts.note).toBeUndefined();
   });
@@ -203,15 +204,45 @@ describe("an attempt with no answer", () => {
   it("sent again at a new version, a case that doesn't show it gets the step under a new key", async () => {
     called.mockResolvedValueOnce(unreachable);
     const first = stateIn(await run(UNSENT, "note", { text: "Autre note." }));
-    called.mockResolvedValueOnce(ok(inReview));
-    called.mockResolvedValueOnce(ok(noted));
+    called.mockResolvedValueOnce(ok({ ...inReview, version: 6 }));
+    called.mockResolvedValueOnce(ok({ ...noted, version: 7 }));
     const again = await run(first, "note", { text: "Autre note." }, 6, "2026-12-03T11:40:00Z");
     expect(called).toHaveBeenCalledTimes(3);
     expect(called.mock.calls[2]?.[0]).toBe("updateStudioSupportCase");
     expect(sentWith(2)?.ifMatch).toBe(6);
     expect(sentWith(2)?.idempotencyKey).not.toBe(first.commands.note?.key);
     expect(stateIn(again).unanswered.note).toBeUndefined();
-    expect(resultIn(again)).toEqual({ kind: "done", version: 5 });
+    expect(resultIn(again)).toEqual({ kind: "done", version: 7 });
+  });
+
+  it("sent with other words at a new version, sends them, even when the case shows the attempt in doubt", async () => {
+    // The first note got no answer but was made (the contract's case shows it at 11:30).
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await run(UNSENT, "note", { text: NOTE }, 5, "2026-12-03T11:20:00Z"));
+    called.mockResolvedValueOnce(ok({ ...noted, version: 7 }));
+    const other = await run(first, "note", { text: "Une tout autre note." }, 6, "2026-12-03T11:40:00Z");
+    // No read first: a different note is another step, sent under its own key.
+    expect(called).toHaveBeenCalledTimes(2);
+    expect(called.mock.calls[1]?.[0]).toBe("updateStudioSupportCase");
+    expect(sentWith(1)).toMatchObject({ body: { action: "note", text: "Une tout autre note." }, ifMatch: 6 });
+    expect(sentWith(1)?.idempotencyKey).not.toBe(first.commands.note?.key);
+    expect(resultIn(other)).toEqual({ kind: "done", version: 7 });
+    expect(stateIn(other).doubts.note).toBeUndefined();
+  });
+
+  it("reading the case first, says a case gone or refused as such, never as no answer", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await run(UNSENT, "note", { text: NOTE }));
+    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
+    expect(resultIn(await run(first, "note", { text: NOTE }, 6))).toEqual({ kind: "gone" });
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(resultIn(await run(first, "note", { text: NOTE }, 6))).toEqual({
+      kind: "forbidden",
+      roles: ["support"],
+      reference: "req_forbidden",
+    });
+    expect(called).toHaveBeenCalledTimes(3);
+    expect(called.mock.calls.slice(1).map((c) => c[0])).toEqual(["getStudioSupportCase", "getStudioSupportCase"]);
   });
 
   it("can't read the case first: says it may have been done, and sends nothing", async () => {

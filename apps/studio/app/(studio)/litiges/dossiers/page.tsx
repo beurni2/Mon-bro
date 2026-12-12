@@ -171,7 +171,8 @@ export default async function CaseQueuePage({
         </ul>
       </nav>
       {page.items.length === 0 ? (
-        !filtered && cursor === null ? (
+        // Past the first page with no filter, the queue emptied since: nothing to clear.
+        !filtered ? (
           <section className="card neutral" aria-labelledby="empty">
             <div className="with-circle">
               <span className="circle">
