@@ -562,7 +562,8 @@ export const CatalogImageReplacement = named(
   Type.Object({
     entry: StudioCatalogEntryRef,
     now_shows: Type.Enum(["image", "placeholder"], {
-      description: "The replacement named in the revocation, or the labelled placeholder.",
+      description:
+        "What a card shows from the revocation's commit: the replacement named in it, once its derivatives are made, or the labelled placeholder (none named, or the replacement's derivatives not made yet; its approval's job makes them, then cards show it).",
     }),
     image_id: opt(id("With image: the one it shows now.")),
   }),

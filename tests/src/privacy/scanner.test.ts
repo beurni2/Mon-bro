@@ -501,6 +501,28 @@ describe("the leak scanner", () => {
       storage("getCatalogEntry", { ...card, title: square("img_family", 160) }, "everyone").length,
     ).toBeGreaterThan(0);
     expect(storage("getCatalogEntry", card, "studio").length).toBeGreaterThan(0);
+    // An original's read URL: the image's own upload's, as the matrix names it beside the path's image.
+    const original = (upload: string) => ({
+      url: `https://storage.invalid/storage/v1/object/sign/monbro-private/checked/${upload}?token=abc`,
+      expires_at: "2026-12-02T08:44:30.000Z",
+      server_time: "2026-12-02T08:40:00.000Z",
+    });
+    const readUrl = (upload: string, params: Record<string, string>) =>
+      scanAnswer(
+        { ...answer("createCatalogImageReadUrl", original(upload)), role: "studio.admin" as const, params },
+        op("createCatalogImageReadUrl"),
+        "studio",
+        [],
+      )
+        .filter((finding) => finding.check === "storage")
+        .map((finding) => finding.detail);
+    expect(readUrl("upl_own", { image_id: "img_x", upload_id: "upl_own" })).toEqual([]);
+    expect(readUrl("upl_document", { image_id: "img_x", upload_id: "upl_own" })).toContain(
+      "$.url is a signed read URL of another object than its own",
+    );
+    expect(readUrl("upl_own", { image_id: "img_x" })).toContain(
+      "$.url is a signed read URL of another object than its own",
+    );
     expect(storage("getHealth", { status: "ok", note: square("img_family", 160) }, "everyone").length).toBeGreaterThan(
       0,
     );

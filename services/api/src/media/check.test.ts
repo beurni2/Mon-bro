@@ -159,7 +159,7 @@ describe("the worker's check of a file (T14)", () => {
     expect(decodedBytes({ width: 10, height: 10, channels: 1, depth: "unknown" })).toBe(1600);
   });
 
-  it("refuses, before decoding, a progressive image past its smaller budget, which a plain one passes", async () => {
+  it("refuses, before decoding, a progressive image or a WebP past its smaller budget, which a plain one passes", async () => {
     // 5 200 by 5 200 in RGB: 81 120 000 bytes decoded, past the progressive budget, inside the plain one.
     const side = 5200;
     expect(side * side * 3).toBeGreaterThan(MAX_DECODED_BYTES_PROGRESSIVE);
@@ -179,6 +179,13 @@ describe("the worker's check of a file (T14)", () => {
         .toBuffer(),
     );
     expect(await checkFile(interlaced, { contentType: "image/png", byteSize: interlaced.length })).toEqual({
+      ok: false,
+      rejection: "unreadable",
+    });
+    // A WebP too, which libwebp decodes whole: the same 5 200 by 5 200 in RGB, in a file of a few
+    // kilobytes.
+    const webp = new Uint8Array(await picture().webp({ lossless: true, effort: 0 }).toBuffer());
+    expect(await checkFile(webp, { contentType: "image/webp", byteSize: webp.length })).toEqual({
       ok: false,
       rejection: "unreadable",
     });

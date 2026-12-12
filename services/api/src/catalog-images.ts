@@ -122,7 +122,7 @@ const shownBy = (sql: Sql, image: postgres.PendingQuery<postgres.Row[]>) => sql`
       AND (v.state = 'draft'
            OR v.number = (SELECT max(p.number) FROM app.catalog_version p
                           WHERE p.entry_id = e.id AND p.state = 'published'))
-      AND app.image_shown(v.image_id) = ${image})`;
+      AND app.image_shown(v.image_id, v.entry_id) = ${image})`;
 
 /** The images as Studio reads them, with `where` on `i` (the image) and `u` (its upload). */
 const imageRows = (
@@ -200,13 +200,13 @@ export interface ShownImage {
 
 /**
  * The SQL of the image a version `v` shows on a public card, as JSON (`ShownImage`), or null: the
- * image it names, or the replacement its revocation named, followed (`app.image_shown`), approved and
- * with its squares made. Never a rejected or revoked image's squares, which the worker withdraws.
+ * image it names, or the replacement its revocation named, followed (`app.image_shown`), approved,
+ * fitting the version's entry (representative, or exact for it) and with its squares made. Never a rejected or revoked image's squares, which the worker withdraws.
  */
 export const shownImageSql = (sql: Sql) => sql`
   (SELECT pg_catalog.jsonb_build_object('id', t.id, 'kind', t.kind, 'alt_text', t.alt_text,
                                         'derivatives', t.derivatives, 'sides', t.sides)
-   FROM app.catalog_image t WHERE t.id = app.image_shown(v.image_id) AND t.derivatives > 0)`;
+   FROM app.catalog_image t WHERE t.id = app.image_shown(v.image_id, v.entry_id) AND t.derivatives > 0)`;
 
 /** The contract's CatalogImage for a public card, from the image a version shows. */
 export function catalogImageOf(storage: Pick<StorageAdapter, "publicUrl">, shown: ShownImage): Record<string, unknown> {
@@ -539,6 +539,7 @@ interface Locked {
   readonly kind: ImageKind | null;
   readonly exact_for: string | null;
   readonly status: string;
+  readonly derivatives: number;
   readonly version: number;
 }
 
@@ -546,7 +547,7 @@ interface Locked {
 async function lockImage(tx: Tx, imageId: string, mode: "change" | "share"): Promise<Locked | undefined> {
   const strength = mode === "change" ? tx`FOR NO KEY UPDATE OF i` : tx`FOR SHARE OF i`;
   const [row] = await tx<Locked[]>`
-    SELECT i.decision, i.kind, i.exact_for, u.status, i.version
+    SELECT i.decision, i.kind, i.exact_for, u.status, i.derivatives, i.version
     FROM app.catalog_image i JOIN app.upload u ON u.id = i.upload_id
     WHERE i.id = ${imageId} ${strength}`;
   return row;
@@ -761,9 +762,11 @@ export async function revokeCatalogImage(
           image: await readBack(deps, tx, imageId),
           entries: entries.map((entry) => ({
             entry: { id: entry.id, kind: entry.kind, title: entry.title },
-            ...(replacementId === null
-              ? { now_shows: "placeholder" }
-              : { now_shows: "image", image_id: replacementId }),
+            // What a card shows from this commit: the replacement once its squares are made (its
+            // approval's job makes them), the placeholder until then.
+            ...(replacementId !== null && replacement !== undefined && replacement.derivatives > 0
+              ? { now_shows: "image", image_id: replacementId }
+              : { now_shows: "placeholder" }),
           })),
           revoked_at: contractInstant(now.epochMicroseconds),
           server_time: contractInstant(now.epochMicroseconds),

@@ -59,8 +59,12 @@ export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];
 export const PRIVATE_CACHE_CONTROL = "no-store";
 
 /**
- * The `Cache-Control` of a public derivative: a year, never revalidated, since its path changes
- * whenever it's made again (ADR-046's versioned paths). A revoked one is removed, but a copy a cache
- * or a chat app already fetched can't be recalled (the contract's `CatalogImageRevocation`).
+ * The `Cache-Control` of a public derivative: an hour. Its path changes whenever it's made again
+ * (ADR-046's versioned paths), so a longer life would serve no wrong picture; but a revoked one is
+ * removed, and a browser keeps its copy, and Supabase's CDN may too (its Smart CDN, from the Pro plan,
+ * drops a deleted object within 60 seconds; Supabase advises a short browser life for objects that may
+ * be deleted: docs/LIMITATIONS.md). An hour bounds how long a revoked photograph outlives its removal
+ * in a cache of Mon Bro's own host; a copy a chat app or another site fetched can't be recalled (the
+ * contract's `CatalogImageRevocation`).
  */
-export const PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable";
+export const PUBLIC_CACHE_CONTROL = "public, max-age=3600";

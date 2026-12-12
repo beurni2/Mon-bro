@@ -25,7 +25,6 @@ ALTER TABLE app.upload
   -- and their older rows have none.
   ADD CONSTRAINT upload_catalog_checksum
     CHECK (purpose <> 'catalog_image' OR status NOT IN ('ready', 'discarded') OR checksum IS NOT NULL);
-CREATE INDEX upload_by_purpose ON app.upload (purpose, created_at DESC, id DESC);
 
 -- 0009's rules, the checksum now among a ready upload's facts: an upload keeps its owner, purpose and
 -- file as made; its status only moves forward; a ready one's facts, once written, stay as written.
@@ -114,29 +113,31 @@ CREATE TABLE app.catalog_image (
   version app.version NOT NULL,
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
-  -- An approval's record, kept through a revocation, and only then.
-  CHECK ((decision IN ('approved', 'revoked')) = (kind IS NOT NULL)),
+  -- An approval's record, kept through a revocation, and only then. COALESCE: a comparison with an
+  -- undecided image's null decision, or an unapproved one's null kind, is null, which a CHECK takes.
+  CHECK (COALESCE(decision IN ('approved', 'revoked'), false) = (kind IS NOT NULL)),
   CHECK ((kind IS NULL) = (rights_basis IS NULL)),
   CHECK ((kind IS NULL) = (source IS NULL)),
   CHECK ((kind IS NULL) = (alt_text IS NULL)),
   CHECK ((kind IS NULL) = (approved_by IS NULL)),
   CHECK ((kind IS NULL) = (approved_at IS NULL)),
-  CHECK ((kind = 'exact') = (exact_for IS NOT NULL)),
+  CHECK (COALESCE(kind = 'exact', false) = (exact_for IS NOT NULL)),
   -- A rejection's and a revocation's reason; a revocation's replacement, never itself.
-  CHECK ((decision IN ('rejected', 'revoked')) = (reason IS NOT NULL)),
-  CHECK (replacement_id IS NULL OR decision = 'revoked'),
+  CHECK (COALESCE(decision IN ('rejected', 'revoked'), false) = (reason IS NOT NULL)),
+  CHECK (replacement_id IS NULL OR decision IS NOT DISTINCT FROM 'revoked'),
   CHECK (replacement_id IS DISTINCT FROM id),
   CHECK ((decision IS NULL) = (decided_by IS NULL)),
   CHECK ((decision IS NULL) = (decided_at IS NULL)),
-  -- Derivatives only for an image once approved.
+  -- Derivatives only for an image once approved; their sides with them, and only then.
   CHECK (derivatives = 0 OR kind IS NOT NULL),
-  CHECK (sides = '{}' OR derivatives > 0),
+  CHECK ((derivatives = 0) = (sides = '{}')),
   CHECK (approved_at IS NULL OR approved_at >= created_at),
   CHECK (decided_at IS NULL OR decided_at >= created_at),
   CHECK (updated_at >= created_at)
 );
 ALTER TABLE app.catalog_image ENABLE ROW LEVEL SECURITY;
-CREATE INDEX catalog_image_newest ON app.catalog_image (created_at DESC, id DESC);
+-- Studio's list: newest first, then id in code-point order, descending (listStudioCatalogImages).
+CREATE INDEX catalog_image_newest ON app.catalog_image (created_at DESC, id COLLATE "C" DESC);
 CREATE INDEX catalog_image_replacing ON app.catalog_image (replacement_id) WHERE replacement_id IS NOT NULL;
 
 -- An image keeps its upload, its uploader and its creation; Studio decides once on a checked image
@@ -183,6 +184,11 @@ BEGIN
     END IF;
   ELSIF NEW.version <> OLD.version + 1 OR ROW(NEW.derivatives, NEW.sides) IS DISTINCT FROM ROW(OLD.derivatives, OLD.sides) THEN
     RAISE EXCEPTION 'app.catalog_image: update refused: a decision raises the version by one, and makes no derivatives'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF NEW.decision IS NOT DISTINCT FROM OLD.decision
+     AND ROW(NEW.decided_by, NEW.decided_at) IS DISTINCT FROM ROW(OLD.decided_by, OLD.decided_at) THEN
+    RAISE EXCEPTION 'app.catalog_image: update refused: a decision keeps its operator and time'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF NEW.decision IS DISTINCT FROM OLD.decision THEN
@@ -265,7 +271,7 @@ BEGIN
   IF NEW.image_id IS NULL THEN
     RETURN NULL;
   END IF;
-  IF TG_OP = 'UPDATE' AND NEW.image_id IS NOT DISTINCT FROM OLD.image_id
+  IF TG_OP = 'UPDATE' AND ROW(NEW.image_id, NEW.image_kind) IS NOT DISTINCT FROM ROW(OLD.image_id, OLD.image_kind)
      AND NOT (OLD.state = 'draft' AND NEW.state = 'published') THEN
     RETURN NULL;
   END IF;
@@ -285,13 +291,16 @@ $$;
 CREATE TRIGGER catalog_version_image AFTER INSERT OR UPDATE ON app.catalog_version
   FOR EACH ROW EXECUTE FUNCTION app.check_catalog_version_image();
 
--- ---- The image a version naming `named` shows now (ADR-046), the API's one reading of it: itself
--- while approved; once revoked, the replacement its revocation named, followed while each was revoked
--- in turn; none (NULL) for one undecided or rejected, or revoked with no replacement. A replacement is
--- approved when it's named (app.keep_catalog_image), so a chain never comes back to an image it
--- passed; the depth bound only stops a bug from looping. Whether its derivatives are made yet is the
--- reader's to check: an image is public only once they are.
-CREATE FUNCTION app.image_shown(named app.id) RETURNS app.id
+-- ---- The image a version of entry `shown_on` naming `named` shows now (ADR-046), the API's one
+-- reading of it: itself while approved; once revoked, the replacement its revocation named, followed
+-- while each was revoked in turn; none (NULL) for one undecided or rejected, or revoked with no
+-- replacement. A replacement is approved when it's named (app.keep_catalog_image), so a chain never
+-- comes back to an image it passed, and holds one approved image at most; the depth bound only stops a
+-- bug from looping. That image only where it fits the entry: representative, or exact for that entry
+-- (T71), so an older version a revocation's checks didn't see (they read each entry's draft and latest
+-- published version) shows the placeholder rather than another variant's photograph. Whether its
+-- derivatives are made yet is the reader's to check: an image is public only once they are.
+CREATE FUNCTION app.image_shown(named app.id, shown_on app.id) RETURNS app.id
   LANGUAGE sql STABLE STRICT SET search_path = '' AS $$
   WITH RECURSIVE chain (id, depth) AS (
     SELECT named::text, 0
@@ -300,7 +309,9 @@ CREATE FUNCTION app.image_shown(named app.id) RETURNS app.id
     FROM chain JOIN app.catalog_image i ON i.id = chain.id
     WHERE i.decision = 'revoked' AND i.replacement_id IS NOT NULL AND chain.depth < 64
   )
-  SELECT t.id FROM chain JOIN app.catalog_image t ON t.id = chain.id WHERE t.decision = 'approved' LIMIT 1
+  SELECT t.id FROM chain JOIN app.catalog_image t ON t.id = chain.id
+  WHERE t.decision = 'approved' AND (t.kind = 'representative' OR t.exact_for = shown_on)
+  LIMIT 1
 $$;
 
 -- ---- The worker's two jobs: an approved image's derivatives made, a revoked one's withdrawn.

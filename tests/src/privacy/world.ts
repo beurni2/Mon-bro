@@ -356,6 +356,14 @@ export interface PlantedWorld extends World {
     readonly showing: string;
     readonly showingRevoking: string;
     readonly showedRevoked: string;
+    /** The upload of `review`: its checked original, the one `createCatalogImageReadUrl` may sign. */
+    readonly reviewUpload: string;
+    /** An image whose file the worker's check refused (`dimensions`). */
+    readonly refused: string;
+    /** A published family whose image was revoked with `approved` as its replacement. */
+    readonly showingReplaced: string;
+    /** A word in every image family's title, so a search finds them. */
+    readonly word: string;
   };
   /** A new published family in the world's category, at version 1, for an archive (S02; part 3). */
   archivable(): Promise<string>;
@@ -1516,25 +1524,34 @@ export async function plantWorld(
       showing: random("prd"),
       showingRevoking: random("prd"),
       showedRevoked: random("prd"),
+      refused: random("img"),
+      replaced: random("img"),
+      showingReplaced: random("prd"),
+      word: letters(6),
     };
     sentinels.push(source, rejectedReason, revokedReason, {
       label: "a revoked image's id",
-      forms: [ids.revoked],
+      forms: [ids.revoked, ids.replaced],
       visibleTo: ["studio.admin"],
     });
     const by = random("usr");
     const screen = [{ type: "number", key: "ecran_pouces", value: 43 }];
-    await sql.begin(async (tx) => {
-      /** An image, its upload pending or checked (its original in the fake Storage). */
-      const image = async (id: string, ready: boolean) => {
+    const reviewUpload = await sql.begin(async (tx) => {
+      /**
+       * An image, its upload pending, checked (its original in the fake Storage) or refused by the
+       * check; its upload's id.
+       */
+      const image = async (id: string, ready: boolean, refused = false): Promise<string> => {
         const upload = random("upl");
+        const status = refused ? "rejected" : ready ? "ready" : "pending";
         await tx`
-          INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+          INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
                                   ready_byte_size, width, height, checksum, url_expires_at, created_at, ready_at,
                                   updated_at)
-          VALUES (${upload}, NULL, ${admin}, 'catalog_image', 'image/jpeg', 120000, ${ready ? "ready" : "pending"},
-                  ${ready ? 54321 : null}, ${ready ? 1200 : null}, ${ready ? 900 : null},
-                  ${ready ? "a".repeat(64) : null}, ${AT}, ${DAY_BEFORE}, ${ready ? AT : null}, ${AT})`;
+          VALUES (${upload}, NULL, ${admin}, 'catalog_image', 'image/jpeg', 120000, ${status},
+                  ${refused ? "dimensions" : null}, ${ready ? 54321 : null}, ${ready ? 1200 : null},
+                  ${ready ? 900 : null}, ${ready ? "a".repeat(64) : null}, ${AT}, ${DAY_BEFORE},
+                  ${ready ? AT : null}, ${AT})`;
         if (ready) {
           storage.objects.set(`monbro-private/checked/${upload}`, {
             bytes: new Uint8Array([1, 2, 3]),
@@ -1546,6 +1563,7 @@ export async function plantWorld(
           INSERT INTO app.catalog_image (id, upload_id, derivatives, sides, uploaded_by, version, created_at,
                                          updated_at)
           VALUES (${id}, ${upload}, 0, '{}', ${admin}, 1, ${DAY_BEFORE}, ${DAY_BEFORE})`;
+        return upload;
       };
       /** Approved as representative, then its squares recorded (the worker keeps the version). */
       const approve = async (id: string) => {
@@ -1565,14 +1583,17 @@ export async function plantWorld(
           INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
                                            title, attributes, required_attribute_keys, aliases, image_id, image_kind,
                                            placeholder, saved_at, saved_by)
-          VALUES (${id}, 'family', ${category}, 1, 'draft', false, 1, ${random("Famille")}, ${tx.json(screen)},
+          VALUES (${id}, 'family', ${category}, 1, 'draft', false, 1, ${`Téléviseur ${ids.word} ${letters(4)}`},
+                  ${tx.json(screen)},
                   '{ecran_pouces}', '{}', ${imageId}, 'representative', false, ${AT}, ${by})`;
         await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
                  WHERE entry_id = ${id} AND state = 'draft'`;
       };
       await image(ids.uploading, false);
-      for (const id of [ids.review, ids.deciding.fresh, ids.deciding.replay]) await image(id, true);
-      for (const id of [ids.approved, ids.revoked, ids.revoking.fresh, ids.revoking.replay]) {
+      await image(ids.refused, false, true);
+      const reviewUpload = await image(ids.review, true);
+      for (const id of [ids.deciding.fresh, ids.deciding.replay]) await image(id, true);
+      for (const id of [ids.approved, ids.revoked, ids.replaced, ids.revoking.fresh, ids.revoking.replay]) {
         await image(id, true);
         await approve(id);
       }
@@ -1585,14 +1606,22 @@ export async function plantWorld(
       await family(ids.showing, ids.approved);
       await family(ids.showingRevoking, ids.revoking.fresh);
       await family(ids.showedRevoked, ids.revoked);
+      await family(ids.showingReplaced, ids.replaced);
       // Revoked after the family published it (T64): the version still names it.
       await tx`
         UPDATE app.catalog_image
         SET decision = 'revoked', reason = ${revokedReason.name}, decided_by = ${admin}, decided_at = ${AT},
             version = 3, updated_at = ${AT}
         WHERE id = ${ids.revoked}`;
+      // Revoked with the approved image as its replacement: the family shows that one.
+      await tx`
+        UPDATE app.catalog_image
+        SET decision = 'revoked', reason = ${revokedReason.name}, replacement_id = ${ids.approved},
+            decided_by = ${admin}, decided_at = ${AT}, version = 3, updated_at = ${AT}
+        WHERE id = ${ids.replaced}`;
+      return reviewUpload;
     });
-    return ids;
+    return { ...ids, reviewUpload };
   }
 
   /** A published family in the world's category at version 1, as a publication leaves one (its Stage 1 product too). */

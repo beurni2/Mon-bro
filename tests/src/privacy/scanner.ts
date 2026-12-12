@@ -23,8 +23,8 @@
 //   a catalog proposal's photo's `url` for the branch's staff or Studio's admin, the same way;
 //   a document's read URL for Studio, of the document the path names, with its download name;
 //   createStudioCatalogUpload's `upload.upload_url` for the admin, of the pending object it names, and
-//   createCatalogImageReadUrl's `url`, a signed read URL of a checked original (the answer names no
-//   upload to compare); and an approved library image's public squares (ADR-046), each `sizes[].url`
+//   createCatalogImageReadUrl's `url`, a signed read URL of the image's own checked original (the
+//   matrix names its upload beside the path's image); and an approved library image's public squares (ADR-046), each `sizes[].url`
 //   on a public card or Studio's record, a square of the image its own object names, at its side. In
 //   no other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
@@ -582,11 +582,11 @@ function escaped(text: string): string {
 /**
  * Where a signed URL may be: an operation's answer to one audience, at a path of fields (`[]` for
  * each item of a list), as one kind, of its own object: the upload its sibling field names
- * (`{ sibling }`), the one the request's path names (`{ param }`), or, for a square, the image whose
+ * (`{ sibling }`), the one the request's path names, or the matrix beside it (`{ param }`), or, for a square, the image whose
  * `id` the nearest object around it has (`{ holder }`), at the side its sibling `width` says. Anything
  * else at that path is a finding; the URL's marks anywhere else are too. `null` names no object: only
  * for an answer with no id of its object to compare (the storefront's photos, which carry no id,
- * Stage 1; an original's read URL, whose answer names the image, not its upload).
+ * Stage 1).
  */
 interface SignedPlace {
   readonly audience: ScannerAudience;
@@ -651,7 +651,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],
   revokeCatalogImage: [squares("studio", "image")],
-  createCatalogImageReadUrl: [{ audience: "studio", path: ["url"], kind: "read", object: null }],
+  // The image's own checked original: the matrix names its upload beside the path's image.
+  createCatalogImageReadUrl: [{ audience: "studio", path: ["url"], kind: "read", object: { param: "upload_id" } }],
 };
 
 /**

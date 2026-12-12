@@ -11,6 +11,7 @@ import {
   derivativePath,
   imageFacts,
   jobDue,
+  MAX_ATTEMPTS,
   plantedPhoto,
   PUBLIC_CACHE_CONTROL,
   SQUARE_SIDES,
@@ -210,6 +211,26 @@ describe("the catalog_image.derive job (ADR-046)", () => {
   });
 });
 
+describe("the catalog_image.derive job's original (ADR-046)", () => {
+  it("makes nothing from an original that isn't the bytes the check recorded", async () => {
+    const { image, upload, original } = await checkedImage();
+    const changed = new Uint8Array(original);
+    changed[changed.length - 3] = (changed[changed.length - 3] ?? 0) ^ 0xff;
+    kit.storage.objects.set(`${PRIVATE}/checked/${upload}`, {
+      bytes: changed,
+      contentType: "image/jpeg",
+      cacheControl: "no-store",
+    });
+    await approve(image);
+    await drain();
+    expect(await jobsOf(image)).toEqual([
+      { kind: "catalog_image.derive", state: "queued", last_error: "original_changed" },
+    ]);
+    expect(squaresOf(image)).toEqual([]);
+    expect((await record(image))?.derivatives).toBe(0);
+  });
+});
+
 describe("the catalog_image.withdraw job (ADR-046)", () => {
   it("removes a revoked image's squares and keeps its private original", async () => {
     const { image, upload, original } = await checkedImage();
@@ -253,6 +274,28 @@ describe("the catalog_image.withdraw job (ADR-046)", () => {
     });
     expect(squaresOf(image)).toHaveLength(4);
     kit.clock.advance(700_000);
+    await drain();
+    expect(squaresOf(image)).toEqual([]);
+    expect((await jobsOf(image)).at(-1)).toMatchObject({ state: "done", last_error: null });
+  });
+
+  it("never dies, whatever fails, so a revoked image never stays public (NEVER_DEAD)", async () => {
+    const { image } = await checkedImage();
+    await approve(image);
+    await drain();
+    await revoke(image);
+    // Past MAX_ATTEMPTS refusals, each of which would kill another job.
+    for (let attempt = 0; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      kit.storage.failNext("remove", "refused");
+      await drain();
+      expect((await jobsOf(image)).at(-1)).toEqual({
+        kind: "catalog_image.withdraw",
+        state: "queued",
+        last_error: "storage_remove_refused",
+      });
+      kit.clock.advance(700_000);
+    }
+    expect(squaresOf(image)).toHaveLength(4);
     await drain();
     expect(squaresOf(image)).toEqual([]);
     expect((await jobsOf(image)).at(-1)).toMatchObject({ state: "done", last_error: null });

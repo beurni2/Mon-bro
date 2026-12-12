@@ -100,6 +100,13 @@ export function isTransient(kind: string): boolean {
 }
 
 /**
+ * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71), whose
+ * death would leave it public. Each failure waits the longest backoff and tries again, logged each
+ * time, until it's done.
+ */
+export const NEVER_DEAD: ReadonlySet<string> = new Set(["catalog_image.withdraw"]);
+
+/**
  * Claims one due job and handles it: "idle" when none was due. A claim that fails throws (the
  * database unreachable); a handler's failure is recorded on the job and logged, never thrown.
  */
@@ -117,7 +124,12 @@ export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): P
     let state: string;
     try {
       state =
-        (await failJob(deps, job, { error: failure, transient: isTransient(failure) }, options.random)) ?? "superseded";
+        (await failJob(
+          deps,
+          job,
+          { error: failure, transient: isTransient(failure) || NEVER_DEAD.has(job.kind) },
+          options.random,
+        )) ?? "superseded";
     } catch (recording) {
       // The database is gone too: the lease runs out and another claim takes the job again.
       state = "unrecorded";

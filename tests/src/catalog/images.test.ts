@@ -138,10 +138,10 @@ async function approved(shows: Json = { kind: "representative" }): Promise<Json>
   return image(idOf(subject));
 }
 
-function revoke(subject: Json, body: Json, version = subject["version"] as number) {
+function revoke(subject: Json, body: Json, version = subject["version"] as number, key: string = randomUUID()) {
   return send("POST", `/v1/studio/catalog-images/${idOf(subject)}/revocations`, {
     payload: body,
-    headers: { "idempotency-key": randomUUID(), "if-match": `"${String(version)}"` },
+    headers: { "idempotency-key": key, "if-match": `"${String(version)}"` },
   });
 }
 
@@ -540,6 +540,62 @@ describe("revocations", () => {
     expect((await publicEntry(idOf(variant)))["image"]).toMatchObject({ id: idOf(third), kind: "exact" });
     expect((await image(idOf(third)))["used_by"]).toEqual([expect.objectContaining({ id: idOf(variant) })]);
     expect((await image(idOf(second)))["used_by"]).toEqual([]);
+  });
+});
+
+describe("replays and a replacement still being made", () => {
+  it("replays a decision and a revocation under their key byte for byte, and refuses the key with another body", async () => {
+    const subject = await toReview();
+    const key = randomUUID();
+    const first = await decide(subject, approval({ kind: "representative" }), { key });
+    expect(first.statusCode).toBe(201);
+    const again = await decide(subject, approval({ kind: "representative" }), { key });
+    expect([again.statusCode, again.body]).toEqual([201, first.body]);
+    const changed = await decide(subject, approval({ kind: "representative" }, "Un autre texte"), { key });
+    expect([changed.statusCode, codeOf(changed)]).toEqual([409, "IDEMPOTENCY_MISMATCH"]);
+    await drain();
+
+    const approvedOne = await image(idOf(subject));
+    const revocationKey = randomUUID();
+    const revoked = await revoke(approvedOne, { reason: "Droits retirés" }, undefined, revocationKey);
+    expect(revoked.statusCode).toBe(201);
+    const replayed = await revoke(approvedOne, { reason: "Droits retirés" }, undefined, revocationKey);
+    expect([replayed.statusCode, replayed.body]).toEqual([201, revoked.body]);
+    const other = await revoke(approvedOne, { reason: "Mauvais produit" }, undefined, revocationKey);
+    expect([other.statusCode, codeOf(other)]).toEqual([409, "IDEMPOTENCY_MISMATCH"]);
+    // One revocation, one withdrawal.
+    const audited = await kit.sql<{ action: string }[]>`
+      SELECT action FROM app.audit_event WHERE target_id = ${idOf(subject)} ORDER BY occurred_at`;
+    expect(audited.map((row) => row.action)).toEqual([
+      "catalog_image.create",
+      "catalog_image.approve",
+      "catalog_image.revoke",
+    ]);
+  });
+
+  it("answers the placeholder for a replacement whose squares aren't made yet, then cards show it once they are", async () => {
+    const family = await catalog.family(screens, `Téléviseur ${word("t")} ${tag}`);
+    const shown = await approved();
+    await catalog.publish(
+      await catalog.save(await studioEntry(idOf(family)), { image: { source: "library", image_id: idOf(shown) } }),
+    );
+    const replacement = await toReview();
+    expect((await decide(replacement, approval({ kind: "representative" }))).statusCode).toBe(201);
+    // Approved, its derive job not run yet.
+    const answer = await revoke(await image(idOf(shown)), {
+      reason: "Mauvais angle",
+      replacement_image_id: idOf(replacement),
+    });
+    expect(answer.statusCode).toBe(201);
+    expect(answer.json<{ entries: Json[] }>().entries).toEqual([
+      { entry: { id: idOf(family), kind: "family", title: expect.any(String) as unknown }, now_shows: "placeholder" },
+    ]);
+    expect(await publicEntry(idOf(family))).not.toHaveProperty("image");
+    await drain();
+    expect((await publicEntry(idOf(family)))["image"]).toMatchObject({
+      id: idOf(replacement),
+      sizes: squaresOf(idOf(replacement)),
+    });
   });
 });
 

@@ -3933,6 +3933,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "a published family whose image was revoked for a replacement, the replacement's squares alone",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).images.showingReplaced }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "a family never published",
         database: "answers",
         params: (world) => ({ entry_id: planted(world).entries.draft }),
@@ -4137,6 +4143,13 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        // Cards showing a library image, its replacement, or none after a revocation (ADR-046).
+        name: "families showing the photo library's images",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).images.word } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "a cursor that isn't one of the search's",
         database: "answers",
         request: () => Promise.resolve({ query: { cursor: random("var") } }),
@@ -4330,10 +4343,17 @@ export const MATRIX: readonly Row[] = [
     operationId: "createCatalogImageReadUrl",
     states: [
       {
+        // `upload_id` isn't the path's: the scanner holds the URL to that upload's checked original.
         name: "a checked image",
         database: "answers",
-        params: (world) => ({ image_id: planted(world).images.review }),
+        params: (world) => ({ image_id: planted(world).images.review, upload_id: planted(world).images.reviewUpload }),
         cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "an image the check refused",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.refused }),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "an image whose file hasn't arrived",

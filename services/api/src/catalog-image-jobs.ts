@@ -14,6 +14,7 @@
 // Each step is safe to run again after a crash; Storage is called with no transaction open (T24); the
 // clock is read after the locks (T1). The log line names the outcome alone (./worker-loop.ts).
 
+import { createHash } from "node:crypto";
 import { finishJob, jobDue, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { newId } from "./ids.ts";
 import { squares, SQUARE_SIDES } from "./media/squares.ts";
@@ -30,6 +31,7 @@ interface ImageFacts {
   decision: "approved" | "rejected" | "revoked" | null;
   derivatives: number;
   upload_id: string;
+  checksum: string | null;
 }
 
 /** Finishes the job with `outcome`, or "superseded" when its claim no longer holds it. */
@@ -51,7 +53,8 @@ async function withdrawInstead(deps: WorkerDeps, job: ClaimedJob): Promise<Deriv
 
 export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Promise<DeriveOutcome> {
   const [image] = await deps.sql<ImageFacts[]>`
-    SELECT decision, derivatives, upload_id FROM app.catalog_image WHERE id = ${job.subjectId}
+    SELECT i.decision, i.derivatives, i.upload_id, u.checksum
+    FROM app.catalog_image i JOIN app.upload u ON u.id = i.upload_id WHERE i.id = ${job.subjectId}
   `;
   if (!image) return done(deps, job, "gone");
   if (image.decision === "revoked") return withdrawInstead(deps, job);
@@ -62,6 +65,10 @@ export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Pro
   const read = await deps.storage.read(PRIVATE_BUCKET.id, checkedPath(image.upload_id), PRIVATE_BUCKET.fileSizeLimit);
   // Approved only once checked, and a checked copy is never removed: Storage lost it.
   if (read.kind !== "found") throw new CatalogImageFault("original_missing");
+  // The bytes Studio approved, by the checksum the check recorded (0017): nothing else goes public.
+  if (createHash("sha256").update(read.bytes).digest("hex") !== image.checksum) {
+    throw new CatalogImageFault("original_changed");
+  }
   let made: Awaited<ReturnType<typeof squares>>;
   try {
     made = await squares(read.bytes);
@@ -83,6 +90,8 @@ export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Pro
       SELECT decision, derivatives FROM app.catalog_image WHERE id = ${job.subjectId} FOR NO KEY UPDATE
     `;
     const now = await deps.clock.sample(tx);
+    // A claim whose lease ran out records nothing: the claim that holds the job now does.
+    if (!(await finishJob(tx, job, now))) return "superseded";
     if (row?.decision === "approved" && row.derivatives === number - 1) {
       // The worker's record keeps Studio's version (0017's `app.keep_catalog_image`).
       await tx`
@@ -90,14 +99,14 @@ export async function deriveCatalogImage(deps: WorkerDeps, job: ClaimedJob): Pro
         SET derivatives = ${number}, sides = ${[...SQUARE_SIDES]}::integer[], updated_at = ${pgInstant(now.epochMicroseconds)}
         WHERE id = ${job.subjectId}
       `;
-      return (await finishJob(tx, job, now)) ? "made" : "superseded";
+      return "made";
     }
     if (row?.decision === "revoked") {
       await jobDue(tx, "catalog_image.withdraw", job.subjectId, newId("job"), now);
-      return (await finishJob(tx, job, now)) ? "revoked" : "superseded";
+      return "revoked";
     }
     // Made meanwhile by another claim.
-    return (await finishJob(tx, job, now)) ? "current" : "superseded";
+    return "current";
   });
 }
 

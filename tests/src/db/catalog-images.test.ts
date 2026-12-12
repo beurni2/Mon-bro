@@ -469,6 +469,65 @@ describe("an image (app.catalog_image)", () => {
     });
   });
 
+  it("ties each decision's fields to that decision while undecided too, never taking a null comparison as a yes", async () => {
+    await rolledBack(sql, async (tx) => {
+      const usr = await user(tx);
+      const { variant } = await catalog(tx);
+      const waiting = await image(tx, await upload(tx, usr), usr);
+      const approved = await approvedImage(tx, usr);
+      for (const fields of [
+        {
+          kind: "representative",
+          rights_basis: "owned",
+          source: "Photo prise par Mon Bro",
+          alt_text: "Sac de riz de 25 kg",
+          approved_by: "usr_admin",
+          approved_at: LATER,
+        },
+        { reason: "Photo floue" },
+        { replacement_id: approved },
+        { exact_for: variant },
+      ]) {
+        const change = { ...fields, version: 2, updated_at: LATER };
+        expect(
+          await sqlState(tx, (sp) => sp`UPDATE app.catalog_image SET ${sp(change)} WHERE id = ${waiting}`),
+          Object.keys(fields).join(", "),
+        ).toBe(CHECK);
+      }
+      // A rejected image names no variant either.
+      const rejected = await image(tx, await upload(tx, usr), usr);
+      await tx`UPDATE app.catalog_image SET decision = 'rejected', reason = 'Photo floue', decided_by = 'usr_admin',
+                 decided_at = ${LATER}, version = 2, updated_at = ${LATER} WHERE id = ${rejected}`;
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.catalog_image SET exact_for = ${variant}, version = 3 WHERE id = ${rejected}`,
+        ),
+      ).toBe(CHECK);
+    });
+  });
+
+  it("keeps a decision's operator and time, and its squares' sides while it has squares", async () => {
+    await rolledBack(sql, async (tx) => {
+      const usr = await user(tx);
+      const img = await approvedImage(tx, usr);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.catalog_image SET decided_by = 'usr_other', version = 3 WHERE id = ${img}`,
+        ),
+      ).toBe(REFUSED);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.catalog_image SET decided_at = ${URL_END}, version = 3 WHERE id = ${img}`,
+        ),
+      ).toBe(REFUSED);
+      await tx`UPDATE app.catalog_image SET derivatives = 1, sides = ${SIDES}::integer[] WHERE id = ${img}`;
+      expect(await sqlState(tx, (sp) => sp`UPDATE app.catalog_image SET sides = '{}' WHERE id = ${img}`)).toBe(CHECK);
+    });
+  });
+
   it("keeps its upload, uploader and creation, raises its version by one each decision, and is never deleted", async () => {
     await rolledBack(sql, async (tx) => {
       const usr = await user(tx);
@@ -543,16 +602,68 @@ describe("a version naming a library image (T64, T71)", () => {
       const [shown] = await tx<{ image_id: string; state: string }[]>`
         SELECT image_id, state FROM app.catalog_version WHERE entry_id = ${family} AND number = 1`;
       expect(shown).toEqual({ image_id: img, state: "published" });
+      // Its draft's image kind alone changed is checked again, as a change of its image.
+      const exact = await image(tx, await upload(tx, usr), usr);
+      await approve(tx, exact, 1, variant);
+      await tx`UPDATE app.catalog_version SET image_id = ${exact}, image_kind = 'exact'
+               WHERE entry_id = ${variant} AND number = 1`;
+      expect(
+        await sqlState(
+          tx,
+          (sp) =>
+            sp`UPDATE app.catalog_version SET image_kind = 'representative' WHERE entry_id = ${variant} AND number = 1`,
+        ),
+      ).toBe(CHECK);
       // A draft that still names it is saved again without it, or with another approved image.
       const replacement = await approvedImage(tx, usr);
       expect(
         await sqlState(
           tx,
           (sp) =>
-            sp`UPDATE app.catalog_version SET image_id = ${replacement} WHERE entry_id = ${variant} AND number = 1`,
+            sp`UPDATE app.catalog_version SET image_id = ${replacement}, image_kind = 'representative'
+                WHERE entry_id = ${variant} AND number = 1`,
         ),
       ).toBe("none");
       expect(await sqlState(tx, (sp) => publish(sp, variant))).toBe("none");
+    });
+  });
+});
+
+describe("the image a version shows (app.image_shown)", () => {
+  const shown = async (tx: TransactionSql, named: string, entry: string) =>
+    (await tx<{ shown: string | null }[]>`SELECT app.image_shown(${named}, ${entry}) AS shown`)[0]?.shown;
+
+  it("is the image while approved, the replacements followed once revoked, and only where it fits the entry", async () => {
+    await rolledBack(sql, async (tx) => {
+      const usr = await user(tx);
+      const { family, variant, other } = await catalog(tx);
+      const representative = await approvedImage(tx, usr);
+      const exact = await image(tx, await upload(tx, usr), usr);
+      await approve(tx, exact, 1, variant);
+      for (const entry of [family, variant, other]) expect(await shown(tx, representative, entry)).toBe(representative);
+      expect(await shown(tx, exact, variant)).toBe(exact);
+      expect(await shown(tx, exact, other)).toBeNull();
+      expect(await shown(tx, exact, family)).toBeNull();
+      // Undecided, rejected, or revoked with no replacement: none.
+      const waiting = await image(tx, await upload(tx, usr), usr);
+      expect(await shown(tx, waiting, family)).toBeNull();
+      const rejected = await image(tx, await upload(tx, usr), usr);
+      await tx`UPDATE app.catalog_image SET decision = 'rejected', reason = 'Photo floue', decided_by = 'usr_admin',
+                 decided_at = ${LATER}, version = 2, updated_at = ${LATER} WHERE id = ${rejected}`;
+      expect(await shown(tx, rejected, family)).toBeNull();
+      const dropped = await approvedImage(tx, usr);
+      await revoke(tx, dropped, 2);
+      expect(await shown(tx, dropped, family)).toBeNull();
+      // A chain: first replaced by second, then second by an exact image of the variant. An entry that
+      // isn't that variant shows none, never another variant's photograph.
+      const first = await approvedImage(tx, usr);
+      const second = await approvedImage(tx, usr);
+      await revoke(tx, first, 2, second);
+      expect(await shown(tx, first, family)).toBe(second);
+      await revoke(tx, second, 2, exact);
+      expect(await shown(tx, first, variant)).toBe(exact);
+      expect(await shown(tx, first, other)).toBeNull();
+      expect(await shown(tx, first, family)).toBeNull();
     });
   });
 });

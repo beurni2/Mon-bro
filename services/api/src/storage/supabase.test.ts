@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readStorageConfig } from "./config.ts";
 import { asAttachment, isNotFound, StorageFault, supabaseStorage } from "./supabase.ts";
+import { fakeStorage } from "./testing.ts";
 
 const KEY = "sb_secret_AbCdEf0123456789_xyz";
 const BASE = "https://abcdefghijklmnopqrst.supabase.co/storage/v1";
@@ -195,6 +196,18 @@ describe("the Supabase storage adapter", () => {
     expect(asAttachment(`${BASE}/object/sign/b/p?token=t`, "a b&c.pdf")).toBe(
       `${BASE}/object/sign/b/p?token=t&download=a%20b%26c.pdf`,
     );
+  });
+
+  it("names a public object's address with no call to Storage, and no other bucket's (ADR-046)", () => {
+    const { seen, fetcher } = recording(() => json(500, {}));
+    const storage = supabaseStorage({ base: BASE, secretKey: KEY }, fetcher);
+    expect(storage.publicUrl("monbro-public", "catalog/img_x/1/160.jpg")).toBe(
+      `${BASE}/object/public/monbro-public/catalog/img_x/1/160.jpg`,
+    );
+    expect(seen).toEqual([]);
+    for (const adapter of [storage, fakeStorage()]) {
+      expect(() => adapter.publicUrl("monbro-private", "checked/upl_x")).toThrow(/only ever the public bucket's/u);
+    }
   });
 
   it("reads an object's bytes, and an absent one as absent", async () => {

@@ -28,7 +28,10 @@ export const MAX_SIDE = 4096;
 export const MAX_PIXELS = 50_000_000;
 /** The most bytes a plain (sequential) image's pixels may take, decoded. */
 export const MAX_DECODED_BYTES = 200_000_000;
-/** The most bytes a progressive JPEG's or an interlaced PNG's pixels may take, decoded: it's decoded whole. */
+/**
+ * The most bytes a progressive JPEG's, an interlaced PNG's or a WebP's pixels may take, decoded: each is
+ * decoded whole (libwebp decodes a whole frame at once).
+ */
 export const MAX_DECODED_BYTES_PROGRESSIVE = 80_000_000;
 /** sharp's time limit on one check, in seconds. */
 export const CHECK_SECONDS = 30;
@@ -113,7 +116,7 @@ export async function checkFile(
   try {
     // The header alone first: what decoding would cost.
     const header = await sharp(bytes, options).metadata();
-    const budget = header.isProgressive ? MAX_DECODED_BYTES_PROGRESSIVE : MAX_DECODED_BYTES;
+    const budget = header.isProgressive || header.format === "webp" ? MAX_DECODED_BYTES_PROGRESSIVE : MAX_DECODED_BYTES;
     if (decodedBytes(header) > budget) return { ok: false, rejection: "unreadable" };
     const image = sharp(bytes, options)
       .timeout({ seconds: CHECK_SECONDS })
