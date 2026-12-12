@@ -30658,7 +30658,7 @@
                           "category_ids": [
                             "cat_alimentation"
                           ],
-                          "family_ids": [],
+                          "families": [],
                           "version": 1,
                           "updated_at": "2026-12-01T11:00:00Z"
                         },
@@ -30669,8 +30669,11 @@
                             "cat_electronique",
                             "cat_televiseurs"
                           ],
-                          "family_ids": [
-                            "prd_smart_tv_43"
+                          "families": [
+                            {
+                              "id": "prd_smart_tv_43",
+                              "title": "Smart TV 43 pouces"
+                            }
                           ],
                           "version": 2,
                           "updated_at": "2026-12-01T11:00:00Z"
@@ -30812,8 +30815,11 @@
                         "cat_electronique",
                         "cat_televiseurs"
                       ],
-                      "family_ids": [
-                        "prd_smart_tv_43"
+                      "families": [
+                        {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        }
                       ],
                       "version": 1,
                       "updated_at": "2026-12-02T08:40:00Z"
@@ -31004,9 +31010,15 @@
                         "cat_electronique",
                         "cat_televiseurs"
                       ],
-                      "family_ids": [
-                        "prd_smart_tv_43",
-                        "prd_smart_tv_32"
+                      "families": [
+                        {
+                          "id": "prd_smart_tv_32",
+                          "title": "Smart TV 32 pouces"
+                        },
+                        {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        }
                       ],
                       "version": 3,
                       "updated_at": "2026-12-02T08:40:00Z"
@@ -31185,8 +31197,11 @@
                           "cat_electronique",
                           "cat_televiseurs"
                         ],
-                        "family_ids": [
-                          "prd_smart_tv_43"
+                        "families": [
+                          {
+                            "id": "prd_smart_tv_43",
+                            "title": "Smart TV 43 pouces"
+                          }
                         ],
                         "version": 2,
                         "updated_at": "2026-12-01T11:00:00Z"
@@ -44022,7 +44037,7 @@
         }
       },
       "ShopTypeChange": {
-        "description": "Change a shop type: the fields given replace the old ones.",
+        "description": "Change a shop type: the fields given replace the old ones. A reason alone changes nothing: a change names its name, categories or families too.",
         "type": "object",
         "properties": {
           "name": {
@@ -44051,10 +44066,33 @@
             },
             "maxItems": 200,
             "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The operator's reason, kept in the audit trail (spec §19)."
           }
         },
         "additionalProperties": false,
-        "minProperties": 1
+        "anyOf": [
+          {
+            "required": [
+              "name"
+            ]
+          },
+          {
+            "required": [
+              "category_ids"
+            ]
+          },
+          {
+            "required": [
+              "family_ids"
+            ]
+          }
+        ]
       },
       "ShopTypeCreate": {
         "description": "A new shop type.",
@@ -44091,6 +44129,13 @@
             },
             "maxItems": 200,
             "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The operator's reason, kept in the audit trail (spec §19)."
           }
         },
         "additionalProperties": false
@@ -47028,7 +47073,7 @@
           "id",
           "name",
           "category_ids",
-          "family_ids",
+          "families",
           "version",
           "updated_at"
         ],
@@ -47049,13 +47094,12 @@
               "description": "An opaque id."
             }
           },
-          "family_ids": {
+          "families": {
             "type": "array",
             "items": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$",
-              "description": "An opaque id."
-            }
+              "$ref": "#/components/schemas/CatalogFamilyRef"
+            },
+            "description": "Its families, by name, each with Studio's current title: its draft's, else its latest published one. A write names them by `family_ids`."
           },
           "version": {
             "type": "integer",
