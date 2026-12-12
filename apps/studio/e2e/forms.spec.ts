@@ -98,6 +98,23 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioCategory: "example=web-category-televiseurs-draft" },
   },
+  {
+    path: "/catalogue/types?type=sht_electronique_tv&famille=smart",
+    heading: "Types de boutique",
+    forms: 2,
+    choices: {
+      listStudioShopTypes: "example=web-shop-types",
+      listStudioCategories: "example=web-categories",
+      previewShopType: "example=web-shop-type-preview",
+      listStudioCatalog: "example=web-family-search",
+    },
+  },
+  {
+    path: "/catalogue/types/nouveau",
+    heading: "Créer un type de boutique",
+    forms: 1,
+    choices: { listStudioCategories: "example=web-categories" },
+  },
   { path: "/boutiques", heading: "Vérification des boutiques", forms: 0 },
   {
     path: "/boutiques/ver_maison_awa",
@@ -153,7 +170,10 @@ async function formsOf(page: Page): Promise<Form[]> {
         name: form.className || form.getAttribute("aria-labelledby") || form.outerHTML.slice(0, 80),
         method: form.method,
         action: form.getAttribute("action"),
-        declaredGet: form.getAttribute("method")?.toLowerCase() === "get",
+        // A search declares GET, or is next/form's (`role="search"`), which may not declare a method.
+        declaredGet:
+          form.getAttribute("method")?.toLowerCase() === "get" ||
+          (form.method === "get" && form.getAttribute("role") === "search"),
         sendable: senders.length === 0 || senders.some((sender) => !sender.disabled),
       };
     }),
@@ -259,5 +279,69 @@ test.describe("before the page's scripts run", () => {
     const created = (await seenByApi()).filter((r) => r.method === "POST" && r.path === "/v1/studio/categories");
     expect(created).toHaveLength(1);
     expect(created[0]?.body).toMatchObject({ name: "Réfrigérateurs" });
+  });
+
+  test("a shop type's change goes to Studio's server, and the page it answers with keeps what was typed (cat §3.1)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      listStudioShopTypes: "example=web-shop-types",
+      listStudioCategories: "example=web-categories",
+      previewShopType: "example=web-shop-type-preview",
+      updateShopType: "example=web-shop-type-name-taken",
+    });
+    const here = "/catalogue/types";
+    await page.goto(`${here}?type=sht_electronique_tv`);
+    await expect(title(page)).toHaveText("Types de boutique");
+    expect(refused).toBeGreaterThan(0);
+    const name = page.getByRole("textbox", { name: "Nom du type" });
+    await name.fill("Alimentation générale");
+    await page.getByRole("checkbox", { name: "Smart TV 43 pouces", exact: true }).uncheck();
+    await page.getByRole("textbox", { name: "Motif" }).fill("Renommer le type.");
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Enregistrer ces associations" }).click();
+    await pressed;
+    await expect(page.getByText("Un autre type porte déjà ce nom.")).toBeVisible();
+    await expect(name).toHaveValue("Alimentation générale");
+    await expect(page.getByRole("checkbox", { name: "Smart TV 43 pouces", exact: true })).not.toBeChecked();
+    await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Renommer le type.");
+    const patches = (await seenByApi()).filter((r) => r.method === "PATCH");
+    expect(patches.map((r) => [r.path, r.ifMatch, r.body])).toEqual([
+      [
+        "/v1/studio/shop-types/sht_electronique_tv",
+        '"2"',
+        { name: "Alimentation générale", family_ids: [], reason: "Renommer le type." },
+      ],
+    ]);
+  });
+
+  test("a shop type changed meanwhile, pressed before the scripts run, is said, with what was typed laid over it (T54)", async ({
+    page,
+    context,
+  }) => {
+    const choices = {
+      listStudioShopTypes: "example=web-shop-types",
+      listStudioCategories: "example=web-categories",
+      previewShopType: "example=web-shop-type-preview",
+      listStudioCatalog: "example=web-family-search",
+    };
+    await signIn(context, choices);
+    const here = "/catalogue/types";
+    await page.goto(`${here}?type=sht_electronique_tv&famille=smart+tv`);
+    await expect(title(page)).toHaveText("Types de boutique");
+    expect(refused).toBeGreaterThan(0);
+    await page.getByRole("checkbox", { name: "Smart TV 32 pouces", exact: true }).check();
+    await page.getByRole("textbox", { name: "Motif" }).fill("Ajouter les 32 pouces.");
+    // Another operator renames the type meanwhile: the page answering the press reads it at version 3.
+    await mock(context, { ...choices, listStudioShopTypes: "example=web-shop-types-renamed" });
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Enregistrer ces associations" }).click();
+    await pressed;
+    await expect(page.getByRole("heading", { name: "Type modifié entre-temps" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Nom du type" })).toHaveValue("Télévision");
+    await expect(page.getByRole("checkbox", { name: "Smart TV 32 pouces", exact: true })).toBeChecked();
+    await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Ajouter les 32 pouces.");
+    expect((await seenByApi()).filter((r) => r.method === "PATCH")).toEqual([]);
   });
 });
