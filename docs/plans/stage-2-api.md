@@ -160,6 +160,8 @@ Cat §14.3's phases B and C: registrations, the one predicate every demand surfa
 
 ### 5.1 Slice 2c, Mes produits and the eligibility predicate (`api/st2-registrations`)
 
+In detail, in three PRs (registrations; the predicate and the counts; `dev`'s Stage 2 shops), with ADR-052 and ADR-053 proposed: `docs/plans/stage-2-registrations.md`. Its two migrations are 0018 and 0019, so slice 2d's becomes 0020 and later ones move by one.
+
 - **Routes:** Mes produits (section 3); `searchCatalog`'s counts.
 - **Migration 0018:**
     - `branch_product`, the repository's name for cat §11's branch registration: the branch, the variant, the condition (new or used), its state (active, paused, removed), its availability (unknown, available, unavailable), `confirmed_at`, its version; unique per branch, variant and condition; a removed row kept for history;

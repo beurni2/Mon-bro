@@ -478,8 +478,9 @@ describe("publishing (publishCatalogEntry)", () => {
     const id = second["id"] as string;
     const view = await preview(id);
     expect(checksOf(view)).toEqual({ ...ALL_PASS, duplicates: false });
+    // A probable duplicate: the operator may name it different.
     expect(view.json<Json>()["duplicates"]).toEqual([
-      { id: firstId, kind: "family", title: `Smart TV probable ${tag}` },
+      { id: firstId, kind: "family", title: `Smart TV probable ${tag}`, nameable: true },
     ]);
     const refused = await publish(id, 1, 1);
     expect([refused.statusCode, failedOf(refused)]).toEqual([409, ["duplicates"]]);
@@ -496,7 +497,7 @@ describe("publishing (publishCatalogEntry)", () => {
     const twin = await variant(id, { brand: "SAHEL", model: "s-43", title: `Sahel S43 jumeau ${tag}` });
     const twinView = await preview(twin["id"] as string);
     expect(twinView.json<Json>()["duplicates"]).toEqual([
-      { id: tv["id"], kind: "variant", title: (tv["published"] as Json)["title"] },
+      { id: tv["id"], kind: "variant", title: (tv["published"] as Json)["title"], nameable: true },
     ]);
     expect((await publish(twin["id"] as string, 1, 1, { notDuplicates: [tv["id"] as string] })).statusCode).toBe(201);
   });
@@ -507,7 +508,10 @@ describe("publishing (publishCatalogEntry)", () => {
     // A family whose folded name is a product's of the category.
     const same = await family({ title: `SMART-TV UNIQUE ${tag}` });
     const view = await preview(same["id"] as string);
-    expect(view.json<Json>()["duplicates"]).toEqual([{ id: firstId, kind: "family", title: `Smart TV unique ${tag}` }]);
+    // Probable, but Stage 1's product holds its name: not nameable.
+    expect(view.json<Json>()["duplicates"]).toEqual([
+      { id: firstId, kind: "family", title: `Smart TV unique ${tag}`, nameable: false },
+    ]);
     const named = await publish(same["id"] as string, 1, 1, { notDuplicates: [firstId] });
     expect([named.statusCode, failedOf(named)]).toEqual([409, ["duplicates"]]);
     // A variant with another's equivalence key: its family, brand, model, pack and attributes.
@@ -526,7 +530,9 @@ describe("publishing (publishCatalogEntry)", () => {
     const takenView = await preview(taken["id"] as string);
     // Not a probable duplicate (other attributes), only a Stage 1 row in the way: the check still fails.
     expect(checksOf(takenView)).toEqual({ ...ALL_PASS, duplicates: false });
-    expect((takenView.json<Json>()["duplicates"] as Json[]).map((ref) => ref["id"])).toEqual([planted.id]);
+    expect(takenView.json<Json>()["duplicates"]).toEqual([
+      { id: planted.id, kind: "variant", title: expect.any(String) as unknown, nameable: false },
+    ]);
     // Only a probable duplicate may be named different: naming a Stage 1 row in the way is refused.
     const named2 = await publish(taken["id"] as string, 1, 1, { notDuplicates: [planted.id] });
     expect([named2.statusCode, codeOf(named2), paramOf(named2)]).toEqual([422, "INVALID_REQUEST", "not_duplicate_ids"]);

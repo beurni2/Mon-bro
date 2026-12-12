@@ -3962,7 +3962,7 @@
       "post": {
         "operationId": "registerBranchProducts",
         "summary": "Register products at a branch",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk; FQ41): registers the published variants the branch sells, each in a condition, explicitly (cat §5.2, §12.1). Each row is registered, unchanged (already active) or rejected with its reason, and a rejected row is never active. One Idempotency-Key per batch: a retry returns the first answer. A registration grants demand only through the eligibility predicate (T65); it needs no price or stock count.",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk; FQ41): registers the published variants the branch sells, each in a condition, explicitly (cat §5.2, §12.1). Each row is registered, unchanged (already active or paused) or rejected with its reason, and a rejected row is never active. One Idempotency-Key per batch: a retry returns the first answer. A registration grants demand only through the eligibility predicate (T65); it needs no price or stock count.",
         "parameters": [
           {
             "name": "branch_id",
@@ -5955,7 +5955,7 @@
       "get": {
         "operationId": "listBranchStock",
         "summary": "Read a branch's stock",
-        "description": "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant.",
+        "description": "For the branch's staff (M11; spec §9): on hand, free, reserved and pooled for each variant, in each condition it holds (ADR-052).",
         "parameters": [
           {
             "name": "branch_id",
@@ -5974,6 +5974,14 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "condition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemCondition"
             }
           },
           {
@@ -6023,6 +6031,7 @@
                             "id": "var_smart_tv_43",
                             "label": "Smart TV 43 pouces"
                           },
+                          "condition": "new",
                           "counts": {
                             "on_hand": 50,
                             "free": 15,
@@ -6135,7 +6144,7 @@
       "post": {
         "operationId": "recordStockMovement",
         "summary": "Record a stock movement",
-        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT.",
+        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published) answers INVALID_REQUEST naming `condition`. Until ADR-052's contract step, a branch holds one condition of a variant: a movement in the other answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "branch_id",
@@ -6183,6 +6192,7 @@
                         "id": "var_smart_tv_43",
                         "label": "Smart TV 43 pouces"
                       },
+                      "condition": "new",
                       "reason": "received",
                       "on_hand_delta": 10,
                       "free_delta": 10,
@@ -6365,6 +6375,14 @@
             }
           },
           {
+            "name": "condition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemCondition"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -6413,6 +6431,7 @@
                             "id": "var_smart_tv_43",
                             "label": "Smart TV 43 pouces"
                           },
+                          "condition": "new",
                           "reason": "count",
                           "on_hand_delta": -1,
                           "free_delta": -1,
@@ -22698,7 +22717,8 @@
                         {
                           "id": "var_smart_tv_32_generique",
                           "kind": "variant",
-                          "title": "Smart TV 32 pouces"
+                          "title": "Smart TV 32 pouces",
+                          "nameable": true
                         }
                       ],
                       "card": {
@@ -32642,7 +32662,7 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Studio roles: admin.",
+        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Until ADR-052's contract step, a target holding the other condition at a branch where the duplicate holds units answers INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -32686,7 +32706,8 @@
                       "affected": {
                         "branches": 1,
                         "stock_lines": 1,
-                        "units": 2
+                        "units": 2,
+                        "registrations": 1
                       },
                       "expires_at": "2026-12-02T09:10:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
@@ -32826,7 +32847,7 @@
       "post": {
         "operationId": "mergeVariants",
         "summary": "Merge a duplicate variant",
-        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). A preview that's expired, or whose variants or stock changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED. Studio roles: admin.",
+        "description": "Applies the preview: the duplicate points at the target and its history is kept, so no existing agreement changes (spec §19, §26). At each branch, a `merge_out` and a `merge_in` movement move its units into the target's line through the ledger (T22, T24). Each of the duplicate's registrations moves to the target, or is removed where the branch has the target registered in that condition already or the target's catalog entry doesn't allow it (ADR-053). A preview that's expired, or whose variants, stock or registrations changed since, answers PREVIEW_STALE; a duplicate that has units reserved or pooled since answers UNITS_COMMITTED. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -37003,7 +37024,7 @@
         "additionalProperties": false
       },
       "BranchProductUnchanged": {
-        "description": "The row asked for what already held: an active registration registered again, or a change to the state it has.",
+        "description": "The row asked for what already held: an active or paused registration registered again (`updateBranchProducts` resumes or changes it), or a change to the state it has.",
         "type": "object",
         "required": [
           "outcome",
@@ -38843,6 +38864,32 @@
         },
         "additionalProperties": false
       },
+      "CatalogPublishDuplicate": {
+        "description": "An entry the duplicates check lists, by id, kind and title, and whether the operator may name it as different.",
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogEntryKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "nameable": {
+            "type": "boolean",
+            "description": "true: a probable duplicate by exact attributes, which `not_duplicate_ids` may name as different. false: an entry whose name, label or identity the catalog already holds (FQ78), which nothing the operator names resolves; naming it answers INVALID_REQUEST `not_duplicate_ids` when it isn't also a probable one, and the publication fails `duplicates` either way. The API always sends it; it is optional only so that a client written before it still reads the answer."
+          }
+        }
+      },
       "CatalogPublishPreview": {
         "description": "What publishing the draft would do (cat §3.2): each check, the probable duplicates by exact attributes, and the public card exactly as buyers and shops will read it, for the mobile preview. The exact lookup waits for no index job.",
         "type": "object",
@@ -38879,9 +38926,9 @@
           "duplicates": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StudioCatalogEntryRef"
+              "$ref": "#/components/schemas/CatalogPublishDuplicate"
             },
-            "description": "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve. `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog."
+            "description": "Published entries with the same exact attributes (a family: a title or alias folded the same; a variant: no model on one side matches any), which publishing names as not duplicates, or Studio merges instead; then the entries whose name, label or identity the catalog already holds, archived or merged ones too (FQ78), which naming doesn't resolve (`nameable` false, as is a probable one the catalog also holds). `duplicates` may fail with none listed: a title with nothing to fold, an identity too long to keep, or a name held outside the catalog."
           },
           "card": {
             "$ref": "#/components/schemas/CatalogEntry"
@@ -44504,6 +44551,9 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
           "counted_on_hand": {
             "type": "integer",
             "minimum": 0,
@@ -44575,6 +44625,9 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
           },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
           "quantity": {
             "type": "integer",
             "minimum": 1,
@@ -44597,10 +44650,11 @@
         "additionalProperties": false
       },
       "StockLine": {
-        "description": "One variant's stock at a branch.",
+        "description": "One variant's stock at a branch, in one condition (ADR-052).",
         "type": "object",
         "required": [
           "variant",
+          "condition",
           "counts",
           "version",
           "updated_at"
@@ -44608,6 +44662,9 @@
         "properties": {
           "variant": {
             "$ref": "#/components/schemas/VariantRef"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "counts": {
             "$ref": "#/components/schemas/StockCounts"
@@ -44632,6 +44689,7 @@
           "id",
           "branch_id",
           "variant",
+          "condition",
           "reason",
           "on_hand_delta",
           "free_delta",
@@ -44655,6 +44713,9 @@
           },
           "variant": {
             "$ref": "#/components/schemas/VariantRef"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "reason": {
             "$ref": "#/components/schemas/StockMovementReason"
@@ -44720,7 +44781,7 @@
         }
       },
       "StockMovementCreate": {
-        "description": "A stock movement a branch records (M11), by its reason. In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
+        "description": "A stock movement a branch records (M11), by its reason, on the line of its variant in its `condition`, new when left out (ADR-052). In Stage 1 nothing is reserved or pooled yet, so a movement that would take free stock below zero answers STOCK_CONFLICT and records nothing. How a discrepancy or a count against promised units is recorded (spec §9: record it, pause new allocations, involve operations, never cancel a promise silently) is settled with Stage 2's reservations, before any unit can be promised.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/StockReceipt"
@@ -44779,7 +44840,7 @@
         ]
       },
       "StockPage": {
-        "description": "A page of a branch's stock lines, by variant label.",
+        "description": "A page of a branch's stock lines, by variant label, then condition (new first).",
         "type": "object",
         "required": [
           "items"
@@ -44816,6 +44877,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "quantity": {
             "type": "integer",
@@ -44855,6 +44919,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "The variant moved: an active variant. A merged or archived one answers STATE_CONFLICT."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
           },
           "quantity": {
             "type": "integer",
@@ -45566,7 +45633,7 @@
           "registrations": {
             "type": "integer",
             "minimum": 0,
-            "description": "Active branch registrations of it (or, for a family, of its variants)."
+            "description": "Branch registrations of it in state active (or, for a family, of its variants), an archived variant's too, which grant nothing and only a removal changes."
           },
           "version": {
             "type": "integer",
@@ -48774,6 +48841,11 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Units on hand those lines hold."
+              },
+              "registrations": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c."
               }
             }
           },

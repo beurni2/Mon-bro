@@ -966,6 +966,57 @@ function historyAfterMerge() {
   };
 }
 
+/**
+ * A batch of registrations (registerBranchProducts; M07) at `at`, as `kind` names it: a new variant
+ * (one of a fresh mergeable pair) and the world's family (rejected: a family is never registered);
+ * the same key and body sent just before by a caller who may at the first branch (a replay: the step
+ * registers, the cell's request replays); or without a key.
+ */
+function registrationBatch(kind: "fresh" | "replay" | "keyless", at: (w: ReturnType<typeof planted>) => string) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const branchId = at(w);
+    const fresh = (await w.mergeable()).target;
+    const body = {
+      selections: [
+        { variant_id: fresh, condition: "new" },
+        { variant_id: w.entries.family, condition: "new" },
+        { variant_id: w.catalog.variant, condition: "new" },
+      ],
+      confirmed: true,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && FIRST_PROPOSERS.includes(role)) {
+      await inject({
+        method: "POST",
+        url: `/v1/branches/${branchId}/products`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "branch" },
+      });
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A batch of changes (updateBranchProducts; M07) naming the registration `which`: a confirmation at
+ * its version now, one at a version it hasn't reached (rejected, version_conflict), or one without a
+ * key.
+ */
+function changeBatch(kind: "confirm" | "stale" | "keyless", which: "first" | "competitor") {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.registrations[which];
+    const version = await w.registrationVersion(id);
+    const body = {
+      changes: [{ action: "confirm", registration_id: id, expected_version: kind === "stale" ? version + 5 : version }],
+      confirmed: true,
+    };
+    return { body, headers: keyed(kind === "keyless").headers };
+  };
+}
+
 /** The cells of a read of a branch's stock: `cell` for those who read the branch (`readers`), anyone else NOT_FOUND. */
 const stockReaders = (readers: readonly Role[], cell: Cell) =>
   shopCells(Object.fromEntries(readers.map((role) => [role, cell])));
@@ -2908,6 +2959,143 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ variant_id: unknownId("var") }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Mes produits (M07; cat §5.1; T20): the branch's own staff, each registration with its variant's
+    // card; a registration's id and time are its branch's staff's alone (world.ts plantRegistrations).
+    operationId: "listBranchProducts",
+    states: [
+      {
+        name: "the first branch's products",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "the available ones, a page of one",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: queried({ availability: "available", limit: "1" }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a cursor at the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).registrations.competitor } }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor's products",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
+      },
+      {
+        name: "the suspended branch's products, none",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: stockReaders(SUSPENDED_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A batch of registrations (M07; cat §5.2, §12.1; T20, T54): whoever holds a catalog task at the
+    // branch (the owner, a manager, a sales clerk: decide.ts `catalog.register`); its cashier and
+    // finance FORBIDDEN; anyone else NOT_FOUND. Each row registered, unchanged or rejected.
+    operationId: "registerBranchProducts",
+    states: [
+      {
+        name: "a batch at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: registrationBatch("fresh", (w) => w.shops.branch),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: registrationBatch("replay", (w) => w.shops.branch),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "a batch without a key",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: registrationBatch("keyless", (w) => w.shops.branch),
+        cells: proposerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a batch at the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: registrationBatch("fresh", (w) => w.shops.competitorBranch),
+        cells: shopCells({ "seller.competing_branch": ofBranch(201) }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: registrationBatch("fresh", () => unknownId("brn")),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A batch of changes (M07; cat §5.2, §5.3; T7, T20, T54): the same people; a registration that
+    // isn't the branch's answers the batch as none, naming `changes`.
+    operationId: "updateBranchProducts",
+    states: [
+      {
+        name: "a confirmation at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: changeBatch("confirm", "first"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "a version the registration hasn't reached",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: changeBatch("stale", "first"),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
+        name: "the competitor's registration named at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: changeBatch("confirm", "competitor"),
+        cells: proposerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "a batch without a key",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: changeBatch("keyless", "first"),
+        cells: proposerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a confirmation at the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: changeBatch("confirm", "competitor"),
+        cells: shopCells({ "seller.competing_branch": ofBranch(201) }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: changeBatch("confirm", "first"),
+        cells: shopCells({}),
       },
     ],
   },

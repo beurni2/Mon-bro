@@ -564,7 +564,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
           { check: "family", passed: true },
         ],
         publishable: false,
-        duplicates: [{ id: "var_smart_tv_32_generique", kind: "variant", title: "Smart TV 32 pouces" }],
+        duplicates: [{ id: "var_smart_tv_32_generique", kind: "variant", title: "Smart TV 32 pouces", nameable: true }],
         card: variantEntry(telesahel32Card, familyTv32, { status: "published", conditions: ["new"] }),
         server_time: SERVER_TIME,
       },

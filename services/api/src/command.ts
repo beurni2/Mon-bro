@@ -323,14 +323,15 @@ export interface AuditEvent {
     | "category"
     | "catalog_entry"
     | "shop_type"
-    | "catalog_image";
+    | "catalog_image"
+    | "branch_product";
   readonly targetId: string;
   /**
    * Always given, except with an approval, an accept or a match, whose reasons the contract makes
    * optional (db/migrations/0008, 0010), with a category's creation and its schema's saves and
    * publications (0014), with a catalog entry's creation, saves, discards and publications (0015),
-   * with a shop type's creation and changes (0016), and with a library image's creation and approval
-   * (0017).
+   * with a shop type's creation and changes (0016), with a library image's creation and approval
+   * (0017), and with a branch's registrations and their changes (0018).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -357,7 +358,9 @@ export interface OutboxEvent {
     | "catalog_entry.published"
     | "catalog_entry.archived"
     | "catalog_image.approved"
-    | "catalog_image.revoked";
+    | "catalog_image.revoked"
+    | "branch_product.registered"
+    | "branch_product.changed";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -367,7 +370,8 @@ export interface OutboxEvent {
     | "feature_switch"
     | "category"
     | "catalog_entry"
-    | "catalog_image";
+    | "catalog_image"
+    | "branch_product";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;
