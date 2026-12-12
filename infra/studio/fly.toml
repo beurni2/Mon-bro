@@ -5,8 +5,11 @@
 #
 # Only public values are set here (T57): the API's address is the contract's `dev` server. The
 # cookie key, MONBRO_STUDIO_COOKIE_KEY, was staged on the app by `ops keys`; Studio refuses to start
-# without either (apps/studio/instrumentation.ts). tools/ops/src/deploy-files.test.ts reads this
-# file against the Dockerfile and the repository.
+# without either (apps/studio/instrumentation.ts). SUPABASE_URL is the project's public address (its
+# Storage host among others), the API's own, whose Storage paths Studio's CSP will allow for the photo
+# library's signed uploads and reads and its public squares (S02; ADR-046). T15: the browser's only
+# write to Supabase is its upload to the URL the API signed; it reads only at URLs the API issued.
+# tools/ops/src/deploy-files.test.ts reads this file against the Dockerfile and the repository.
 
 app = "monbro-studio-dev"
 primary_region = "cdg"
@@ -19,6 +22,7 @@ kill_timeout = 30
 
 [env]
   MONBRO_API_URL = "https://monbro-api-dev.fly.dev"
+  SUPABASE_URL = "https://ysffgnrklsuomorlvqfb.supabase.co"
 
 # `dev` pays for what it uses: Studio stops when idle and starts on the next request.
 [http_service]
