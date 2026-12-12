@@ -322,7 +322,8 @@ describe("opening the account", () => {
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
     const mismatch = reasonIn(await open(reasonState(), newCase, "tok", undefined));
     expect(mismatch.caseCommand.key).not.toBe(CASE_KEY);
-    expect(mismatch.caseUnanswered).toBeUndefined();
+    // The API keeps a key's receipt only for a command it made: a case was opened under this key.
+    expect(mismatch.caseUnanswered).toBe(CASE_KEY);
   });
 
   it("takes a resolved case out of the list and keeps the reason's form", async () => {

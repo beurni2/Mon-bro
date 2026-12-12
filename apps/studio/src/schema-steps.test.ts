@@ -204,6 +204,14 @@ describe("publish", () => {
     expect(await publish(first, TARGET, REASON, "tok", undefined)).toEqual({ ended: false, published: 2 });
   });
 
+  it("keeps the doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const first = publishState(await publish(FRESH, TARGET, REASON, "tok", undefined)).state as PublishForm;
+    expect(publishState(await publish(first, TARGET, REASON, "tok", undefined)).state).toMatchObject({
+      unanswered: KEY,
+    });
+  });
+
   it("reads the page again when the draft changed, the reason and the doubt kept", async () => {
     called.mockResolvedValueOnce(refusal(412, "VERSION_CONFLICT"));
     const doubtful: PublishForm = { ...FRESH, command: { key: KEY, sentFor: "x".repeat(43) }, unanswered: KEY };
@@ -468,6 +476,15 @@ describe("saveDraft", () => {
     });
   });
 
+  it("keeps the doubt through a throttle, which the API answers before it reads the version", async () => {
+    called.mockResolvedValueOnce(ok(televiseurs())).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(saveState(await saveDraft(SAVE, json(wider), true, "tok", undefined))).toEqual({
+      view: "form",
+      problem: { kind: "refused", reference: "req_rate_limited" },
+      unanswered: true,
+    });
+  });
+
   it("says the category is gone, refused or unanswered when it can't be read", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     expect(saveState(await saveDraft(SAVE, json(wider), false, "tok", undefined))).toEqual({
@@ -613,6 +630,14 @@ describe("createCategory", () => {
       created: "cat_maison",
     });
     expect(called.mock.calls[1]?.[1]).toMatchObject({ idempotencyKey: KEY });
+  });
+
+  it("keeps a creation in doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const first = createState(await createCategory(NEW, "Maison", "", "tok", undefined)) as CreateForm;
+    expect(createState(await createCategory(first, "Maison", "", "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+    });
   });
 
   it("shows the refused state after FORBIDDEN, ends the session after 401, takes a new key after a mismatch", async () => {

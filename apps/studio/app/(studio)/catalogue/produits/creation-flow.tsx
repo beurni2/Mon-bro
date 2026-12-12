@@ -22,8 +22,6 @@ import type { CreateProblem, CreateState } from "./creation.ts";
 import { EntryFields, invalidText, placed, UNLOCKED } from "./entry-fields.tsx";
 
 const BACK = "/catalogue/produits";
-/** No key yet: the server makes one (./creation.ts createStateOf). */
-const START: CreateState = { view: "form", command: { key: "", sentFor: null } };
 
 function ProblemPanel({
   kind,
@@ -93,6 +91,7 @@ export function CreationFlow({
   badge,
   category,
   here,
+  initial,
 }: {
   readonly kind: EntryKind;
   /** The category's id for a family, the family's for a variant. */
@@ -107,8 +106,11 @@ export function CreationFlow({
   readonly category: string;
   /** This page's address, loaded afresh for a new form. */
   readonly here: string;
+  /** The form's state with its key, made by the page's server (./creation.ts createStateOf): a form
+   * pressed before the page's scripts run, or sent twice, carries that key, never a new one (T54). */
+  readonly initial: CreateState;
 }) {
-  const [state, act, pending] = useActionState(createStep, START);
+  const [state, act, pending] = useActionState(createStep, initial);
   const [values, setValues] = useState<FormValues>(EMPTY);
   // The form as a refusal found it: a field changed since no longer says it was refused.
   const [refused, setRefused] = useState<{ readonly from: CreateState; readonly values: FormValues } | null>(null);
@@ -164,7 +166,7 @@ export function CreationFlow({
           ))}
         </StatusPanel>
       )}
-      <form onSubmit={sendWith(act)} className="recordgrid" noValidate>
+      <form action={act} onSubmit={sendWith(act)} className="recordgrid" noValidate>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="parent" value={parent} />
         <div className="stack">

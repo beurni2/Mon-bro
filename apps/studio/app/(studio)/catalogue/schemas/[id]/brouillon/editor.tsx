@@ -39,6 +39,7 @@ import {
   type SchemaInvalidFields,
 } from "../../../../../../src/schemas.ts";
 import { t } from "../../../../../../src/strings.ts";
+import { useHydrated } from "../../../../../use-hydrated.ts";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { sendWith } from "../../../produits/[id]/flow.tsx";
@@ -99,6 +100,7 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
   // The attributes as last sent, so a refusal shows only while its field is as sent.
   const [sent, setSent] = useState<readonly AttributeForm[] | null>(null);
   const focusNext = useRef<string | null>(null);
+  const hydrated = useHydrated();
   const shown = useRef<SaveState | null>(null);
 
   const forms = rows.map((row) => row.form);
@@ -183,6 +185,7 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
   const invalidCount = Object.keys(invalid).length;
   return (
     <form
+      action={act}
       onSubmit={(event) => {
         setSent(forms);
         sendWith(act)(event);
@@ -277,7 +280,9 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
         </div>
       </section>
       <div className="actions-row">
-        <button type="submit" className="primary" disabled={pending || changed}>
+        {/* The attributes go as the scripts keep them: before they run, the form would send the draft
+            as the page was given, not as typed, so the button waits for them. */}
+        <button type="submit" className="primary" disabled={pending || changed || !hydrated}>
           {pending ? t("catalog.schemas.saving") : t("catalog.schemas.save")}
         </button>
         <Link className="link-button" href={`/catalogue/schemas/${encodeURIComponent(base.id)}`} prefetch={false}>

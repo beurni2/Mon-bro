@@ -18,6 +18,7 @@ import {
   commandOf,
   digestOf,
   keyFor,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -167,7 +168,11 @@ export async function create(
     const unanswered = unansweredAfter(from.unanswered, command.key, false);
     return stay({ view: "form", command, ...unansweredOf(unanswered), problem: { kind: "unreachable" } });
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.kind === "error" && settlesDoubt(result.error.code),
+  );
   const doubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "unreachable") return stay({ view: "form", command, ...doubt, problem: { kind: "unreachable" } });
   switch (result.error.code) {

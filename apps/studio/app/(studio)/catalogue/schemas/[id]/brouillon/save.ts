@@ -10,7 +10,8 @@
 //   says, the save is done (perhaps by the attempt in doubt); otherwise the editor shows it changed,
 //   keeps the operator's form and lets them take the draft saved or keep their own.
 // - A save that got no answer is in doubt; the next save reads the category first, as above. Any
-//   answer of the API but VERSION_CONFLICT settles the doubt: a save that went through would have
+//   answer of the API but VERSION_CONFLICT and a throttle (given before the version is read)
+//   settles the doubt: a save that went through would have
 //   moved the version, and the API checks `If-Match` before the schema's rules (the body's shape,
 //   checked before it, Studio checks itself). VERSION_CONFLICT reads the category again: moved, it
 //   is shown as above; at the form's version still, the answers disagree and nothing is claimed.
@@ -18,6 +19,7 @@
 //   version gave another meaning; NOT_FOUND, the category is gone (T7); FORBIDDEN shows the refused
 //   state; 401 ends the session. A category holding a type Studio doesn't know is never saved.
 import { call, type ApiResult } from "../../../../../../src/api.ts";
+import { settlesDoubt } from "../../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import {
   categoryIdOf,
@@ -184,7 +186,8 @@ export async function saveDraft(
             : { kind: "refused", reference: result.error.request_id },
       });
     default:
-      // Any other answer settles the doubt: the version hadn't moved.
-      return failure(result, false);
+      // Any other answer settles the doubt (the version hadn't moved), but one the API gives before it
+      // reads the version, such as a throttle (src/command.ts settlesDoubt).
+      return failure(result, doubt && !settlesDoubt(result.error.code));
   }
 }

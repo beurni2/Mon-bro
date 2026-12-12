@@ -378,6 +378,17 @@ describe("creating an entry", () => {
     ]);
   });
 
+  it("keeps a creation in doubt through a throttle, which the API answers before it looks up the key", async () => {
+    const parent = { kind: "family", id: "cat_televiseurs" } as const;
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(unreachable);
+    const lost = await create(fresh(), parent, familyForm(), "tok", undefined);
+    if (lost.ended || "created" in lost || lost.state.view !== "form") throw new Error("outcome");
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(refusal("RATE_LIMITED"));
+    expect(await create(lost.state, parent, familyForm(), "tok", undefined)).toMatchObject({
+      state: { unanswered: "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70" },
+    });
+  });
+
   it("keeps a creation answered with an id Studio won't open in doubt, so its retry gets the same receipt (T54)", async () => {
     const parent = { kind: "family", id: "cat_televiseurs" } as const;
     called.mockResolvedValueOnce(ok(CATEGORIES));

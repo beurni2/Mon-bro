@@ -279,6 +279,13 @@ describe("a merge that got no answer", () => {
       unanswered: "*",
     });
   });
+
+  it("keeps the doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const doubtful = stateIn(await applyMerge(previewing(), ALL, "Même TV", "tok", undefined));
+    if (doubtful.view !== "preview") throw new Error("still the preview");
+    expect(stateIn(await applyMerge(doubtful, ALL, "Même TV", "tok", undefined))).toMatchObject({ unanswered: KEY });
+  });
 });
 
 describe("a preview whose time ran out in the page", () => {

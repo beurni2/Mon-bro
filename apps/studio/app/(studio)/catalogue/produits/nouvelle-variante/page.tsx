@@ -20,6 +20,7 @@ import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { createStateOf } from "../creation.ts";
 import { CreationFlow } from "../creation-flow.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.create.pageVariant") };
@@ -136,6 +137,7 @@ export default async function NewVariantPage({
       badge={badge}
       category=""
       here={`${HERE}?famille=${encodeURIComponent(entry.id)}`}
+      initial={createStateOf(null)}
     />
   );
 }

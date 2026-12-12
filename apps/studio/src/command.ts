@@ -64,10 +64,18 @@ export function unansweredAfter(previous: string | undefined, key: string, answe
   return previous === undefined || previous === key ? key : "*";
 }
 
-/** Whether an error answer settles an attempt in doubt: every one does but a throttle (429
- * RATE_LIMITED), which the API answers before it looks up the key, so it says nothing of the first. */
+/**
+ * Whether an error answer to the key in doubt settles that attempt as not made. Two don't:
+ * - a key conflict (409 IDEMPOTENCY_MISMATCH): the API keeps a key's receipt only for a command it
+ *   made, so a conflict on the key in doubt says a command was made under it;
+ * - a throttle (429 RATE_LIMITED): a limit is checked before the key is looked up, so it says nothing
+ *   of the first attempt. The API throttles no Studio command yet; this assumes any future limit is
+ *   checked there, the safe reading.
+ * The refusals the API gives before the key without saying anything of it (UNAUTHENTICATED,
+ * FORBIDDEN) end the step: the session, or the refused view.
+ */
 export function settlesDoubt(code: string): boolean {
-  return code !== "RATE_LIMITED";
+  return code !== "RATE_LIMITED" && code !== "IDEMPOTENCY_MISMATCH";
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
