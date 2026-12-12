@@ -522,7 +522,7 @@ Links: cat §2, §3, §5, §6, §11, §14.2; spec §26; `db/migrations/0006_merc
 Update 2026-12-11 (api lane, `api/st2-catalog`): approved by the founder by decision card in the api thread (16:19 UTC), after Stage 2's contract merged (PR #96, `d059a8b`). Slice 2b builds on it in three PRs (`docs/plans/stage-2-catalog.md`), migrations 0014 to 0016.
 Update 2026-12-11 (api lane, `api/st2-catalog-entries`): slice 2b became four PRs, the publishing part with no migration; part 1 merged as PR #100 (`85fef42`). Migration 0015 carries Stage 1's catalog over: every product becomes a published family and every variant a published variant (archived if it was), each at its own creation time with no operator, and a category without a schema gets version 1 from its products' specs.
 
-## ADR-045 · The eligibility predicate in the authorization module · 2026-12-10 · proposed
+## ADR-045 · The eligibility predicate in the authorization module · 2026-12-10 · approved
 Context: Spec §4 routes a request "once per eligible category/branch pair", and Stage 2's api plan dispatches to "a branch in one of the request's zones that sells its category" (`docs/plans/stage-2-api.md`, slice 3). The catalog spec replaces that with a predicate over registered products, with "no category-only fallback", applied at notification, list, search, detail, offer draft and submission, and rechecked on every change (cat §8; AI-04).
 Decision:
 - One SQL function, written once in a migration, and one TypeScript caller in `services/api/src/authz/`, answer `eligible(branch, demand)` as cat §8.1 writes it. Dispatch, Demandes, notifications, search, detail, offer drafts and offer submission all ask it; nothing re-implements it (T6, T65).
@@ -533,8 +533,9 @@ Alternatives:
 - **The predicate in each module.** Breaks T6.
 Consequences: Stage 2's dispatch is rewritten before it's built. Gate A's report shows CAT-01 to CAT-04 on `dev` (`docs/plans/ai-catalog-r1.md` section 6.5).
 Links: cat §8, §11.2; ai §6.3, §7.2, §9.3, §14.2; spec §4, §5; T6, T7, T55, T65; `docs/TECH-DESIGN.md` section 9.
+Update 2026-12-12 (api lane, `api/st2-catalog-photos`): approved by the founder by decision card in the api thread (03:27 UTC), before slice 2c (`api/st2-registrations`), which builds the predicate; its two ADRs are ADR-052 and ADR-053, reserved through the coordinator.
 
-## ADR-046 · Catalog photographs as approved public derivatives · 2026-12-10 · proposed
+## ADR-046 · Catalog photographs as approved public derivatives · 2026-12-10 · approved
 Context: ADR-010 puts merchandising derivatives in one public bucket, and ADR-006 and T50 say product photographs come only from shops. The catalog spec makes official photographs Studio's, with their rights recorded and labelled exact or representative, keeps shops' and buyers' uploads private, and shows an offer's actual-item photos apart (cat §4; AI-03).
 Decision:
 - A catalog image is uploaded in Studio, checked by the worker (actual type, dimensions, size, malformed content), stripped of its metadata (EXIF and GPS), and kept private as the original. Its square derivatives (160, 320, 640 and 1200 px, FQ56) go to ADR-010's public bucket only once Studio approves it, at paths versioned per image version.
@@ -544,6 +545,7 @@ Decision:
 Alternatives: **Serve catalog images through the API.** Costs bandwidth on weak networks for images that are public by design.
 Consequences: ADR-006's photograph line and T50 are amended. The pilot's catalog needs real photographs the founder has the right to use (FQ56).
 Links: cat §4; ADR-006, ADR-010; T14, T50, T71, T72.
+Update 2026-12-12 (api lane, `api/st2-catalog-photos`): approved by the founder by decision card in the api thread (03:27 UTC); slice 2p builds it as `docs/plans/stage-2-catalog-photos.md` plans it.
 
 ## ADR-047 · The AI module inside the API · 2026-12-10 · proposed
 Context: The AI spec names an orchestrator, language inference, embedding retrieval, a guidance renderer and a voice service (ai §2.1), and asks to "adapt to existing repository conventions rather than duplicate services" (ai §13). The API and the worker share one image (ADR-024).
