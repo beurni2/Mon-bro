@@ -476,6 +476,15 @@ describe("saveDraft", () => {
     });
   });
 
+  it("keeps the doubt through a throttle, which the API answers before it reads the version", async () => {
+    called.mockResolvedValueOnce(ok(televiseurs())).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    expect(saveState(await saveDraft(SAVE, json(wider), true, "tok", undefined))).toEqual({
+      view: "form",
+      problem: { kind: "refused", reference: "req_rate_limited" },
+      unanswered: true,
+    });
+  });
+
   it("says the category is gone, refused or unanswered when it can't be read", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     expect(saveState(await saveDraft(SAVE, json(wider), false, "tok", undefined))).toEqual({

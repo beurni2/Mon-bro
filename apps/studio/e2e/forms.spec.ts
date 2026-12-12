@@ -6,8 +6,8 @@
 // them), and each of its forms must post to Studio's server, or be one of the few searches that go in
 // the address on purpose (`method="get"`, with nothing private), or have every button that sends it
 // disabled until the scripts run. Two presses then show a form's fields going to Studio's server, never
-// to the address.
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+// to the address, and a creation sent twice carrying one key (T54).
+import { expect, test, type BrowserContext, type Page, type Response } from "@playwright/test";
 
 import { BASE, mock, plant, resetSeen, seenByApi, studioSession } from "./helpers.ts";
 
@@ -23,6 +23,8 @@ interface Shown {
   /** A page as one of Studio's operators may open it, with the mock's fixtures it needs. */
   readonly path: string;
   readonly heading: string;
+  /** The page's own forms (the rail's sign-out form apart), so a page that lost its content fails. */
+  readonly forms: number;
   readonly choices?: Readonly<Record<string, string>>;
   readonly signedOut?: true;
 }
@@ -30,74 +32,103 @@ interface Shown {
 const TELESAHEL = { getStudioCatalogEntry: "example=web-entry-telesahel" } as const;
 
 const PAGES: readonly Shown[] = [
-  { path: "/connexion", heading: "Connexion à Founder Studio", signedOut: true },
-  { path: "/", heading: "Vue d’ensemble" },
-  { path: "/geographie", heading: "Localités et zones" },
+  { path: "/connexion", heading: "Connexion à Founder Studio", forms: 1, signedOut: true },
+  { path: "/", heading: "Vue d’ensemble", forms: 0 },
+  { path: "/geographie", heading: "Localités et zones", forms: 1 },
   {
     path: "/geographie?apercu=deactivate_locality:loc_ouagadougou",
     heading: "Désactiver Ouagadougou",
+    forms: 1,
     choices: { previewGeographyChange: "example=web-close-ouagadougou" },
   },
-  { path: "/catalogue", heading: "Propositions de catalogue" },
-  { path: "/catalogue/cpr_riz_5kg", heading: "Proposition de produit" },
-  { path: "/catalogue/fusion", heading: "Choisir le doublon" },
+  { path: "/catalogue", heading: "Propositions de catalogue", forms: 0 },
+  { path: "/catalogue/cpr_riz_5kg", heading: "Proposition de produit", forms: 2 },
+  { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 2 },
   {
     path: "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43",
     heading: "Choisir la référence à conserver",
+    forms: 1,
     choices: { getVariant: "example=web-tv-pair" },
   },
-  { path: "/catalogue/produits", heading: "Catalogue Mon Bro" },
-  { path: "/catalogue/produits/var_telesahel_43ts", heading: "Éditer la variante exacte", choices: TELESAHEL },
-  { path: "/catalogue/produits/nouvelle-famille", heading: "Créer une famille" },
+  { path: "/catalogue/produits", heading: "Catalogue Mon Bro", forms: 1 },
+  {
+    path: "/catalogue/produits/var_telesahel_43ts",
+    heading: "Éditer la variante exacte",
+    forms: 1,
+    choices: TELESAHEL,
+  },
+  { path: "/catalogue/produits/nouvelle-famille", heading: "Créer une famille", forms: 1 },
+  { path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", heading: "Créer une famille", forms: 1 },
   {
     path: "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
     heading: "Ajouter une variante",
+    forms: 1,
     choices: { getStudioCatalogEntry: "example=web-entries-by-id" },
   },
   {
     path: "/catalogue/produits/var_telesahel_43ts/archiver",
     heading: "Archiver une entrée",
+    forms: 1,
     choices: { ...TELESAHEL, previewCatalogArchive: "example=web-archive-telesahel" },
   },
   {
     path: "/catalogue/schemas",
     heading: "Schémas de catégorie",
+    forms: 0,
     choices: { listStudioCategories: "example=web-categories" },
   },
   {
     path: "/catalogue/schemas/nouvelle",
     heading: "Créer une catégorie",
+    forms: 1,
     choices: { listStudioCategories: "example=web-categories" },
+  },
+  {
+    path: "/catalogue/schemas/cat_televiseurs",
+    heading: "Schémas de catégorie",
+    forms: 1,
+    choices: {
+      listStudioCategories: "example=web-categories",
+      getStudioCategory: "example=web-category-televiseurs-draft",
+    },
   },
   {
     path: "/catalogue/schemas/cat_televiseurs/brouillon",
     heading: "Brouillon du schéma Téléviseurs",
+    forms: 1,
     choices: { getStudioCategory: "example=web-category-televiseurs-draft" },
   },
-  { path: "/boutiques", heading: "Vérification des boutiques" },
+  { path: "/boutiques", heading: "Vérification des boutiques", forms: 0 },
   {
     path: "/boutiques/ver_maison_awa",
     heading: "Dossier Maison Awa",
+    forms: 1,
     choices: { getStudioVerification: "example=web-awa" },
   },
   {
     path: "/parametres/interrupteurs?commerce=awa",
     heading: "Interrupteurs de fonctionnalités",
+    forms: 3,
     choices: { listFeatureSwitches: "example=web-switches", listStudioMerchants: "example=awa" },
   },
-  { path: "/parametres/droits", heading: "Accès de l’équipe" },
-  { path: "/litiges", heading: "Assistance acheteurs" },
+  { path: "/parametres/droits", heading: "Accès de l’équipe", forms: 0 },
+  { path: "/litiges", heading: "Assistance acheteurs", forms: 1 },
   {
     path: "/litiges/comptes/acs_ben_1/recuperation",
     heading: "Récupération ou suppression",
+    forms: 1,
     choices: { getStudioAccount: "example=web-account-ben" },
   },
   {
     path: "/litiges/comptes/acs_w2hn_1/suppression",
     heading: "Récupération ou suppression",
+    forms: 1,
     choices: { getStudioAccount: "example=web-account-deletion" },
   },
 ];
+
+/** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx). */
+const SIGN_OUT = "rail-foot";
 
 interface Form {
   readonly name: string;
@@ -107,8 +138,8 @@ interface Form {
   readonly sendable: boolean;
 }
 
-/** Each form on the page: where and how the browser would send it, and whether any of its buttons
- * would send it now. */
+/** Each form on the page: where and how the browser would send it, and whether a press or Enter
+ * would send it now (a form with no button to send it still goes with Enter in its one field). */
 async function formsOf(page: Page): Promise<Form[]> {
   return page.locator("form").evaluateAll((forms) =>
     forms.map((element) => {
@@ -123,15 +154,26 @@ async function formsOf(page: Page): Promise<Form[]> {
         method: form.method,
         action: form.getAttribute("action"),
         declaredGet: form.getAttribute("method")?.toLowerCase() === "get",
-        sendable: senders.some((sender) => !sender.disabled),
+        sendable: senders.length === 0 || senders.some((sender) => !sender.disabled),
       };
     }),
   );
 }
 
+/** The page's scripts refused since the test began: none ran, so nothing hydrated. */
+let refused = 0;
+
+/** A press the browser itself sent: a navigation, not a fetch by the page's scripts. */
+const pressedTo = (pathname: string) => (r: Response) =>
+  r.request().method() === "POST" && r.request().isNavigationRequest() && new URL(r.url()).pathname === pathname;
+
 test.describe("before the page's scripts run", () => {
   test.beforeEach(async ({ page }) => {
-    await page.route(/\/_next\/static\/.*\.js$/u, (route) => route.abort());
+    refused = 0;
+    await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/u, (route) => {
+      refused += 1;
+      return route.abort();
+    });
   });
 
   for (const shown of PAGES) {
@@ -143,8 +185,9 @@ test.describe("before the page's scripts run", () => {
       else await signIn(context, shown.choices);
       await page.goto(shown.path);
       await expect(title(page)).toHaveText(shown.heading);
+      expect(refused).toBeGreaterThan(0);
       const forms = await formsOf(page);
-      expect(forms.length).toBeGreaterThan(0);
+      expect(forms.filter((form) => form.name !== SIGN_OUT).map((form) => form.name)).toHaveLength(shown.forms);
       for (const form of forms) {
         if (!form.sendable) continue;
         if (form.declaredGet) {
@@ -158,26 +201,40 @@ test.describe("before the page's scripts run", () => {
     });
   }
 
-  test("an entry's fields go to Studio's server with the press, never to the address (F18; T13)", async ({
+  test("a family's creation goes to Studio's server with the page's own key, so the same press sent twice makes one family (cat §2.1; T13, T54)", async ({
     page,
     context,
   }) => {
-    await signIn(context, TELESAHEL);
-    const entry = "/catalogue/produits/var_telesahel_43ts";
-    await page.goto(entry);
-    await expect(title(page)).toHaveText("Éditer la variante exacte");
-    await page
-      .getByRole("region", { name: /^Champs de/u })
-      .getByRole("textbox", { name: "Alias" })
-      .fill("télé télésahel 43, tv télésahel 43");
-    const pressed = page.waitForResponse((r) => r.request().method() === "POST" && r.url() === `${BASE}${entry}`);
-    // Telling a changed form from a clean one takes the scripts: before them, the editor offers the
-    // checks of the draft as saved.
-    await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+    await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
+    const here = "/catalogue/produits/nouvelle-famille";
+    await page.goto(`${here}?categorie=cat_televiseurs`);
+    await expect(title(page)).toHaveText("Créer une famille");
+    expect(refused).toBeGreaterThan(0);
+    const form = page.getByRole("region", { name: /^Champs de/u });
+    await form.getByRole("textbox", { name: "Nom générique" }).fill("Smart TV 32 pouces");
+    await form
+      .getByRole("group", { name: "Attributs requis de la famille" })
+      .getByRole("textbox", { name: "Écran" })
+      .fill("32");
+    // The browser sends the press twice, as a second press or a resent form would.
+    await page.route(
+      (url) => url.pathname === here,
+      async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await route.fetch({ maxRedirects: 0 });
+        return route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) });
+      },
+    );
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Créer le brouillon" }).click();
     await pressed;
-    await page.waitForLoadState();
-    expect(page.url()).toBe(`${BASE}${entry}`);
-    await expect(title(page)).toHaveText("Aperçu mobile avant publication");
+    await expect(page).toHaveURL(/\/catalogue\/produits\/prd_smart_tv_32(?:\?cree=1)?$/u);
+    const posts = (await seenByApi()).filter((r) => r.method === "POST" && r.path === "/v1/studio/catalog-families");
+    expect(posts).toHaveLength(2);
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
+    expect(posts[1]?.body).toEqual(posts[0]?.body);
+    expect(posts[0]?.body).toMatchObject({ category_id: "cat_televiseurs", title: "Smart TV 32 pouces" });
   });
 
   test("a new category's name goes to Studio's server, never to the address (cat §3.1; T13)", async ({
@@ -188,15 +245,17 @@ test.describe("before the page's scripts run", () => {
       listStudioCategories: "example=web-categories",
       createStudioCategory: "example=web-category-created",
     });
-    await page.goto("/catalogue/schemas/nouvelle");
+    const here = "/catalogue/schemas/nouvelle";
+    await page.goto(here);
     await expect(title(page)).toHaveText("Créer une catégorie");
+    expect(refused).toBeGreaterThan(0);
     await page.getByRole("textbox", { name: "Nom" }).fill("Réfrigérateurs");
-    const pressed = page.waitForResponse((r) => r.request().method() === "POST");
+    const pressed = page.waitForResponse(pressedTo(here));
     await page.getByRole("button", { name: "Créer la catégorie" }).click();
-    await pressed;
-    await page.waitForLoadState();
+    const answer = await pressed;
+    expect(answer.request().postData() ?? "").toContain("Réfrigérateurs");
     // Studio's server sends the operator on to the category created; the name stays out of the address.
-    expect(page.url()).toBe(`${BASE}/catalogue/schemas/cat_refrigerateurs?cree=1`);
+    await expect(page).toHaveURL(`${BASE}/catalogue/schemas/cat_refrigerateurs?cree=1`);
     const created = (await seenByApi()).filter((r) => r.method === "POST" && r.path === "/v1/studio/categories");
     expect(created).toHaveLength(1);
     expect(created[0]?.body).toMatchObject({ name: "Réfrigérateurs" });

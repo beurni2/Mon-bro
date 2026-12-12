@@ -314,10 +314,8 @@ export async function applyArchive(
     };
     return next({ view: "archived", archive });
   }
-  // An answer to this key settles it, but IDEMPOTENCY_MISMATCH: the key was taken with another
-  // body, which may have been applied, so it stays in doubt.
-  const answered =
-    result.kind === "error" && result.error.code !== "IDEMPOTENCY_MISMATCH" && settlesDoubt(result.error.code);
+  // An answer to this key settles it, but a key conflict or a throttle (src/command.ts settlesDoubt).
+  const answered = result.kind === "error" && settlesDoubt(result.error.code);
   const unanswered = unansweredAfter(from.unanswered, command.key, answered);
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };

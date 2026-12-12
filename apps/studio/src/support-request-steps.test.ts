@@ -238,6 +238,7 @@ describe("an action on the account opened", () => {
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
     const mismatch = formIn(await act(form(), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined));
     expect(mismatch.commands.revoke_sessions?.key).not.toBe(REVOKE);
-    expect(mismatch.unanswered).toEqual({});
+    // The API keeps a key's receipt only for a command it made: one was made under this key.
+    expect(mismatch.unanswered).toEqual({ revoke_sessions: REVOKE });
   });
 });

@@ -179,16 +179,10 @@ describe("an attempt that got no answer", () => {
     expect(unansweredAfter("*", KEY, false)).toBe("*");
   });
 
-  it("is settled by any error answer but a throttle, which the API answers before it looks up the key", () => {
+  it("is settled by any error answer but a throttle, given before the key is looked up, and a key conflict, which says a command was made under it", () => {
     expect(settlesDoubt("RATE_LIMITED")).toBe(false);
-    for (const code of [
-      "STATE_CONFLICT",
-      "VERSION_CONFLICT",
-      "IDEMPOTENCY_MISMATCH",
-      "INVALID_REQUEST",
-      "NOT_FOUND",
-      "FORBIDDEN",
-    ]) {
+    expect(settlesDoubt("IDEMPOTENCY_MISMATCH")).toBe(false);
+    for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND", "FORBIDDEN"]) {
       expect(settlesDoubt(code)).toBe(true);
     }
   });

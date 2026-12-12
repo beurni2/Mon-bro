@@ -75,6 +75,7 @@ import {
 } from "../../../../../src/entry-form.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
+import { useHydrated } from "../../../../use-hydrated.ts";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
@@ -755,6 +756,7 @@ function EditorView({
   const version = latest(entry);
   const start = startOf(entry);
   const fixed = fixedOf(entry);
+  const hydrated = useHydrated();
   const [form, setForm] = useState<EditorForm>(() => ({
     ...FRESH,
     version: entry.version,
@@ -918,8 +920,17 @@ function EditorView({
                       : "catalog.entries.entry.draftStudio",
                   )}
                 </p>
+                {/* Telling a changed form from a clean one takes the scripts: before they run, the
+                    checks would be of the draft as saved, whatever was typed, so they wait. */}
                 {canPublish ? (
-                  <button key="check" type="submit" name="intent" value="check" className="primary" disabled={pending}>
+                  <button
+                    key="check"
+                    type="submit"
+                    name="intent"
+                    value="check"
+                    className="primary"
+                    disabled={pending || !hydrated}
+                  >
                     {t("catalog.entries.entry.check")}
                   </button>
                 ) : null}
