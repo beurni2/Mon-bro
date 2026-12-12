@@ -1,0 +1,122 @@
+// B08's flow (docs/plans/stage-2-app-requests.md, part 4c; src/screens/Searches.tsx and
+// src/screens/Request.tsx draw it): the buyer's requests (`listMyIntents`), kept on the phone by the
+// summary's own fields (src/api/intents.ts `ownIntent`) so the list reads offline with the time of
+// its last refresh (T52), read again when Recherches is shown and the copy is older than the cache's
+// half minute; and one request (`getIntent`), read afresh each time it opens and kept in memory only:
+// its budget never reaches the phone's storage (T8). A request that isn't there, or isn't the buyer's,
+// reads as gone (T7). A guest has no requests: B08 / Aucune recherche, with "Créer une recherche".
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+
+import { useApi } from "../api/ApiContext.tsx";
+import { intentQuery, myIntentsQuery } from "../api/intents.ts";
+import { keys } from "../api/keys.ts";
+import { useOnline } from "../api/online.ts";
+import { failureOf } from "../prefs/save.ts";
+import { useBuyerScope } from "../prefs/scope.ts";
+import { Request, RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
+import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
+import { openSite } from "../session/site.ts";
+import { useOpenFind } from "./open.ts";
+
+const LIST = "/recherches";
+
+/** A read that stopped: offline when the phone said so or the request couldn't leave it. */
+const offline = (query: { error: unknown; fetchStatus: string }) =>
+  query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
+
+/** B08 · Recherches. */
+export function MineScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const scope = useBuyerScope();
+  const online = useOnline();
+  const openFind = useOpenFind();
+  const [tab, setTab] = useState<SearchesTab>("current");
+  const mine = useQuery({ queryKey: keys.myIntents(), queryFn: myIntentsQuery(send), enabled: scope.signedIn });
+  // Shown again (its tab pressed, or back from a request): read again if the copy is old.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused && scope.signedIn)
+      void client.refetchQueries({ queryKey: keys.myIntents(), stale: true, type: "active" }, { cancelRefetch: false });
+  }, [focused, scope.signedIn, client]);
+  // "Réessayer": now, whatever the phone says of its connection; a failure keeps the copy shown.
+  const retry = () => {
+    void (async () => {
+      await client.cancelQueries({ queryKey: keys.myIntents() });
+      await client
+        .query({
+          queryKey: keys.myIntents(),
+          queryFn: myIntentsQuery(send),
+          networkMode: "always",
+          retry: false,
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+    })();
+  };
+
+  const kept = scope.signedIn ? mine.data : undefined;
+  let stopped: SearchesProps["stopped"] = null;
+  if (scope.signedIn && (!online || offline(mine)))
+    stopped = { kind: "offline", stale: { refreshedAt: kept?.at ?? null, onRetry: retry } };
+  else if (scope.signedIn && !kept && mine.error && mine.fetchStatus !== "fetching")
+    stopped = { kind: "failed", onRetry: retry };
+  const loading = scope.signedIn && !kept && !stopped;
+  return (
+    <Searches
+      zones={scope.zones}
+      // A guest has none; signed in, none until the first answer.
+      mine={scope.signedIn ? (kept?.data ?? null) : { items: [], serverTime: new Date().toISOString() }}
+      tab={tab}
+      onTab={setTab}
+      loading={loading}
+      stopped={stopped}
+      onOpen={(intentId) => {
+        router.push({ pathname: "/recherches/[id]", params: { id: intentId } });
+      }}
+      onCreate={openFind}
+    />
+  );
+}
+
+/** B08 · Ma recherche. */
+export function MineDetailScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const intentId = typeof id === "string" ? id : "";
+  const intent = useQuery({
+    queryKey: keys.intent(intentId),
+    queryFn: intentQuery(send, intentId),
+    enabled: intentId !== "",
+    refetchOnMount: "always",
+  });
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.navigate(LIST);
+  };
+  const found = intent.data?.data;
+  if (intentId === "" || found === null || !found) {
+    const stopped: RequestStopped =
+      intentId === "" || found === null
+        ? { kind: "gone" }
+        : offline(intent)
+          ? { kind: "offline" }
+          : intent.error && intent.fetchStatus !== "fetching"
+            ? { kind: "failed" }
+            : { kind: "loading" };
+    return <RequestWaiting onBack={back} stopped={stopped} onRetry={() => void intent.refetch()} />;
+  }
+  return (
+    <Request
+      intent={found}
+      onBack={back}
+      onHelp={() => {
+        openSite("aide");
+      }}
+    />
+  );
+}

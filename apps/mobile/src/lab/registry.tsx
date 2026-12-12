@@ -2,7 +2,7 @@
 // keeps the two in step). Screens get the fixtures as props and inert callbacks: the Lab shows
 // states, it doesn't run flows. A "-bas" state is its screen opened at the foot of its body, as the
 // `app` workflow shoots only the first 844 points.
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 
 import { tp } from "../copy/index.ts";
@@ -33,7 +33,17 @@ import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Reg
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
-import { Searches } from "../screens/Searches.tsx";
+import { Searches, type SearchesProps } from "../screens/Searches.tsx";
+import {
+  ContactWarning,
+  Preview,
+  Published,
+  ZonesForm,
+  type PreviewProps,
+  type ZonesFormProps,
+} from "../screens/Publish.tsx";
+import { Request, RequestWaiting } from "../screens/Request.tsx";
+import type { IntentBody } from "../api/shapes.ts";
 import {
   ComposeForm,
   ComposeResume,
@@ -95,7 +105,9 @@ import {
   labCompose,
   labFind,
   labMerchant,
+  labMine,
   labProducts,
+  labPublish,
   labServerTime,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
@@ -161,6 +173,7 @@ const home = (stale?: boolean) => (
       zones={fixtures.zones}
       stale={stale ? { refreshedAt: labServerTime, onRetry: noop } : null}
       onPlans={noop}
+      onFind={noop}
     />
   </WithTabs>
 );
@@ -669,6 +682,77 @@ const composeWaiting = (stopped: ComposeStopped) => (
   <ComposeWaiting onBack={noop} stopped={stopped} onRetry={noop} onChangeProduct={noop} />
 );
 
+/** B07 for Ben, as handoff 3's part 1 F13 to F19 draw it; each state's change on top. */
+const zonesForm = (props: Partial<ZonesFormProps & { none: ComponentProps<typeof ZonesForm>["none"] }>) => (
+  <ZonesForm
+    onBack={noop}
+    city={labPublish.city}
+    defaults={labPublish.defaults}
+    extra={[]}
+    others={null}
+    othersStopped={false}
+    adding={false}
+    onAdding={noop}
+    onToggle={noop}
+    search=""
+    onSearch={noop}
+    count={{ kind: "read", eligible: 3 }}
+    onRetry={noop}
+    onNext={noop}
+    {...props}
+  />
+);
+const publishPreview = (props: Partial<PreviewProps>) => (
+  <Preview
+    onBack={noop}
+    product={labCompose.family}
+    schema={labCompose.open}
+    terms={labCompose.terms}
+    zones={labPublish.defaults.map((zone) => zone.name)}
+    count={{ kind: "read", eligible: 3 }}
+    onRetryCount={noop}
+    serverTime={labPublish.serverTime}
+    onEdit={noop}
+    onZones={noop}
+    onPublish={noop}
+    busy={false}
+    onRetry={noop}
+    {...props}
+  />
+);
+const published = (twice: boolean) => (
+  <Published
+    onBack={noop}
+    twice={twice}
+    product={labCompose.family}
+    eligible={labMine.intent.eligible_branches}
+    zones={labMine.intent.zones.map((zone) => zone.name)}
+    createdAt={labMine.intent.created_at}
+    expiresAt={labMine.intent.expires_at}
+    serverTime={labPublish.serverTime}
+    onSee={noop}
+  />
+);
+/** B08 · Recherches for Ben (built from components); handoff 2's F06 with none. */
+const searches = (props: Partial<SearchesProps>) => (
+  <WithTabs active="recherches">
+    <Searches
+      zones={fixtures.zones}
+      mine={{ items: labMine.items, serverTime: labMine.listTime }}
+      onTab={noop}
+      onOpen={noop}
+      onCreate={noop}
+      {...props}
+    />
+  </WithTabs>
+);
+/** B08 · Ma recherche, as F20 to F24 draw it; each state's change on top. */
+const request = (change: Partial<IntentBody>) => (
+  <WithTabs active="recherches">
+    <Request intent={{ ...labMine.intent, ...change }} onBack={noop} onHelp={noop} />
+  </WithTabs>
+);
+
 /** FQ35's default capabilities for a manager. */
 const managerCapabilities = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
 
@@ -779,9 +863,57 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       needed: ["taille_ecran"],
       problems: ["attribute"],
     }),
-  "B08-aucune-recherche": () => (
+  "B07-zones-par-defaut": () => zonesForm({}),
+  "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added, count: { kind: "read", eligible: 4 } }),
+  "B07-ajouter-des-zones": () => zonesForm({ adding: true, others: labPublish.others }),
+  "B07-comptage": () => zonesForm({ count: { kind: "loading" } }),
+  "B07-aucune-boutique": () =>
+    zonesForm({
+      count: { kind: "read", eligible: 0 },
+      none: {
+        product: labCompose.family,
+        schema: labCompose.open,
+        terms: labCompose.terms,
+        onEdit: noop,
+        onKeep: noop,
+      },
+    }),
+  "B07-apercu-boutique": () => publishPreview({}),
+  "B07-apercu-boutique-bas": () => atEnd(publishPreview({})),
+  "B07-publication-impossible": () => publishPreview({ stopped: { kind: "offline" } }),
+  "B07-coordonnees-detectees": () => (
+    <ContactWarning
+      onBack={noop}
+      description={labPublish.contact}
+      budget={150_000}
+      quantity={1}
+      count={{ kind: "read", eligible: 3 }}
+      onRetryCount={noop}
+      serverTime={labPublish.serverTime}
+      onEdit={noop}
+      onPublish={noop}
+      busy={false}
+    />
+  ),
+  "B07-recherche-publiee": () => published(false),
+  "B07-envoi-en-double": () => published(true),
+  "B08-aucune-recherche": () => searches({ mine: null }),
+  "B08-liste": () => searches({}),
+  "B08-historique": () => searches({ tab: "history" }),
+  "B08-chargement": () => searches({ mine: null, loading: true }),
+  "B08-hors-connexion": () =>
+    searches({ stopped: { kind: "offline", stale: { refreshedAt: labMine.listTime, onRetry: noop } } }),
+  "B08-aucune-reponse": () => request({}),
+  "B08-offres-recues": () => request({ offers_received: 2 }),
+  "B08-en-pause-ou-reservee": () => request({ state: "reserved", offers_received: 2 }),
+  "B08-fermee": () =>
+    request({ state: "closed", offers_received: 2, updated_at: labMine.closedAt, server_time: labMine.closedAt }),
+  "B08-expiree": () => request({ state: "expired", server_time: labMine.expiredRead }),
+  "B08-terminee": () => request({ state: "fulfilled", offers_received: 2 }),
+  "B08-retiree": () => request({ state: "removed" }),
+  "B08-introuvable": () => (
     <WithTabs active="recherches">
-      <Searches zones={fixtures.zones} />
+      <RequestWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />
     </WithTabs>
   ),
   "B15-aucun-plan-dans-tes-zones": () => (

@@ -230,6 +230,11 @@ export const world: {
   counts: Record<string, number>;
   /** Slice 4b (B06): each category's published attribute schema; one left out answers NOT_FOUND. */
   schemas: Record<string, unknown>;
+  /** Part 4c: the buyer's requests as the server keeps them, the branches a preview or a publish
+   * would reach now, and the server's time of the answers about them. */
+  intents: FakeIntent[];
+  eligible: number;
+  intentTime: string;
 } = {
   profile: newAccount(),
   open: {},
@@ -255,6 +260,9 @@ export const world: {
   families: [],
   counts: {},
   schemas: {},
+  intents: [],
+  eligible: 3,
+  intentTime: SERVER_TIME,
 };
 
 const branchBody = (branch: Branch) => ({
@@ -497,6 +505,208 @@ function buyerAnswer(method: string, path: string, body: unknown): Response | nu
     created_at: SERVER_TIME,
     ...(upload.status === "ready" ? { ready_at: SERVER_TIME } : {}),
   });
+}
+
+// Part 4c: Trouve-moi ça's requests (B07, B08), as the contract describes them (`previewIntent`,
+// `createIntent`, `getIntent`, `listMyIntents`): the product by entry and version (T64), the zones
+// Mes zones and those added, NO_ELIGIBLE_BRANCH with none eligible, a seven-day expiry by the
+// server's clock (T1).
+export type FakeIntent = {
+  id: string;
+  state: "active" | "reserved" | "closed" | "expired" | "fulfilled" | "removed";
+  revision: number;
+  product: { kind: string; entry_id: string; version: number; title: string; brand?: string; archived: boolean };
+  requirements: Record<string, unknown>[];
+  condition: string;
+  quantity: number;
+  max_total_xof: number;
+  zones: Place[];
+  description: string;
+  accepts_alternatives: boolean;
+  warranty: string;
+  photos: { id: string; url: string; url_expires_at: string }[];
+  eligible_branches: number;
+  offers_received: number;
+  version: number;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+};
+type IntentTerms = {
+  product: { entry_id: string; version: number };
+  requirements: { key: string; type: string; value: unknown }[];
+  condition: string;
+  quantity: number;
+  extra_zone_ids?: string[];
+};
+type IntentSent = IntentTerms & {
+  max_total_xof: number;
+  description: string;
+  accepts_alternatives: boolean;
+  warranty: string;
+  photo_upload_ids?: string[];
+};
+const WEEK_MS = 7 * 24 * 3_600_000;
+
+/** A request's terms checked as the server checks them, or its refusal. */
+function intentTermsRefused(sent: IntentTerms): Response | null {
+  const entry =
+    world.entries.find((one) => one.id === sent.product.entry_id) ??
+    world.families.find((one) => one.id === sent.product.entry_id);
+  if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "product" });
+  if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
+  if (entry.kind === "family") {
+    const keysSent = sent.requirements.map((one) => one.key);
+    if (entry.required_attribute_keys.some((key) => !keysSent.includes(key)))
+      return refusal(422, "INVALID_REQUEST", { param: "requirements" });
+  }
+  if (!Number.isInteger(sent.quantity) || sent.quantity < 1)
+    return refusal(422, "INVALID_REQUEST", { param: "quantity" });
+  const open = world.openZones.map((zone) => zone.id);
+  if ((sent.extra_zone_ids ?? []).some((id) => !open.includes(id)))
+    return refusal(422, "ZONE_NOT_ACTIVE", { param: "extra_zone_ids" });
+  return null;
+}
+
+const summaryOf = (intent: FakeIntent) => ({
+  id: intent.id,
+  state: intent.state,
+  title: intent.product.title,
+  quantity: intent.quantity,
+  offers_received: intent.offers_received,
+  expires_at: intent.expires_at,
+  updated_at: intent.updated_at,
+});
+
+function intentsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  if (method === "POST" && path === "/v1/intent-previews") {
+    const sent = body as IntentTerms & { max_total_xof?: unknown };
+    // A count never needs the budget (T8): one sent here is a leak.
+    if ("max_total_xof" in sent) return refusal(422, "INVALID_REQUEST", { param: "max_total_xof" });
+    return intentTermsRefused(sent) ?? json(200, { eligible_branches: world.eligible, server_time: world.intentTime });
+  }
+  if (method === "POST" && path === "/v1/intents") {
+    const sent = body as IntentSent;
+    const refused = intentTermsRefused(sent);
+    if (refused) return refused;
+    if (!Number.isInteger(sent.max_total_xof) || sent.max_total_xof < 1)
+      return refusal(422, "INVALID_REQUEST", { param: "max_total_xof" });
+    if (sent.description !== sent.description.trim() || sent.description.length < 1)
+      return refusal(422, "INVALID_REQUEST", { param: "description" });
+    for (const id of sent.photo_upload_ids ?? [])
+      if (world.uploads.get(id)?.status !== "ready")
+        return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
+    if (world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+    const entry =
+      world.entries.find((one) => one.id === sent.product.entry_id) ??
+      world.families.find((one) => one.id === sent.product.entry_id);
+    const schema = world.schemas[entry?.category_id ?? ""] as
+      { attributes: { key: string; label: string; comparison: string; unit?: string }[] } | undefined;
+    const now = world.intentTime;
+    const extra = (sent.extra_zone_ids ?? []).map((id) => world.openZones.find((zone) => zone.id === id) as Place);
+    const intent: FakeIntent = {
+      id: `int_${String(world.intents.length + 1)}`,
+      state: "active",
+      revision: 1,
+      product: {
+        kind: entry?.kind ?? "variant",
+        entry_id: sent.product.entry_id,
+        version: sent.product.version,
+        title: entry?.title ?? "",
+        ...(entry?.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
+        archived: false,
+      },
+      // As the server writes them: the schema's label and comparison, the value as shown.
+      requirements: sent.requirements.map((one) => {
+        const attribute = schema?.attributes.find((each) => each.key === one.key);
+        const display =
+          one.type === "boolean"
+            ? one.value === true
+              ? "Oui"
+              : "Non"
+            : `${String(one.value)}${attribute?.unit ? ` ${attribute.unit}` : ""}`;
+        return {
+          ...one,
+          label: attribute?.label ?? one.key,
+          display,
+          ...(one.type === "number" ? { comparison: attribute?.comparison ?? "equal" } : {}),
+        };
+      }),
+      condition: sent.condition,
+      quantity: sent.quantity,
+      max_total_xof: sent.max_total_xof,
+      zones: [...world.profile.zones, ...extra],
+      description: sent.description,
+      accepts_alternatives: sent.accepts_alternatives,
+      warranty: sent.warranty,
+      photos: (sent.photo_upload_ids ?? []).map((id) => ({
+        id,
+        url: `https://${STORAGE}/object/sign/private/requests/${id}?token=ticket-sentinel-${id}`,
+        url_expires_at: new Date(Date.parse(now) + 3_600_000).toISOString(),
+      })),
+      eligible_branches: world.eligible,
+      offers_received: 0,
+      version: 1,
+      expires_at: new Date(Date.parse(now) + WEEK_MS).toISOString(),
+      created_at: now,
+      updated_at: now,
+    };
+    world.intents.push(intent);
+    return json(201, { ...intent, server_time: now });
+  }
+  const one = /^\/v1\/intents\/([^/]+)$/.exec(path);
+  if (method === "GET" && one) {
+    const intent = world.intents.find((each) => each.id === one[1]);
+    return intent ? json(200, { ...intent, server_time: world.intentTime }) : refusal(404, "NOT_FOUND");
+  }
+  if (method === "GET" && path === "/v1/me/intents") {
+    const order = (intent: FakeIntent) => (intent.state === "active" || intent.state === "reserved" ? 0 : 1);
+    const items = [...world.intents]
+      .sort((a, b) => order(a) - order(b) || b.updated_at.localeCompare(a.updated_at))
+      .map(summaryOf);
+    return json(200, { ...paged(items, query), server_time: world.intentTime });
+  }
+  return null;
+}
+
+/** A request already published, as a test sets it up: Ben's television, by default. */
+export function published(more: Partial<FakeIntent> = {}): FakeIntent {
+  const at = "2026-12-08T08:40:00.000Z";
+  const intent: FakeIntent = {
+    id: `int_${String(world.intents.length + 1)}`,
+    state: "active",
+    revision: 1,
+    product: { kind: "family", entry_id: TV_FAMILY.id, version: 1, title: TV_FAMILY.title, archived: false },
+    requirements: [
+      {
+        type: "number",
+        key: "ecran_pouces",
+        label: "Écran",
+        display: "43 pouces",
+        value: 43,
+        importance: "required",
+        source: "default",
+        comparison: "equal",
+      },
+    ],
+    condition: "new",
+    quantity: 1,
+    max_total_xof: 185_000,
+    zones: [gounghin, pissy],
+    description: "Pour le salon, avec la télécommande.",
+    accepts_alternatives: false,
+    warranty: "required",
+    photos: [],
+    eligible_branches: 3,
+    offers_received: 0,
+    version: 1,
+    expires_at: "2026-12-15T08:40:00.000Z",
+    created_at: at,
+    updated_at: at,
+    ...more,
+  };
+  world.intents.push(intent);
+  return intent;
 }
 
 /** Storage's signed URL: one `PUT` of the declared type and size, never over an earlier file. */
@@ -1246,6 +1456,7 @@ export function answer(
     catalogAnswer(method, path, query, body) ??
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body) ??
+    intentsAnswer(method, path, query, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
@@ -1331,6 +1542,9 @@ export async function installFakeApi(): Promise<void> {
   world.families = FAMILIES.map((one) => ({ ...one }));
   world.counts = {};
   world.schemas = { cat_tv: TV_SCHEMA };
+  world.intents = [];
+  world.eligible = 3;
+  world.intentTime = SERVER_TIME;
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

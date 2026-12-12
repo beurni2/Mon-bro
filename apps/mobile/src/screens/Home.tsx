@@ -10,14 +10,20 @@
 // F20 (B04 / Données anciennes) heads it: "Hors connexion", the time of the profile's last answer
 // in branch time (T1, T52), and "Réessayer". F20 says the offers below come from the last visit;
 // Home shows no offers yet, so its line speaks of the information below.
+//
+// Stage 2 (part 4c, docs/plans/stage-2-app-requests.md): F19's search field ("Qu’est-ce que tu
+// cherches ?") and the hero's "Trouve-moi ça" both start Trouve-moi ça (T66, FQ52): B05, or B06's
+// kept draft (src/requests/open.ts). The field is a way in, not a search of its own: Home's
+// search starts Trouve-moi ça only, never Le Prix du Jour or Les bons plans.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { Button } from "../ui/Button.tsx";
 import { Card, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, touch } from "../ui/theme.ts";
+import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
 import type { PlanKind } from "./Plans.tsx";
@@ -28,9 +34,11 @@ export type HomeProps = {
   zones?: readonly string[] | undefined;
   stale?: Stale | null | undefined;
   onPlans: (kind: PlanKind) => void;
+  /** The search field and "Trouve-moi ça": Trouve-moi ça (B05), or the draft kept (B06). */
+  onFind?: (() => void) | undefined;
 };
 
-export function Home({ name, zones, stale, onPlans }: HomeProps) {
+export function Home({ name, zones, stale, onPlans, onFind }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -50,11 +58,28 @@ export function Home({ name, zones, stale, onPlans }: HomeProps) {
         ) : null}
       </View>
       {stale ? <StalePanel stale={stale} id="home" /> : null}
+      {onFind ? (
+        <Pressable
+          onPress={onFind}
+          accessibilityRole="button"
+          accessibilityLabel={tb("home.searchSpoken")}
+          testID="home-search"
+          style={({ pressed }) => [styles.field, pressed && styles.fieldPressed]}
+        >
+          <Icon name="search" color={color.ink} />
+          <Txt style={styles.shrink}>{tb("home.search")}</Txt>
+        </Pressable>
+      ) : null}
       <Card tone="hero">
         <Txt variant="title" tone="cream">
           {tb("home.heroTitle")}
         </Txt>
         <Txt tone="cream">{tb("home.heroBody")}</Txt>
+        {onFind ? (
+          <View style={styles.start}>
+            <Button kind="secondary" label={tb("home.find")} onPress={onFind} testID="home-find" />
+          </View>
+        ) : null}
       </Card>
       <Card>
         <Txt variant="strong">{tb("welcome.priceTitle")}</Txt>
@@ -124,6 +149,21 @@ const styles = StyleSheet.create({
   hello: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
+  // F19's field: SearchField's box (src/ui/TextField.tsx), which opens Trouve-moi ça when pressed.
+  field: {
+    minHeight: touch,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderColor: color.control,
+    borderRadius: radius.control,
+    backgroundColor: color.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  fieldPressed: { borderColor: color.forest, borderWidth: 2, paddingHorizontal: 15, paddingVertical: 11 },
+  start: { alignSelf: "flex-start", marginTop: 4 },
   // F19's `.spread` heading: the section's title, and "Voir tout" at the end of its line. Each gets a
   // share of the line, two to one, so neither is sized by its own words: Android cut a content-sized
   // "Voir tout" to "Voir" at 200 % (bab0c15, d97fbe4). The title keeps one line at 320 points (it

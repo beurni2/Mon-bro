@@ -1,0 +1,203 @@
+// B08 · Ma recherche, one request of the buyer's (ux §04; spec §4; T1, T8, T26; FQ74;
+// docs/plans/stage-2-app-requests.md, part 4c), as handoff 3's part 1 draws it:
+// - F20 · Aucune réponse: the title, "Version N", the brand or "Toutes marques" with the condition
+//   and quantity, "En cours", "Visible uniquement par toi" with the budget (T8), "Aucune offre pour le
+//   moment" with the branches that can still answer, the expiry and the zones.
+// - F22 · En pause ou réservée: "Réservée", "Nouvelles offres en pause"; the reservation's own card
+//   is slice 7's, and "Voir les 2 offres reçues" slice 5's.
+// - F23 · Fermée: "Fermée par toi le …", "Ta recherche est fermée", and its history's count.
+// - F24 · Expirée: "Ta recherche a expiré", with its date. "Rouvrir ma recherche" is part 4e's.
+// Built from components: offers received (comparing them is slice 5's B09), fulfilled ("Terminée"),
+// removed by Mon Bro (FQ74: "Retirée par Mon Bro" with the way to the help pages, never a reason),
+// the product archived since, being read, stopped, and not there (T7). The edit, extend, close and
+// reopen commands are part 4e's. The frames' "RCH-4827" has no field in the contract (FQ48): the
+// version is said alone.
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { StyleSheet, View } from "react-native";
+
+import { stateNow } from "../api/intents.ts";
+import type { IntentBody } from "../api/shapes.ts";
+import { tb } from "../copy/index.ts";
+import { countText } from "../requests/terms.ts";
+import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Link } from "../ui/Link.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { Txt } from "../ui/Txt.tsx";
+import { DateLine, PrivateBudget, ZonesLine } from "./Publish.tsx";
+
+export type RequestStopped = { kind: "loading" } | { kind: "offline" } | { kind: "failed" } | { kind: "gone" };
+
+/** A dated phrase for the screen and for a screen reader (T4). */
+const dated = (key: "expires" | "expiredOn" | "closedBy" | "publishedAt" | "validUntil", at: string, now: string) => ({
+  text: tb(`mine.${key}`, { date: formatDateTime(at, { now }) }),
+  spoken: tb(`mine.${key}`, { date: formatFullDateTime(at) }),
+});
+
+function Received({ count }: { count: number }) {
+  return (
+    <Card testID="request-history">
+      <Txt variant="section">{tb("mine.historyTitle")}</Txt>
+      <Txt variant="strong">
+        {count === 0
+          ? tb("mine.receivedNone")
+          : count === 1
+            ? tb("mine.receivedOne")
+            : tb("mine.received", { count: countText(count) })}
+      </Txt>
+    </Card>
+  );
+}
+
+/** B08 · Ma recherche while it's read, when the read stopped, or when it isn't there (T7). */
+export function RequestWaiting({
+  onBack,
+  stopped,
+  onRetry,
+}: {
+  onBack: () => void;
+  stopped: RequestStopped;
+  onRetry: () => void;
+}) {
+  return (
+    <Screen title={tb("mine.detailTitle")} onBack={onBack} backLabel={tb("mine.backList")} tabbed testID="request">
+      {stopped.kind === "loading" ? (
+        <Txt variant="sub" accessibilityLiveRegion="polite" testID="request-loading">
+          {tb("mine.loading")}
+        </Txt>
+      ) : stopped.kind === "gone" ? (
+        <StatusCard icon="info" title={tb("mine.goneTitle")} testID="request-gone">
+          <Txt>{tb("mine.goneBody")}</Txt>
+        </StatusCard>
+      ) : (
+        <FailurePanel
+          tone="stopped"
+          icon={stopped.kind === "offline" ? "offline" : "warning"}
+          title={stopped.kind === "offline" ? tb("mine.offlineTitle") : tb("mine.failedTitle")}
+          retry={{ label: tb("mine.retry"), onPress: onRetry, testID: "request-retry" }}
+          testID="request-stopped"
+        >
+          {stopped.kind === "offline" ? tb("mine.offlineNone") : tb("mine.failedBody")}
+        </FailurePanel>
+      )}
+    </Screen>
+  );
+}
+
+export function Request({
+  intent,
+  onBack,
+  onHelp,
+}: {
+  intent: IntentBody;
+  onBack: () => void;
+  /** "Contacter l’aide", for a request Mon Bro removed (FQ74). */
+  onHelp: () => void;
+}) {
+  const now = intent.server_time;
+  const state = stateNow({ state: intent.state, expiresAt: intent.expires_at }, now);
+  const brand = intent.product.kind === "family" ? tb("compose.allBrands") : intent.product.brand;
+  const line = [
+    ...(brand ? [brand] : []),
+    tb(`compose.conditions.${intent.condition}`),
+    tb("mine.quantityLine", { count: countText(intent.quantity) }),
+  ].join(" · ");
+  const published = dated("publishedAt", intent.created_at, now);
+  return (
+    <Screen title={tb("mine.detailTitle")} onBack={onBack} backLabel={tb("mine.backList")} tabbed testID="request">
+      <View style={styles.stack}>
+        <Txt variant="title" accessibilityRole="header">
+          {intent.product.title}
+        </Txt>
+        <Txt variant="sub" testID="request-version">
+          {tb("mine.version", { revision: String(intent.revision) })}
+        </Txt>
+        <Txt variant="sub" testID="request-line">
+          {line}
+        </Txt>
+      </View>
+      <View>
+        <Badge label={tb(`mine.states.${state}`)} testID="request-state" />
+      </View>
+      {state === "closed" ? (
+        <DateLine {...dated("closedBy", intent.updated_at, now)} testID="request-closed-at" />
+      ) : null}
+      {state === "active" ? <PrivateBudget budget={intent.max_total_xof} quantity={intent.quantity} /> : null}
+      {state === "active" && intent.offers_received === 0 ? (
+        <StatusCard icon="clock" title={tb("mine.noAnswerTitle")} testID="request-no-answer">
+          <Txt>
+            {intent.eligible_branches === 0
+              ? tb("mine.noAnswerBodyNone")
+              : intent.eligible_branches === 1
+                ? tb("mine.noAnswerBodyOne")
+                : tb("mine.noAnswerBody", { count: countText(intent.eligible_branches) })}
+          </Txt>
+          {intent.product.archived ? <Txt testID="request-archived">{tb("mine.archived")}</Txt> : null}
+          <Txt variant="sub" accessibilityLabel={published.spoken}>
+            {published.text}
+          </Txt>
+        </StatusCard>
+      ) : null}
+      {state === "active" && intent.offers_received > 0 ? (
+        <StatusCard
+          icon="tag"
+          title={
+            intent.offers_received === 1
+              ? tb("mine.offersTitleOne")
+              : tb("mine.offersTitle", { count: countText(intent.offers_received) })
+          }
+          testID="request-offers"
+        >
+          <Txt>{tb("mine.offersBody")}</Txt>
+          {intent.product.archived ? <Txt testID="request-archived">{tb("mine.archived")}</Txt> : null}
+          <Txt variant="sub" accessibilityLabel={published.spoken}>
+            {published.text}
+          </Txt>
+        </StatusCard>
+      ) : null}
+      {state === "reserved" ? (
+        <StatusCard icon="clock" title={tb("mine.pausedTitle")} testID="request-paused">
+          <Txt>{tb("mine.pausedBody")}</Txt>
+        </StatusCard>
+      ) : null}
+      {state === "closed" ? (
+        <>
+          <StatusCard icon="check" title={tb("mine.closedTitle")} testID="request-closed">
+            <Txt>{tb("mine.closedBody")}</Txt>
+          </StatusCard>
+          <Received count={intent.offers_received} />
+        </>
+      ) : null}
+      {state === "expired" ? (
+        <StatusCard icon="clock" title={tb("mine.expiredTitle")} testID="request-expired">
+          <Txt>{tb("mine.expiredBody")}</Txt>
+          <Txt variant="sub" accessibilityLabel={dated("expiredOn", intent.expires_at, now).spoken}>
+            {dated("expiredOn", intent.expires_at, now).text}
+          </Txt>
+        </StatusCard>
+      ) : null}
+      {state === "fulfilled" ? (
+        <>
+          <StatusCard icon="check" title={tb("mine.fulfilledTitle")} testID="request-fulfilled">
+            <Txt>{tb("mine.fulfilledBody")}</Txt>
+          </StatusCard>
+          <Received count={intent.offers_received} />
+        </>
+      ) : null}
+      {state === "removed" ? (
+        <StatusCard icon="warning" title={tb("mine.removedTitle")} testID="request-removed">
+          <Txt>{tb("mine.removedBody")}</Txt>
+          <Link label={tb("mine.help")} chevron onPress={onHelp} testID="request-help" />
+        </StatusCard>
+      ) : null}
+      {state === "active" ? <DateLine {...dated("expires", intent.expires_at, now)} testID="request-expires" /> : null}
+      {state === "reserved" ? (
+        <DateLine {...dated("validUntil", intent.expires_at, now)} testID="request-valid-until" />
+      ) : null}
+      {state === "active" ? <ZonesLine names={intent.zones.map((zone) => zone.name)} testID="request-zones" /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: 4 },
+});

@@ -1,0 +1,457 @@
+// B07's flow (docs/plans/stage-2-app-requests.md, part 4c; src/screens/Publish.tsx draws it): the
+// draft B06 checked, read again with its product and schema (T64), for a signed-in buyer only (a
+// guest signs in first, from B06); Mes zones from the profile, ticked and fixed, and the zones
+// added to this request only (T17), kept in the draft as they're ticked; the count of branches the
+// terms reach in them, read again whenever the terms or zones change (`previewIntent`, ai §7.3;
+// T65, T73); then "Vérifie ta recherche", the contact-details warning (T14) and "Publier ma
+// recherche" under one key across its retries (T54). A request published clears the draft and
+// opens Recherche publiée over Recherches; a refusal publishes nothing and keeps the draft.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+
+import { useApi } from "../api/ApiContext.tsx";
+import { useCommand } from "../api/commands.ts";
+import { intentBody, intentQuery, previewQuery, publishIntent, termsBody, type Zone } from "../api/intents.ts";
+import { keys } from "../api/keys.ts";
+import { useOnline } from "../api/online.ts";
+import { zonesQuery } from "../api/profile.ts";
+import { FailureError, type Fetched } from "../api/query.ts";
+import { buyerImage, categorySchemaQuery, composeEntryQuery } from "../api/requests.ts";
+import type { IntentBody } from "../api/shapes.ts";
+import { usePreferencesGate } from "../prefs/gate.tsx";
+import { failureOf } from "../prefs/save.ts";
+import { useBuyerScope } from "../prefs/scope.ts";
+import { tb } from "../copy/index.ts";
+import { ComposeWaiting, type ComposeStopped } from "../screens/Compose.tsx";
+import { ContactWarning, NoneEligible, Preview, Published, ZonesForm, type Count } from "../screens/Publish.tsx";
+import { useSession } from "../session/SessionProvider.tsx";
+import { Button } from "../ui/Button.tsx";
+import { seemsToHoldContact } from "./contact.ts";
+import { useFindDraft } from "./draft.ts";
+import { budgetOf, neededOf, openOf, problemsOf, quantityOf, termsFor } from "./terms.ts";
+
+const HOME = "/accueil";
+const SEARCH = "/trouve-moi-ca";
+const COMPOSER = "/trouve-moi-ca/composer";
+const ZONES = "/trouve-moi-ca/zones";
+
+/** A read that stopped: offline when the phone said so or the request couldn't leave it. */
+const offline = (query: { error: unknown; fetchStatus: string }) =>
+  query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
+
+/** The draft as B06 left it, read again with its product, schema and the buyer's zones: ready once
+ * every read answered and its fields pass B06's checks. */
+function useComposed() {
+  const send = useApi();
+  const { session } = useSession();
+  const scope = useBuyerScope();
+  const { draft, keep } = useFindDraft();
+  const chosen = draft?.chosen ?? null;
+  const entry = useQuery({
+    queryKey: keys.composeEntry(chosen?.id ?? ""),
+    queryFn: composeEntryQuery(send, chosen?.id ?? ""),
+    enabled: chosen !== null,
+  });
+  const product = entry.data?.data;
+  const schema = useQuery({
+    queryKey: keys.categorySchema(product?.categoryId ?? ""),
+    queryFn: categorySchemaQuery(send, product?.categoryId ?? ""),
+    enabled: Boolean(product),
+  });
+  const open = product && schema.data ? openOf(product, schema.data.data) : [];
+  const needed = product ? neededOf(product) : [];
+  const terms = product && schema.data ? termsFor(product, draft?.terms, open) : null;
+  const me = scope.me;
+  const defaults: Zone[] = me?.zones.map((zone) => ({ id: zone.id, name: zone.name })) ?? [];
+  const extra = (draft?.extraZones ?? []).filter((zone) => !defaults.some((one) => one.id === zone.id));
+  const stopped: ComposeStopped | null =
+    product === null
+      ? { kind: "gone" }
+      : offline(entry) || (product && offline(schema))
+        ? { kind: "offline" }
+        : (entry.error && entry.fetchStatus !== "fetching") ||
+            (product && schema.error && schema.fetchStatus !== "fetching")
+          ? { kind: "failed" }
+          : null;
+  return {
+    signedIn: session.status === "signedIn",
+    // A guest, once the phone's session is read (it's read at start, before any screen knows).
+    guest: session.status === "guest",
+    draft,
+    keep,
+    product,
+    schema: schema.data?.data,
+    terms,
+    ready: terms !== null && problemsOf(terms, open, needed).length === 0,
+    me,
+    city: me?.locality ?? null,
+    defaults,
+    extra,
+    stopped,
+    retry: () => {
+      void (product ? schema.refetch() : entry.refetch());
+    },
+  };
+}
+
+type Composed = ReturnType<typeof useComposed>;
+
+/** Where a draft that can't be shown here goes: a guest or an unchecked draft to B06, no draft to
+ * B05; null once it can be shown. */
+function elsewhere(composed: Composed): string | null {
+  if (composed.draft === null || (composed.draft && !composed.draft.chosen)) return SEARCH;
+  if (composed.guest || composed.product === null) return COMPOSER;
+  if (composed.terms && !composed.ready) return COMPOSER;
+  return null;
+}
+
+/** The count for the draft's terms now, read again when they change; zero publishes nothing. */
+function useCount(composed: Composed): { count: Count; serverTime: string | null; retry: () => void } {
+  const send = useApi();
+  const { product, schema, terms } = composed;
+  const body = product && schema && terms ? termsBody(product, schema, terms, composed.extra) : null;
+  const preview = useQuery({
+    queryKey: keys.intentPreview(JSON.stringify(body)),
+    queryFn: previewQuery(
+      send,
+      body ?? { product: { entry_id: "", version: 1 }, requirements: [], condition: "new", quantity: 1 },
+    ),
+    enabled: body !== null && composed.ready && composed.signedIn,
+    staleTime: 0,
+  });
+  const count: Count = preview.data
+    ? { kind: "read", eligible: preview.data.data.eligible_branches }
+    : offline(preview)
+      ? { kind: "offline" }
+      : preview.error && preview.fetchStatus !== "fetching"
+        ? { kind: "failed" }
+        : { kind: "loading" };
+  return {
+    count,
+    serverTime: preview.data?.data.server_time ?? null,
+    retry: () => void preview.refetch(),
+  };
+}
+
+/** The back that leaves a step: to the screen under it, or Accueil when there's none. */
+function useBack() {
+  const router = useRouter();
+  return () => {
+    if (router.canGoBack()) router.back();
+    else router.dismissTo(HOME);
+  };
+}
+
+/** B07 · Étape 2 sur 3: Zones par défaut, Zones ajoutées, and Aucune boutique. */
+export function ZonesScreen() {
+  usePreferencesGate();
+  const router = useRouter();
+  const send = useApi();
+  const back = useBack();
+  const composed = useComposed();
+  const { count, retry } = useCount(composed);
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState("");
+  const city = composed.city;
+  const zones = useQuery({
+    queryKey: keys.zones(city?.id ?? ""),
+    queryFn: zonesQuery(send, city?.id ?? ""),
+    enabled: adding && city !== null,
+  });
+
+  const away = elsewhere(composed);
+  if (away) return <Redirect href={away} />;
+  const { draft, product, schema, terms } = composed;
+  if (composed.stopped || !draft || !product || !schema || !terms || !composed.me)
+    return (
+      <ComposeWaiting
+        onBack={back}
+        stopped={composed.stopped ?? { kind: "loading" }}
+        onRetry={composed.retry}
+        onChangeProduct={() => {
+          router.dismissTo(SEARCH);
+        }}
+      />
+    );
+
+  const others = zones.data
+    ? zones.data.data.items
+        .filter((zone) => !composed.defaults.some((one) => one.id === zone.id))
+        .map((zone) => ({ id: zone.id, name: zone.name }))
+    : null;
+  const toggle = (zone: Zone) => {
+    const has = composed.extra.some((one) => one.id === zone.id);
+    const next = has ? composed.extra.filter((one) => one.id !== zone.id) : [...composed.extra, zone];
+    void composed
+      .keep({
+        words: draft.words,
+        chosen: draft.chosen,
+        keptAt: new Date().toISOString(),
+        extraZones: next,
+      })
+      .catch(() => undefined);
+  };
+  const none = count.kind === "read" && count.eligible === 0;
+  return (
+    <ZonesForm
+      onBack={back}
+      city={city?.name ?? null}
+      defaults={composed.defaults}
+      extra={composed.extra}
+      others={others}
+      othersStopped={zones.error !== null && zones.fetchStatus !== "fetching"}
+      adding={adding}
+      onAdding={() => {
+        setAdding((was) => !was);
+        setSearch("");
+      }}
+      onToggle={toggle}
+      search={search}
+      onSearch={setSearch}
+      count={count}
+      onRetry={retry}
+      onNext={() => {
+        router.push("/trouve-moi-ca/apercu");
+      }}
+      none={
+        none
+          ? {
+              product,
+              schema,
+              terms,
+              onEdit: () => {
+                router.dismissTo(COMPOSER);
+              },
+              onKeep: () => {
+                router.dismissTo(HOME);
+              },
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+/** Why the last press of "Publier ma recherche" published nothing. */
+type Stopped = { kind: "offline" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" } | { kind: "none" };
+
+/** B07 · Étape 3 sur 3: Aperçu boutique, Coordonnées détectées, and Aucune boutique when the server
+ * found none at publishing. */
+export function PreviewScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const back = useBack();
+  const composed = useComposed();
+  const { count, serverTime, retry } = useCount(composed);
+  const { drop } = useFindDraft();
+  const command = useCommand();
+  // The tries of the command held: an answer to the second or a later one says "Envoi en double".
+  const tries = useRef<{ key: string; count: number }>({ key: "", count: 0 });
+  const [busy, setBusy] = useState(false);
+  const [contact, setContact] = useState(false);
+  const [stopped, setStopped] = useState<Stopped | null>(null);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
+  const away = elsewhere(composed);
+  if (away) return <Redirect href={away} />;
+  const { draft, product, schema, terms } = composed;
+  if (composed.stopped || !draft || !product || !schema || !terms || !composed.me)
+    return (
+      <ComposeWaiting
+        onBack={back}
+        stopped={composed.stopped ?? { kind: "loading" }}
+        onRetry={composed.retry}
+        onChangeProduct={() => {
+          router.dismissTo(SEARCH);
+        }}
+      />
+    );
+  const zones = [...composed.defaults, ...composed.extra].map((zone) => zone.name);
+  const body = intentBody(product, schema, terms, composed.extra);
+
+  const publish = async () => {
+    if (busy) return;
+    if (!online) {
+      setStopped({ kind: "offline" });
+      return;
+    }
+    const key = command.key(JSON.stringify(body));
+    tries.current = tries.current.key === key ? { key, count: tries.current.count + 1 } : { key, count: 1 };
+    const twice = tries.current.count > 1;
+    setBusy(true);
+    setStopped(null);
+    let answer: Fetched<IntentBody>;
+    try {
+      answer = await publishIntent(send, key, body);
+    } catch (error) {
+      command.settle(error);
+      setBusy(false);
+      const failure = error instanceof FailureError ? error.failure : null;
+      if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") setStopped({ kind: "none" });
+      else if (failure?.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") setStopped({ kind: "zoneClosed" });
+      else if (failure?.kind === "rule" && failure.code === "MEDIA_NOT_READY") setStopped({ kind: "photoLapsed" });
+      else if (failure?.kind === "invalid" && failure.param === "version") {
+        // The catalog moved on (T64): read the product again, and check the terms before publishing.
+        setStopped({ kind: "productMoved" });
+        void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
+      } else if (failure?.kind === "missing") {
+        void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
+        router.dismissTo(COMPOSER);
+      } else setStopped({ kind: failure?.kind === "offline" ? "offline" : "failed" });
+      return;
+    }
+    command.settle();
+    const intent = answer.data;
+    client.setQueryData(keys.intent(intent.id), { data: intent, at: answer.at });
+    void client.invalidateQueries({ queryKey: keys.myIntents() });
+    // Recherches under Recherche publiée: its back returns there (F19). The draft goes once B07's
+    // screens are gone, so none of them reads a draft that isn't there any more.
+    if (router.canDismiss()) router.dismissAll();
+    router.navigate("/recherches");
+    router.push({
+      pathname: "/trouve-moi-ca/publiee",
+      params: { id: intent.id, ...(twice ? { envoi: "double" } : {}) },
+    });
+    void drop().catch(() => undefined);
+    if (mounted.current) setBusy(false);
+  };
+
+  if (stopped?.kind === "none")
+    return (
+      <NoneEligible
+        onBack={back}
+        product={product}
+        schema={schema}
+        terms={terms}
+        zones={zones}
+        choice={
+          <Button
+            kind="secondary"
+            icon="plus"
+            label={tb("publish.add")}
+            onPress={() => {
+              router.dismissTo(ZONES);
+            }}
+            testID="publish-add"
+          />
+        }
+        onEdit={() => {
+          router.dismissTo(COMPOSER);
+        }}
+        onKeep={() => {
+          router.dismissTo(HOME);
+        }}
+      />
+    );
+  const quantity = quantityOf(terms.quantity) ?? 1;
+  if (contact)
+    return (
+      <ContactWarning
+        onBack={() => {
+          setContact(false);
+        }}
+        description={body.description}
+        budget={budgetOf(terms.budget) ?? 0}
+        quantity={quantity}
+        count={count}
+        onRetryCount={retry}
+        serverTime={serverTime}
+        onEdit={() => {
+          router.dismissTo(COMPOSER);
+        }}
+        onPublish={() => void publish()}
+        busy={busy}
+      />
+    );
+  return (
+    <Preview
+      onBack={back}
+      product={product}
+      schema={schema}
+      terms={terms}
+      zones={zones}
+      count={count}
+      onRetryCount={retry}
+      serverTime={serverTime}
+      onEdit={() => {
+        router.dismissTo(COMPOSER);
+      }}
+      onZones={() => {
+        router.dismissTo(ZONES);
+      }}
+      onPublish={() => {
+        if (seemsToHoldContact(body.description)) setContact(true);
+        else void publish();
+      }}
+      busy={busy}
+      stopped={stopped}
+      onRetry={() => void publish()}
+    />
+  );
+}
+
+/** B07 · Recherche publiée, or Envoi en double: the request as the server published it, kept in
+ * memory from its answer (or read again). */
+export function PublishedScreen() {
+  const router = useRouter();
+  const send = useApi();
+  const { id, envoi } = useLocalSearchParams<{ id?: string; envoi?: string }>();
+  const intentId = typeof id === "string" ? id : "";
+  const intent = useQuery({
+    queryKey: keys.intent(intentId),
+    queryFn: intentQuery(send, intentId),
+    enabled: intentId !== "",
+  });
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.navigate("/recherches");
+  };
+  const found = intent.data?.data;
+  if (intentId === "" || found === null) return <Redirect href="/recherches" />;
+  if (!found)
+    return (
+      <ComposeWaiting
+        onBack={back}
+        stopped={
+          offline(intent)
+            ? { kind: "offline" }
+            : intent.error && intent.fetchStatus !== "fetching"
+              ? { kind: "failed" }
+              : { kind: "loading" }
+        }
+        onRetry={() => void intent.refetch()}
+        onChangeProduct={back}
+      />
+    );
+  return (
+    <Published
+      onBack={back}
+      twice={envoi === "double"}
+      product={{
+        kind: found.product.kind,
+        id: found.product.entry_id,
+        title: found.product.title,
+        ...(found.product.brand ? { brand: found.product.brand } : {}),
+        ...(found.product.image ? { image: buyerImage(found.product.image) } : {}),
+      }}
+      eligible={found.eligible_branches}
+      zones={found.zones.map((zone) => zone.name)}
+      createdAt={found.created_at}
+      expiresAt={found.expires_at}
+      serverTime={found.server_time}
+      onSee={() => {
+        if (router.canGoBack()) router.back();
+        router.push({ pathname: "/recherches/[id]", params: { id: found.id } });
+      }}
+    />
+  );
+}
