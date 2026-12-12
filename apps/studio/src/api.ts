@@ -32,6 +32,9 @@ import type {
   StudioCatalogProposal,
   StudioCatalogProposalPage,
   StudioCategoryList,
+  StudioShopType,
+  StudioShopTypeList,
+  ShopTypePreview,
   StudioMerchantPage,
   StudioStaffList,
   StudioSupportCase,
@@ -73,6 +76,9 @@ export type FeatureSwitchChangePageBody = Static<typeof FeatureSwitchChangePage>
 export type StaffListBody = Static<typeof StudioStaffList>;
 export type MerchantPageBody = Static<typeof StudioMerchantPage>;
 export type StudioCategoryListBody = Static<typeof StudioCategoryList>;
+export type StudioShopTypeBody = Static<typeof StudioShopType>;
+export type StudioShopTypeListBody = Static<typeof StudioShopTypeList>;
+export type ShopTypePreviewBody = Static<typeof ShopTypePreview>;
 export type CatalogEntryBody = Static<typeof StudioCatalogEntry>;
 export type CatalogPageBody = Static<typeof StudioCatalogPage>;
 export type PublishPreviewBody = Static<typeof CatalogPublishPreview>;
@@ -129,6 +135,10 @@ export type OperationId =
   | "getStudioCategory"
   | "saveCategorySchemaDraft"
   | "publishCategorySchema"
+  | "listStudioShopTypes"
+  | "createShopType"
+  | "updateShopType"
+  | "previewShopType"
   | "searchStudioAccounts"
   | "createStudioSupportCase"
   | "openStudioAccount"
@@ -149,7 +159,7 @@ export type ApiResult<T> =
   | { readonly ok: false; readonly kind: "unreachable" };
 
 export interface CallOptions {
-  readonly method: "get" | "post" | "put";
+  readonly method: "get" | "post" | "put" | "patch";
   readonly path: string;
   readonly body?: unknown;
   readonly token?: string | undefined;

@@ -231,19 +231,26 @@ export function treeOf(categories: readonly StudioCategory[]): readonly TreeNode
   return roots.map(node);
 }
 
-/** The categories a new one may go under: at most two deep, by their path ("Électronique · Téléviseurs"). */
-export function parentChoices(
+/** Each category with its path ("Électronique · Téléviseurs"), in the API's order. */
+export function categoryChoices(
   categories: readonly StudioCategory[],
-): readonly { readonly id: string; readonly path: string }[] {
+): readonly { readonly id: string; readonly path: string; readonly depth: number }[] {
   const byId = new Map(categories.map((category) => [category.id, category]));
   // At most three levels: a parent loop in the data stops there rather than going round.
   const pathOf = (category: StudioCategory, levels = 1): string => {
     const parent = category.parent_id === undefined ? undefined : byId.get(category.parent_id);
     return parent === undefined || levels >= 3 ? category.name : `${pathOf(parent, levels + 1)} · ${category.name}`;
   };
-  return categories
-    .filter((category) => category.depth <= PARENT_DEPTH_MAX)
-    .map((category) => ({ id: category.id, path: pathOf(category) }));
+  return categories.map((category) => ({ id: category.id, path: pathOf(category), depth: category.depth }));
+}
+
+/** The categories a new one may go under: at most two deep, by their path. */
+export function parentChoices(
+  categories: readonly StudioCategory[],
+): readonly { readonly id: string; readonly path: string }[] {
+  return categoryChoices(categories)
+    .filter((choice) => choice.depth <= PARENT_DEPTH_MAX)
+    .map(({ id, path }) => ({ id, path }));
 }
 
 // The words F23's table shows.

@@ -10,11 +10,12 @@
 // The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
+import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUPPORT_FIXTURES } from "./support-fixtures.ts";
 
 export interface WebFixture {
   readonly operation: string;
-  readonly method: "GET" | "POST" | "PUT";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH";
   readonly path: string;
   readonly status: number;
   readonly body: unknown;
@@ -1585,4 +1586,6 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // S04's accounts (e2e/support-fixtures.ts).
   ...SUPPORT_FIXTURES,
+  // S02's shop types (e2e/shop-type-fixtures.ts).
+  ...SHOP_TYPE_FIXTURES,
 };
