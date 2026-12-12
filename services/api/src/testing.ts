@@ -1,7 +1,8 @@
 // What the tests use beside the package's main entry (`@monbro/api/testing`): the fake clock, and the
 // sign-in's doubles (fixed keys, a recording SMS adapter, a planted session, a TOTP code), and an
-// in-memory Storage, and the catalog's text rules (the seed's forms are checked against them), and
-// a request's hash as a receipt keeps it (a test plants a receipt as another environment stored it).
+// in-memory Storage, and the catalog's text rules, its save rules, a schema draft's rules and part 3's
+// checks (the seeds' forms, schemas and entries are checked against them), and a request's hash as a
+// receipt keeps it (a test plants a receipt as another environment stored it).
 export { requestHash } from "./command.ts";
 export { fakeClock, type FakeClock } from "./time/testing.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
@@ -23,4 +24,15 @@ export { backoffMs, claimJob, finishJob, LEASE_MS, MAX_ATTEMPTS, waitJob, type C
 export { ARRIVAL_GRACE_MS, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
 export { URL_LIFE_US } from "./uploads.ts";
 export { equivalenceKey, fold, searchText, variantLabel, type VariantFacts } from "./catalog-text.ts";
+export { failedChecks, runChecks, sameFamilyName, sameVariant } from "./catalog-checks.ts";
+export { contentOf, versionOf, type VersionJson } from "./catalog-entries.ts";
+export {
+  attributesFit,
+  kindProblem,
+  requiredKeysFit,
+  requiredStated,
+  valueDisplay,
+  type Content,
+} from "./catalog-entry-rules.ts";
+export { draftAllowed, fixedBy, type Attribute } from "./category-schema.ts";
 export { DUPLICATES_SHOWN } from "./studio-catalog.ts";
