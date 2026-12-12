@@ -121,13 +121,16 @@ describe("a staff invitation", () => {
           (sp) => sp`UPDATE app.staff_invitation SET accepted_at = ${END}, accepted_by = ${usr} WHERE id = ${inv}`,
         ),
       ).toBe(CHECK);
-      // Its terms never change.
+      // Its terms never change: each changed to a value it doesn't hold (the number is drawn at
+      // random, so a fixed one could be its own, and a write of the same value changes nothing).
+      const otherPhone = phone === "+22670000002" ? "+22670000003" : "+22670000002";
+      const otherSuffix = phone.endsWith("99") ? "98" : "99";
       for (const change of [
         (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET role = 'manager' WHERE id = ${inv}`,
-        (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET phone_e164 = '+22670000002' WHERE id = ${inv}`,
+        (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET phone_e164 = ${otherPhone} WHERE id = ${inv}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET ends_at = NULL WHERE id = ${inv}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET invited_by = 'usr_other' WHERE id = ${inv}`,
-        (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET phone_suffix = '99' WHERE id = ${inv}`,
+        (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET phone_suffix = ${otherSuffix} WHERE id = ${inv}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET merchant_id = ${other.mer} WHERE id = ${inv}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET branch_id = ${other.brn} WHERE id = ${inv}`,
         (sp: TransactionSql) => sp`UPDATE app.staff_invitation SET created_at = ${LATER} WHERE id = ${inv}`,

@@ -346,6 +346,14 @@ describe("deciding (decideCatalogProposal)", () => {
     });
     const product = (entry["family"] as Json)["id"] as string;
     expect(read.json<Json>()["product_id"]).toBe(product);
+    // The catalog's search finds both at once (migration 0016's index, kept by the publication).
+    const searched = await kit.app.inject({ method: "GET", url: "/v1/catalog/entries", query: { q: `savon ${own}` } });
+    expect(
+      searched
+        .json<{ items: Json[] }>()
+        .items.map((item) => item["id"])
+        .sort(),
+    ).toEqual([product, variant.id].sort());
   });
 
   it("refuses to accept into a category whose schema versions are all drafts, writing nothing, then accepts", async () => {

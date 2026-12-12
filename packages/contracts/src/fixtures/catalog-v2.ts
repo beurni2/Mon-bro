@@ -349,7 +349,14 @@ const shopTypeTv = {
   category_ids: [categories.electronique.id, televiseurs.id],
   family_ids: [familyTv43.id],
 };
-const studioShopTypeTv = { ...shopTypeTv, version: 2, updated_at: "2026-12-01T11:00:00Z" };
+/** Studio's shop type: its families by name, where the public one has their ids. */
+const studio = (shopType: typeof shopTypeTv, families: { id: string; title: string }[]) => ({
+  id: shopType.id,
+  name: shopType.name,
+  category_ids: shopType.category_ids,
+  families,
+});
+const studioShopTypeTv = { ...studio(shopTypeTv, [familyTv43]), version: 2, updated_at: "2026-12-01T11:00:00Z" };
 const shopTypeAlimentation = {
   id: "sht_alimentation",
   name: "Alimentation générale",
@@ -468,7 +475,10 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     all: {
       summary: "Two shop types",
       value: {
-        items: [{ ...shopTypeAlimentation, version: 1, updated_at: "2026-12-01T11:00:00Z" }, studioShopTypeTv],
+        items: [
+          { ...studio(shopTypeAlimentation, []), version: 1, updated_at: "2026-12-01T11:00:00Z" },
+          studioShopTypeTv,
+        ],
       },
     },
   },
@@ -481,7 +491,7 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   updateShopType: {
     updated: {
       summary: "Smart TV 32 pouces added",
-      value: { ...studioShopTypeTv, family_ids: [familyTv43.id, familyTv32.id], version: 3, updated_at: SERVER_TIME },
+      value: { ...studioShopTypeTv, families: [familyTv32, familyTv43], version: 3, updated_at: SERVER_TIME },
     },
   },
   previewShopType: {

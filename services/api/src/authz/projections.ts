@@ -151,6 +151,14 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // a barcode, an operator or a registration count. Images come with slice 2p.
     ...CARD,
     ...VALUES,
+    // The catalog's search and brands (cat §3.3, §5.2; ADR-041): published cards and counts, never a
+    // draft, a shop, a price or stock (FQ52); shop types, navigation only (T65): their offered
+    // categories and published families by id.
+    CatalogEntryPage: ["items:CatalogEntry[]", "next_cursor", "total"],
+    CatalogBrandPage: ["items:CatalogBrand[]", "next_cursor"],
+    CatalogBrand: ["name", "entries"],
+    ShopTypeList: ["items:ShopType[]"],
+    ShopType: ["id", "name", "category_ids[]", "family_ids[]"],
   },
   self: {
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
@@ -577,6 +585,12 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
     CatalogArchive: ["id", "entry:StudioCatalogEntryRef", "reason", "by:Operator", "archived_at"],
+    // Shop types as Studio manages them (S02 / Types de boutique; cat §3.1): drafts' titles among
+    // their families, the version; the preview's counts (never what they count) and offered categories.
+    StudioShopTypeList: ["items:StudioShopType[]"],
+    StudioShopType: ["id", "name", "category_ids[]", "families:CatalogFamilyRef[]", "version", "updated_at"],
+    ShopTypePreview: ["shop_type:StudioShopType", "categories:Category[]", "families", "variants", "server_time"],
+    Category: ["id", "name", "parent_id"],
   },
 };
 

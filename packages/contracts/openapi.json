@@ -7173,7 +7173,7 @@
       "get": {
         "operationId": "searchCatalog",
         "summary": "Search the catalog",
-        "description": "Published families and variants in their current version: exact identifiers (a model reference, a verified barcode) first, then Studio's aliases, then words, accents aside (cat §3.3). Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
+        "description": "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
         "security": [],
         "parameters": [
           {
@@ -7221,7 +7221,7 @@
             "name": "brand",
             "in": "query",
             "required": false,
-            "description": "Only this brand's variants, accents and case aside.",
+            "description": "Only this brand's variants, accents, case, punctuation and spacing aside.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -30658,7 +30658,7 @@
                           "category_ids": [
                             "cat_alimentation"
                           ],
-                          "family_ids": [],
+                          "families": [],
                           "version": 1,
                           "updated_at": "2026-12-01T11:00:00Z"
                         },
@@ -30669,8 +30669,11 @@
                             "cat_electronique",
                             "cat_televiseurs"
                           ],
-                          "family_ids": [
-                            "prd_smart_tv_43"
+                          "families": [
+                            {
+                              "id": "prd_smart_tv_43",
+                              "title": "Smart TV 43 pouces"
+                            }
                           ],
                           "version": 2,
                           "updated_at": "2026-12-01T11:00:00Z"
@@ -30812,8 +30815,11 @@
                         "cat_electronique",
                         "cat_televiseurs"
                       ],
-                      "family_ids": [
-                        "prd_smart_tv_43"
+                      "families": [
+                        {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        }
                       ],
                       "version": 1,
                       "updated_at": "2026-12-02T08:40:00Z"
@@ -31004,9 +31010,15 @@
                         "cat_electronique",
                         "cat_televiseurs"
                       ],
-                      "family_ids": [
-                        "prd_smart_tv_43",
-                        "prd_smart_tv_32"
+                      "families": [
+                        {
+                          "id": "prd_smart_tv_32",
+                          "title": "Smart TV 32 pouces"
+                        },
+                        {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        }
                       ],
                       "version": 3,
                       "updated_at": "2026-12-02T08:40:00Z"
@@ -31185,8 +31197,11 @@
                           "cat_electronique",
                           "cat_televiseurs"
                         ],
-                        "family_ids": [
-                          "prd_smart_tv_43"
+                        "families": [
+                          {
+                            "id": "prd_smart_tv_43",
+                            "title": "Smart TV 43 pouces"
+                          }
                         ],
                         "version": 2,
                         "updated_at": "2026-12-01T11:00:00Z"
@@ -37885,7 +37900,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "As most of its variants spell it: \"Marque du Marché\". Spellings that differ only by accents or case are one brand, as `searchCatalog`'s `brand` filter treats them; that filter takes this name."
+            "description": "As most of its variants spell it: \"Marque du Marché\". Spellings that differ only by accents, case, punctuation or spacing (\"Coca-Cola\", \"coca cola\") are one brand, as `searchCatalog`'s `brand` filter treats them; that filter takes this name."
           },
           "entries": {
             "type": "integer",
@@ -38067,7 +38082,7 @@
         ]
       },
       "CatalogEntryPage": {
-        "description": "A page of published entries: exact identifiers first, then aliases, then words, then by title, then id (cat §3.3).",
+        "description": "A page of published entries: exact identifiers first, then every word's start, then the words' stems; within each, by title in French order, then id (cat §3.3, ADR-041).",
         "type": "object",
         "required": [
           "items",
@@ -44022,7 +44037,7 @@
         }
       },
       "ShopTypeChange": {
-        "description": "Change a shop type: the fields given replace the old ones.",
+        "description": "Change a shop type: the fields given replace the old ones. A reason alone changes nothing: a change names its name, categories or families too.",
         "type": "object",
         "properties": {
           "name": {
@@ -44051,10 +44066,33 @@
             },
             "maxItems": 200,
             "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The operator's reason, kept in the audit trail (spec §19)."
           }
         },
         "additionalProperties": false,
-        "minProperties": 1
+        "anyOf": [
+          {
+            "required": [
+              "name"
+            ]
+          },
+          {
+            "required": [
+              "category_ids"
+            ]
+          },
+          {
+            "required": [
+              "family_ids"
+            ]
+          }
+        ]
       },
       "ShopTypeCreate": {
         "description": "A new shop type.",
@@ -44091,6 +44129,13 @@
             },
             "maxItems": 200,
             "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The operator's reason, kept in the audit trail (spec §19)."
           }
         },
         "additionalProperties": false
@@ -47028,7 +47073,7 @@
           "id",
           "name",
           "category_ids",
-          "family_ids",
+          "families",
           "version",
           "updated_at"
         ],
@@ -47049,13 +47094,12 @@
               "description": "An opaque id."
             }
           },
-          "family_ids": {
+          "families": {
             "type": "array",
             "items": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$",
-              "description": "An opaque id."
-            }
+              "$ref": "#/components/schemas/CatalogFamilyRef"
+            },
+            "description": "Its families, by name, each with Studio's current title: its draft's, else its latest published one. A write names them by `family_ids`."
           },
           "version": {
             "type": "integer",

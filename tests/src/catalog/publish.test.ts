@@ -960,6 +960,11 @@ describe("two operators at once (T24, T54; ADR-051)", () => {
       await waiting("%FROM app.catalog_entry WHERE id = %FOR SHARE%", "the archive and the merge", 2);
     });
     expect((await Promise.all(started)).map((answer) => answer.statusCode)).toEqual([201, 201]);
+    // The archived and the merged variant left the catalog's search; the merge's target stays.
+    const left = await kit.sql<{ entry_id: string }[]>`
+      SELECT entry_id FROM app.catalog_search
+      WHERE entry_id IN ${kit.sql([tv["id"] as string, source["id"] as string, target["id"] as string])}`;
+    expect(left.map((row) => row.entry_id)).toEqual([target["id"]]);
   });
 });
 
