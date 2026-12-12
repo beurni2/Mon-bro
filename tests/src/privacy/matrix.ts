@@ -1447,6 +1447,93 @@ function publishRequest(kind: "fresh" | "replay" | "stale" | "keyless") {
   };
 }
 
+/**
+ * A library upload by the cell's caller (S02 / Photothèque; ADR-046): after the admin's same key and
+ * body before (`replay`) or another size (`mismatch`); or with no key. Its signed URL is for the admin
+ * alone, at its place (scanner.ts `SIGNED_URL_AT`).
+ */
+function imageUploadRequest(kind: "fresh" | "replay" | "mismatch" | "keyless") {
+  return async ({ role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const body = { content_type: "image/jpeg", byte_size: 120000 };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/catalog-images",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, byte_size: 120001 },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's upload answered ${answer.body}`);
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A decision on a library image by the cell's caller (S02; cat §4.1): an approval as representative,
+ * its source planted for Studio's admin alone, under version 1 (`decided`: 2, `stale`: 7); `exact` on
+ * the world's published family, which isn't a variant; after the admin's same key and body before
+ * (`replay`); or with no key.
+ */
+function imageDecisionRequest(kind: "fresh" | "replay" | "exact" | "decided" | "stale" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const source = nameSentinel(`an approval's source (${kind})`, ["studio.admin"]);
+    const body = {
+      outcome: "approve",
+      shows: kind === "exact" ? { kind: "exact", variant_id: w.entries.family } : { kind: "representative" },
+      rights_basis: "licensed",
+      source: source.name,
+      alt_text: "Téléviseur, vu de face",
+      identity_checked: true,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": kind === "stale" ? '"7"' : kind === "decided" ? '"2"' : '"1"' };
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-images/${w.images.deciding.replay}/decisions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's decision answered ${answer.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [source] };
+  };
+}
+
+/**
+ * A revocation by the cell's caller (S02 / Photo retirée; cat §4.3), its reason planted for Studio's
+ * admin alone, under version 2 (`unapproved`: 1, `stale`: 7); `replacement` naming the world's image
+ * waiting for review, which isn't approved; after the admin's same key and body before (`replay`); or
+ * with no key.
+ */
+function imageRevocationRequest(kind: "fresh" | "replay" | "replacement" | "unapproved" | "stale" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const reason = nameSentinel(`a revocation's reason (${kind})`, ["studio.admin"]);
+    const body = {
+      reason: reason.name,
+      ...(kind === "replacement" ? { replacement_image_id: w.images.review } : {}),
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": kind === "stale" ? '"7"' : kind === "unapproved" ? '"1"' : '"2"' };
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-images/${w.images.revoking.replay}/revocations`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's revocation answered ${answer.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason] };
+  };
+}
+
 /** A step: the world's admin previews archiving an entry; answers the preview's id. */
 async function adminArchivePreview(context: CellContext, token: string, entryId: string): Promise<string> {
   const answer = await context.inject({
@@ -3834,6 +3921,24 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "a published family showing an approved image, by its squares alone",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).images.showing }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a published family whose image was revoked since (T64), no image named",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).images.showedRevoked }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a published family whose image was revoked for a replacement, the replacement's squares alone",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).images.showingReplaced }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "a family never published",
         database: "answers",
         params: (world) => ({ entry_id: planted(world).entries.draft }),
@@ -4038,6 +4143,13 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        // Cards showing a library image, its replacement, or none after a revocation (ADR-046).
+        name: "families showing the photo library's images",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).images.word } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "a cursor that isn't one of the search's",
         database: "answers",
         request: () => Promise.resolve({ query: { cursor: random("var") } }),
@@ -4152,6 +4264,217 @@ export const MATRIX: readonly Row[] = [
         name: "a type that isn't there",
         database: "answers",
         params: () => ({ shop_type_id: random("sht") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The admin's upload (S02 / Photothèque; ADR-046; T15, T54): the receipt keeps the ids, never the
+    // signed URL, which only the admin reads, at its place.
+    operationId: "createStudioCatalogUpload",
+    states: [
+      {
+        name: "a photograph",
+        database: "answers",
+        request: imageUploadRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again, before the file arrived",
+        database: "answers",
+        request: imageUploadRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another size",
+        database: "answers",
+        request: imageUploadRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: imageUploadRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The library, newest first (S02 / Photothèque): sources, reasons and a revoked image's id, the
+    // admin's alone; an approved image's squares at their place.
+    operationId: "listStudioCatalogImages",
+    states: [
+      { name: "every image", database: "answers", request: queried({ limit: "100" }), cells: ADMIN_ONLY(studio(200)) },
+      {
+        name: "the revoked images",
+        database: "answers",
+        request: queried({ state: "revoked", limit: "100" }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a cursor naming no image",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: random("img") } }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One image's record and the entries that show it (S02 / Approbation d'une photo): never a URL
+    // to the original, whatever its state.
+    operationId: "getStudioCatalogImage",
+    states: [
+      ...(["uploading", "review", "approved", "rejected", "revoked"] as const).map((which) => ({
+        name: `an image ${which === "review" ? "waiting for review" : which}`,
+        database: "answers" as const,
+        params: (world: World) => ({ image_id: planted(world).images[which] }),
+        cells: ADMIN_ONLY(studio(200)),
+      })),
+      {
+        name: "an image that isn't there",
+        database: "answers",
+        params: () => ({ image_id: random("img") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The original, through a URL signed for minutes after the check (T14): to the admin alone.
+    operationId: "createCatalogImageReadUrl",
+    states: [
+      {
+        // `upload_id` isn't the path's: the scanner holds the URL to that upload's checked original.
+        name: "a checked image",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.review, upload_id: planted(world).images.reviewUpload }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "an image the check refused",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.refused }),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an image whose file hasn't arrived",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.uploading }),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an image that isn't there",
+        database: "answers",
+        params: () => ({ image_id: random("img") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Studio's decision (cat §4.1, §4.2; T54, T71): the record, the derive job, the audit and outbox.
+    operationId: "decideCatalogImage",
+    states: [
+      {
+        name: "an approval of an image waiting for review",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.deciding.fresh }),
+        request: imageDecisionRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.deciding.replay }),
+        request: imageDecisionRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "exact, on a family",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.review }),
+        request: imageDecisionRequest("exact"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an image already approved",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.approved }),
+        request: imageDecisionRequest("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.review }),
+        request: imageDecisionRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.review }),
+        request: imageDecisionRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an image that isn't there",
+        database: "answers",
+        params: () => ({ image_id: random("img") }),
+        request: imageDecisionRequest("fresh"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A revocation (cat §4.3; T64): no version changes; the entries and what each shows now.
+    operationId: "revokeCatalogImage",
+    states: [
+      {
+        name: "an approved image a published family shows",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.revoking.fresh }),
+        request: imageRevocationRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.revoking.replay }),
+        request: imageRevocationRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a replacement that isn't approved",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.approved }),
+        request: imageRevocationRequest("replacement"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an image that isn't approved",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.review }),
+        request: imageRevocationRequest("unapproved"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "under another version",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.approved }),
+        request: imageRevocationRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ image_id: planted(world).images.approved }),
+        request: imageRevocationRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an image that isn't there",
+        database: "answers",
+        params: () => ({ image_id: random("img") }),
+        request: imageRevocationRequest("fresh"),
         cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],

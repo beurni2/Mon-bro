@@ -21,11 +21,15 @@
 //   photo's `url` for those who read the branch or its dossier, a signed read URL of that photo's
 //   checked copy (its `id`), and for the storefront, of a checked copy (the storefront shows no id);
 //   a catalog proposal's photo's `url` for the branch's staff or Studio's admin, the same way;
-//   a document's read URL for Studio, of the document the path names, with its download name. In no
-//   other field, header, answer or log line (T14, T57).
+//   a document's read URL for Studio, of the document the path names, with its download name;
+//   createStudioCatalogUpload's `upload.upload_url` for the admin, of the pending object it names, and
+//   createCatalogImageReadUrl's `url`, a signed read URL of the image's own checked original (the
+//   matrix names its upload beside the path's image); and an approved library image's public squares (ADR-046), each `sizes[].url`
+//   on a public card or Studio's record, a square of the image its own object names, at its side. In
+//   no other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
-import { FAKE_STORAGE_BASE, PRIVATE_BUCKET } from "@monbro/api/testing";
+import { FAKE_STORAGE_BASE, PRIVATE_BUCKET, PUBLIC_BUCKET } from "@monbro/api/testing";
 import Schema from "typebox/schema";
 import { DOCUMENT, isObject, type DocOperation, type Json, type JsonObject } from "./operations.ts";
 import type { Role } from "./matrix.ts";
@@ -88,6 +92,7 @@ const SCANNED_CARD = {
     "id",
     "title",
     "attributes",
+    "image",
     "status",
     "version",
     "category_id",
@@ -100,6 +105,7 @@ const SCANNED_CARD = {
     "id",
     "title",
     "attributes",
+    "image",
     "brand",
     "model",
     "grade",
@@ -113,8 +119,12 @@ const SCANNED_CARD = {
     "conditions",
     "merged_into",
   ],
-  CatalogVariantSummary: ["id", "title", "attributes", "brand", "model", "grade", "generic", "pack"],
+  CatalogVariantSummary: ["id", "title", "attributes", "image", "brand", "model", "grade", "generic", "pack"],
   CatalogVariantRef: ["id", "title"],
+  // An approved photograph (T71; ADR-046): what it shows and its public squares; never its original,
+  // its rights or who approved it.
+  CatalogImage: ["id", "kind", "alt_text", "sizes"],
+  CatalogImageSize: ["width", "url"],
 } as const;
 
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
@@ -482,6 +492,37 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
     CatalogArchive: ["id", "entry", "reason", "by", "archived_at"],
+    // The photo library (S02 / Photothèque; ADR-046): the upload's signed URL to the admin who asked;
+    // each image's record, state, entries and public squares; its original only through ImageReadUrl.
+    CatalogImageUpload: ["image_id", "upload"],
+    UploadTicket: ["upload_id", "upload_url", "headers", "expires_at", "server_time"],
+    "UploadTicket.headers": ["name", "value"],
+    StudioCatalogImagePage: ["items", "next_cursor"],
+    StudioCatalogImage: [
+      "id",
+      "state",
+      "content_type",
+      "width",
+      "height",
+      "checksum",
+      "refusal",
+      "kind",
+      "exact_for",
+      "rights_basis",
+      "source",
+      "alt_text",
+      "sizes",
+      "used_by",
+      "reason",
+      "uploaded_by",
+      "uploaded_at",
+      "decided_by",
+      "decided_at",
+      "version",
+    ],
+    ImageReadUrl: ["url", "expires_at", "server_time"],
+    CatalogImageRevocation: ["image", "entries", "revoked_at", "server_time"],
+    CatalogImageReplacement: ["entry", "now_shows", "image_id"],
     // Shop types as Studio manages them (S02 / Types de boutique): a draft family's title among
     // their families; the preview's counts and offered categories.
     StudioShopTypeList: ["items"],
@@ -527,6 +568,11 @@ const SIGNED_FORMS = {
     `^${escaped(FAKE_STORAGE_BASE)}/object/sign/${PRIVATE_BUCKET.id}/checked/(${ID})\\?${TOKEN}&download=\\1\\.(?:pdf|jpg|png)$`,
     "u",
   ),
+  // An approved library image's public square (ADR-046): never signed, at its versioned path.
+  square: new RegExp(
+    `^${escaped(FAKE_STORAGE_BASE)}/object/public/${PUBLIC_BUCKET.id}/catalog/(img_[A-Za-z0-9_-]{1,64})/[1-9][0-9]{0,8}/(160|320|640|1200)\\.jpg$`,
+    "u",
+  ),
 } as const;
 
 function escaped(text: string): string {
@@ -536,15 +582,17 @@ function escaped(text: string): string {
 /**
  * Where a signed URL may be: an operation's answer to one audience, at a path of fields (`[]` for
  * each item of a list), as one kind, of its own object: the upload its sibling field names
- * (`{ sibling }`), or the one the request's path names (`{ param }`). Anything else at that path is a
- * finding; the URL's marks anywhere else are too. `null` names no object: only for an answer with no
- * id of its object to compare (the storefront's photos, which carry no id, Stage 1).
+ * (`{ sibling }`), the one the request's path names, or the matrix beside it (`{ param }`), or, for a square, the image whose
+ * `id` the nearest object around it has (`{ holder }`), at the side its sibling `width` says. Anything
+ * else at that path is a finding; the URL's marks anywhere else are too. `null` names no object: only
+ * for an answer with no id of its object to compare (the storefront's photos, which carry no id,
+ * Stage 1).
  */
 interface SignedPlace {
   readonly audience: ScannerAudience;
   readonly path: readonly string[];
   readonly kind: keyof typeof SIGNED_FORMS;
-  readonly object: { readonly sibling: string } | { readonly param: string } | null;
+  readonly object: { readonly sibling: string } | { readonly param: string } | { readonly holder: string } | null;
 }
 const BRANCH_PHOTOS: SignedPlace = {
   audience: "branch",
@@ -565,6 +613,18 @@ const proposalPhotos = (audience: ScannerAudience, page: boolean): SignedPlace =
   kind: "read",
   object: { sibling: "id" },
 });
+/** An image's squares (ADR-046): in `sizes`, under `at`, of the image whose `id` holds them. */
+const squares = (audience: ScannerAudience, ...at: string[]): SignedPlace => ({
+  audience,
+  path: [...at, "sizes", "[]", "url"],
+  kind: "square",
+  object: { holder: "id" },
+});
+/** A public card's squares: its own, and those of the variants a family lists. */
+const cardSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
+  squares(audience, ...at, "image"),
+  squares(audience, ...at, "variants", "[]", "image"),
+];
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
@@ -581,6 +641,18 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listStudioCatalogProposals: [proposalPhotos("studio", true)],
   getStudioCatalogProposal: [proposalPhotos("studio", false)],
   decideCatalogProposal: [proposalPhotos("studio", false)],
+  searchCatalog: cardSquares("everyone", "items", "[]"),
+  getCatalogEntry: cardSquares("everyone"),
+  previewCatalogPublish: cardSquares("studio", "card"),
+  createStudioCatalogUpload: [
+    { audience: "studio", path: ["upload", "upload_url"], kind: "upload", object: { sibling: "upload_id" } },
+  ],
+  listStudioCatalogImages: [squares("studio", "items", "[]")],
+  getStudioCatalogImage: [squares("studio")],
+  decideCatalogImage: [squares("studio")],
+  revokeCatalogImage: [squares("studio", "image")],
+  // The image's own checked original: the matrix names its upload beside the path's image.
+  createCatalogImageReadUrl: [{ audience: "studio", path: ["url"], kind: "read", object: { param: "upload_id" } }],
 };
 
 /**
@@ -594,14 +666,21 @@ function withoutSigned(
   wrong: string[],
 ): unknown {
   const object = place.object;
-  const visit = (value: unknown, path: readonly string[], at: string, parent: unknown): unknown => {
+  // `around`: the objects the value is in, nearest last.
+  const visit = (value: unknown, path: readonly string[], at: string, around: readonly unknown[]): unknown => {
     const [step, ...rest] = path;
+    const parent = around.at(-1);
     if (step === undefined) {
-      const named = typeof value === "string" ? SIGNED_FORMS[place.kind].exec(value)?.[1] : undefined;
+      const match = typeof value === "string" ? SIGNED_FORMS[place.kind].exec(value) : null;
+      const named = match?.[1];
       if (named === undefined) {
         wrong.push(`${at} isn't a signed ${place.kind} URL`);
         return value;
       }
+      const holder =
+        object !== null && "holder" in object
+          ? [...around].reverse().find((each) => isObject(each) && object.holder in each)
+          : undefined;
       const own =
         object === null
           ? named
@@ -609,22 +688,32 @@ function withoutSigned(
             ? isObject(parent)
               ? parent[object.sibling]
               : undefined
-            : params?.[object.param];
+            : "param" in object
+              ? params?.[object.param]
+              : isObject(holder)
+                ? holder[object.holder]
+                : undefined;
       if (own !== named) {
         wrong.push(`${at} is a signed ${place.kind} URL of another object than its own`);
+        return value;
+      }
+      // A square is at the side its size says.
+      const width = isObject(parent) ? parent["width"] : undefined;
+      if (place.kind === "square" && (typeof width !== "number" || String(width) !== match?.[2])) {
+        wrong.push(`${at} is a square of another side than its own`);
         return value;
       }
       return null;
     }
     if (step === "[]") {
       return Array.isArray(value)
-        ? value.map((item, index) => visit(item, rest, `${at}[${String(index)}]`, item))
+        ? value.map((item, index) => visit(item, rest, `${at}[${String(index)}]`, [...around, item]))
         : value;
     }
     if (!isObject(value) || !(step in value)) return value;
-    return { ...value, [step]: visit(value[step], rest, `${at}.${step}`, value) };
+    return { ...value, [step]: visit(value[step], rest, `${at}.${step}`, [...around, value]) };
   };
-  return visit(body, place.path, "$", undefined);
+  return visit(body, place.path, "$", []);
 }
 
 export interface Finding {

@@ -9,8 +9,17 @@ export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type Rec
 export type { AuthConfig } from "./auth/config.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";
 export { FAKE_STORAGE_BASE, fakeStorage, type FakeStorage, type StoredObject } from "./storage/testing.ts";
-export { PRIVATE_BUCKET } from "./storage/buckets.ts";
-export { imageFacts, plainPng, PLANTED_PDF, PLANTED_TEXTS, plantedJpeg, plantedPng } from "./media/testing.ts";
+export { derivativePath, PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
+export {
+  imageFacts,
+  plainPng,
+  PLANTED_PDF,
+  PLANTED_TEXTS,
+  plantedJpeg,
+  plantedPhoto,
+  plantedPng,
+} from "./media/testing.ts";
+export { marginOf, SQUARE_SIDES } from "./media/squares.ts";
 export { failureKind, isTransient, runWorker, workOnce, type LogSink, type WorkerDeps } from "./worker-loop.ts";
 export {
   ensureRetention,
@@ -20,8 +29,8 @@ export {
   retainUploads,
   UNATTACHED_KEEP_MS,
 } from "./upload-retention.ts";
-export { backoffMs, claimJob, finishJob, LEASE_MS, MAX_ATTEMPTS, waitJob, type ClaimedJob } from "./jobs.ts";
-export { ARRIVAL_GRACE_MS, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
+export { backoffMs, claimJob, finishJob, jobDue, LEASE_MS, MAX_ATTEMPTS, waitJob, type ClaimedJob } from "./jobs.ts";
+export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
 export { URL_LIFE_US } from "./uploads.ts";
 export { equivalenceKey, fold, searchText, variantLabel, type VariantFacts } from "./catalog-text.ts";
 export { failedChecks, runChecks, sameFamilyName, sameVariant } from "./catalog-checks.ts";

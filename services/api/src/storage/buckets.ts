@@ -14,21 +14,23 @@ export interface BucketSpec {
 }
 
 /**
- * Pending uploads, the worker's checked copies, verification documents, and photos until their
- * merchant is approved: read only through the short-lived URLs the API signs after its check (T14).
- * Its size and types are the contract's `UploadCreate` (buckets.test.ts holds them together), so
- * Storage refuses at the door what the API would refuse.
+ * Pending uploads, the worker's checked copies, verification documents, photos until their
+ * merchant is approved, and the catalog's original photographs (ADR-046): read only through the
+ * short-lived URLs the API signs after its check (T14). Its size and types are the contract's
+ * `UploadCreate` and `CatalogImageUploadRequest` together (buckets.test.ts holds them so), so Storage
+ * refuses at the door what the API would refuse.
  */
 export const PRIVATE_BUCKET: BucketSpec = {
   id: "monbro-private",
   public: false,
   fileSizeLimit: 10_000_000,
-  allowedMimeTypes: ["image/jpeg", "image/png", "application/pdf"],
+  allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
 };
 
 /**
- * The worker's derivatives of approved merchants' photos, and nothing else (ADR-010). Slice 5's
- * worker may change its size or type; `ops storage` then puts the new settings in place.
+ * The worker's derivatives of approved photographs, and nothing else (ADR-010, ADR-046): the catalog's
+ * squares at `catalog/<image id>/<n>/<side>.jpg` (../catalog-image-jobs.ts). `ops storage` puts these
+ * settings in place.
  */
 export const PUBLIC_BUCKET: BucketSpec = {
   id: "monbro-public",
@@ -36,6 +38,16 @@ export const PUBLIC_BUCKET: BucketSpec = {
   fileSizeLimit: 2_000_000,
   allowedMimeTypes: ["image/jpeg"],
 };
+
+/**
+ * A catalog square's path in the public bucket: the image, its derivatives' number (raised each time
+ * they're made, so a URL never serves two pictures: ADR-046), its side. The worker puts it
+ * (../catalog-image-jobs.ts); the API names it, through `publicUrl`, only for an image approved with
+ * its squares made (../catalog-images.ts).
+ */
+export function derivativePath(imageId: string, number: number, side: number): string {
+  return `catalog/${imageId}/${String(number)}/${String(side)}.jpg`;
+}
 
 export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];
 
@@ -45,3 +57,14 @@ export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];
  * set it too; the probe's test object does.
  */
 export const PRIVATE_CACHE_CONTROL = "no-store";
+
+/**
+ * The `Cache-Control` of a public derivative: an hour. Its path changes whenever it's made again
+ * (ADR-046's versioned paths), so a longer life would serve no wrong picture; but a revoked one is
+ * removed, and a browser keeps its copy, and Supabase's CDN may too (its Smart CDN, from the Pro plan,
+ * drops a deleted object within 60 seconds; Supabase advises a short browser life for objects that may
+ * be deleted: docs/LIMITATIONS.md). An hour bounds how long a revoked photograph outlives its removal
+ * in a cache of Mon Bro's own host; a copy a chat app or another site fetched can't be recalled (the
+ * contract's `CatalogImageRevocation`).
+ */
+export const PUBLIC_CACHE_CONTROL = "public, max-age=3600";

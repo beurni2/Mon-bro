@@ -56,6 +56,7 @@ import {
   type VersionJson,
 } from "./catalog-entries.ts";
 import { valueDisplay, type Content } from "./catalog-entry-rules.ts";
+import { imageAllowed, imageRefused } from "./catalog-images.ts";
 import { equivalenceKey, fold, searchText, type PackSize, type Spec, type VariantFacts } from "./catalog-text.ts";
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -289,6 +290,7 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
     followed: { number: draft.schema_version, attributes: draft.schema },
     latest: latest?.number ?? null,
     placeholderAllowed: deps.environment === "dev",
+    imageAllowed: content.image === undefined ? false : (await imageAllowed(tx, content.image.id, row.id)) !== null,
     family: familyFacts,
     firstPublication: row.published === null,
     duplicates: probable.map((ref) => ref.id),
@@ -336,6 +338,7 @@ export async function previewCatalogPublish(
     },
     result.draft,
     variants,
+    deps.storage,
   );
   if (card === null) throw new Error("catalog-publish: a variant's draft without its family's title");
   return send(reply, 200, "studio", "CatalogPublishPreview", {
@@ -505,10 +508,16 @@ export async function publishCatalogEntry(
       );
       if (!changed) return duplicatesFailed;
     }
-    await tx`
-      UPDATE app.catalog_version SET state = 'published', published_at = ${at}, published_by = ${actor.userId}
-      WHERE entry_id = ${entryId} AND state = 'draft'
-    `;
+    try {
+      await tx`
+        UPDATE app.catalog_version SET state = 'published', published_at = ${at}, published_by = ${actor.userId}
+        WHERE entry_id = ${entryId} AND state = 'draft'
+      `;
+    } catch (error) {
+      // Its image revoked after the checks read it (ADR-054): the check `image` fails, nothing written.
+      if (imageRefused(error)) return { refusal: "CATALOG_CHECKS_FAILED", facts: { failed_checks: ["image"] } };
+      throw error;
+    }
     const [entry] = await tx<{ version: number }[]>`
       UPDATE app.catalog_entry SET version = version + 1, updated_at = ${at} WHERE id = ${entryId} RETURNING version
     `;

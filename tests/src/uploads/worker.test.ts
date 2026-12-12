@@ -6,7 +6,7 @@
 // the worker is not tried a fourth time; two workers never share a job, and a claim's number fences
 // its finish; a failing Storage backs off and never kills a job, a refusing one does; and no log line
 // names a URL, a token, a path or an upload.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   ARRIVAL_GRACE_MS,
   backoffMs,
@@ -213,6 +213,10 @@ describe("the upload.check job (T14)", () => {
     });
     expect(copy.contentType).toBe("image/jpeg");
     expect(copy.cacheControl).toBe("no-store");
+    // The checked copy's SHA-256, from migration 0017 (ADR-046's checksum, kept for every upload).
+    const [sum] = await kit.sql<{ checksum: string | null }[]>`
+      SELECT checksum FROM app.upload WHERE id = ${ticket.upload_id}`;
+    expect(sum?.checksum).toBe(createHash("sha256").update(copy.bytes).digest("hex"));
     expect(object(`pending/${ticket.upload_id}`)).toBeUndefined();
     await expectSweeping(ticket.upload_id);
     const shown = (await call(kit, "GET", `/v1/uploads/${ticket.upload_id}`, await owner())).json<Json>();

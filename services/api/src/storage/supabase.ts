@@ -8,6 +8,8 @@
 // body limit. A failure is a `StorageFault` naming the operation and its kind, never a URL, a token,
 // a key or an object's path (T13, T57): a log line or an error can carry it as it is.
 
+import { PUBLIC_BUCKET } from "./buckets.ts";
+
 export type StorageOperation = "sign_upload" | "sign_read" | "read" | "put" | "remove";
 
 /**
@@ -57,6 +59,18 @@ export interface StorageAdapter {
   ): Promise<void>;
   /** Removes the objects; one already gone is fine. */
   remove(bucket: string, paths: readonly string[]): Promise<void>;
+  /**
+   * The address anyone reads an object of a public bucket at, past row-level security: the
+   * environment's storage host alone (ADR-010, ADR-046). No call to Storage; any other bucket than the
+   * public one throws, so a private object's path never becomes an address.
+   */
+  publicUrl(bucket: string, path: string): string;
+}
+
+/** `bucket`, when it's the public one; any other throws (`publicUrl`). */
+export function publicOnly(bucket: string): string {
+  if (bucket !== PUBLIC_BUCKET.id) throw new Error("storage: a public address is only ever the public bucket's");
+  return bucket;
 }
 
 const TIMEOUT_MS = 30_000;
@@ -310,6 +324,10 @@ export function supabaseStorage(
       );
       // Storage answers the list of what it removed, an empty one when nothing was there.
       if (reply.status !== 200) throw faultOf("remove", reply.status, reply.json);
+    },
+
+    publicUrl(bucket, path) {
+      return `${config.base}/object/public/${objectPath(publicOnly(bucket), path)}`;
     },
   };
 }

@@ -4,7 +4,13 @@
 // call, and fails on demand.
 
 import { randomBytes } from "node:crypto";
-import { StorageFault, type StorageAdapter, type StorageFaultKind, type StorageOperation } from "./supabase.ts";
+import {
+  publicOnly,
+  StorageFault,
+  type StorageAdapter,
+  type StorageFaultKind,
+  type StorageOperation,
+} from "./supabase.ts";
 
 /** The fake's address: `.invalid` never resolves (RFC 6761). */
 export const FAKE_STORAGE_BASE = "https://storage.invalid/storage/v1";
@@ -134,6 +140,10 @@ export function fakeStorage(): FakeStorage {
       const token = parsed.searchParams.get("token");
       const read = token === null ? undefined : reads.get(token);
       return read !== undefined && parsed.pathname.endsWith(`/object/sign/${read.name}`) ? read : undefined;
+    },
+
+    publicUrl(bucket, path) {
+      return `${FAKE_STORAGE_BASE}/object/public/${publicOnly(bucket)}/${path}`;
     },
 
     failNext(operation, kind, times = 1) {

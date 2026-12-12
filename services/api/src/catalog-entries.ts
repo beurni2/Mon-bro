@@ -30,11 +30,13 @@ import {
   type PackFacts,
   type ValueInput,
 } from "./catalog-entry-rules.ts";
+import { catalogImageOf, imageAllowed, imageRefused, shownImageSql, type ShownImage } from "./catalog-images.ts";
 import { fold } from "./catalog-text.ts";
 import { audit, idempotencyKey, ifMatch, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { send } from "./respond.ts";
+import type { StorageAdapter } from "./storage/supabase.ts";
 import { studioActor } from "./studio-verification.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
@@ -73,6 +75,11 @@ export interface VersionJson {
   readonly published_by: string | null;
   readonly published_name: string | null;
   readonly schema: Attribute[];
+  /**
+   * The image a card shows for it now (./catalog-images.ts `shownImageSql`): the one it names, or
+   * its revocation's replacement, approved with its squares made; null for none.
+   */
+  readonly shown_image: ShownImage | null;
 }
 
 export interface EntryRow {
@@ -106,7 +113,7 @@ const versionJson = (sql: Sql) => sql`
     'saved_by', v.saved_by, 'saved_name', su.display_name,
     'published_us', (EXTRACT(EPOCH FROM v.published_at) * 1000000)::int8::text,
     'published_by', v.published_by, 'published_name', pu.display_name,
-    'schema', s.attributes)`;
+    'schema', s.attributes, 'shown_image', ${shownImageSql(sql)})`;
 
 /** One version of entry `entry` (a column) as `versionJson`: its draft, or its latest published one. */
 export const versionOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>, state: "draft" | "published") => sql`
@@ -420,14 +427,31 @@ interface PackInput {
   readonly size?: { readonly value: number; readonly unit: Unit };
 }
 
-/**
- * An image choice as a version holds it, or null when it's refused (INVALID_REQUEST naming `image`):
- * no library image is approved before slice 2p's library, and the placeholder is `dev`'s alone (FQ56).
- */
-function chosenImage(choice: ImageChoice, deps: Deps): { readonly placeholder: true } | null {
-  if (choice.source === "placeholder" && deps.environment === "dev") return { placeholder: true };
-  return null;
+/** An image choice as a version holds it: `dev`'s placeholder, or a library image by id and kind. */
+interface Chosen {
+  readonly placeholder: boolean;
+  readonly image?: { readonly id: string; readonly kind: "exact" | "representative" };
 }
+
+/**
+ * An image choice as a version of entry `entryId` (null for one not made yet) holds it, or null when
+ * it's refused (INVALID_REQUEST naming `image`): a library image approved, representative, or exact
+ * for this entry itself (cat §4.1; T71; ./catalog-images.ts `imageAllowed`, read without a lock: the
+ * database checks it again as the version is written, ADR-054); the placeholder, `dev`'s alone (FQ56).
+ */
+async function chosenImage(
+  tx: postgres.TransactionSql,
+  choice: ImageChoice,
+  deps: Deps,
+  entryId: string | null,
+): Promise<Chosen | null> {
+  if (choice.source === "placeholder") return deps.environment === "dev" ? { placeholder: true } : null;
+  const allowed = await imageAllowed(tx, choice.image_id, entryId);
+  return allowed === null ? null : { placeholder: false, image: { id: choice.image_id, kind: allowed.kind } };
+}
+
+/** The answer when the database refused a version's image that a revocation changed after it was read. */
+const imageRaced = { refusal: "INVALID_REQUEST", facts: { param: "image" } } as const;
 
 /**
  * A title with no letter or digit: nothing to compare or search it by, and no Stage 1 name or label
@@ -479,8 +503,30 @@ function followed(
   return { param: attributesFitOne ? "required_attribute_keys" : "attributes" };
 }
 
-/** Writes `content` as the entry's draft: a new version when it has none, else its draft saved again. */
+/**
+ * Writes `content` as the entry's draft: a new version when it has none, else its draft saved again.
+ * False, with the transaction to roll back, when the database refused its image: revoked or changed
+ * after the command read it (./catalog-images.ts `imageRefused`).
+ */
 async function writeDraft(
+  tx: postgres.TransactionSql,
+  entry: { readonly id: string; readonly kind: Kind; readonly category_id: string },
+  content: Content,
+  schema: number,
+  hasDraft: boolean,
+  at: string,
+  by: string,
+): Promise<boolean> {
+  try {
+    await writeVersion(tx, entry, content, schema, hasDraft, at, by);
+    return true;
+  } catch (error) {
+    if (imageRefused(error)) return false;
+    throw error;
+  }
+}
+
+async function writeVersion(
   tx: postgres.TransactionSql,
   entry: { readonly id: string; readonly kind: Kind; readonly category_id: string },
   content: Content,
@@ -584,7 +630,9 @@ export async function createCatalogFamily(
     if (category === undefined) return { refusal: "NOT_FOUND", facts: { param: "category_id" } };
     const schema = await latestSchema(tx, body.category_id);
     if (schema === null) return { refusal: "INVALID_REQUEST", facts: { param: "category_id" } };
-    const image = body.image === undefined ? { placeholder: false } : chosenImage(body.image, deps);
+    // A new entry has no id yet, so an exact image (its own variant's alone) waits for a save.
+    const image: Chosen | null =
+      body.image === undefined ? { placeholder: false } : await chosenImage(tx, body.image, deps, null);
     if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
     if (unnamed(body.title)) return { refusal: "INVALID_REQUEST", facts: { param: "title" } };
     const content: Content = {
@@ -592,6 +640,7 @@ export async function createCatalogFamily(
       attributes: body.attributes ?? [],
       required_attribute_keys: body.required_attribute_keys ?? [],
       aliases: body.aliases ?? [],
+      ...(image.image === undefined ? {} : { image: image.image }),
       placeholder: image.placeholder,
       ready_for_review: false,
     };
@@ -603,7 +652,7 @@ export async function createCatalogFamily(
       INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
       VALUES (${entry.id}, 'family', ${entry.category_id}, NULL, 1, ${at}, ${at})
     `;
-    await writeDraft(tx, entry, content, follows.number, false, at, actor.userId);
+    if (!(await writeDraft(tx, entry, content, follows.number, false, at, actor.userId))) return imageRaced;
     await audit(tx, {
       actorId: actor.userId,
       action: "catalog_entry.create",
@@ -673,7 +722,9 @@ export async function createCatalogVariant(
     if ("refusal" in actor) return actor;
     if (!family) return { refusal: "NOT_FOUND", facts: { param: "family_id" } };
     if (family.archived) return { refusal: "INVALID_REQUEST", facts: { param: "family_id" } };
-    const image = body.image === undefined ? { placeholder: false } : chosenImage(body.image, deps);
+    // A new entry has no id yet, so an exact image (its own variant's alone) waits for a save.
+    const image: Chosen | null =
+      body.image === undefined ? { placeholder: false } : await chosenImage(tx, body.image, deps, null);
     if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
     if (unnamed(body.title)) return { refusal: "INVALID_REQUEST", facts: { param: "title" } };
     const content: Content = {
@@ -687,6 +738,7 @@ export async function createCatalogVariant(
       attributes: body.attributes,
       conditions: body.conditions,
       aliases: body.aliases ?? [],
+      ...(image.image === undefined ? {} : { image: image.image }),
       placeholder: image.placeholder,
       ready_for_review: false,
     };
@@ -705,7 +757,7 @@ export async function createCatalogVariant(
       INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
       VALUES (${entry.id}, 'variant', ${entry.category_id}, ${body.family_id}, 1, ${at}, ${at})
     `;
-    await writeDraft(tx, entry, content, follows.number, false, at, actor.userId);
+    if (!(await writeDraft(tx, entry, content, follows.number, false, at, actor.userId))) return imageRaced;
     await audit(tx, {
       actorId: actor.userId,
       action: "catalog_entry.create",
@@ -818,10 +870,15 @@ export async function saveCatalogVersion(
     if (row === undefined) throw new Error("catalog-entries: the entry went missing under its lock");
     const start = row.draft ?? row.published;
     if (start === null) throw new Error("catalog-entries: an entry neither archived nor with a version");
-    const image = body.image === undefined ? undefined : chosenImage(body.image, deps);
+    const image = body.image === undefined ? undefined : await chosenImage(tx, body.image, deps, entryId);
     if (image === null) return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
     const { image: baseImage, ...rest } = contentOf(start);
     const base: Content = image === undefined && baseImage !== undefined ? { ...rest, image: baseImage } : rest;
+    // A draft names only an image allowed now: one kept from the version it starts from, revoked since,
+    // is refused as a new choice would be, so Studio names another (or the placeholder on `dev`).
+    if (image === undefined && baseImage !== undefined && (await imageAllowed(tx, baseImage.id, entryId)) === null) {
+      return { refusal: "INVALID_REQUEST", facts: { param: "image" } };
+    }
     const next: Content = {
       ...base,
       ...(body.title === undefined ? {} : { title: body.title }),
@@ -835,7 +892,9 @@ export async function saveCatalogVersion(
       ...(body.required_attribute_keys === undefined ? {} : { required_attribute_keys: body.required_attribute_keys }),
       ...(body.conditions === undefined ? {} : { conditions: body.conditions }),
       ...(body.aliases === undefined ? {} : { aliases: body.aliases }),
-      ...(image === undefined ? {} : { placeholder: image.placeholder }),
+      ...(image === undefined
+        ? {}
+        : { placeholder: image.placeholder, ...(image.image === undefined ? {} : { image: image.image }) }),
       ready_for_review: body.ready_for_review ?? (row.draft === null ? false : base.ready_for_review),
     };
     if (row.published === null) {
@@ -857,7 +916,7 @@ export async function saveCatalogVersion(
       return { refusal: "INVALID_REQUEST", facts: { param: "attributes" } };
     }
     const at = pgInstant(now.epochMicroseconds);
-    await writeDraft(
+    const written = await writeDraft(
       tx,
       { id: entryId, kind: locked.kind, category_id: locked.category_id },
       next,
@@ -866,6 +925,7 @@ export async function saveCatalogVersion(
       at,
       actor.userId,
     );
+    if (!written) return imageRaced;
     await tx`UPDATE app.catalog_entry SET version = version + 1, updated_at = ${at} WHERE id = ${entryId}`;
     await audit(tx, {
       actorId: actor.userId,
@@ -991,14 +1051,22 @@ interface PublicRow extends CardEntry {
   readonly published: VersionJson;
 }
 
-/** The contract's CatalogVariantSummary's fields, from a published version. Images come with slice 2p. */
-function variantCard(id: string, version: VersionJson): Record<string, unknown> {
+/** Where a card's image squares are read: the environment's storage host (./catalog-images.ts `sizesOf`). */
+type Squares = Pick<StorageAdapter, "publicUrl">;
+
+/** The card's `image`: the one its version shows now, with its squares made, or none (the placeholder). */
+const imageField = (version: VersionJson, storage: Squares) =>
+  version.shown_image === null ? {} : { image: catalogImageOf(storage, version.shown_image) };
+
+/** The contract's CatalogVariantSummary's fields, from a published version. */
+function variantCard(id: string, version: VersionJson, storage: Squares): Record<string, unknown> {
   const content = contentOf(version);
   if (content.pack === undefined) throw new Error("catalog-entries: a published variant without its pack");
   return {
     id,
     title: content.title,
     attributes: valuesOf(content.attributes, version.schema),
+    ...imageField(version, storage),
     ...(content.brand === undefined ? {} : { brand: content.brand }),
     ...(content.model === undefined ? {} : { model: content.model }),
     ...(content.grade === undefined ? {} : { grade: content.grade }),
@@ -1031,6 +1099,7 @@ export function publicCard(
   entry: CardEntry,
   version: VersionJson,
   variants: readonly { readonly id: string; readonly published: VersionJson }[] | null,
+  storage: Squares,
 ): Record<string, unknown> | null {
   const common = {
     status: entry.archived ? "archived" : "published",
@@ -1044,15 +1113,18 @@ export function publicCard(
       id: entry.id,
       title: version.title,
       attributes: valuesOf(version.attributes, version.schema),
+      ...imageField(version, storage),
       ...common,
       required_attribute_keys: version.required_attribute_keys ?? [],
-      ...(variants === null ? {} : { variants: variants.map((variant) => variantCard(variant.id, variant.published)) }),
+      ...(variants === null
+        ? {}
+        : { variants: variants.map((variant) => variantCard(variant.id, variant.published, storage)) }),
     };
   }
   if (entry.family_id === null || entry.family_title === null) return null;
   return {
     kind: "variant",
-    ...variantCard(entry.id, version),
+    ...variantCard(entry.id, version, storage),
     ...common,
     family: { id: entry.family_id, title: entry.family_title },
     conditions: version.conditions ?? [],
@@ -1092,7 +1164,7 @@ export async function getCatalogEntry(deps: Deps, request: FastifyRequest, reply
   });
   // A variant publishes only once its family has (./catalog-checks.ts `family`; Stage 1's rows were
   // adopted together), so a variant whose family has no published version is never public.
-  const card = answer === null ? null : publicCard(answer.row, answer.row.published, answer.variants);
+  const card = answer === null ? null : publicCard(answer.row, answer.row.published, answer.variants, deps.storage);
   if (card === null) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "everyone", "CatalogEntry", card);
 }

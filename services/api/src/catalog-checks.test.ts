@@ -64,6 +64,7 @@ const passing: CheckFacts = {
   followed: schema,
   latest: 2,
   placeholderAllowed: true,
+  imageAllowed: false,
   family: { published: family, archived: false },
   firstPublication: true,
   duplicates: [],
@@ -97,6 +98,12 @@ describe("the checks before publishing", () => {
   it("fails `image` without the placeholder, and with it outside `dev`", () => {
     expect(failing({ draft: { ...variant, placeholder: false } })).toEqual(["image"]);
     expect(failing({ placeholderAllowed: false })).toEqual(["image"]);
+  });
+
+  it("passes `image` with a library image allowed on the entry, anywhere", () => {
+    const named = { ...variant, placeholder: false, image: { id: "img_a", kind: "representative" as const } };
+    expect(failing({ draft: named, imageAllowed: true, placeholderAllowed: false })).toEqual([]);
+    expect(failing({ draft: named, imageAllowed: false })).toEqual(["image"]);
   });
 
   it("passes `duplicates` once every probable duplicate is named different, never when Stage 1 refuses", () => {

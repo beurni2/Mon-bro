@@ -5,7 +5,8 @@
 //   ended (and a while after, for the clocks), then done with the upload still pending (a replay of
 //   createUpload makes it due again). There: the upload is `processing`, and the job goes on;
 // - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, then
-//   the upload is `ready`; or it's `rejected` with the kind. A check that killed the worker MAX_CRASHES
+//   the upload is `ready`, with the copy's SHA-256 (from migration 0017); or it's `rejected` with the
+//   kind. A catalog photograph (ADR-046) is refused as `dimensions` under LIBRARY_MIN_SIDE. A check that killed the worker MAX_CRASHES
 //   times is not tried again: the upload is `rejected`, `unreadable`. Then, as for ready:
 // - ready or rejected (or discarded since, ./upload-retention.ts): the pending object is removed, so a refused file is never readable and the
 //   original, with its metadata, never outlives the check. The signed URL may still work for a while,
@@ -14,6 +15,7 @@
 // Every write to the database is a short transaction under the upload's row lock, guarded by its
 // status, with the clock read after the lock (T1); every call to Storage is made with none open (T24).
 
+import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { checkFile, type DeclaredType } from "./media/check.ts";
@@ -28,6 +30,11 @@ export const FIRST_LOOK_MS = 2_000;
 export const LAST_LOOK_MS = 60_000;
 /** How many times a check may kill the worker before the file is refused as unreadable. */
 export const MAX_CRASHES = 3;
+/**
+ * The fewest pixels a catalog photograph's shorter side may have, checked (cat §4.2's target is 1 200
+ * or more; 320 is the smallest card that still reads). Its squares are made from it (./media/squares.ts).
+ */
+export const LIBRARY_MIN_SIDE = 320;
 
 /** The wait before the next look for a file, by how long ago its URL was signed. */
 export function nextLookMs(urlAgeMs: number): number {
@@ -42,6 +49,7 @@ type Status = "pending" | "processing" | "ready" | "rejected" | "discarded";
 
 interface UploadFacts {
   status: Status;
+  purpose: string;
   content_type: DeclaredType;
   byte_size: number;
 }
@@ -97,7 +105,7 @@ async function abandon(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome>
 
 export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<CheckOutcome> {
   const [upload] = await deps.sql<UploadFacts[]>`
-    SELECT status, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
+    SELECT status, purpose, content_type, byte_size FROM app.upload WHERE id = ${job.subjectId}
   `;
   if (!upload) {
     return deps.sql.begin(async (tx) =>
@@ -149,7 +157,11 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
   const checked =
     read.kind === "too_large"
       ? ({ ok: false, rejection: "size" } as const)
-      : await checkFile(read.bytes, { contentType: upload.content_type, byteSize: upload.byte_size });
+      : await checkFile(read.bytes, {
+          contentType: upload.content_type,
+          byteSize: upload.byte_size,
+          ...(upload.purpose === "catalog_image" ? { minShortSide: LIBRARY_MIN_SIDE } : {}),
+        });
   if (checked.ok) {
     await deps.storage.put(PRIVATE_BUCKET.id, checkedPath(job.subjectId), checked.bytes, {
       contentType: upload.content_type,
@@ -165,7 +177,8 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
       await tx`
         UPDATE app.upload
         SET status = 'ready', ready_at = ${at}, ready_byte_size = ${checked.bytes.length},
-            width = ${checked.width ?? null}, height = ${checked.height ?? null}, updated_at = ${at}
+            width = ${checked.width ?? null}, height = ${checked.height ?? null},
+            checksum = ${createHash("sha256").update(checked.bytes).digest("hex")}, updated_at = ${at}
         WHERE id = ${job.subjectId}
       `;
       return "ready";

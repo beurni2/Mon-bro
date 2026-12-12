@@ -2,7 +2,7 @@
 // their removal afterwards, with everything the sign-in wrote for them (db/migrations/0004_sign_in.sql),
 // so a test file leaves nothing behind for the next.
 import { randomInt, randomUUID } from "node:crypto";
-import type { Sql, TransactionSql } from "postgres";
+import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
 
 /**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
@@ -19,8 +19,9 @@ export function installationId(): string {
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
- * documents, the verification's history, catalog proposals with their photos, staff invitations and
- * the switches at them are kept for audit (db/migrations/0006, 0008, 0010, 0012, 0013), so their
+ * documents, the verification's history, catalog proposals with their photos, staff invitations, the
+ * switches at them and the photo library's images are kept for audit (db/migrations/0006, 0008, 0010,
+ * 0012, 0013, 0017), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -38,6 +39,7 @@ export async function removeMerchants(
   await tx`
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
                app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
+  await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
@@ -67,6 +69,8 @@ export async function removeMerchants(
   await tx`ALTER TABLE app.catalog_proposal DISABLE TRIGGER catalog_proposal_kept`;
   await tx`DELETE FROM app.catalog_proposal WHERE merchant_id = ANY(${merchants})`;
   await tx`ALTER TABLE app.catalog_proposal ENABLE TRIGGER catalog_proposal_kept`;
+  // What 0017 keeps: the library's images made from these uploads (Studio's, by these accounts).
+  await removeImages(tx, tx`SELECT id FROM app.catalog_image WHERE upload_id IN (${uploads})`);
   // Their uploads and the worker's jobs for them (db/migrations/0007).
   await tx`
     DELETE FROM app.job WHERE kind = 'upload.check' AND subject_id IN (
@@ -112,12 +116,45 @@ export async function removeSwitches(
 }
 
 /**
+ * Removes the library images `images` names (a query of their ids), every image revoked for one of
+ * them, the versions naming any of them, and the worker's jobs for them. The library and the catalog
+ * keep these (db/migrations/0015, 0017), so their delete triggers are set aside in this transaction
+ * alone. The tests' images are their own Studio accounts', shown only on their own entries, which go
+ * with their categories. The caller has locked `app.catalog_image` and `app.catalog_version` whole,
+ * before any stock or catalog table (`removeMerchants`, `removeCatalog`), so two files cleaning up at
+ * once queue rather than deadlock.
+ */
+async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Promise<void> {
+  const ids = (
+    await tx<{ id: string }[]>`
+    WITH RECURSIVE gone (id) AS (
+      ${images}
+      UNION
+      SELECT i.id FROM app.catalog_image i JOIN gone ON i.replacement_id = gone.id
+    )
+    SELECT id FROM gone`
+  ).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`ALTER TABLE app.catalog_version DISABLE TRIGGER catalog_version_not_deleted`;
+  await tx`DELETE FROM app.catalog_version WHERE image_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.catalog_version ENABLE TRIGGER catalog_version_not_deleted`;
+  await tx`DELETE FROM app.job WHERE kind IN ('catalog_image.derive', 'catalog_image.withdraw') AND subject_id = ANY(${ids})`;
+  // One statement: an image and those revoked for it go together, the foreign key checked at its end.
+  await tx`ALTER TABLE app.catalog_image DISABLE TRIGGER catalog_image_not_deleted`;
+  await tx`DELETE FROM app.catalog_image WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.catalog_image ENABLE TRIGGER catalog_image_not_deleted`;
+}
+
+/**
  * Removes the catalog's products, variants and entries in the categories `categoryIds`, which the
  * catalog keeps (db/migrations/0010, 0015): their delete triggers set aside in this transaction alone, as
- * `removeMerchants` does, once the proposals naming them are gone with their merchants.
+ * `removeMerchants` does, once the proposals naming them are gone with their merchants; and the
+ * library's images exact for one of these entries (`removeImages`).
  */
 export async function removeCatalog(tx: TransactionSql, categoryIds: readonly string[]): Promise<void> {
   const categories = categoryIds as string[];
+  // First, as in removeMerchants: the library and the versions, before any stock or catalog table.
+  await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
   // What 0011 keeps of these variants: their stock lines at any branch, their ledger, their merges
   // and the previews of them.
@@ -163,6 +200,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`ALTER TABLE app.catalog_version DISABLE TRIGGER catalog_version_not_deleted`;
   await tx`DELETE FROM app.catalog_version WHERE category_id = ANY(${categories})`;
   await tx`ALTER TABLE app.catalog_version ENABLE TRIGGER catalog_version_not_deleted`;
+  await removeImages(tx, tx`SELECT id FROM app.catalog_image WHERE exact_for IN (${entries})`);
   await tx`ALTER TABLE app.catalog_entry DISABLE TRIGGER catalog_entry_not_deleted`;
   await tx`DELETE FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
   await tx`ALTER TABLE app.catalog_entry ENABLE TRIGGER catalog_entry_not_deleted`;

@@ -335,6 +335,36 @@ export interface PlantedWorld extends World {
    * `updating`, for the admin's change.
    */
   readonly shopTypes: { readonly shown: string; readonly updating: string };
+  /**
+   * The photo library (S02 / Photothèque; ADR-046), each image uploaded by the world's admin, its
+   * checked original in the fake Storage once ready: `uploading` (its file not arrived), `review`
+   * (checked, at version 1), `approved` (representative, its squares made, at version 2, its source
+   * planted for Studio's admin alone), `rejected` (its reason planted the same way) and `revoked` (its
+   * id and reason planted the same way: no public card may name it); `deciding`'s, each waiting for
+   * review at version 1; `revoking`'s, each approved with its squares at version 2. `showing` is a
+   * published family showing `approved`, `showingRevoking` one showing `revoking.fresh`, and
+   * `showedRevoked` one whose published version names `revoked` (T64), its card without an image.
+   */
+  readonly images: {
+    readonly uploading: string;
+    readonly review: string;
+    readonly approved: string;
+    readonly rejected: string;
+    readonly revoked: string;
+    readonly deciding: Readonly<Record<"fresh" | "replay", string>>;
+    readonly revoking: Readonly<Record<"fresh" | "replay", string>>;
+    readonly showing: string;
+    readonly showingRevoking: string;
+    readonly showedRevoked: string;
+    /** The upload of `review`: its checked original, the one `createCatalogImageReadUrl` may sign. */
+    readonly reviewUpload: string;
+    /** An image whose file the worker's check refused (`dimensions`). */
+    readonly refused: string;
+    /** A published family whose image was revoked with `approved` as its replacement. */
+    readonly showingReplaced: string;
+    /** A word in every image family's title, so a search finds them. */
+    readonly word: string;
+  };
   /** A new published family in the world's category, at version 1, for an archive (S02; part 3). */
   archivable(): Promise<string>;
   /** A live archive preview of a new published family, made by an operator who isn't one of the world's. */
@@ -1102,6 +1132,7 @@ export async function plantWorld(
   const catalog = await plantCatalog();
   const entries = await plantEntries();
   const shopTypes = await plantShopTypes();
+  const images = await plantImages();
   const { keepers, receipts } = await plantStock();
 
   /**
@@ -1472,6 +1503,127 @@ export async function plantWorld(
     return ids;
   }
 
+  /**
+   * The photo library (`PlantedWorld["images"]`), as Studio's commands and the worker leave it, all by
+   * the world's admin; and the families that show its images, published by an operator who isn't one
+   * of the world's.
+   */
+  async function plantImages(): Promise<PlantedWorld["images"]> {
+    const admin = studioUsers["studio.admin"];
+    const source = nameSentinel("an approved image's source", ["studio.admin"]);
+    const rejectedReason = nameSentinel("a rejected image's reason", ["studio.admin"]);
+    const revokedReason = nameSentinel("a revoked image's reason", ["studio.admin"]);
+    const ids = {
+      uploading: random("img"),
+      review: random("img"),
+      approved: random("img"),
+      rejected: random("img"),
+      revoked: random("img"),
+      deciding: { fresh: random("img"), replay: random("img") },
+      revoking: { fresh: random("img"), replay: random("img") },
+      showing: random("prd"),
+      showingRevoking: random("prd"),
+      showedRevoked: random("prd"),
+      refused: random("img"),
+      replaced: random("img"),
+      showingReplaced: random("prd"),
+      word: letters(6),
+    };
+    sentinels.push(source, rejectedReason, revokedReason, {
+      label: "a revoked image's id",
+      forms: [ids.revoked, ids.replaced],
+      visibleTo: ["studio.admin"],
+    });
+    const by = random("usr");
+    const screen = [{ type: "number", key: "ecran_pouces", value: 43 }];
+    const reviewUpload = await sql.begin(async (tx) => {
+      /**
+       * An image, its upload pending, checked (its original in the fake Storage) or refused by the
+       * check; its upload's id.
+       */
+      const image = async (id: string, ready: boolean, refused = false): Promise<string> => {
+        const upload = random("upl");
+        const status = refused ? "rejected" : ready ? "ready" : "pending";
+        await tx`
+          INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, rejection,
+                                  ready_byte_size, width, height, checksum, url_expires_at, created_at, ready_at,
+                                  updated_at)
+          VALUES (${upload}, NULL, ${admin}, 'catalog_image', 'image/jpeg', 120000, ${status},
+                  ${refused ? "dimensions" : null}, ${ready ? 54321 : null}, ${ready ? 1200 : null},
+                  ${ready ? 900 : null}, ${ready ? "a".repeat(64) : null}, ${AT}, ${DAY_BEFORE},
+                  ${ready ? AT : null}, ${AT})`;
+        if (ready) {
+          storage.objects.set(`monbro-private/checked/${upload}`, {
+            bytes: new Uint8Array([1, 2, 3]),
+            contentType: "image/jpeg",
+            cacheControl: "no-store",
+          });
+        }
+        await tx`
+          INSERT INTO app.catalog_image (id, upload_id, derivatives, sides, uploaded_by, version, created_at,
+                                         updated_at)
+          VALUES (${id}, ${upload}, 0, '{}', ${admin}, 1, ${DAY_BEFORE}, ${DAY_BEFORE})`;
+        return upload;
+      };
+      /** Approved as representative, then its squares recorded (the worker keeps the version). */
+      const approve = async (id: string) => {
+        await tx`
+          UPDATE app.catalog_image
+          SET decision = 'approved', kind = 'representative', rights_basis = 'owned', source = ${source.name},
+              alt_text = 'Téléviseur, vu de face', approved_by = ${admin}, approved_at = ${AT}, decided_by = ${admin},
+              decided_at = ${AT}, version = 2, updated_at = ${AT}
+          WHERE id = ${id}`;
+        await tx`UPDATE app.catalog_image SET derivatives = 1, sides = '{160,320,640,1200}' WHERE id = ${id}`;
+      };
+      /** A published family showing `imageId`. */
+      const family = async (id: string, imageId: string) => {
+        await tx`INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
+                 VALUES (${id}, 'family', ${category}, NULL, 1, ${AT}, ${AT})`;
+        await tx`
+          INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                           title, attributes, required_attribute_keys, aliases, image_id, image_kind,
+                                           placeholder, saved_at, saved_by)
+          VALUES (${id}, 'family', ${category}, 1, 'draft', false, 1, ${`Téléviseur ${ids.word} ${letters(4)}`},
+                  ${tx.json(screen)},
+                  '{ecran_pouces}', '{}', ${imageId}, 'representative', false, ${AT}, ${by})`;
+        await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
+                 WHERE entry_id = ${id} AND state = 'draft'`;
+      };
+      await image(ids.uploading, false);
+      await image(ids.refused, false, true);
+      const reviewUpload = await image(ids.review, true);
+      for (const id of [ids.deciding.fresh, ids.deciding.replay]) await image(id, true);
+      for (const id of [ids.approved, ids.revoked, ids.replaced, ids.revoking.fresh, ids.revoking.replay]) {
+        await image(id, true);
+        await approve(id);
+      }
+      await image(ids.rejected, true);
+      await tx`
+        UPDATE app.catalog_image
+        SET decision = 'rejected', reason = ${rejectedReason.name}, decided_by = ${admin}, decided_at = ${AT},
+            version = 2, updated_at = ${AT}
+        WHERE id = ${ids.rejected}`;
+      await family(ids.showing, ids.approved);
+      await family(ids.showingRevoking, ids.revoking.fresh);
+      await family(ids.showedRevoked, ids.revoked);
+      await family(ids.showingReplaced, ids.replaced);
+      // Revoked after the family published it (T64): the version still names it.
+      await tx`
+        UPDATE app.catalog_image
+        SET decision = 'revoked', reason = ${revokedReason.name}, decided_by = ${admin}, decided_at = ${AT},
+            version = 3, updated_at = ${AT}
+        WHERE id = ${ids.revoked}`;
+      // Revoked with the approved image as its replacement: the family shows that one.
+      await tx`
+        UPDATE app.catalog_image
+        SET decision = 'revoked', reason = ${revokedReason.name}, replacement_id = ${ids.approved},
+            decided_by = ${admin}, decided_at = ${AT}, version = 3, updated_at = ${AT}
+        WHERE id = ${ids.replaced}`;
+      return reviewUpload;
+    });
+    return { ...ids, reviewUpload };
+  }
+
   /** A published family in the world's category at version 1, as a publication leaves one (its Stage 1 product too). */
   async function plantArchivable(): Promise<string> {
     const id = random("prd");
@@ -1659,6 +1811,7 @@ export async function plantWorld(
     categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
     entries,
     shopTypes,
+    images,
     async remove() {
       await removeAccounts(sql, phones, installations);
       const localities = [locality, listed, closed, changes];

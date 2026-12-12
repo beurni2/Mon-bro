@@ -7,8 +7,8 @@
 //   - `schema`: the draft follows its category's latest published schema version;
 //   - `required_attributes`: a variant states every attribute its schema version requires, and every
 //     key its family's published version requires of its variants (a family passes);
-//   - `image`: an approved image allowed on the entry (slice 2p's library; none exists before it), or
-//     `dev`'s labelled placeholder (FQ19, FQ56);
+//   - `image`: an approved image of the library allowed on the entry (representative, or exact for
+//     the entry itself: ADR-046; T71), or `dev`'s labelled placeholder (FQ19, FQ56);
 //   - `duplicates`: every probable duplicate named by the operator as checked and different, and
 //     nothing Stage 1's own rows refuse;
 //   - `conditions`: a variant allows at least one condition (a family passes);
@@ -35,6 +35,11 @@ export interface CheckFacts {
   readonly latest: number | null;
   /** Whether `dev`'s placeholder may stand for an image here (`MONBRO_ENV` is `dev`; FQ56). */
   readonly placeholderAllowed: boolean;
+  /**
+   * Whether the library image the draft names is allowed on the entry now: approved, representative
+   * or exact for this entry (../catalog-images.ts `imageAllowed`); false for a draft naming none.
+   */
+  readonly imageAllowed: boolean;
   /** A variant's family (null for a family, or a variant whose family isn't there). */
   readonly family: FamilyFacts | null;
   /** Whether the entry has no published version yet: this is its first publication. */
@@ -91,8 +96,7 @@ function passes(check: CheckName, facts: CheckFacts): boolean {
         (requiredStated(draft.attributes, facts.followed.attributes) && familyKeysStated(draft, facts.family))
       );
     case "image":
-      // Slice 2p's library adds an approved image allowed on the entry; until then no image is approved.
-      return draft.placeholder && facts.placeholderAllowed;
+      return facts.imageAllowed || (draft.placeholder && facts.placeholderAllowed);
     case "duplicates":
       return !facts.refusedByStageOne && facts.duplicates.every((id) => facts.notDuplicates.has(id));
     case "conditions":

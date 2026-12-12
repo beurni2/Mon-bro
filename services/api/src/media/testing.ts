@@ -25,6 +25,28 @@ export async function plantedJpeg(): Promise<Uint8Array> {
   return new Uint8Array(data);
 }
 
+/**
+ * A `width` by `height` photograph as `format`, one colour (`background`), with a camera, an author, a
+ * location and XMP: a catalog photograph as Studio might upload it (ADR-046).
+ */
+export async function plantedPhoto(
+  width: number,
+  height: number,
+  format: "jpeg" | "png" | "webp",
+  background: { r: number; g: number; b: number; alpha?: number } = { r: 30, g: 120, b: 60 },
+): Promise<Uint8Array> {
+  const made = sharp({ create: { width, height, channels: 4, background: { alpha: 1, ...background } } });
+  const typed = format === "jpeg" ? made.jpeg() : format === "png" ? made.png() : made.webp({ lossless: true });
+  const data = await typed
+    .withExif({
+      IFD0: { Make: "PlantedCamera", Copyright: "PlantedCopyright" },
+      IFD3: { GPSLatitudeRef: "N", GPSLatitude: "12/1 22/1 0/1", GPSLongitudeRef: "W", GPSLongitude: "1/1 31/1 0/1" },
+    })
+    .withXmp(XMP)
+    .toBuffer();
+  return new Uint8Array(data);
+}
+
 /** A PNG with a camera in its EXIF. */
 export async function plantedPng(width = 10, height = 10): Promise<Uint8Array> {
   const data = await sharp({ create: { width, height, channels: 4, background: "#00ff00" } })
