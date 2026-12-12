@@ -2,9 +2,11 @@
 // field on the surface with the control's edge and radius 12, a forest ring when focused, a
 // critical edge and the error under it when refused, the hint under it otherwise; and the search
 // field of sheet 05 and B03's F11 ("Rechercher une zone"), with the magnifier before the words.
-// When the field is refused, focus comes back to it (ux §03).
-import { useId, useRef, useState, type ComponentRef } from "react";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+// When the field is refused, focus comes back to it (ux §03). B06 (part 4b) adds the buyer's
+// description on several lines, a unit written after the figures ("150 000 F CFA", F06), and a hint
+// kept under the error (F09: "Saisis un montant entier en F CFA.").
+import { useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 
 import { useFocusOnError } from "./a11y.ts";
 import { Icon } from "./Icon.tsx";
@@ -35,6 +37,14 @@ type Props = {
   /** What a screen reader says for the field when its label repeats on the screen ("Ouverture, Lundi
    * à samedi"); the label still shows. */
   spoken?: string | undefined;
+  /** Several lines, for a note (B06's description). */
+  multiline?: boolean | undefined;
+  /** The unit written after what's typed, inside the field ("F CFA", "pouces"). */
+  suffix?: string | undefined;
+  /** The hint stays under the error, as F09 draws it. */
+  hintWithError?: boolean | undefined;
+  /** A line between the label and the field (F06: "Ton budget reste privé." beside the budget). */
+  note?: ReactNode;
   testID?: string;
 };
 
@@ -55,6 +65,10 @@ export function TextField({
   placeholder,
   autoCapitalize = "words",
   spoken,
+  multiline,
+  suffix,
+  hintWithError,
+  note,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -66,41 +80,56 @@ export function TextField({
       <Txt variant="strong" nativeID={labelId}>
         {label}
       </Txt>
+      {note}
       <View style={[styles.ring, focused && !error && styles.ringOn]}>
-        <TextInput
-          ref={input}
-          testID={testID}
-          value={value}
-          onChangeText={onChange}
-          onSubmitEditing={onSubmit}
-          onFocus={() => {
-            setFocused(true);
-          }}
-          onBlur={() => {
-            setFocused(false);
-          }}
-          editable={editable}
-          maxLength={maxLength}
-          autoComplete={autoComplete}
-          textContentType={textContentType}
-          autoCapitalize={autoCapitalize}
-          keyboardType={keyboardType}
-          placeholder={placeholder}
-          placeholderTextColor={color.secondary}
-          returnKeyType={returnKeyType}
-          accessibilityLabel={spoken ?? label}
-          {...(spoken ? {} : { accessibilityLabelledBy: labelId })}
-          accessibilityHint={error ?? hint}
-          style={[styles.field, styles.input, error ? styles.invalid : null]}
-        />
+        <Pressable
+          onPress={() => input.current?.focus()}
+          accessible={false}
+          disabled={!suffix}
+          style={suffix ? [styles.field, styles.row, styles.unitRow, error ? styles.invalid : null] : undefined}
+        >
+          <TextInput
+            ref={input}
+            testID={testID}
+            value={value}
+            onChangeText={onChange}
+            onSubmitEditing={onSubmit}
+            onFocus={() => {
+              setFocused(true);
+            }}
+            onBlur={() => {
+              setFocused(false);
+            }}
+            editable={editable}
+            maxLength={maxLength}
+            autoComplete={autoComplete}
+            textContentType={textContentType}
+            autoCapitalize={autoCapitalize}
+            keyboardType={keyboardType}
+            placeholder={placeholder}
+            placeholderTextColor={color.secondary}
+            returnKeyType={returnKeyType}
+            accessibilityLabel={spoken ?? label}
+            {...(spoken ? {} : { accessibilityLabelledBy: labelId })}
+            accessibilityHint={error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint)}
+            multiline={multiline}
+            {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: false } : {})}
+            style={
+              suffix
+                ? [styles.input, styles.figures]
+                : [styles.field, styles.input, multiline && styles.multiline, error ? styles.invalid : null]
+            }
+          />
+          {/* The unit right after the figures, as F06 writes "150 000 F CFA". */}
+          {suffix ? <Txt style={styles.shrink}>{suffix}</Txt> : null}
+        </Pressable>
       </View>
       {error ? (
         <Txt variant="sub" tone="critical">
           {error}
         </Txt>
-      ) : hint ? (
-        <Txt variant="sub">{hint}</Txt>
       ) : null}
+      {hint && (!error || hintWithError) ? <Txt variant="sub">{hint}</Txt> : null}
     </View>
   );
 }
@@ -166,6 +195,12 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12 },
   invalid: { borderWidth: 2, borderColor: color.critical },
+  multiline: { minHeight: 96 },
+  // A field with its unit: the figures as wide as they are, the unit after them, the whole box
+  // focusing the field.
+  unitRow: { gap: 4, paddingHorizontal: 16 },
+  figures: { minWidth: 12, maxWidth: "80%" },
+  shrink: { flexShrink: 1 },
   input: { ...type.body, fontFamily: font.regular, color: color.ink, padding: 0 },
   grow: { flex: 1, minWidth: 0 },
 });

@@ -15,8 +15,8 @@
 // registering decides which requests the branch receives (T65). Every amount of state comes from the
 // flow (src/pro/ProductsFlow.tsx); these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { useRef, type ComponentRef, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import type { ReactNode } from "react";
+import { Image, StyleSheet, View } from "react-native";
 
 import { sameBrand, type Availability } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
@@ -26,10 +26,10 @@ import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from 
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { useFocusOnClose } from "../ui/a11y.ts";
+import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
-import { color, hairline, radius, touch } from "../ui/theme.ts";
+import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
@@ -117,77 +117,6 @@ function CardHead({ card }: { card: CardView }) {
   );
 }
 
-/** A field that opens its choices under it, as Mes zones' city does (F02's filters, a card's
- * availability). */
-function Picker<T extends string>({
-  label,
-  value,
-  options,
-  open,
-  onOpen,
-  onChoose,
-  busy,
-  disabled,
-  spoken,
-  foot,
-  id,
-}: {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string }[];
-  open: boolean;
-  onOpen: () => void;
-  onChoose: (value: T) => void;
-  busy?: boolean | undefined;
-  disabled?: boolean | undefined;
-  /** What a screen reader hears for the field, when the label is shared ("Disponibilité de …"). */
-  spoken?: string | undefined;
-  /** Under the open choices, outside them: the list still being read, or not read, with its way
-   * to read it again. */
-  foot?: ReactNode;
-  id: string;
-}) {
-  const field = useRef<ComponentRef<typeof Pressable>>(null);
-  useFocusOnClose(open, field);
-  const shown = options.find((one) => one.value === value)?.label ?? "";
-  const held = Boolean(busy) || Boolean(disabled);
-  return (
-    <View style={styles.stack}>
-      <Txt variant="strong">{label}</Txt>
-      <Pressable
-        ref={field}
-        onPress={held ? undefined : onOpen}
-        accessibilityRole="button"
-        accessibilityLabel={`${spoken ?? label}, ${busy ? tp("products.availabilityBusy") : shown}`}
-        accessibilityState={{ expanded: open, disabled: held }}
-        testID={id}
-        style={styles.field}
-      >
-        <Icon name="forward" color={color.ink} />
-        <Txt style={styles.grow}>{busy ? tp("products.availabilityBusy") : shown}</Txt>
-      </Pressable>
-      {open ? (
-        <>
-          <View accessibilityRole="radiogroup" accessibilityLabel={spoken ?? label} testID={`${id}-options`}>
-            {options.map((one) => (
-              <RadioRow
-                key={one.value}
-                label={one.label}
-                checked={one.value === value}
-                onPress={() => {
-                  onChoose(one.value);
-                }}
-                testID={`${id}-${one.value}`}
-              />
-            ))}
-          </View>
-          {foot}
-        </>
-      ) : null}
-    </View>
-  );
-}
-
 const availabilityOptions = () =>
   AVAILABILITIES.map((value) => ({ value, label: tp(`products.availability.${value}`) }));
 
@@ -253,6 +182,7 @@ export function ProductCard(props: ProductCardProps) {
           onOpen={props.onOpen}
           onChoose={props.onAvailability}
           busy={props.busy}
+          busyLabel={tp("products.availabilityBusy")}
           disabled={props.offline || props.locked === true}
           id={`products-availability-${product.registration}`}
         />
@@ -1257,17 +1187,6 @@ const styles = StyleSheet.create({
   photoWide: { width: "100%", minHeight: 160 },
   image: { width: 92, height: 92, borderRadius: radius.control },
   imageWide: { width: 160, height: 160 },
-  field: {
-    minHeight: touch,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: color.control,
-    borderRadius: radius.control,
-    backgroundColor: color.surface,
-  },
   dock: { gap: 8 },
   pageRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
   pageKept: { flexShrink: 1, textAlign: "right" },

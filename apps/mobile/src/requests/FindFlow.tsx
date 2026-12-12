@@ -5,9 +5,10 @@
 // the phone is offline; for a signed-in buyer, one count read for the page's entries in Mes zones
 // (ai §7.3), none for a guest, keyed by Mes zones so a change of zones reads them again, and drawn
 // only as last answered: never one that failed to refresh, never offline. Choosing a model, or a
-// family with "Garder toutes les marques", keeps it in the draft; until part 4b's composer, that
-// closes Trouve-moi ça. Leaving by either back (the chevron, Android's, a swipe) keeps the words
-// typed. Coming back opens it on the draft's words, searched again.
+// family with "Garder toutes les marques", keeps it in the draft and opens the composer (B06, part
+// 4b; src/requests/ComposeFlow.tsx); "Garder mon brouillon" keeps the words and closes Trouve-moi
+// ça. Leaving by either back (the chevron, Android's, a swipe) keeps the words typed. Coming back
+// opens it on the draft's words, searched again.
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -22,6 +23,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 
 const HOME = "/accueil";
+const COMPOSER = "/trouve-moi-ca/composer";
 
 const chosenOf = (entry: BuyerEntry): Chosen => ({
   kind: entry.kind,
@@ -35,7 +37,7 @@ const chosenOf = (entry: BuyerEntry): Chosen => ({
  * is open at a time; B05 sets it back as it opens. */
 const closed = { current: false };
 
-/** Keeps the draft and closes Trouve-moi ça (part 4b opens the composer instead). */
+/** Keeps the draft and closes Trouve-moi ça ("Garder mon brouillon"). */
 function useClose() {
   const router = useRouter();
   const { keep } = useFindDraft();
@@ -43,6 +45,20 @@ function useClose() {
     closed.current = true;
     void keep({ ...draft, keptAt: new Date().toISOString() }).catch(() => undefined);
     router.dismissTo(HOME);
+  };
+}
+
+/** Keeps the entry chosen in the draft, then opens the composer (B06) over B05, which stays open
+ * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts). */
+function useChoose() {
+  const router = useRouter();
+  const { keep } = useFindDraft();
+  return (draft: Omit<FindDraft, "keptAt">) => {
+    void keep({ ...draft, keptAt: new Date().toISOString() })
+      .catch(() => undefined)
+      .then(() => {
+        router.push(COMPOSER);
+      });
   };
 }
 
@@ -58,6 +74,7 @@ export function FindSearch() {
   const { cacheTag } = useSession();
   const { draft, keep } = useFindDraft();
   const close = useClose();
+  const choose = useChoose();
   // The words typed and the words searched both start from the draft once it's read; words typed
   // before it's read are the buyer's, and the draft's aren't searched under them.
   const [typed, setTyped] = useState<string | null>(null);
@@ -140,7 +157,7 @@ export function FindSearch() {
         router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id } });
       }}
       onChoose={(entry) => {
-        close({ words: current, chosen: chosenOf(entry) });
+        choose({ words: current, chosen: chosenOf(entry) });
       }}
       onKeepDraft={() => {
         close({ words: current, chosen: draft?.chosen ?? null });
@@ -155,7 +172,7 @@ export function FindFamilyScreen() {
   const router = useRouter();
   const send = useApi();
   const { draft } = useFindDraft();
-  const close = useClose();
+  const choose = useChoose();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const familyId = typeof id === "string" ? id : "";
   const family = useQuery({
@@ -183,10 +200,10 @@ export function FindFamilyScreen() {
       stopped={stopped}
       onRetry={() => void family.refetch()}
       onChoose={(entry) => {
-        close({ words, chosen: chosenOf(entry) });
+        choose({ words, chosen: chosenOf(entry) });
       }}
       onKeepAll={(chosen) => {
-        close({ words, chosen: chosenOf(chosen) });
+        choose({ words, chosen: chosenOf(chosen) });
       }}
     />
   );

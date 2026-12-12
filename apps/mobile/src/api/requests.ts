@@ -5,14 +5,18 @@
 // only: a search is the buyer's own words, and a count is of the moment (src/api/keys.ts).
 // The results are catalog entries alone, never a quote, a plan, a shop or a price (T66, FQ52), and
 // a count names no branch (T73).
+// Part 4b adds the composer's reads (B06): the entry the draft names, read again with its typed
+// values, and its category's schema.
 import { PixelRatio } from "react-native";
 
-import { fetched, type Fetched } from "./query.ts";
+import type { ComposeProduct, SchemaAttribute, Stated } from "../requests/terms.ts";
+import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
   isCatalogCounts,
   isCatalogEntry,
   isCatalogEntryPage,
+  isCategorySchema,
   type CatalogCountsBody,
   type CatalogCountsRequestBody,
   type CatalogEntryBody,
@@ -166,4 +170,93 @@ export const countsQuery =
     for (const one of answer.data.items)
       if (body.entry_ids.includes(one.entry_id)) counts[one.entry_id] = one.registrations;
     return { data: counts, at: answer.at };
+  };
+
+/** An entry's stated values with their types, as the request will name them: a value whose type
+ * isn't its attribute's is left out, as unstated (cat §8.1). */
+function statedOf(entry: CatalogEntryBody): Stated[] {
+  const stated: Stated[] = [];
+  for (const one of entry.attributes) {
+    const value: unknown = one.value;
+    const fits =
+      (one.type === "choice" && typeof value === "string") ||
+      (one.type === "number" && typeof value === "number" && Number.isFinite(value)) ||
+      (one.type === "boolean" && typeof value === "boolean");
+    if (fits) stated.push({ type: one.type, key: one.key, label: one.label, display: one.display, value });
+  }
+  return stated;
+}
+
+/** `GET /v1/catalog/entries/{id}` for the composer (B06): the entry the draft names, in its current
+ * version, with its photo (T64, T71); null once it's no longer published (archived, merged, or
+ * gone: NOT_FOUND), since an archived entry takes no new request (cat §2.3). */
+export const composeEntryQuery = (send: Send, entryId: string) => async (): Promise<Fetched<ComposeProduct | null>> => {
+  let answer: Fetched<CatalogEntryBody>;
+  try {
+    answer = await fetched(
+      send,
+      { method: "GET", path: "/v1/catalog/entries/{entry_id}", params: { entry_id: entryId } },
+      isCatalogEntry,
+    );
+  } catch (error) {
+    if (error instanceof FailureError && error.failure.kind === "missing") return { data: null, at: null };
+    throw error;
+  }
+  const entry = answer.data;
+  if (entry.id !== entryId || entry.status !== "published") return { data: null, at: answer.at };
+  return {
+    data: {
+      kind: entry.kind,
+      id: entry.id,
+      title: entry.title,
+      version: entry.version,
+      categoryId: entry.category_id,
+      ...(entry.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
+      ...(entry.image ? { image: imageOf(entry.image) } : {}),
+      stated: statedOf(entry),
+      required: entry.kind === "family" ? [...entry.required_attribute_keys] : [],
+      conditions: entry.kind === "variant" ? [...entry.conditions] : ["new", "used"],
+    },
+    at: answer.at,
+  };
+};
+
+/** `GET /v1/categories/{id}/schema` (B06): the attributes a request may ask for, in the forms'
+ * order. A category without a published schema (NOT_FOUND) has none to ask. */
+export const categorySchemaQuery =
+  (send: Send, categoryId: string) => async (): Promise<Fetched<SchemaAttribute[]>> => {
+    try {
+      const answer = await fetched(
+        send,
+        { method: "GET", path: "/v1/categories/{category_id}/schema", params: { category_id: categoryId } },
+        isCategorySchema,
+      );
+      if (answer.data.category_id !== categoryId) throw new FailureError({ kind: "unavailable" });
+      return {
+        // The contract's union tells its members apart by `type`, which TypeBox's static type
+        // doesn't narrow on: each member's own field says which it is (the guard checked them).
+        data: answer.data.attributes.map((one): SchemaAttribute => {
+          if (one.type === "choice" && "choices" in one)
+            return {
+              type: "choice",
+              key: one.key,
+              label: one.label,
+              choices: one.choices.map((choice) => ({ value: choice.value, label: choice.label })),
+            };
+          if (one.type === "number")
+            return {
+              type: "number",
+              key: one.key,
+              label: one.label,
+              comparison: one.comparison,
+              ...("unit" in one && one.unit ? { unit: one.unit } : {}),
+            };
+          return { type: "boolean", key: one.key, label: one.label };
+        }),
+        at: answer.at,
+      };
+    } catch (error) {
+      if (error instanceof FailureError && error.failure.kind === "missing") return { data: [], at: null };
+      throw error;
+    }
   };

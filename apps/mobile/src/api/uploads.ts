@@ -14,6 +14,8 @@
 // idempotency key (T54: the server signs a new URL for the same pending upload). Once the file has
 // reached storage, the same key answers STATE_CONFLICT (services/api, PR #63): the upload is then
 // only waited for.
+// The buyer's own photo (B06's reference photo, part 4b) goes the same way through the buyer's routes,
+// `POST /v1/me/uploads` and `GET /v1/me/uploads/{id}`, under no merchant (`sendMyUpload`).
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import { useMemo, useRef } from "react";
@@ -21,7 +23,7 @@ import { useMemo, useRef } from "react";
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched } from "./query.ts";
 import type { Send } from "./session.ts";
-import { isTicket, isUpload, type UploadBody } from "./shapes.ts";
+import { isBuyerUpload, isTicket, isUpload } from "./shapes.ts";
 
 export type UploadType = "image/jpeg" | "image/png" | "application/pdf";
 export type UploadPurpose = "branch_photo" | "verification_document" | "catalog_photo";
@@ -111,18 +113,59 @@ const defaults: Deps = {
 /** Raised inside `sendUpload` when the upload asked about is no more (NOT_FOUND). */
 class Gone extends Error {}
 
-async function readUpload(send: Send, uploadId: string): Promise<UploadBody> {
+/** What the engine reads of an upload's state, a merchant's or the buyer's own. */
+type State = { id: string; status: string; rejection?: Rejection | undefined };
+
+/** Where one kind of upload is asked for and read: a merchant's, or the buyer's own. */
+type Way = {
+  create: (file: LocalFile) => { path: string; body: object };
+  read: string;
+  guard: (value: unknown) => value is State;
+};
+
+const merchantWay = (purpose: UploadPurpose, merchantId: string): Way => ({
+  create: (file) => ({
+    path: "/v1/uploads",
+    body: { purpose, content_type: file.type, byte_size: file.size, merchant_id: merchantId },
+  }),
+  read: "/v1/uploads/{upload_id}",
+  guard: isUpload,
+});
+
+/** The buyer's reference photo for a request (`createMyUpload`, `getMyUpload`): private, the
+ * worker re-encodes it and strips its location before a shop reads it (T14). */
+const BUYER_WAY: Way = {
+  create: (file) => ({
+    path: "/v1/me/uploads",
+    body: { purpose: "request_photo", content_type: file.type, byte_size: file.size },
+  }),
+  read: "/v1/me/uploads/{upload_id}",
+  guard: isBuyerUpload,
+};
+
+async function readUpload(send: Send, way: Way, uploadId: string): Promise<State> {
   try {
-    return (
-      await fetched(send, { method: "GET", path: "/v1/uploads/{upload_id}", params: { upload_id: uploadId } }, isUpload)
-    ).data;
+    return (await fetched(send, { method: "GET", path: way.read, params: { upload_id: uploadId } }, way.guard)).data;
   } catch (error) {
     if (error instanceof FailureError && error.failure.kind === "missing") throw new Gone();
     throw error;
   }
 }
 
-function settled(upload: UploadBody, progress: Progress): Sent | null {
+/** Where the buyer's upload stands, for a draft that keeps it by its id: "ready", still being
+ * checked, or "gone" when the server no longer has it (unattached for a day, FQ40) or refused it.
+ * Throws a FailureError when the server couldn't be reached. */
+export async function myUploadState(send: Send, uploadId: string): Promise<"ready" | "checking" | "gone"> {
+  try {
+    const upload = await readUpload(send, BUYER_WAY, uploadId);
+    return upload.status === "ready" ? "ready" : upload.status === "rejected" ? "gone" : "checking";
+  } catch (error) {
+    if (error instanceof Gone) return "gone";
+    throw error;
+  }
+}
+
+function settled(upload: State, progress: Progress): Sent | null {
   if (upload.status === "ready") {
     progress.ready = true;
     return { kind: "ready", uploadId: upload.id };
@@ -142,26 +185,33 @@ export async function sendUpload(
   progress: Progress,
   deps: Deps = defaults,
 ): Promise<Sent> {
+  return await sendBy(send, merchantWay(purpose, merchantId), file, progress, deps);
+}
+
+/** Sends the buyer's own photo the same way (`request_photo`, under no merchant). */
+export async function sendMyUpload(
+  send: Send,
+  file: LocalFile,
+  progress: Progress,
+  deps: Deps = defaults,
+): Promise<Sent> {
+  return await sendBy(send, BUYER_WAY, file, progress, deps);
+}
+
+async function sendBy(send: Send, way: Way, file: LocalFile, progress: Progress, deps: Deps): Promise<Sent> {
   try {
-    return await attempt(send, file, purpose, merchantId, progress, deps);
+    return await attempt(send, way, file, progress, deps);
   } catch (error) {
     if (error instanceof Gone) return { kind: "gone" };
     throw error;
   }
 }
 
-async function attempt(
-  send: Send,
-  file: LocalFile,
-  purpose: UploadPurpose,
-  merchantId: string,
-  progress: Progress,
-  deps: Deps,
-): Promise<Sent> {
+async function attempt(send: Send, way: Way, file: LocalFile, progress: Progress, deps: Deps): Promise<Sent> {
   if (progress.ready && progress.uploadId !== null) return { kind: "ready", uploadId: progress.uploadId };
-  let upload: UploadBody | null = null;
+  let upload: State | null = null;
   if (progress.uploadId !== null) {
-    upload = await readUpload(send, progress.uploadId);
+    upload = await readUpload(send, way, progress.uploadId);
     const done = settled(upload, progress);
     if (done) return done;
   }
@@ -175,23 +225,15 @@ async function attempt(
     if (bytes.length !== file.size) return { kind: "rejected", reason: "unreadable" };
     let ticket;
     try {
-      ticket = await fetched(
-        send,
-        {
-          method: "POST",
-          path: "/v1/uploads",
-          body: { purpose, content_type: file.type, byte_size: file.size, merchant_id: merchantId },
-          headers: commandHeaders(file.key),
-        },
-        isTicket,
-      );
+      const { path, body } = way.create(file);
+      ticket = await fetched(send, { method: "POST", path, body, headers: commandHeaders(file.key) }, isTicket);
     } catch (error) {
       // The file reached storage since: nothing to put again, only the check to wait for (and with
       // no upload known to wait for, none this key can still make).
       const arrived = error instanceof FailureError && error.failure.kind === "stateConflict";
       if (!arrived) throw error;
       if (progress.uploadId === null) throw new Gone();
-      return await waitFor(send, progress.uploadId, progress, deps);
+      return await waitFor(send, way, progress.uploadId, progress, deps);
     }
     progress.uploadId = ticket.data.upload_id;
     const headers = Object.fromEntries(ticket.data.headers.map((header) => [header.name, header.value]));
@@ -214,21 +256,21 @@ async function attempt(
     // Refused by storage: the URL ran out, or this file is already there from a try whose answer was
     // lost. The upload's state says which.
     if (status < 200 || status > 299) {
-      upload = await readUpload(send, ticket.data.upload_id);
+      upload = await readUpload(send, way, ticket.data.upload_id);
       const done = settled(upload, progress);
       if (done) return done;
       if (upload.status === "pending") throw new FailureError({ kind: "unavailable" });
     }
   }
   if (progress.uploadId === null) throw new FailureError({ kind: "unavailable" });
-  return await waitFor(send, progress.uploadId, progress, deps);
+  return await waitFor(send, way, progress.uploadId, progress, deps);
 }
 
 /** Asks where the upload stands until the worker has decided, for at most POLLS tries. */
-async function waitFor(send: Send, uploadId: string, progress: Progress, deps: Deps): Promise<Sent> {
+async function waitFor(send: Send, way: Way, uploadId: string, progress: Progress, deps: Deps): Promise<Sent> {
   for (let poll = 0; poll < POLLS; poll += 1) {
     if (poll > 0) await deps.wait(POLL_MS);
-    const done = settled(await readUpload(send, uploadId), progress);
+    const done = settled(await readUpload(send, way, uploadId), progress);
     if (done) return done;
   }
   return { kind: "slow" };

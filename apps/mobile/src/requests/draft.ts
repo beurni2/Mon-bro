@@ -8,8 +8,11 @@
 // It's kept in AsyncStorage under the session that wrote it (its cache tag, or "guest") and read
 // only in that session: a note with another tag, or one that isn't what the app wrote, is deleted,
 // never trusted. Sign-out and a session ended elsewhere delete it with the account
-// (src/session/storage.ts). Part 4b adds the composer's fields; part 4c carries a guest's draft into
-// the account at sign-in.
+// (src/session/storage.ts). Part 4b adds the composer's fields (`terms`, src/requests/terms.ts):
+// the answers on the product's attributes, the condition, quantity, warranty, alternatives, the
+// buyer's description, the private budget (T8: on this phone, for this session, never in a shop's
+// view) and the reference photo's upload by its id alone, once the server has it. Part 4c carries a
+// guest's draft into the account at sign-in.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -17,6 +20,7 @@ import { useCallback } from "react";
 import { keys } from "../api/keys.ts";
 import { FIND_DRAFT } from "../session/storage.ts";
 import { useSession } from "../session/SessionProvider.tsx";
+import { MOST_DESCRIPTION, MOST_NUMBER, type Answer, type Terms } from "./terms.ts";
 
 /** The most a search's words hold: `searchCatalog`'s `q`. */
 export const MOST_WORDS = 100;
@@ -35,7 +39,7 @@ export type Chosen = {
   version?: number | undefined;
 };
 
-export type FindDraft = { words: string; chosen: Chosen | null; keptAt: string };
+export type FindDraft = { words: string; chosen: Chosen | null; keptAt: string; terms?: Terms | undefined };
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -64,11 +68,76 @@ function chosenOf(value: unknown): Chosen | null | undefined {
   };
 }
 
+const KEY = /^[a-z][a-z0-9_]{0,39}$/;
+const MOST_ANSWERS = 40;
+
+function answersOf(value: unknown): Record<string, Answer> | undefined {
+  if (!isObject(value)) return undefined;
+  const entries = Object.entries(value);
+  if (entries.length > MOST_ANSWERS) return undefined;
+  const answers: Record<string, Answer> = {};
+  for (const [key, answer] of entries) {
+    if (
+      !KEY.test(key) ||
+      !isObject(answer) ||
+      typeof answer.value !== "string" ||
+      answer.value === "" ||
+      answer.value.length > MOST_NUMBER * 4 ||
+      typeof answer.required !== "boolean"
+    )
+      return undefined;
+    answers[key] = { value: answer.value, required: answer.required };
+  }
+  return answers;
+}
+
+const isOneOf =
+  <T extends string>(...values: T[]) =>
+  (value: unknown): value is T =>
+    typeof value === "string" && (values as string[]).includes(value);
+const isCondition = isOneOf("new", "used", "either");
+const isWarranty = isOneOf("not_needed", "preferred", "required");
+const isDigits = (value: unknown, most: number): value is string =>
+  typeof value === "string" && /^\d*$/.test(value) && value.length <= most;
+
+/** The composer's fields as the app wrote them, or undefined for a note it can't trust. */
+function termsOf(value: unknown): Terms | undefined {
+  if (!isObject(value)) return undefined;
+  const answers = answersOf(value.answers);
+  if (
+    typeof value.entryId !== "string" ||
+    !ID.test(value.entryId) ||
+    answers === undefined ||
+    !isCondition(value.condition) ||
+    !isDigits(value.quantity, 4) ||
+    !isWarranty(value.warranty) ||
+    typeof value.alternatives !== "boolean" ||
+    typeof value.description !== "string" ||
+    value.description.length > MOST_DESCRIPTION ||
+    !isDigits(value.budget, 10) ||
+    !(value.photoId === null || (typeof value.photoId === "string" && ID.test(value.photoId)))
+  )
+    return undefined;
+  return {
+    entryId: value.entryId,
+    answers,
+    condition: value.condition,
+    quantity: value.quantity,
+    warranty: value.warranty,
+    alternatives: value.alternatives,
+    description: value.description,
+    budget: value.budget,
+    photoId: value.photoId,
+  };
+}
+
 /** The draft as the app wrote it, field by field, or null for none, one kept too long ago or a note
  * it can't trust. */
 function draftOf(value: unknown): FindDraft | null {
   if (!isObject(value)) return null;
   const chosen = chosenOf(value.chosen);
+  const terms = value.terms === undefined ? undefined : termsOf(value.terms);
+  if (value.terms !== undefined && terms === undefined) return null;
   if (
     typeof value.words !== "string" ||
     value.words.length > MOST_WORDS ||
@@ -78,7 +147,7 @@ function draftOf(value: unknown): FindDraft | null {
     Date.now() - Date.parse(value.keptAt) > KEPT_DAYS * 24 * 60 * 60 * 1000
   )
     return null;
-  return { words: value.words, chosen, keptAt: value.keptAt };
+  return { words: value.words, chosen, keptAt: value.keptAt, ...(terms ? { terms } : {}) };
 }
 
 /** The draft kept for this session, or null; a note of another session's is deleted. */
@@ -100,9 +169,15 @@ export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {
   await AsyncStorage.setItem(FIND_DRAFT, JSON.stringify({ tag, draft }));
 }
 
-/** The session's draft, and a way to keep a new one (saved, then shown at once). Without a session
- * read yet, nothing is read or kept. */
-export function useFindDraft(): { draft: FindDraft | null | undefined; keep: (draft: FindDraft) => Promise<void> } {
+/** The session's draft, and a way to keep a new one (saved, then shown at once) or to delete it.
+ * A draft kept without `terms` keeps the composer's fields already kept: B05's words and choice
+ * don't undo them (a product's own answers go with `termsFor` when another product is chosen).
+ * Without a session read yet, nothing is read or kept. */
+export function useFindDraft(): {
+  draft: FindDraft | null | undefined;
+  keep: (draft: FindDraft) => Promise<void>;
+  drop: () => Promise<void>;
+} {
   const { cacheTag } = useSession();
   const client = useQueryClient();
   const tag = cacheTag ?? "";
@@ -116,10 +191,19 @@ export function useFindDraft(): { draft: FindDraft | null | undefined; keep: (dr
   const keep = useCallback(
     async (draft: FindDraft) => {
       if (cacheTag === null) return;
-      await saveDraft(cacheTag, draft);
-      client.setQueryData(keys.findDraft(cacheTag), draft);
+      const terms =
+        "terms" in draft ? draft.terms : client.getQueryData<FindDraft | null>(keys.findDraft(cacheTag))?.terms;
+      const next = { ...draft, ...(terms ? { terms } : {}) };
+      if (!terms) delete next.terms;
+      await saveDraft(cacheTag, next);
+      client.setQueryData(keys.findDraft(cacheTag), next);
     },
     [cacheTag, client],
   );
-  return { draft: read.data, keep };
+  const drop = useCallback(async () => {
+    if (cacheTag === null) return;
+    await AsyncStorage.removeItem(FIND_DRAFT);
+    client.setQueryData(keys.findDraft(cacheTag), null);
+  }, [cacheTag, client]);
+  return { draft: read.data, keep, drop };
 }

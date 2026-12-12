@@ -34,6 +34,12 @@ export const keys = {
   counts: (zones: string, entryIds: string) => ["counts", zones, entryIds] as const,
   /** Trouve-moi ça's draft, read from the phone (src/requests/draft.ts): never persisted. */
   findDraft: (tag: string) => ["find-draft", tag] as const,
+  /** The entry a draft names, read again for the composer (B06): memory only. */
+  composeEntry: (entryId: string) => ["compose-entry", entryId] as const,
+  /** A category's attribute schema (B06): public, memory only. */
+  categorySchema: (categoryId: string) => ["category-schema", categoryId] as const,
+  /** Where the buyer's own photo upload stands (B06), by its id: memory only (T14). */
+  myUpload: (uploadId: string) => ["my-upload", uploadId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
