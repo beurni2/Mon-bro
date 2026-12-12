@@ -35,6 +35,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -263,7 +264,11 @@ export async function publish(
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.ok || result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
+  );
   const doubt = unanswered === undefined ? {} : { unanswered };
   // Not read again: the page keeps the entry as it was, the "before" of F21's "Changement publié";
   // "Ouvrir l'entrée publiée" reads it again.
@@ -327,7 +332,11 @@ export async function discard(from: DiscardState, token: string, mock: string | 
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.ok || result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
+  );
   const doubt = unanswered === undefined ? {} : { unanswered };
   if (result.ok) return reread({ view: "discarded", record: result.data });
   if (result.kind === "unreachable")

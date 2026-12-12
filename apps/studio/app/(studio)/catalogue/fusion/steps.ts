@@ -31,6 +31,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -288,7 +289,11 @@ export async function applyMerge(
   }
   const source = from.preview.body.source.id;
   const target = from.preview.body.target.id;
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.kind === "error" && settlesDoubt(result.error.code),
+  );
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {

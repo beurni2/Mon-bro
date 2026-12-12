@@ -164,7 +164,7 @@ export function CreationFlow({
           ))}
         </StatusPanel>
       )}
-      <form onSubmit={sendWith(act)} className="recordgrid" noValidate>
+      <form action={act} onSubmit={sendWith(act)} className="recordgrid" noValidate>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="parent" value={parent} />
         <div className="stack">

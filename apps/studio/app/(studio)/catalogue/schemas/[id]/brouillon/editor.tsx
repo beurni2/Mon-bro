@@ -183,6 +183,7 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
   const invalidCount = Object.keys(invalid).length;
   return (
     <form
+      action={act}
       onSubmit={(event) => {
         setSent(forms);
         sendWith(act)(event);

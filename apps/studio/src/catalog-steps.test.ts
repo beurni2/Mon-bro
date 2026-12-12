@@ -240,6 +240,13 @@ describe("a decision", () => {
     });
   });
 
+  it("keeps the doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const first = stateIn(await decide(form("accept"), accept, "tok", undefined));
+    if (first.view !== "accept") throw new Error("still the form");
+    expect(stateIn(await decide(first, accept, "tok", undefined))).toMatchObject({ unanswered: KEY });
+  });
+
   it("keeps the form when the variant chosen left the catalog, dropping it and reading the proposal again", async () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND", "variant_id"));
     const other = { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz 5 kg", line: "" };

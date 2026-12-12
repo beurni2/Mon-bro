@@ -254,6 +254,13 @@ describe("a change", () => {
     expect(edited).toMatchObject({ command: { key: keys[2] }, unanswered: "*" });
   });
 
+  it("keeps its doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const first = stateIn(await applySwitch(previewing, "Pause", "tok", undefined));
+    if (first.view !== "preview") throw new Error("still the preview");
+    expect(stateIn(await applySwitch(first, "Pause", "tok", undefined))).toMatchObject({ unanswered: KEY });
+  });
+
   it("keeps its doubt when sent again without a reason", async () => {
     const doubt = { ...previewing, unanswered: KEY };
     expect(stateIn(await applySwitch(doubt, "", "tok", undefined))).toMatchObject({

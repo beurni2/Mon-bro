@@ -44,6 +44,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -292,7 +293,11 @@ export async function applySwitch(
     return next({ view: "applied", ...applied }, true);
   }
   const pick = pickFrom(from.preview.body);
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.kind === "error" && settlesDoubt(result.error.code),
+  );
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
     const code: string = result.error.code;

@@ -20,7 +20,7 @@ import {
   variantLine,
   type Draft,
 } from "./catalog.ts";
-import { commandOf, unansweredAfter, unansweredOf } from "./command.ts";
+import { commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
 
 const NB = " ";
 const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
@@ -177,6 +177,20 @@ describe("an attempt that got no answer", () => {
     expect(unansweredAfter(KEY, OTHER, false)).toBe("*");
     expect(unansweredAfter("*", KEY, true)).toBe("*");
     expect(unansweredAfter("*", KEY, false)).toBe("*");
+  });
+
+  it("is settled by any error answer but a throttle, which the API answers before it looks up the key", () => {
+    expect(settlesDoubt("RATE_LIMITED")).toBe(false);
+    for (const code of [
+      "STATE_CONFLICT",
+      "VERSION_CONFLICT",
+      "IDEMPOTENCY_MISMATCH",
+      "INVALID_REQUEST",
+      "NOT_FOUND",
+      "FORBIDDEN",
+    ]) {
+      expect(settlesDoubt(code)).toBe(true);
+    }
   });
 
   it("is read back from the browser as a UUID or *, else as none", () => {

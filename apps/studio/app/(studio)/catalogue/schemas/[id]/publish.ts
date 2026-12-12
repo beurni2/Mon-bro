@@ -22,6 +22,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -130,7 +131,11 @@ export async function publish(
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.ok || result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.ok || (result.kind === "error" && settlesDoubt(result.error.code)),
+  );
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (problem: PublishProblem, next: CommandKey = command): FormState => ({
     view: "form",

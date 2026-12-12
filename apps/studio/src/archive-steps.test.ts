@@ -333,6 +333,15 @@ describe("an archive that got no answer", () => {
       unanswered: "*",
     });
   });
+
+  it("keeps the doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const doubtful = stateIn(await applyArchive(previewing(), "Doublon retiré", "tok", undefined));
+    if (doubtful.view !== "preview") throw new Error("still the preview");
+    expect(stateIn(await applyArchive(doubtful, "Doublon retiré", "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+    });
+  });
 });
 
 describe("what goes to the browser (T9)", () => {

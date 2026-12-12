@@ -213,6 +213,15 @@ describe("publishing a previewed draft", () => {
     expect(called.mock.calls[2]?.[1].idempotencyKey).not.toBe(KEY);
   });
 
+  it("keeps the doubt through a throttle, which the API answers before it looks up the key", async () => {
+    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal("RATE_LIMITED"));
+    const first = stateAfter(await publish(preview(), ["var_smart_tv_43_generique"], "", "tok", undefined));
+    if (first.view !== "preview") throw new Error("view");
+    expect(stateAfter(await publish(first, ["var_smart_tv_43_generique"], "", "tok", undefined))).toMatchObject({
+      unanswered: KEY,
+    });
+  });
+
   it("turns the preview into the checks' view with those the API refused marked, only the contract's", async () => {
     called.mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["image", "invented"] }));
     const state = stateAfter(await publish(preview(), ["var_smart_tv_43_generique"], "", "tok", undefined));

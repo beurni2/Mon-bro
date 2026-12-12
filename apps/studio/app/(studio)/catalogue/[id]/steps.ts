@@ -36,6 +36,7 @@ import {
   digestOf,
   keyFor,
   REASON_MAX,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
   type CommandKey,
@@ -277,7 +278,11 @@ export async function decide(
     const at = decidedAt === undefined ? "" : formatDateTime(decidedAt, { now: result.answeredAt ?? decidedAt });
     return next({ view: "recorded", record: result.data, at }, true);
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, result.kind === "error");
+  const unanswered = unansweredAfter(
+    from.unanswered,
+    command.key,
+    result.kind === "error" && settlesDoubt(result.error.code),
+  );
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
     const code: string = result.error.code;

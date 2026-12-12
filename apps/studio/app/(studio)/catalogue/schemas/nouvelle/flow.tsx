@@ -63,6 +63,7 @@ export function CreateFlow({
       : t(invalid.parent === "tooDeep" ? "catalog.schemas.tooDeep" : "catalog.schemas.parentGone");
   return (
     <form
+      action={act}
       onSubmit={(event) => {
         setSent({ name, parent });
         sendWith(act)(event);
