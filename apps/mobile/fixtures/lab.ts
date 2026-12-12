@@ -306,3 +306,88 @@ export const labFind = {
   keptAt: "2026-12-02T10:05:00.000Z",
   now: "2026-12-02T10:20:00.000Z",
 };
+
+/** B06's data (slice 4b), as handoff 3's part 1 F06 to F10 draw the composer for Ben: the family
+ * "Téléviseur 43 pouces", its screen size, Smart TV and Wi-Fi fixed; the resolution a preference
+ * answered "Je ne sais pas"; Neuf, 1, no warranty asked, alternatives welcome, his own words and a
+ * private 150 000 F CFA. A model chosen instead (built from components) is the Hisense, which
+ * states no resolution (F03's "Non renseignée"). */
+const composeScreen = {
+  type: "number" as const,
+  key: "taille_ecran",
+  label: "Taille d’écran",
+  display: "43 pouces",
+  value: 43,
+};
+const composeSmart = { type: "boolean" as const, key: "smart_tv", label: "Smart TV", display: "Oui", value: true };
+const composeWifi = { type: "boolean" as const, key: "wifi", label: "Wi-Fi", display: "Oui", value: true };
+const resolution = {
+  type: "choice" as const,
+  key: "resolution",
+  label: "Résolution",
+  choices: [
+    { value: "hd", label: "HD" },
+    { value: "full_hd", label: "Full HD" },
+    { value: "uhd_4k", label: "4K" },
+  ],
+};
+/** The screen size as the category's schema asks it, for a family that requires it without
+ * stating it (built from components). */
+const composeSize = {
+  type: "number" as const,
+  key: "taille_ecran",
+  label: "Taille d’écran",
+  unit: "pouces",
+  comparison: "equal" as const,
+};
+export const labCompose = {
+  family: {
+    kind: "family" as const,
+    id: "fam_tv_43",
+    title: "Téléviseur 43 pouces",
+    version: 1,
+    categoryId: "cat_tv",
+    stated: [composeScreen, composeSmart, composeWifi],
+    required: ["taille_ecran", "smart_tv", "wifi"],
+    conditions: ["new" as const, "used" as const],
+  },
+  model: {
+    kind: "variant" as const,
+    id: "var_hisense_43",
+    title: "Hisense 43″ Smart TV Wi-Fi",
+    version: 1,
+    categoryId: "cat_tv",
+    brand: "Hisense",
+    stated: [composeScreen, composeSmart, composeWifi],
+    required: [],
+    conditions: ["new" as const, "used" as const],
+  },
+  open: [resolution],
+  /** The family that requires a screen size it doesn't state: the buyer answers it. */
+  sizeAsked: {
+    kind: "family" as const,
+    id: "fam_tv_smart",
+    title: "Téléviseur Smart TV Wi-Fi",
+    version: 1,
+    categoryId: "cat_tv",
+    stated: [composeSmart, composeWifi],
+    required: ["taille_ecran", "smart_tv", "wifi"],
+    conditions: ["new" as const, "used" as const],
+  },
+  sizeOpen: [composeSize, resolution],
+  terms: {
+    entryId: "fam_tv_43",
+    answers: {},
+    condition: "new" as const,
+    quantity: "1",
+    warranty: "not_needed" as const,
+    alternatives: true,
+    description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
+    budget: "150000",
+    budgetFor: "1",
+    photoId: null,
+  },
+  /** F07's kept time, and the phone's time a little later the same day. */
+  keptAt: "2026-12-02T10:05:00.000Z",
+  now: "2026-12-02T10:20:00.000Z",
+};

@@ -4,8 +4,9 @@
 //   T71, FQ52); the search is sent when the buyer asks, with its words and at most 20 results;
 // - a signed-in buyer's counts come from one `POST /v1/catalog/counts` of the page's ids, an entry
 //   left out counting zero; a guest's search sends none and shows none (ai §7.3, T73);
-// - choosing a model, or a family with "Garder toutes les marques", keeps it in the draft; coming
-//   back opens on the draft's words, searched again;
+// - choosing a model, or a family with "Garder toutes les marques", keeps it in the draft and opens
+//   the composer (part 4b, tests/compose.test.tsx); coming back opens on the draft's words, searched
+//   again;
 // - offline, the words are kept on the phone with their time and nothing is sent; a failed search
 //   says so, and "Réessayer" searches again; leaving by Android's Back keeps the words typed;
 // - a count is drawn only as the server answered it for Mes zones: none for an entry it left out,
@@ -180,16 +181,48 @@ test("a guest's search sends no count and shows none", async () => {
   expect(await kept()).toMatchObject({ tag: "guest", draft: { words: "smart tv" } });
 });
 
-test("a model chosen from the results is kept in the draft with its version, and Trouve-moi ça closes", async () => {
+test("a model chosen from the results is kept in the draft with its version, and the composer opens", async () => {
   signIn();
   await open();
   await search("smart tv");
   await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
   await settle();
-  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
   expect(await kept()).toMatchObject({
     tag: TAG,
     draft: { words: "smart tv", chosen: { kind: "variant", id: HISENSE.id, title: HISENSE.title, version: 1 } },
+  });
+});
+
+test("a choice opens one composer, and Continuer keeps the product and its fields over words typed after the search", async () => {
+  signIn();
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await search("smart tv");
+  await fireEvent.changeText(screen.getByTestId("find-words"), "autre chose");
+  // Two quick taps on the same button.
+  const choice = screen.getByTestId(`find-choose-${HISENSE.id}`);
+  await fireEvent.press(choice);
+  await fireEvent.press(choice);
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  // One composer: back from it is B05 again, whose choice opens it once more.
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  await fireEvent.changeText(await screen.findByTestId("compose-description"), "Pour le salon.");
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "150000");
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await kept()).toMatchObject({
+    tag: TAG,
+    draft: { chosen: { id: HISENSE.id }, terms: { description: "Pour le salon.", budget: "150000" } },
   });
 });
 
@@ -214,7 +247,7 @@ test("Modèle à préciser shows the family's models and what it fixes; Garder t
 
   await fireEvent.press(screen.getByTestId("find-keep-all"));
   await settle();
-  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
   expect(await kept()).toMatchObject({
     draft: { words: "smart tv", chosen: { kind: "family", id: TV_FAMILY.id, title: TV_FAMILY.title, version: 1 } },
   });

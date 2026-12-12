@@ -9,6 +9,7 @@ import type {
   BranchProductBatch,
   BranchProductPage,
   BranchProductRegistration,
+  BuyerUpload,
   CatalogBrandPage,
   CatalogCounts,
   CatalogCountsRequest,
@@ -17,6 +18,7 @@ import type {
   CatalogProposal,
   CatalogProposalPage,
   CategoryList,
+  CategorySchema,
   LocalityList,
   Me,
   Merchant,
@@ -69,6 +71,8 @@ export type CatalogCountsRequestBody = Static<typeof CatalogCountsRequest>;
 /** What `registerBranchProducts` sends (a request: checked at compile time, not by a guard). */
 export type BranchProductRegistrationBody = Static<typeof BranchProductRegistration>;
 export type ShopTypeListBody = Static<typeof ShopTypeList>;
+export type CategorySchemaBody = Static<typeof CategorySchema>;
+export type BuyerUploadBody = Static<typeof BuyerUpload>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
 export type InvitationBody = ProBody["invitations"][number];
@@ -570,3 +574,42 @@ export const isBranchProductBatch = (value: unknown): value is BranchProductBatc
   isBranchRef(value.branch) &&
   isListOf(value.results, isResult) &&
   isInstant(value.server_time);
+
+// Slice 4b: the composer (B06; ai §5.2; cat §3.1; T14).
+const isChoiceOption = (value: unknown) => isObject(value) && isText(value.value) && isText(value.label);
+const isSchemaAttribute = (value: unknown) => {
+  if (!isObject(value) || !isText(value.key) || !isText(value.label)) return false;
+  if (typeof value.required !== "boolean" || typeof value.on_card !== "boolean") return false;
+  switch (value.type) {
+    case "choice":
+      return value.comparison === "equal" && isListOf(value.choices, isChoiceOption);
+    case "number":
+      return (
+        oneOf("equal", "at_least", "at_most")(value.comparison) &&
+        isOptional(value.unit, (unit) => typeof unit === "string")
+      );
+    case "boolean":
+      return value.comparison === "equal";
+    default:
+      return false;
+  }
+};
+
+/** `GET /v1/categories/{id}/schema`: the attributes a request may ask for, in the forms' order. */
+export const isCategorySchema = (value: unknown): value is CategorySchemaBody =>
+  isObject(value) &&
+  isText(value.category_id) &&
+  isWhole(value.version, 1) &&
+  isListOf(value.attributes, isSchemaAttribute);
+
+/** `GET /v1/me/uploads/{id}`: the buyer's own photo, ready, being checked, or refused and why; it
+ * never carries a read URL (T14). */
+export const isBuyerUpload = (value: unknown): value is BuyerUploadBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf("request_photo", "case_evidence")(value.purpose) &&
+  oneOf("image/jpeg", "image/png")(value.content_type) &&
+  oneOf("pending", "processing", "ready", "rejected")(value.status) &&
+  isOptional(value.rejection, oneOf("type", "size", "unreadable")) &&
+  isInstant(value.created_at) &&
+  isOptional(value.ready_at, isInstant);

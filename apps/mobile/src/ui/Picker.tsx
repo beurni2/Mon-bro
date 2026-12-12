@@ -1,0 +1,101 @@
+// A field that opens its choices under it (M07's filters and a card's availability, slice 3a;
+// B06's minimum warranty, part 4b): the field shows the choice made, behind the chevron, and opens
+// its choices as one list of radio rows under it; focus comes back to the field when it closes.
+import { useRef, type ComponentRef, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+
+import { RadioRow } from "./Choice.tsx";
+import { Icon } from "./Icon.tsx";
+import { useFocusOnClose } from "./a11y.ts";
+import { color, radius, touch } from "./theme.ts";
+import { Txt } from "./Txt.tsx";
+
+/** A field that opens its choices under it, as Mes zones' city does (F02's filters, a card's
+ * availability). */
+export function Picker<T extends string>({
+  label,
+  value,
+  options,
+  open,
+  onOpen,
+  onChoose,
+  busy,
+  busyLabel,
+  disabled,
+  spoken,
+  foot,
+  id,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  open: boolean;
+  onOpen: () => void;
+  onChoose: (value: T) => void;
+  busy?: boolean | undefined;
+  /** What the field says while busy ("Disponibilité en cours d'enregistrement"). */
+  busyLabel?: string | undefined;
+  disabled?: boolean | undefined;
+  /** What a screen reader hears for the field, when the label is shared ("Disponibilité de …"). */
+  spoken?: string | undefined;
+  /** Under the open choices, outside them: the list still being read, or not read, with its way
+   * to read it again. */
+  foot?: ReactNode;
+  id: string;
+}) {
+  const field = useRef<ComponentRef<typeof Pressable>>(null);
+  useFocusOnClose(open, field);
+  const shown = options.find((one) => one.value === value)?.label ?? "";
+  const held = Boolean(busy) || Boolean(disabled);
+  return (
+    <View style={styles.stack}>
+      <Txt variant="strong">{label}</Txt>
+      <Pressable
+        ref={field}
+        onPress={held ? undefined : onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`${spoken ?? label}, ${busy ? (busyLabel ?? "") : shown}`}
+        accessibilityState={{ expanded: open, disabled: held }}
+        testID={id}
+        style={styles.field}
+      >
+        <Icon name="forward" color={color.ink} />
+        <Txt style={styles.grow}>{busy ? (busyLabel ?? "") : shown}</Txt>
+      </Pressable>
+      {open ? (
+        <>
+          <View accessibilityRole="radiogroup" accessibilityLabel={spoken ?? label} testID={`${id}-options`}>
+            {options.map((one) => (
+              <RadioRow
+                key={one.value}
+                label={one.label}
+                checked={one.value === value}
+                onPress={() => {
+                  onChoose(one.value);
+                }}
+                testID={`${id}-${one.value}`}
+              />
+            ))}
+          </View>
+          {foot}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: 6 },
+  grow: { flex: 1 },
+  field: {
+    minHeight: touch,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: color.control,
+    borderRadius: radius.control,
+    backgroundColor: color.surface,
+  },
+});
