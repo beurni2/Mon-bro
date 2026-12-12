@@ -66,3 +66,66 @@ One fresh review of `abad38c` (no must-fix, 9 should-fix, nits). Fixed: leaving 
 ### Not in 4a
 
 The composer, zones, publishing, B08 and Home's search field (4b, 4c); suggestions (4d); AI guidance and voice (Stage 2A).
+
+## Part 4b in detail
+
+### What the endpoints give
+
+- `getCatalogEntry` and `getCategorySchema`: public, live on `dev` (the api lane's PRs #100 and #104). The composer reads the entry the draft names again (its version, photo, category, attributes and, for a model, the conditions a request may ask for; T64, T71), then its category's schema.
+- `createMyUpload` and `getMyUpload` (`POST /v1/me/uploads`, `GET /v1/me/uploads/{id}`): in the contract and its mock, built with the api lane's requests slice (slice 3). Until then the photo runs on the fake API and the Lab.
+
+### Routes and data
+
+- `app/trouve-moi-ca/composer.tsx`: B06 / Étape 1. B05's "Choisir ce modèle" and "Garder toutes les marques" keep the entry in the draft and open it (part 4a closed Trouve-moi ça there). Opened with `reprendre=1` (Home's search does so from part 4c when a composed draft is kept), it shows B06 / Brouillon enregistré first: "Continuer mon brouillon" or "Supprimer le brouillon".
+- `src/api/requests.ts` gains the composer's reads: the entry with its typed values (`composeEntryQuery`) and the schema (`categorySchemaQuery`), both kept in memory only.
+- `src/api/uploads.ts`: one engine for a merchant's file and the buyer's own photo (`sendMyUpload`: `createMyUpload` with `request_photo`, the `PUT` to the signed URL, `getMyUpload` until ready), the ticket and its URL never leaving the function (T14, T15).
+- `src/requests/terms.ts`: the composer's rules, apart from its screen so they're tested alone: what the product fixes, the buyer's choices on the other attributes, the requirements they make, the amounts and counts typed, and the checks before going on.
+- `src/requests/draft.ts`: the draft gains the composer's fields (`terms`): each open attribute's answer and whether it's required, the condition, quantity, warranty, alternatives, description, budget, and the photo's upload once ready, by its id alone. Per account (or the guest) and for Trouve-moi ça alone (T66), on the phone only, deleted at sign-out, on an account switch, and 7 days after it was kept. The budget stays on this phone and in no answer a shop reads (T8).
+
+### Choices made while building
+
+- What the product fixes isn't asked: a family's required attributes are drawn fixed ("43 pouces · fixée par le produit", a feature ticked "· obligatoire" and not changeable) and sent as required with their family's value (source `default`); every attribute a model states is fixed and none is sent. "Marque" reads "Toutes marques" for a family, the brand for a model.
+- Every other attribute of the category's schema is a preference, "Je ne sais pas" first and chosen until the buyer picks: a choice's values, "Oui" or "Non" for a feature, a number in its unit. "Je ne sais pas" sends nothing (ai §5.2). A value picked is sent as preferred; "Obligatoire" under it makes it a requirement (F16's "Résolution 4K obligatoire"), for a family only: a model's unstated value can never meet a requirement (cat §8.1), so a model takes preferences alone.
+- État offers what the product allows: a model's conditions, with "Peu importe" when both are; Neuf first.
+- Garantie minimale: "Non précisée", "Souhaitée" or "Obligatoire" (the contract's `not_needed`, `preferred`, `required`), as chips; "Non précisée" first, as F06.
+- The budget is typed in whole F CFA, grouped as it's typed ("150 000 F CFA"), at most a billion; the quantity from 1 to 1 000. Under the budget, "Pour N articles au total.", with "Le montant ne change pas automatiquement." once the quantity changes after the budget was typed (F08). Zero or nothing is refused when going on (F09).
+- The description is the buyer's own, empty at first (FQ66: shops read it; part 4c warns before contact details are published).
+- The photo: one, from the gallery ("Ajouter une photo privée") or the camera ("Prendre une photo"). It's sent at once, to the signed URL only; once the server has it, the picked copy is deleted (as after a refusal, a removal or leaving the composer). No preview: the buyer's upload has no read URL (T14), so the frame's labelled box stands for it. A failed send keeps the copy and the other fields (F10: "Renvoyer cette photo", "Retirer la photo"). A guest adds no photo (an upload needs an account). A draft whose upload the server no longer has (24 hours unattached, FQ40) asks for the photo again.
+- The draft is kept as the buyer types (half a second after the last change) and when leaving by either back, Android's included ("Retour Android · enregistrer le brouillon et revenir"). Choosing another product keeps the fields that aren't the product's; the open attributes' answers are the product's alone.
+- Until part 4c, "Continuer vers les zones" checks the fields (the first refused takes the focus, ux §03), keeps the draft and closes Trouve-moi ça.
+
+### States (the Lab)
+
+- `B06-etape-1` and `B06-etape-1-bas` beside F06 (with F60 for 200 % text): Ben's family, "Tes caractéristiques", "Résolution · préférence" with "Je ne sais pas", Neuf, 1, "Non précisée", alternatives yes, his description, 150 000 F CFA and the photo button.
+- `B06-quantite-modifiee` (F08), `B06-montant-invalide` (F09) and `B06-photo-a-renvoyer` (F10), each opened at its end, where the frame's change is.
+- `B06-brouillon-enregistre` beside F07.
+- Built from components, with no frame: `B06-modele` (a model chosen: its brand, its stated attributes fixed, preferences only), `B06-photo-envoyee` (the photo kept), `B06-invite` (a guest: no photo), `B06-chargement`, `B06-erreur` and `B06-produit-retire` (the entry no longer in the catalog, "Changer de produit").
+- 200 % text and 320 points for each, by the `app` workflow.
+
+### Tests first
+
+- "Je ne sais pas" is never sent; a family's required attributes always are, with its values; a model sends none of its own; a requirement only on a family.
+- The budget: whole F CFA only, grouped; zero, nothing and more than a billion refused; never in a query key, a log or any request but the buyer's own draft on the phone (T8).
+- The draft keeps every field across a restart, per account; deleted at sign-out and by another account; the open attributes reset with another product.
+- The photo: one `createMyUpload`, the `PUT` to its URL alone, the copy deleted once ready, after a refusal and on leaving; a failed send retried alone under the same key; a lapsed upload asked again; a guest offered none.
+- "Continuer vers les zones" focuses the first refused field and sends nothing to any shop.
+
+### Not in 4b
+
+Zones, the preview, publishing and the contact-details warning (4c); suggestions (4d).
+
+### After the independent review
+
+One fresh review of `541f2d1` (2 must-fix, 6 should-fix, nits). Fixed:
+
+- A photo arriving after the buyer typed on (a weak connection gives it minutes) undid what was typed, and could write the draft after leaving or a sign-out: it now builds on the terms as last changed (`termsNow`), and once the screen is gone or the session changed it keeps nothing (the draft kept on leaving stands, the upload lapses unattached, FQ40). Every write of the draft carries the session it was typed in and is dropped if the session changed; the draft is also kept when the app leaves the foreground.
+- "Continuer vers les zones" could let B05, still under the composer, write its unsearched words over the draft with no product: a choice now marks Trouve-moi ça closed (reset each time B05 is shown again), B05's leaving keeps the product the draft names, and `keep` shows the draft before writing it (taking it back if the write fails), so a keep that follows builds on it. Two quick taps open one composer.
+- F08's line went away once the draft was kept: the quantity the budget was typed for is now a field of the draft (`budgetFor`).
+- A decimal amount or count was joined into a whole one ("150 000,50" read 15 000 050): its decimal part is kept as typed and refused, "Saisis un montant entier en F CFA." (`budgetWhole`).
+- A family's required attribute it doesn't state was offered as "Je ne sais pas", though every request for the family states it (the contract's `required_attribute_keys`, `IntentCreate.requirements`): it's asked with no "Je ne sais pas" and no "Obligatoire" box, sent as required, and refused on "Continuer" when unanswered (`neededOf`, `B06-taille-a-choisir`).
+- An answer the schema read now no longer takes is "Je ne sais pas" again (`termsFor` with the open attributes).
+- Any failure of the photo's send is F10 (none left unhandled); one still being checked after a minute says so with "Réessayer" (`B06-photo-en-verification`).
+- The first refused field takes the focus on every press, a number's error already shown included (`useFocusOnError`'s `attempt`); the tests check which input asked for it.
+- Nits: État's chips from `conditionsOf`; no "Pour  articles" for a count that can't be one, "1 000" grouped; a field's unit heard with it, not apart; erasing the space the grouping puts back erases the figure before it.
+
+Answered, not changed: the caret goes to the end when the budget is regrouped mid-number (React Native's controlled field; typing at the end, the usual case, is unaffected); a variant merged into another reads as "Produit retiré" with "Changer de produit" rather than becoming the other silently (cat §11.1: a merge goes "via versioned mapping, audit and revalidation", and the buyer chose the old one); the entry's `schema_version` isn't compared with the schema read, since part 4c's preview (`previewIntent`) checks the requirements on the server before anything is published.

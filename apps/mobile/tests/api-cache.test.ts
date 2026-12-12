@@ -102,6 +102,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.family("fam-1"),
     keys.counts("zone-1", "fam-1,var-1"),
     keys.findDraft("tag-a"),
+    // Slice 4b: the composer's entry, its category's schema and the buyer's own photo upload,
+    // memory only (src/api/requests.ts, src/api/uploads.ts; T14).
+    keys.composeEntry("fam-1"),
+    keys.categorySchema("cat-1"),
+    keys.myUpload("u-1"),
     keys.branch("b-1", "products", "active"),
     keys.merchant("m-1", "submission"),
     keys.upload("u-1"),

@@ -5,11 +5,12 @@
 // the phone is offline; for a signed-in buyer, one count read for the page's entries in Mes zones
 // (ai §7.3), none for a guest, keyed by Mes zones so a change of zones reads them again, and drawn
 // only as last answered: never one that failed to refresh, never offline. Choosing a model, or a
-// family with "Garder toutes les marques", keeps it in the draft; until part 4b's composer, that
-// closes Trouve-moi ça. Leaving by either back (the chevron, Android's, a swipe) keeps the words
-// typed. Coming back opens it on the draft's words, searched again.
+// family with "Garder toutes les marques", keeps it in the draft and opens the composer (B06, part
+// 4b; src/requests/ComposeFlow.tsx); "Garder mon brouillon" keeps the words and closes Trouve-moi
+// ça. Leaving by either back (the chevron, Android's, a swipe) keeps the words typed, with the
+// product the draft already names. Coming back opens it on the draft's words, searched again.
 import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -22,6 +23,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 
 const HOME = "/accueil";
+const COMPOSER = "/trouve-moi-ca/composer";
 
 const chosenOf = (entry: BuyerEntry): Chosen => ({
   kind: entry.kind,
@@ -31,11 +33,14 @@ const chosenOf = (entry: BuyerEntry): Chosen => ({
 });
 
 /** Whether Trouve-moi ça was closed by a choice or "Garder mon brouillon", from B05 or from the
- * family's page: the draft is kept already, so B05's leaving keeps nothing over it. One Trouve-moi ça
- * is open at a time; B05 sets it back as it opens. */
+ * family's page: the draft is kept already, so B05's leaving, under the composer or after it, keeps
+ * nothing over it. One Trouve-moi ça is open at a time; B05 sets it back each time it's shown again
+ * ("Changer de produit"). */
 const closed = { current: false };
+/** A choice on its way to the composer: a second tap opens no second composer. */
+const choosing = { current: false };
 
-/** Keeps the draft and closes Trouve-moi ça (part 4b opens the composer instead). */
+/** Keeps the draft and closes Trouve-moi ça ("Garder mon brouillon"). */
 function useClose() {
   const router = useRouter();
   const { keep } = useFindDraft();
@@ -43,6 +48,23 @@ function useClose() {
     closed.current = true;
     void keep({ ...draft, keptAt: new Date().toISOString() }).catch(() => undefined);
     router.dismissTo(HOME);
+  };
+}
+
+/** Keeps the entry chosen in the draft, then opens the composer (B06) over B05, which stays open
+ * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts). */
+function useChoose() {
+  const router = useRouter();
+  const { keep } = useFindDraft();
+  return (draft: Omit<FindDraft, "keptAt">) => {
+    if (choosing.current) return;
+    choosing.current = true;
+    closed.current = true;
+    void keep({ ...draft, keptAt: new Date().toISOString() })
+      .catch(() => undefined)
+      .then(() => {
+        router.push(COMPOSER);
+      });
   };
 }
 
@@ -58,6 +80,7 @@ export function FindSearch() {
   const { cacheTag } = useSession();
   const { draft, keep } = useFindDraft();
   const close = useClose();
+  const choose = useChoose();
   // The words typed and the words searched both start from the draft once it's read; words typed
   // before it's read are the buyer's, and the draft's aren't searched under them.
   const [typed, setTyped] = useState<string | null>(null);
@@ -67,18 +90,24 @@ export function FindSearch() {
 
   // Leaving keeps the words typed, by whichever back: the screen unmounts. Not once the words are
   // kept by a choice, and not into another session's draft (a sign-out meanwhile).
-  const leaving = useRef({ words, kept: draft?.words, keep, tag: cacheTag });
+  const leaving = useRef({ words, kept: draft?.words, chosen: draft?.chosen ?? null, keep, tag: cacheTag });
   useEffect(() => {
-    leaving.current = { words, kept: draft?.words, keep, tag: cacheTag };
+    leaving.current = { words, kept: draft?.words, chosen: draft?.chosen ?? null, keep, tag: cacheTag };
   });
+  // Shown (again): Trouve-moi ça is open, and a choice may go to the composer.
+  const focused = useIsFocused();
   useEffect(() => {
+    if (!focused) return;
     closed.current = false;
+    choosing.current = false;
+  }, [focused]);
+  useEffect(() => {
     const tag = leaving.current.tag;
     return () => {
       const left = leaving.current;
       const text = left.words.trim();
       if (closed.current || left.tag !== tag || text === "" || text === left.kept) return;
-      void left.keep({ words: text, chosen: null, keptAt: new Date().toISOString() }).catch(() => undefined);
+      void left.keep({ words: text, chosen: left.chosen, keptAt: new Date().toISOString() }).catch(() => undefined);
     };
   }, []);
 
@@ -140,7 +169,7 @@ export function FindSearch() {
         router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id } });
       }}
       onChoose={(entry) => {
-        close({ words: current, chosen: chosenOf(entry) });
+        choose({ words: current, chosen: chosenOf(entry) });
       }}
       onKeepDraft={() => {
         close({ words: current, chosen: draft?.chosen ?? null });
@@ -155,7 +184,7 @@ export function FindFamilyScreen() {
   const router = useRouter();
   const send = useApi();
   const { draft } = useFindDraft();
-  const close = useClose();
+  const choose = useChoose();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const familyId = typeof id === "string" ? id : "";
   const family = useQuery({
@@ -183,10 +212,10 @@ export function FindFamilyScreen() {
       stopped={stopped}
       onRetry={() => void family.refetch()}
       onChoose={(entry) => {
-        close({ words, chosen: chosenOf(entry) });
+        choose({ words, chosen: chosenOf(entry) });
       }}
       onKeepAll={(chosen) => {
-        close({ words, chosen: chosenOf(chosen) });
+        choose({ words, chosen: chosenOf(chosen) });
       }}
     />
   );

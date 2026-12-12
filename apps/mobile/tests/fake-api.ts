@@ -75,7 +75,8 @@ export type FakeUpload = {
   purpose: string;
   content_type: string;
   byte_size: number;
-  merchant_id: string;
+  /** A merchant's upload; none for the buyer's own (`POST /v1/me/uploads`). */
+  merchant_id?: string;
   status: "pending" | "processing" | "ready" | "rejected";
   rejection?: "type" | "size" | "unreadable";
 };
@@ -227,6 +228,8 @@ export const world: {
    * it (`countCatalogRegistrations`); an entry left out counts nothing. */
   families: Family[];
   counts: Record<string, number>;
+  /** Slice 4b (B06): each category's published attribute schema; one left out answers NOT_FOUND. */
+  schemas: Record<string, unknown>;
 } = {
   profile: newAccount(),
   open: {},
@@ -251,6 +254,7 @@ export const world: {
   products: new Map(),
   families: [],
   counts: {},
+  schemas: {},
 };
 
 const branchBody = (branch: Branch) => ({
@@ -443,6 +447,47 @@ function uploadAnswer(method: string, path: string, body: unknown): Response | n
   if (method !== "GET" || !match) return null;
   const upload = world.uploads.get(match[1] ?? "");
   if (!upload) return refusal(404, "NOT_FOUND");
+  return json(200, {
+    id: upload.id,
+    purpose: upload.purpose,
+    content_type: upload.content_type,
+    status: upload.status,
+    ...(upload.rejection ? { rejection: upload.rejection } : {}),
+    created_at: SERVER_TIME,
+    ...(upload.status === "ready" ? { ready_at: SERVER_TIME } : {}),
+  });
+}
+
+/** `GET /v1/categories/{id}/schema`, and the buyer's own uploads (`POST /v1/me/uploads`,
+ * `GET /v1/me/uploads/{id}`), as the contract describes them (slice 4b). */
+function buyerAnswer(method: string, path: string, body: unknown): Response | null {
+  const schema = /^\/v1\/categories\/([^/]+)\/schema$/.exec(path);
+  if (method === "GET" && schema) {
+    const found = world.schemas[schema[1] ?? ""];
+    return found ? json(200, found) : refusal(404, "NOT_FOUND", { param: "category_id" });
+  }
+  if (method === "POST" && path === "/v1/me/uploads") {
+    const sent = body as { purpose: string; content_type: string; byte_size: number };
+    if (sent.purpose !== "request_photo" && sent.purpose !== "case_evidence")
+      return refusal(422, "INVALID_REQUEST", { param: "purpose" });
+    if (sent.content_type !== "image/jpeg" && sent.content_type !== "image/png")
+      return refusal(422, "INVALID_REQUEST", { param: "content_type" });
+    if (sent.byte_size < 1 || sent.byte_size > 10_000_000)
+      return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
+    const id = `upl_${String(world.uploads.size + 1)}`;
+    world.uploads.set(id, { id, ...sent, status: "pending" });
+    return json(201, {
+      upload_id: id,
+      upload_url: `https://${STORAGE}/upload/sign/pending/${id}?token=ticket-sentinel-${id}`,
+      headers: [{ name: "Content-Type", value: sent.content_type }],
+      expires_at: "2026-12-09T08:15:00.000Z",
+      server_time: SERVER_TIME,
+    });
+  }
+  const mine = /^\/v1\/me\/uploads\/([^/]+)$/.exec(path);
+  if (method !== "GET" || !mine) return null;
+  const upload = world.uploads.get(mine[1] ?? "");
+  if (!upload || upload.merchant_id !== undefined) return refusal(404, "NOT_FOUND");
   return json(200, {
     id: upload.id,
     purpose: upload.purpose,
@@ -938,6 +983,47 @@ export const TV_FAMILY: Family = {
   schema_version: 1,
 };
 const FAMILIES = [TV_FAMILY];
+/** The televisions' schema (B06): what the family fixes, and what a buyer may answer: the
+ * resolution, and the weight at most, in kilograms. */
+export const TV_SCHEMA = {
+  category_id: "cat_tv",
+  version: 1,
+  attributes: [
+    {
+      type: "number",
+      key: "ecran_pouces",
+      label: "Écran",
+      required: true,
+      on_card: true,
+      comparison: "equal",
+      unit: "pouces",
+    },
+    { type: "boolean", key: "smart_tv", label: "Smart TV", required: false, on_card: true, comparison: "equal" },
+    { type: "boolean", key: "wifi", label: "Wi-Fi", required: false, on_card: true, comparison: "equal" },
+    {
+      type: "choice",
+      key: "resolution",
+      label: "Résolution",
+      required: false,
+      on_card: true,
+      comparison: "equal",
+      choices: [
+        { value: "hd", label: "HD" },
+        { value: "full_hd", label: "Full HD" },
+        { value: "uhd_4k", label: "4K" },
+      ],
+    },
+    {
+      type: "number",
+      key: "poids",
+      label: "Poids",
+      required: false,
+      on_card: false,
+      comparison: "at_most",
+      unit: "kg",
+    },
+  ],
+};
 export const SHOP_TYPES = [
   { id: "sht_electronique", name: "Électronique", category_ids: ["cat_electronique", "cat_tv"], family_ids: [] },
   { id: "sht_vetements", name: "Vêtements", category_ids: ["cat_vetements"], family_ids: [] },
@@ -1159,7 +1245,8 @@ export function answer(
     productsAnswer(method, path, query, body) ??
     catalogAnswer(method, path, query, body) ??
     proAnswer(method, path, ifMatch, body) ??
-    uploadAnswer(method, path, body);
+    uploadAnswer(method, path, body) ??
+    buyerAnswer(method, path, body);
   if (pro) return pro;
   const versioned = (method === "PATCH" || method === "PUT") && path.startsWith("/v1/me");
   if (versioned && ifMatch !== `"${String(world.profile.version)}"`)
@@ -1243,6 +1330,7 @@ export async function installFakeApi(): Promise<void> {
   world.products = new Map();
   world.families = FAMILIES.map((one) => ({ ...one }));
   world.counts = {};
+  world.schemas = { cat_tv: TV_SCHEMA };
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

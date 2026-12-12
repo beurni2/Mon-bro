@@ -5,6 +5,8 @@ import openapi from "@monbro/contracts/openapi.json";
 
 import {
   isBranch,
+  isBuyerUpload,
+  isCategorySchema,
   isBranchProductBatch,
   isBranchProductPage,
   isCatalogEntry,
@@ -272,4 +274,24 @@ test("a search page without its count, or a brand without a name or a count, is 
   expect(isCatalogBrandPage({ items: [{ ...brand, name: "" }] })).toBe(true);
   expect(isCatalogBrandPage({ items: [{ ...brand, name: 3 }] })).toBe(false);
   expect(isCatalogBrandPage({ items: [{ ...brand, entries: "3" }] })).toBe(false);
+});
+
+test("a category's schema and the buyer's own upload are read as the contract gives them (B06)", () => {
+  const schemas = examples("getCategorySchema") as Record<string, unknown>[];
+  expect(schemas.length).toBeGreaterThan(0);
+  for (const value of schemas) expect(isCategorySchema(value)).toBe(true);
+  const [schema] = schemas as { attributes: Record<string, unknown>[] }[];
+  const [attribute] = schema?.attributes ?? [];
+  expect(isCategorySchema({ ...schema, attributes: [{ ...attribute, type: "date" }] })).toBe(false);
+  expect(isCategorySchema({ ...schema, version: 0 })).toBe(false);
+  expect(isCategorySchema({ ...schema, something_new: 1 })).toBe(true);
+  const uploads = examples("getMyUpload") as Record<string, unknown>[];
+  expect(uploads.length).toBeGreaterThan(0);
+  for (const value of uploads) expect(isBuyerUpload(value)).toBe(true);
+  const [upload] = uploads;
+  // A merchant's purpose, or a PDF, isn't the buyer's photo.
+  expect(isBuyerUpload({ ...upload, purpose: "branch_photo" })).toBe(false);
+  expect(isBuyerUpload({ ...upload, content_type: "application/pdf" })).toBe(false);
+  expect(isBuyerUpload({ ...upload, status: undefined })).toBe(false);
+  for (const value of examples("createMyUpload")) expect(isTicket(value)).toBe(true);
 });

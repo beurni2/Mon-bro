@@ -143,6 +143,54 @@
     "id": "B05-erreur"
   },
   {
+    "id": "B06-etape-1",
+    "reference": "design/reference/screens/B06-etape-1.png"
+  },
+  {
+    "id": "B06-etape-1-bas",
+    "reference": "design/reference/screens/B06-etape-1.png"
+  },
+  {
+    "id": "B06-quantite-modifiee",
+    "reference": "design/reference/screens/B06-quantite-modifiee.png"
+  },
+  {
+    "id": "B06-montant-invalide",
+    "reference": "design/reference/screens/B06-montant-invalide.png"
+  },
+  {
+    "id": "B06-photo-a-renvoyer",
+    "reference": "design/reference/screens/B06-photo-a-renvoyer.png"
+  },
+  {
+    "id": "B06-brouillon-enregistre",
+    "reference": "design/reference/screens/B06-brouillon-enregistre.png"
+  },
+  {
+    "id": "B06-modele"
+  },
+  {
+    "id": "B06-photo-envoyee"
+  },
+  {
+    "id": "B06-invite"
+  },
+  {
+    "id": "B06-chargement"
+  },
+  {
+    "id": "B06-erreur"
+  },
+  {
+    "id": "B06-produit-retire"
+  },
+  {
+    "id": "B06-photo-en-verification"
+  },
+  {
+    "id": "B06-taille-a-choisir"
+  },
+  {
     "id": "B08-aucune-recherche",
     "reference": "design/reference/screens/B08-aucune-recherche.png"
   },

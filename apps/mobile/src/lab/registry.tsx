@@ -34,6 +34,13 @@ import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches } from "../screens/Searches.tsx";
+import {
+  ComposeForm,
+  ComposeResume,
+  ComposeWaiting,
+  type ComposeFormProps,
+  type ComposeStopped,
+} from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
 import {
   CatalogSearch,
@@ -82,7 +89,15 @@ import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
-import { fixtures, labCatalog, labFind, labMerchant, labProducts, labServerTime } from "../../fixtures/lab.ts";
+import {
+  fixtures,
+  labCatalog,
+  labCompose,
+  labFind,
+  labMerchant,
+  labProducts,
+  labServerTime,
+} from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
@@ -630,6 +645,30 @@ const findFamily = () => (
   <FindFamily onBack={noop} family={labFind.family} onRetry={noop} onChoose={noop} onKeepAll={noop} />
 );
 
+/** B06 for Ben, as handoff 3's part 1 F06 draws it; each state's change on top. */
+const compose = (props: Partial<ComposeFormProps>) => (
+  <ComposeForm
+    onBack={noop}
+    product={labCompose.family}
+    open={labCompose.open}
+    terms={labCompose.terms}
+    onTerms={noop}
+    needed={[]}
+    problems={[]}
+    attempt={0}
+    photo={{ kind: "none" }}
+    onPhoto={noop}
+    onRetryPhoto={noop}
+    onRemovePhoto={noop}
+    onChangeProduct={noop}
+    onNext={noop}
+    {...props}
+  />
+);
+const composeWaiting = (stopped: ComposeStopped) => (
+  <ComposeWaiting onBack={noop} stopped={stopped} onRetry={noop} onChangeProduct={noop} />
+);
+
 /** FQ35's default capabilities for a manager. */
 const managerCapabilities = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
 
@@ -708,6 +747,38 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-recherche-invite": () => findResults({ counts: null }),
   "B05-chargement": () => findResults({ results: null, counts: null, loading: true }),
   "B05-erreur": () => findResults({ results: null, counts: null, stopped: { kind: "failed" } }),
+  "B06-etape-1": () => compose({}),
+  "B06-etape-1-bas": () => atEnd(compose({})),
+  "B06-quantite-modifiee": () => atEnd(compose({ terms: { ...labCompose.terms, quantity: "2" } })),
+  "B06-montant-invalide": () => atEnd(compose({ terms: { ...labCompose.terms, budget: "0" }, problems: ["budget"] })),
+  "B06-photo-a-renvoyer": () => atEnd(compose({ photo: { kind: "failed" } })),
+  "B06-brouillon-enregistre": () => (
+    <ComposeResume
+      onBack={noop}
+      chosen={{ kind: "family", id: labCompose.family.id, title: labCompose.family.title, version: 1 }}
+      terms={labCompose.terms}
+      keptAt={labCompose.keptAt}
+      now={labCompose.now}
+      onContinue={noop}
+      onDelete={noop}
+    />
+  ),
+  "B06-modele": () =>
+    compose({ product: labCompose.model, terms: { ...labCompose.terms, entryId: labCompose.model.id } }),
+  "B06-photo-envoyee": () => atEnd(compose({ photo: { kind: "sent" } })),
+  "B06-invite": () => atEnd(compose({ photo: { kind: "guest" } })),
+  "B06-chargement": () => composeWaiting({ kind: "loading" }),
+  "B06-erreur": () => composeWaiting({ kind: "failed" }),
+  "B06-produit-retire": () => composeWaiting({ kind: "gone" }),
+  "B06-photo-en-verification": () => atEnd(compose({ photo: { kind: "checking" } })),
+  "B06-taille-a-choisir": () =>
+    compose({
+      product: labCompose.sizeAsked,
+      open: labCompose.sizeOpen,
+      terms: { ...labCompose.terms, entryId: labCompose.sizeAsked.id },
+      needed: ["taille_ecran"],
+      problems: ["attribute"],
+    }),
   "B08-aucune-recherche": () => (
     <WithTabs active="recherches">
       <Searches zones={fixtures.zones} />
