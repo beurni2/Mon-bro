@@ -68,6 +68,9 @@ describe("a reported review", () => {
       by: { user_id: "usr_founder", display_name: "Ben" },
     };
     expect(picked({ ...kept(), decision }).decision?.by).toBe("Ben");
+    // A name left blank names no one, as the contract's empty string allows.
+    const blank = { ...decision, by: { user_id: "usr_founder", display_name: " " } };
+    expect(picked({ ...kept(), decision: blank }).decision?.by).toBeNull();
   });
 
   it("keeps none of a field the contract adds later (T9)", () => {
@@ -111,9 +114,11 @@ describe("a reported review", () => {
     expect(picked(bare)).toMatchObject({ text: null, response: null, note: null });
   });
 
-  it("shortens a branch name past 100 characters", () => {
+  it("shortens a branch name past 100 characters, however long the contract lets it be", () => {
     const branch = { ...(open()["branch"] as Record<string, unknown>), name: "M".repeat(150) };
     expect(picked({ ...open(), branch }).branch.name).toBe(`${"M".repeat(99)}… · Gounghin`);
+    const longer = { ...branch, name: "M".repeat(800) };
+    expect(picked({ ...open(), branch: longer }).branch.name).toBe(`${"M".repeat(99)}… · Gounghin`);
   });
 });
 

@@ -9,9 +9,11 @@
 //   changed sends the same key, whose answer settles it. Until then it stays in doubt (`unanswered`,
 //   src/command.ts unansweredAfter). If the operator then edits the choice or the reason, the new key
 //   meets the decided report: STATE_CONFLICT, which says the decision recorded may be their own.
-// - Done, STATE_CONFLICT and NOT_FOUND read the report again (`reread`), so the page shows what the
-//   API now says; what was typed is kept on every failure. FORBIDDEN shows the refused state without
-//   signing out; 401 ends the session, which only the caller can act on.
+// - Done and STATE_CONFLICT read the report again (`reread`), so the page shows what the API now
+//   says; what was typed is kept on every failure. NOT_FOUND says the report is gone where the form
+//   was, without reading it again (the page's own missing state would take the panel and the focus
+//   away); FORBIDDEN shows the refused state without signing out; both end the step. 401 ends the
+//   session, which only the caller can act on.
 import { randomUUID } from "node:crypto";
 
 import { call, type ReviewReportBody } from "../../../../../src/api.ts";
@@ -142,7 +144,7 @@ export async function decide(
       // `unanswered` here is an earlier attempt still in doubt (this answer settled its own key).
       return ending({ kind: "conflict", uncertain: unanswered !== undefined }, true);
     case "NOT_FOUND":
-      return ending({ kind: "gone" }, true);
+      return ending({ kind: "gone" });
     case "IDEMPOTENCY_MISMATCH":
       // Not expected (keyFor changes the key with the body), but a new key is the way out.
       return ending({ kind: "refused", reference }, false, { ...base, command: { key: randomUUID(), sentFor: null } });

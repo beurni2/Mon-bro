@@ -10,7 +10,6 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { REASON_MAX } from "../../../../../src/command.ts";
 import { OUTCOMES, type Missing, type Outcome } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
@@ -140,24 +139,25 @@ export function ReviewDecision({
     shown.current = state;
     if (before === null || state.last === undefined) return;
     const result = state.last.result;
+    // A choice missing: the first choice, whose group's name and error the screen reader reads, and
+    // whose focus a sighted keyboard user sees.
     const target =
-      result.kind !== "missing"
-        ? "result-title"
-        : result.fields.includes("outcome")
-          ? "outcome-legend"
-          : "field-reason";
+      result.kind !== "missing" ? "result-title" : result.fields.includes("outcome") ? "field-outcome" : "field-reason";
     document.getElementById(target)?.focus();
   }, [state]);
 
   const missing = (field: Missing): boolean =>
     state.last?.result.kind === "missing" && state.last.result.fields.includes(field);
+  // A refusal of the role, or a report gone, ends the step: the form isn't offered again until the
+  // page is read again (src/command.ts settlesDoubt).
+  const ended = state.last?.result.kind === "forbidden" || state.last?.result.kind === "gone";
 
   return (
     <>
       {state.last === undefined ? null : (
         <ResultPanel result={state.last.result} reason={state.last.typed.reason} back={back} />
       )}
-      {!open ? null : admin ? (
+      {!open || ended ? null : admin ? (
         <section className="card stack" aria-labelledby="decision-title">
           <h2 id="decision-title" className="card-lead">
             {t("reviews.report.decisionTitle")}
@@ -165,14 +165,13 @@ export function ReviewDecision({
           <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
             <input type="hidden" name="report" value={report} />
             <fieldset className="choices" aria-invalid={missing("outcome")}>
-              <legend id="outcome-legend" tabIndex={-1} className="visually-hidden">
-                {t("reviews.decision.outcomeLabel")}
-              </legend>
-              {OUTCOMES.map((choice) => (
+              <legend className="visually-hidden">{t("reviews.decision.outcomeLabel")}</legend>
+              {OUTCOMES.map((choice, index) => (
                 <label key={choice} className="choice">
                   <input
                     type="radio"
                     name="outcome"
+                    {...(index === 0 ? { id: "field-outcome" } : {})}
                     value={choice}
                     checked={outcome === choice}
                     onChange={() => {
@@ -192,11 +191,7 @@ export function ReviewDecision({
             <ReasonField
               label={t("reviews.decision.reasonLabel")}
               help={t("reviews.decision.reasonHelp")}
-              missing={
-                reason.trim().length > REASON_MAX
-                  ? t("reviews.decision.tooLong", { max: REASON_MAX })
-                  : t("reviews.decision.missingReason")
-              }
+              missing={t("reviews.decision.missingReason")}
               placeholder=""
               value={reason}
               required

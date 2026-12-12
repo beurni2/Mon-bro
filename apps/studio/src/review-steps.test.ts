@@ -129,7 +129,8 @@ describe("the decision", () => {
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
     const gone = await run(UNSENT, KEPT);
     expect(resultIn(gone)).toEqual({ kind: "gone" });
-    expect(rereads(gone)).toBe(true);
+    // Said where the form was: the page's own missing state would take the panel and the focus away.
+    expect(rereads(gone)).toBe(false);
 
     called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
     expect(resultIn(await run(UNSENT, KEPT))).toEqual({

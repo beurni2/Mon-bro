@@ -35,6 +35,22 @@ async function decideAndWait(page: Page): Promise<void> {
   await answered;
 }
 
+/** Nothing of the answer the page doesn't show reaches its HTML or its server components' payload
+ * (T9): the merchants' ids, the zones' ids and the operators' user ids of the fixtures. */
+async function nothingUnshown(page: Page): Promise<void> {
+  const html = await page.content();
+  for (const id of [
+    "mer_maison_awa",
+    "mer_wend_electronique",
+    "zone_gounghin",
+    "zone_pissy",
+    "usr_founder",
+    "usr_support_1",
+  ]) {
+    expect(html).not.toContain(id);
+  }
+}
+
 const REPORTS = "/v1/studio/review-reports";
 const AWA = "/v1/studio/review-reports/rpt_rev_awa_b";
 const KEPT_REASON = "L’avis décrit une expérience d’achat sans contenu interdit.";
@@ -69,6 +85,7 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 dra
     "/litiges/avis/rpt_rev_awa_b",
   );
   await expect(queue(page).getByText("Avis masqué")).toHaveCount(0);
+  await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S04-avis-signales");
 
@@ -94,8 +111,11 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 dra
   const decided = queue(page, "Avis signalés filtrés").getByRole("row");
   await expect(decided).toHaveCount(3);
   await expect(decided.nth(1)).toContainText(/rev_awa_a.*Propos abusifs · Insultes envers le vendeur\..*Avis masqué/su);
+  // Hidden by its decision: said once, by the outcome.
+  await expect(decided.nth(1).getByText("Avis masqué")).toHaveCount(1);
   await expect(decided.nth(2)).toContainText(/rev_awa_b.*Avis conservé.*Voir la décision/su);
-  await expect(page.getByRole("link", { name: "Voir la décision l’avis rev_awa_b" })).toHaveAttribute(
+  await nothingUnshown(page);
+  await expect(page.getByRole("link", { name: "Voir la décision sur l’avis rev_awa_b" })).toHaveAttribute(
     "href",
     "/litiges/avis/rpt_rev_awa_b?etat=decided",
   );
@@ -164,6 +184,7 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
   await expect(keep).not.toBeChecked();
   await expect(hide).not.toBeChecked();
   await expect(page.getByText("Administration · prise d’effet à la confirmation")).toBeVisible();
+  await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S04-avis-signale");
 
@@ -171,7 +192,9 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
   await decideAndWait(page);
   await expect(page.getByText("Choisissez de conserver ou de masquer l’avis.")).toBeVisible();
   await expect(page.getByText("Indiquez le motif de la décision.")).toBeVisible();
-  await expect(page.locator("#outcome-legend")).toBeFocused();
+  // Focus on the first choice, which a sighted keyboard user sees, and whose group's name and error
+  // a screen reader reads.
+  await expect(keep).toBeFocused();
   expect(await sent(`${AWA}/decision`, "POST")).toHaveLength(0);
 
   await keep.check();
@@ -188,6 +211,7 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
     /Avis conservé.*L’avis décrit une expérience d’achat sans contenu interdit\..*Ben · 2\s+décembre à 10:15/su,
   );
   expect(await sent(AWA)).toHaveLength(2);
+  await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S04-avis-signale-decide", ["390", "1280"]);
 });
@@ -269,20 +293,25 @@ test("S04 / Avis signalé: an admin hides a review, and the API refusing a role 
   await decideAndWait(page);
   await expect(result(page)).toHaveText("Le service a refusé cette action.");
   await expect(page.getByText("Référence req_web_review_forbidden")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("L’avis contient un numéro de téléphone.");
+  await expect(result(page)).toBeFocused();
+  // The step ends there: the form isn't offered again until the page is read again.
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
 
+  // Read again (the role given back), the decision goes through.
   await mock(context, {
     getStudioReviewReport: "example=web-review-open-then-hidden",
     decideStudioReviewReport: "example=web-review-decided-hidden",
   });
+  await resetSeen();
+  await page.reload();
+  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill("L’avis contient un numéro de téléphone.");
   await decideAndWait(page);
   await expect(result(page)).toHaveText("Décision enregistrée");
   await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(/Avis masqué/u);
   const posts = await sent(`${AWA}/decision`, "POST");
-  expect(posts.map((r) => r.body)).toEqual([
-    { outcome: "hidden", reason: "L’avis contient un numéro de téléphone." },
-    { outcome: "hidden", reason: "L’avis contient un numéro de téléphone." },
-  ]);
+  expect(posts.map((r) => r.body)).toEqual([{ outcome: "hidden", reason: "L’avis contient un numéro de téléphone." }]);
 });
 
 test("S04 / Avis signalé / support: the review and the report, and that the decision is an admin's", async ({
@@ -299,7 +328,7 @@ test("S04 / Avis signalé / support: the review and the report, and that the dec
   await shoot(page, "S04-avis-signale-support", ["390", "1280"]);
 });
 
-test("S04 / Avis signalé: one branch's reports from a report, a report with no text, and a report that isn't there", async ({
+test("S04 / Avis signalé: one branch's reports from a report, reports with less, and a report that isn't there", async ({
   page,
   context,
 }) => {
@@ -326,14 +355,23 @@ test("S04 / Avis signalé: one branch's reports from a report, a report with no 
   );
   await expect(queue(page, "Avis signalés filtrés").getByRole("row")).toHaveCount(3);
 
-  // A report with no text, response or note.
+  // A review with no response, and a report with no note.
   await mock(context, { getStudioReviewReport: "example=web-review-wend" });
   await page.goto("/litiges/avis/rpt_rev_wend_c");
   await expect(page.getByText("rev_wend_c · Wend Électronique · Pissy", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Signalement de la boutique" })).toContainText(
-    /Coordonnées personnelles.*Reçu le 2\s+décembre à 09:30/su,
-  );
+  const reported = page.getByRole("region", { name: "Signalement de la boutique" });
+  await expect(reported).toContainText(/Coordonnées personnelles.*Reçu le 2\s+décembre à 09:30/su);
+  await expect(reported.locator(".kept-text")).toHaveCount(0);
   await expect(page.getByText("Réponse de la boutique")).toHaveCount(0);
+
+  // A review with ratings alone: no text, no response.
+  await mock(context, { getStudioReviewReport: "example=web-review-wend-spam" });
+  await page.goto("/litiges/avis/rpt_rev_wend_d");
+  const review = page.getByRole("region", { name: "L’avis" });
+  await expect(review).toContainText(/Octobre 2026.*Respect du prix.*1 \/ 5/su);
+  await expect(review.locator(".kept-text")).toHaveCount(0);
+  await expect(page.getByText("Réponse de la boutique")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Signalement de la boutique" })).toContainText("Publicité ou spam");
 
   // Missing, and an id Studio wouldn't send: both "introuvable" (T7), the second without asking.
   await mock(context, { getStudioReviewReport: "example=web-review-missing" });
@@ -344,4 +382,24 @@ test("S04 / Avis signalé: one branch's reports from a report, a report with no 
   await page.goto("/litiges/avis/rpt%20rev");
   await expect(title(page)).toHaveText("Avis signalé introuvable");
   expect((await seenByApi()).filter((r) => r.path.startsWith(REPORTS))).toHaveLength(0);
+});
+
+test("S04 / Avis signalé: a report gone when the decision is sent is said where the form was", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioReviewReport: "example=open",
+    decideStudioReviewReport: "example=web-review-decision-missing",
+  });
+  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.getByRole("radio", { name: /Conserver l’avis/u }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill(KEPT_REASON);
+  await decideAndWait(page);
+  await expect(result(page)).toHaveText("Signalement introuvable");
+  await expect(result(page)).toBeFocused();
+  await expect(page.getByText("Ce signalement n’est plus accessible.")).toBeVisible();
+  // The step ends: no form, and the report isn't read again.
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  expect(await sent(AWA)).toHaveLength(1);
 });

@@ -68,9 +68,10 @@ export interface ReportBranch {
 }
 
 function pickBranch(value: unknown): ReportBranch | null {
-  if (!isRecord(value) || !isId(value["id"]) || !isText(value["name"], 500) || !isRecord(value["zone"])) return null;
+  // Names of any length the contract allows, shortened for the page (`shortened`).
+  if (!isRecord(value) || !isId(value["id"]) || !isText(value["name"]) || !isRecord(value["zone"])) return null;
   const zone = value["zone"];
-  if (!isId(zone["id"]) || !isText(zone["name"], 500)) return null;
+  if (!isId(zone["id"]) || !isText(zone["name"])) return null;
   return { id: value["id"], name: `${shortened(value["name"].trim())} · ${shortened(zone["name"].trim())}` };
 }
 
@@ -87,12 +88,13 @@ function pickDecision(value: unknown): ReportDecision | null {
   const outcome = oneOf(OUTCOMES, value["outcome"]);
   const by = value["by"];
   if (outcome === null || !isRecord(by) || !isId(by["user_id"])) return null;
+  // A name left blank names no one, as a name the API doesn't give.
   const name = by["display_name"];
-  if (name !== undefined && !isText(name, 500)) return null;
+  if (name !== undefined && typeof name !== "string") return null;
   return {
     outcome,
     reason: value["reason"],
-    by: name === undefined ? null : shortened(name.trim()),
+    by: name === undefined || name.trim() === "" ? null : shortened(name.trim()),
     decidedAt: value["decided_at"],
   };
 }

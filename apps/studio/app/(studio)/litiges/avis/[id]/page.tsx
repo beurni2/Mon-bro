@@ -119,8 +119,10 @@ export default async function ReviewReportPage({
     );
   }
 
-  // The answer's Date header; the report's own time if the API sent none.
-  const now = (result.ok ? result.answeredAt : undefined) ?? report.decision?.decidedAt ?? report.receivedAt;
+  // The answer's Date header (T52); with none, no refresh line, and the report's own time only as
+  // the reference the dates are written against.
+  const answeredAt = result.ok ? result.answeredAt : undefined;
+  const now = answeredAt ?? report.decision?.decidedAt ?? report.receivedAt;
   const when = (at: string) => formatDateTime(at, { now });
   const branchReports = `/litiges/avis?${new URLSearchParams({ etat: "tous", boutique: report.branch.id }).toString()}`;
   return (
@@ -130,7 +132,9 @@ export default async function ReviewReportPage({
           {t("reviews.queue.reference", { review: report.reviewId, branch: report.branch.name })}
         </p>
         {report.hidden ? <p className="hold-tag">{t("reviews.report.hidden")}</p> : null}
-        <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
+        {answeredAt === undefined ? null : (
+          <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
+        )}
       </PageHead>
       <SupportSections current="reviews" />
       <div className="recordgrid">

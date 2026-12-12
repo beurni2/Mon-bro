@@ -95,6 +95,22 @@ const wendOpen = {
   reason: "contact_details",
   received_at: "2026-12-02T09:30:00Z",
 };
+// A review with ratings alone, reported as spam with no note.
+const wendSpam = {
+  id: "rpt_rev_wend_d",
+  state: "open",
+  review_id: "rev_wend_d",
+  branch: wendPissy,
+  price_compliance: 1,
+  accuracy: 2,
+  availability: 2,
+  service: 1,
+  collection: 1,
+  purchase_month: "2026-10",
+  hidden: false,
+  reason: "spam",
+  received_at: "2026-12-02T09:40:00Z",
+};
 const awaEarlierHidden = {
   id: "rpt_rev_awa_a",
   state: "decided",
@@ -127,7 +143,7 @@ export const REVIEW_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-reviews-last": {
     ...list,
     body: {
-      items: [{ ...wendOpen, id: "rpt_rev_wend_d", review_id: "rev_wend_d", reason: "spam" }],
+      items: [wendSpam],
       server_time: READ,
     },
   },
@@ -146,8 +162,10 @@ export const REVIEW_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-review-open-then-hidden": { ...read, body: awaHidden, inTurn: [awaOpen, awaHidden] },
   // Hidden: the decision, and "Avis masqué".
   "web-review-hidden": { ...read, body: awaHidden },
-  // A report with no text, response or note.
+  // A review with no response, and a report with no note.
   "web-review-wend": { ...read, body: wendOpen },
+  // A review with no text or response, and a report with no note.
+  "web-review-wend-spam": { ...read, body: wendSpam },
   "web-review-decided-hidden": { ...decide, body: awaHidden },
   // Another operator decided first.
   "web-review-already-decided": {
@@ -159,6 +177,12 @@ export const REVIEW_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...decide,
     status: 403,
     body: error("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_review_forbidden"),
+  },
+  // The report gone between the page's read and the decision.
+  "web-review-decision-missing": {
+    ...decide,
+    status: 404,
+    body: error("NOT_FOUND", "Cet élément est introuvable.", "req_web_review_decision_missing"),
   },
   "web-review-missing": {
     ...read,

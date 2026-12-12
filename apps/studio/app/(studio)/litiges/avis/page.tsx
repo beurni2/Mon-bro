@@ -235,7 +235,10 @@ export default async function ReviewReportQueuePage({
                   <span className="secondary cell-line">
                     {t("reviews.queue.verified", { month: monthWords(item.month) })}
                   </span>
-                  {item.hidden ? <span className="hold-tag">{t("reviews.queue.hidden")}</span> : null}
+                  {/* Hidden by a decision, the outcome says so (next column); hidden otherwise, the tag. */}
+                  {item.hidden && item.decision?.outcome !== "hidden" ? (
+                    <span className="hold-tag">{t("reviews.queue.hidden")}</span>
+                  ) : null}
                 </td>
                 <td role="cell" data-label={t("reviews.queue.colSince")}>
                   <span className="cell-line">{when(item.receivedAt)}</span>
@@ -244,7 +247,12 @@ export default async function ReviewReportQueuePage({
                   )}
                   <Link className="secondary-button" href={reportHref(item.id, filter)} prefetch={false}>
                     {item.decision === null ? t("reviews.queue.examine") : t("reviews.queue.view")}
-                    <span className="visually-hidden"> {t("reviews.queue.ofReview", { review: item.reviewId })}</span>
+                    <span className="visually-hidden">
+                      {" "}
+                      {item.decision === null
+                        ? t("reviews.queue.ofReview", { review: item.reviewId })
+                        : t("reviews.queue.onReview", { review: item.reviewId })}
+                    </span>
                   </Link>
                 </td>
               </tr>
