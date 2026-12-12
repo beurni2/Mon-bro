@@ -312,6 +312,10 @@
     "numberAtLeast": "Au minimum. Laisse vide si tu ne sais pas.",
     "numberAtMost": "Au maximum. Laisse vide si tu ne sais pas.",
     "numberInvalid": "Saisis un nombre, ou laisse vide.",
+    "numberAtLeastNeeded": "Au minimum.",
+    "numberAtMostNeeded": "Au maximum.",
+    "numberNeeded": "Saisis un nombre pour continuer.",
+    "answerNeeded": "Choisis une réponse pour continuer.",
     "condition": "État",
     "conditions": {
       "new": "Neuf",

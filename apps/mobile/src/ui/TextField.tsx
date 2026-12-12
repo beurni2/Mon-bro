@@ -21,6 +21,8 @@ type Props = {
   error?: string | undefined;
   /** False when an earlier field of the form is invalid too: only the first takes the focus (ux §03). */
   focusOnError?: boolean | undefined;
+  /** The form's count of submits: on each, the field takes the focus again if it's the first refused. */
+  attempt?: number | undefined;
   hint?: string | undefined;
   maxLength?: number;
   editable?: boolean;
@@ -55,6 +57,7 @@ export function TextField({
   onSubmit,
   error,
   focusOnError,
+  attempt,
   hint,
   maxLength,
   editable = true,
@@ -74,7 +77,10 @@ export function TextField({
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const labelId = useId();
-  useFocusOnError(error, input, focusOnError !== false);
+  useFocusOnError(error, input, focusOnError !== false, attempt);
+  // With a unit after the figures, the field is heard with it ("Budget total…, F CFA"): the unit's
+  // own text is hidden from the reader, so it isn't heard apart.
+  const heard = suffix ? `${spoken ?? label}, ${suffix}` : spoken;
   return (
     <View style={styles.stack}>
       <Txt variant="strong" nativeID={labelId}>
@@ -109,8 +115,8 @@ export function TextField({
             placeholder={placeholder}
             placeholderTextColor={color.secondary}
             returnKeyType={returnKeyType}
-            accessibilityLabel={spoken ?? label}
-            {...(spoken ? {} : { accessibilityLabelledBy: labelId })}
+            accessibilityLabel={heard ?? label}
+            {...(heard ? {} : { accessibilityLabelledBy: labelId })}
             accessibilityHint={error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint)}
             multiline={multiline}
             {...(multiline ? { textAlignVertical: "top" as const, scrollEnabled: false } : {})}
@@ -121,7 +127,11 @@ export function TextField({
             }
           />
           {/* The unit right after the figures, as F06 writes "150 000 F CFA". */}
-          {suffix ? <Txt style={styles.shrink}>{suffix}</Txt> : null}
+          {suffix ? (
+            <Txt style={styles.shrink} importantForAccessibility="no" accessibilityElementsHidden>
+              {suffix}
+            </Txt>
+          ) : null}
         </Pressable>
       </View>
       {error ? (

@@ -3,18 +3,22 @@
 // - the entry the draft names is read again, then its category's schema; what the product fixes is
 //   drawn fixed, every other attribute "Je ne sais pas" until the buyer picks; "Obligatoire" only on
 //   a family;
-// - "Continuer vers les zones" refuses an empty budget or description, the first refused taking the
-//   focus, and sends nothing to any shop; the budget is in no request at all (T8);
+// - "Continuer vers les zones" refuses an empty budget or description, a decimal amount and a
+//   required attribute left unanswered, the first refused taking the focus on each press, and sends
+//   nothing to any shop; the budget is in no request at all (T8);
 // - the draft keeps every field across a restart, per account, kept half a second after a change
 //   and at once on Android's Back;
 // - the photo: one `POST /v1/me/uploads`, its file put at the signed URL alone, the picked copy
-//   deleted once the server has it; a failed send keeps the other fields and goes again under the
-//   same key; an upload the server no longer has asks for the photo again; a guest adds none;
+//   deleted once the server has it; what's typed while it's sent stays when it arrives, and one that
+//   arrives after leaving isn't kept; a failed send keeps the other fields and goes again under the
+//   same key; one still checked says so; an upload the server no longer has asks for the photo
+//   again; a guest adds none;
 // - "Reprends ta recherche" resumes or deletes the draft; a product no longer in the catalog says so.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { formatAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { TextInput } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
@@ -79,6 +83,7 @@ const terms = (more: Partial<Terms> = {}): Terms => ({
   alternatives: true,
   description: "Un téléviseur pour le salon.",
   budget: "150000",
+  budgetFor: "1",
   photoId: null,
   ...more,
 });
@@ -94,15 +99,28 @@ const kept = async () => {
   return raw === null ? null : (JSON.parse(raw) as { tag: string; draft: FindDraft });
 };
 
-/** Every request the app sent, but the composer's reads: a request, a quote or an offer is none. */
+/** Every request the app sent, but the composer's reads, the buyer's own photo and profile: a
+ * request, a quote or an offer is none. */
 const shopFacing = () =>
   world.calls.filter(
     (call) =>
       !call.path.startsWith("/v1/catalog/entries/") &&
       !call.path.startsWith("/v1/categories/") &&
-      !call.path.startsWith("/v1/me") &&
+      !call.path.startsWith("/v1/me/uploads") &&
+      !(call.method === "GET" && call.path === "/v1/me") &&
       call.host !== STORAGE,
   );
+
+/** The upload the worker has now accepted. */
+const readyNow = (id: string) => {
+  const upload = world.uploads.get(id);
+  if (upload) upload.status = "ready";
+};
+
+/** The inputs asked for the focus since `focus` was cleared, by their testID (React Native's
+ * TextInput mock keeps `focus` as a mock on its prototype; each call's `this` is the input). */
+const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
+const focused = () => focus.mock.contexts.map((input) => (input as { props: { testID?: string } }).props.testID);
 
 test("a family's composer: what it fixes, each other attribute a preference, the defaults of F06", async () => {
   signIn();
@@ -171,11 +189,27 @@ test("a model: its brand and what it states fixed, preferences only, the conditi
 test("Continuer vers les zones refuses an empty budget and description, focusing the first, and sends nothing", async () => {
   signIn();
   await openWith({ terms: terms({ description: "", budget: "" }) });
+  focus.mockClear();
   await fireEvent.press(await screen.findByTestId("compose-next"));
   await settle();
   expect(screen.getByText(tb("compose.descriptionError"))).toBeTruthy();
   expect(screen.getByText(tb("compose.budgetZero"))).toBeTruthy();
   expect(screen.getByTestId("compose")).toBeTruthy();
+  // The first refused takes the focus, and on the next press the next one does.
+  expect(focused()).toEqual(["compose-description"]);
+  focus.mockClear();
+  await fireEvent.changeText(screen.getByTestId("compose-description"), "Un téléviseur.");
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(focused()).toEqual(["compose-budget"]);
+  // A decimal amount is refused as such, never joined to the whole part.
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "150 000,50 F CFA");
+  expect(screen.getByTestId("compose-budget").props.value).toBe("150\u202f000,50");
+  focus.mockClear();
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(screen.getByText(tb("compose.budgetWhole", { currency: formatAmount(0).replace(/^0\s/u, "") }))).toBeTruthy();
+  expect(focused()).toEqual(["compose-budget"]);
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour le salon.");
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "150 000");
   expect(screen.getByTestId("compose-budget").props.value).toBe("150\u202f000");
@@ -194,9 +228,58 @@ test("the budget follows its quantity only in words: Le montant ne change pas au
   await openWith({ terms: terms() });
   expect(await screen.findByText(tb("compose.budgetForOne"))).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("compose-quantity"), "2");
-  expect(screen.getByText(`${tb("compose.budgetFor", { count: 2 })} ${tb("compose.budgetUnchanged")}`)).toBeTruthy();
+  const unchanged = `${tb("compose.budgetFor", { count: 2 })} ${tb("compose.budgetUnchanged")}`;
+  expect(screen.getByText(unchanged)).toBeTruthy();
+  // Still said once the draft is kept, and after a restart.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(SAVE_MS * 3);
+  });
+  expect(screen.getByText(unchanged)).toBeTruthy();
+  queryClient.clear();
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/composer" });
+  await settle();
+  expect(await screen.findByText(unchanged)).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "300000");
   expect(screen.getByText(tb("compose.budgetFor", { count: 2 }))).toBeTruthy();
+  // A count that can't be one has no line; a thousand is written "1 000".
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "");
+  expect(screen.queryByText(/articles? au total/u)).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("compose-quantity"), "1000");
+  // The matcher reads every space as one: the narrow no-break space is checked on the text itself.
+  expect(screen.getByText(/^Pour 1\s000 articles au total\./u).props.children).toContain("1\u202f000");
+});
+
+test("a family's required attribute it doesn't state is asked, with no Je ne sais pas, before going on", async () => {
+  signIn();
+  world.families = world.families.map((one) => ({
+    ...one,
+    attributes: one.attributes.filter((attribute) => attribute.key !== "ecran_pouces"),
+  }));
+  await openWith({ terms: terms() });
+  const size = await screen.findByTestId("compose-open-ecran_pouces-value");
+  expect(screen.queryByTestId("compose-fixed-ecran_pouces")).toBeNull();
+  expect(screen.queryByTestId("compose-open-ecran_pouces-required")).toBeNull();
+  expect(within(screen.getByTestId("compose-open-ecran_pouces")).getByText(/· obligatoire$/u)).toBeTruthy();
+  focus.mockClear();
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(screen.getByText(tb("compose.numberNeeded"))).toBeTruthy();
+  expect(focused()).toEqual(["compose-open-ecran_pouces-value"]);
+  expect(screen.getByTestId("compose")).toBeTruthy();
+  await fireEvent.changeText(size, "50");
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect((await kept())?.draft.terms?.answers).toEqual({ ecran_pouces: { value: "50", required: false } });
+});
+
+test("an answer the category's schema no longer takes is Je ne sais pas again", async () => {
+  signIn();
+  await openWith({ terms: terms({ answers: { resolution: { value: "8k", required: true } } }) });
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  expect(checked("compose-open-resolution-unknown")).toBe(true);
+  expect(screen.queryByTestId("compose-open-resolution-required")).toBeNull();
+  expect(screen.getByTestId("compose-open-resolution-hint").props.children).toBe(tb("compose.unknownHint"));
 });
 
 test("the draft keeps every field across a restart, for this account alone", async () => {
@@ -221,6 +304,7 @@ test("the draft keeps every field across a restart, for this account alone", asy
     alternatives: false,
     description: "Trois écrans pour la boutique.",
     budget: "400000",
+    budgetFor: "3",
     photoId: null,
   });
   queryClient.clear();
@@ -276,6 +360,68 @@ test("the photo goes to the signed URL alone, its copy deleted once the server h
   await settle();
   expect((await kept())?.draft.terms?.photoId).toBeNull();
   expect(screen.getByTestId("compose-photo-add")).toBeTruthy();
+});
+
+test("what's typed while the photo is sent stays when it arrives; one arriving after leaving isn't kept", async () => {
+  signIn();
+  await renderRouter(app, { initialUrl: "/accueil" });
+  await saveDraft(TAG, { words: "smart tv", chosen: family, keptAt: recently(), terms: terms() });
+  await act(() => {
+    navigation.push("/trouve-moi-ca/composer");
+  });
+  await settle();
+  nextPhoto({ name: "tele.jpg" });
+  world.verdicts = ["processing"];
+  await fireEvent.press(await screen.findByTestId("compose-photo-add"));
+  await settle();
+  expect(screen.getByTestId("compose-photo-sending")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "90000");
+  await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour la chambre.");
+  readyNow("upl_1");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_500);
+  });
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  expect(screen.getByTestId("compose-budget").props.value).toBe("90\u202f000");
+  expect((await kept())?.draft.terms).toMatchObject({
+    budget: "90000",
+    description: "Pour la chambre.",
+    photoId: "upl_1",
+  });
+
+  // Leaving while another is sent: the draft as left stands, the late photo isn't kept.
+  await fireEvent.press(screen.getByTestId("compose-photo-remove"));
+  nextPhoto({ name: "autre.jpg" });
+  world.verdicts = ["processing"];
+  await fireEvent.press(screen.getByTestId("compose-photo-add"));
+  await settle();
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "80000");
+  expect(await pressBack()).toBe(true);
+  await settle();
+  readyNow("upl_2");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_500);
+  });
+  expect((await kept())?.draft.terms).toMatchObject({ budget: "80000", photoId: null });
+  expect(filesLeft()).toEqual([]);
+});
+
+test("a photo still being checked says so, keeps Continuer open, and Réessayer asks again", async () => {
+  signIn();
+  await openWith({ terms: terms() });
+  nextPhoto({ name: "tele.jpg" });
+  world.verdicts = ["processing"];
+  await fireEvent.press(await screen.findByTestId("compose-photo-add"));
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(65_000);
+  });
+  expect(await screen.findByTestId("compose-photo-checking")).toBeTruthy();
+  expect(screen.getByTestId("compose-next").props.accessibilityState).toMatchObject({ disabled: false });
+  readyNow("upl_1");
+  await fireEvent.press(screen.getByTestId("compose-photo-retry"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
+  expect(sent("POST", "/v1/me/uploads")).toHaveLength(1);
 });
 
 test("a photo that couldn't be sent keeps the other fields, and goes again under the same key", async () => {

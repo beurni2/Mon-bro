@@ -194,6 +194,38 @@ test("a model chosen from the results is kept in the draft with its version, and
   });
 });
 
+test("a choice opens one composer, and Continuer keeps the product and its fields over words typed after the search", async () => {
+  signIn();
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await search("smart tv");
+  await fireEvent.changeText(screen.getByTestId("find-words"), "autre chose");
+  // Two quick taps on the same button.
+  const choice = screen.getByTestId(`find-choose-${HISENSE.id}`);
+  await fireEvent.press(choice);
+  await fireEvent.press(choice);
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  // One composer: back from it is B05 again, whose choice opens it once more.
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(await screen.findByTestId("find")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  await fireEvent.changeText(await screen.findByTestId("compose-description"), "Pour le salon.");
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "150000");
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await kept()).toMatchObject({
+    tag: TAG,
+    draft: { chosen: { id: HISENSE.id }, terms: { description: "Pour le salon.", budget: "150000" } },
+  });
+});
+
 test("Modèle à préciser shows the family's models and what it fixes; Garder toutes les marques keeps the family", async () => {
   signIn();
   await open();

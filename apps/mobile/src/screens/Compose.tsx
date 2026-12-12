@@ -15,28 +15,30 @@
 // account), the product being read, a read that stopped, and a product no longer in the catalog.
 // The flow (src/requests/ComposeFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Chosen } from "../requests/draft.ts";
 import {
-  badNumbers,
+  badAttributes,
+  budgetEdited,
   budgetGrouped,
   budgetOf,
-  budgetText,
   budgetWritten,
+  conditionsOf,
+  countText,
   fixedOf,
+  isBadNumber,
   MOST_BUDGET,
   MOST_DESCRIPTION,
   MOST_NUMBER,
+  MOST_QUANTITY,
   mayRequire,
-  numberOf,
   quantityOf,
   quantityText,
   type ComposeProduct,
-  type Condition,
   type Problem,
   type SchemaAttribute,
   type Terms,
@@ -122,23 +124,45 @@ function Features({ product }: { product: ComposeProduct }) {
   );
 }
 
+/** Moves the reader to `target` on each submit that finds it the first refused (ux §03). */
+type Focusable = Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0];
+function useFocusOnAttempt(attempt: number, first: boolean, target: { current: Focusable | null }) {
+  const seen = useRef(attempt);
+  useEffect(() => {
+    if (attempt === seen.current) return;
+    seen.current = attempt;
+    if (first && target.current) AccessibilityInfo.sendAccessibilityEvent(target.current, "focus");
+  }, [attempt, first, target]);
+}
+
 /** One attribute the buyer answers: "Je ne sais pas" first, then its values (a number typed in
- * its unit), and once a value is picked, "Obligatoire" on a family (cat §8.1). */
+ * its unit), and once a value is picked, "Obligatoire" on a family (cat §8.1). One the family
+ * requires without stating it (`needed`) has no "Je ne sais pas" and is always required. */
 function OpenAttribute({
   attribute,
   terms,
   requirable,
+  needed,
+  unanswered,
   onTerms,
-  focusOnError,
+  first,
+  attempt,
 }: {
   attribute: SchemaAttribute;
   terms: Terms;
   requirable: boolean;
+  needed: boolean;
+  /** Left unanswered when "Continuer vers les zones" was pressed, though needed. */
+  unanswered: boolean;
   onTerms: (next: Terms) => void;
-  focusOnError: boolean;
+  /** The first refused field, which takes the focus. */
+  first: boolean;
+  attempt: number;
 }) {
+  const group = useRef<Focusable>(null);
+  useFocusOnAttempt(attempt, first && unanswered, group);
   const answer = terms.answers[attribute.key];
-  const required = Boolean(answer?.required) && requirable;
+  const required = needed || (Boolean(answer?.required) && requirable);
   const title = tb(required ? "compose.required" : "compose.preference", { label: attribute.label });
   const answerWith = (value: string | null) => {
     const others = Object.fromEntries(Object.entries(terms.answers).filter(([key]) => key !== attribute.key));
@@ -148,11 +172,13 @@ function OpenAttribute({
         : { ...others, [attribute.key]: { value, required: answer?.required ?? false } };
     onTerms({ ...terms, answers });
   };
-  const hint = !answer
-    ? tb("compose.unknownHint")
-    : required
-      ? tb("compose.requiredHint")
-      : tb("compose.preferredHint");
+  const hint = needed
+    ? tb("compose.requiredHint")
+    : !answer
+      ? tb("compose.unknownHint")
+      : required
+        ? tb("compose.requiredHint")
+        : tb("compose.preferredHint");
   const values =
     attribute.type === "choice"
       ? attribute.choices.map((one) => ({ value: one.value, label: one.label }))
@@ -162,21 +188,33 @@ function OpenAttribute({
             { value: "false", label: tb("compose.no") },
           ]
         : null;
-  const badNumber = attribute.type === "number" && answer !== undefined && numberOf(answer.value) === null;
+  const badNumber = isBadNumber(attribute, answer);
+  const numberHint =
+    attribute.type !== "number"
+      ? undefined
+      : attribute.comparison === "at_least"
+        ? tb(needed ? "compose.numberAtLeastNeeded" : "compose.numberAtLeast")
+        : attribute.comparison === "at_most"
+          ? tb(needed ? "compose.numberAtMostNeeded" : "compose.numberAtMost")
+          : needed
+            ? undefined
+            : tb("compose.numberEqual");
   return (
     <View style={styles.stack} testID={`compose-open-${attribute.key}`}>
       {values ? (
         <>
           <Txt variant="strong">{title}</Txt>
-          <View accessibilityRole="radiogroup" accessibilityLabel={title}>
-            <RadioRow
-              label={tb("compose.dontKnow")}
-              checked={!answer}
-              onPress={() => {
-                answerWith(null);
-              }}
-              testID={`compose-open-${attribute.key}-unknown`}
-            />
+          <View ref={group} accessibilityRole="radiogroup" accessibilityLabel={title}>
+            {needed ? null : (
+              <RadioRow
+                label={tb("compose.dontKnow")}
+                checked={!answer}
+                onPress={() => {
+                  answerWith(null);
+                }}
+                testID={`compose-open-${attribute.key}-unknown`}
+              />
+            )}
             {values.map((one) => (
               <RadioRow
                 key={one.value}
@@ -200,19 +238,25 @@ function OpenAttribute({
           keyboardType="decimal-pad"
           maxLength={MOST_NUMBER}
           suffix={attribute.unit}
-          error={badNumber ? tb("compose.numberInvalid") : undefined}
-          focusOnError={focusOnError}
-          hint={
-            attribute.comparison === "at_least"
-              ? tb("compose.numberAtLeast")
-              : attribute.comparison === "at_most"
-                ? tb("compose.numberAtMost")
-                : tb("compose.numberEqual")
+          error={
+            badNumber
+              ? tb(needed ? "compose.numberNeeded" : "compose.numberInvalid")
+              : unanswered
+                ? tb("compose.numberNeeded")
+                : undefined
           }
+          focusOnError={first}
+          attempt={attempt}
+          hint={numberHint}
           testID={`compose-open-${attribute.key}-value`}
         />
       ) : null}
-      {answer && requirable && !badNumber ? (
+      {values && unanswered ? (
+        <Txt variant="sub" tone="critical" testID={`compose-open-${attribute.key}-error`}>
+          {tb("compose.answerNeeded")}
+        </Txt>
+      ) : null}
+      {answer && requirable && !needed && !badNumber ? (
         <CheckRow
           label={tb("compose.requireIt")}
           spoken={tb("compose.requireSpoken", { label: attribute.label })}
@@ -243,6 +287,8 @@ export type PhotoState =
   | { kind: "sent" }
   /** F10: not sent; the picked copy is kept for "Renvoyer cette photo". */
   | { kind: "failed" }
+  /** On the server, still being checked: "Réessayer" asks again. */
+  | { kind: "checking" }
   /** The draft's upload, which the server no longer has (FQ40): add it again. */
   | { kind: "gone" };
 
@@ -257,7 +303,8 @@ function Photo({
   onRetry: () => void;
   onRemove: () => void;
 }) {
-  const held = photo.kind === "sending" || photo.kind === "sent" || photo.kind === "failed";
+  const held =
+    photo.kind === "sending" || photo.kind === "sent" || photo.kind === "failed" || photo.kind === "checking";
   return (
     <View style={styles.stack} testID="compose-photo">
       <Txt variant="section">{tb("compose.photo")}</Txt>
@@ -287,6 +334,13 @@ function Photo({
             <Txt variant="strong" tone="forest" accessibilityLiveRegion="polite" testID="compose-photo-sent">
               {tb("compose.photoSent")}
             </Txt>
+          ) : photo.kind === "checking" ? (
+            <>
+              <Txt variant="sub" accessibilityLiveRegion="polite" testID="compose-photo-checking">
+                {tb("compose.photoErrors.slow")}
+              </Txt>
+              <Button kind="secondary" label={tb("find.retry")} onPress={onRetry} testID="compose-photo-retry" />
+            </>
           ) : (
             <>
               <FailurePanel
@@ -353,10 +407,13 @@ export type ComposeFormProps = {
   open: readonly SchemaAttribute[];
   terms: Terms;
   onTerms: (next: Terms) => void;
-  /** The quantity the budget was typed for: another one says the amount doesn't follow (F08). */
-  budgetFor: string;
+  /** The family's required attributes it doesn't state: the buyer answers each. */
+  needed: readonly string[];
   /** What stopped "Continuer vers les zones", once tried; the first takes the focus (ux §03). */
   problems: readonly Problem[];
+  /** How many times "Continuer vers les zones" was pressed: the first refused field takes the
+   * focus each time. */
+  attempt: number;
   photo: PhotoState;
   onPhoto: (source: "gallery" | "camera") => void;
   onRetryPhoto: () => void;
@@ -370,20 +427,30 @@ export function ComposeForm(props: ComposeFormProps) {
   const { product, terms, onTerms, problems } = props;
   const [warrantyOpen, setWarrantyOpen] = useState(false);
   const requirable = mayRequire(product);
-  const conditions: Condition[] =
-    product.conditions.length === 2 ? [...product.conditions, "either"] : [...product.conditions];
+  const conditions = conditionsOf(product);
   const quantity = quantityOf(terms.quantity);
   const budget = budgetOf(terms.budget);
-  const firstBadNumber = badNumbers(props.open, terms)[0];
+  const tried = problems.includes("attribute");
+  const firstBad = badAttributes(props.open, terms, props.needed)[0];
   const first = problems[0];
-  const budgetProblem = problems.includes("budget") ? "budget" : problems.includes("budgetTooBig") ? "big" : null;
+  const budgetProblem = problems.find(
+    (one): one is "budget" | "budgetWhole" | "budgetTooBig" =>
+      one === "budget" || one === "budgetWhole" || one === "budgetTooBig",
+  );
+  // "Pour 2 articles au total." for a count it can be; none for a count that can't.
   const forLine =
-    quantity === 1 ? tb("compose.budgetForOne") : tb("compose.budgetFor", { count: quantity ?? terms.quantity });
-  const budgetHint = budgetProblem
-    ? tb("compose.budgetWhole", { currency: CURRENCY })
-    : budget !== null && terms.quantity !== props.budgetFor
-      ? `${forLine} ${tb("compose.budgetUnchanged")}`
-      : forLine;
+    quantity === 1
+      ? tb("compose.budgetForOne")
+      : quantity !== null && quantity >= 1 && quantity <= MOST_QUANTITY
+        ? tb("compose.budgetFor", { count: countText(quantity) })
+        : undefined;
+  const budgetHint =
+    budgetProblem === "budget" || budgetProblem === "budgetTooBig"
+      ? tb("compose.budgetWhole", { currency: CURRENCY })
+      : forLine && budget !== null && terms.quantity !== terms.budgetFor
+        ? `${forLine} ${tb("compose.budgetUnchanged")}`
+        : forLine;
+  const shownBudget = budgetGrouped(terms.budget);
   return (
     <Screen
       title={tb("find.title")}
@@ -420,8 +487,11 @@ export function ComposeForm(props: ComposeFormProps) {
           attribute={attribute}
           terms={terms}
           requirable={requirable}
+          needed={props.needed.includes(attribute.key)}
+          unanswered={tried && props.needed.includes(attribute.key) && terms.answers[attribute.key] === undefined}
           onTerms={onTerms}
-          focusOnError={first === "number" && attribute.key === firstBadNumber}
+          first={first === "attribute" && attribute.key === firstBad}
+          attempt={props.attempt}
         />
       ))}
       <View style={styles.stack}>
@@ -451,6 +521,7 @@ export function ComposeForm(props: ComposeFormProps) {
         maxLength={4}
         error={problems.includes("quantity") ? tb("compose.quantityError") : undefined}
         focusOnError={first === "quantity"}
+        attempt={props.attempt}
         testID="compose-quantity"
       />
       <View style={styles.stack}>
@@ -505,6 +576,7 @@ export function ComposeForm(props: ComposeFormProps) {
         hint={tb("compose.descriptionHint")}
         error={problems.includes("description") ? tb("compose.descriptionError") : undefined}
         focusOnError={first === "description"}
+        attempt={props.attempt}
         testID="compose-description"
       />
       <TextField
@@ -518,9 +590,9 @@ export function ComposeForm(props: ComposeFormProps) {
             </Txt>
           </View>
         }
-        value={budgetGrouped(terms.budget)}
+        value={shownBudget}
         onChange={(text) => {
-          onTerms({ ...terms, budget: budgetText(text) });
+          onTerms({ ...terms, budget: budgetEdited(shownBudget, text) });
         }}
         keyboardType="number-pad"
         suffix={CURRENCY}
@@ -529,11 +601,14 @@ export function ComposeForm(props: ComposeFormProps) {
         error={
           budgetProblem === "budget"
             ? tb("compose.budgetZero")
-            : budgetProblem === "big"
-              ? tb("compose.budgetTooBig", { amount: formatAmount(MOST_BUDGET) })
-              : undefined
+            : budgetProblem === "budgetWhole"
+              ? tb("compose.budgetWhole", { currency: CURRENCY })
+              : budgetProblem === "budgetTooBig"
+                ? tb("compose.budgetTooBig", { amount: formatAmount(MOST_BUDGET) })
+                : undefined
         }
-        focusOnError={first === "budget" || first === "budgetTooBig"}
+        focusOnError={first === budgetProblem}
+        attempt={props.attempt}
         testID="compose-budget"
       />
       <Photo photo={props.photo} onPick={props.onPhoto} onRetry={props.onRetryPhoto} onRemove={props.onRemovePhoto} />

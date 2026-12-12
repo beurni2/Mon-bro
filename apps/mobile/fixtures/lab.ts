@@ -331,6 +331,15 @@ const resolution = {
     { value: "uhd_4k", label: "4K" },
   ],
 };
+/** The screen size as the category's schema asks it, for a family that requires it without
+ * stating it (built from components). */
+const composeSize = {
+  type: "number" as const,
+  key: "taille_ecran",
+  label: "Taille d’écran",
+  unit: "pouces",
+  comparison: "equal" as const,
+};
 export const labCompose = {
   family: {
     kind: "family" as const,
@@ -354,6 +363,18 @@ export const labCompose = {
     conditions: ["new" as const, "used" as const],
   },
   open: [resolution],
+  /** The family that requires a screen size it doesn't state: the buyer answers it. */
+  sizeAsked: {
+    kind: "family" as const,
+    id: "fam_tv_smart",
+    title: "Téléviseur Smart TV Wi-Fi",
+    version: 1,
+    categoryId: "cat_tv",
+    stated: [composeSmart, composeWifi],
+    required: ["taille_ecran", "smart_tv", "wifi"],
+    conditions: ["new" as const, "used" as const],
+  },
+  sizeOpen: [composeSize, resolution],
   terms: {
     entryId: "fam_tv_43",
     answers: {},
@@ -363,6 +384,7 @@ export const labCompose = {
     alternatives: true,
     description: "Je cherche un téléviseur neuf de 43 pouces, Smart TV avec Wi-Fi.",
     budget: "150000",
+    budgetFor: "1",
     photoId: null,
   },
   /** F07's kept time, and the phone's time a little later the same day. */

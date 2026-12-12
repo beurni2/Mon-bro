@@ -653,8 +653,9 @@ const compose = (props: Partial<ComposeFormProps>) => (
     open={labCompose.open}
     terms={labCompose.terms}
     onTerms={noop}
-    budgetFor={labCompose.terms.quantity}
+    needed={[]}
     problems={[]}
+    attempt={0}
     photo={{ kind: "none" }}
     onPhoto={noop}
     onRetryPhoto={noop}
@@ -769,6 +770,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B06-chargement": () => composeWaiting({ kind: "loading" }),
   "B06-erreur": () => composeWaiting({ kind: "failed" }),
   "B06-produit-retire": () => composeWaiting({ kind: "gone" }),
+  "B06-photo-en-verification": () => atEnd(compose({ photo: { kind: "checking" } })),
+  "B06-taille-a-choisir": () =>
+    compose({
+      product: labCompose.sizeAsked,
+      open: labCompose.sizeOpen,
+      terms: { ...labCompose.terms, entryId: labCompose.sizeAsked.id },
+      needed: ["taille_ecran"],
+      problems: ["attribute"],
+    }),
   "B08-aucune-recherche": () => (
     <WithTabs active="recherches">
       <Searches zones={fixtures.zones} />

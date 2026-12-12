@@ -113,3 +113,19 @@ The composer, zones, publishing, B08 and Home's search field (4b, 4c); suggestio
 ### Not in 4b
 
 Zones, the preview, publishing and the contact-details warning (4c); suggestions (4d).
+
+### After the independent review
+
+One fresh review of `541f2d1` (2 must-fix, 6 should-fix, nits). Fixed:
+
+- A photo arriving after the buyer typed on (a weak connection gives it minutes) undid what was typed, and could write the draft after leaving or a sign-out: it now builds on the terms as last changed (`termsNow`), and once the screen is gone or the session changed it keeps nothing (the draft kept on leaving stands, the upload lapses unattached, FQ40). Every write of the draft carries the session it was typed in and is dropped if the session changed; the draft is also kept when the app leaves the foreground.
+- "Continuer vers les zones" could let B05, still under the composer, write its unsearched words over the draft with no product: a choice now marks Trouve-moi ça closed (reset each time B05 is shown again), B05's leaving keeps the product the draft names, and `keep` shows the draft before writing it (taking it back if the write fails), so a keep that follows builds on it. Two quick taps open one composer.
+- F08's line went away once the draft was kept: the quantity the budget was typed for is now a field of the draft (`budgetFor`).
+- A decimal amount or count was joined into a whole one ("150 000,50" read 15 000 050): its decimal part is kept as typed and refused, "Saisis un montant entier en F CFA." (`budgetWhole`).
+- A family's required attribute it doesn't state was offered as "Je ne sais pas", though every request for the family states it (the contract's `required_attribute_keys`, `IntentCreate.requirements`): it's asked with no "Je ne sais pas" and no "Obligatoire" box, sent as required, and refused on "Continuer" when unanswered (`neededOf`, `B06-taille-a-choisir`).
+- An answer the schema read now no longer takes is "Je ne sais pas" again (`termsFor` with the open attributes).
+- Any failure of the photo's send is F10 (none left unhandled); one still being checked after a minute says so with "Réessayer" (`B06-photo-en-verification`).
+- The first refused field takes the focus on every press, a number's error already shown included (`useFocusOnError`'s `attempt`); the tests check which input asked for it.
+- Nits: État's chips from `conditionsOf`; no "Pour  articles" for a count that can't be one, "1 000" grouped; a field's unit heard with it, not apart; erasing the space the grouping puts back erases the figure before it.
+
+Answered, not changed: the caret goes to the end when the budget is regrouped mid-number (React Native's controlled field; typing at the end, the usual case, is unaffected); a variant merged into another reads as "Produit retiré" with "Changer de produit" rather than becoming the other silently (cat §11.1: a merge goes "via versioned mapping, audit and revalidation", and the buyer chose the old one); the entry's `schema_version` isn't compared with the schema read, since part 4c's preview (`previewIntent`) checks the requirements on the server before anything is published.

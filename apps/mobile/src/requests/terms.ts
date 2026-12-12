@@ -3,9 +3,11 @@
 // the requirements they make (ai §5.1, §5.2; cat §2.1, §8.1), what the product allows as its
 // condition, and the amounts and counts typed (spec §4). Nothing here sends anything: part 4c
 // sends the terms these make, with the zones, to `previewIntent` and `createIntent`.
-// - A family's required attributes are its need: drawn fixed, and sent as required with the
-//   family's own value (source `default`: the product's, kept). Every attribute a model states is
-//   the model itself: drawn fixed, never sent.
+// - A family's required attributes are its need, which every request for it states (the
+//   contract's `required_attribute_keys`): one the family states is drawn fixed and sent as required
+//   with the family's own value (source `default`: the product's, kept); one it leaves open is the
+//   buyer's to answer, with no "Je ne sais pas", and sent as required. Every attribute a model states
+//   is the model itself: drawn fixed, never sent.
 // - Every other attribute of the category's schema is the buyer's to answer, "Je ne sais pas" until
 //   they pick: an answer is sent as preferred, or as required when the buyer marks it so, on a
 //   family only (a model's unstated value never meets a requirement, cat §8.1). "Je ne sais pas" is
@@ -73,6 +75,8 @@ export type Terms = {
   alternatives: boolean;
   description: string;
   budget: string;
+  /** The quantity the budget was typed for: another one says the amount doesn't follow (F08). */
+  budgetFor: string;
   /** The reference photo's upload, by its id alone, once the server has it. */
   photoId: string | null;
 };
@@ -93,9 +97,10 @@ export type RequirementInput =
 export const MOST_DESCRIPTION = 1000;
 export const MOST_QUANTITY = 1000;
 export const MOST_BUDGET = 1_000_000_000;
-/** Digits a count or an amount may hold as typed. */
+/** Figures a count or an amount may hold as typed, a decimal part included (refused, not joined). */
 const QUANTITY_DIGITS = 4;
 const BUDGET_DIGITS = 10;
+const DECIMALS = 2;
 /** The longest number answer typed ("1 500,25"). */
 export const MOST_NUMBER = 12;
 
@@ -110,6 +115,14 @@ export function fixedOf(product: ComposeProduct): Stated[] {
 export function openOf(product: ComposeProduct, schema: readonly SchemaAttribute[]): SchemaAttribute[] {
   const fixed = new Set(fixedOf(product).map((one) => one.key));
   return schema.filter((one) => !fixed.has(one.key));
+}
+
+/** A family's required attributes it doesn't state: the buyer answers each, and none may be "Je ne
+ * sais pas" (every request for the family states them). None for a model. */
+export function neededOf(product: ComposeProduct): string[] {
+  if (product.kind !== "family") return [];
+  const stated = new Set(product.stated.map((one) => one.key));
+  return product.required.filter((key) => !stated.has(key));
 }
 
 /** Whether the buyer may make an answer a requirement: on a family only (cat §8.1). */
@@ -142,8 +155,8 @@ function valueOf(attribute: SchemaAttribute, answer: Answer): string | number | 
 }
 
 /** The request's requirements: a family's required attributes with its values, then the buyer's
- * answers, each preferred unless marked required on a family. "Je ne sais pas" (no answer) and an
- * answer that isn't one of its attribute's values send nothing. */
+ * answers, each preferred unless marked required on a family or one the family requires. "Je ne
+ * sais pas" (no answer) and an answer that isn't one of its attribute's values send nothing. */
 export function requirementsOf(
   product: ComposeProduct,
   schema: readonly SchemaAttribute[],
@@ -159,6 +172,7 @@ export function requirementsOf(
         }))
       : [];
   if (terms.entryId !== product.id) return fixed;
+  const needed = neededOf(product);
   const answered: RequirementInput[] = [];
   for (const attribute of openOf(product, schema)) {
     const answer = terms.answers[attribute.key];
@@ -168,7 +182,7 @@ export function requirementsOf(
     answered.push({
       ...typed(attribute.type, value),
       key: attribute.key,
-      importance: answer.required && mayRequire(product) ? "required" : "preferred",
+      importance: needed.includes(attribute.key) || (answer.required && mayRequire(product)) ? "required" : "preferred",
       source: "explicit",
     });
   }
@@ -182,23 +196,49 @@ function typed(type: Stated["type"], value: string | number | boolean) {
   return { type, value: String(value) } as const;
 }
 
-/** Digits only, at most `max`: what's typed or pasted into a count or an amount, cleaned. */
-const digits = (text: string, max: number) =>
-  text
-    .replace(/\D/g, "")
-    .replace(/^0+(?=\d)/, "")
-    .slice(0, max);
-export const quantityText = (text: string) => digits(text, QUANTITY_DIGITS);
-export const budgetText = (text: string) => digits(text, BUDGET_DIGITS);
+/** What's typed or pasted into a count or an amount, cleaned: spaces and a written "F CFA" go, the
+ * figures stay, at most `max` before a decimal comma and two after it. A decimal part is kept as
+ * typed, to be refused (F09), never joined to the whole part ("150 000,50" isn't 15 000 050). */
+const figures = (text: string, max: number) => {
+  const plain = text.replace(/[\s\u00a0\u202f]/g, "").replace(/f?cfa$/i, "");
+  const [whole = "", ...rest] = plain.replace(/[^\d.,]/g, "").split(/[.,]/);
+  const kept = whole.replace(/^0+(?=\d)/, "").slice(0, max);
+  return rest.length === 0 ? kept : `${kept},${rest.join("").slice(0, DECIMALS)}`;
+};
+export const quantityText = (text: string) => figures(text, QUANTITY_DIGITS);
+export const budgetText = (text: string) => figures(text, BUDGET_DIGITS);
 
-/** A whole count or amount as typed, or null for none. */
+/** A whole count or amount as typed, or null for none or a decimal one. */
 const wholeOf = (text: string) => (/^\d+$/.test(text) ? Number(text) : null);
 export const quantityOf = (text: string) => wholeOf(text);
 export const budgetOf = (text: string) => wholeOf(text);
 
-/** The budget's digits as its field shows them, grouped by three with narrow no-break spaces
- * ("150 000", T48); the field writes "F CFA" after them. */
-export const budgetGrouped = (text: string) => budgetText(text).replace(/\B(?=(?:\d{3})+$)/g, "\u202f");
+/** Whole figures grouped by three with narrow no-break spaces ("150 000", "1 000", T48). */
+const grouped = (digits: string) => digits.replace(/\B(?=(?:\d{3})+$)/g, "\u202f");
+
+/** A count as a sentence writes it ("1 000"). */
+export const countText = (count: number) => grouped(String(count));
+
+/** The budget as its field shows it, the whole part grouped ("150 000", T48); the field writes
+ * "F CFA" after it. A decimal part stays as typed, to be refused. */
+export const budgetGrouped = (text: string) => {
+  const [whole = "", decimals] = budgetText(text).split(",");
+  return decimals === undefined ? grouped(whole) : `${grouped(whole)},${decimals}`;
+};
+
+/** The budget typed after an edit of the field as shown: a narrow no-break space erased (its
+ * grouping put back at once) erases the figure before it, as the buyer meant. */
+export function budgetEdited(shown: string, text: string): string {
+  const next = budgetText(text);
+  // Only an erased space leaves the figures as they were, with the field one character shorter.
+  if (next !== budgetText(shown) || text.length !== shown.length - 1 || next.includes(",")) return next;
+  let at = 0;
+  while (at < text.length && text[at] === shown[at]) at += 1;
+  // The space stood at `at`: the figure before it goes.
+  const before = shown.slice(0, at).replace(/\D/g, "").length;
+  if (before === 0) return next;
+  return budgetText(next.slice(0, before - 1) + next.slice(before));
+}
 
 /** The budget as a summary writes it ("150 000 F CFA"), or null for none. */
 export const budgetWritten = (text: string) => {
@@ -206,27 +246,41 @@ export const budgetWritten = (text: string) => {
   return value === null || value > MOST_BUDGET ? null : formatAmount(value);
 };
 
-export type Problem = "number" | "quantity" | "budget" | "budgetTooBig" | "description";
+export type Problem = "attribute" | "quantity" | "description" | "budget" | "budgetWhole" | "budgetTooBig";
 
-/** The open number attributes whose answer isn't a number, in the screen's order. */
-export function badNumbers(open: readonly SchemaAttribute[], terms: Pick<Terms, "answers">): string[] {
+/** Whether a number answer isn't a number. */
+export const isBadNumber = (attribute: SchemaAttribute, answer: Answer | undefined) =>
+  attribute.type === "number" && answer !== undefined && numberOf(answer.value) === null;
+
+/** The open attributes that stop going on, in the screen's order: a number answer that isn't one,
+ * or an attribute the family requires left unanswered. */
+export function badAttributes(
+  open: readonly SchemaAttribute[],
+  terms: Pick<Terms, "answers">,
+  needed: readonly string[] = [],
+): string[] {
   return open
     .filter((one) => {
       const answer = terms.answers[one.key];
-      return one.type === "number" && answer !== undefined && numberOf(answer.value) === null;
+      return isBadNumber(one, answer) || (answer === undefined && needed.includes(one.key));
     })
     .map((one) => one.key);
 }
 
 /** What stops going on, in the screen's order: the first takes the focus (ux §03). */
-export function problemsOf(terms: Terms, open: readonly SchemaAttribute[] = []): Problem[] {
+export function problemsOf(
+  terms: Terms,
+  open: readonly SchemaAttribute[] = [],
+  needed: readonly string[] = [],
+): Problem[] {
   const problems: Problem[] = [];
-  if (badNumbers(open, terms).length > 0) problems.push("number");
+  if (badAttributes(open, terms, needed).length > 0) problems.push("attribute");
   const quantity = quantityOf(terms.quantity);
   if (quantity === null || quantity < 1 || quantity > MOST_QUANTITY) problems.push("quantity");
   if (terms.description.trim() === "") problems.push("description");
   const budget = budgetOf(terms.budget);
-  if (budget === null || budget < 1) problems.push("budget");
+  if (terms.budget.includes(",")) problems.push("budgetWhole");
+  else if (budget === null || budget < 1) problems.push("budget");
   else if (budget > MOST_BUDGET) problems.push("budgetTooBig");
   return problems;
 }
@@ -243,19 +297,40 @@ export function newTerms(product: ComposeProduct): Terms {
     alternatives: true,
     description: "",
     budget: "",
+    budgetFor: "1",
     photoId: null,
   };
 }
 
-/** A kept draft's fields for the product read now: another product's answers go, and a condition
- * it doesn't allow gives way to its first. */
-export function termsFor(product: ComposeProduct, kept: Terms | null | undefined): Terms {
+/** A kept answer as the schema read now still takes it: an open attribute's, a choice among its
+ * values or a feature's yes or no (a number stays as typed, its own check says if it isn't one),
+ * "Obligatoire" only where it may be. Anything else is "Je ne sais pas" again. */
+function fits(open: readonly SchemaAttribute[], product: ComposeProduct, answers: Terms["answers"]) {
+  const fitted: Record<string, Answer> = {};
+  for (const attribute of open) {
+    const answer = answers[attribute.key];
+    if (!answer) continue;
+    if (attribute.type !== "number" && valueOf(attribute, answer) === null) continue;
+    fitted[attribute.key] = { value: answer.value, required: answer.required && mayRequire(product) };
+  }
+  return fitted;
+}
+
+/** A kept draft's fields for the product read now: another product's answers go, so do answers the
+ * schema read now no longer takes (when given), and a condition it doesn't allow gives way to its
+ * first. */
+export function termsFor(
+  product: ComposeProduct,
+  kept: Terms | null | undefined,
+  open?: readonly SchemaAttribute[],
+): Terms {
   if (!kept) return newTerms(product);
   const conditions = conditionsOf(product);
+  const answers = kept.entryId === product.id ? kept.answers : {};
   return {
     ...kept,
     entryId: product.id,
-    answers: kept.entryId === product.id ? kept.answers : {},
+    answers: open ? fits(open, product, answers) : answers,
     condition: conditions.includes(kept.condition) ? kept.condition : (conditions[0] ?? "new"),
   };
 }

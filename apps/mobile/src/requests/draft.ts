@@ -97,8 +97,10 @@ const isOneOf =
     typeof value === "string" && (values as string[]).includes(value);
 const isCondition = isOneOf("new", "used", "either");
 const isWarranty = isOneOf("not_needed", "preferred", "required");
-const isDigits = (value: unknown, most: number): value is string =>
-  typeof value === "string" && /^\d*$/.test(value) && value.length <= most;
+/** Figures as the composer keeps them: at most `most` whole, and a decimal part of two at most,
+ * kept to be refused rather than joined (src/requests/terms.ts `budgetText`). */
+const isFigures = (value: unknown, most: number): value is string =>
+  typeof value === "string" && /^\d*(,\d{0,2})?$/.test(value) && (value.split(",")[0] ?? "").length <= most;
 
 /** The composer's fields as the app wrote them, or undefined for a note it can't trust. */
 function termsOf(value: unknown): Terms | undefined {
@@ -109,12 +111,13 @@ function termsOf(value: unknown): Terms | undefined {
     !ID.test(value.entryId) ||
     answers === undefined ||
     !isCondition(value.condition) ||
-    !isDigits(value.quantity, 4) ||
+    !isFigures(value.quantity, 4) ||
+    !(value.budgetFor === undefined || isFigures(value.budgetFor, 4)) ||
     !isWarranty(value.warranty) ||
     typeof value.alternatives !== "boolean" ||
     typeof value.description !== "string" ||
     value.description.length > MOST_DESCRIPTION ||
-    !isDigits(value.budget, 10) ||
+    !isFigures(value.budget, 10) ||
     !(value.photoId === null || (typeof value.photoId === "string" && ID.test(value.photoId)))
   )
     return undefined;
@@ -127,6 +130,7 @@ function termsOf(value: unknown): Terms | undefined {
     alternatives: value.alternatives,
     description: value.description,
     budget: value.budget,
+    budgetFor: typeof value.budgetFor === "string" ? value.budgetFor : value.quantity,
     photoId: value.photoId,
   };
 }
@@ -195,8 +199,18 @@ export function useFindDraft(): {
         "terms" in draft ? draft.terms : client.getQueryData<FindDraft | null>(keys.findDraft(cacheTag))?.terms;
       const next = { ...draft, ...(terms ? { terms } : {}) };
       if (!terms) delete next.terms;
-      await saveDraft(cacheTag, next);
-      client.setQueryData(keys.findDraft(cacheTag), next);
+      // Shown first, then written: a keep that follows at once (B05's leaving under the composer)
+      // builds on this one, not on the draft before it. One the phone couldn't write is taken back,
+      // unless another came after it.
+      const key = keys.findDraft(cacheTag);
+      const before = client.getQueryData<FindDraft | null>(key);
+      client.setQueryData(key, next);
+      try {
+        await saveDraft(cacheTag, next);
+      } catch (error) {
+        if (client.getQueryData(key) === next) client.setQueryData(key, before ?? null);
+        throw error;
+      }
     },
     [cacheTag, client],
   );

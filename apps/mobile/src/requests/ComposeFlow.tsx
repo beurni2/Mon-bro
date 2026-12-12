@@ -4,19 +4,21 @@
 // second after each change and when leaving by either back (src/requests/draft.ts); the reference
 // photo picked (src/pro/picked.ts), sent at once to the URL the server signs (`createMyUpload`,
 // T14, T15) and kept in the draft by its upload's id once the server has it, its picked copy deleted
-// then, after a refusal, a removal or leaving the screen. A draft's upload the server no longer has
-// (unattached for a day, FQ40) asks for the photo again; a guest adds none (an upload needs an
-// account). Opened with `reprendre=1` (Home's search, part 4c), a composed draft shows "Reprends ta
+// then, after a refusal, a removal or leaving the screen. A photo that arrives once the buyer has
+// left, or once the session changed, isn't kept: the draft kept on leaving stands, and the upload,
+// unattached, lapses (FQ40). A draft's upload the server no longer has asks for the photo again; a
+// guest adds none (an upload needs an account). The draft is also kept at once when the app goes to
+// the background. Opened with `reprendre=1` (Home's search, part 4c), a composed draft shows "Reprends ta
 // recherche" first (F07). Until part 4c's zones, "Continuer vers les zones" checks the fields, keeps
 // the draft and closes Trouve-moi ça. Nothing here reaches a shop: the draft, the budget with it
 // (T8), stays on this phone.
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
-import { FailureError } from "../api/query.ts";
 import { categorySchemaQuery, composeEntryQuery } from "../api/requests.ts";
 import { myUploadState, sendMyUpload, useProgress, type LocalFile } from "../api/uploads.ts";
 import { failureOf } from "../prefs/save.ts";
@@ -24,7 +26,7 @@ import { forgetPicked, pickPhoto } from "../pro/picked.ts";
 import { ComposeForm, ComposeResume, ComposeWaiting, type PhotoState } from "../screens/Compose.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useFindDraft, type FindDraft } from "./draft.ts";
-import { openOf, problemsOf, termsFor, type Problem, type Terms } from "./terms.ts";
+import { neededOf, openOf, problemsOf, termsFor, type Problem, type Terms } from "./terms.ts";
 
 const HOME = "/accueil";
 const SEARCH = "/trouve-moi-ca";
@@ -44,9 +46,10 @@ export function ComposeScreen() {
   const { reprendre } = useLocalSearchParams<{ reprendre?: string }>();
   const [resumed, setResumed] = useState(reprendre !== "1");
   const [edited, setEdited] = useState<Terms | null>(null);
-  const [budgetFor, setBudgetFor] = useState<string | null>(null);
   const [problems, setProblems] = useState<readonly Problem[]>([]);
   const [tried, setTried] = useState(false);
+  // Each press of "Continuer vers les zones": the first refused field takes the focus each time.
+  const [attempt, setAttempt] = useState(0);
   const [photo, setPhoto] = useState<PhotoState | null>(null);
   const [file, setFile] = useState<LocalFile | null>(null);
   const progressOf = useProgress();
@@ -65,7 +68,13 @@ export function ComposeScreen() {
     queryFn: categorySchemaQuery(send, product?.categoryId ?? ""),
     enabled: Boolean(product),
   });
-  const terms = product ? (edited?.entryId === product.id ? edited : termsFor(product, draft?.terms)) : null;
+  const open = product && schema.data ? openOf(product, schema.data.data) : [];
+  const needed = product ? neededOf(product) : [];
+  const terms = product
+    ? edited?.entryId === product.id
+      ? edited
+      : termsFor(product, draft?.terms, schema.data ? open : undefined)
+    : null;
   const signedIn = session.status === "signedIn";
   const kept = useQuery({
     queryKey: keys.myUpload(terms?.photoId ?? ""),
@@ -73,25 +82,44 @@ export function ComposeScreen() {
     enabled: signedIn && Boolean(terms?.photoId) && photo === null,
   });
 
-  // The latest draft to keep, kept at the end of a pause or when the screen goes, unless the
-  // session changed meanwhile (a sign-out deleted the draft with the account).
-  const saving = useRef<{ draft: FindDraft | null; timer: ReturnType<typeof setTimeout> | null }>({
-    draft: null,
-    timer: null,
-  });
-  const latest = useRef({ keep, tag: cacheTag, file });
+  // The latest draft to keep, with the session it was typed in: kept at the end of a pause, when
+  // the screen goes or the app leaves the foreground, unless the session changed meanwhile (a
+  // sign-out deleted the draft with the account).
+  const saving = useRef<{
+    draft: FindDraft | null;
+    tag: string | null;
+    timer: ReturnType<typeof setTimeout> | null;
+  }>({ draft: null, tag: null, timer: null });
+  const latest = useRef({ keep, tag: cacheTag, file, mounted: true });
   useEffect(() => {
-    latest.current = { keep, tag: cacheTag, file };
+    latest.current.keep = keep;
+    latest.current.tag = cacheTag;
+    latest.current.file = file;
   });
-  useEffect(() => {
-    const tag = latest.current.tag;
+  const flush = () => {
     const held = saving.current;
+    if (held.timer) clearTimeout(held.timer);
+    held.timer = null;
+    const kept = held.draft;
+    held.draft = null;
+    if (kept && held.tag !== null && held.tag === latest.current.tag)
+      void latest.current.keep(kept).catch(() => undefined);
+  };
+  const flushing = useRef(flush);
+  useEffect(() => {
+    flushing.current = flush;
+  });
+  useEffect(() => {
+    const state = AppState.addEventListener("change", (now) => {
+      if (now !== "active") flushing.current();
+    });
+    const at = latest.current;
     return () => {
-      if (held.timer) clearTimeout(held.timer);
-      if (held.draft && latest.current.tag === tag) void latest.current.keep(held.draft).catch(() => undefined);
-      held.draft = null;
+      state.remove();
+      at.mounted = false;
+      flushing.current();
       // The picked copy goes with the screen: never left in the cache (T14).
-      forgetPicked(latest.current.file);
+      forgetPicked(at.file);
     };
   }, []);
   const save = (next: Terms, now = false) => {
@@ -103,27 +131,32 @@ export function ComposeScreen() {
       keptAt: new Date().toISOString(),
       terms: next,
     };
+    held.tag = latest.current.tag;
     if (held.timer) clearTimeout(held.timer);
-    const flush = () => {
-      held.timer = null;
-      const kept = held.draft;
-      held.draft = null;
-      if (kept) void keep(kept).catch(() => undefined);
-    };
     if (now) flush();
     else held.timer = setTimeout(flush, SAVE_MS);
   };
-  const open = product && schema.data ? openOf(product, schema.data.data) : [];
   // A photo the server no longer has isn't kept: the draft asks for it again.
   const lapsed = (next: Terms) =>
     kept.data === "gone" && photo === null && next.photoId === terms?.photoId ? { ...next, photoId: null } : next;
+  // The terms as last changed, which a photo arriving later builds on (not the ones it left with).
+  const termsNow = useRef<Terms | null>(terms);
+  useEffect(() => {
+    termsNow.current = terms;
+  });
   const change = (given: Terms, now = false) => {
+    const was = termsNow.current;
     const next = lapsed(given);
-    if (terms && next.budget !== terms.budget) setBudgetFor(next.quantity);
-    setEdited(next);
-    if (tried) setProblems(problemsOf(next, open));
-    save(next, now);
+    const typed = was && next.budget !== was.budget ? { ...next, budgetFor: next.quantity } : next;
+    termsNow.current = typed;
+    setEdited(typed);
+    if (tried) setProblems(problemsOf(typed, open, needed));
+    save(typed, now);
   };
+  const changing = useRef(change);
+  useEffect(() => {
+    changing.current = change;
+  });
 
   const back = () => {
     if (router.canGoBack()) router.back();
@@ -184,13 +217,20 @@ export function ComposeScreen() {
 
   const sendPhoto = async (picked: LocalFile) => {
     setPhoto({ kind: "sending" });
+    const tag = latest.current.tag;
     try {
       const sent = await sendMyUpload(send, picked, progressOf(picked.key));
+      // Left, or another session: nothing of this screen is kept any more.
+      if (!latest.current.mounted || latest.current.tag !== tag) {
+        forgetPicked(picked);
+        return;
+      }
       if (sent.kind === "ready") {
         forgetPicked(picked);
         setFile(null);
         setPhoto({ kind: "sent" });
-        change({ ...terms, photoId: sent.uploadId }, true);
+        const now = termsNow.current ?? terms;
+        changing.current({ ...now, photoId: sent.uploadId }, true);
       } else if (sent.kind === "rejected") {
         forgetPicked(picked);
         setFile(null);
@@ -200,12 +240,12 @@ export function ComposeScreen() {
         setFile(null);
         setPhoto({ kind: "gone" });
       } else {
-        // Still being checked: the server has it; "Renvoyer cette photo" only asks again.
-        setPhoto({ kind: "failed" });
+        // Still being checked: the server has it; "Réessayer" only asks again, under the same key.
+        setPhoto({ kind: "checking" });
       }
-    } catch (error) {
-      if (!(error instanceof FailureError)) throw error;
-      setPhoto({ kind: "failed" });
+    } catch {
+      // Any failure, the contract's or not: the copy is kept for "Renvoyer cette photo" (F10).
+      if (latest.current.mounted) setPhoto({ kind: "failed" });
     }
   };
 
@@ -216,8 +256,9 @@ export function ComposeScreen() {
       open={open}
       terms={terms}
       onTerms={change}
-      budgetFor={budgetFor ?? termsFor(product, draft?.terms).quantity}
+      needed={needed}
       problems={problems}
+      attempt={attempt}
       photo={shownPhoto}
       onPhoto={(source) => {
         void pickPhoto(source).then((picked) => {
@@ -242,9 +283,10 @@ export function ComposeScreen() {
       }}
       onChangeProduct={changeProduct}
       onNext={() => {
-        const found = problemsOf(terms, open);
+        const found = problemsOf(terms, open, needed);
         setTried(true);
         setProblems(found);
+        setAttempt((was) => was + 1);
         if (found.length > 0) return;
         save(lapsed(terms), true);
         router.dismissTo(HOME);

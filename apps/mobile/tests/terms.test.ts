@@ -2,14 +2,20 @@
 // - a family's required attributes are always sent, with its values; a model sends none of its own;
 // - "Je ne sais pas" (no answer) is never sent, and a requirement is a family's alone (ai §5.2, cat
 //   §8.1); an answer that isn't its attribute's value, or another product's, sends nothing;
-// - the budget is whole F CFA, at least 1 and at most a billion; the quantity from 1 to 1 000; a
-//   description is needed (FQ66).
+// - a family's required attribute it doesn't state is the buyer's to answer, never "Je ne sais pas",
+//   and sent as required (the contract: every request for the family states it);
+// - an answer the schema read now no longer takes is "Je ne sais pas" again;
+// - the budget is whole F CFA, at least 1 and at most a billion, a decimal part refused and never
+//   joined; the quantity from 1 to 1 000; a description is needed (FQ66).
 import {
-  badNumbers,
+  badAttributes,
+  budgetEdited,
   budgetGrouped,
   budgetText,
   budgetWritten,
   conditionsOf,
+  countText,
+  neededOf,
   newTerms,
   openOf,
   problemsOf,
@@ -106,7 +112,42 @@ test("an answer that isn't its attribute's value, a fixed key, or another produc
       answers: { resolution: { value: "uhd_4k", required: true } },
     }),
   ).toEqual(fixedSent);
-  expect(badNumbers(openOf(family, schema), { answers })).toEqual(["poids"]);
+  expect(badAttributes(openOf(family, schema), { answers })).toEqual(["poids"]);
+});
+
+test("a family's required attribute it doesn't state must be answered, and goes as required", () => {
+  const open = { ...family, stated: [smart, wifi] };
+  expect(neededOf(open)).toEqual(["ecran_pouces"]);
+  expect(neededOf(model)).toEqual([]);
+  expect(openOf(open, schema).map((one) => one.key)).toEqual(["ecran_pouces", "resolution", "poids"]);
+  const fixed = fixedSent.slice(1);
+  expect(requirementsOf(open, schema, newTerms(open))).toEqual(fixed);
+  expect(problemsOf(filled(), openOf(open, schema), neededOf(open))).toEqual(["attribute"]);
+  const answers = { ecran_pouces: { value: "50", required: false } };
+  expect(requirementsOf(open, schema, { entryId: open.id, answers })).toEqual([
+    ...fixed,
+    { type: "number", key: "ecran_pouces", importance: "required", source: "explicit", value: 50 },
+  ]);
+  expect(problemsOf(filled({ answers }), openOf(open, schema), neededOf(open))).toEqual([]);
+  expect(badAttributes(openOf(open, schema), { answers: {} }, neededOf(open))).toEqual(["ecran_pouces"]);
+});
+
+test("an answer the schema read now no longer takes is Je ne sais pas again", () => {
+  const kept = filled({
+    answers: {
+      resolution: { value: "hd", required: true },
+      poids: { value: "7,", required: true },
+      smart_tv: { value: "true", required: false },
+      gone: { value: "x", required: false },
+    },
+  });
+  expect(termsFor(family, kept, openOf(family, schema)).answers).toEqual({
+    poids: { value: "7,", required: true },
+  });
+  // A model keeps no "Obligatoire".
+  expect(termsFor(model, { ...kept, entryId: model.id }, openOf(model, schema)).answers).toEqual({
+    poids: { value: "7,", required: false },
+  });
 });
 
 test("a model's conditions, with Peu importe only when both", () => {
@@ -122,9 +163,18 @@ test("a model's conditions, with Peu importe only when both", () => {
 test("the budget is whole F CFA as typed, grouped, at least 1 and at most a billion", () => {
   expect(budgetText("150 000 F CFA")).toBe("150000");
   expect(budgetText("00150")).toBe("150");
-  expect(budgetText("12.5")).toBe("125");
   expect(budgetText("12345678901")).toBe("1234567890");
-  expect(budgetGrouped("150000")).toBe("150 000");
+  // A decimal part is refused, never joined to the whole part.
+  expect(budgetText("150\u202f000,50 F CFA")).toBe("150000,50");
+  expect(budgetText("12.5")).toBe("12,5");
+  expect(budgetGrouped("150000,50")).toBe("150\u202f000,50");
+  expect(problemsOf(filled({ budget: "150000,50" }))).toEqual(["budgetWhole"]);
+  expect(problemsOf(filled({ budget: "150000," }))).toEqual(["budgetWhole"]);
+  // Erasing the space the grouping puts back erases the figure before it.
+  expect(budgetEdited("150\u202f000", "150000")).toBe("15000");
+  expect(budgetEdited("150\u202f000", "150\u202f00")).toBe("15000");
+  expect(budgetEdited("150\u202f000", "150\u202f0000")).toBe("1500000");
+  expect(budgetGrouped("150000")).toBe("150\u202f000");
   expect(budgetGrouped("1000000000")).toBe("1 000 000 000");
   expect(budgetWritten("150000")).toBe("150 000 F CFA");
   expect(budgetWritten("")).toBeNull();
@@ -138,6 +188,9 @@ test("the budget is whole F CFA as typed, grouped, at least 1 and at most a bill
 test("the quantity from 1 to 1 000, a description, and numbers that are numbers, in the screen's order", () => {
   expect(quantityText("2 articles")).toBe("2");
   expect(quantityText("12345")).toBe("1234");
+  expect(quantityText("1,5")).toBe("1,5");
+  expect(problemsOf(filled({ quantity: "1,5" }))).toEqual(["quantity"]);
+  expect(countText(1000)).toBe("1\u202f000");
   expect(problemsOf(filled({ quantity: "" }))).toEqual(["quantity"]);
   expect(problemsOf(filled({ quantity: "0" }))).toEqual(["quantity"]);
   expect(problemsOf(filled({ quantity: "1000" }))).toEqual([]);
@@ -148,5 +201,5 @@ test("the quantity from 1 to 1 000, a description, and numbers that are numbers,
       filled({ quantity: "0", description: "", budget: "", answers: { poids: { value: "?", required: false } } }),
       openOf(family, schema),
     ),
-  ).toEqual(["number", "quantity", "description", "budget"]);
+  ).toEqual(["attribute", "quantity", "description", "budget"]);
 });

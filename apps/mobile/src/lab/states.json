@@ -185,6 +185,12 @@
     "id": "B06-produit-retire"
   },
   {
+    "id": "B06-photo-en-verification"
+  },
+  {
+    "id": "B06-taille-a-choisir"
+  },
+  {
     "id": "B08-aucune-recherche",
     "reference": "design/reference/screens/B08-aucune-recherche.png"
   },
