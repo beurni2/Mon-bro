@@ -428,7 +428,7 @@ const asWanted = () => [
     id: "monbro-private",
     public: false,
     file_size_limit: 10_000_000,
-    allowed_mime_types: ["image/jpeg", "image/png", "application/pdf"],
+    allowed_mime_types: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
   },
   { id: "monbro-public", public: true, file_size_limit: 2_000_000, allowed_mime_types: ["image/jpeg"] },
 ];

@@ -164,7 +164,7 @@ describe("putBuckets", () => {
     const { said, error } = await put(fake.fetch);
     expect(error).toBeUndefined();
     expect(said).toEqual([
-      "storage: made monbro-private (private, at most 10000000 bytes, image/jpeg, image/png, application/pdf)",
+      "storage: made monbro-private (private, at most 10000000 bytes, image/jpeg, image/png, image/webp, application/pdf)",
       "storage: made monbro-public (public, at most 2000000 bytes, image/jpeg)",
     ]);
     expect(fake.calls.map((call) => `${call.method} ${call.url}`)).toEqual([
@@ -182,7 +182,7 @@ describe("putBuckets", () => {
       name: "monbro-private",
       public: false,
       file_size_limit: 10_000_000,
-      allowed_mime_types: ["image/jpeg", "image/png", "application/pdf"],
+      allowed_mime_types: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
     });
   });
 
@@ -194,7 +194,7 @@ describe("putBuckets", () => {
     const { said, error } = await put(fake.fetch);
     expect(error).toBeUndefined();
     expect(said).toEqual([
-      "storage: put monbro-private's settings back (it is public, its size limit, its types): private, at most 10000000 bytes, image/jpeg, image/png, application/pdf",
+      "storage: put monbro-private's settings back (it is public, its size limit, its types): private, at most 10000000 bytes, image/jpeg, image/png, image/webp, application/pdf",
       "storage: monbro-public is as wanted (public, at most 2000000 bytes, image/jpeg)",
     ]);
     expect(fake.calls.map((call) => `${call.method} ${call.url}`)).toEqual([

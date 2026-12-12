@@ -136,6 +136,10 @@ export function fakeStorage(): FakeStorage {
       return read !== undefined && parsed.pathname.endsWith(`/object/sign/${read.name}`) ? read : undefined;
     },
 
+    publicUrl(bucket, path) {
+      return `${FAKE_STORAGE_BASE}/object/public/${bucket}/${path}`;
+    },
+
     failNext(operation, kind, times = 1) {
       for (let index = 0; index < times; index += 1) failures.push({ operation, kind });
     },

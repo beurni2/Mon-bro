@@ -14,21 +14,23 @@ export interface BucketSpec {
 }
 
 /**
- * Pending uploads, the worker's checked copies, verification documents, and photos until their
- * merchant is approved: read only through the short-lived URLs the API signs after its check (T14).
- * Its size and types are the contract's `UploadCreate` (buckets.test.ts holds them together), so
- * Storage refuses at the door what the API would refuse.
+ * Pending uploads, the worker's checked copies, verification documents, photos until their
+ * merchant is approved, and the catalog's original photographs (ADR-046): read only through the
+ * short-lived URLs the API signs after its check (T14). Its size and types are the contract's
+ * `UploadCreate` and `CatalogImageUploadRequest` together (buckets.test.ts holds them so), so Storage
+ * refuses at the door what the API would refuse.
  */
 export const PRIVATE_BUCKET: BucketSpec = {
   id: "monbro-private",
   public: false,
   fileSizeLimit: 10_000_000,
-  allowedMimeTypes: ["image/jpeg", "image/png", "application/pdf"],
+  allowedMimeTypes: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
 };
 
 /**
- * The worker's derivatives of approved merchants' photos, and nothing else (ADR-010). Slice 5's
- * worker may change its size or type; `ops storage` then puts the new settings in place.
+ * The worker's derivatives of approved photographs, and nothing else (ADR-010, ADR-046): the catalog's
+ * squares at `catalog/<image id>/<n>/<side>.jpg` (../catalog-image-jobs.ts). `ops storage` puts these
+ * settings in place.
  */
 export const PUBLIC_BUCKET: BucketSpec = {
   id: "monbro-public",
@@ -45,3 +47,10 @@ export const BUCKETS: readonly BucketSpec[] = [PRIVATE_BUCKET, PUBLIC_BUCKET];
  * set it too; the probe's test object does.
  */
 export const PRIVATE_CACHE_CONTROL = "no-store";
+
+/**
+ * The `Cache-Control` of a public derivative: a year, never revalidated, since its path changes
+ * whenever it's made again (ADR-046's versioned paths). A revoked one is removed, but a copy a cache
+ * or a chat app already fetched can't be recalled (the contract's `CatalogImageRevocation`).
+ */
+export const PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable";

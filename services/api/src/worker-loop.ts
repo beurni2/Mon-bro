@@ -10,6 +10,7 @@
 // or an error's message, which can quote any of them (T13, T57): a failure is named by its class and
 // code alone (./health.ts `errorKind`).
 
+import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./catalog-image-jobs.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { StorageFault } from "./storage/supabase.ts";
@@ -22,6 +23,8 @@ export type { WorkerDeps } from "./jobs.ts";
 const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<string>> = {
   "upload.check": checkUpload,
   "upload.retention": (deps, job) => retainUploads(deps, job),
+  "catalog_image.derive": deriveCatalogImage,
+  "catalog_image.withdraw": withdrawCatalogImage,
 };
 
 /** The wait between looks when no job is due. */
@@ -80,7 +83,7 @@ const PASSING_SQLSTATE = /^(08...|40001|40P01|53...|57P0[123])$/u;
  */
 export function failureKind(error: unknown): string {
   if (error instanceof StorageFault) return `storage_${error.operation}_${error.kind}`;
-  if (error instanceof UploadCheckFault) return error.kind;
+  if (error instanceof UploadCheckFault || error instanceof CatalogImageFault) return error.kind;
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
     if (typeof code === "string" && CONNECTION_CODES.has(code)) return "database_unavailable";

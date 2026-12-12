@@ -1,13 +1,16 @@
-import { UploadContentType, UploadCreate } from "@monbro/contracts";
+import { CatalogImageContentType, CatalogImageUploadRequest, UploadContentType, UploadCreate } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 import { BUCKETS, PRIVATE_BUCKET, PUBLIC_BUCKET } from "./buckets.ts";
 
 describe("Storage's buckets", () => {
-  it("take into the private bucket exactly what the contract lets an upload be", () => {
-    const types = (UploadContentType as unknown as { enum: string[] }).enum;
-    const size = (UploadCreate as unknown as { properties: { byte_size: { maximum: number } } }).properties.byte_size;
+  it("take into the private bucket exactly what the contract lets an upload or a catalog photograph be", () => {
+    const enumOf = (schema: unknown) => (schema as { enum: string[] }).enum;
+    const maximumOf = (schema: unknown) =>
+      (schema as { properties: { byte_size: { maximum: number } } }).properties.byte_size.maximum;
+    const types = new Set([...enumOf(UploadContentType), ...enumOf(CatalogImageContentType)]);
     expect([...PRIVATE_BUCKET.allowedMimeTypes].sort()).toEqual([...types].sort());
-    expect(PRIVATE_BUCKET.fileSizeLimit).toBe(size.maximum);
+    expect(PRIVATE_BUCKET.fileSizeLimit).toBe(maximumOf(UploadCreate));
+    expect(PRIVATE_BUCKET.fileSizeLimit).toBe(maximumOf(CatalogImageUploadRequest));
   });
 
   it("have one public bucket, the derivatives', which takes only photos", () => {

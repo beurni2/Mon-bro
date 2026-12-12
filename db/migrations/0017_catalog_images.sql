@@ -140,9 +140,10 @@ CREATE INDEX catalog_image_newest ON app.catalog_image (created_at DESC, id DESC
 CREATE INDEX catalog_image_replacing ON app.catalog_image (replacement_id) WHERE replacement_id IS NOT NULL;
 
 -- An image keeps its upload, its uploader and its creation; Studio decides once on a checked image
--- (approved or rejected), an exact one for a variant, and only an approved image is revoked, its replacement an approved image or
--- none; an approval's record never changes;
--- its derivatives are only ever made again (their count rises); each change raises its version by one.
+-- (approved or rejected), an exact one for a variant, and only an approved image is revoked, its
+-- replacement an approved image or none; an approval's record never changes; its derivatives are only
+-- ever made again (their count rises), by the worker alone; each decision raises its version by one,
+-- the worker's record of the derivatives keeps it.
 CREATE FUNCTION app.keep_catalog_image() RETURNS trigger
   LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -169,8 +170,19 @@ BEGIN
     RAISE EXCEPTION 'app.catalog_image: update refused: an image keeps its upload, uploader and creation'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF NEW.version <> OLD.version + 1 THEN
-    RAISE EXCEPTION 'app.catalog_image: update refused: each change raises the version by one'
+  -- Studio's version, for If-Match: each decision raises it by one; the worker's record of the
+  -- derivatives keeps it, so an operator's If-Match still holds after the worker made them.
+  IF ROW(NEW.decision, NEW.kind, NEW.exact_for, NEW.rights_basis, NEW.source, NEW.alt_text, NEW.reason,
+         NEW.replacement_id, NEW.approved_by, NEW.approved_at, NEW.decided_by, NEW.decided_at)
+       IS NOT DISTINCT FROM ROW(OLD.decision, OLD.kind, OLD.exact_for, OLD.rights_basis, OLD.source, OLD.alt_text,
+                                OLD.reason, OLD.replacement_id, OLD.approved_by, OLD.approved_at, OLD.decided_by,
+                                OLD.decided_at) THEN
+    IF NEW.version <> OLD.version THEN
+      RAISE EXCEPTION 'app.catalog_image: update refused: the worker''s record of the derivatives keeps the version'
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+  ELSIF NEW.version <> OLD.version + 1 OR ROW(NEW.derivatives, NEW.sides) IS DISTINCT FROM ROW(OLD.derivatives, OLD.sides) THEN
+    RAISE EXCEPTION 'app.catalog_image: update refused: a decision raises the version by one, and makes no derivatives'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF NEW.decision IS DISTINCT FROM OLD.decision THEN

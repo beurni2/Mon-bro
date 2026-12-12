@@ -57,6 +57,11 @@ export interface StorageAdapter {
   ): Promise<void>;
   /** Removes the objects; one already gone is fine. */
   remove(bucket: string, paths: readonly string[]): Promise<void>;
+  /**
+   * The address anyone reads an object of a public bucket at, past row-level security: the
+   * environment's storage host alone (ADR-010, ADR-046). No call to Storage; never for the private bucket.
+   */
+  publicUrl(bucket: string, path: string): string;
 }
 
 const TIMEOUT_MS = 30_000;
@@ -310,6 +315,10 @@ export function supabaseStorage(
       );
       // Storage answers the list of what it removed, an empty one when nothing was there.
       if (reply.status !== 200) throw faultOf("remove", reply.status, reply.json);
+    },
+
+    publicUrl(bucket, path) {
+      return `${config.base}/object/public/${objectPath(bucket, path)}`;
     },
   };
 }

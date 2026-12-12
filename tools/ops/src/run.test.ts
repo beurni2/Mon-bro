@@ -391,7 +391,7 @@ describe("storage", () => {
     expect(result.calls[0]?.options.input).toBe(`SUPABASE_SECRET_KEY=${ENV.SUPABASE_SECRET_KEY}\n`);
     expect(result.calls[0]?.options.env?.["FLY_API_TOKEN"]).toBe(ENV.FLY_API_TOKEN_API);
     expect(result.said).toEqual([
-      "storage: made monbro-private (private, at most 10000000 bytes, image/jpeg, image/png, application/pdf)",
+      "storage: made monbro-private (private, at most 10000000 bytes, image/jpeg, image/png, image/webp, application/pdf)",
       "storage: made monbro-public (public, at most 2000000 bytes, image/jpeg)",
       "storage: staged SUPABASE_SECRET_KEY on monbro-api-dev, for its next deploy (ops deploy --app api, or the next deploy-dev)",
     ]);

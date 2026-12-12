@@ -432,44 +432,44 @@ describe("an image (app.catalog_image)", () => {
     });
   });
 
-  it("counts its derivatives only up, only while approved, the sides with them", async () => {
+  it("counts its derivatives only up, only while approved, the sides with them, keeping Studio's version", async () => {
     await rolledBack(sql, async (tx) => {
       const usr = await user(tx);
       const waiting = await image(tx, await upload(tx, usr), usr);
-      expect(
-        await sqlState(
-          tx,
-          (sp) =>
-            sp`UPDATE app.catalog_image SET derivatives = 1, sides = ${SIDES}::integer[], version = 2 WHERE id = ${waiting}`,
-        ),
-      ).toBe(REFUSED);
+      const made = (sp: TransactionSql, img: string, derivatives: number, sides: number[], version: number) =>
+        sp`UPDATE app.catalog_image SET derivatives = ${derivatives}, sides = ${sides}::integer[], version = ${version},
+             updated_at = ${LATER} WHERE id = ${img}`;
+      expect(await sqlState(tx, (sp) => made(sp, waiting, 1, SIDES, 1))).toBe(REFUSED);
       const img = await approvedImage(tx, usr);
+      expect(await sqlState(tx, (sp) => made(sp, img, 0, SIDES, 2))).toBe(CHECK);
+      expect(await sqlState(tx, (sp) => made(sp, img, 1, [160, 320], 2))).toBe(CHECK);
+      // The worker's record keeps the version an operator's If-Match names.
+      expect(await sqlState(tx, (sp) => made(sp, img, 1, SIDES, 3))).toBe(REFUSED);
+      await made(tx, img, 1, SIDES, 2);
+      await made(tx, img, 2, SIDES, 2);
+      expect(await sqlState(tx, (sp) => made(sp, img, 1, SIDES, 2))).toBe(REFUSED);
+      // A decision makes none.
+      expect(
+        await sqlState(tx, async (sp) => {
+          await revoke(sp, img, 2);
+          await sp`UPDATE app.catalog_image SET derivatives = 3 WHERE id = ${img}`;
+        }),
+      ).toBe(REFUSED);
       expect(
         await sqlState(
           tx,
-          (sp) => sp`UPDATE app.catalog_image SET sides = ${SIDES}::integer[], version = 3 WHERE id = ${img}`,
+          (
+            sp,
+          ) => sp`UPDATE app.catalog_image SET decision = 'revoked', reason = 'Droits retirés', decided_by = 'usr_admin',
+                       decided_at = ${LATER}, derivatives = 3, version = 3, updated_at = ${LATER} WHERE id = ${img}`,
         ),
-      ).toBe(CHECK);
-      expect(
-        await sqlState(
-          tx,
-          (sp) =>
-            sp`UPDATE app.catalog_image SET derivatives = 1, sides = ${[160, 320]}::integer[], version = 3 WHERE id = ${img}`,
-        ),
-      ).toBe(CHECK);
-      await tx`UPDATE app.catalog_image SET derivatives = 1, sides = ${SIDES}::integer[], version = 3 WHERE id = ${img}`;
-      await tx`UPDATE app.catalog_image SET derivatives = 2, version = 4 WHERE id = ${img}`;
-      expect(
-        await sqlState(tx, (sp) => sp`UPDATE app.catalog_image SET derivatives = 1, version = 5 WHERE id = ${img}`),
       ).toBe(REFUSED);
-      await revoke(tx, img, 4);
-      expect(
-        await sqlState(tx, (sp) => sp`UPDATE app.catalog_image SET derivatives = 3, version = 6 WHERE id = ${img}`),
-      ).toBe(REFUSED);
+      await revoke(tx, img, 2);
+      expect(await sqlState(tx, (sp) => made(sp, img, 3, SIDES, 3))).toBe(REFUSED);
     });
   });
 
-  it("keeps its upload, uploader and creation, raises its version by one each change, and is never deleted", async () => {
+  it("keeps its upload, uploader and creation, raises its version by one each decision, and is never deleted", async () => {
     await rolledBack(sql, async (tx) => {
       const usr = await user(tx);
       const img = await image(tx, await upload(tx, usr), usr);
@@ -478,8 +478,9 @@ describe("an image (app.catalog_image)", () => {
         tx`UPDATE app.catalog_image SET upload_id = ${other}, version = 2 WHERE id = ${img}`,
         tx`UPDATE app.catalog_image SET uploaded_by = 'usr_admin', version = 2 WHERE id = ${img}`,
         tx`UPDATE app.catalog_image SET created_at = ${LATER}, version = 2 WHERE id = ${img}`,
-        tx`UPDATE app.catalog_image SET updated_at = ${LATER} WHERE id = ${img}`,
-        tx`UPDATE app.catalog_image SET updated_at = ${LATER}, version = 3 WHERE id = ${img}`,
+        tx`UPDATE app.catalog_image SET updated_at = ${LATER}, version = 2 WHERE id = ${img}`,
+        approve(tx, img, 0),
+        approve(tx, img, 2),
       ]) {
         expect(await sqlState(tx, () => change)).toBe(REFUSED);
       }

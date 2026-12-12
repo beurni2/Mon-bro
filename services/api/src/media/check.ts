@@ -6,7 +6,8 @@
 // sharp writes no metadata unless asked (`keepMetadata`, `withMetadata`, `keepExif`, `keepIccProfile`
 // are never called here), and decoding refuses a file that only looks like an image. A PDF is kept as
 // it came (FQ37): T14 strips images, and a verification document stays private, read only through
-// Studio's short-lived URLs.
+// Studio's short-lived URLs. A catalog photograph (ADR-046, cat §4.2) may also be WebP, kept as WebP,
+// and is refused as `dimensions` when its checked copy's shorter side is under `minShortSide`.
 //
 // The worker's Machine has 512 MB, and a small file can ask for far more: a 1 MB progressive JPEG of
 // 7 000 by 7 000 pixels in CMYK took 592 MB to check, measured. So the header is read first, and an
@@ -56,7 +57,10 @@ export function decodedBytes(header: { width: number; height: number; channels: 
 sharp.cache(false);
 sharp.concurrency(1);
 
-export type DeclaredType = "image/jpeg" | "image/png" | "application/pdf";
+export type DeclaredType = "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+
+/** Why a file is refused: the contract's `UploadRejection` and `StudioCatalogImage.refusal`. */
+export type Rejection = "type" | "size" | "unreadable" | "dimensions";
 
 export type Checked =
   | {
@@ -66,14 +70,22 @@ export type Checked =
       readonly width?: number;
       readonly height?: number;
     }
-  | { readonly ok: false; readonly rejection: "type" | "size" | "unreadable" };
+  | { readonly ok: false; readonly rejection: Rejection };
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/** The type the file's first bytes say it is, of the three accepted. */
+/** The type the file's first bytes say it is, of the four accepted. */
 export function sniff(bytes: Uint8Array): DeclaredType | undefined {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
   if (bytes.length >= 8 && PNG_SIGNATURE.every((byte, index) => bytes[index] === byte)) return "image/png";
+  // RIFF, the chunk's size, then WEBP (Google's WebP container).
+  if (
+    bytes.length >= 12 &&
+    new TextDecoder("latin1").decode(bytes.subarray(0, 4)) === "RIFF" &&
+    new TextDecoder("latin1").decode(bytes.subarray(8, 12)) === "WEBP"
+  ) {
+    return "image/webp";
+  }
   if (bytes.length >= 5 && new TextDecoder("latin1").decode(bytes.subarray(0, 5)) === "%PDF-") return "application/pdf";
   return undefined;
 }
@@ -83,10 +95,13 @@ function pdfComplete(bytes: Uint8Array): boolean {
   return new TextDecoder("latin1").decode(bytes.subarray(Math.max(0, bytes.length - 1024))).includes("%%EOF");
 }
 
-/** The file as the worker keeps it, or why it's refused. */
+/**
+ * The file as the worker keeps it, or why it's refused. `minShortSide`, for a catalog photograph: the
+ * fewest pixels its checked copy's shorter side may have.
+ */
 export async function checkFile(
   bytes: Uint8Array,
-  declared: { readonly contentType: DeclaredType; readonly byteSize: number },
+  declared: { readonly contentType: DeclaredType; readonly byteSize: number; readonly minShortSide?: number },
 ): Promise<Checked> {
   if (bytes.length !== declared.byteSize) return { ok: false, rejection: "size" };
   if (sniff(bytes) !== declared.contentType) return { ok: false, rejection: "type" };
@@ -106,7 +121,11 @@ export async function checkFile(
       .rotate()
       .resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true });
     const encoded =
-      declared.contentType === "image/jpeg" ? image.jpeg({ quality: 85 }) : image.png({ compressionLevel: 9 });
+      declared.contentType === "image/jpeg"
+        ? image.jpeg({ quality: 85 })
+        : declared.contentType === "image/webp"
+          ? image.webp({ quality: 85 })
+          : image.png({ compressionLevel: 9 });
     written = await encoded.toBuffer({ resolveWithObject: true });
   } catch {
     // A file that won't decode, has more pixels than MAX_PIXELS, or took longer than CHECK_SECONDS.
@@ -114,5 +133,11 @@ export async function checkFile(
     return { ok: false, rejection: "unreadable" };
   }
   if (written.data.length > PRIVATE_BUCKET.fileSizeLimit) return { ok: false, rejection: "size" };
+  if (
+    declared.minShortSide !== undefined &&
+    Math.min(written.info.width, written.info.height) < declared.minShortSide
+  ) {
+    return { ok: false, rejection: "dimensions" };
+  }
   return { ok: true, bytes: new Uint8Array(written.data), width: written.info.width, height: written.info.height };
 }
