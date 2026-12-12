@@ -1,0 +1,197 @@
+// S04 / Avis signalé's decision on Studio's server (app/(studio)/litiges/avis/[id]/steps.ts), with
+// the API client and the viewer's roles replaced: the path, the body and the Idempotency-Key (T54),
+// the doubt kept until its own key answers, what each answer the contract allows does to the page's
+// state, and the state the browser sends back, checked before it's used.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  decide,
+  stateOf,
+  typedOf,
+  UNSENT,
+  type DecisionOutcome,
+  type DecisionState,
+  type Result,
+} from "../app/(studio)/litiges/avis/[id]/steps.ts";
+import { call, type ApiResult } from "./api.ts";
+import { REASON_MAX } from "./command.ts";
+import { contractExample } from "./contract-examples.ts";
+import type { Typed } from "./review-reports.ts";
+
+vi.mock("./api.ts", () => ({ call: vi.fn() }));
+vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
+
+const called = vi.mocked(call);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const REPORT = "rpt_rev_awa_b";
+const REASON = "L’avis décrit une expérience d’achat sans contenu interdit.";
+const KEPT: Typed = { outcome: "kept", reason: REASON };
+
+const ok = (data: unknown): ApiResult<never> => ({ ok: true, status: 201, data: data as never });
+const refusal = (status: number, code: string, param?: string): ApiResult<never> => ({
+  ok: false,
+  kind: "error",
+  status,
+  error: {
+    code,
+    message: "refused",
+    request_id: `req_${code.toLowerCase()}`,
+    ...(param === undefined ? {} : { param }),
+  } as never,
+});
+const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
+const decided = contractExample("decideStudioReviewReport", "kept");
+
+const run = (from: DecisionState, typed: Typed, report = REPORT): Promise<DecisionOutcome> =>
+  decide(from, report, typed, "tok", undefined);
+const stateIn = (outcome: DecisionOutcome): DecisionState => {
+  if (outcome.ended) throw new Error("the session ended");
+  return outcome.state;
+};
+const resultIn = (outcome: DecisionOutcome): Result | undefined => stateIn(outcome).last?.result;
+const rereads = (outcome: DecisionOutcome): boolean => !outcome.ended && outcome.reread;
+const sentWith = (index = 0) => called.mock.calls[index]?.[1];
+
+beforeEach(() => {
+  called.mockReset();
+});
+
+describe("the decision", () => {
+  it("sends the outcome and the reason on the report's own path, with a new key and no If-Match", async () => {
+    called.mockResolvedValueOnce(ok(decided));
+    const outcome = await run(UNSENT, { outcome: "kept", reason: `  ${REASON}  ` });
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(called.mock.calls[0]?.[0]).toBe("decideStudioReviewReport");
+    expect(sentWith()).toMatchObject({
+      method: "post",
+      path: "/v1/studio/review-reports/rpt_rev_awa_b/decision",
+      body: { outcome: "kept", reason: REASON },
+      token: "tok",
+    });
+    expect(sentWith()?.idempotencyKey).toMatch(UUID);
+    expect(sentWith()?.ifMatch).toBeUndefined();
+    expect(resultIn(outcome)).toEqual({ kind: "done" });
+    expect(rereads(outcome)).toBe(true);
+    expect(stateIn(outcome)).toMatchObject({ report: REPORT, command: { key: sentWith()?.idempotencyKey } });
+    expect(stateIn(outcome).unanswered).toBeUndefined();
+  });
+
+  it("sends nothing while the choice or the reason is missing, or the reason is too long", async () => {
+    const none = await run(UNSENT, { outcome: null, reason: "" });
+    expect(resultIn(none)).toEqual({ kind: "missing", fields: ["outcome", "reason"] });
+    const long = await run(UNSENT, { outcome: "hidden", reason: "x".repeat(REASON_MAX + 1) });
+    expect(resultIn(long)).toEqual({ kind: "missing", fields: ["reason"] });
+    // What was typed comes back for the form.
+    expect(stateIn(long).last?.typed.reason).toHaveLength(REASON_MAX + 1);
+    expect(called).not.toHaveBeenCalled();
+    expect(rereads(long)).toBe(false);
+  });
+
+  it("keeps an attempt with no answer in doubt, and sends the same words again under the same key", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = await run(UNSENT, KEPT);
+    const key = sentWith(0)?.idempotencyKey;
+    expect(resultIn(first)).toEqual({ kind: "unknown" });
+    expect(stateIn(first).unanswered).toBe(key);
+    expect(rereads(first)).toBe(false);
+
+    called.mockResolvedValueOnce(ok(decided));
+    const again = await run(stateIn(first), KEPT);
+    expect(sentWith(1)?.idempotencyKey).toBe(key);
+    expect(resultIn(again)).toEqual({ kind: "done" });
+    expect(stateIn(again).unanswered).toBeUndefined();
+  });
+
+  it("sends edited words under a new key, and says a decision found made may be the operator's own", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = await run(UNSENT, KEPT);
+    const key = sentWith(0)?.idempotencyKey;
+
+    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    const edited = await run(stateIn(first), { outcome: "hidden", reason: "Coordonnées dans l’avis." });
+    expect(sentWith(1)?.idempotencyKey).toMatch(UUID);
+    expect(sentWith(1)?.idempotencyKey).not.toBe(key);
+    expect(resultIn(edited)).toEqual({ kind: "conflict", uncertain: true });
+    expect(rereads(edited)).toBe(true);
+    // The words typed stay, for the record.
+    expect(stateIn(edited).last?.typed).toEqual({ outcome: "hidden", reason: "Coordonnées dans l’avis." });
+  });
+
+  it("says a report decided by someone else is decided, with no doubt of its own", async () => {
+    called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
+    const outcome = await run(UNSENT, KEPT);
+    expect(resultIn(outcome)).toEqual({ kind: "conflict", uncertain: false });
+    expect(rereads(outcome)).toBe(true);
+  });
+
+  it("answers each other refusal: gone, forbidden, the session's end, a reason refused, a key conflict", async () => {
+    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
+    const gone = await run(UNSENT, KEPT);
+    expect(resultIn(gone)).toEqual({ kind: "gone" });
+    // Said where the form was: the page's own missing state would take the panel and the focus away.
+    expect(rereads(gone)).toBe(false);
+
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(resultIn(await run(UNSENT, KEPT))).toEqual({
+      kind: "forbidden",
+      roles: ["support"],
+      reference: "req_forbidden",
+    });
+
+    called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
+    expect(await run(UNSENT, KEPT)).toEqual({ ended: true });
+
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
+    expect(resultIn(await run(UNSENT, KEPT))).toEqual({ kind: "missing", fields: ["reason"] });
+
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "outcome"));
+    expect(resultIn(await run(UNSENT, KEPT))).toEqual({ kind: "refused", reference: "req_invalid_request" });
+
+    // A key conflict says a command was made under the key: the doubt stays, and the next send gets
+    // a new key.
+    called.mockResolvedValueOnce(unreachable);
+    const doubt = await run(UNSENT, KEPT);
+    const key = stateIn(doubt).command?.key;
+    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
+    const mismatch = await run(stateIn(doubt), KEPT);
+    expect(resultIn(mismatch)).toEqual({ kind: "refused", reference: "req_idempotency_mismatch" });
+    expect(stateIn(mismatch).unanswered).toBe(key);
+    expect(stateIn(mismatch).command).toMatchObject({ sentFor: null });
+    expect(stateIn(mismatch).command?.key).not.toBe(key);
+  });
+
+  it("never sends another report's key: a state from another page starts over", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = await run(UNSENT, KEPT, "rpt_other");
+    const key = sentWith(0)?.idempotencyKey;
+    called.mockResolvedValueOnce(ok(decided));
+    await run(stateIn(first), KEPT);
+    expect(sentWith(1)?.idempotencyKey).not.toBe(key);
+    expect(sentWith(1)?.path).toBe("/v1/studio/review-reports/rpt_rev_awa_b/decision");
+  });
+});
+
+describe("what the browser sends back", () => {
+  it("keeps the report, its key and the doubt, and nothing else", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const state = stateIn(await run(UNSENT, KEPT));
+    const back = stateOf(JSON.parse(JSON.stringify(state)));
+    expect(back).toEqual({ report: REPORT, command: state.command, unanswered: state.unanswered });
+    expect(back.last).toBeUndefined();
+  });
+
+  it("starts over from anything malformed", () => {
+    const command = { key: "6f1d2c1e-1b2a-4c3d-8e4f-0a1b2c3d4e5f", sentFor: null };
+    expect(stateOf(null)).toEqual(UNSENT);
+    expect(stateOf({ report: "../x", command })).toEqual(UNSENT);
+    expect(stateOf({ report: REPORT, command: { key: "not-a-key", sentFor: null } })).toEqual(UNSENT);
+    expect(stateOf({ report: REPORT, command, unanswered: "nope" })).toEqual({ report: REPORT, command });
+  });
+
+  it("takes what the form sent: a known outcome and the reason kept to a little more than the contract takes", () => {
+    expect(typedOf({ outcome: "hidden", reason: REASON })).toEqual({ outcome: "hidden", reason: REASON });
+    expect(typedOf({ outcome: "deleted", reason: 12 })).toEqual({ outcome: null, reason: "" });
+    expect(typedOf({ outcome: null, reason: "x".repeat(2000) }).reason).toHaveLength(REASON_MAX + 100);
+  });
+});
