@@ -1,16 +1,19 @@
 // The headers every Studio answer carries (docs/TECH-DESIGN.md section 5; spec §32): a strict
-// content security policy with a fresh nonce for Next's own scripts and nothing from another
-// origin, no caching (every page holds staff data), no referrer to any other origin, no framing,
-// and no indexing.
+// content security policy with a fresh nonce for Next's own scripts and nothing from another origin
+// but the project's storage, for the photo library's images and uploads (src/config.ts
+// storageOrigin; ADR-046), no caching (every page holds staff data), no referrer to any other
+// origin, no framing, and no indexing.
 
-export function contentSecurityPolicy(nonce: string, dev: boolean): string {
+/** `storage`: the one storage origin, or null for none. */
+export function contentSecurityPolicy(nonce: string, dev: boolean, storage: string | null = null): string {
+  const also = storage === null ? "" : ` ${storage}`;
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self'${dev ? " 'unsafe-inline'" : ` 'nonce-${nonce}'`}`,
-    "img-src 'self'",
+    `img-src 'self'${also}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${also}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

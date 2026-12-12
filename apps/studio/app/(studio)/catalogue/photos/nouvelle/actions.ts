@@ -1,0 +1,28 @@
+"use server";
+// S02 / Photothèque's upload action (./steps.ts): where the browser may put the file the page names
+// by its type, its size and its SHA-256. The ticket goes back to the page alone. A session the API
+// no longer takes is forgotten, and the sign-in says so.
+import { redirect } from "next/navigation";
+
+import { storageOrigin } from "../../../../../src/config.ts";
+import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { endSession } from "../../../../../src/sign-out.ts";
+import { askTicket, factsOf, uploadStateOf, type TicketOutcome } from "./steps.ts";
+
+/** The outcomes the page sees: the session's end never reaches it. */
+export type PageOutcome = Exclude<TicketOutcome, { readonly kind: "ended" }>;
+
+export async function ticketStep(previous: unknown, file: unknown): Promise<PageOutcome> {
+  const from = uploadStateOf(previous);
+  const facts = factsOf(file);
+  // A file Studio's page wouldn't send: the page's own check says why before it asks.
+  if (facts === null) return { kind: "file", state: from, problem: "type" };
+  const session = await sessionState();
+  if (session === null) redirect("/connexion");
+  const outcome = await askTicket(from, facts, session.access_token, await mockCookie(), storageOrigin());
+  if (outcome.kind === "ended") {
+    await endSession();
+    redirect("/connexion?motif=session");
+  }
+  return outcome;
+}

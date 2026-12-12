@@ -4,7 +4,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import { describe, expect, it } from "vitest";
 
 import { call, mockPrefer, type ApiErrorBody } from "./api.ts";
-import { apiUrl, ConfigError, mockMode, MOCK_API_URL, showsFixtures } from "./config.ts";
+import { apiUrl, ConfigError, mockMode, MOCK_API_URL, showsFixtures, storageOrigin } from "./config.ts";
 import { duration } from "./format.ts";
 import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
 import { burkinaNumber, sixDigits } from "./phone.ts";
@@ -186,6 +186,27 @@ describe("call", () => {
   });
 });
 
+describe("the storage origin", () => {
+  it("is SUPABASE_URL's origin when it is an HTTPS address of its own", () => {
+    expect(storageOrigin({ SUPABASE_URL: "https://ref.supabase.co" })).toBe("https://ref.supabase.co");
+    expect(storageOrigin({ SUPABASE_URL: "https://ref.supabase.co/" })).toBe("https://ref.supabase.co");
+  });
+
+  it("is none without it, or for anything else", () => {
+    for (const value of [
+      undefined,
+      "",
+      "http://ref.supabase.co",
+      "https://user:pw@ref.supabase.co",
+      "https://ref.supabase.co/storage",
+      "https://ref.supabase.co/?x=1",
+      "ref.supabase.co",
+    ]) {
+      expect(storageOrigin(value === undefined ? {} : { SUPABASE_URL: value })).toBeNull();
+    }
+  });
+});
+
 describe("headers", () => {
   it("allow no inline script or style in production, and only this origin", () => {
     const csp = contentSecurityPolicy("abc", false);
@@ -197,6 +218,16 @@ describe("headers", () => {
     expect(FIXED_HEADERS["Cache-Control"]).toBe("private, no-store");
     expect(FIXED_HEADERS["Referrer-Policy"]).toBe("same-origin");
     expect(FIXED_HEADERS["Strict-Transport-Security"]).toBe("max-age=63072000; includeSubDomains");
+    expect(csp).toContain("img-src 'self';");
+    expect(csp).toContain("connect-src 'self';");
+  });
+
+  it("name the one storage origin for images and uploads, and nothing else", () => {
+    const csp = contentSecurityPolicy("abc", false, "https://ref.supabase.co");
+    expect(csp).toContain("img-src 'self' https://ref.supabase.co;");
+    expect(csp).toContain("connect-src 'self' https://ref.supabase.co;");
+    expect(csp).toContain("default-src 'self';");
+    expect(csp).toContain("form-action 'self';");
   });
 });
 
