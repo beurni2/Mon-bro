@@ -34,6 +34,7 @@ import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches } from "../screens/Searches.tsx";
+import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
 import {
   CatalogSearch,
   ProposalForm,
@@ -81,7 +82,7 @@ import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
-import { fixtures, labCatalog, labMerchant, labProducts, labServerTime } from "../../fixtures/lab.ts";
+import { fixtures, labCatalog, labFind, labMerchant, labProducts, labServerTime } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
@@ -605,6 +606,30 @@ const switchBranch = (question: KeepQuestion | null) =>
       question={question}
     />,
   );
+/** B05 for Ben, as handoff 3's part 1 F02, F04 and F05 draw it; a guest's results (built from
+ * components) count nothing. */
+const findResults = (props: Partial<FindResultsProps>) => (
+  <FindResults
+    onBack={noop}
+    words={labFind.words}
+    onWords={noop}
+    onSearch={noop}
+    zones={fixtures.zones}
+    results={labFind.results}
+    onRetry={noop}
+    counts={labFind.counts}
+    onFamily={noop}
+    onChoose={noop}
+    onKeepDraft={noop}
+    now={labFind.now}
+    {...props}
+  />
+);
+/** B05 / Modèle à préciser, as F03 draws it. */
+const findFamily = () => (
+  <FindFamily onBack={noop} family={labFind.family} onRetry={noop} onChoose={noop} onKeepAll={noop} />
+);
+
 /** FQ35's default capabilities for a manager. */
 const managerCapabilities = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
 
@@ -673,6 +698,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B04-peu-d-offres": () => home(),
   "B04-peu-d-offres-bas": () => atEnd(home()),
   "B04-donnees-anciennes": () => home(true),
+  "B05-resultats": () => findResults({}),
+  "B05-resultats-bas": () => atEnd(findResults({})),
+  "B05-modele-a-preciser": () => findFamily(),
+  "B05-modele-a-preciser-bas": () => atEnd(findFamily()),
+  "B05-aucun-resultat": () => findResults({ words: labFind.noneWords, results: [], counts: null }),
+  "B05-brouillon-hors-ligne": () =>
+    findResults({ results: null, counts: null, stopped: { kind: "offline", keptAt: labFind.keptAt } }),
+  "B05-recherche-invite": () => findResults({ counts: null }),
+  "B05-chargement": () => findResults({ results: null, counts: null, loading: true }),
+  "B05-erreur": () => findResults({ results: null, counts: null, stopped: { kind: "failed" } }),
   "B08-aucune-recherche": () => (
     <WithTabs active="recherches">
       <Searches zones={fixtures.zones} />

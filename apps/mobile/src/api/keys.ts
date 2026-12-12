@@ -25,6 +25,15 @@ export const keys = {
   brands: (filters: string) => ["brands", filters] as const,
   /** One catalog v2 variant (F06): memory only. */
   entry: (entryId: string) => ["entry", entryId] as const,
+  /** Trouve-moi ça's catalog search (B05), by the buyer's words: kept in memory only. */
+  findSearch: (words: string) => ["find-search", words] as const,
+  /** A catalog family read with its models (B05 / Modèle à préciser): memory only. */
+  family: (familyId: string) => ["family", familyId] as const,
+  /** Registration counts for some entries in the buyer's zones, by those zones too so a change of
+   * Mes zones reads them again (B05): memory only, of the moment. */
+  counts: (zones: string, entryIds: string) => ["counts", zones, entryIds] as const,
+  /** Trouve-moi ça's draft, read from the phone (src/requests/draft.ts): never persisted. */
+  findDraft: (tag: string) => ["find-draft", tag] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

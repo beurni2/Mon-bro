@@ -110,12 +110,15 @@ export function SearchField({
   label,
   value,
   onChange,
+  onSubmit,
   maxLength,
   testID,
 }: {
   label: string;
   value: string;
   onChange: (text: string) => void;
+  /** The keyboard's search key: for a search sent only when asked (B05), not as the words change. */
+  onSubmit?: (() => void) | undefined;
   maxLength?: number;
   testID?: string;
 }) {
@@ -140,6 +143,7 @@ export function SearchField({
           accessibilityLabel={label}
           autoCorrect={false}
           returnKeyType="search"
+          onSubmitEditing={onSubmit}
           style={[styles.input, styles.grow]}
         />
       </View>

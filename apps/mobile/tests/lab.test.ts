@@ -98,6 +98,22 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
+test("B05's states each sit beside their own frame of handoff 3 (app/st2-requests)", () => {
+  const framed: [string, string][] = [
+    ["B05-resultats", "B05-resultats"],
+    ["B05-resultats-bas", "B05-resultats"],
+    ["B05-modele-a-preciser", "B05-modele-a-preciser"],
+    ["B05-modele-a-preciser-bas", "B05-modele-a-preciser"],
+    ["B05-aucun-resultat", "B05-aucun-resultat"],
+    ["B05-brouillon-hors-ligne", "B05-brouillon-hors-ligne"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  // Built from components: a guest's results, the search being read and a search that failed.
+  for (const id of ["B05-recherche-invite", "B05-chargement", "B05-erreur"])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
 test("B03's states each sit beside their own frame of handoff 1 (app/st1-preferences)", () => {
   for (const id of [
     "B03-nom-et-ville",

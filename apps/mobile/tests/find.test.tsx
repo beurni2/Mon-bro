@@ -1,0 +1,393 @@
+// B05 · Trouve-moi ça as a buyer uses it (docs/plans/stage-2-app-requests.md, part 4a), over Expo
+// Router's testing library and the fake API in tests/fake-api.ts:
+// - the results are catalog entries alone, each photo labelled or the labelled placeholder (T66,
+//   T71, FQ52); the search is sent when the buyer asks, with its words and at most 20 results;
+// - a signed-in buyer's counts come from one `POST /v1/catalog/counts` of the page's ids, an entry
+//   left out counting zero; a guest's search sends none and shows none (ai §7.3, T73);
+// - choosing a model, or a family with "Garder toutes les marques", keeps it in the draft; coming
+//   back opens on the draft's words, searched again;
+// - offline, the words are kept on the phone with their time and nothing is sent; a failed search
+//   says so, and "Réessayer" searches again; leaving by Android's Back keeps the words typed;
+// - a count is drawn only as the server answered it for Mes zones: none for an entry it left out,
+//   read again when Mes zones change, none once a refresh failed;
+// - the draft is read only by the session that wrote it, for 7 days at most, and goes at sign-out.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { onlineManager } from "@tanstack/react-query";
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { router as navigation } from "expo-router";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+
+import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
+import { tb } from "../src/copy/index.ts";
+import { KEPT_DAYS, readDraft, saveDraft } from "../src/requests/draft.ts";
+import { clearAccount, FIND_DRAFT } from "../src/session/storage.ts";
+import {
+  app,
+  ben,
+  HISENSE,
+  installFakeApi,
+  ouaga2000,
+  pressBack,
+  refusal,
+  removeFakeApi,
+  reply,
+  sent,
+  session,
+  TCL,
+  TV_FAMILY,
+  world,
+} from "./fake-api.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+
+beforeEach(installFakeApi);
+afterEach(removeFakeApi);
+afterAll(() => {
+  queryClient.clear();
+});
+
+const TAG = "tag-ben";
+
+function signIn() {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: TAG }));
+  world.profile = ben();
+}
+
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
+async function open(url = "/trouve-moi-ca") {
+  await renderRouter(app, { initialUrl: url });
+  await settle();
+}
+
+async function search(words: string) {
+  await fireEvent.changeText(await screen.findByTestId("find-words"), words);
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+}
+
+const kept = async () => {
+  const raw = await AsyncStorage.getItem(FIND_DRAFT);
+  return raw === null ? null : (JSON.parse(raw) as { tag: string; draft: Record<string, unknown> });
+};
+
+const representative = tb("find.photoNoneSpoken", { kind: tb("find.photoKind.representative") });
+const exact = tb("find.photoNoneSpoken", { kind: tb("find.photoKind.exact") });
+
+test("a signed-in buyer's search shows the catalog's family and models, each photo labelled, counted once in Mes zones", async () => {
+  signIn();
+  world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2, [TCL.id]: 0 };
+  await open();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(0);
+  await search("  smart tv 43 ");
+
+  // One search, with the words and the page's size, not sent before the buyer asked.
+  const searches = sent("GET", "/v1/catalog/entries");
+  expect(searches).toHaveLength(1);
+  const query = new URLSearchParams(searches[0]?.query);
+  expect(query.get("q")).toBe("smart tv 43");
+  expect(query.get("limit")).toBe("20");
+  expect(query.get("kind")).toBeNull();
+
+  expect(screen.getByText(tb("find.choose"))).toBeTruthy();
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByText(tb("find.family"))).toBeTruthy();
+  expect(screen.getByText(tb("find.allBrands"))).toBeTruthy();
+  expect(screen.getByLabelText(representative)).toBeTruthy();
+  expect(screen.getAllByLabelText(exact)).toHaveLength(2);
+  expect(screen.getByText("Hisense 43″ Smart TV Wi-Fi")).toBeTruthy();
+  expect(screen.getByText("TCL 43″ Smart TV Wi-Fi")).toBeTruthy();
+  expect(screen.getByLabelText(`${tb("find.brand")}, Hisense`)).toBeTruthy();
+
+  // The counts: one read of the page's ids; zero as zero.
+  const counts = sent("POST", "/v1/catalog/counts");
+  expect(counts).toHaveLength(1);
+  expect(counts[0]?.body).toEqual({ entry_ids: [TV_FAMILY.id, HISENSE.id, TCL.id] });
+  expect(screen.getByText(tb("find.countFamily", { count: 3 }))).toBeTruthy();
+  expect(screen.getByText(tb("find.countNote"))).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
+  expect(screen.getByTestId(`find-count-${TCL.id}`).props.children).toBe(tb("find.modelCountNone"));
+  expect(screen.getByText(tb("find.notAdded"))).toBeTruthy();
+  expect(screen.getByTestId("find-zones")).toBeTruthy();
+
+  // Catalog entries alone: no price, no shop, no plan, and nothing read but the search and counts.
+  expect(screen.queryByText(/F\sCFA/)).toBeNull();
+  const reads = new Set(world.calls.map((call) => call.path));
+  expect([...reads].filter((path) => path.startsWith("/v1/catalog")).sort()).toEqual([
+    "/v1/catalog/counts",
+    "/v1/catalog/entries",
+  ]);
+  expect([...reads].some((path) => /offers|plans|branches|prices|intents/.test(path))).toBe(false);
+
+  // The search is kept in Trouve-moi ça's draft, under this session.
+  expect(await kept()).toMatchObject({ tag: TAG, draft: { words: "smart tv 43", chosen: null } });
+});
+
+test("an entry the counts' answer leaves out draws no count, and one count alone has no note", async () => {
+  signIn();
+  world.counts = { [HISENSE.id]: 2 };
+  await open();
+  await search("smart tv");
+  expect(sent("POST", "/v1/catalog/counts")).toHaveLength(1);
+  expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
+  expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
+  expect(screen.queryByTestId(`find-count-${TCL.id}`)).toBeNull();
+  expect(screen.queryByText(tb("find.notAdded"))).toBeNull();
+});
+
+test("the counts are read again when Mes zones change, and none is drawn once a refresh failed", async () => {
+  signIn();
+  world.counts = { [TV_FAMILY.id]: 3 };
+  await open();
+  await search("smart tv");
+  expect(sent("POST", "/v1/catalog/counts")).toHaveLength(1);
+  expect(screen.getByTestId(`find-count-${TV_FAMILY.id}`)).toBeTruthy();
+
+  // Ben adds Ouaga 2000 elsewhere: the profile read again, the counts too, for the new zones.
+  world.profile = { ...world.profile, zones: [...world.profile.zones, ouaga2000], version: 5 };
+  world.counts = { [TV_FAMILY.id]: 4 };
+  await act(() => {
+    void queryClient.invalidateQueries({ queryKey: keys.me() });
+  });
+  await settle();
+  expect(sent("POST", "/v1/catalog/counts")).toHaveLength(2);
+  expect(screen.getByText(tb("find.countFamily", { count: 4 }))).toBeTruthy();
+
+  // A refresh that fails leaves no number standing as if current.
+  const failed = () => refusal(500, "INTERNAL");
+  reply("POST /v1/catalog/counts", failed(), failed(), failed());
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: ["counts"] });
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+});
+
+test("a guest's search sends no count and shows none", async () => {
+  world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2 };
+  await open();
+  await search("smart tv");
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(sent("POST", "/v1/catalog/counts")).toHaveLength(0);
+  expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
+  expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByText(tb("find.notAdded"))).toBeNull();
+  expect(await kept()).toMatchObject({ tag: "guest", draft: { words: "smart tv" } });
+});
+
+test("a model chosen from the results is kept in the draft with its version, and Trouve-moi ça closes", async () => {
+  signIn();
+  await open();
+  await search("smart tv");
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await kept()).toMatchObject({
+    tag: TAG,
+    draft: { words: "smart tv", chosen: { kind: "variant", id: HISENSE.id, title: HISENSE.title, version: 1 } },
+  });
+});
+
+test("Modèle à préciser shows the family's models and what it fixes; Garder toutes les marques keeps the family", async () => {
+  signIn();
+  await open();
+  await search("smart tv");
+  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
+  await settle();
+  expect(await screen.findByTestId("find-family")).toBeTruthy();
+  expect(screen.getByText(tb("find.precise"))).toBeTruthy();
+  expect(screen.getByTestId(`find-model-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-model-${TCL.id}`)).toBeTruthy();
+  const family = within(screen.getByTestId("find-family-card"));
+  expect(family.getByLabelText(`Smart TV, ${tb("find.required")}`)).toBeTruthy();
+  expect(family.getByLabelText(`Wi-Fi, ${tb("find.required")}`)).toBeTruthy();
+  expect(family.getByLabelText("Écran, 43 pouces")).toBeTruthy();
+  expect(within(screen.getByTestId(`find-model-${HISENSE.id}`)).getByLabelText("Smart TV, Oui")).toBeTruthy();
+  expect(screen.getByText(tb("find.keepChoice"))).toBeTruthy();
+  // The family's page counts nothing: its frame draws no count.
+  expect(sent("POST", "/v1/catalog/counts")).toHaveLength(1);
+
+  await fireEvent.press(screen.getByTestId("find-keep-all"));
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await kept()).toMatchObject({
+    draft: { words: "smart tv", chosen: { kind: "family", id: TV_FAMILY.id, title: TV_FAMILY.title, version: 1 } },
+  });
+});
+
+test("a model chosen on Modèle à préciser is kept without a version: its family's list names none", async () => {
+  signIn();
+  await open();
+  await search("smart tv");
+  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`find-choose-${TCL.id}`));
+  await settle();
+  const note = await kept();
+  expect(note?.draft.chosen).toEqual({ kind: "variant", id: TCL.id, title: TCL.title });
+});
+
+test("a family no longer in the catalog, or an id that isn't a family, says so", async () => {
+  signIn();
+  await open(`/trouve-moi-ca/famille?id=${HISENSE.id}`);
+  expect(await screen.findByTestId("find-family-gone")).toBeTruthy();
+  expect(screen.queryByTestId("find-keep-all")).toBeNull();
+});
+
+test("an archived family says it's gone, though its models stay readable alone", async () => {
+  signIn();
+  world.families = [{ ...TV_FAMILY, status: "archived" }];
+  await open(`/trouve-moi-ca/famille?id=${TV_FAMILY.id}`);
+  expect(await screen.findByTestId("find-family-gone")).toBeTruthy();
+  expect(screen.queryByTestId("find-keep-all")).toBeNull();
+  expect(screen.queryByTestId(`find-model-${HISENSE.id}`)).toBeNull();
+});
+
+test("a family the catalog answers NOT_FOUND for says it's gone", async () => {
+  signIn();
+  world.families = [];
+  await open(`/trouve-moi-ca/famille?id=${TV_FAMILY.id}`);
+  expect(await screen.findByTestId("find-family-gone")).toBeTruthy();
+  expect(screen.queryByTestId("find-family-stopped")).toBeNull();
+});
+
+test("Android's Back keeps the words typed, not yet searched", async () => {
+  signIn();
+  await open("/accueil");
+  await act(() => {
+    navigation.push("/trouve-moi-ca");
+  });
+  await settle();
+  await fireEvent.changeText(await screen.findByTestId("find-words"), "ventilateur");
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(0);
+  expect(await kept()).toMatchObject({ tag: TAG, draft: { words: "ventilateur", chosen: null } });
+});
+
+test("coming back opens on the draft's words, searched again", async () => {
+  signIn();
+  await saveDraft(TAG, { words: "smart tv", chosen: null, keptAt: new Date(Date.now() - 60_000).toISOString() });
+  await open();
+  expect(screen.getByTestId("find-words").props.value).toBe("smart tv");
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+});
+
+test("offline, the words are kept with their time and nothing is sent; Réessayer searches once online", async () => {
+  signIn();
+  await open();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await search("smart tv");
+  expect(screen.getByTestId("find-offline")).toBeTruthy();
+  expect(screen.getByText(tb("find.offlineTitle"))).toBeTruthy();
+  expect(screen.getByText(tb("find.offlineBody"))).toBeTruthy();
+  expect(screen.getByText(tb("find.offlineLater"))).toBeTruthy();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(0);
+  const note = await kept();
+  expect(note?.draft.words).toBe("smart tv");
+  const keptAt = new Date(String(note?.draft.keptAt));
+  // The kept time, in branch time, and in full to a screen reader (T4).
+  const line = screen.getByTestId("find-kept-at");
+  expect(line.props.children).toBe(tb("find.keptAt", { date: formatDateTime(keptAt, { now: new Date() }) }));
+  expect(line.props.accessibilityLabel).toBe(tb("find.keptAt", { date: formatFullDateTime(keptAt) }));
+
+  // Réessayer while still offline sends nothing; the search goes once the phone is online.
+  await fireEvent.press(screen.getByTestId("find-retry"));
+  await settle();
+  expect(screen.getByTestId("find-offline")).toBeTruthy();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(0);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  expect(screen.queryByTestId("find-offline")).toBeNull();
+  expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+});
+
+test("offline with words the phone couldn't keep, the panel claims nothing kept", async () => {
+  signIn();
+  await open();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  jest.spyOn(AsyncStorage, "setItem").mockRejectedValueOnce(new Error("full"));
+  await search("smart tv");
+  expect(screen.getByTestId("find-offline")).toBeTruthy();
+  expect(screen.queryByText(tb("find.offlineTitle"))).toBeNull();
+  expect(screen.getByText(tb("find.familyOfflineTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("find-kept-at")).toBeNull();
+  expect(await kept()).toBeNull();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+});
+
+test("a search that fails says so, and Réessayer searches again", async () => {
+  const failed = () => refusal(500, "INTERNAL");
+  reply("GET /v1/catalog/entries", failed(), failed(), failed());
+  signIn();
+  await open();
+  await search("smart tv");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10_000);
+  });
+  expect(screen.getByTestId("find-failed")).toBeTruthy();
+  expect(screen.getByText(tb("find.failedTitle"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("find-retry"));
+  await settle();
+  expect(screen.queryByTestId("find-failed")).toBeNull();
+  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+});
+
+test("no match: Aucun produit trouvé, and Garder mon brouillon keeps the words and closes", async () => {
+  signIn();
+  await open();
+  await search("riz parfumé");
+  expect(screen.getByText(tb("find.noneTitle"))).toBeTruthy();
+  expect(screen.getByTestId("find-none").props.children).toBe(tb("find.noneBody"));
+  expect(sent("POST", "/v1/catalog/counts")).toHaveLength(0);
+  await fireEvent.press(screen.getByTestId("find-keep-draft"));
+  await settle();
+  expect(await screen.findByTestId("home")).toBeTruthy();
+  expect(await kept()).toMatchObject({ draft: { words: "riz parfumé", chosen: null } });
+});
+
+test("the draft is read only by the session that wrote it, never trusted when altered, and goes at sign-out", async () => {
+  const at = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  await saveDraft("tag-a", { words: "smart tv", chosen: null, keptAt: at });
+  expect(await readDraft("tag-a")).toEqual({ words: "smart tv", chosen: null, keptAt: at });
+  // Another session's note is deleted, not read.
+  expect(await readDraft("tag-b")).toBeNull();
+  expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
+
+  // A note the app didn't write: a chosen entry with an odd id, a title too long, words too long, a
+  // version under 1; and one kept more than 7 days ago.
+  const now = Date.now();
+  const longAgo = new Date(now - (KEPT_DAYS * 24 + 1) * 60 * 60 * 1000).toISOString();
+  const recent = new Date(now - 60 * 60 * 1000).toISOString();
+  for (const draft of [
+    { words: "tv", chosen: { kind: "variant", id: "../x", title: "TV" }, keptAt: recent },
+    { words: "tv", chosen: { kind: "variant", id: "v1", title: "T".repeat(201) }, keptAt: recent },
+    { words: "x".repeat(101), chosen: null, keptAt: recent },
+    { words: "tv", chosen: { kind: "variant", id: "v1", title: "TV", version: 0 }, keptAt: recent },
+    { words: "tv", chosen: null, keptAt: longAgo },
+  ]) {
+    await AsyncStorage.setItem(FIND_DRAFT, JSON.stringify({ tag: "tag-a", draft }));
+    expect(await readDraft("tag-a")).toBeNull();
+    expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
+  }
+
+  await saveDraft("tag-a", { words: "smart tv", chosen: null, keptAt: at });
+  await clearAccount();
+  expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
+});
