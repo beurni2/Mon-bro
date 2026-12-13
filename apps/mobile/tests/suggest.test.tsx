@@ -453,7 +453,9 @@ test("Informations demandées: a suggestion that moved meanwhile is read again a
   // Another phone answered meanwhile: the version moved.
   suggestion.version = 3;
   await press("suggestion-answer-send");
-  expect(screen.getByTestId("suggestion-said").props.children).toBe(tb("suggest.view.changed"));
+  const said = within(screen.getByTestId("suggestion-said"));
+  expect(said.getByText(tb("suggest.view.changed"))).toBeTruthy();
+  expect(said.getByText(tb("suggest.view.changedBody"))).toBeTruthy();
   expect(value("suggestion-answer")).toBe("Oui.");
   await settle();
   // Read again: the next try goes with the version read, under a new key.
@@ -473,7 +475,9 @@ test("Informations demandées: one Studio decided meanwhile is read again and sh
   await settle();
   expect(await screen.findByTestId("suggestion-refused")).toBeTruthy();
   // No question waits any more: it says it changed, without asking to read before answering.
-  expect(screen.getByTestId("suggestion-said").props.children).toBe(tb("suggest.view.moved"));
+  const said = within(screen.getByTestId("suggestion-said"));
+  expect(said.getByText(tb("suggest.view.changed"))).toBeTruthy();
+  expect(said.queryByText(tb("suggest.view.changedBody"))).toBeNull();
   expect(screen.getByText("Produit hors catalogue.")).toBeTruthy();
 });
 

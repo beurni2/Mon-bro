@@ -309,7 +309,7 @@ export function SuggestionCard({
       </View>
       <Txt variant="strong">{suggestion.product}</Txt>
       <View style={styles.inline}>
-        <Icon name="clock" size={20} color={color.secondary} />
+        <Icon name="clock" size={20} color={color.ink} />
         <Txt variant="fine" accessibilityLabel={sentOn(suggestion.sentAt.spoken)} style={styles.grow}>
           {sentOn(suggestion.sentAt.text)}
         </Txt>
@@ -386,7 +386,9 @@ export type SuggestionViewProps = {
   /** Offline, with what was read before. */
   stale?: Stale | null | undefined;
   /** What changed under a command ("Ta suggestion a changé entre-temps…"), or the answer sent. */
-  said?: { text: string; tone: "changed" | "done" } | null | undefined;
+  /** The last answer's word: sent, or the suggestion moved meanwhile (with what to do, if anything). */
+  said?:
+    { text: string; tone: "done" } | { text: string; body?: string | undefined; tone: "changed" } | null | undefined;
   /** F27, while the suggestion waits for the buyer's answer. */
   answer?: AnswerForm | undefined;
   /** F28: "Vérifier le produit et reprendre". */
@@ -405,9 +407,12 @@ function Said({ said }: { said: SuggestionViewProps["said"] }) {
       </View>
     </Card>
   ) : (
-    <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="suggestion-said">
-      {said.text}
-    </Txt>
+    // A change made elsewhere, not a failure: said as news, as B08 / Recherche changée says it.
+    <View accessibilityLiveRegion="polite">
+      <StatusCard icon="info" title={said.text} testID="suggestion-said">
+        {said.body ? <Txt>{said.body}</Txt> : null}
+      </StatusCard>
+    </View>
   );
 }
 
@@ -475,8 +480,8 @@ export function SuggestionView(props: SuggestionViewProps) {
             <Txt variant="section">{tb("suggest.view.from")}</Txt>
             <Txt>{request.message}</Txt>
             <View style={styles.inline}>
-              <Icon name="clock" size={20} color={color.forest} />
-              <Txt variant="strong" tone="forest" accessibilityLabel={request.at.spoken} testID="suggestion-request-at">
+              <Icon name="clock" size={20} color={color.ink} />
+              <Txt variant="fine" accessibilityLabel={request.at.spoken} testID="suggestion-request-at">
                 {request.at.text}
               </Txt>
             </View>
@@ -542,7 +547,7 @@ export function SuggestionView(props: SuggestionViewProps) {
         </StatusCard>
         {entry ? (
           <Card testID="suggestion-entry">
-            <EntryPhoto entry={entry} size="wide" />
+            <EntryPhoto entry={entry} size="full" />
             <Txt variant="section">{entry.title}</Txt>
             <Txt variant="sub">{tb("suggest.view.official")}</Txt>
             {rows.length > 0 ? <Rows bare rows={rows} /> : null}

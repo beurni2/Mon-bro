@@ -40,18 +40,20 @@ export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { k
 const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "family" ? "representative" : "exact");
 
 /** The entry's catalog photo with its label, or the labelled placeholder (FQ56): `small` beside a
- * family's title, `wide` across a model's card. */
-export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" }) {
+ * family's title, `wide` across a model's card, `full` across B08 / Produit ajouté's card (F28),
+ * whose placeholder is as tall as the photo would be (4:3), or taller for large text. */
+export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" | "wide" | "full" }) {
+  const { fontScale } = useWindowDimensions();
   const kind = tb(`find.photoKind.${photoKind(entry)}`);
-  const box = [styles.photo, size === "wide" ? styles.photoWide : styles.photoSmall];
+  const box = [styles.photo, size === "small" ? styles.photoSmall : styles.photoWide];
   if (entry.image) {
     const alt = entry.image.alt.trim();
     return (
       <View style={box} testID={`find-photo-${entry.id}`}>
         <Image
-          source={{ uri: size === "wide" ? entry.image.wide : entry.image.thumb }}
+          source={{ uri: size === "small" ? entry.image.thumb : entry.image.wide }}
           resizeMode="contain"
-          style={size === "wide" ? styles.imageWide : styles.imageSmall}
+          style={size === "small" ? styles.imageSmall : styles.imageWide}
           accessible
           accessibilityLabel={alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind })}
         />
@@ -64,7 +66,7 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: "small" |
   }
   return (
     <View
-      style={[box, styles.dashed]}
+      style={[box, styles.dashed, size === "full" && fontScale <= 1.3 ? styles.missingFull : null]}
       accessible
       accessibilityLabel={tb("find.photoNoneSpoken", { kind })}
       testID={`find-photo-${entry.id}`}
@@ -447,6 +449,7 @@ const styles = StyleSheet.create({
   // at 104, abad38c's shots).
   photoSmall: { minWidth: 104, minHeight: 120 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
+  missingFull: { aspectRatio: 4 / 3 },
   dashed: { borderWidth: 1.5, borderStyle: "dashed", borderColor: hairline.card, backgroundColor: color.cream },
   imageSmall: { width: 92, height: 92, borderRadius: radius.control },
   imageWide: { width: "100%", aspectRatio: 4 / 3, borderRadius: radius.control },

@@ -1180,7 +1180,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       { onSearch: noop },
     ),
   "B08-reponse-non-confirmee": () => atEnd(suggestionAsked({}, { kind: "lost" })),
-  "B08-suggestion-changee": () => suggestionAsked({ said: { text: tb("suggest.view.changed"), tone: "changed" } }),
+  "B08-suggestion-changee": () =>
+    suggestionAsked({
+      said: { text: tb("suggest.view.changed"), body: tb("suggest.view.changedBody"), tone: "changed" },
+    }),
   "B08-suggestion-introuvable": () => <SuggestionWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />,
   "B08-suggestion-hors-ligne": () => suggestion({}, { stale: { refreshedAt: labSuggest.now, onRetry: noop } }),
   "B08-suggestions-non-lues": () =>

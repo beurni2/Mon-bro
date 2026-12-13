@@ -631,7 +631,9 @@ export function SuggestionScreen() {
             ? { text: tb("suggest.view.answered"), tone: "done" }
             : said === "changed"
               ? {
-                  text: tb(found.status === "needs_information" ? "suggest.view.changed" : "suggest.view.moved"),
+                  text: tb("suggest.view.changed"),
+                  // Read before answering, while a question still waits for an answer.
+                  ...(found.status === "needs_information" ? { body: tb("suggest.view.changedBody") } : {}),
                   tone: "changed",
                 }
               : null
