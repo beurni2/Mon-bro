@@ -31,6 +31,10 @@
 // branch scope, with their history, each reason for Studio's admin alone), and a manager there
 // (`staff.suspended_branch`) who keeps a manager's rights at it; Studio's operators' names for the
 // admin (docs/plans/stage-1-switches.md).
+// Buyers' suggestions (B06, B08, S02; slice 2d part 2): the owning buyer's, waiting, asked about,
+// resolved and rejected, and the other buyer's, each id, name and text for its buyer and Studio's
+// admin alone, never a shop's; one names the catalog's public product, so Studio's duplicate groups
+// join it to the shops' proposals of that name (docs/plans/stage-2-submissions.md).
 import { randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -251,6 +255,10 @@ export interface PlantedWorld extends World {
   proposalState(
     proposalId: string,
   ): Promise<{ readonly status: string; readonly version: number; readonly branch: string }>;
+  /** A buyer's suggestion's status and version now (slice 2d part 2). */
+  suggestionState(suggestionId: string): Promise<{ readonly status: string; readonly version: number }>;
+  /** Buyers' suggestions of products the catalog lacks (`Suggestions`). */
+  readonly suggestions: Suggestions;
   /**
    * The catalog (S02, M07): an active variant in the world's category, one merged into it, a word of
    * their label to search for, the proposals (`Proposals`), and the photo of the one to read.
@@ -422,6 +430,22 @@ export type Proposals = Readonly<
     | "rival",
     string
   >
+>;
+
+/**
+ * Buyers' suggestions of products the catalog lacks (B06, B08; cat §6.3; FQ55), each read by its buyer
+ * and Studio's admin alone, never by a shop (nothing reaches any shop), and by Studio by its id alone,
+ * never its buyer's name, number or account (T13). The owning buyer's, waiting for Studio: `review`
+ * (to read and refuse decisions on, with a brand and details), `resolve`, `request` and `refuse` (for
+ * Studio to resolve, to ask about, and to reject twice under one key); `asked`, waiting for the buyer's
+ * answer to Studio's request (its message the buyer's and the admin's, Studio's own note the admin's
+ * alone); `resolved`, to the published family `entries.family`; `rejected`, its reason the buyer's and
+ * the admin's. The other buyer's: `other`, waiting, without a category; and `twin`, waiting, naming
+ * the catalog's own public product, so Studio groups it with the shops' proposals of that name (cat
+ * §6.2) and no shop's answer may carry it.
+ */
+export type Suggestions = Readonly<
+  Record<"review" | "resolve" | "request" | "refuse" | "asked" | "resolved" | "rejected" | "other" | "twin", string>
 >;
 
 const AT = "2026-12-02T08:40:00Z";
@@ -1168,6 +1192,96 @@ export async function plantWorld(
   const images = await plantImages();
   const { keepers, receipts } = await plantStock();
   const registrations = await plantRegistrations();
+  const suggestions = await plantSuggestions();
+
+  /**
+   * Buyers' suggestions (`Suggestions`), written as the commands write them (db/migrations/0021): each
+   * made waiting at version 1, then moved one version up with its exchange, or decided by the world's
+   * admin. Each id, name and text is for its buyer and Studio's admin alone; Studio's own note on a
+   * request, for the admin alone.
+   */
+  async function plantSuggestions(): Promise<Suggestions> {
+    const ids: Record<keyof Suggestions, string> = {
+      review: random("csg"),
+      resolve: random("csg"),
+      request: random("csg"),
+      refuse: random("csg"),
+      asked: random("csg"),
+      resolved: random("csg"),
+      rejected: random("csg"),
+      other: random("csg"),
+      twin: random("csg"),
+    };
+    const OWNER: Role[] = ["buyer.owner", "studio.admin"];
+    const OTHER: Role[] = ["buyer.other", "studio.admin"];
+    const admin = studioUsers["studio.admin"];
+    // The catalog's own product's name (`plantCatalog`), which anyone may read.
+    const publicName = `Témoin ${catalog.word}`;
+    await sql.begin(async (tx) => {
+      const suggest = async (options: {
+        which: keyof Suggestions;
+        label: string;
+        buyer: string;
+        readers: readonly Role[];
+        categorized: boolean;
+        /** A public name: no sentinel. */
+        name?: string;
+        described?: boolean;
+      }) => {
+        const id = ids[options.which];
+        sentinels.push(shopSentinel(`${options.label}'s id`, [id], options.readers));
+        const name = options.name === undefined ? nameSentinel(`${options.label}'s name`, options.readers) : undefined;
+        const brand = options.described ? nameSentinel(`${options.label}'s brand`, options.readers) : undefined;
+        const details = options.described ? nameSentinel(`${options.label}'s details`, options.readers) : undefined;
+        sentinels.push(...[name, brand, details].filter((s) => s !== undefined));
+        const productName = options.name ?? name?.name ?? "";
+        await tx`
+          INSERT INTO app.catalog_suggestion (id, buyer_id, category_id, product_name, brand, details, name_key,
+                                              request_id, created_at, status, version)
+          VALUES (${id}, ${options.buyer}, ${options.categorized ? category : null}, ${productName},
+                  ${brand?.name ?? null}, ${details?.name ?? null}, ${fold(productName)}, ${`req_${letters(11)}`},
+                  ${DAY_BEFORE}, 'submitted', 1)`;
+        return id;
+      };
+      const mine = { buyer: owner, readers: OWNER, categorized: true };
+      await suggest({ ...mine, which: "review", label: "the suggestion to read", described: true });
+      await suggest({ ...mine, which: "resolve", label: "the suggestion to resolve" });
+      await suggest({ ...mine, which: "request", label: "the suggestion to ask about" });
+      await suggest({ ...mine, which: "refuse", label: "the suggestion rejected twice" });
+      const asked = await suggest({ ...mine, which: "asked", label: "the suggestion waiting for an answer" });
+      const message = nameSentinel("the suggestion waiting for an answer's request from Studio", OWNER);
+      const own = nameSentinel("the suggestion waiting for an answer's request's note for Studio", ["studio.admin"]);
+      sentinels.push(message, own);
+      await tx`UPDATE app.catalog_suggestion SET status = 'needs_information', version = 2 WHERE id = ${asked}`;
+      await tx`
+        INSERT INTO app.catalog_suggestion_exchange (id, suggestion_id, suggestion_version, kind, message, reason,
+                                                     author_id, request_id, at)
+        VALUES (${random("csx")}, ${asked}, 2, 'request', ${message.name}, ${own.name}, ${admin},
+                ${`req_${letters(11)}`}, ${AT})`;
+      const resolved = await suggest({ ...mine, which: "resolved", label: "the resolved suggestion" });
+      await tx`
+        UPDATE app.catalog_suggestion
+        SET status = 'resolved', entry_id = ${entries.family}, decided_by = ${admin}, decided_at = ${AT}, version = 2
+        WHERE id = ${resolved}`;
+      const rejected = await suggest({ ...mine, which: "rejected", label: "the rejected suggestion" });
+      const reason = nameSentinel("the rejected suggestion's reason", OWNER);
+      sentinels.push(reason);
+      await tx`
+        UPDATE app.catalog_suggestion
+        SET status = 'rejected', reason = ${reason.name}, decided_by = ${admin}, decided_at = ${AT}, version = 2
+        WHERE id = ${rejected}`;
+      const theirs = { buyer: other, readers: OTHER };
+      await suggest({ ...theirs, which: "other", label: "the other buyer's suggestion", categorized: false });
+      await suggest({
+        ...theirs,
+        which: "twin",
+        label: "the other buyer's suggestion of the catalog's product",
+        categorized: true,
+        name: publicName,
+      });
+    });
+    return ids;
+  }
 
   /**
    * Mes produits (M07): the active variant registered, new and available, at the first branch and at
@@ -1918,6 +2032,12 @@ export async function plantWorld(
         SELECT status, version, branch_id AS branch FROM app.catalog_proposal WHERE id = ${proposalId}`;
       return row ?? { status: "missing", version: 0, branch };
     },
+    async suggestionState(suggestionId) {
+      const [row] = await sql<{ status: string; version: number }[]>`
+        SELECT status, version FROM app.catalog_suggestion WHERE id = ${suggestionId}`;
+      return row ?? { status: "missing", version: 0 };
+    },
+    suggestions,
     async freshZone() {
       const id = random("zon");
       await sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)

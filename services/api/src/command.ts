@@ -318,6 +318,7 @@ export interface AuditEvent {
     | "verification"
     | "document"
     | "catalog_proposal"
+    | "catalog_suggestion"
     | "variant"
     | "feature_switch"
     | "category"
@@ -332,7 +333,8 @@ export interface AuditEvent {
    * publications (0014), with a catalog entry's creation, saves, discards and publications (0015),
    * with a shop type's creation and changes (0016), with a library image's creation and approval
    * (0017), with a branch's registrations and their changes (0018), and with an approval of a shop's
-   * proposal and the shop's answer and withdrawal (0020).
+   * proposal and the shop's answer and withdrawal (0020), and with Studio's resolution of a buyer's
+   * suggestion (0021).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -356,6 +358,9 @@ export interface OutboxEvent {
     | "catalog_proposal.information_requested"
     | "catalog_proposal.answered"
     | "catalog_proposal.withdrawn"
+    | "catalog_suggestion.decided"
+    | "catalog_suggestion.information_requested"
+    | "catalog_suggestion.answered"
     | "variant.merged"
     | "feature_switch.changed"
     | "category_schema.published"
@@ -370,6 +375,7 @@ export interface OutboxEvent {
     | "zone"
     | "verification"
     | "catalog_proposal"
+    | "catalog_suggestion"
     | "variant"
     | "feature_switch"
     | "category"

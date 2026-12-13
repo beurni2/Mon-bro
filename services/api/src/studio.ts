@@ -2,7 +2,8 @@
 // the market's shape, the queues and the API's environment (so Studio can say paid joins are
 // simulated on `dev`, T44), for a Studio session holding a role the operation names. The branches
 // count those in an open zone (slice 4); the verifications queue counts those waiting for Studio's
-// decision (slice 5v); the catalog proposals queue counts those waiting for S02's decision (slice 6).
+// decision (slice 5v); the catalog proposals queue counts the missing products waiting for S02's decision,
+// shops' proposals (slice 6) and buyers' suggestions (slice 2d).
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -32,7 +33,8 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
               JOIN app.locality l ON l.id = z.locality_id WHERE z.active AND l.active) AS branches,
              (SELECT count(*)::int FROM app.verification WHERE status = 'submitted') AS verifications,
-             (SELECT count(*)::int FROM app.catalog_proposal WHERE status = 'submitted') AS proposals
+             (SELECT count(*)::int FROM app.catalog_proposal WHERE status = 'submitted')
+               + (SELECT count(*)::int FROM app.catalog_suggestion WHERE status = 'submitted') AS proposals
       FROM app.locality
     `;
     return {

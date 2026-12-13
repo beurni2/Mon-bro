@@ -201,6 +201,13 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
     LOCK TABLE app.catalog_entry, app.catalog_version, app.catalog_archive, app.catalog_archive_preview
     IN ACCESS EXCLUSIVE MODE`;
   const entries = tx`SELECT id FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
+  // Buyers' suggestions naming one of these categories, in what they wrote or corrected, or resolved
+  // to one of these entries (0021), with their exchanges.
+  await removeSuggestions(
+    tx,
+    tx`SELECT id FROM app.catalog_suggestion WHERE category_id = ANY(${categories}) OR entry_id IN (${entries})
+       UNION SELECT suggestion_id FROM app.catalog_suggestion_exchange WHERE category_id = ANY(${categories})`,
+  );
   // A shop type's families among them (0016): the type stays, as a type is never deleted. The
   // search index's rows go with their entries (its foreign key cascades).
   await tx`DELETE FROM app.shop_type_family WHERE family_id IN (${entries})`;
@@ -215,6 +222,24 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`ALTER TABLE app.catalog_entry DISABLE TRIGGER catalog_entry_not_deleted`;
   await tx`DELETE FROM app.catalog_entry WHERE category_id = ANY(${categories})`;
   await tx`ALTER TABLE app.catalog_entry ENABLE TRIGGER catalog_entry_not_deleted`;
+}
+
+/**
+ * Removes the buyers' suggestions `which` names (a query of their ids) with their exchanges, which
+ * db/migrations/0021 keeps: their tables locked whole, after any catalog, stock or grant table the caller
+ * locked (`removeCatalog`, `removeAccounts`), so two files cleaning up at once queue rather than
+ * deadlock; their delete triggers set aside in this transaction alone.
+ */
+async function removeSuggestions(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`LOCK TABLE app.catalog_suggestion_exchange, app.catalog_suggestion IN ACCESS EXCLUSIVE MODE`;
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`ALTER TABLE app.catalog_suggestion_exchange DISABLE TRIGGER catalog_suggestion_exchange_kept`;
+  await tx`DELETE FROM app.catalog_suggestion_exchange WHERE suggestion_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.catalog_suggestion_exchange ENABLE TRIGGER catalog_suggestion_exchange_kept`;
+  await tx`ALTER TABLE app.catalog_suggestion DISABLE TRIGGER catalog_suggestion_kept`;
+  await tx`DELETE FROM app.catalog_suggestion WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.catalog_suggestion ENABLE TRIGGER catalog_suggestion_kept`;
 }
 
 /** The categories `roots` and every category under them, the deepest first. */
@@ -249,9 +274,9 @@ export async function removeCategories(tx: TransactionSql, roots: readonly strin
 }
 
 /**
- * Removes the accounts holding `phones`, their sessions, roles, second factors, zones, interests and
- * receipts, the merchants they own (`removeMerchants`) and their other grants, and the numbers' and
- * installations' codes and limits. Studio's history and audit trail are append-only and name no
+ * Removes the accounts holding `phones`, their sessions, roles, second factors, zones, interests,
+ * receipts and suggestions of missing products (`removeSuggestions`), the merchants they own
+ * (`removeMerchants`) and their other grants, and the numbers' and installations' codes and limits. Studio's history and audit trail are append-only and name no
  * account by key (db/migrations/0005), so they stay.
  */
 export async function removeAccounts(
@@ -285,6 +310,7 @@ export async function removeAccounts(
     await tx`DELETE FROM app.buyer_zone WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.buyer_interest WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.idempotency_record WHERE caller_id = ANY(${users})`;
+    await removeSuggestions(tx, tx`SELECT id FROM app.catalog_suggestion WHERE buyer_id = ANY(${users})`);
     await tx`DELETE FROM app.user_phone WHERE user_id = ANY(${users})`;
     await tx`DELETE FROM app.app_user WHERE id = ANY(${users})`;
     await tx`DELETE FROM app.sign_in_code WHERE phone_e164 = ANY(${phones as string[]})`;

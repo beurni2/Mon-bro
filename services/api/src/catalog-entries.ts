@@ -1150,28 +1150,45 @@ export function publicCard(
  */
 export async function getCatalogEntry(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { entry_id: entryId } = request.params as { entry_id: string };
-  const answer = await deps.sql.begin(async (tx) => {
-    const [row] = await tx<PublicRow[]>`
-      SELECT e.id, e.kind, e.category_id, e.family_id, e.archived_at IS NOT NULL AS archived,
-             published.version AS published,
-             (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
-              ORDER BY f.number DESC LIMIT 1) AS family_title,
-             sv.merged_into AS merged_id,
-             (SELECT t.title FROM app.catalog_version t WHERE t.entry_id = sv.merged_into AND t.state = 'published'
-              ORDER BY t.number DESC LIMIT 1) AS merged_title
-      FROM app.catalog_entry e
-      JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
-      LEFT JOIN app.variant sv ON sv.id = e.id AND e.kind = 'variant'
-      WHERE e.id = ${entryId}
-    `;
-    if (!row) return null;
+  const cards = await deps.sql.begin((tx) => publicCards(tx, [entryId], deps.storage));
+  const card = cards.get(entryId);
+  if (card === undefined) return problem(reply, "NOT_FOUND");
+  return send(reply, 200, "everyone", "CatalogEntry", card);
+}
+
+/**
+ * The public cards of the entries among `ids`, by id, as getCatalogEntry gives each one; an entry it
+ * answers NOT_FOUND for (never published, or a variant whose family has no published title) has none.
+ * Also a resolved suggestion's entry, as its buyer checks it (./suggestions.ts).
+ */
+export async function publicCards(
+  tx: Sql,
+  ids: readonly string[],
+  storage: Squares,
+): Promise<Map<string, Record<string, unknown>>> {
+  const cards = new Map<string, Record<string, unknown>>();
+  if (ids.length === 0) return cards;
+  const rows = await tx<PublicRow[]>`
+    SELECT e.id, e.kind, e.category_id, e.family_id, e.archived_at IS NOT NULL AS archived,
+           published.version AS published,
+           (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
+            ORDER BY f.number DESC LIMIT 1) AS family_title,
+           sv.merged_into AS merged_id,
+           (SELECT t.title FROM app.catalog_version t WHERE t.entry_id = sv.merged_into AND t.state = 'published'
+            ORDER BY t.number DESC LIMIT 1) AS merged_title
+    FROM app.catalog_entry e
+    JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
+    LEFT JOIN app.variant sv ON sv.id = e.id AND e.kind = 'variant'
+    WHERE e.id = ANY(${[...ids]})
+  `;
+  for (const row of rows) {
     // An archived family's variants stay published but leave its browse (the contract's
     // CatalogArchivePreview `affected.variants`): its card lists none.
-    return { row, variants: row.kind === "family" && !row.archived ? await publishedVariants(tx, entryId) : [] };
-  });
-  // A variant publishes only once its family has (./catalog-checks.ts `family`; Stage 1's rows were
-  // adopted together), so a variant whose family has no published version is never public.
-  const card = answer === null ? null : publicCard(answer.row, answer.row.published, answer.variants, deps.storage);
-  if (card === null) return problem(reply, "NOT_FOUND");
-  return send(reply, 200, "everyone", "CatalogEntry", card);
+    const variants = row.kind === "family" && !row.archived ? await publishedVariants(tx, row.id) : [];
+    // A variant publishes only once its family has (./catalog-checks.ts `family`; Stage 1's rows were
+    // adopted together), so a variant whose family has no published version is never public.
+    const card = publicCard(row, row.published, variants, storage);
+    if (card !== null) cards.set(row.id, card);
+  }
+  return cards;
 }

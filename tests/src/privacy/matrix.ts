@@ -5,6 +5,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { ErrorCodeName } from "@monbro/contracts";
 import type { LightMyRequestResponse } from "fastify";
+import { letters } from "../random.ts";
 import type { ScannerAudience } from "./scanner.ts";
 import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import {
@@ -23,6 +24,7 @@ import {
   type PersonRole,
   type Proposals,
   type Sentinel,
+  type Suggestions,
   type World,
 } from "./world.ts";
 
@@ -1040,6 +1042,178 @@ const FIRST_PROPOSER: ActiveRole = (() => {
   if (first === undefined) throw new Error("privacy: no role may move a proposal at the first branch");
   return first;
 })();
+
+/** Who reads what the owning buyer suggests: that buyer and Studio's admin, never a shop (cat §6.3). */
+const OWNER_SUGGESTS: readonly Role[] = ["buyer.owner", "studio.admin"];
+
+const NOT_FOUND_SELF = self(404, "NOT_FOUND");
+
+/**
+ * The cells of a buyer's own suggestion (T7): the owning buyer `owner`, the other buyer `other`, and
+ * every other person NOT_FOUND, as for a missing one; the guest and Studio's sessions UNAUTHENTICATED
+ * (it's the app's).
+ */
+function buyerCells(owner: Cell, other: Cell = NOT_FOUND_SELF): Record<ActiveRole, Cell> {
+  return { ...byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED), "buyer.owner": owner, "buyer.other": other };
+}
+
+/** A suggestion of the world's, for the path. */
+function suggestionAt(which: keyof Suggestions) {
+  return (world: World) => ({ suggestion_id: planted(world).suggestions[which] });
+}
+
+/**
+ * A suggestion by the cell's caller (suggestCatalogProduct; B06; cat §6.3), as `kind` names it: in the
+ * world's category; the same key and body sent just before (a replay), or the same key with another
+ * name; an email address in the product's name (refused, FQ80); a phone number in its details (kept as
+ * written after the app's warning, T14, for the caller and Studio's admin alone); an unknown category;
+ * none; or without a key. Its name and details are the caller's and Studio's admin's alone, never a
+ * shop's (a staff member suggests as a buyer).
+ */
+function suggestionRequest(
+  kind: "fresh" | "replay" | "mismatch" | "email" | "number" | "category" | "uncategorized" | "keyless",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const readers: Role[] = [role, "studio.admin"];
+    const name = nameSentinel(`a product ${role} suggests (${kind})`, readers);
+    const details = nameSentinel(`what ${role} says of a product they suggest (${kind})`, readers);
+    const inDetails = phoneSentinel(`a number in what ${role} says of a product they suggest`, readers);
+    const sentinels: Sentinel[] = [name, details, inDetails];
+    const body = (productName: string) => ({
+      ...(kind === "uncategorized" ? {} : { category_id: kind === "category" ? random("cat") : world.ids.category }),
+      product_name: kind === "email" ? `${productName} ${letters(6)}@exemple.bf` : productName,
+      details: kind === "number" ? `${details.name}, au ${inDetails.e164}` : details.name,
+    });
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
+      const first =
+        kind === "replay" ? name : nameSentinel(`the first product ${role} suggests under the key`, readers);
+      if (first !== name) sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/catalog/suggestions",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body(first.name),
+        as: { role, audience: "self" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s first suggestion answered ${answer.body}`);
+    }
+    return { body: body(name.name), headers, sentinels };
+  };
+}
+
+/**
+ * A step (slice 2d part 2): the world's admin asks the buyer about a suggestion waiting for Studio, at
+ * the version it has now (decideCatalogSuggestion; S02), so the buyer's cell may answer it. Its message
+ * is for the buyer and Studio's admin; Studio's own note for the admin alone.
+ */
+async function adminAsksBuyer(context: CellContext, suggestionId: string, version: number): Promise<Sentinel[]> {
+  const admin = await adminToken(context);
+  const message = nameSentinel("Studio's request to a buyer, sent before a cell", OWNER_SUGGESTS);
+  const own = nameSentinel("Studio's own note on a request to a buyer, sent before a cell", PROPOSAL_READERS);
+  const answer = await context.inject({
+    method: "POST",
+    url: `/v1/studio/catalog-suggestions/${suggestionId}/decisions`,
+    headers: { authorization: `Bearer ${admin.token}`, "idempotency-key": randomUUID(), "if-match": current(version) },
+    payload: { outcome: "request_information", message: message.name, reason: own.name },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 201) throw new Error(`privacy: the admin's request to a buyer answered ${answer.body}`);
+  return [...admin.sentinels, message, own];
+}
+
+/**
+ * Studio's decision on a buyer's suggestion (decideCatalogSuggestion; S02; cat §6.3), at the version it
+ * has now, as `kind` names it: a resolution to the published family `entries.family`; a request for
+ * information; a rejection; a rejection sent under a key the admin sent it under just before (a
+ * replay); a rejection at a version the suggestion hasn't reached, without `If-Match` or without a key;
+ * or a resolution to a family never published. A rejection's reason and a request's message are for
+ * the buyer and Studio's admin; Studio's own note on a resolution or a request, for the admin alone.
+ */
+function suggestionDecision(
+  which: keyof Suggestions,
+  kind: "resolve" | "request" | "reject" | "replay" | "stale" | "unmatched" | "keyless" | "unpublished",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const id = w.suggestions[which];
+    const { version } = await w.suggestionState(id);
+    const own = kind === "resolve" || kind === "request" || kind === "unpublished";
+    const reason = nameSentinel(`a suggestion's decision's note (${kind})`, own ? PROPOSAL_READERS : OWNER_SUGGESTS);
+    const message = nameSentinel(`a suggestion's request to its buyer (${kind})`, OWNER_SUGGESTS);
+    const body =
+      kind === "resolve" || kind === "unpublished"
+        ? {
+            outcome: "resolve",
+            entry_id: kind === "unpublished" ? w.entries.draft : w.entries.family,
+            reason: reason.name,
+          }
+        : kind === "request"
+          ? { outcome: "request_information", message: message.name, reason: reason.name }
+          : { outcome: "reject", reason: reason.name };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "studio.admin" && credentials) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-suggestions/${id}/decisions`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: AS_ADMIN,
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the admin's rejection answered ${first.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason, message] };
+  };
+}
+
+/**
+ * The buyer's answer to Studio's request (answerCatalogSuggestion; B08; cat §6.3), at the version the
+ * suggestion has now, with the product suggested again, as `kind` names it: fresh, under a key sent
+ * just before with the same body (a replay), or with a messaging link in the message (FQ80), each for
+ * the owning buyer after the admin asks again if an earlier cell's answer sent it back to Studio
+ * (`adminAsksBuyer`); at a version the suggestion hasn't reached; without `If-Match` or a key; or as it
+ * is, whatever its state (`as_is`). The message and the corrected name are for the buyer and Studio's admin.
+ */
+function suggestionAnswer(
+  which: keyof Suggestions,
+  kind: "fresh" | "replay" | "link" | "stale" | "unmatched" | "keyless" | "as_is",
+) {
+  return async (context: CellContext): Promise<Prepared> => {
+    const { world, role, credentials, inject } = context;
+    const w = planted(world);
+    const id = w.suggestions[which];
+    const sentinels: Sentinel[] = [];
+    let now = await w.suggestionState(id);
+    const answering = (kind === "fresh" || kind === "replay" || kind === "link") && role === "buyer.owner";
+    if (answering && now.status === "submitted") {
+      sentinels.push(...(await adminAsksBuyer(context, id, now.version)));
+      now = await w.suggestionState(id);
+    }
+    const message = nameSentinel(`a buyer's answer to Studio (${kind})`, OWNER_SUGGESTS);
+    const corrected = nameSentinel(`a product suggested again (${kind})`, OWNER_SUGGESTS);
+    const link = phoneSentinel("a number in a messaging link in a buyer's answer to Studio");
+    sentinels.push(message, corrected, link);
+    const body = {
+      message: kind === "link" ? `Écris-moi sur wa.me/${link.e164.slice(1)}` : message.name,
+      suggested: { category_id: world.ids.category, product_name: corrected.name },
+    };
+    const version = now.version;
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && answering && credentials) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/catalog/suggestions/${id}/answers`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first answer answered ${first.body}`);
+    }
+    return { body, headers: { ...headers, ...ifMatch }, sentinels };
+  };
+}
 
 /** Where a stock movement is recorded, who reads its note, and who may record one there (FQ35). */
 interface StockAt {
@@ -3336,7 +3510,8 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // S02's queue of missing products (cat §6; FQ54, FQ55), admin's alone: shops' proposals with their
-    // merchant and branch, each with its duplicate group's count; buyers' by id alone (none yet).
+    // merchant and branch, buyers' suggestions by id alone, each with its duplicate group's count
+    // across both (the world's `twin` beside the shops' proposals of the catalog's product).
     operationId: "listStudioCatalogSubmissions",
     states: [
       { name: "the queue", database: "answers", cells: ADMIN_ONLY(studio(200)) },
@@ -3438,6 +3613,353 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ proposal_id: unknownId("cpr") }),
         cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A buyer's suggestion of a product the catalog lacks (B06; cat §6.3; FQ55; T54): any account signed
+    // in to the app, its own (a staff member suggests as a buyer). Nothing reaches any shop; an email
+    // address or a messaging link in its text is refused, a number kept as written (FQ80).
+    operationId: "suggestCatalogProduct",
+    states: [
+      {
+        name: "a suggestion in a category",
+        database: "answers",
+        request: suggestionRequest("fresh"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: suggestionRequest("replay"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key with another product",
+        database: "answers",
+        request: suggestionRequest("mismatch"),
+        cells: byKind(UNAUTHENTICATED, self(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "a suggestion without a category",
+        database: "answers",
+        request: suggestionRequest("uncategorized"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "an email address in the product's name",
+        database: "answers",
+        request: suggestionRequest("email"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+      {
+        name: "a phone number in its details, kept as written",
+        database: "answers",
+        request: suggestionRequest("number"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "an unknown category",
+        database: "answers",
+        request: suggestionRequest("category"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: suggestionRequest("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Studio's decision on a buyer's suggestion (S02; cat §6.3; T54), admin's alone: support and finance
+    // FORBIDDEN before anything is looked up. Before the buyer's answers, which find `asked` as this
+    // row leaves it.
+    operationId: "decideCatalogSuggestion",
+    states: [
+      {
+        name: "a resolution to a published family",
+        database: "answers",
+        params: suggestionAt("resolve"),
+        request: suggestionDecision("resolve", "resolve"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a suggestion already decided",
+        database: "answers",
+        params: suggestionAt("resolve"),
+        request: suggestionDecision("resolve", "reject"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a request for information",
+        database: "answers",
+        params: suggestionAt("request"),
+        request: suggestionDecision("request", "request"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a suggestion waiting for the buyer's answer",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionDecision("asked", "request"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a rejection, the same key and body again",
+        database: "answers",
+        params: suggestionAt("refuse"),
+        request: suggestionDecision("refuse", "replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a version the suggestion hasn't reached",
+        database: "answers",
+        params: suggestionAt("review"),
+        request: suggestionDecision("review", "stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: suggestionAt("review"),
+        request: suggestionDecision("review", "unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a resolution to a family never published",
+        database: "answers",
+        params: suggestionAt("review"),
+        request: suggestionDecision("review", "unpublished"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: suggestionAt("review"),
+        request: suggestionDecision("review", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown suggestion",
+        database: "answers",
+        params: () => ({ suggestion_id: unknownId("csg") }),
+        request: suggestionDecision("review", "reject"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The buyer's answer to Studio's request (B08; cat §6.3; T54): its buyer alone; anyone else
+    // NOT_FOUND, as for a missing suggestion (T7). The admin asks again after an earlier cell's answer
+    // (`suggestionAnswer`).
+    operationId: "answerCatalogSuggestion",
+    states: [
+      {
+        name: "an answer with the product suggested again",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionAnswer("asked", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionAnswer("asked", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a messaging link in the answer",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionAnswer("asked", "link"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a version the suggestion hasn't reached",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionAnswer("asked", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionAnswer("asked", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: suggestionAt("asked"),
+        request: suggestionAnswer("asked", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a suggestion waiting for Studio",
+        database: "answers",
+        params: suggestionAt("review"),
+        request: suggestionAnswer("review", "as_is"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's suggestion",
+        database: "answers",
+        params: suggestionAt("other"),
+        request: suggestionAnswer("other", "as_is"),
+        cells: buyerCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown suggestion",
+        database: "answers",
+        params: () => ({ suggestion_id: unknownId("csg") }),
+        request: suggestionAnswer("review", "as_is"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // The caller's own suggestions (B08), newest first: each account's own, never another's; a cursor
+    // among another's refused as no cursor at all.
+    operationId: "listMyCatalogSuggestions",
+    states: [
+      {
+        name: "each caller's own",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "the rejected ones",
+        database: "answers",
+        request: queried({ status: "rejected" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a page of one",
+        database: "answers",
+        request: queried({ limit: "1" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor among the other buyer's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).suggestions.other } }),
+        cells: { ...byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED), "buyer.other": self(200) },
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: random("csg") }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // One suggestion (B08): its buyer alone; anyone else NOT_FOUND (T7). After the decisions and the
+    // answers, so it reads what they made: Studio's requests by message alone, never Studio's own note
+    // or operator, and the entry a resolution named, as the catalog shows it.
+    operationId: "getMyCatalogSuggestion",
+    states: [
+      {
+        name: "a suggestion waiting for Studio, with a brand and details",
+        database: "answers",
+        params: suggestionAt("review"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a suggestion answered after Studio's requests",
+        database: "answers",
+        params: suggestionAt("asked"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a suggestion Studio asked about",
+        database: "answers",
+        params: suggestionAt("request"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a suggestion Studio resolved",
+        database: "answers",
+        params: suggestionAt("resolve"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a resolved suggestion",
+        database: "answers",
+        params: suggestionAt("resolved"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a rejected suggestion",
+        database: "answers",
+        params: suggestionAt("rejected"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's suggestion",
+        database: "answers",
+        params: suggestionAt("other"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an unknown suggestion",
+        database: "answers",
+        params: () => ({ suggestion_id: unknownId("csg") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // One suggestion as Studio reviews it (S02; cat §6.2, §6.3), admin's alone, by its id alone: never
+    // its buyer's name, number or account (T13). Its duplicate group names the shops' proposals of the
+    // catalog's product beside `twin`.
+    operationId: "getStudioCatalogSuggestion",
+    states: [
+      {
+        name: "a suggestion waiting, with a brand and details",
+        database: "answers",
+        params: suggestionAt("review"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a suggestion answered after Studio's requests, with Studio's own notes",
+        database: "answers",
+        params: suggestionAt("asked"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a suggestion grouped with the shops' proposals",
+        database: "answers",
+        params: suggestionAt("twin"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a suggestion without a category",
+        database: "answers",
+        params: suggestionAt("other"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a resolved suggestion",
+        database: "answers",
+        params: suggestionAt("resolved"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a rejected suggestion",
+        database: "answers",
+        params: suggestionAt("rejected"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "an unknown suggestion",
+        database: "answers",
+        params: () => ({ suggestion_id: unknownId("csg") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],
   },

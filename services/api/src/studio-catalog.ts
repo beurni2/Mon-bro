@@ -42,6 +42,7 @@ import { newId } from "./ids.ts";
 import type { PhotoFacts } from "./photos.ts";
 import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";
+import { submissionGroup } from "./suggestions.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 /** How many possible duplicates a proposal shows. */
@@ -88,23 +89,16 @@ export async function possibleDuplicates(
 }
 
 /**
- * While a proposal waits (for Studio or for its shop), the group's other waiting proposals: of its
- * category, with the same current equivalence key (cat §6.2: duplicates grouped for Studio alone).
+ * While a proposal waits (for Studio or for its shop), the other waiting submissions of its duplicate
+ * group (cat §6.2: grouped for Studio alone; ./suggestions.ts `submissionGroup`): the proposals of its
+ * category with its current equivalence key, and the buyers' suggestions of its category whose current
+ * name folds to the same words.
  */
-async function waitingGroup(
-  tx: postgres.TransactionSql,
-  row: ProposalRow,
-): Promise<{ id: string; source: "shop"; branch: Record<string, unknown> }[]> {
+async function waitingGroup(tx: postgres.TransactionSql, row: ProposalRow): Promise<Record<string, unknown>[]> {
   if (row.status !== "submitted" && row.status !== "needs_information") return [];
-  const others = await proposalRows(
-    tx,
-    tx`p.id <> ${row.id} AND p.category_id = ${row.category_id} AND p.status IN ('submitted', 'needs_information')
-       AND COALESCE((SELECT x.equivalence_key FROM app.catalog_proposal_exchange x
-                     WHERE x.proposal_id = p.id AND x.equivalence_key IS NOT NULL
-                     ORDER BY x.proposal_version DESC LIMIT 1), p.equivalence_key) = ${row.current_key}
-       ORDER BY p.created_at, p.id`,
-  );
-  return others.map((other) => ({ id: other.id, source: "shop", branch: branchRefOf(other) }));
+  // The key's first element is its folded product name (./catalog-text.ts `equivalenceKey`).
+  const [nameKey] = JSON.parse(row.current_key) as [string];
+  return submissionGroup(tx, { id: row.id, categoryId: row.category_id, nameKey, key: row.current_key });
 }
 
 /** An exchange as Studio reads it: the operator and Studio's own note on a request, a correction on an answer. */

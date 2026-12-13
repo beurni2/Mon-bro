@@ -1,0 +1,44 @@
+// Contact details inside text a buyer writes (spec §4; T14, T68): a phone number, an email address or
+// a messaging link. The app warns before a request's visible description goes to the shops that may
+// answer it (B07 / Coordonnées détectées; the buyer may publish as written), and before a suggestion of
+// a missing product goes to Studio; the API refuses an email address or a messaging link in a
+// suggestion, which no product text needs, and keeps a number the buyer chose to send after the
+// warning, since sizes, compatibility lists and barcodes read as numbers (FQ80;
+// docs/plans/stage-2-submissions.md section 6); and the AI's text is cleaned with the same rule before
+// any provider call (T68). One rule, here, so they never disagree.
+//
+// A phone number is `holdsPhoneNumber`'s (./phone.ts). An email address is something@domain.tld, with
+// spaces allowed around "@", or "(at)", "[at]" or "arobase" written for it; the domain's dots are
+// written without spaces, so "vu @ Zogona. Noir" stays text. A messaging link names WhatsApp (wa.me,
+// wa.link, whatsapp.com and its chat and api hosts), Telegram (t.me, telegram.me), Messenger (m.me,
+// messenger.com), Instagram's (ig.me), Signal (signal.me, signal.group) or Viber (viber.me,
+// viber.click, invite.viber.com), with or without a scheme, where it starts a word and goes on to a
+// path: "Hawa.me", "set.me" or "Taille S/M.ME" stay text. Text is read after NFKC and with the
+// characters that show nothing dropped, as phone numbers are, so a full-width "＠" or a zero-width space
+// between letters changes nothing. A number or an address spelled out in words, a bare handle
+// ("@awa_boutique") or an address without its domain's ending isn't caught.
+import { holdsPhoneNumber } from "./phone.ts";
+
+const UNSEEN = /[\p{Cf}\p{Mn}\p{Me}]/gu;
+
+// Each match starts where a word does (the lookbehind), so a long run without an address is read once.
+const EMAIL =
+  /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+\s*(?:@|\(at\)|\[at\]|\barobase\b)\s*[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/iu;
+
+const MESSAGING =
+  /(?<![\p{L}\p{N}])(?:wa\.me|wa\.link|(?:api\.|chat\.|web\.)?whatsapp\.com|t\.me|telegram\.me|m\.me|messenger\.com|ig\.me|signal\.me|signal\.group|viber\.me|viber\.click|invite\.viber\.com)\/\S/iu;
+
+function plain(text: string): string {
+  return text.normalize("NFKC").replace(UNSEEN, "");
+}
+
+/** True when `text` holds an email address or a messaging link: never needed to describe a product. */
+export function holdsContactAddress(text: string): boolean {
+  const read = plain(text);
+  return EMAIL.test(read) || MESSAGING.test(read);
+}
+
+/** True when `text` holds a phone number, an email address or a messaging link: what the app warns about. */
+export function holdsContactDetails(text: string): boolean {
+  return holdsPhoneNumber(text) || holdsContactAddress(text);
+}
