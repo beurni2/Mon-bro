@@ -174,6 +174,9 @@ export interface ProposalStart {
   readonly left: readonly StatedWords[];
   /** The proposal's attributes the family states with another value: the family's stays. */
   readonly differs: readonly StatedWords[];
+  /** The barcode the shop gave, never put in the form: a catalog barcode is one verified, and exact
+   * lookup reads it once published (cat §3.3), so the operator types it after checking it. */
+  readonly barcode?: string;
 }
 
 /** Whether a stated attribute fits the schema's: its type, and for a choice one of its choices. */
@@ -217,7 +220,6 @@ export function proposalValues(
       brand: described.brand ?? "",
       model: described.model ?? "",
       grade: described.grade ?? "",
-      gtin: described.gtin ?? "",
       generic: described.brand === undefined && described.model === undefined,
       packCount: String(pack.count),
       packSize: pack.size === undefined ? "" : String(pack.size.value).replace(".", ","),
@@ -228,6 +230,7 @@ export function proposalValues(
     },
     left,
     differs: statedOtherwise(described, family),
+    ...(described.gtin === undefined ? {} : { barcode: described.gtin }),
   };
 }
 

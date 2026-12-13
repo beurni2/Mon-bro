@@ -1265,7 +1265,9 @@ h3 {
 
 .search-row + .choices,
 .choices + p,
-.search-row + p {
+.search-row + p,
+.search-row + .family-choices,
+.search-row + .link-button {
   margin-top: var(--mon_bro-space-3);
 }
 

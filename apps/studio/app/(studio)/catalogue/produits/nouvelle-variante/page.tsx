@@ -27,7 +27,7 @@ import {
   type ProposalBody,
   type StudioCategoryListBody,
 } from "../../../../../src/api.ts";
-import { idOf } from "../../../../../src/catalog.ts";
+import { idOf, withinCategory } from "../../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf, titleOf } from "../../../../../src/entries.ts";
 import { proposalValues, schemaOf } from "../../../../../src/entry-form.ts";
@@ -41,7 +41,15 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { createStateOf } from "../creation.ts";
 import { CreationFlow } from "../creation-flow.tsx";
-import { FamilyChoice, forProposalHref, preparable, proposalHref, proposalLine, ShopDescription } from "./proposal.tsx";
+import {
+  FamilyChoice,
+  familyQueryOf,
+  forProposalHref,
+  preparable,
+  proposalHref,
+  proposalLine,
+  ShopDescription,
+} from "./proposal.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.create.pageVariant") };
 
@@ -64,7 +72,7 @@ export default async function NewVariantPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const { famille, proposition } = await searchParams;
+  const { famille, proposition, q } = await searchParams;
   const familyId = entryIdOf(famille);
   // The proposal, when the address names one; null for an id Studio wouldn't send.
   const proposalId = proposition === undefined ? undefined : idOf(proposition);
@@ -186,7 +194,8 @@ export default async function NewVariantPage({
 
   if (famille === undefined) {
     if (proposal === null) return gone(t("catalog.entries.create.noFamilyTitle"), t("catalog.entries.create.noFamily"));
-    return familyChoice(proposal, session.access_token, mock, categories, badge, unavailable, (reference) => (
+    const words = familyQueryOf(q);
+    return familyChoice(proposal, words, session.access_token, mock, categories, badge, unavailable, (reference) => (
       <>
         <PageHead section={section} badge={badge} title={t("refused.title")} />
         <Refused operation="listStudioCatalog" scope="page" roles={roles} reference={reference} />
@@ -223,7 +232,13 @@ export default async function NewVariantPage({
       />
     );
   }
-  const start = proposalValues(describedNow(proposal), proposal.condition, schema, locked);
+  const described = describedNow(proposal);
+  const start = proposalValues(described, proposal.condition, schema, locked);
+  // A family of another category than the proposal's (a link made by hand, or one found elsewhere):
+  // its schema is its own category's, and the form says so.
+  const elsewhere = withinCategory(categories.data.items, described.category_id, entry.category_id) === false;
+  const proposalCategory =
+    categories.data.items.find((c) => c.id === described.category_id)?.name ?? described.category_id;
   return (
     <CreationFlow
       kind="variant"
@@ -237,17 +252,32 @@ export default async function NewVariantPage({
       initial={createStateOf(null)}
       start={start.values}
       proposal={proposal.id}
-      notice={t("catalog.entries.create.prefilled", { id: proposal.id })}
+      notice={[
+        t("catalog.entries.create.prefilled", { id: proposal.id }),
+        ...(elsewhere
+          ? [t("catalog.entries.create.otherCategory", { title: titleOf(entry), category: proposalCategory })]
+          : []),
+      ]}
       cancel={proposalHref(proposal.id)}
-      aside={<ShopDescription proposal={proposal} left={start.left} differs={start.differs} family={entry.id} />}
+      aside={
+        <ShopDescription
+          proposal={proposal}
+          left={start.left}
+          differs={start.differs}
+          barcode={start.barcode}
+          family={entry.id}
+        />
+      }
     />
   );
 }
 
 /** "Choisir la famille de la variante": the families of the proposal's category (and its
- * subcategories, as listStudioCatalog reads `category_id`), the API's first page. */
+ * subcategories, as listStudioCatalog reads `category_id`), the API's first page, or those its
+ * words find (`?q=`). */
 async function familyChoice(
   proposal: ProposalBody,
+  words: string | null,
   token: string,
   mock: string | undefined,
   categories: ApiResult<StudioCategoryListBody>,
@@ -257,6 +287,7 @@ async function familyChoice(
 ): Promise<JSX.Element> {
   const categoryId = describedNow(proposal).category_id;
   const query = new URLSearchParams({ kind: "family", category_id: categoryId });
+  if (words !== null) query.set("q", words);
   const listed = await call<CatalogPageBody>("listStudioCatalog", {
     method: "get",
     path: `/v1/studio/catalog-entries?${query.toString()}`,
@@ -284,6 +315,8 @@ async function familyChoice(
             families={listed.data.items}
             more={listed.data.next_cursor !== undefined}
             category={category}
+            categoriesRead={categories.ok}
+            q={words}
           />
         </div>
         <div className="stack">

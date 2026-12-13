@@ -466,7 +466,7 @@ function EntryView({
       {unread ? (
         <StatusPanel tone="neutral" role="status" title={t("catalog.entries.edit.unreadTitle")}>
           <p>{t("catalog.entries.edit.unread")}</p>
-          <Link className="link-button" href={hrefOf(entry.id)} prefetch={false}>
+          <Link className="link-button" href={forProposal(hrefOf(entry.id), proposal)} prefetch={false}>
             {t("common.retry")}
           </Link>
         </StatusPanel>

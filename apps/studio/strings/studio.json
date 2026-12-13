@@ -1305,17 +1305,23 @@
         "familyDraft": "brouillon",
         "chooseFamily": "Ajouter la variante à cette famille",
         "differs": "La proposition indique {values}.",
-        "noFamilies": "Aucune famille n’existe encore dans cette catégorie.",
-        "moreFamilies": "D’autres familles existent dans cette catégorie : cherchez-les dans le catalogue.",
+        "noFamilies": "Aucune famille de cette catégorie ne peut recevoir de variante : créez-en une.",
+        "moreFamilies": "D’autres familles existent dans cette catégorie : cherchez-la par son nom.",
         "newFamilyHere": "Créer une famille dans cette catégorie",
         "prefilled": "Prérempli à partir de la proposition {id} : vérifiez chaque champ avant de créer le brouillon.",
         "leftTitle": "Non repris dans le formulaire",
         "chooseAnother": "Choisir une autre famille",
         "photoNever": "La photo de référence de la boutique ne devient jamais l’image de la variante : choisissez-la dans la photothèque une fois le brouillon créé.",
         "withoutProposal": "Ajouter une variante sans proposition",
-        "proposalClosedTitle": "Proposition déjà traitée",
-        "proposalClosed": "Cette proposition n’attend plus de décision ({status}) : aucune variante n’est à préparer pour elle.",
-        "familyForProposal": "Pour la proposition {id} : une fois la famille créée, ajoutez-y la variante de la proposition."
+        "proposalClosedTitle": "Aucune variante à préparer",
+        "proposalClosed": "Cette proposition n’attend plus de décision de Studio. État : {status}.",
+        "familyForProposal": "Pour la proposition {id} : une fois la famille créée, ajoutez-y la variante de la proposition.",
+        "noFamiliesFound": "Aucune famille de cette catégorie ne correspond à « {q} ».",
+        "searchFamiliesLabel": "Chercher une famille de cette catégorie",
+        "searchFamilies": "Rechercher",
+        "allFamilies": "Voir les familles de la catégorie",
+        "otherCategory": "La famille {title} n’est pas dans la catégorie de la proposition ({category}) : le formulaire suit le schéma de sa propre catégorie, et ce qu’il ne prend pas est listé à côté.",
+        "gtinLeft": "Code-barres indiqué, à vérifier avant de le saisir"
       },
       "archive": {
         "pageTitle": "Archiver une entrée",
@@ -1387,9 +1393,9 @@
       },
       "proposal": {
         "title": "Proposition d’une boutique",
-        "variant": "Variante préparée pour la proposition {id}. Une fois publiée, revenez à la proposition pour l’approuver avec elle.",
-        "variantPublished": "Variante préparée pour la proposition {id} : revenez-y pour l’approuver avec elle.",
-        "family": "Ajoutez à cette famille la variante de la proposition {id}.",
+        "variant": "Pour la proposition {id} : publiez cette variante, et sa famille d’abord si elle est encore un brouillon, puis revenez à la proposition pour l’approuver avec elle.",
+        "variantPublished": "Pour la proposition {id} : revenez-y pour l’approuver avec cette variante.",
+        "family": "Pour la proposition {id} : ajoutez à cette famille la variante de la proposition.",
         "back": "Revenir à la proposition",
         "addVariant": "Ajouter la variante de la proposition"
       }
@@ -1698,16 +1704,19 @@
     "approve": {
       "title": "Approuver comme nouvelle variante",
       "prepareTitle": "Préparer la variante",
-      "prepare": "L’éditeur du catalogue s’ouvre prérempli avec la description de la boutique. Choisissez la famille, vérifiez chaque champ, choisissez l’image dans la photothèque et publiez la variante : vous revenez ici avec elle. La photo de référence de la boutique ne devient jamais son image.",
+      "prepare": "L’éditeur du catalogue s’ouvre prérempli avec la description de la boutique. Choisissez la famille, vérifiez chaque champ, choisissez l’image dans la photothèque et publiez la variante, puis revenez ici avec « Revenir à la proposition ». Ce qui est saisi sur cette page n’est pas gardé. La photo de référence de la boutique ne devient jamais l’image de la variante.",
       "openEditor": "Préparer la variante dans l’éditeur",
       "chooseTitle": "Variante préparée pour cette proposition",
       "chooseHelp": "Choisissez la variante publiée que vous avez créée pour cette proposition.",
       "prepared": "Variante préparée dans l’éditeur",
       "preparedDraft": "La variante {id} n’est pas encore publiée : publiez-la dans l’éditeur, puis revenez ici.",
-      "preparedUnusable": "La variante {id} ne peut pas être choisie : elle n’est pas publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre.",
+      "preparedUnusable": "L’entrée {id} ne peut pas être choisie : ce n’est pas une variante publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre.",
       "preparedUnreadable": "La variante {id} n’a pas pu être lue : cherchez-la ci-dessous.",
       "panelTitle": "Note d’approbation",
-      "confirm": "Confirmer l’approbation"
+      "confirm": "Confirmer l’approbation",
+      "openPrepared": "Ouvrir la variante dans l’éditeur",
+      "preparedElsewhere": "La variante {id} n’est pas dans la catégorie de la proposition : elle n’est pas proposée ici. Choisissez-en une autre.",
+      "preparedFamily": "Famille {title}"
     },
     "ask": {
       "title": "Demander une précision",

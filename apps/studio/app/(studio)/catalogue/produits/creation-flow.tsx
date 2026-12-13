@@ -122,7 +122,7 @@ export function CreationFlow({
   /** The shop's proposal the variant is prepared for, carried to the draft's page. */
   readonly proposal?: string;
   /** A word above the fields: that they're prefilled, and from what. */
-  readonly notice?: string;
+  readonly notice?: string | readonly string[];
   /** What sits beside the form, above its button: the proposal's description. */
   readonly aside?: ReactNode;
   /** Where "Annuler" goes: the catalog, or the proposal the variant is prepared for. */
@@ -193,7 +193,11 @@ export function CreationFlow({
             <h2 id="fields" className="visually-hidden">
               {t("catalog.entries.create.fields")}
             </h2>
-            {notice === undefined ? null : <p className="notice">{notice}</p>}
+            {(notice === undefined ? [] : typeof notice === "string" ? [notice] : notice).map((words) => (
+              <p key={words} className="notice">
+                {words}
+              </p>
+            ))}
             {kind === "variant" && locked.length > 0 ? (
               <p className="secondary">{t("catalog.entries.create.familyValues")}</p>
             ) : null}

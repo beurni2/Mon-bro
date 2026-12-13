@@ -254,6 +254,8 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F30: the Télésahel 43TS, corrected by the shop's answer, with its consent, a reference photo, the
   // exchanges and its group.
   "web-proposal-v2": { ...proposal, body: waiting },
+  // The same with the barcode the shop gave, which the editor never takes as verified (slice 4c).
+  "web-proposal-v2-barcode": { ...proposal, body: { ...waiting, current: { ...corrected, gtin: "6181234567890" } } },
   // Waiting for the shop's answer: used, sent without consent.
   "web-proposal-asked": { ...proposal, body: fan },
   // Withdrawn by the shop after Studio's question.

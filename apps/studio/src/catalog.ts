@@ -22,6 +22,31 @@ export function idOf(value: unknown): string | null {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/u.test(value) ? value : null;
 }
 
+/**
+ * Whether a category is the one named or one of its subcategories, as listStudioCatalog reads
+ * `category_id` (slice 4c: a variant or family prepared for a proposal belongs to its category):
+ * true or false from the catalog's categories, each with its parent; null when they couldn't be read
+ * or don't hold the category, so nothing can be said beyond the same id.
+ */
+export function withinCategory(
+  categories: readonly { readonly id: string; readonly parent_id?: string | undefined }[] | null,
+  root: string,
+  category: string,
+): boolean | null {
+  if (category === root) return true;
+  if (categories === null) return null;
+  const parents = new Map(categories.map((c) => [c.id, c.parent_id]));
+  if (!parents.has(category)) return null;
+  const seen = new Set<string>();
+  let at: string | undefined = category;
+  while (at !== undefined && !seen.has(at)) {
+    if (at === root) return true;
+    seen.add(at);
+    at = parents.get(at);
+  }
+  return false;
+}
+
 const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 /** The units as French writes them: the litre's symbol is a capital (SI), as the catalog's labels
  * write it ("Huile végétale · 5 L"). */

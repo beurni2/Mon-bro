@@ -1481,7 +1481,24 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-entries-by-id": {
     ...entry,
     body: familyTv43,
-    bodies: { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32, var_telesahel_32ts: telesahel32 },
+    bodies: {
+      prd_smart_tv_43: familyTv43,
+      prd_smart_tv_32: familyTv32,
+      var_telesahel_32ts: telesahel32,
+      // Slice 4c: a family of Électronique, outside the televisions the proposal names.
+      prd_ecrans_divers: {
+        ...familyTv43,
+        id: "prd_ecrans_divers",
+        category_id: "cat_electronique",
+        published: {
+          ...familyTv43.published,
+          title: "Écrans divers",
+          attributes: [],
+          required_attribute_keys: [],
+          aliases: [],
+        },
+      },
+    },
   },
   // Slice 4c: the families of the televisions' category, as "Choisir la famille de la variante"
   // reads them for the Télésahel 43TS proposal (e2e/submission-fixtures.ts): Smart TV 43 pouces,
@@ -1504,7 +1521,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-entries-for-proposal": {
     ...entry,
     body: familyTv43,
-    bodies: { ...families, var_telesahel_43ts: telesahelForProposal },
+    bodies: {
+      ...families,
+      var_telesahel_43ts: telesahelForProposal,
+      // A published variant of another category than the proposal's.
+      var_ventilateur_16: { ...telesahelDraft, id: "var_ventilateur_16", category_id: "cat_electromenager" },
+    },
   },
   "web-entry-missing": {
     ...entry,

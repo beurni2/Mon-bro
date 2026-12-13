@@ -542,13 +542,21 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
       title: "Smart TV 43 pouces",
       brand: "Télésahel",
       model: "43TS",
-      gtin: "6181234567890",
       generic: false,
       attributes: { ecran_pouces: "43", wifi: "true" },
       conditions: ["used"],
     });
     expect(start.left).toEqual([]);
     expect(start.differs).toEqual([]);
+  });
+
+  it("leaves the shop's barcode out of the form, to be checked before it's typed (cat §3.3)", () => {
+    const start = proposalValues(described, "used", SCHEMA, []);
+    expect(start.values.gtin).toBe("");
+    expect(start.barcode).toBe("6181234567890");
+    const { gtin, ...withoutBarcode } = described;
+    expect(gtin).toBeDefined();
+    expect(proposalValues(withoutBarcode, "used", SCHEMA, []).barcode).toBeUndefined();
   });
 
   it("starts new when the proposal says no condition, and a pack's size and container as the form writes them", () => {
@@ -626,7 +634,7 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
     ]);
   });
 
-  it("starts a body the API takes once the family is chosen", () => {
+  it("starts a body the API takes once the family is chosen, with no barcode until one is typed", () => {
     const start = proposalValues(described, "new", SCHEMA, [screen]);
     expect(variantCreateBody("prd_smart_tv_43", SCHEMA, version({ attributes: [screen] }), start.values)).toEqual({
       body: {
@@ -634,7 +642,6 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
         title: "Smart TV 43 pouces",
         brand: "Télésahel",
         model: "43TS",
-        gtin: "6181234567890",
         generic: false,
         pack: { count: 1 },
         attributes: [

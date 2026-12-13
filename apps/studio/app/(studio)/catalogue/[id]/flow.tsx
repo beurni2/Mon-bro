@@ -127,6 +127,14 @@ export function ProposalFlow({
 }) {
   const [state, act, pending] = useActionState(proposalStep, initial ?? START);
   const title = useRef<HTMLHeadingElement>(null);
+  // The editor's way back (`?approuver=`) opens the page once: the address loses it, so a reload, or
+  // a decision recorded since, opens the proposal as it is, never a new approval with a new key.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("approuver")) return;
+    url.searchParams.delete("approuver");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
   const screen = screenOf(state, proposal);
   // The screen the page opened at isn't a move: focus stays where the browser put it.
   const shown = useRef<string>(screen);
@@ -830,8 +838,13 @@ const editorHref = (proposal: string) =>
 const PREPARED_ISSUE: Readonly<Record<Exclude<Prepared["kind"], "ready">, StringKey>> = {
   draft: "catalog.approve.preparedDraft",
   unusable: "catalog.approve.preparedUnusable",
+  elsewhere: "catalog.approve.preparedElsewhere",
   unreadable: "catalog.approve.preparedUnreadable",
 };
+
+/** A draft variant's own editor, the proposal kept, to publish it and come back (slice 4c). */
+const preparedHref = (variant: string, proposal: string) =>
+  `/catalogue/produits/${encodeURIComponent(variant)}?proposition=${encodeURIComponent(proposal)}`;
 
 /**
  * An approval ("Préparer une nouvelle variante": the published variant Studio made for it through
@@ -887,9 +900,14 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
               <h2 id="prepare">{t("catalog.approve.prepareTitle")}</h2>
               <p>{t("catalog.approve.prepare")}</p>
               {state.prepared === undefined || state.prepared.kind === "ready" ? null : (
-                <p className="notice" role="status">
-                  {t(PREPARED_ISSUE[state.prepared.kind], { id: state.prepared.id })}
-                </p>
+                <div className="notice" role="status">
+                  <p>{t(PREPARED_ISSUE[state.prepared.kind], { id: state.prepared.id })}</p>
+                  {state.prepared.kind === "draft" ? (
+                    <Link className="link-button" href={preparedHref(state.prepared.id, proposal.id)} prefetch={false}>
+                      {t("catalog.approve.openPrepared")}
+                    </Link>
+                  ) : null}
+                </div>
               )}
               <Link className="link-button" href={editorHref(proposal.id)} prefetch={false}>
                 {t("catalog.approve.openEditor")}

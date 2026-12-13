@@ -16,6 +16,7 @@ import {
   packText,
   proposedLine,
   variantLine,
+  withinCategory,
   type Draft,
   type ProposalStatus,
 } from "./catalog.ts";
@@ -238,5 +239,39 @@ describe("an attempt that got no answer", () => {
     for (const value of [undefined, null, "", "**", KEY.toUpperCase(), 5, { key: KEY }]) {
       expect(unansweredOf(value)).toEqual({});
     }
+  });
+});
+
+describe("a category within the proposal's (slice 4c)", () => {
+  const categories = [
+    { id: "cat_electronique" },
+    { id: "cat_televiseurs", parent_id: "cat_electronique" },
+    { id: "cat_tv_oled", parent_id: "cat_televiseurs" },
+    { id: "cat_alimentation" },
+  ];
+
+  it("is the category itself or one of its subcategories, however deep", () => {
+    expect(withinCategory(categories, "cat_televiseurs", "cat_televiseurs")).toBe(true);
+    expect(withinCategory(categories, "cat_televiseurs", "cat_tv_oled")).toBe(true);
+    expect(withinCategory(categories, "cat_electronique", "cat_tv_oled")).toBe(true);
+  });
+
+  it("is not its parent, a sibling or another tree", () => {
+    expect(withinCategory(categories, "cat_televiseurs", "cat_electronique")).toBe(false);
+    expect(withinCategory(categories, "cat_televiseurs", "cat_alimentation")).toBe(false);
+  });
+
+  it("can't be said when the categories couldn't be read or don't hold it, beyond the same id", () => {
+    expect(withinCategory(null, "cat_televiseurs", "cat_televiseurs")).toBe(true);
+    expect(withinCategory(null, "cat_televiseurs", "cat_tv_oled")).toBeNull();
+    expect(withinCategory(categories, "cat_televiseurs", "cat_inconnue")).toBeNull();
+  });
+
+  it("stops on a loop in what it was given", () => {
+    const looped = [
+      { id: "cat_a", parent_id: "cat_b" },
+      { id: "cat_b", parent_id: "cat_a" },
+    ];
+    expect(withinCategory(looped, "cat_televiseurs", "cat_a")).toBe(false);
   });
 });

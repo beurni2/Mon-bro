@@ -7,9 +7,11 @@
 // src/submissions.ts `submissionHref`). `?approuver=<variant>` is the catalog's editor coming back
 // with the variant it prepared for this proposal (slice 4c): while the proposal waits for Studio,
 // with its version, and the viewer may decide, the page reads that variant (getStudioCatalogEntry)
-// and opens the approval with it chosen when it's a published variant, or saying why it can't be
-// (./steps.ts preparedOf, preparedForm); a proposal that doesn't wait for Studio says the variant
-// stays in the catalog.
+// and opens the approval with it chosen when it's a published variant of the proposal's category
+// (or one of its subcategories), or saying why it can't be (./steps.ts preparedOf, preparedForm); a
+// proposal that doesn't wait for Studio says the variant stays in the catalog, unless its decision
+// names that variant. The browser then drops `?approuver=` from the address (./flow.tsx), so a
+// reload opens the proposal as it is.
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session; a proposal the API doesn't show answers as missing
 // (T7). When the overview can't say what the viewer's roles are, the actions are offered and the API
@@ -19,11 +21,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type CatalogEntryBody, type CategoryListBody, type ProposalBody } from "../../../../src/api.ts";
-import { decidable, idOf } from "../../../../src/catalog.ts";
+import { decidable, idOf, withinCategory } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { pickProposal } from "../../../../src/proposal-pick.ts";
 import { allows } from "../../../../src/roles.ts";
-import { filtersOf, queueHref, submissionHref } from "../../../../src/submissions.ts";
+import { describedNow, filtersOf, queueHref, submissionHref } from "../../../../src/submissions.ts";
 import { t } from "../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
@@ -122,16 +124,28 @@ export default async function ProposalPage({
   const canDecide = roles === null || allows(roles, "decideCatalogSubmission");
   let initial: ProposalState | undefined;
   let preparedLeft: string | undefined;
-  if (preparedId !== null && !decidable(proposal.status)) preparedLeft = preparedId;
-  else if (preparedId !== null && proposal.version !== undefined && canDecide) {
+  if (preparedId !== null && !decidable(proposal.status)) {
+    // A decision that names the variant says it already; another says it stays in the catalog.
+    if (proposal.variant?.id !== preparedId) preparedLeft = preparedId;
+  } else if (preparedId !== null && proposal.version !== undefined && canDecide) {
     const read = await call<CatalogEntryBody>("getStudioCatalogEntry", {
       method: "get",
       path: `/v1/studio/catalog-entries/${encodeURIComponent(preparedId)}`,
       token: session.access_token,
       mock,
     });
-    const prepared = preparedOf(preparedId, read);
+    const tree = categories.ok ? categories.data.items : null;
+    const root = describedNow(proposal).category_id;
+    const prepared = preparedOf(preparedId, read, (category) => withinCategory(tree, root, category));
     if (prepared === "ended") redirect("/deconnexion?motif=session");
+    if ("refused" in prepared) {
+      return (
+        <>
+          <PageHead section={section} badge={badge} title={t("refused.title")} />
+          <Refused operation="getStudioCatalogEntry" scope="page" roles={roles} reference={prepared.refused} />
+        </>
+      );
+    }
     initial = preparedForm(proposal.id, proposal.version, prepared);
   }
   const known = categories.ok ? new Map(categories.data.items.map((c) => [c.id, c.name])) : null;

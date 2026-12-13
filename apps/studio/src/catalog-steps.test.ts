@@ -619,14 +619,30 @@ describe("the variant the editor prepared (slice 4c, ?approuver=)", () => {
     },
   } as const;
 
-  it("is a published variant, neither merged nor archived, offered with its published version", () => {
+  it("is a published variant, neither merged nor archived, offered with its family and published version", () => {
     const read = preparedOf(TELESAHEL, { ok: true, status: 200, data: entry(TELESAHEL) });
     expect(read).toEqual({ kind: "ready", choice: { ...ready.choice, line: expect.any(String) as string } });
-    if (read === "ended" || read.kind !== "ready") throw new Error("not ready");
+    if (read === "ended" || "refused" in read || read.kind !== "ready") throw new Error("not ready");
     expect(read.choice.line).toContain("Écran");
+    const named = preparedOf(TELESAHEL, {
+      ok: true,
+      status: 200,
+      data: entry(TELESAHEL, { family: { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" } }),
+    });
+    if (named === "ended" || "refused" in named || named.kind !== "ready") throw new Error("not ready");
+    expect(named.choice.line.startsWith(`Famille Smart TV 43 pouces${NB}· `)).toBe(true);
   });
 
-  it("says a draft isn't published yet, and anything else can't be chosen; a read that failed, unreadable", () => {
+  it("isn't offered as the proposal's when it is in another category; one that can't be said is offered", () => {
+    const read = { ok: true, status: 200, data: entry(TELESAHEL) } as const;
+    expect(preparedOf(TELESAHEL, read, () => false)).toEqual({ kind: "elsewhere", id: TELESAHEL });
+    expect(preparedOf(TELESAHEL, read, () => null)).toMatchObject({ kind: "ready" });
+    expect(preparedOf(TELESAHEL, read, (category) => category === "cat_televiseurs")).toMatchObject({
+      kind: "ready",
+    });
+  });
+
+  it("says a draft isn't published yet, and anything else can't be chosen; a read that failed, unreadable; a role refused, refused", () => {
     expect(preparedOf(TELESAHEL, { ok: true, status: 200, data: unpublished(TELESAHEL) })).toEqual({
       kind: "draft",
       id: TELESAHEL,
@@ -648,7 +664,8 @@ describe("the variant the editor prepared (slice 4c, ?approuver=)", () => {
     });
     expect(preparedOf(TELESAHEL, refusal(404, "NOT_FOUND"))).toEqual({ kind: "unusable", id: TELESAHEL });
     expect(preparedOf(TELESAHEL, unreachable)).toEqual({ kind: "unreadable", id: TELESAHEL });
-    expect(preparedOf(TELESAHEL, refusal(403, "FORBIDDEN"))).toEqual({ kind: "unreadable", id: TELESAHEL });
+    // A role the API refuses is refused, as every Studio page says it, with its reference.
+    expect(preparedOf(TELESAHEL, refusal(403, "FORBIDDEN"))).toEqual({ refused: "req_forbidden" });
     expect(preparedOf(TELESAHEL, refusal(401, "UNAUTHENTICATED"))).toBe("ended");
   });
 
@@ -690,12 +707,17 @@ describe("the variant the editor prepared (slice 4c, ?approuver=)", () => {
       ...sent,
       prepared: { kind: "draft", id: TELESAHEL },
     });
+    expect(stateOf({ ...sent, prepared: { kind: "elsewhere", id: TELESAHEL } })).toEqual({
+      ...sent,
+      prepared: { kind: "elsewhere", id: TELESAHEL },
+    });
     const without = { ...sent, prepared: undefined };
     for (const prepared of [
       { kind: "ready", choice: { ...ready.choice, id: "../x" } },
       { kind: "ready" },
       { kind: "draft", id: "../x" },
       { kind: "maybe", id: TELESAHEL },
+      { refused: "req_x" },
       "ready",
     ]) {
       expect(stateOf({ ...sent, prepared })).toEqual(without);

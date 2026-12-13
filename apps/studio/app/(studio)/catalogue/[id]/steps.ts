@@ -62,6 +62,7 @@ import {
 import { attributesLine, versionLine } from "../../../../src/entries.ts";
 import { pickProposal } from "../../../../src/proposal-pick.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
+import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
 /** Why a step didn't go through, when the page stays where it was. */
@@ -98,10 +99,12 @@ export interface Choice {
 /** The variant the catalog's editor prepared for this proposal (slice 4c: the editor's "Revenir à la
  * proposition", `?approuver=<id>`), as the page read it: a published variant to choose, or why it
  * can't be chosen (a draft not published yet; a family, an archived or merged variant, or an id that
- * names nothing; a read that failed). */
+ * names nothing; a variant outside the proposal's category; a read that failed). */
 export type Prepared =
-  | { readonly kind: "ready"; readonly choice: Choice }
-  | { readonly kind: "draft" | "unusable" | "unreadable"; readonly id: string };
+  { readonly kind: "ready"; readonly choice: Choice } | { readonly kind: PreparedIssue; readonly id: string };
+
+const PREPARED_ISSUES = ["draft", "unusable", "elsewhere", "unreadable"] as const;
+export type PreparedIssue = (typeof PREPARED_ISSUES)[number];
 
 /** A search for a variant: the words, and what came back (null when it failed). */
 export interface Search {
@@ -272,9 +275,9 @@ function preparedIn(value: unknown): Prepared | undefined {
     const choice = choiceOf(value["choice"]);
     return choice === null ? undefined : { kind, choice };
   }
-  if (kind !== "draft" && kind !== "unusable" && kind !== "unreadable") return undefined;
+  const issue = PREPARED_ISSUES.find((k) => k === kind);
   const id = idOf(value["id"]);
-  return id === null ? undefined : { kind, id };
+  return issue === undefined || id === null ? undefined : { kind: issue, id };
 }
 
 /** The variants refused, as the browser sent them back: ids, for a form that chooses one. */
@@ -300,15 +303,23 @@ export function openForm(view: FormView, proposal: string, seen: number | null):
 
 /**
  * The variant the editor prepared, as the page read it (getStudioCatalogEntry, `?approuver=<id>`):
- * a published variant, neither archived nor merged, is offered with its published version, as a
- * search would offer it; a variant never published is a draft to publish first; anything else (a
- * family, an archived or merged variant, another entry, an id the API doesn't show) can't be chosen;
- * a read that failed says so. A session the API no longer takes ends. The API still decides what the
- * approval may name (INVALID_REQUEST naming `entry_id`).
+ * a published variant, neither archived nor merged, in the proposal's category or one of its
+ * subcategories (`within`: false outside it, null when that can't be said), is offered with its
+ * family and published version; a variant never published is a draft to publish first; a variant
+ * of another category isn't offered as the one prepared for this proposal; anything else (a family,
+ * an archived or merged variant, another entry, an id the API doesn't show) can't be chosen; a read
+ * that failed says so. A session the API no longer takes ends; a role it refuses is refused, as
+ * every Studio page says it. The API still decides what the approval may name (INVALID_REQUEST
+ * naming `entry_id`).
  */
-export function preparedOf(id: string, result: ApiResult<CatalogEntryBody>): Prepared | "ended" {
+export function preparedOf(
+  id: string,
+  result: ApiResult<CatalogEntryBody>,
+  within: (category: string) => boolean | null = () => null,
+): Prepared | "ended" | { readonly refused: string } {
   if (!result.ok) {
     if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return "ended";
+    if (result.kind === "error" && result.error.code === "FORBIDDEN") return { refused: result.error.request_id };
     return result.kind === "error" && result.error.code === "NOT_FOUND"
       ? { kind: "unusable", id }
       : { kind: "unreadable", id };
@@ -317,13 +328,17 @@ export function preparedOf(id: string, result: ApiResult<CatalogEntryBody>): Pre
   if (entry.id !== id || entry.kind !== "variant" || entry.state === "archived" || entry.merged_into !== undefined) {
     return { kind: "unusable", id };
   }
+  if (within(entry.category_id) === false) return { kind: "elsewhere", id };
   if (entry.published === undefined) return { kind: "draft", id };
   if (entry.state !== "published") return { kind: "unusable", id };
   const { published } = entry;
-  return {
-    kind: "ready",
-    choice: { id, label: published.title, line: choiceLine(published), version: published.number },
-  };
+  const line = [
+    entry.family === undefined ? "" : t("catalog.approve.preparedFamily", { title: entry.family.title }),
+    choiceLine(published),
+  ]
+    .filter((part) => part !== "")
+    .join("\u00A0· ");
+  return { kind: "ready", choice: { id, label: published.title, line, version: published.number } };
 }
 
 /** The approval opened from the editor (slice 4c), at the version the page showed, with a new key:
