@@ -32,9 +32,12 @@ type Actions = {
 };
 
 export type PhotoCardProps = Actions & {
-  /** The façade's photo for an application (the default), or a product's for a catalog proposal
-   * (M07, F34: "Photo du produit"). */
-  of?: "facade" | "product" | undefined;
+  /** The façade's photo for an application (the default), a product's (Stage 1's proposal, F34:
+   * "Photo du produit"), or a proposal's reference photo, private evidence for the catalog team
+   * (M07 / Produit proposé F12, Informations demandées F14; T71). */
+  of?: "facade" | "product" | "evidence" | undefined;
+  /** F14's words for the evidence card's action: "Joindre une preuve privée". */
+  join?: boolean | undefined;
   /** Nothing yet; a photo chosen on this screen; the branch's photo already saved. */
   state: "none" | "chosen" | "saved";
   /** F25: Studio asked for a readable photo; the one before stays in the history. */
@@ -98,23 +101,31 @@ function Action(props: {
 export function PhotoCard(props: PhotoCardProps) {
   const disabled = Boolean(props.disabled);
   const product = props.of === "product";
-  const title = tp(product ? "attach.productTitle" : "attach.photoTitle");
+  const evidence = props.of === "evidence";
+  const title = tp(evidence ? "attach.evidenceTitle" : product ? "attach.productTitle" : "attach.photoTitle");
   const line =
     props.state === "chosen"
       ? tp(
-          product
-            ? "attach.productChosen"
-            : props.goesWith === "request"
-              ? "attach.photoChosenRequest"
-              : "attach.photoChosen",
+          evidence
+            ? "attach.evidenceChosen"
+            : product
+              ? "attach.productChosen"
+              : props.goesWith === "request"
+                ? "attach.photoChosenRequest"
+                : "attach.photoChosen",
         )
-      : product
-        ? tp("attach.productNone")
-        : props.requested
-          ? tp("attach.photoKept")
-          : props.state === "saved"
-            ? tp("attach.photoSaved")
-            : tp("attach.photoNone");
+      : evidence
+        ? tp("attach.evidenceNone")
+        : product
+          ? tp("attach.productNone")
+          : props.requested
+            ? tp("attach.photoKept")
+            : props.state === "saved"
+              ? tp("attach.photoSaved")
+              : tp("attach.photoNone");
+  const add = evidence
+    ? tp(props.join ? "attach.evidenceJoin" : "attach.evidenceAdd")
+    : tp(props.requested ? "attach.readable" : "attach.gallery");
   const error = props.error ? errorWords(props.error, "photo") : "";
   return (
     <Card testID={props.testID}>
@@ -149,12 +160,7 @@ export function PhotoCard(props: PhotoCardProps) {
         />
       ) : (
         <View style={styles.links}>
-          <Action
-            label={tp(props.requested ? "attach.readable" : "attach.gallery")}
-            onPress={props.onGallery}
-            disabled={disabled}
-            testID={`${props.testID}-gallery`}
-          />
+          <Action label={add} onPress={props.onGallery} disabled={disabled} testID={`${props.testID}-gallery`} />
           <Action
             label={tp("attach.camera")}
             onPress={props.onCamera}

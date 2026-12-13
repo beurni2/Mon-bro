@@ -71,7 +71,7 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
   // Built from the components: no frame yet, for the next handoff.
-  for (const id of ["M07-proposition-refusee", "M11-stock", "M11-hors-connexion", "M11-reference-fusionnee"])
+  for (const id of ["M11-stock", "M11-hors-connexion", "M11-reference-fusionnee"])
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
@@ -100,6 +100,27 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
     "M07-recherche-marques",
     "M07-recherche-marques-erreur",
     "M07-variante-deja-enregistree",
+  ])
+    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
+test("a missing product's proposal sits beside handoff 3's F12 to F15; its other states are built from components (app/st2-submissions)", () => {
+  const framed: [string, string][] = [
+    ["M07-produit-propose", "M07-produit-propose"],
+    ["M07-produit-propose-bas", "M07-produit-propose"],
+    ["M07-en-revue", "M07-en-revue"],
+    ["M07-informations-demandees", "M07-informations-demandees"],
+    // Handoff 3's D3: the frame draws the approval, its file keeping this slug.
+    ["M07-proposition-refusee", "M07-proposition-refusee"],
+  ];
+  for (const [id, frame] of framed)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+  for (const id of [
+    "M07-ma-proposition",
+    "M07-proposition-non-enregistree",
+    "M07-proposition-rejetee",
+    "M07-proposition-retiree",
+    "M07-retirer-proposition",
   ])
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });

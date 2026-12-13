@@ -586,7 +586,27 @@
     "reference": "design/reference/screens/M07-en-revue.png"
   },
   {
-    "id": "M07-proposition-refusee"
+    "id": "M07-informations-demandees",
+    "reference": "design/reference/screens/M07-informations-demandees.png"
+  },
+  {
+    "id": "M07-proposition-refusee",
+    "reference": "design/reference/screens/M07-proposition-refusee.png"
+  },
+  {
+    "id": "M07-ma-proposition"
+  },
+  {
+    "id": "M07-proposition-non-enregistree"
+  },
+  {
+    "id": "M07-proposition-rejetee"
+  },
+  {
+    "id": "M07-proposition-retiree"
+  },
+  {
+    "id": "M07-retirer-proposition"
   },
   {
     "id": "M11-aucun-article",

@@ -56,14 +56,17 @@ import {
   type ComposeStopped,
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
+import { CatalogSearch, type ResultItem } from "../screens/Catalog.tsx";
 import {
-  CatalogSearch,
+  ProposalAsked,
   ProposalForm,
   ProposalSent,
   ProposalView,
-  type ProposalFields,
-  type ResultItem,
-} from "../screens/Catalog.tsx";
+  ProposalWithdraw,
+  whenOf,
+} from "../screens/Proposals.tsx";
+import type { OwnProposal } from "../api/proposals.ts";
+import { exchangesOf, pendingOf, proposalCard, proposedName } from "../pro/proposalWords.ts";
 import {
   ProductChanges,
   Products,
@@ -111,11 +114,12 @@ import {
   labMerchant,
   labMine,
   labProducts,
+  labProposals,
   labPublish,
   labServerTime,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
+import { availabilityWord, conditionWord, exactLine, stateWord } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
@@ -331,6 +335,8 @@ const products = (offline: boolean, none = false) =>
       onToggle={noop}
       onManage={noop}
       onAdd={noop}
+      pending={none ? [] : [pendingOf(labProposals.submitted)]}
+      onFollow={noop}
       offline={offline}
     />,
   );
@@ -421,34 +427,45 @@ const productChanges = shop(
     offline={false}
   />,
 );
-const proposalFields: ProposalFields = {
-  category: "cat_alimentation",
-  product: "Riz parfumé",
-  brand: "Marque du Marché",
-  container: "sac",
-  size: "25",
-  unit: "kg",
-  count: "1",
-  variant: "",
-};
-const proposalForm = offers(
+/** M07's proposal of a missing product (slice 3b), as handoff 3's part 2 F12 to F15 draw it, in the
+ * Boutique tab. */
+const proposalForm = shop(
   <ProposalForm
     header={awaHeader}
-    categories={fixtures.categories}
-    fields={proposalFields}
+    role={awaManager}
+    place={awaPlace}
+    categories={labProposals.categories}
+    attributes={labProposals.schema}
+    fields={labProposals.fields}
     onField={noop}
-    errors={{ variant: tp("catalog.errors.variant") }}
+    onAttribute={noop}
+    errors={{}}
+    open={null}
+    onOpen={noop}
+    near={[poloS, poloM].map((card) => ({
+      ...cardOf(card),
+      differs: tp("proposals.differs", { what: card === poloS ? "taille S" : "taille M" }),
+    }))}
+    onNear={noop}
     photo={{ state: "none", onGallery: noop, onCamera: noop, onRemove: noop }}
     onSend={noop}
     onKeep={noop}
   />,
 );
-const proposalSummary = (status: "submitted" | "rejected") => ({
-  product: labCatalog.proposed.product_name,
-  line: variantLine(labCatalog.proposed),
-  branch: awaPlace,
-  status: proposalStatusWord(status),
+const proposalNow = labProposals.now;
+const proposalTimes = (proposal: OwnProposal) => ({
+  sentAt: whenOf(proposal.created_at, proposalNow),
+  decidedAt: proposal.decided_at ? whenOf(proposal.decided_at, proposalNow) : undefined,
+  exchanges: exchangesOf(proposal, proposalNow),
 });
+const polosName = labProposals.polos;
+/** A proposal in one of its states, as its screen shows it (built from F15's components). */
+const proposalView = (
+  props: Omit<ComponentProps<typeof ProposalView>, "header" | "role" | "place" | "sentAt" | "exchanges">,
+  proposal: OwnProposal,
+) =>
+  shop(<ProposalView header={awaHeader} role={awaManager} place={awaPlace} {...proposalTimes(proposal)} {...props} />);
+const registered = labProposals.registered;
 const movementItems = labCatalog.movements.map((movement) => ({
   id: movement.id,
   reason: movementWord(movement),
@@ -1241,31 +1258,121 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-produit-propose": () => proposalForm,
   "M07-produit-propose-bas": () => atEnd(proposalForm),
   "M07-en-revue": () =>
-    offers(
+    shop(
       <ProposalSent
         header={awaHeader}
-        summary={proposalSummary("submitted")}
-        sentAt={labCatalog.sentAt}
-        now={labServerTime}
+        role={awaManager}
+        place={awaPlace}
+        product={proposalCard(labProposals.submitted, tp("proposals.rows.notRegistered"), polosName)}
+        sentAt={whenOf(labProposals.submitted.created_at, proposalNow)}
+        consent
         onSee={noop}
       />,
     ),
-  "M07-proposition-refusee": () =>
-    offers(
-      <ProposalView
+  "M07-informations-demandees": () =>
+    shop(
+      <ProposalAsked
         header={awaHeader}
-        summary={proposalSummary("rejected")}
-        rows={[
-          { label: tp("catalog.category"), value: fixtures.categories[0].name },
-          { label: tp("catalog.brand"), value: labCatalog.proposed.brand },
-          { label: tp("catalog.pack"), value: capitalized(packWord(labCatalog.proposed.pack)) },
-          { label: tp("catalog.variantLabel"), value: "Grain long" },
-        ]}
-        sentAt={labCatalog.sentAt}
-        decidedAt={labServerTime}
-        now={labServerTime}
-        reason={labCatalog.rejection}
-        onBack={noop}
+        role={awaManager}
+        place={awaPlace}
+        product={proposedName(labProposals.asked.proposed)}
+        request={{ message: labProposals.request.message, at: whenOf(labProposals.request.at, proposalNow) }}
+        earlier={[]}
+        answer="L’étiquette indique L et coton."
+        onAnswer={noop}
+        photo={{ state: "none", onGallery: noop, onCamera: noop, onRemove: noop }}
+        consent
+        onSend={noop}
+        onWithdraw={noop}
+      />,
+    ),
+  "M07-proposition-refusee": () =>
+    proposalView(
+      {
+        testID: "proposal-registered",
+        title: tp("proposals.approved.title"),
+        status: {
+          icon: "check",
+          title: tp("proposals.approved.registered"),
+          lines: [tp("proposals.approved.registeredBody")],
+        },
+        product: {
+          title: registered.variant.title,
+          line: cardOf(registered.variant).line,
+          rows: [
+            { label: tp("proposals.rows.sold"), value: conditionWord(registered.condition) },
+            { label: tp("proposals.rows.state"), value: stateWord(registered.state) },
+            { label: tp("proposals.rows.availability"), value: availabilityWord(registered.availability) },
+          ],
+        },
+        foot: tp("proposals.approved.manage"),
+        action: { label: tp("proposals.approved.see"), onPress: noop, testID: "proposal-products" },
+      },
+      labProposals.approved,
+    ),
+  "M07-ma-proposition": () =>
+    proposalView(
+      {
+        testID: "proposal-view",
+        title: tp("proposals.view.title"),
+        status: { icon: "clock", title: tp("proposals.sent.status"), lines: [tp("proposals.sent.body")] },
+        product: proposalCard(labProposals.answered, tp("proposals.rows.notRegistered"), polosName),
+        foot: tp("proposals.consentGiven"),
+        onWithdraw: noop,
+      },
+      labProposals.answered,
+    ),
+  "M07-proposition-non-enregistree": () =>
+    proposalView(
+      {
+        testID: "proposal-unregistered",
+        title: tp("proposals.approved.matchedTitle"),
+        status: {
+          icon: "info",
+          title: tp("proposals.approved.notRegistered"),
+          lines: [tp("proposals.approved.reasons.not_as_described")],
+        },
+        product: {
+          title: labProposals.unregistered.variant.label,
+          line: "",
+          rows: [{ label: tp("proposals.rows.condition"), value: conditionWord("new") }],
+        },
+        action: { label: tp("proposals.approved.choose"), onPress: noop, testID: "proposal-choose" },
+      },
+      labProposals.unregistered,
+    ),
+  "M07-proposition-rejetee": () =>
+    proposalView(
+      {
+        testID: "proposal-rejected",
+        title: tp("proposals.rejected.title"),
+        status: { icon: "info", title: tp("proposals.rejected.status"), lines: [tp("proposals.rejected.none")] },
+        reason: labProposals.rejected.reason,
+        product: proposalCard(labProposals.rejected, tp("proposals.rows.notRegistered"), polosName),
+        action: { label: tp("proposals.rejected.again"), onPress: noop, testID: "proposal-again" },
+      },
+      labProposals.rejected,
+    ),
+  "M07-proposition-retiree": () =>
+    proposalView(
+      {
+        testID: "proposal-withdrawn",
+        title: tp("proposals.withdrawn.title"),
+        status: { icon: "info", title: tp("proposals.withdrawn.status"), lines: [tp("proposals.withdrawn.body")] },
+        product: proposalCard(labProposals.withdrawn, tp("proposals.rows.notRegistered"), polosName),
+        action: { label: tp("proposals.rejected.again"), onPress: noop, testID: "proposal-again" },
+      },
+      labProposals.withdrawn,
+    ),
+  "M07-retirer-proposition": () =>
+    shop(
+      <ProposalWithdraw
+        header={awaHeader}
+        role={awaManager}
+        place={awaPlace}
+        product={proposedName(labProposals.submitted.proposed)}
+        onConfirm={noop}
+        onKeep={noop}
       />,
     ),
   "M11-aucun-article": () =>

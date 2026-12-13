@@ -78,6 +78,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["merchant", "*", "proposals"],
     ["shop-types"],
     ["branch", "*", "products"],
+    ["branch", "*", "proposals"],
     ["my-intents"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);
@@ -89,6 +90,8 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(true);
   expect(isPersistedKey(keys.shopTypes())).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
+  // Slice 3b: the branch's proposals, for Mes produits' pending cards offline.
+  expect(isPersistedKey(keys.branch("b-1", "proposals"))).toBe(true);
   expect(isPersistedKey(keys.myIntents())).toBe(true);
   for (const key of [
     keys.branch("b-1", "movements"),
@@ -101,6 +104,8 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     // Slice 3a: a catalog v2 search and one variant, memory only (src/api/products.ts).
     keys.entries("q=tv", ""),
     keys.entry("var-1"),
+    // Slice 3b: one proposal read alone, memory only (src/api/proposals.ts).
+    keys.merchant("m-1", "proposal", "cpr-1"),
     // Slice 4a: Trouve-moi ça's search, a family, the counts and the draft, memory only
     // (src/api/requests.ts, src/requests/draft.ts).
     keys.findSearch("téléviseur 43"),

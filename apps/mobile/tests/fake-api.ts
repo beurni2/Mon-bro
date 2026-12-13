@@ -1096,7 +1096,57 @@ export type Proposal = {
   reason?: string;
   created_at: string;
   decided_at?: string;
+  /** Slice 2d (api PR #133): always sent since; a test's own Stage 1 proposal may leave them out. */
+  version?: number;
+  condition?: "new" | "used";
+  consented_at?: string;
+  exchanges?: { kind: "request" | "answer"; message: string; at: string }[];
+  current?: unknown;
+  registration?: { outcome: "registered"; branch_product_id: string } | { outcome: "not_registered"; reason: string };
 };
+
+type SchemaAttribute = {
+  type: string;
+  key: string;
+  label: string;
+  unit?: string;
+  choices?: { value: string; label: string }[];
+};
+
+/** A proposal's attributes as the server writes them back: each with its schema's label and its
+ * value as shown (services/api's statedAttributes keeps type, key and value). */
+function statedOf(categoryId: string, attributes: { type: string; key: string; value: unknown }[] | undefined) {
+  if (attributes === undefined) return undefined;
+  const schema = (world.schemas[categoryId] as { attributes: SchemaAttribute[] } | undefined)?.attributes ?? [];
+  return attributes.map((one) => {
+    const attribute = schema.find((each) => each.key === one.key);
+    const display =
+      one.type === "choice"
+        ? (attribute?.choices?.find((choice) => choice.value === one.value)?.label ?? String(one.value))
+        : one.type === "boolean"
+          ? one.value
+            ? "Oui"
+            : "Non"
+          : `${String(one.value)}${attribute?.unit ? `\u00A0${attribute.unit}` : ""}`;
+    return { ...one, label: attribute?.label ?? one.key, display, on_card: true };
+  });
+}
+
+/** Whether every attribute sent is one the category's schema has, with a value it takes. */
+function attributesFit(categoryId: string, attributes: { type: string; key: string; value: unknown }[]): boolean {
+  const schema = (world.schemas[categoryId] as { attributes: SchemaAttribute[] } | undefined)?.attributes;
+  if (!schema) return false;
+  return attributes.every((one) => {
+    const attribute = schema.find((each) => each.key === one.key);
+    if (!attribute || attribute.type !== one.type) return false;
+    if (one.type === "choice") return attribute.choices?.some((choice) => choice.value === one.value) ?? false;
+    if (one.type === "boolean") return typeof one.value === "boolean";
+    return typeof one.value === "number" && one.value > 0;
+  });
+}
+
+/** The api lane's `catalog.propose`: one of the tasks that name a variant at the branch. */
+const PROPOSE_TASKS = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"];
 
 export const RIZ: Variant = {
   id: "var_riz_parfume_marque_du_marche_25kg",
@@ -1151,7 +1201,13 @@ export function stockAt(
 
 const accessAt = (branchId: string) => world.pro.branches.find((one) => one.branch.id === branchId);
 
-function catalogAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+function catalogAnswer(
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  ifMatch: string | undefined,
+  body: unknown,
+): Response | null {
   if (method === "GET" && path === "/v1/catalog/variants") {
     const words = fold(query.get("q") ?? "")
       .split(/\s+/)
@@ -1167,12 +1223,20 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
     return variant ? json(200, variant) : refusal(404, "NOT_FOUND");
   }
   if (method === "POST" && path === "/v1/catalog/proposals") {
-    const sent = body as { branch_id: string; proposed: unknown; photo_upload_ids?: string[] };
+    const sent = body as {
+      branch_id: string;
+      proposed: { category_id: string; attributes?: { type: string; key: string; value: unknown }[] };
+      condition?: "new" | "used";
+      register_if_approved?: true;
+      photo_upload_ids?: string[];
+    };
     const access = accessAt(sent.branch_id);
     if (!access) return refusal(404, "NOT_FOUND", { param: "branch_id" });
-    // The api lane's `catalog.propose`: one of the tasks that name a variant at the branch.
-    const tasks = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"];
-    if (!access.capabilities.some((capability) => tasks.includes(capability))) return refusal(403, "FORBIDDEN");
+    if (!access.capabilities.some((capability) => PROPOSE_TASKS.includes(capability))) return refusal(403, "FORBIDDEN");
+    if (!CATEGORIES.some((one) => one.id === sent.proposed.category_id))
+      return refusal(404, "NOT_FOUND", { param: "proposed.category_id" });
+    if (sent.proposed.attributes && !attributesFit(sent.proposed.category_id, sent.proposed.attributes))
+      return refusal(422, "INVALID_REQUEST", { param: "proposed.attributes" });
     const refused = uploadRefused(
       sent.photo_upload_ids ?? [],
       access.branch.merchant_id,
@@ -1180,13 +1244,18 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
       "photo_upload_ids",
     );
     if (refused) return refused;
+    const attributes = statedOf(sent.proposed.category_id, sent.proposed.attributes);
     const proposal: Proposal = {
       id: `prp_${String(world.proposals.length + 1)}`,
       branch: access.branch,
-      proposed: sent.proposed,
+      proposed: { ...sent.proposed, ...(attributes ? { attributes } : {}) },
       photos: (sent.photo_upload_ids ?? []).map(photoOf),
       status: "submitted",
       created_at: SERVER_TIME,
+      version: 1,
+      condition: sent.condition ?? "new",
+      ...(sent.register_if_approved ? { consented_at: SERVER_TIME } : {}),
+      exchanges: [],
     };
     world.proposals.unshift(proposal);
     return json(201, proposal);
@@ -1195,7 +1264,54 @@ function catalogAnswer(method: string, path: string, query: URLSearchParams, bod
   if (method === "GET" && proposals) {
     const merchantId = proposals[1] ?? "";
     if (!world.pro.branches.some((one) => one.branch.merchant_id === merchantId)) return refusal(404, "NOT_FOUND");
-    return json(200, { items: world.proposals.filter((one) => one.branch.merchant_id === merchantId) });
+    const branchId = query.get("branch_id");
+    if (branchId !== null && !accessAt(branchId)) return refusal(404, "NOT_FOUND", { param: "branch_id" });
+    const status = query.get("status");
+    return json(200, {
+      items: world.proposals.filter(
+        (one) =>
+          one.branch.merchant_id === merchantId &&
+          (branchId === null || one.branch.id === branchId) &&
+          (status === null || one.status === status),
+      ),
+    });
+  }
+  const proposal = /^\/v1\/catalog\/proposals\/([^/]+)(?:\/(answers|withdrawal))?$/.exec(path);
+  if (proposal) {
+    const found = world.proposals.find((one) => one.id === proposal[1]);
+    // The staff of its branch read it; the owner, every branch's (T7: another's is missing).
+    const readable =
+      found !== undefined &&
+      (accessAt(found.branch.id) !== undefined ||
+        world.pro.branches.some(
+          (one) => one.branch.merchant_id === found.branch.merchant_id && one.roles.includes("owner"),
+        ));
+    if (method === "GET" && proposal[2] === undefined)
+      return found && readable ? json(200, found) : refusal(404, "NOT_FOUND");
+    if (method !== "POST" || proposal[2] === undefined) return null;
+    const sent = body as { branch_id: string; message?: string; photo_upload_ids?: string[] };
+    const access = accessAt(sent.branch_id);
+    if (!found || !access || found.branch.id !== sent.branch_id) return refusal(404, "NOT_FOUND");
+    if (!access.capabilities.some((capability) => PROPOSE_TASKS.includes(capability))) return refusal(403, "FORBIDDEN");
+    if (ifMatch === undefined) return refusal(422, "INVALID_REQUEST", { param: "If-Match" });
+    if (ifMatch !== `"${String(found.version ?? 1)}"`)
+      return refusal(409, "VERSION_CONFLICT", { current_version: found.version ?? 1 });
+    if (proposal[2] === "withdrawal") {
+      if (found.status !== "submitted" && found.status !== "needs_information") return refusal(409, "STATE_CONFLICT");
+      found.status = "withdrawn";
+      found.version = (found.version ?? 1) + 1;
+      return json(201, found);
+    }
+    if (found.status !== "needs_information") return refusal(409, "STATE_CONFLICT");
+    const ids = sent.photo_upload_ids ?? [];
+    if (found.photos.length + ids.length > 4) return refusal(422, "INVALID_REQUEST", { param: "photo_upload_ids" });
+    const refused = uploadRefused(ids, found.branch.merchant_id, "catalog_photo", "photo_upload_ids");
+    if (refused) return refused;
+    found.status = "submitted";
+    found.version = (found.version ?? 1) + 1;
+    found.photos = [...found.photos, ...ids.map(photoOf)];
+    found.exchanges = [...(found.exchanges ?? []), { kind: "answer", message: sent.message ?? "", at: SERVER_TIME }];
+    return json(201, found);
   }
   const stock = /^\/v1\/branches\/([^/]+)\/(stock|stock-movements)$/.exec(path);
   if (!stock) return null;
@@ -1645,7 +1761,7 @@ export function answer(
   const pro =
     staffAnswer(method, path, body) ??
     productsAnswer(method, path, query, body) ??
-    catalogAnswer(method, path, query, body) ??
+    catalogAnswer(method, path, query, ifMatch, body) ??
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body) ??
     intentsAnswer(method, path, query, ifMatch, body) ??

@@ -336,7 +336,12 @@
     },
     "productTitle": "Photo du produit",
     "productNone": "Une photo lisible du produit aide l’examen de la proposition. Facultative.",
-    "productChosen": "Photo choisie, envoyée avec la proposition."
+    "productChosen": "Photo choisie, envoyée avec la proposition.",
+    "evidenceTitle": "Photo de référence · facultatif",
+    "evidenceNone": "Preuve réservée à l’équipe catalogue. Elle ne sera jamais publiée comme photo du catalogue.",
+    "evidenceChosen": "Photo choisie, envoyée à l’équipe catalogue seulement.",
+    "evidenceAdd": "Ajouter une preuve privée",
+    "evidenceJoin": "Joindre une preuve privée"
   },
   "resend": {
     "address": "Adresse de retrait",
@@ -861,5 +866,123 @@
     "withLine": "{title} · {line}",
     "named": "{title}, {line}",
     "namedWith": "{name}, {condition}"
+  },
+  "proposals": {
+    "title": "Ajouter un produit non répertorié",
+    "name": "Nom du produit",
+    "model": "Référence exacte",
+    "modelHint": "Le modèle ou la référence écrite sur le produit, s’il en a une.",
+    "brand": "Marque",
+    "brandHint": "Si le produit a une marque.",
+    "category": "Catégorie",
+    "categoryNone": "À choisir",
+    "categoryOf": "{parent} · {name}",
+    "unknown": "Non renseigné",
+    "yes": "Oui",
+    "no": "Non",
+    "numberIn": "En {unit}.",
+    "number": "Un nombre, par exemple 43 ou 1,5.",
+    "attributesFailed": "Les caractéristiques de cette catégorie n’ont pas pu être chargées.",
+    "condition": "État proposé",
+    "near": "Références proches du catalogue",
+    "nearHint": "Vérifiez les caractéristiques avant de choisir une référence existante.",
+    "differs": "Variante différente · {what}",
+    "choose": "Choisir cette référence",
+    "chooseOn": "Choisir cette référence, {title}",
+    "consent": "Enregistrer dans cette boutique si le produit est approuvé tel que décrit",
+    "send": "Envoyer ma proposition",
+    "busy": "Envoi…",
+    "keep": "Garder le brouillon",
+    "errors": {
+      "name": "Indiquez le nom du produit.",
+      "category": "Choisissez la catégorie du produit.",
+      "number": "Indiquez un nombre supérieur à zéro, par exemple 43 ou 1,5.",
+      "attributes": "Une caractéristique n’est plus acceptée pour cette catégorie : vérifiez-les, puis réessayez.",
+      "proposed": "Le produit décrit ne peut pas être enregistré ainsi : retirez tout numéro de téléphone et raccourcissez les textes.",
+      "message": "Écrivez votre réponse à l’équipe catalogue.",
+      "changed": "La proposition a changé entre-temps : vérifiez-la avant de continuer.",
+      "photoFull": "Cette proposition a déjà quatre photos : envoyez votre réponse sans photo."
+    },
+    "rows": {
+      "condition": "État proposé",
+      "registration": "Inscription",
+      "notRegistered": "Non enregistrée",
+      "pending": "En attente · non enregistré",
+      "availability": "Disponibilité",
+      "state": "Statut",
+      "sold": "État"
+    },
+    "consentGiven": "Votre consentement porte uniquement sur le produit décrit, dans cette boutique.",
+    "consentNone": "Sans votre accord, le produit ne sera pas enregistré à son approbation : vous pourrez l’ajouter depuis Mes produits.",
+    "sent": {
+      "title": "Votre proposition est en revue",
+      "status": "Proposition · En revue",
+      "body": "L’équipe catalogue examine le produit. Il reste en attente dans Mes produits et n’apporte aucune demande.",
+      "at": "Proposition envoyée · {when}",
+      "see": "Voir ma proposition"
+    },
+    "asked": {
+      "title": "Une précision est demandée",
+      "of": "Proposition · {product}",
+      "from": "Message de l’équipe catalogue",
+      "answer": "Votre réponse",
+      "kept": "La proposition et votre consentement sont conservés. Le produit ne donne encore accès à aucune demande.",
+      "keptNoConsent": "La proposition est conservée. Le produit ne donne encore accès à aucune demande.",
+      "send": "Envoyer ma réponse",
+      "busy": "Envoi…"
+    },
+    "view": {
+      "title": "Ma proposition",
+      "exchanges": "Échanges avec l’équipe catalogue",
+      "request": "Équipe catalogue · {when}",
+      "answer": "Votre réponse · {when}",
+      "withdraw": "Retirer ma proposition",
+      "elsewhere": "Seule la boutique {place} peut répondre à cette proposition ou la retirer : choisissez-la dans Changer de boutique.",
+      "back": "Revenir à Mes produits",
+      "decidedAt": "Réponse · {when}"
+    },
+    "withdraw": {
+      "title": "Retirer cette proposition ?",
+      "body": "Elle ne sera plus examinée et n’apportera aucune demande. Pour proposer ce produit plus tard, il faudra l’envoyer à nouveau.",
+      "confirm": "Retirer ma proposition",
+      "busy": "Retrait…",
+      "keep": "Garder ma proposition"
+    },
+    "approved": {
+      "title": "Votre proposition est approuvée.",
+      "matchedTitle": "Votre produit existait déjà au catalogue.",
+      "registered": "Produit enregistré dans votre boutique",
+      "registeredBody": "Le produit approuvé correspond à votre proposition et à votre consentement. Son inscription est confirmée une seule fois.",
+      "manage": "Vous pouvez gérer sa disponibilité dans Mes produits.",
+      "see": "Voir dans Mes produits",
+      "notRegistered": "Produit non enregistré dans votre boutique",
+      "reasons": {
+        "no_consent": "Vous n’aviez pas demandé son enregistrement : ajoutez-le depuis Mes produits si vous le vendez.",
+        "not_as_described": "Le produit retenu diffère de votre description : vérifiez-le avant de l’ajouter à Mes produits.",
+        "condition_not_allowed": "L’état proposé n’est pas accepté pour ce produit : choisissez l’état vendu avant de l’ajouter.",
+        "not_authorized": "Votre rôle ne permettait plus de l’enregistrer dans cette boutique : rien n’a été ajouté."
+      },
+      "choose": "Choisir ce produit pour ma boutique"
+    },
+    "rejected": {
+      "title": "Votre proposition est refusée.",
+      "status": "Proposition · Refusée",
+      "reason": "Motif de l’équipe catalogue",
+      "none": "Ce produit ne donne accès à aucune demande.",
+      "again": "Proposer à nouveau"
+    },
+    "withdrawn": {
+      "title": "Vous avez retiré cette proposition.",
+      "status": "Proposition · Retirée",
+      "body": "Elle n’est plus examinée et ne donne accès à aucune demande."
+    },
+    "pending": {
+      "badge": "Proposition · {status}",
+      "photo": "Photo de référence · privée",
+      "photoSpoken": "Photo de référence privée, jamais publiée",
+      "none": "Cette proposition ne donne accès à aucune demande.",
+      "follow": "Suivre ma proposition",
+      "followOn": "Suivre ma proposition, {product}"
+    }
   }
 }

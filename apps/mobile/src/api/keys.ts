@@ -71,7 +71,7 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["branch", "*"],
   // Slice 6 (M07, M11): the branch's stock lines and each line's history (by variant and condition,
   // ADR-052), read offline with the time of their last refresh; the merchant's proposals, their
-  // photos by id alone (src/api/catalog.ts).
+  // photos by id alone (src/api/proposals.ts).
   ["branch", "*", "stock"],
   ["branch", "*", "movements", "*", "*"],
   ["merchant", "*", "proposals"],
@@ -79,6 +79,10 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // their last refresh (Mes produits); their fields whitelisted (src/api/products.ts `ownProduct`).
   ["shop-types"],
   ["branch", "*", "products"],
+  // Slice 3b (M07): the branch's proposals, for Mes produits' pending cards offline; their fields
+  // whitelisted and their photos by id alone (src/api/proposals.ts `ownProposal`). One proposal read
+  // alone (`["merchant", id, "proposal", id]`) stays in memory.
+  ["branch", "*", "proposals"],
   // Part 4c (B08): the buyer's requests, read offline with the time of their last refresh; their
   // fields whitelisted (src/api/intents.ts `ownIntent`): no budget, no photo (T8, T14).
   ["my-intents"],

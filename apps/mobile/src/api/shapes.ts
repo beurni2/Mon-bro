@@ -334,7 +334,39 @@ export function isVariant(value: unknown): value is VariantBody {
 /** `GET /v1/catalog/variants`. */
 export const isVariantPage = (value: unknown): value is VariantPageBody => isPageOf(value, isVariant);
 
-const PROPOSAL_STATUSES = ["submitted", "accepted", "matched", "rejected"];
+/** Every status the contract names (slice 2d adds `needs_information` and `withdrawn`): an answer
+ * with one of them is read, never refused, so the merchant's list stays whole once Studio asks. */
+const PROPOSAL_STATUSES = ["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"];
+const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
+
+/** A product as the shop described it, or as its latest answer corrected it (slice 2d: its model,
+ * barcode and the category's attributes, each optional). */
+const isProposed = (value: unknown) =>
+  isObject(value) &&
+  isText(value.product_name) &&
+  isText(value.category_id) &&
+  isOptionalText(value.brand) &&
+  isOptionalText(value.grade) &&
+  isOptionalText(value.model) &&
+  isOptionalText(value.gtin) &&
+  isPack(value.pack) &&
+  isListOf(value.specs, isSpec) &&
+  isOptional(value.attributes, (attributes) => isListOf(attributes, isAttributeValue));
+
+/** Studio's request for information, or the shop's answer to it. */
+const isExchange = (value: unknown) =>
+  isObject(value) &&
+  oneOf("request", "answer")(value.kind) &&
+  typeof value.message === "string" &&
+  isOptional(value.corrected, isProposed) &&
+  isInstant(value.at);
+
+/** What an approval or a match did at the branch: registered, or not with the first reason. */
+const isProposalRegistration = (value: unknown) =>
+  isObject(value) &&
+  ((value.outcome === "registered" && isText(value.branch_product_id)) ||
+    (value.outcome === "not_registered" &&
+      oneOf("no_consent", "not_as_described", "condition_not_allowed", "not_authorized")(value.reason)));
 
 /** A proposed product and Studio's decision, as its merchant sees it (M07: track review). */
 export function isCatalogProposal(value: unknown): value is ProposalBody {
@@ -342,18 +374,20 @@ export function isCatalogProposal(value: unknown): value is ProposalBody {
     isObject(value) &&
     isText(value.id) &&
     isBranchRef(value.branch) &&
-    isObject(value.proposed) &&
-    isText(value.proposed.product_name) &&
-    isText(value.proposed.category_id) &&
-    isPack(value.proposed.pack) &&
-    isListOf(value.proposed.specs, isSpec) &&
+    isProposed(value.proposed) &&
     isListOf(value.photos, (photo) => isObject(photo) && isText(photo.id)) &&
     typeof value.status === "string" &&
     PROPOSAL_STATUSES.includes(value.status) &&
     isOptional(value.variant, isVariantRef) &&
     isOptional(value.reason, (reason) => typeof reason === "string") &&
     isText(value.created_at) &&
-    isOptional(value.decided_at, isText)
+    isOptional(value.decided_at, isText) &&
+    isOptional(value.version, (version) => isWhole(version, 1)) &&
+    isOptional(value.condition, isCondition) &&
+    isOptional(value.consented_at, isInstant) &&
+    isOptional(value.exchanges, (exchanges) => isListOf(exchanges, isExchange)) &&
+    isOptional(value.current, isProposed) &&
+    isOptional(value.registration, isProposalRegistration)
   );
 }
 

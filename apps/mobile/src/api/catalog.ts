@@ -1,25 +1,21 @@
 // The shared catalog and a branch's stock, for Espace Pro (spec §9, §18, §26; M07, M11;
-// docs/plans/stage-1-app-pro-catalog-stock.md): the search for an exact product and pack, a missing
-// product proposed from a branch and its review, the branch's stock lines and their history, and the
-// movements a branch records. Every merchant command names its branch (T20): the proposal in its
-// body, a stock movement in its path; the server checks the caller's grant and capability there
-// again. Each command takes the screen's held key, the same for every retry of one action (T54), and
-// a stock movement the line's version, so it never lands behind one it didn't see (T22).
+// docs/plans/stage-1-app-pro-catalog-stock.md): the search for an exact product and pack, the
+// branch's stock lines and their history, and the movements a branch records (a missing product
+// proposed is src/api/proposals.ts since slice 3b). Every merchant command names its branch (T20): a
+// stock movement in its path; the server checks the caller's grant and capability there again. Each
+// command takes the screen's held key, the same for every retry of one action (T54), and the line's
+// version, so it never lands behind one it didn't see (T22).
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
-  isCatalogProposal,
   isVariant,
-  isCatalogProposalPage,
   isStockMovement,
   isStockMovementPage,
   isStockPage,
   isVariantPage,
   type MovementBody,
   type MovementPageBody,
-  type ProposalBody,
-  type ProposalPageBody,
   type StockLineBody,
   type StockPageBody,
   type VariantBody,
@@ -44,90 +40,12 @@ export const variantQuery = (send: Send, variantId: string) => async (): Promise
   return answer;
 };
 
-/** A proposal as the app keeps it: its photos by id alone. A photo's address in an answer is signed
- * and short-lived, like a branch's (src/api/pro.ts `ownBranch`), so it is kept nowhere. */
-export type OwnProposal = Omit<ProposalBody, "photos"> & { photos: { id: string }[] };
-
-/** The answer's proposal, field by field as the app reads it (a whitelist, as `ownBranch`): a field
- * the server adds later stays out of the cache, and so off the phone. */
-function ownProposal(proposal: ProposalBody): OwnProposal {
-  const { proposed, branch } = proposal;
-  const pack = proposed.pack;
-  return {
-    id: proposal.id,
-    branch: {
-      id: branch.id,
-      merchant_id: branch.merchant_id,
-      name: branch.name,
-      zone: { id: branch.zone.id, name: branch.zone.name },
-    },
-    proposed: {
-      category_id: proposed.category_id,
-      product_name: proposed.product_name,
-      ...(proposed.brand === undefined ? {} : { brand: proposed.brand }),
-      ...(proposed.grade === undefined ? {} : { grade: proposed.grade }),
-      pack: {
-        count: pack.count,
-        ...(pack.container === undefined ? {} : { container: pack.container }),
-        ...(pack.size === undefined ? {} : { size: { value: pack.size.value, unit: pack.size.unit } }),
-      },
-      specs: proposed.specs.map((spec) => ({ key: spec.key, label: spec.label, value: spec.value })),
-    },
-    photos: proposal.photos.map((photo) => ({ id: photo.id })),
-    status: proposal.status,
-    ...(proposal.variant === undefined ? {} : { variant: { id: proposal.variant.id, label: proposal.variant.label } }),
-    ...(proposal.reason === undefined ? {} : { reason: proposal.reason }),
-    created_at: proposal.created_at,
-    ...(proposal.decided_at === undefined ? {} : { decided_at: proposal.decided_at }),
-  };
-}
-
-/** `GET /v1/merchants/{id}/catalog-proposals`: the proposals made from the caller's branches,
- * newest first (the first 50: a pilot shop proposes a few). */
-export const proposalsQuery =
-  (send: Send, merchantId: string) => async (): Promise<Fetched<{ items: OwnProposal[] }>> => {
-    const answer: Fetched<ProposalPageBody> = await fetched(
-      send,
-      {
-        method: "GET",
-        path: "/v1/merchants/{merchant_id}/catalog-proposals",
-        params: { merchant_id: merchantId },
-        query: { limit: 50 },
-      },
-      isCatalogProposalPage,
-    );
-    return { data: { items: answer.data.items.map(ownProposal) }, at: answer.at };
-  };
-
-/** What a shop proposes: a missing product, from one of its branches (M07). */
-export type ProposalCreate = {
-  branch_id: string;
-  proposed: {
-    category_id: string;
-    product_name: string;
-    brand?: string;
-    pack: { count: number; container?: string; size?: { value: number; unit: "g" | "kg" | "ml" | "l" } };
-    specs: { key: string; label: string; value: string }[];
-  };
-  photo_upload_ids?: string[];
-};
-
-/** `POST /v1/catalog/proposals`, idempotent. */
-export async function proposeVariant(send: Send, key: string, body: ProposalCreate): Promise<Fetched<OwnProposal>> {
-  const answer: Fetched<ProposalBody> = await fetched(
-    send,
-    { method: "POST", path: "/v1/catalog/proposals", body, headers: commandHeaders(key) },
-    isCatalogProposal,
-  );
-  return { data: ownProposal(answer.data), at: answer.at };
-}
-
 /** The condition a stock line holds its units in (ADR-052): a branch may hold a variant new and used,
  * each its own line. */
 export type LineCondition = "new" | "used";
 
-/** A stock line, field by field as the app reads it (a whitelist, as `ownProposal`): a field the
- * server adds later stays out of the cache, and so off the phone. */
+/** A stock line, field by field as the app reads it (a whitelist, as src/api/proposals.ts
+ * `ownProposal`): a field the server adds later stays out of the cache, and so off the phone. */
 export type OwnLine = {
   variant: { id: string; label: string };
   condition: LineCondition;

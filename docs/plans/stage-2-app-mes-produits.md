@@ -212,3 +212,36 @@ M11 (Stage 1 slice 6, `src/pro/StockFlow.tsx`) reads and moves a line by `varian
 ### States (the Lab)
 
 `M11-stock` with the fan held new and used; `M11-historique`, `M11-historique-bas` and `M11-hors-connexion` with "État · Neuf" and "Compter le stock d’occasion"; `M11-comptage`, `M11-ecart` and `M11-reference-fusionnee` with "État · Neuf"; new, built from components: `M11-comptage-etat` (a count asking the condition, saved before one is chosen).
+
+## Slice 3b: a missing product, submissions v2
+
+Branch `app/st2-submissions`, from `main` at `b0bec65` (the api lane's PR #133, slice 2d part 1, live on `dev` with migration 0020; 13 December 2026).
+
+### What the endpoints give
+
+`proposeVariant`'s body gains the condition (new when left out), `proposed.model`, `proposed.gtin`, `proposed.attributes` (keyed by the category's latest published schema, each checked as a draft's) and `register_if_approved: true`, the consent (cat §6.2; FQ54). New: `getCatalogProposal`; `answerCatalogProposal` (`branch_id`, `message`, optionally the product described again and more reference photos within four); `withdrawCatalogProposal` (`branch_id`). Both commands take an Idempotency-Key and the proposal's version in a quoted If-Match, and name the branch it came from (T20): another branch answers NOT_FOUND, so a command held for a branch the person left moves nothing. `CatalogProposal` gains `version`, `condition`, `consented_at`, `exchanges` (Studio's requests and the shop's answers, never the operator), `current` and `registration` (registered with its `branch_product_id`, or not registered with the first reason that failed: no consent, not as described, condition not allowed, not authorized). `CatalogProposalStatus` gains `needs_information` and `withdrawn`. `listCatalogProposals` takes `branch_id` and `status`.
+
+The app's guard refuses the two new statuses today (`src/api/shapes.ts` `PROPOSAL_STATUSES`): once Studio asks a question on `dev`, the merchant's whole list would be refused. This slice fixes that first.
+
+### What changes
+
+- **F12 · Produit proposé** (`app/pro/boutique/produits/proposer`, `src/pro/ProposalsFlow.tsx` `ProposeFlow`, `src/screens/Proposals.tsx`), from F11's « Mon produit n’est pas dans le catalogue » (its words and subcategory carried in): the product's name, its brand, its exact reference (`model`), the subcategory (a picker, "Parent · Sous-catégorie"), the subcategory's attributes as its published schema lists them (choices and yes-or-no as pickers with « Non renseigné » first, a number with its unit; none required: a draft's rule), the condition proposed (Neuf, D’occasion; new unless changed, as the contract's default), the pack as Stage 1 asked it (the contract requires one; F12 draws none, a difference), « Références proches du catalogue » (the first three variants `searchCatalog` finds for the name in that subcategory, each with « Choisir cette référence » to F06), one reference photo marked private evidence for a role the server takes one from (Stage 1's rule), and the consent « Enregistrer dans cette boutique si le produit est approuvé tel que décrit », unticked until the person ticks it (sent as `register_if_approved: true` only then). The branch above « Envoyer ma proposition » and « Garder le brouillon » (T20, ux §16). One key for every retry of one proposal (T54); a lost answer holds the form as sent.
+- **F13 · En revue** after sending and for a submitted proposal; **F14 · Informations demandées**: Studio's latest question with its time, « Votre réponse » and a private photo, « Envoyer ma réponse » (`answerCatalogProposal`, If-Match, one key per answer); **F15 · Ma proposition**: approved and registered once (the registration's own state and availability read from Mes produits, so a registration found paused reads paused), approved or merged but not registered with its reason and the way to add it in Mes produits (F06), refused with Studio's reason, and withdrawn; « Proposer à nouveau » after a refusal or a withdrawal opens F12 with the description, as a new proposal. « Retirer ma proposition » while it waits, asking first (`withdrawCatalogProposal`). The exchanges, oldest first, under the proposal (built from components). Commands only from the branch the proposal came from; an owner reading another branch's sees it without them.
+- **F02's pending card**: the branch's proposals waiting for Studio or for its answer (`listCatalogProposals` with `branch_id`, kept for offline under `["branch", id, "proposals"]`), after its registrations and on F03: « Proposition · En revue » or « Informations demandées », the product, the private photo's labelled placeholder (a reference photo's address is short-lived and kept nowhere), « Inscription · En attente · non enregistré », « Disponibilité · Inconnue », « Cette proposition ne donne accès à aucune demande. », « Suivre ma proposition » (T64, T65: a proposal grants nothing).
+- **Stage 1 retired (R12)**: `/pro/offres/proposer` and `/pro/offres/proposition` lead to the new routes; Catalogue partagé's « Je ne trouve pas mon produit » opens F12; its list of proposals opens the new view. Drafts kept on the phone take the new fields (a Stage 1 draft is read into them, its « Variante » text dropped).
+
+### Not in this slice
+
+The product described again in an answer (`proposed` in `answerCatalogProposal`): F14 draws a message and a photo; a correction is a later step. More than one photo per send. The short reference « CAT-4827 » F13 to F15 draw: the contract has none (the api lane's FQ48 reading). M11's count from the branch's registrations (Catalogue partagé stays for it, T59).
+
+### Tests first (`tests/proposals.test.tsx`)
+
+- F12: nothing sent without a name and a subcategory; the schema's attributes sent keyed and typed, « Non renseigné » sent as nothing; the consent sent only when ticked; the condition sent; one key across a lost answer's retry; a refused attribute said on its field and the schema read again; the close references found and « Choisir cette référence » opening F06; the draft kept and restored with its new fields, a Stage 1 draft read.
+- F13 to F15 by status: submitted, needs information (the question, the answer sent with If-Match and its key, a VERSION_CONFLICT or STATE_CONFLICT read again and said), accepted registered (the registration's own state), accepted not registered (each reason), matched, rejected (the reason, « Proposer à nouveau » prefilled), withdrawn; withdrawal asked first, sent with If-Match.
+- F02: the pending cards for this branch only, none for a decided proposal; a branch switch shows the other branch's.
+- The guard: every status the contract names, and the contract's examples.
+- Commands from another branch than the proposal's offered nowhere.
+
+### The Lab's states
+
+`M07-produit-propose` (F12), `M07-en-revue` (F13), `M07-informations-demandees` (F14), `M07-proposition-refusee` (F15, approved and registered), `M07-mes-produits` with its pending card; built from components: `M07-proposition-non-enregistree`, `M07-proposition-rejetee`, `M07-proposition-retiree`, `M07-retirer-proposition`.
