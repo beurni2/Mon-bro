@@ -104,7 +104,7 @@ export const STUDIO_OPERATIONS: Operation[] = [
     path: "/v1/studio/variant-merge-previews",
     summary: "Preview merging a duplicate variant",
     description:
-      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Until ADR-052's contract step, a target holding the other condition at a branch where the duplicate holds units answers INVALID_REQUEST naming `source_variant_id`.",
+      "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052).",
     studioRoles: ["admin"],
     body: st.VariantMergePreviewRequest,
     ok: { status: 200, json: st.VariantMergePreview },

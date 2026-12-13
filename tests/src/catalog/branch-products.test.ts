@@ -640,9 +640,13 @@ describe("stock in a condition (ADR-052)", () => {
       await call(kit, "GET", `/v1/branches/${branch}/stock-movements?condition=used`, boutique.owner.access)
     ).json<Json>()["items"] as Json[];
     expect(history.map((move) => move["condition"])).toEqual(["used"]);
-    // Until ADR-052's contract step, a branch holds one condition of a variant: a new line beside it is refused.
+    // A branch holds a variant new and used, each its own line (ADR-052's contract step, 0019).
     const beside = await receive(branch, idOf(tv), 1, "new");
-    expect([beside.statusCode, codeOf(beside)]).toEqual([409, "STATE_CONFLICT"]);
+    expect([beside.statusCode, beside.json<Json>()["condition"]]).toEqual([201, "new"]);
+    expect(await lines(idOf(tv))).toEqual([
+      { branch_id: branch, condition: "new", on_hand: 1 },
+      { branch_id: branch, condition: "used", on_hand: 3 },
+    ]);
   });
 
   it("refuses a condition the variant's latest published version doesn't allow, and makes no line", async () => {
@@ -736,14 +740,19 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
     expect(late["version"]).toBe(2);
   });
 
-  it("refuses a preview whose target holds the other condition where the duplicate holds units", async () => {
+  it("moves used units into the target's used line, leaving the target's new line as it was", async () => {
     const duplicate = await variant(["new", "used"]);
     const target = await variant(["new", "used"]);
     const branch = await addBranch(kit, boutique, zone.id, `Room ${tag}`);
     expect((await receive(branch, idOf(duplicate), 2, "used")).statusCode).toBe(201);
     expect((await receive(branch, idOf(target), 1)).statusCode).toBe(201);
-    const refused = await preview(idOf(duplicate), idOf(target));
-    expect([refused.statusCode, refused.json<Json>()["param"]]).toEqual([422, "source_variant_id"]);
+    const previewed = await preview(idOf(duplicate), idOf(target));
+    expect(previewed.statusCode).toBe(200);
+    expect((await merge(previewed.json<Json>()["preview_id"] as string)).statusCode).toBe(201);
+    expect(await lines(idOf(target))).toEqual([
+      { branch_id: branch, condition: "new", on_hand: 1 },
+      { branch_id: branch, condition: "used", on_hand: 2 },
+    ]);
   });
 
   it("removes a duplicate's registration in a condition the target's catalog version doesn't allow", async () => {

@@ -394,9 +394,9 @@ export async function recordStockMovement(
     // The locks (./stock-ledger.ts): the variant shared, then the line in the condition named (new
     // when none is, ADR-052), made empty if it isn't there. A condition named must be one the
     // variant's latest published catalog version allows (new alone for a variant never published), as
-    // a registration's must; none named reads as new, as Stage 1's movements did. Until ADR-052's
-    // contract step, a branch holds one condition of a variant: a line in the other answers
-    // STATE_CONFLICT (lockLine's null).
+    // a registration's must; none named reads as new, as Stage 1's movements did. A branch may hold a
+    // variant new and used, each its own line (ADR-052). A merged or archived variant has no line to
+    // move: STATE_CONFLICT.
     const variant = (await lockVariants(tx, [body.variant_id], "share")).get(body.variant_id);
     const condition = body.condition ?? "new";
     const named =

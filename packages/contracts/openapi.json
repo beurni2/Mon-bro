@@ -6144,7 +6144,7 @@
       "post": {
         "operationId": "recordStockMovement",
         "summary": "Record a stock movement",
-        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published) answers INVALID_REQUEST naming `condition`. Until ADR-052's contract step, a branch holds one condition of a variant: a movement in the other answers STATE_CONFLICT.",
+        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published) answers INVALID_REQUEST naming `condition`. A branch may hold a variant new and used, each its own line (ADR-052).",
         "parameters": [
           {
             "name": "branch_id",
@@ -32662,7 +32662,7 @@
       "post": {
         "operationId": "previewVariantMerge",
         "summary": "Preview merging a duplicate variant",
-        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Until ADR-052's contract step, a target holding the other condition at a branch where the duplicate holds units answers INVALID_REQUEST naming `source_variant_id`. Studio roles: admin.",
+        "description": "Counts the branches, stock lines and units a merge would touch (S02; ux §27). Changes nothing. While the duplicate has units reserved or pooled, UNITS_COMMITTED. Each condition's units go to the target's line in the same condition (ADR-052). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],

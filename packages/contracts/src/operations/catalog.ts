@@ -106,7 +106,7 @@ export const CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/stock-movements",
     summary: "Record a stock movement",
     description:
-      "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published) answers INVALID_REQUEST naming `condition`. Until ADR-052's contract step, a branch holds one condition of a variant: a movement in the other answers STATE_CONFLICT.",
+      "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. A movement that would take free stock below zero answers STOCK_CONFLICT with the free stock now, and moves nothing (T23). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published) answers INVALID_REQUEST naming `condition`. A branch may hold a variant new and used, each its own line (ADR-052).",
     idempotent: true,
     body: StockMovementCreate,
     ok: { status: 201, json: StockMovement },

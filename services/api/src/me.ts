@@ -70,7 +70,7 @@ async function readMe(tx: postgres.TransactionSql, userId: string): Promise<Reco
 }
 
 /** The account the request's session belongs to, if the authorization module lets it act on it. */
-async function ownAccount(
+export async function ownAccount(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,

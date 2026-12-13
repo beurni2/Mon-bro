@@ -1,0 +1,107 @@
+// The eligibility predicate's one caller (cat §8.1 to §8.3; T6, T7, T65; ADR-045;
+// docs/plans/stage-2-registrations.md section 6). Whether a branch may see or answer a demand is the
+// database's `app.eligible` (db/migrations/0019_eligibility.sql), written once over cat §8.1's terms;
+// this module is the only code that asks it, and no route, job, match, notification or count
+// re-implements a term. Slices 3 and 4 ask it at every demand surface (dispatch, Demandes, a request's
+// detail and photos, notification payloads, an offer's draft and submission); an ineligible branch then
+// answers NOT_FOUND, exactly like a missing object (T7).
+//
+// It reads at the caller's statement time and takes no lock. A command that acts on the answer takes its
+// locks first, in T24's order (ADR-053: the registration after the catalog variant), and asks after them,
+// so a pause, an archive or a merge committed meanwhile is seen.
+
+import type postgres from "postgres";
+
+/** The conditions a demand accepts (the contract's IntentCondition). */
+export type AcceptedCondition = "new" | "used" | "either";
+
+/**
+ * One requirement as a request keeps it (the contract's Requirement: its key, type and value, how it
+ * matters, and for a number the comparison its category's schema gave it). Only `required` ones are
+ * terms; a preferred one is shown, never a filter (cat §8.1; ai §5.2).
+ */
+export type DemandRequirement =
+  | { readonly type: "choice"; readonly key: string; readonly value: string; readonly importance: Importance }
+  | { readonly type: "boolean"; readonly key: string; readonly value: boolean; readonly importance: Importance }
+  | {
+      readonly type: "number";
+      readonly key: string;
+      readonly value: number;
+      readonly importance: Importance;
+      readonly comparison: "equal" | "at_least" | "at_most";
+    };
+type Importance = "required" | "preferred";
+
+/** A demand's terms, as the predicate reads them. */
+export interface Demand {
+  /** The catalog entry it names: a published family or exact variant (a merged variant reads as what it became). */
+  readonly entryId: string;
+  readonly requirements: readonly DemandRequirement[];
+  readonly condition: AcceptedCondition;
+  /** The zones it accepts: a request's Mes zones when published, with the zones it adds. */
+  readonly zoneIds: readonly string[];
+  /** Whether it's open to offers now (a request `active`; slice 3 says which states are). */
+  readonly open: boolean;
+}
+
+/** Whether `branchId` may see and answer the demand now (cat §8.1). False for a branch that isn't there. */
+export async function isEligible(tx: postgres.TransactionSql, branchId: string, demand: Demand): Promise<boolean> {
+  const [row] = await tx<{ eligible: boolean }[]>`
+    SELECT app.eligible(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
+                        ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open}) IS TRUE AS eligible`;
+  return row?.eligible === true;
+}
+
+/**
+ * Every branch eligible for the demand now, in code-point order of their ids (T24's order, for a command
+ * that locks them next). Only branches in its zones can be, so only they are asked.
+ */
+export async function eligibleBranches(tx: postgres.TransactionSql, demand: Demand): Promise<string[]> {
+  const zones = [...demand.zoneIds];
+  const rows = await tx<{ id: string }[]>`
+    SELECT b.id
+    FROM app.branch b
+    WHERE b.zone_id = ANY (${zones}::text[])
+      AND app.eligible(b.id, ${demand.entryId}, ${tx.json(requirementsOf(demand))}, ${demand.condition},
+                       ${zones}::text[], ${demand.open}) IS TRUE
+    ORDER BY b.id COLLATE "C"`;
+  return rows.map((row) => row.id);
+}
+
+/**
+ * For each entry, how many branches in `zoneIds` the predicate admits for a demand that names it, accepts
+ * either condition and requires no attribute (the contract's countCatalogRegistrations; ai §7.3: real
+ * eligible branches): the branch-side terms (merchant, switches, zone, an active registration not marked
+ * unavailable, of a variant its catalog still publishes, in a condition its latest version allows),
+ * counted from records and naming no branch (T73). An id that names no published entry, or an archived
+ * one (a merged variant included: a new request names what it became, `CatalogVariantRef`), counts zero,
+ * the same whatever the reason (T7). Answers in the order asked.
+ */
+export async function registrationCounts(
+  tx: postgres.TransactionSql,
+  entryIds: readonly string[],
+  zoneIds: readonly string[],
+): Promise<{ entryId: string; registrations: number }[]> {
+  const zones = [...zoneIds];
+  const rows = await tx<{ entry_id: string; registrations: number }[]>`
+    SELECT asked.id AS entry_id,
+           CASE WHEN EXISTS (
+                  SELECT 1 FROM app.catalog_entry e
+                  WHERE e.id = asked.id AND e.archived_at IS NULL
+                    AND EXISTS (SELECT 1 FROM app.catalog_version cv
+                                WHERE cv.entry_id = e.id AND cv.state = 'published'))
+                THEN (SELECT pg_catalog.count(*)::int
+                      FROM app.branch b
+                      WHERE b.zone_id = ANY (${zones}::text[])
+                        AND app.eligible(b.id, asked.id, '[]'::jsonb, 'either', ${zones}::text[], true) IS TRUE)
+                ELSE 0
+           END AS registrations
+    FROM pg_catalog.unnest(${[...entryIds]}::text[]) WITH ORDINALITY AS asked (id, place)
+    ORDER BY asked.place`;
+  return rows.map((row) => ({ entryId: row.entry_id, registrations: row.registrations }));
+}
+
+/** The requirements as the database reads them (app.meets_requirements). */
+function requirementsOf(demand: Demand): postgres.JSONValue {
+  return demand.requirements.map((requirement) => ({ ...requirement }));
+}

@@ -1238,29 +1238,29 @@ export async function plantWorld(
     at: string,
   ): Promise<string> {
     await tx`
-      INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
-      VALUES (${keeper.branch}, ${variantId}, 0, 0, 0, 0, 0)
-      ON CONFLICT (branch_id, variant_id) DO NOTHING`;
+      INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
+      VALUES (${keeper.branch}, ${variantId}, 'new', 0, 0, 0, 0, 0)
+      ON CONFLICT (branch_id, variant_id, condition) DO NOTHING`;
     const [line] = await tx<{ on_hand: number; free: number; version: number }[]>`
       SELECT on_hand, free, version FROM app.branch_stock
-      WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId}
+      WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId} AND condition = 'new'
       FOR UPDATE`;
     if (!line) throw new Error("privacy: the keeper's line wasn't made");
     const delta = reason === "received" ? quantity : -quantity;
     const after = { onHand: line.on_hand + delta, free: line.free + delta, version: line.version + 1 };
     const id = random("smv");
     await tx`
-      INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
-                                  pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
+      INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                  reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
                                   version_after, note, source, recorder_id, grant_id, idempotency_key, request_id,
                                   recorded_at)
-      VALUES (${id}, ${keeper.branch}, ${variantId}, ${reason}, ${delta}, ${delta}, 0, 0, ${after.onHand},
+      VALUES (${id}, ${keeper.branch}, ${variantId}, 'new', ${reason}, ${delta}, ${delta}, 0, 0, ${after.onHand},
               ${after.free}, 0, 0, ${after.version}, ${note}, 'branch', ${keeper.user}, ${keeper.grant}, ${randomUUID()},
               ${`req_${letters(11)}`}, ${at})`;
     await tx`
       UPDATE app.branch_stock
       SET on_hand = ${after.onHand}, free = ${after.free}, version = ${after.version}, updated_at = ${at}
-      WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId}`;
+      WHERE branch_id = ${keeper.branch} AND variant_id = ${variantId} AND condition = 'new'`;
     return id;
   }
 
@@ -1781,7 +1781,8 @@ export async function plantWorld(
     team,
     async lineVersion(branchId, variantId) {
       const [row] = await sql<{ version: number }[]>`
-        SELECT version FROM app.branch_stock WHERE branch_id = ${branchId} AND variant_id = ${variantId}`;
+        SELECT version FROM app.branch_stock
+        WHERE branch_id = ${branchId} AND variant_id = ${variantId} AND condition = 'new'`;
       return row?.version ?? 0;
     },
     registrations,

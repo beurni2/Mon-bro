@@ -3100,6 +3100,51 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The registration counts (B05, B07; ai §7.3; T7, T65, T73): any signed-in account of the app's, in its
+    // own Mes zones and the zones a request adds, counts alone, naming no branch; an archived entry's id
+    // counts zero as an unknown one does. The answer gives back each id sent, so the world's draft, whose id
+    // is planted for Studio alone, isn't asked here: tests/src/authz/eligibility.test.ts counts it zero
+    // alike. Studio's sessions don't call the app's operations.
+    operationId: "countCatalogRegistrations",
+    states: [
+      {
+        name: "the world's variant, family, archived family and an unknown id, in Mes zones",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: {
+              entry_ids: [
+                planted(world).catalog.variant,
+                planted(world).entries.family,
+                planted(world).entries.archived,
+                unknownId("prd"),
+              ],
+            },
+          }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "with the world's zone added, and its archived zone",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: {
+              entry_ids: [planted(world).catalog.variant],
+              extra_zone_ids: [world.ids.zone, planted(world).shops.archived],
+            },
+          }),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "with the world's zone added",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ body: { entry_ids: [planted(world).catalog.variant], extra_zone_ids: [world.ids.zone] } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // A branch's stock (M11; spec §9, §18; T20): the branch's own staff, its lines with their
     // versions. Before any movement a role records (recordStockMovement, below), so a line's history
     // names its keeper alone (world.ts plantStock).

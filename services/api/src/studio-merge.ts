@@ -57,9 +57,8 @@ async function sourceLines(tx: postgres.TransactionSql, variantId: string): Prom
 
 /**
  * Whether the merge can't take the duplicate's units into the target's lines: at a branch, in a
- * condition, they would take the target's line past the ledger's cap; or, until ADR-052's contract
- * step (slice 2c's second migration), the target holds the other condition there, so Stage 1's
- * two-column key leaves no room for a line in this one.
+ * condition, they would take the target's line in that condition past the ledger's cap. The target's
+ * line in the other condition is another line (ADR-052), which the merge leaves alone.
  */
 async function noRoom(tx: postgres.TransactionSql, targetId: string, lines: readonly SourceLine[]): Promise<boolean> {
   const held = await tx<{ branch_id: string; condition: Condition; on_hand: number }[]>`
@@ -70,7 +69,8 @@ async function noRoom(tx: postgres.TransactionSql, targetId: string, lines: read
     held.some(
       (row) =>
         row.branch_id === line.branch_id &&
-        (row.condition !== line.condition || row.on_hand + line.on_hand > ON_HAND_MAX),
+        row.condition === line.condition &&
+        row.on_hand + line.on_hand > ON_HAND_MAX,
     ),
   );
 }
@@ -146,7 +146,7 @@ export async function previewVariantMerge(
     if (target?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "target_variant_id" } };
     const lines = await sourceLines(tx, source.id);
     if (lines.some((line) => line.reserved + line.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
-    // A target's line must take the duplicate's units: within the ledger's cap, in the same condition.
+    // A target's line in the same condition must take the duplicate's units within the ledger's cap.
     if (await noRoom(tx, target.id, lines))
       return { refusal: "INVALID_REQUEST", facts: { param: "source_variant_id" } };
     const branches = new Set(lines.filter((line) => line.on_hand > 0).map((line) => line.branch_id)).size;
@@ -240,15 +240,12 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     const registrations = usable ? await lockRegistrations(tx, source.id, target.id) : [];
     const found = usable ? await sourceLines(tx, source.id) : [];
     const pairs: { out: Line; into: Line; units: number }[] = [];
-    // Until ADR-052's contract step, a target's line in the other condition at a branch leaves no room
-    // for this one (./stock-ledger.ts `lockLine`'s null): the target moved since the preview.
-    let roomless = false;
     if (usable) {
       const keys: LineKey[] = found.flatMap((line) => [
         { branchId: line.branch_id, variantId: source.id, condition: line.condition },
         { branchId: line.branch_id, variantId: target.id, condition: line.condition },
       ]);
-      const locked = new Map<string, Line | null>();
+      const locked = new Map<string, Line>();
       for (const at of keys.sort(lineOrder)) {
         locked.set(`${at.branchId} ${at.variantId} ${at.condition}`, await lockLine(tx, at));
       }
@@ -256,8 +253,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
         const out = locked.get(`${line.branch_id} ${source.id} ${line.condition}`);
         const into = locked.get(`${line.branch_id} ${target.id} ${line.condition}`);
         if (out === undefined || into === undefined) throw new Error("studio-merge: a line went unlocked");
-        if (out === null || into === null) roomless = true;
-        else pairs.push({ out, into, units: out.on_hand });
+        pairs.push({ out, into, units: out.on_hand });
       }
       // Then the duplicate's catalog entry, which the merge archives, with its family `FOR SHARE`
       // (ADR-051: entries after branch stock), so a family's archive counts its variants while none merges.
@@ -279,7 +275,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     if (pairs.some(({ out }) => out.reserved + out.pooled > 0)) return { refusal: "UNITS_COMMITTED" };
     // A preview from before ADR-052 kept [branch, version] pairs: it reads as stale.
     const seen = pairs.map(({ out }): [string, Condition, number] => [out.branchId, out.condition, out.version]);
-    if (roomless || JSON.stringify(seen) !== JSON.stringify(preview.lines)) return { refusal: "PREVIEW_STALE" };
+    if (JSON.stringify(seen) !== JSON.stringify(preview.lines)) return { refusal: "PREVIEW_STALE" };
     // The preview found the target's lines within the cap with the duplicate's units; past it now, a
     // target's line has moved since.
     if (pairs.some(({ into, units }) => into.on_hand + units > ON_HAND_MAX)) return { refusal: "PREVIEW_STALE" };
