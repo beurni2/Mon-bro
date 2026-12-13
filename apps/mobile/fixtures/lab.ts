@@ -201,7 +201,7 @@ export const labCatalog = {
     },
   ],
   /** M11-comptage-etat: an article held in neither condition, which the catalog allows new and used. */
-  unheld: { id: "var_hisense_43", label: "Hisense 43″ Smart TV Wi-Fi" },
+  unheld: { label: "Hisense 43″ Smart TV Wi-Fi" },
   /** F34's proposal, its variant still to say; Mes propositions' three. */
   proposed: {
     category_id: "cat_alimentation",

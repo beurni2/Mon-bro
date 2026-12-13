@@ -377,7 +377,9 @@
       "submitted": "En revue",
       "accepted": "Ajoutée au catalogue",
       "matched": "Rattachée à une référence existante",
-      "rejected": "Refusée"
+      "rejected": "Refusée",
+      "needs_information": "Informations demandées",
+      "withdrawn": "Retirée"
     },
     "pack1": "À l’unité",
     "packOf": "{container} de {size}",

@@ -308,6 +308,8 @@ export type StockCountProps = MoveForm & {
   /** The line as read when the count started; null for an article not yet in the branch's stock,
    * or while its condition isn't chosen. */
   counts: StockCounts | null;
+  /** The line of a condition just chosen is being read. */
+  reading?: boolean | undefined;
   counted: string;
   onCounted: (text: string) => void;
   countedError?: string | undefined;
@@ -319,6 +321,8 @@ export type StockCountProps = MoveForm & {
 export function StockCount(props: StockCountProps) {
   const choice = props.choice;
   const unchosen = choice !== undefined && choice.value === null;
+  // A missing condition said aloud: an alert's role alone isn't announced on Android (TalkBack).
+  useAnnounce(choice?.error ?? null, choice?.error);
   return (
     <Screen
       testID="stock-count-form"
@@ -362,7 +366,11 @@ export function StockCount(props: StockCountProps) {
           ) : null}
         </View>
       ) : null}
-      {unchosen ? null : props.counts ? (
+      {unchosen ? null : props.reading ? (
+        <Txt variant="sub" testID="stock-count-reading">
+          {tp("loading")}
+        </Txt>
+      ) : props.counts ? (
         <CountsCard title={tp("stock.recorded")} counts={props.counts} testID="stock-count-counts" />
       ) : (
         <Txt variant="sub" testID="stock-count-new">

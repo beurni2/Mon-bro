@@ -253,8 +253,13 @@ export function HistoryFlow() {
   const movementsStopped = movements.data ? null : stopOf(movements, () => void movements.refetch());
   const other = otherOf(condition);
   // Offered once the list is read and holds no line of the other condition (else it opens from F16).
+  // An archived entry offers nothing: its variant takes no move (STATE_CONFLICT).
   const countOther =
-    entry.data?.data.conditions.includes(other) && stock.data && !stock.data.data.items.some(isLine(variantId, other))
+    entry.data &&
+    !entry.data.data.archived &&
+    entry.data.data.conditions.includes(other) &&
+    stock.data &&
+    !stock.data.data.items.some(isLine(variantId, other))
       ? other
       : null;
   return (
@@ -438,7 +443,8 @@ function useMove(
       command.settle();
       applyMovement(client, branchId, answer.data, answer.at);
       AccessibilityInfo.announceForAccessibility(tp("stock.saved"));
-      // Back to the article's history: the one beneath, else in this screen's place.
+      // Back to the line's history: the history beneath, given this line's params, else in this
+      // screen's place.
       router.dismissTo({
         pathname: "/pro/boutique/article",
         params: { variant: variantId, condition: body.condition },
@@ -507,10 +513,12 @@ function useMove(
           return;
         }
         case "invalid":
-          // A condition the catalog no longer allows for this variant: nothing moved (ADR-052).
+          // A condition the catalog no longer allows for this variant: nothing moved, so the line
+          // isn't read again (ADR-052); the catalog entry is, so neither F37's link nor the count's
+          // choice offers that condition again.
           if (failure.param === "condition") {
             setRefusal({ body: tp("stock.errors.condition") });
-            await reread();
+            void client.invalidateQueries({ queryKey: keys.entry(variantId) });
           } else setRefusal({ body: tp("stock.errors.invalid") });
           return;
         case "missing":
@@ -533,7 +541,12 @@ function useMove(
     }
   }
 
-  return { busy, stopped, refusal, closed, run };
+  /** A condition chosen by hand: what was said of the other one no longer stands. */
+  const clear = () => {
+    setRefusal(null);
+  };
+
+  return { busy, stopped, refusal, closed, run, clear };
 }
 
 /** The branch a count or a discrepancy opened for, once known. */
@@ -568,8 +581,15 @@ function useStart(context: ProContextState, active: BranchAccess, variantId: str
   const { stock } = useStock(context);
   const fresh = useLine(branchId, true, variantId, condition);
   const [start, setStart] = useState<Start | null | undefined>(undefined);
+  // Another condition chosen: its own line, read afresh, starts the count again (the screen stays,
+  // with what was typed and the choice in place).
+  const [startedFor, setStartedFor] = useState(condition);
+  if (startedFor !== condition) {
+    setStartedFor(condition);
+    setStart(undefined);
+  }
   const answered = fresh.isFetchedAfterMount && !fresh.isFetching && !fresh.isError && fresh.data !== undefined;
-  if (start === undefined && answered) setStart(startOf(fresh.data.data));
+  if (startedFor === condition && start === undefined && answered) setStart(startOf(fresh.data.data));
   const kept =
     condition === null ? undefined : (fresh.data?.data ?? stock.data?.data.items.find(isLine(variantId, condition)));
   return { fresh, stock, start, setStart, kept };
@@ -613,9 +633,9 @@ function CountChoice({ context, active }: { context: ProContextState; active: Br
   const [note, setNote] = useState("");
   const typed: Typed = { counted, setCounted, note, setNote };
   // Each condition's own form, its line read afresh: what's typed stays across a change.
+  // One form whatever the condition: a choice keeps the screen, its chips and what was typed.
   const form = (condition: LineCondition | null, choice: Choice | null) => (
     <CountForm
-      key={condition ?? ""}
       context={context}
       active={active}
       variantId={variantId}
@@ -632,7 +652,8 @@ function CountChoice({ context, active }: { context: ProContextState; active: Br
     );
   }
   const allowed = (["new", "used"] as const).filter((one) => entry.data.data.conditions.includes(one));
-  if (allowed.length < 2) return form(allowed[0] ?? "new", null);
+  // An archived entry asks nothing: its variant takes no move, and the save says so (STATE_CONFLICT).
+  if (allowed.length < 2 || entry.data.data.archived) return form(allowed[0] ?? "new", null);
   return form(chosen, {
     allowed,
     error: chooseError,
@@ -678,7 +699,9 @@ function CountForm({
   const label = kept?.variant.label ?? variant.data?.data.label;
   // Offline before the fresh read: the copy kept, with the count held. No condition yet: no line.
   const shown = condition === null ? null : start !== undefined ? start : !online && kept ? startOf(kept) : undefined;
-  if (shown === undefined || label === undefined) {
+  // A condition just chosen: the form stays while its line is read, the save held until it has.
+  const reading = choice !== null && condition !== null && shown === undefined;
+  if ((shown === undefined && !reading) || label === undefined) {
     if (variant.error && failureOf(variant.error).kind === "missing") return <Redirect href="/pro/boutique/stock" />;
     const retry = () => void Promise.all([fresh.refetch(), variant.refetch()]);
     return (
@@ -723,14 +746,20 @@ function CountForm({
           ? {
               options: choice.allowed.map((one) => ({ value: one, label: conditionWord(one) })),
               value: condition,
-              onChoose: choice.onChoose,
+              onChoose: (one) => {
+                move.clear();
+                choice.onChoose(one);
+              },
               error: choice.error,
-              disabled: move.busy,
+              // Held while a try's end is unknown or the reference is closed: the retry must go as
+              // the same move, under its key (T54), never as another condition's.
+              disabled: move.busy || move.stopped !== null || move.closed,
             }
           : undefined
       }
       place={placeOf(context, active)}
       counts={shown?.counts ?? null}
+      reading={reading}
       counted={typed.counted}
       onCounted={(text) => {
         typed.setCounted(text);
@@ -741,8 +770,10 @@ function CountForm({
       onNote={typed.setNote}
       busy={move.busy}
       offline={!online}
-      held={move.closed}
-      stopped={move.stopped ? { kind: move.stopped, retry: save } : null}
+      held={move.closed || reading}
+      stopped={
+        move.stopped ? { kind: move.stopped, retry: save } : reading ? stopOf(fresh, () => void fresh.refetch()) : null
+      }
       refusal={move.refusal}
       onSave={save}
     />
