@@ -346,6 +346,21 @@
     "id": "B08-modification-produit-retire"
   },
   {
+    "id": "B08-produit-plus-propose"
+  },
+  {
+    "id": "B08-modifier-choisir-produit"
+  },
+  {
+    "id": "B08-modifier-choisir-modele"
+  },
+  {
+    "id": "B08-verifier-nouveau-produit"
+  },
+  {
+    "id": "B08-modification-nouveau-produit-retire"
+  },
+  {
     "id": "B08-modification-sans-boutique"
   },
   {

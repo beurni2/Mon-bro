@@ -50,17 +50,21 @@ import {
   checkWords,
   codeLine,
   conditionsText,
+  duplicatesStop,
   identityKept,
   imageText,
+  isNameable,
   kindWords,
   latest,
   photoKind,
+  probableDuplicates,
   stateWords,
   titleOf,
   versionLine,
   type Attribute,
   type BlockingCheck,
   type Card,
+  type DuplicatesStop,
   type EntryVersion,
   type PublishMissing,
 } from "../../../../../src/entries.ts";
@@ -221,7 +225,7 @@ export function EntryFlow({
         />
       );
     case "preview":
-      return blockingChecks(state.preview).length > 0 ? (
+      return blockingChecks(state.preview, state.duplicatesRefused === true).length > 0 ? (
         <ChecksView key={state.command.key} {...shared} state={state} />
       ) : (
         <ReadyView key={state.command.key} {...shared} state={state} />
@@ -1013,13 +1017,15 @@ function ProblemPanel({
   const unknown = problem.kind === "unreachable";
   const title = unknown
     ? "catalog.entries.problem.unknownTitle"
-    : step === "save"
-      ? "catalog.entries.edit.invalidTitle"
-      : step === "publish"
-        ? "catalog.entries.problem.publishTitle"
-        : step === "discard"
-          ? "catalog.entries.problem.discardTitle"
-          : "catalog.entries.problem.previewTitle";
+    : problem.kind === "stale" || problem.kind === "checks"
+      ? "catalog.entries.problem.publishTitle"
+      : step === "save"
+        ? "catalog.entries.edit.invalidTitle"
+        : step === "publish"
+          ? "catalog.entries.problem.publishTitle"
+          : step === "discard"
+            ? "catalog.entries.problem.discardTitle"
+            : "catalog.entries.problem.previewTitle";
   return (
     <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t(title)}>
       {problem.kind === "unreachable" ? (
@@ -1034,6 +1040,7 @@ function ProblemPanel({
         </p>
       ) : null}
       {problem.kind === "gone" ? <p>{t("catalog.entries.problem.gone")}</p> : null}
+      {problem.kind === "stale" ? <p>{t("catalog.entries.problem.stale")}</p> : null}
       {problem.kind === "checks" ? (
         <>
           <p>{t("catalog.entries.problem.checksFailed")}</p>
@@ -1041,6 +1048,9 @@ function ProblemPanel({
             <p>{t("catalog.entries.problem.checksNamed", { checks: problem.checks.map(checkWords).join(" · ") })}</p>
           )}
         </>
+      ) : null}
+      {(problem.kind === "checks" || problem.kind === "stale") && problem.unread === true ? (
+        <p>{t("catalog.entries.problem.unread")}</p>
       ) : null}
       {problem.kind === "refused" ? (
         <>
@@ -1057,8 +1067,9 @@ function ProblemPanel({
   );
 }
 
-/** A probable duplicate (F19's "Doublon probable"): its title and id, and a way to open it in a new
- * window. Merging is an explicit decision, never automatic. */
+/** A duplicate the check lists: a probable one (F19's "Doublon probable"), or an entry whose name,
+ * label or identity the catalog already holds, which naming doesn't resolve (FQ78); its title and id,
+ * and a way to open it in a new window. Merging is an explicit decision, never automatic. */
 function DuplicateCard({
   duplicate,
   children,
@@ -1067,14 +1078,23 @@ function DuplicateCard({
   readonly children?: ReactNode;
 }) {
   const id = `duplicate-${duplicate.id}`;
+  const probable = isNameable(duplicate);
+  const lead = t(probable ? "catalog.entries.preview.duplicateTitle" : "catalog.entries.preview.heldTitle");
+  // The lead is in the heading for a screen reader too, so moving by heading tells a held entry
+  // from a probable duplicate.
   return (
     <section className="card" aria-labelledby={id}>
-      <p className="card-lead">{t("catalog.entries.preview.duplicateTitle")}</p>
-      <h2 id={id}>{duplicate.title}</h2>
+      <p className="card-lead" aria-hidden="true">
+        {lead}
+      </p>
+      <h2 id={id}>
+        <span className="visually-hidden">{t("catalog.entries.preview.headingLead", { lead })}</span>
+        {duplicate.title}
+      </h2>
       <p className="secondary">
         {[t(`catalog.entries.kindWord.${duplicate.kind === "family" ? "family" : "exact"}`), duplicate.id].join(" · ")}
       </p>
-      <p>{t("catalog.entries.preview.duplicateBody")}</p>
+      <p>{t(probable ? "catalog.entries.preview.duplicateBody" : "catalog.entries.preview.heldBody")}</p>
       <a className="link-button" href={hrefOf(duplicate.id)} target="_blank" rel="noopener noreferrer">
         {t("catalog.entries.preview.duplicateOpen")}
         <span className="visually-hidden"> {t("catalog.entries.preview.newWindow")}</span>
@@ -1086,10 +1106,13 @@ function DuplicateCard({
   );
 }
 
-/** F19: a check other than the duplicates failed, so nothing can be published yet. */
+/** F19: a check failed that naming probable duplicates doesn't resolve, so nothing can be published
+ * yet. */
 function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { readonly state: PreviewState }) {
   const { preview } = state;
-  const blocking = blockingChecks(preview);
+  const refusedNamed = state.duplicatesRefused === true;
+  const blocking = blockingChecks(preview, refusedNamed);
+  const stop = duplicatesStop(preview, refusedNamed);
   const ordered = [...preview.checks].sort((a, b) => CHECKS.indexOf(a.check) - CHECKS.indexOf(b.check));
   return (
     <>
@@ -1104,7 +1127,10 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
       </PageHead>
       <Doubt step="publish" unanswered={state.unanswered} problem={state.problem} />
       {state.problem === undefined ? null : (
-        <ProblemPanel problem={state.problem} step={state.problem.kind === "checks" ? "publish" : "preview"} />
+        <ProblemPanel
+          problem={state.problem}
+          step={state.problem.kind === "checks" || state.problem.kind === "stale" ? "publish" : "preview"}
+        />
       )}
       <div className="recordgrid">
         <div className="stack">
@@ -1128,7 +1154,7 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
         </div>
         <div className="stack">
           {blocking.map((check) => (
-            <FixCard key={check} check={check} />
+            <FixCard key={check} check={check} stop={stop} />
           ))}
           <section className="card" aria-labelledby="unavailable">
             <h2 id="unavailable">{t("catalog.entries.preview.unavailableTitle")}</h2>
@@ -1152,10 +1178,16 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
   );
 }
 
-function FixCard({ check }: { readonly check: BlockingCheck }) {
+/** What to do about one blocking check. The duplicates' card says why naming doesn't resolve them:
+ * an entry the catalog holds, listed; more than one publication names; or a cause the preview lists
+ * no entry for. */
+const STOP_WORDS = { held: "duplicates", tooMany: "duplicatesTooMany", unlisted: "duplicatesUnlisted" } as const;
+
+function FixCard({ check, stop }: { readonly check: BlockingCheck; readonly stop: DuplicatesStop | null }) {
+  const words = check === "duplicates" ? STOP_WORDS[stop ?? "unlisted"] : check;
   return (
-    <CircleCard id={`fix-${check}`} icon="warning" tone="warn" title={t(`catalog.entries.fix.${check}.title`)}>
-      <p>{t(`catalog.entries.fix.${check}.body`)}</p>
+    <CircleCard id={`fix-${check}`} icon="warning" tone="warn" title={t(`catalog.entries.fix.${words}.title`)}>
+      <p>{t(`catalog.entries.fix.${words}.body`)}</p>
     </CircleCard>
   );
 }
@@ -1247,13 +1279,14 @@ function missingText(missing: PublishMissing): string {
   }
 }
 
-/** F20: every check but the duplicates passed. Each probable duplicate is named a different product
- * before publishing, or the operator goes back to merge instead. */
+/** F20: every check but the probable duplicates passed. Each probable duplicate is named a different
+ * product before publishing, or the operator goes back to merge instead. */
 function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { readonly state: PreviewState }) {
   const { preview } = state;
   const [ticked, setTicked] = useState<readonly string[]>(state.ticked);
   const [note, setNote] = useState(state.note);
-  const count = preview.duplicates.length;
+  const probable = probableDuplicates(preview);
+  const count = probable.length;
   const sub =
     count === 0
       ? t("catalog.entries.preview.subReady", { id: entry.id, number: preview.draft_number })
@@ -1282,7 +1315,7 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
         {count === 0 ? null : (
           <fieldset className="stack plain-fieldset">
             <legend className="visually-hidden">{t("catalog.entries.preview.duplicatesLegend")}</legend>
-            {preview.duplicates.map((duplicate) => (
+            {probable.map((duplicate) => (
               <DuplicateCard key={duplicate.id} duplicate={duplicate}>
                 <label className="checkline">
                   <input

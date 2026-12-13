@@ -843,6 +843,8 @@ const editReview = (terms: Terms, props: Partial<EditReviewProps> = {}) => (
       dropped={[]}
       offers={2}
       held={false}
+      before={null}
+      onProduct={noop}
       contact={false}
       lower={false}
       stop={null}
@@ -854,6 +856,20 @@ const editReview = (terms: Terms, props: Partial<EditReviewProps> = {}) => (
     />
   </WithTabs>
 );
+
+/** Part 4g (built from components): Ben's request moved from the family to the Hisense model, his
+ * 4K preference kept (the model asks it too); B05 inside the edit, with the request's own zones and
+ * no count. */
+const editModelBase: Terms = { ...labCompose.terms, entryId: labCompose.model.id };
+const editModel: Terms = { ...editModelBase, answers: { resolution: { value: "uhd_4k", required: false } } };
+const newProductReview = (props: Partial<EditReviewProps> = {}) =>
+  editReview(editModel, {
+    product: labCompose.model,
+    base: editModelBase,
+    change: changeOf(labCompose.model, labCompose.open, editModelBase, editModel, labCompose.family.version, true),
+    before: labCompose.family.title,
+    ...props,
+  });
 
 /** FQ35's default capabilities for a manager. */
 const managerCapabilities = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
@@ -1052,9 +1068,31 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B08-modification-produit-retire": () => (
     <WithTabs active="recherches">
-      <ComposeWaiting edit onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} onChangeProduct={noop} />
+      <ComposeWaiting
+        edit
+        onBack={noop}
+        stopped={{ kind: "gone" }}
+        onRetry={noop}
+        onChangeProduct={noop}
+        onChooseProduct={noop}
+      />
     </WithTabs>
   ),
+  // Part 4g: its product archived since, the request keeps "Modifier ma recherche" (cat §2.3).
+  "B08-produit-plus-propose": () =>
+    request({ product: { ...labMine.intent.product, archived: true }, offers_received: 2 }),
+  "B08-modifier-choisir-produit": () => (
+    <WithTabs active="recherches">
+      {findResults({ edit: true, counts: null, zones: labMine.intent.zones.map((zone) => zone.name) })}
+    </WithTabs>
+  ),
+  "B08-modifier-choisir-modele": () => (
+    <WithTabs active="recherches">
+      <FindFamily edit onBack={noop} family={labFind.family} onRetry={noop} onChoose={noop} onKeepAll={noop} />
+    </WithTabs>
+  ),
+  "B08-verifier-nouveau-produit": () => newProductReview(),
+  "B08-modification-nouveau-produit-retire": () => newProductReview({ stop: { kind: "productGone" } }),
   "B08-modification-sans-boutique": () => editReview(editMaterial, { stop: { kind: "none" } }),
   "B08-abandonner-modifications": () => (
     <WithTabs active="recherches">

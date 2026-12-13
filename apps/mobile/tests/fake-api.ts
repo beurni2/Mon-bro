@@ -556,7 +556,7 @@ function intentTermsRefused(sent: IntentTerms): Response | null {
   const entry =
     world.entries.find((one) => one.id === sent.product.entry_id) ??
     world.families.find((one) => one.id === sent.product.entry_id);
-  if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "product" });
+  if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "entry_id" });
   if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
   if (entry.kind === "family") {
     const keysSent = sent.requirements.map((one) => one.key);
@@ -670,15 +670,23 @@ function intentCommand(method: string, path: string, ifMatch: string | undefined
 
 /** Part 4f's edit (`updateIntent` without zones), after `If-Match`: the state, the fields' checks,
  * then eligibility for a material edit, which makes a new revision and names the offers to
- * reconfirm or withdrawn (`world.editOffers`). Every change moves the version. */
+ * reconfirm or withdrawn (`world.editOffers`). Every change moves the version. Part 4g: another
+ * product, published at that version, with every required attribute of a family. */
 function intentEdit(intent: FakeIntent, state: string, sent: Partial<IntentSent>): Response {
   if (state === "expired") return refusal(409, "INTENT_EXPIRED");
   if (state !== "active") return refusal(409, "STATE_CONFLICT");
   const entryId = sent.product?.entry_id ?? intent.product.entry_id;
   const entry = world.entries.find((one) => one.id === entryId) ?? world.families.find((one) => one.id === entryId);
   if (sent.product) {
-    if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "product" });
+    if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "entry_id" });
     if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
+    const keysSent = (sent.requirements ?? []).map((one) => one.key);
+    if (
+      entry.kind === "family" &&
+      entry.id !== intent.product.entry_id &&
+      entry.required_attribute_keys.some((key) => !keysSent.includes(key))
+    )
+      return refusal(422, "INVALID_REQUEST", { param: "requirements" });
   }
   if (sent.quantity !== undefined && (!Number.isInteger(sent.quantity) || sent.quantity < 1))
     return refusal(422, "INVALID_REQUEST", { param: "quantity" });
@@ -699,7 +707,21 @@ function intentEdit(intent: FakeIntent, state: string, sent: Partial<IntentSent>
   if (material && world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
   const now = world.intentTime;
   Object.assign(intent, {
-    ...(sent.product ? { product: { ...intent.product, version: sent.product.version } } : {}),
+    ...(sent.product
+      ? {
+          product:
+            entry && entry.id !== intent.product.entry_id
+              ? {
+                  kind: entry.kind,
+                  entry_id: entry.id,
+                  version: sent.product.version,
+                  title: entry.title,
+                  ...(entry.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
+                  archived: false,
+                }
+              : { ...intent.product, version: sent.product.version },
+        }
+      : {}),
     ...(sent.requirements ? { requirements: written(entry?.category_id, sent.requirements) } : {}),
     ...(sent.condition !== undefined ? { condition: sent.condition } : {}),
     ...(sent.quantity !== undefined ? { quantity: sent.quantity } : {}),

@@ -497,15 +497,14 @@ export function ComposeForm(props: ComposeFormProps) {
       {edit ? <Txt variant="sub">{tb("edit.intro")}</Txt> : null}
       <Card testID="compose-product">
         <ProductHead product={product} />
-        {edit ? null : (
-          <Link
-            label={tb("compose.change")}
-            role="button"
-            chevron
-            onPress={props.onChangeProduct}
-            testID="compose-change"
-          />
-        )}
+        {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. */}
+        <Link
+          label={tb("compose.change")}
+          role="button"
+          chevron
+          onPress={props.onChangeProduct}
+          testID="compose-change"
+        />
       </Card>
       <Features product={product} />
       {props.open.map((attribute) => (
@@ -654,6 +653,8 @@ export function ComposeWaiting({
   onRetry,
   onChangeProduct,
   edit,
+  onChooseProduct,
+  chosen,
 }: {
   onBack: () => void;
   stopped: ComposeStopped;
@@ -662,7 +663,13 @@ export function ComposeWaiting({
   onChangeProduct: () => void;
   /** Part 4f: the edit's product being read, or gone. */
   edit?: boolean | undefined;
+  /** Part 4g: in an edit whose product is gone, "Choisir un autre produit" (B05 inside the edit). */
+  onChooseProduct?: (() => void) | undefined;
+  /** Part 4g: the product gone is the one the buyer chose instead, not the request's. */
+  chosen?: boolean | undefined;
 }) {
+  const goneTitle = !edit ? tb("compose.goneTitle") : chosen ? tb("edit.productGoneTitle") : tb("edit.goneTitle");
+  const goneBody = !edit ? tb("compose.goneBody") : chosen ? tb("edit.productGoneBody") : tb("edit.goneBody");
   return (
     <Screen
       title={edit ? tb("edit.header") : tb("find.title")}
@@ -670,11 +677,15 @@ export function ComposeWaiting({
       backLabel={edit ? tb("edit.back") : tb("find.back")}
       dock={
         stopped.kind === "gone" ? (
-          <Button
-            label={edit ? tb("edit.see") : tb("compose.change")}
-            onPress={onChangeProduct}
-            testID={edit ? "edit-see" : "compose-change"}
-          />
+          edit && onChooseProduct ? (
+            <Button label={tb("edit.chooseProduct")} onPress={onChooseProduct} testID="edit-choose-product" />
+          ) : (
+            <Button
+              label={edit ? tb("edit.see") : tb("compose.change")}
+              onPress={onChangeProduct}
+              testID={edit ? "edit-see" : "compose-change"}
+            />
+          )
         ) : undefined
       }
       tabbed={Boolean(edit)}
@@ -692,9 +703,14 @@ export function ComposeWaiting({
           {edit ? tb("edit.loading") : tb("compose.loading")}
         </Txt>
       ) : stopped.kind === "gone" ? (
-        <StatusCard icon="info" title={edit ? tb("edit.goneTitle") : tb("compose.goneTitle")} testID="compose-gone">
-          <Txt>{edit ? tb("edit.goneBody") : tb("compose.goneBody")}</Txt>
-        </StatusCard>
+        <>
+          <StatusCard icon="info" title={goneTitle} testID="compose-gone">
+            <Txt>{goneBody}</Txt>
+          </StatusCard>
+          {edit && onChooseProduct ? (
+            <Link label={tb("edit.see")} chevron onPress={onChangeProduct} testID="edit-see" />
+          ) : null}
+        </>
       ) : (
         <FailurePanel
           tone="stopped"
@@ -706,6 +722,16 @@ export function ComposeWaiting({
           {stopped.kind === "offline" ? tb("find.familyOfflineBody") : tb("compose.failedBody")}
         </FailurePanel>
       )}
+      {/* A product chosen in the edit that couldn't be read: another can be chosen meanwhile. */}
+      {edit && chosen && onChooseProduct && (stopped.kind === "offline" || stopped.kind === "failed") ? (
+        <Link
+          label={tb("edit.chooseProduct")}
+          role="button"
+          chevron
+          onPress={onChooseProduct}
+          testID="edit-choose-other"
+        />
+      ) : null}
     </Screen>
   );
 }

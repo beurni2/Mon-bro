@@ -277,6 +277,184 @@ describe("publishing a previewed draft", () => {
   });
 });
 
+describe("publishing when the catalog holds the name, or the checks changed since the preview (FQ78)", () => {
+  type Duplicate = PublishPreviewBody["duplicates"][number];
+  const PROBABLE: Duplicate = {
+    id: "var_smart_tv_43_generique",
+    kind: "variant",
+    title: "Smart TV 43 pouces Wi-Fi",
+    nameable: true,
+  };
+  const HELD: Duplicate = {
+    id: "var_telesahel_43ts_ancien",
+    kind: "variant",
+    title: "Télésahel 43TS",
+    nameable: false,
+  };
+  const NEW: Duplicate = {
+    id: "var_ecranor_43ex1",
+    kind: "variant",
+    title: "Écranor 43EX1 · 43 pouces",
+    nameable: true,
+  };
+  const withDuplicates = (...duplicates: PublishPreviewBody["duplicates"]): PublishPreviewBody => ({
+    ...PREVIEW,
+    duplicates,
+  });
+
+  it("sends nothing while an entry the catalog holds is listed: naming it resolves nothing", async () => {
+    const held = preview({ preview: withDuplicates(PROBABLE, HELD) });
+    const state = stateAfter(await publish(held, [PROBABLE.id, HELD.id], "", "tok", undefined));
+    expect(called).not.toHaveBeenCalled();
+    expect(state).toMatchObject({ view: "preview", missing: { kind: "checks", checks: ["duplicates"] } });
+  });
+
+  it("names only the probable duplicates the form ticked, never one the catalog holds", () => {
+    expect(tickedOf(withDuplicates(PROBABLE, HELD), [HELD.id, PROBABLE.id])).toEqual([PROBABLE.id]);
+  });
+
+  /** The entry as read again: the same version as the preview's target unless said. */
+  const SAME: CatalogEntryBody = { ...ENTRY, version: 3 };
+
+  it("reads the entry and its checks again when the API says a named duplicate isn't one any more", async () => {
+    // The duplicate named is held now (archived meanwhile, FQ78): its tick goes, F19 shows it.
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates({ ...PROBABLE, nameable: false })));
+    const outcome = await publish(
+      preview({ preview: withDuplicates(PROBABLE), unanswered: EARLIER }),
+      [PROBABLE.id],
+      "Vérifié.",
+      "tok",
+      undefined,
+    );
+    expect(called.mock.calls.map((c) => c[0])).toEqual([
+      "publishCatalogEntry",
+      "getStudioCatalogEntry",
+      "previewCatalogPublish",
+    ]);
+    expect(outcome).toMatchObject({
+      ended: false,
+      reread: true,
+      state: { view: "preview", target: TARGET, ticked: [], note: "Vérifié.", problem: { kind: "stale" } },
+    });
+    const state = stateAfter(outcome);
+    expect(state.view === "preview" && state.command.key).not.toBe(KEY);
+    // The refusal came after If-Match passed, so no earlier attempt went through: the doubt ends.
+    expect(state).not.toHaveProperty("unanswered");
+  });
+
+  it("keeps the ticks still listed as probable, for the same draft at the same version only", async () => {
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    const named = preview({ preview: withDuplicates(PROBABLE, NEW) });
+    expect(stateAfter(await publish(named, [PROBABLE.id, NEW.id], "", "tok", undefined))).toMatchObject({
+      ticked: [PROBABLE.id],
+      problem: { kind: "stale" },
+    });
+    // Another version: the operator never compared it, so nothing stays ticked.
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(ok(ENTRY))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await publish(named, [PROBABLE.id, NEW.id], "", "tok", undefined))).toMatchObject({
+      target: { version: 4 },
+      ticked: [],
+      problem: { kind: "stale" },
+    });
+  });
+
+  it("does the same when the draft isn't the one previewed, without the ticks", async () => {
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "draft_number" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok({ ...withDuplicates(PROBABLE), draft_number: 3 }));
+    expect(
+      stateAfter(await publish(preview({ preview: withDuplicates(PROBABLE) }), [PROBABLE.id], "", "tok", undefined)),
+    ).toMatchObject({ view: "preview", preview: { draft_number: 3 }, ticked: [], problem: { kind: "stale" } });
+  });
+
+  it("says a refusal that nothing read again explains is a refusal, with its reference", async () => {
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(
+      stateAfter(await publish(preview({ preview: withDuplicates(PROBABLE) }), [PROBABLE.id], "", "tok", undefined)),
+    ).toMatchObject({ view: "preview", ticked: [PROBABLE.id], problem: { kind: "refused", reference: "req_x" } });
+  });
+
+  it("shows the entry read again, saying the checks changed and couldn't be read, when they can't be", async () => {
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(unreachable);
+    expect(await publish(preview(), [PROBABLE.id], "", "tok", undefined)).toEqual({
+      ended: false,
+      state: { view: "entry", problem: { kind: "stale", unread: true } },
+      reread: true,
+    });
+  });
+
+  it("answers another INVALID_REQUEST as refused, reading nothing again", async () => {
+    called.mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "reason" }));
+    expect(stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined))).toMatchObject({
+      view: "preview",
+      problem: { kind: "refused", reference: "req_x" },
+    });
+    expect(called).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the checks again when the API refuses the duplicates though each was named, to tell why", async () => {
+    // The same duplicates listed again: something the preview lists no entry for holds the name.
+    called
+      .mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["duplicates"] }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined))).toMatchObject({
+      view: "preview",
+      duplicatesRefused: true,
+      problem: { kind: "checks", checks: ["duplicates"] },
+    });
+    // A new probable duplicate listed: the operator examines it; nothing is said held.
+    called
+      .mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["duplicates"] }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE, NEW)));
+    const state = stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined));
+    expect(state).toMatchObject({ view: "preview", ticked: [PROBABLE.id], problem: { kind: "checks" } });
+    expect(state).not.toHaveProperty("duplicatesRefused");
+  });
+
+  it("shows the entry read again, naming the checks refused, when the checks can't be read again", async () => {
+    called
+      .mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["duplicates", "image"] }))
+      .mockResolvedValueOnce(unreachable);
+    expect(await publish(preview(), [PROBABLE.id], "", "tok", undefined)).toEqual({
+      ended: false,
+      state: { view: "entry", problem: { kind: "checks", checks: ["duplicates", "image"], unread: true } },
+      reread: true,
+    });
+  });
+
+  it('keeps the duplicates refused through "Vérifier à nouveau" while nothing listed changes', async () => {
+    const refusedState = preview({ preview: withDuplicates(PROBABLE), duplicatesRefused: true });
+    // The flag survives the trip through the browser.
+    expect(roundTrip(refusedState)).toMatchObject({ duplicatesRefused: true });
+    called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).toMatchObject({ duplicatesRefused: true });
+    // A new probable duplicate, another draft or another version: examined afresh.
+    called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE, NEW)));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok({ ...withDuplicates(PROBABLE), draft_number: 3 }));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+  });
+});
+
 describe("discarding a draft", () => {
   it("sends no body, under its key and If-Match, and reads the entry again", async () => {
     called.mockResolvedValueOnce(ok(ENTRY));
@@ -366,6 +544,13 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ view: "discard", target: TARGET, command: { key: KEY, sentFor: "discard" } })).toEqual({
       view: "entry",
     });
+  });
+
+  it("refuses a preview whose duplicate says it's nameable in anything but true or false", () => {
+    const odd = { ...PREVIEW, duplicates: [{ ...PREVIEW.duplicates[0], nameable: "yes" }] };
+    expect(stateOf({ ...preview(), preview: odd })).toEqual({ view: "entry" });
+    const held = { ...PREVIEW, duplicates: [{ ...PREVIEW.duplicates[0], nameable: false }] };
+    expect(stateOf({ ...preview(), preview: held })).toEqual(preview({ preview: held as PublishPreviewBody }));
   });
 
   it("checks the target and the duplicates a form names", () => {

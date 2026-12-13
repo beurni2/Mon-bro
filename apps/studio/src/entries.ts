@@ -10,8 +10,11 @@ export type EntryKind = CatalogEntryBody["kind"];
 export type EntryState = CatalogEntryBody["state"];
 export type EntryVersion = NonNullable<CatalogEntryBody["draft"]>;
 export type CheckName = PublishPreviewBody["checks"][number]["check"];
-/** A check whose failure stops a publication: every one but the duplicates. */
-export type BlockingCheck = Exclude<CheckName, "duplicates">;
+/** A check whose failure stops a publication: any, the duplicates only when naming the probable
+ * ones doesn't resolve them (duplicatesStop). */
+export type BlockingCheck = CheckName;
+/** An entry the duplicates check lists (CatalogPublishDuplicate). */
+export type Duplicate = PublishPreviewBody["duplicates"][number];
 export type Card = PublishPreviewBody["card"];
 export type Attribute = EntryVersion["attributes"][number];
 export type Condition = NonNullable<EntryVersion["conditions"]>[number];
@@ -285,16 +288,51 @@ export function checkWords(check: CheckName): string {
   return t(`catalog.entries.check.${check}`);
 }
 
-/** What stops a publication: every failed check but the duplicates, which the operator resolves by
- * naming each probable duplicate as a different product (CatalogPublication.not_duplicate_ids). */
-export function blockingChecks(preview: PublishPreviewBody): readonly BlockingCheck[] {
-  return preview.checks
-    .map((c) => (c.passed ? null : c.check))
-    .filter((check): check is BlockingCheck => check !== null && check !== "duplicates");
+/** The most duplicates one publication names (CatalogPublication.not_duplicate_ids' maxItems). */
+export const NAMED_MAX = 20;
+
+/** Whether the operator may name a duplicate as a different product: a probable one by exact
+ * attributes that the catalog doesn't also hold. The API always says (`nameable`); one sent without
+ * it reads as the contract read every duplicate before it, a probable one. */
+export const isNameable = (duplicate: Duplicate): boolean => duplicate.nameable !== false;
+
+/** The probable duplicates, which publishing names as different products (F20). */
+export function probableDuplicates(preview: PublishPreviewBody): readonly Duplicate[] {
+  return preview.duplicates.filter(isNameable);
 }
 
-/** What a publication still needs: a check that failed, a duplicate not yet named different, a
- * note too long. */
+/** Why naming can't resolve the duplicates (duplicatesStop). */
+export type DuplicatesStop = "held" | "tooMany" | "unlisted";
+
+/**
+ * Why the duplicates check stops the publication whatever the operator names, or null when naming
+ * each probable duplicate as a different product resolves it:
+ * - "held": an entry whose name, label or identity the catalog already holds, archived or merged ones
+ *   too (FQ78), listed with `nameable` false;
+ * - "tooMany": more probable duplicates than one publication names (NAMED_MAX);
+ * - "unlisted": a cause the preview lists no entry for (a title with nothing to fold, an identity too
+ *   long to keep, a name held outside the catalog): the check failed with no entry listed, or the
+ *   API refused it at publication with each probable duplicate named (`refusedNamed`).
+ */
+export function duplicatesStop(preview: PublishPreviewBody, refusedNamed = false): DuplicatesStop | null {
+  if (!preview.checks.some((c) => c.check === "duplicates" && !c.passed)) return null;
+  if (preview.duplicates.some((d) => !isNameable(d))) return "held";
+  if (probableDuplicates(preview).length > NAMED_MAX) return "tooMany";
+  return refusedNamed || preview.duplicates.length === 0 ? "unlisted" : null;
+}
+
+/** What stops a publication, in the preview's order: every failed check but the duplicates, which
+ * the operator resolves by naming each probable duplicate as a different product
+ * (CatalogPublication.not_duplicate_ids), unless naming can't resolve them (duplicatesStop). */
+export function blockingChecks(preview: PublishPreviewBody, refusedNamed = false): readonly BlockingCheck[] {
+  const duplicates = duplicatesStop(preview, refusedNamed) !== null;
+  return preview.checks
+    .map((c) => (c.passed ? null : c.check))
+    .filter((check): check is BlockingCheck => check !== null && (check !== "duplicates" || duplicates));
+}
+
+/** What a publication still needs: a check that failed (the duplicates among them when naming can't
+ * resolve them), a probable duplicate not yet named different, a note too long. */
 export type PublishMissing =
   | { readonly kind: "checks"; readonly checks: readonly BlockingCheck[] }
   | { readonly kind: "duplicates"; readonly ids: readonly string[] }
@@ -306,8 +344,10 @@ export interface PublishBody {
   readonly reason?: string;
 }
 
-/** The body that publishes the previewed draft, or what it still lacks. The note is the contract's
- * optional reason: kept in the audit trail when typed (spec §19). */
+/** The body that publishes the previewed draft, or what it still lacks. Only probable duplicates are
+ * named: an entry the catalog holds is never resolved by naming it (FQ78), and naming one that isn't
+ * also probable answers INVALID_REQUEST. The note is the contract's optional reason: kept in the
+ * audit trail when typed (spec §19). */
 export function publishBody(
   preview: PublishPreviewBody,
   notDuplicate: readonly string[],
@@ -316,12 +356,12 @@ export function publishBody(
   const blocking = blockingChecks(preview);
   if (blocking.length > 0) return { missing: { kind: "checks", checks: blocking } };
   const named = new Set(notDuplicate);
-  const unnamed = preview.duplicates.map((d) => d.id).filter((id) => !named.has(id));
+  const ids = probableDuplicates(preview).map((d) => d.id);
+  const unnamed = ids.filter((id) => !named.has(id));
   if (unnamed.length > 0) return { missing: { kind: "duplicates", ids: unnamed } };
   const typed = note.trim();
   if (typed.length > REASON_MAX) return { missing: { kind: "note" } };
   const reason = cleanReason(typed);
-  const ids = preview.duplicates.map((d) => d.id);
   return {
     body: {
       draft_number: preview.draft_number,
