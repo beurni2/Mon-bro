@@ -85,6 +85,22 @@ async function nothingUnshown(page: Page): Promise<void> {
   }
 }
 
+/** The approved images a revocation's page and the editor read reach the browser as their id, kind,
+ * entry and smallest derivative only (T9): never a checksum (the four images' own), a read URL or an
+ * operator's id, in the page or in a server action's answer. */
+function nothingOfTheLibrary(text: string): void {
+  for (const hidden of [
+    "usr_founder",
+    "9b1d3f5a7c9e1b3d",
+    "3f0a9c1e5b7d2f4a",
+    "1d3f5a7c9e1b3d5f",
+    "5b7d2f4a6c8e0b1d",
+    "/storage/v1/object/sign/",
+  ]) {
+    expect(text).not.toContain(hidden);
+  }
+}
+
 test("S02 / Photothèque: every image, newest first, as F25 draws it, by state and by page; the CSP names the storage origin alone", async ({
   page,
   context,
@@ -634,6 +650,7 @@ test("S02 / Photo retirée: an approved image withdrawn, its entry showing the l
   await page.reload();
   await expect(page.getByRole("button", { name: "Retirer l’image" })).toBeEnabled();
   await nothingUnshown(page);
+  nothingOfTheLibrary(await page.content());
   await expect(page.getByText("img_telesahel_43ts · version 3 · Télésahel 43TS · 43 pouces")).toBeVisible();
   // The entries that show it, and the replacements allowed on each: the family's representative look,
   // never the image itself, nor an exact one of another variant.
@@ -662,7 +679,12 @@ test("S02 / Photo retirée: an approved image withdrawn, its entry showing the l
   await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).check();
   await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).press("Enter");
   expect(await sent(REVOCATIONS, "POST")).toHaveLength(0);
+  // The server action's own answer carries no more than the page shows.
+  const answered = page.waitForResponse(
+    (response) => response.request().method() === "POST" && new URL(response.url()).pathname === REVOKE,
+  );
   await page.getByRole("button", { name: "Retirer l’image" }).click();
+  nothingOfTheLibrary(await (await answered).text());
 
   await expect(title(page)).toHaveText("Image retirée");
   await expect(title(page)).toBeFocused();
@@ -776,9 +798,21 @@ test("S02 / Photo retirée / refus de l'API: a changed image read again, a repla
   await expect(title(page)).toHaveText("Image déjà retirée");
   await expect(page.getByText("Votre tentative restée sans réponse l’a peut-être retirée.")).toHaveCount(0);
 
-  // A role that can't revoke: no card, and the page refused.
+  // An administrator the API refuses all the same: the service's refusal with its reference, not a
+  // missing role.
+  await mock(context, { ...REVOKE_ANSWERS, revokeCatalogImage: "example=web-photo-revoke-forbidden" });
+  await page.goto(REVOKE);
+  await page.getByLabel("Motif", { exact: true }).fill("Droits de la photographie à vérifier.");
+  await page.getByRole("checkbox", { name: "Je confirme le retrait de cette image." }).check();
+  await page.getByRole("button", { name: "Retirer l’image" }).click();
+  await expect(page.getByRole("heading", { name: "Le service a refusé cette action." })).toBeVisible();
+  await expect(page.getByText(/req_web_revoke_forbidden/u)).toBeVisible();
+
+  // A role that can't revoke: no way to it from the image's page, and the page refused.
   await mock(context, { ...REVOKE_ANSWERS, getStudioOverview: "example=web-support" });
   await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(title(page)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Retirer l’image" })).toHaveCount(0);
   await page.goto(REVOKE);
   await expect(title(page)).toHaveText("Accès refusé");
 });

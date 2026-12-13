@@ -260,6 +260,8 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The approved images a choice is made from (state=approved): the Télésahel's own, the Écranor's
   // (exact for another variant), and the family's representative look.
   "web-photos-approved": { ...list, body: { items: [approvedExact, approvedEcranor, approvedFamily] } },
+  // The same once the Télésahel photograph is withdrawn.
+  "web-photos-approved-after": { ...list, body: { items: [approvedEcranor, approvedFamily] } },
   "web-photo-revoked-telesahel": { ...read, body: revokedTelesahel },
   "web-photo-revoke": { ...revoke, body: revocation([{ entry: telesahel, now_shows: "placeholder" }]) },
   "web-photo-revoke-replaced": {

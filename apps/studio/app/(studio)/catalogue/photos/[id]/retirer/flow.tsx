@@ -143,7 +143,15 @@ export function RevokeFlow({
 }
 
 /** How the last send ended, above the form: nothing for fields it lacked, which are said at each. */
-function ResultPanel({ result, image }: { readonly result: Result; readonly image: RevokeImage }) {
+function ResultPanel({
+  result,
+  image,
+  doubt,
+}: {
+  readonly result: Result;
+  readonly image: RevokeImage;
+  readonly doubt: boolean;
+}) {
   switch (result.kind) {
     case "missing":
       return null;
@@ -171,7 +179,8 @@ function ResultPanel({ result, image }: { readonly result: Result; readonly imag
     case "refused":
       return (
         <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("photos.revoke.failedTitle")}>
-          <p>{t("common.unchangedRefused")}</p>
+          {/* With an attempt still in doubt, nothing says it wasn't made: the line by the button says it may have been. */}
+          <p>{t(doubt ? "photos.revoke.notTaken" : "common.unchangedRefused")}</p>
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
           <Link className="link-button" href={imageHref(image.id)} prefetch={false}>
@@ -240,7 +249,9 @@ function FormView({
       <PageHead section={SECTION()} badge={badge} title={t("photos.revoke.title")} titleRef={titleRef}>
         <p className="secondary">{image.line}</p>
       </PageHead>
-      {result === undefined ? null : <ResultPanel result={result} image={image} />}
+      {result === undefined ? null : (
+        <ResultPanel result={result} image={image} doubt={state.unanswered !== undefined} />
+      )}
       <form action={act} onSubmit={sendWith(act)} onKeyDown={noImplicitSend} className="recordgrid" noValidate>
         <input type="hidden" name="image" value={image.id} />
         <input type="hidden" name="version" value={String(image.version)} />
@@ -467,6 +478,31 @@ function RevokedView({
             <p>{t("photos.revoke.public")}</p>
             {revocation === null ? <p className="secondary">{t("photos.revoke.unread")}</p> : null}
           </CircleCard>
+          {revocation === null && image.entries.length > 0 ? (
+            // The receipt couldn't be read: the entries the page read before the send, each to check.
+            <section className="card stack" aria-labelledby="concerned">
+              <h2 id="concerned" className="card-lead">
+                {t("photos.revoke.shownBefore")}
+              </h2>
+              <ul className="plain-list">
+                {image.entries.map((entry) => (
+                  <li key={entry.id} className="stack">
+                    <span id={`entry-${entry.id}`} className="strong">
+                      {entry.title}
+                    </span>
+                    <Link
+                      className="link-button"
+                      href={`${entryHref(entry.id)}#image`}
+                      prefetch={false}
+                      aria-describedby={`entry-${entry.id}`}
+                    >
+                      {t("photos.revoke.choose")}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {revocation === null ? null : (
             <section className="card stack" aria-labelledby="concerned">
               <h2 id="concerned" className="card-lead">
@@ -484,8 +520,8 @@ function RevokedView({
                       </div>
                       {replaced.nowShows === "placeholder" ? (
                         <CatalogPhoto kind={image.kind ?? "missing"} compact />
-                      ) : shows === null ? null : (
-                        <CatalogPhoto kind={shows} compact />
+                      ) : (
+                        <CatalogPhoto kind={shows ?? "missing"} compact />
                       )}
                     </div>
                     <dl className="rows">

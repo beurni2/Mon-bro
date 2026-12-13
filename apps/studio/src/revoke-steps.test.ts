@@ -219,6 +219,17 @@ describe("the revocation", () => {
     expect(conflict.command?.key).not.toBe(key);
     expect(conflict.command?.sentFor).toBeNull();
   });
+
+  it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const throttled = formIn(await send());
+    expect(throttled.unanswered).toBeUndefined();
+    expect(throttled.last?.result).toEqual({ kind: "refused", reference: "req_rate_limited" });
+    // Its retry keeps the key all the same, the body being the same.
+    called.mockResolvedValueOnce(ok(revocation()));
+    expect(stateIn(await send(throttled)).view).toBe("revoked");
+    expect(sentWith(1)?.idempotencyKey).toBe(sentWith(0)?.idempotencyKey);
+  });
 });
 
 describe("the state the browser sends back", () => {

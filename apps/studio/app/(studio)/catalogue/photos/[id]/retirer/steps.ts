@@ -166,11 +166,12 @@ export async function revoke(
     const at = revocation === null ? null : formatDateTime(revocation.revokedAt, { now: revocation.serverTime });
     return next({ view: "revoked", image, revocation, named: body.replacement_image_id ?? null, at });
   }
-  const unanswered = unansweredAfter(
-    from.unanswered,
-    command.key,
-    result.kind === "error" && settlesDoubt(result.error.code),
-  );
+  // A throttle comes before the key is looked up (src/command.ts settlesDoubt): this attempt wasn't
+  // made, and it says nothing of one in doubt before it, which stays so.
+  const unanswered =
+    result.kind === "error" && result.error.code === "RATE_LIMITED"
+      ? from.unanswered
+      : unansweredAfter(from.unanswered, command.key, result.kind === "error" && settlesDoubt(result.error.code));
   const base = { view: "form", image, command, ...(unanswered === undefined ? {} : { unanswered }) } as const;
   const ending = (outcome: Result, reread = false, state: Extract<RevokeState, { view: "form" }> = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);

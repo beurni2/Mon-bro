@@ -7,7 +7,8 @@
 // category's published schema, a variant's family values as its family states them, read too; the
 // entry read, with a word, when either can't be read; slice 3b: the image, from the newest 100
 // approved images of the library allowed on the entry, listStudioCatalogImages `state=approved`, and
-// on `dev` the labelled placeholder); anyone else reads it. `?cree=1` says the entry was just created. An
+// on `dev` the labelled placeholder; the version's own image read with getStudioCatalogImage when
+// they don't hold it, to say when it was withdrawn); anyone else reads it. `?cree=1` says the entry was just created. An
 // id Studio wouldn't send, or an entry the API doesn't show, is missing either way (T7); another role
 // than an administrator's gets the refused state (cat §13.1); a session the API no longer takes (401)
 // is signed out at /deconnexion.
@@ -18,6 +19,7 @@ import { redirect } from "next/navigation";
 import {
   call,
   type CatalogEntryBody,
+  type CatalogImageBody,
   type CatalogImagePageBody,
   type CatalogPageBody,
   type StudioCategoryListBody,
@@ -26,7 +28,7 @@ import { storageOrigin } from "../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
 import { schemaOf } from "../../../../../src/entry-form.ts";
-import { APPROVED_QUERY, choicesFor, pickPhotoPage } from "../../../../../src/photos.ts";
+import { APPROVED_QUERY, choicesFor, pickPhoto, pickPhotoPage } from "../../../../../src/photos.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { environmentBadge, environmentOf, viewerRoles } from "../../../../../src/viewer.ts";
@@ -150,7 +152,7 @@ export default async function EntryPage({
   }
   // The images the editor offers, only to an administrator who edits it (the library is theirs alone).
   const canEdit = roles === null || allows(roles, "saveCatalogVersion");
-  let images: EditorImages = { choices: null, more: false, placeholder: false };
+  let images: EditorImages = { choices: null, more: false, placeholder: false, withdrawn: false };
   if (canEdit && entry.state !== "archived") {
     const [listed, environment] = await Promise.all([
       call<CatalogImagePageBody>("listStudioCatalogImages", {
@@ -165,10 +167,25 @@ export default async function EntryPage({
       redirect("/deconnexion?motif=session");
     }
     const approved = listed.ok ? pickPhotoPage(listed.data, storageOrigin()) : null;
+    // The image the version names, when the approved images don't hold it: read on its own, as it may
+    // have been withdrawn since (a version keeps it, T64), and the API then refuses a draft that keeps it.
+    const current = (entry.draft ?? entry.published)?.image?.id;
+    let withdrawn = false;
+    if (current !== undefined && approved?.items.some((photo) => photo.id === current) !== true) {
+      const read = await call<CatalogImageBody>("getStudioCatalogImage", {
+        method: "get",
+        path: `/v1/studio/catalog-images/${encodeURIComponent(current)}`,
+        token: session.access_token,
+        mock,
+      });
+      const photo = read.ok ? pickPhoto(read.data, storageOrigin()) : null;
+      withdrawn = photo !== null && photo.id === current && photo.state !== "approved";
+    }
     images = {
       choices: approved === null ? null : choicesFor(entry.id, approved.items),
       more: (approved?.next ?? null) !== null,
       placeholder: environment === "dev",
+      withdrawn,
     };
   }
   const known = categories.ok ? categories.data.items : null;

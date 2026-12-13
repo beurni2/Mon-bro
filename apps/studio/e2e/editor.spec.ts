@@ -143,6 +143,11 @@ test("the image: another approved image allowed on the entry, saved as the draft
   await expect(image.getByRole("radio", { name: /img_ecranor_43ex1_v2/u })).toHaveCount(0);
   const [listed] = (await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-images"));
   expect(listed?.path).toBe("/v1/studio/catalog-images?state=approved&limit=100");
+  // The images reach the page as their id, kind, entry and smallest derivative only (T9).
+  const html = await page.content();
+  for (const checksum of ["9b1d3f5a7c9e1b3d", "1d3f5a7c9e1b3d5f", "5b7d2f4a6c8e0b1d"]) {
+    expect(html).not.toContain(checksum);
+  }
   await image.getByRole("radio", { name: /img_telesahel_43ts/u }).check();
   await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toBeVisible();
   await accessible(page);
@@ -159,10 +164,44 @@ test("the image: another approved image allowed on the entry, saved as the draft
   await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
   const puts = await sent(DRAFT, "PUT");
   expect(puts.map((r) => r.body)).toEqual([{ image: { source: "library", image_id: "img_telesahel_43ts" } }]);
-  await expect(image).toHaveAccessibleDescription(/une image exacte ne va que sur sa propre variante/u);
+  await expect(image).toHaveAccessibleDescription(
+    /elle n’est plus approuvée, ou c’est l’image exacte d’une autre variante/u,
+  );
   await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeChecked();
   await accessible(page);
   await shoot(page, "S02-variante-image-refusee", ["390"]);
+});
+
+test("an image withdrawn since the version named it is said as such, and another is sent in its place (cat §4.3)", async ({
+  page,
+  context,
+}) => {
+  const answers = {
+    getStudioCatalogEntry: "example=web-entry-telesahel-withdrawn-image",
+    listStudioCatalogImages: "example=web-photos-approved-after",
+    getStudioCatalogImage: "example=web-photo-revoked-telesahel",
+  };
+  await openEntry(page, context, answers);
+  const image = page.getByRole("group", { name: "Choisir l’image principale" });
+  // Not among the approved images, the version's own is read on its own: withdrawn.
+  const reads = (await seenByApi()).filter(
+    (r) => r.method === "GET" && r.path.startsWith("/v1/studio/catalog-images/"),
+  );
+  expect(reads.map((r) => r.path)).toEqual(["/v1/studio/catalog-images/img_telesahel_43ts"]);
+  const current = image.getByRole("radio", { name: /^Image actuelle · retirée/u });
+  await expect(current).toBeChecked();
+  await expect(image).toContainText(
+    "Cette image a été retirée : choisissez-en une autre pour enregistrer le brouillon.",
+  );
+  // Another chosen, the withdrawn one can't be chosen again; the save names the new one.
+  await image.getByRole("radio", { name: /img_smart_tv_43/u }).check();
+  await expect(current).toBeDisabled();
+  await mock(context, { ...answers, saveCatalogVersion: "example=web-telesahel-saved" });
+  await resetSeen();
+  await page.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+  await expect(page.getByRole("status", { name: "Brouillon enregistré" })).toBeVisible();
+  const puts = await sent(DRAFT, "PUT");
+  expect(puts.map((r) => r.body)).toEqual([{ image: { source: "library", image_id: "img_smart_tv_43" } }]);
 });
 
 test("an entry saved meanwhile by someone else: nothing is sent, and the operator's changes are kept over the version now", async ({

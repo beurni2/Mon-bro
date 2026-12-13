@@ -1160,7 +1160,7 @@
           "tooManyRequired": "20 attributs exigés au plus.",
           "kept": "Ce champ ne peut pas être vidé : gardez la valeur enregistrée ou remplacez-la.",
           "fixed": "Fixé par la version publiée : pour un autre produit, créez une autre entrée.",
-          "formatImage": "Cette image ne convient pas à cette entrée : une image exacte ne va que sur sa propre variante. Choisissez-en une autre."
+          "formatImage": "Cette image ne peut pas aller sur cette entrée : elle n’est plus approuvée, ou c’est l’image exacte d’une autre variante. Choisissez-en une autre."
         }
       },
       "create": {
@@ -1261,6 +1261,8 @@
       "image": {
         "label": "Choisir l’image principale",
         "current": "Image actuelle",
+        "currentWithdrawn": "Image actuelle · retirée",
+        "withdrawn": "Cette image a été retirée : choisissez-en une autre pour enregistrer le brouillon.",
         "none": "Aucune image pour l’instant",
         "placeholderHelp": "Approuvé comme représentatif et marqué synthétique, sur dev seulement.",
         "help": "Une image représentative va sur toute entrée ; une image exacte ne va que sur sa propre variante. Seules les images approuvées de la photothèque sont proposées.",
@@ -2423,7 +2425,7 @@
       "replacementRefused": "Ce remplacement ne convient plus à chaque entrée qui montre l’image : la liste est relue. Choisissez-en un autre, ou aucun.",
       "missingReplacement": "Choisissez un remplacement de la liste, ou aucun.",
       "warningTitle": "Un retrait ne s’annule pas",
-      "warning": "Le retrait prend effet tout de suite. Les dérivés publics de l’image sont supprimés ; une copie déjà enregistrée par un cache ou une messagerie ne peut pas être rappelée.",
+      "warning": "Le retrait prend effet tout de suite : l’image n’est plus affichée, puis ses dérivés publics sont supprimés ; une copie déjà enregistrée par un cache ou une messagerie ne peut pas être rappelée.",
       "confirm": "Je confirme le retrait de cette image.",
       "missingConfirm": "Cochez la confirmation pour retirer l’image.",
       "submit": "Retirer l’image",
@@ -2436,6 +2438,7 @@
       "changed": "L’image a changé depuis la lecture de la page : elle est relue. Vérifiez les entrées et le remplacement, puis retirez-la à nouveau.",
       "goneTitle": "Image introuvable",
       "failedTitle": "Retrait non enregistré",
+      "notTaken": "La demande n’a pas abouti.",
       "maybeYours": "Votre tentative restée sans réponse l’a peut-être retirée.",
       "decidedRevokedTitle": "Image déjà retirée",
       "decidedRevoked": "Cette image est déjà retirée : sa fiche garde le motif et la date du retrait.",
@@ -2444,11 +2447,12 @@
       "toImage": "Voir la fiche de l’image",
       "doneTitle": "Image retirée",
       "publicTitle": "L’image publique est retirée",
-      "public": "L’image n’est plus servie : ses dérivés publics sont supprimés. Une copie déjà enregistrée par un cache ou une messagerie ne peut pas être rappelée.",
-      "unread": "Le détail du retrait n’a pas pu être lu : la fiche de l’image le garde.",
+      "public": "L’image n’est plus affichée : ses dérivés publics vont être supprimés. Une copie déjà enregistrée par un cache ou une messagerie ne peut pas être rappelée.",
+      "unread": "Le détail du retrait n’a pas pu être lu : vérifiez l’image de chaque entrée qui la montrait.",
       "concernedOne": "Entrée concernée",
       "concernedMany": "Entrées concernées",
       "concernedNone": "Aucune entrée ne montrait l’image.",
+      "shownBefore": "Entrées qui la montraient",
       "replacedBy": "Remplacement",
       "placeholder": "Emplacement sans visuel",
       "imageNamed": "Image {id}",

@@ -130,6 +130,9 @@ export interface EditorImages {
   readonly more: boolean;
   /** Studio is on `dev`, where the labelled placeholder may be chosen. */
   readonly placeholder: boolean;
+  /** The version's image is no longer approved (withdrawn since, cat §4.3): the API refuses a draft
+   * that keeps it, so another must be chosen. */
+  readonly withdrawn: boolean;
 }
 
 /** The editor's image field, in the photograph's card. */
@@ -588,6 +591,8 @@ function ImageChoices({ version, edit }: { readonly version: EntryVersion; reado
     },
     ...(first ? { id: "field-image" } : {}),
   });
+  // A withdrawn image is said as such, and can't be chosen again once another is.
+  const withdrawn = images.withdrawn && version.image !== undefined;
   const help =
     images.choices === null
       ? t("catalog.entries.image.unread")
@@ -600,10 +605,14 @@ function ImageChoices({ version, edit }: { readonly version: EntryVersion; reado
     <fieldset className="choices" aria-invalid={invalid !== undefined} aria-describedby="help-image error-image">
       <legend className="field-label">{t("catalog.entries.image.label")}</legend>
       <label className="choice">
-        <input {...radio(current, true)} />
+        <input {...radio(current, true)} disabled={withdrawn && value !== current} />
         <span>
           <span className="strong block">
-            {current === "" ? t("catalog.entries.image.none") : t("catalog.entries.image.current")}
+            {current === ""
+              ? t("catalog.entries.image.none")
+              : withdrawn
+                ? t("catalog.entries.image.currentWithdrawn")
+                : t("catalog.entries.image.current")}
           </span>
           {version.image === undefined ? (
             current === PLACEHOLDER_IMAGE ? (
@@ -614,6 +623,7 @@ function ImageChoices({ version, edit }: { readonly version: EntryVersion; reado
               {t("photos.choice.line", { kind: imageKindWords(version.image.kind), entry: version.image.id })}
             </span>
           )}
+          {withdrawn ? <span className="strong block">{t("catalog.entries.image.withdrawn")}</span> : null}
         </span>
       </label>
       {others.map((choice) => (
