@@ -155,3 +155,11 @@ test("a public one-line text: controls and direction marks inside become a space
   expect(oneLine(`Café${char(0xa0)}du marché`)).toBe(`Café${char(0xa0)}du marché`);
   expect(oneLine(`${char(0x200b)}${char(0xfeff)}`)).toBe("");
 });
+
+test("a catalog proposal's statuses each have their words, the two slice 2d adds included (handoff 3's F14; S02's list)", () => {
+  // The api lane's slice 2d widens CatalogProposalStatus with needs_information and withdrawn
+  // (docs/plans/stage-2-api.md section 3); `proposalStatusWord` reads `catalog.status.<status>`.
+  expect(tp("catalog.status.submitted")).toBe("En revue");
+  expect(tp("catalog.status.needs_information")).toBe("Informations demandées");
+  expect(tp("catalog.status.withdrawn")).toBe("Retirée");
+});

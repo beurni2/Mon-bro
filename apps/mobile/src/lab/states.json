@@ -611,6 +611,9 @@
     "reference": "design/reference/screens/M11-comptage.png"
   },
   {
+    "id": "M11-comptage-etat"
+  },
+  {
     "id": "M11-ecart",
     "reference": "design/reference/screens/M11-ecart.png"
   },
