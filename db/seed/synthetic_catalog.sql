@@ -96,6 +96,50 @@ BEGIN
 END
 $$;
 
+-- An entry it would publish for the first time on a `dev` that Studio has used since (the Kivora, added
+-- after the file first ran there) stops it before it writes anything (SQLSTATE 55000), where a
+-- publication would refuse it (catalog-checks.ts `schema` and `family`): its category's schema published
+-- again since (the entry follows version 1), or its family archived or published again (a variant was
+-- checked against its family's version 1). An entry already there is left as it is.
+DO $$
+DECLARE
+  stale text;
+BEGIN
+  SELECT string_agg(s.id, ', ' ORDER BY s.id) INTO stale
+  FROM (VALUES ('prd_seed_tv_43', 'cat_televiseurs', NULL::text),
+               ('prd_seed_tv_32', 'cat_televiseurs', NULL),
+               ('prd_seed_smartphone_128', 'cat_telephones', NULL),
+               ('prd_seed_frigo_200', 'cat_refrigerateurs', NULL),
+               ('prd_seed_riz_brise', 'cat_riz', NULL),
+               ('prd_seed_huile_arachide', 'cat_huiles', NULL),
+               ('prd_seed_ciment', 'cat_materiaux', NULL),
+               ('var_seed_hisense_43_wifi', 'cat_televiseurs', 'prd_seed_tv_43'),
+               ('var_seed_tcl_43', 'cat_televiseurs', 'prd_seed_tv_43'),
+               ('var_seed_kivora_43_wifi', 'cat_televiseurs', 'prd_seed_tv_43'),
+               ('var_seed_lumivo_32', 'cat_televiseurs', 'prd_seed_tv_32'),
+               ('var_seed_novaphone_a5', 'cat_telephones', 'prd_seed_smartphone_128'),
+               ('var_seed_kora_x2', 'cat_telephones', 'prd_seed_smartphone_128'),
+               ('var_seed_frigelia_r200', 'cat_refrigerateurs', 'prd_seed_frigo_200'),
+               ('var_seed_polarix_p200', 'cat_refrigerateurs', 'prd_seed_frigo_200'),
+               ('var_seed_riz_brise_50kg', 'cat_riz', 'prd_seed_riz_brise'),
+               ('var_seed_riz_brise_25kg', 'cat_riz', 'prd_seed_riz_brise'),
+               ('var_seed_riz_grain_dor_25kg', 'cat_riz', 'prd_seed_riz_brise'),
+               ('var_seed_huile_arachide_5l', 'cat_huiles', 'prd_seed_huile_arachide'),
+               ('var_seed_huile_arachide_20l', 'cat_huiles', 'prd_seed_huile_arachide'),
+               ('var_seed_ciment_batifort_50kg', 'cat_materiaux', 'prd_seed_ciment')) AS s (id, category_id, family_id)
+  WHERE NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = s.id)
+    AND (EXISTS (SELECT 1 FROM app.category_schema k
+                 WHERE k.category_id = s.category_id AND k.state = 'published' AND k.number > 1)
+         OR EXISTS (SELECT 1 FROM app.catalog_entry f WHERE f.id = s.family_id AND f.archived_at IS NOT NULL)
+         OR EXISTS (SELECT 1 FROM app.catalog_version v
+                    WHERE v.entry_id = s.family_id AND v.state = 'published' AND v.number > 1));
+  IF stale IS NOT NULL THEN
+    RAISE EXCEPTION 'synthetic_catalog: entries no longer publishable as this file has them: %', stale
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+END
+$$;
+
 INSERT INTO app.category (id, name, parent_id, active, created_at, updated_at)
 VALUES
   ('cat_televiseurs', 'Téléviseurs', 'cat_electronique', true, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
