@@ -104,8 +104,10 @@ export interface Operator {
   readonly name: string | null;
 }
 
+/** An operator as call() keeps it, its name alone (src/operators.ts): its account id never reaches
+ * Studio's pages. */
 function pickOperator(value: unknown): Operator | null {
-  if (!isRecord(value) || !isId(value["user_id"])) return null;
+  if (!isRecord(value)) return null;
   const name = value["display_name"];
   if (name === undefined) return { name: null };
   return typeof name === "string" && name.trim() !== "" ? { name: shortened(name.trim()) } : null;

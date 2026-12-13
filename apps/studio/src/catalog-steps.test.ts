@@ -50,7 +50,7 @@ const ACCEPTED: ProposalBody = {
   variant: { id: "var_riz_parfume_marque_du_marche_5kg", label: "Riz parfumé · Marque du Marché · sac de 5 kg" },
   reason: "Nouveau format confirmé.",
   decided_at: "2026-12-02T09:05:00Z",
-  decided_by: { user_id: "usr_founder", display_name: "Ben" },
+  decided_by: { display_name: "Ben" },
 };
 
 const variant = (id: string, label: string, status: VariantBody["status"] = "active"): VariantBody => ({

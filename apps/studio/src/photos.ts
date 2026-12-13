@@ -107,9 +107,10 @@ export function pickEntry(value: unknown): PhotoEntry | null {
   return kind === null ? null : { id: value["id"], kind, title: shortened(value["title"]) };
 }
 
-/** An operator, by the name the API gives, or null. */
+/** An operator, by the name the API gives, or null. call() has already taken it down to its name
+ * (src/operators.ts): its account id never reaches Studio's pages. */
 function pickOperator(value: unknown): { readonly name: string | null } | null {
-  if (!isRecord(value) || !isId(value["user_id"])) return null;
+  if (!isRecord(value)) return null;
   const name = value["display_name"];
   if (name === undefined) return { name: null };
   if (typeof name !== "string") return null;

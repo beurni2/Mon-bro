@@ -29,7 +29,8 @@ import {
   type EntryVersion,
 } from "./entries.ts";
 
-const founder = { user_id: "usr_founder" };
+// An operator as call() keeps it (src/operators.ts): its name alone, here none.
+const founder = {};
 
 /** A copy without some optional fields (exactOptionalPropertyTypes forbids setting them undefined). */
 function without<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {

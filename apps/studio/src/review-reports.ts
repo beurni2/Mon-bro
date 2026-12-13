@@ -87,8 +87,9 @@ function pickDecision(value: unknown): ReportDecision | null {
   if (!isRecord(value) || !isText(value["reason"]) || !isInstant(value["decided_at"])) return null;
   const outcome = oneOf(OUTCOMES, value["outcome"]);
   const by = value["by"];
-  if (outcome === null || !isRecord(by) || !isId(by["user_id"])) return null;
-  // A name left blank names no one, as a name the API doesn't give.
+  // The operator, as call() keeps it: its name alone (src/operators.ts). A name left blank names no
+  // one, as a name the API doesn't give.
+  if (outcome === null || !isRecord(by)) return null;
   const name = by["display_name"];
   if (name !== undefined && typeof name !== "string") return null;
   return {

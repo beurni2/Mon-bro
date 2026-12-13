@@ -51,7 +51,7 @@ const ARCHIVED: ArchiveBody = {
   id: "car_tcl_43",
   entry: PREVIEW.entry,
   reason: "Retirer cette référence des nouvelles activités.",
-  by: { user_id: "usr_founder", display_name: "Ben" },
+  by: { display_name: "Ben" },
   archived_at: "2026-12-02T08:41:00Z",
 };
 

@@ -2,7 +2,7 @@
 // as the contract does; types come from the contract's TypeBox schemas, so a change there fails
 // Studio's typecheck. Errors keep the contract's codes; Studio decides from the code, never from
 // the message (the contract's Error schema).
-import type { Static } from "typebox";
+import type { Static, TSchema } from "typebox";
 import type {
   ApiError,
   CatalogArchive,
@@ -55,55 +55,59 @@ import type {
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
+import { withoutOperatorIds, type Named } from "./operators.ts";
 
-export type CodeChallengeBody = Static<typeof CodeChallenge>;
-export type SignInStepBody = Static<typeof SignInStep>;
-export type SignedInBody = Static<typeof SignedIn>;
-export type SessionBody = Static<typeof Session>;
-export type EnrollmentBody = Static<typeof SecondFactorEnrollment>;
-export type OverviewBody = Static<typeof StudioOverview>;
+/** An answer's type as Studio keeps it: each operator taken down to its name (src/operators.ts). */
+type Answer<S extends TSchema> = Named<Static<S>>;
+
+export type CodeChallengeBody = Answer<typeof CodeChallenge>;
+export type SignInStepBody = Answer<typeof SignInStep>;
+export type SignedInBody = Answer<typeof SignedIn>;
+export type SessionBody = Answer<typeof Session>;
+export type EnrollmentBody = Answer<typeof SecondFactorEnrollment>;
+export type OverviewBody = Answer<typeof StudioOverview>;
 export type ApiErrorBody = Static<typeof ApiError>;
-export type LocalityListBody = Static<typeof StudioLocalityList>;
-export type GeographyPreviewBody = Static<typeof GeographyPreview>;
-export type GeographyChangeBody = Static<typeof GeographyChange>;
-export type GeographyChangePageBody = Static<typeof GeographyChangePage>;
-export type VerificationPageBody = Static<typeof StudioVerificationPage>;
-export type VerificationBody = Static<typeof StudioVerification>;
-export type DocumentReadUrlBody = Static<typeof DocumentReadUrl>;
-export type CategoryListBody = Static<typeof CategoryList>;
-export type ProposalPageBody = Static<typeof StudioCatalogProposalPage>;
-export type ProposalBody = Static<typeof StudioCatalogProposal>;
-export type VariantBody = Static<typeof Variant>;
-export type VariantPageBody = Static<typeof VariantPage>;
-export type MergePreviewBody = Static<typeof VariantMergePreview>;
-export type MergeBody = Static<typeof VariantMerge>;
-export type FeatureSwitchListBody = Static<typeof FeatureSwitchList>;
-export type FeatureSwitchPreviewBody = Static<typeof FeatureSwitchPreview>;
-export type FeatureSwitchChangeBody = Static<typeof FeatureSwitchChange>;
-export type FeatureSwitchChangePageBody = Static<typeof FeatureSwitchChangePage>;
-export type StaffListBody = Static<typeof StudioStaffList>;
-export type MerchantPageBody = Static<typeof StudioMerchantPage>;
-export type StudioCategoryListBody = Static<typeof StudioCategoryList>;
-export type StudioShopTypeBody = Static<typeof StudioShopType>;
-export type StudioShopTypeListBody = Static<typeof StudioShopTypeList>;
-export type ShopTypePreviewBody = Static<typeof ShopTypePreview>;
-export type CatalogEntryBody = Static<typeof StudioCatalogEntry>;
-export type CatalogPageBody = Static<typeof StudioCatalogPage>;
-export type PublishPreviewBody = Static<typeof CatalogPublishPreview>;
-export type ArchivePreviewBody = Static<typeof CatalogArchivePreview>;
-export type ArchiveBody = Static<typeof CatalogArchive>;
-export type AccountSearchResultBody = Static<typeof StudioAccountSearchResult>;
-export type SupportCaseBody = Static<typeof StudioSupportCase>;
-export type SupportCasePageBody = Static<typeof StudioSupportCasePage>;
-export type ReviewReportBody = Static<typeof StudioReviewReport>;
-export type ReviewReportPageBody = Static<typeof StudioReviewReportPage>;
-export type CatalogImageBody = Static<typeof StudioCatalogImage>;
-export type CatalogImagePageBody = Static<typeof StudioCatalogImagePage>;
-export type CatalogImageUploadBody = Static<typeof CatalogImageUpload>;
-export type ImageReadUrlBody = Static<typeof ImageReadUrl>;
-export type CatalogImageRevocationBody = Static<typeof CatalogImageRevocation>;
-export type AccountViewBody = Static<typeof StudioAccountView>;
-export type AccountActionBody = Static<typeof StudioAccountAction>;
+export type LocalityListBody = Answer<typeof StudioLocalityList>;
+export type GeographyPreviewBody = Answer<typeof GeographyPreview>;
+export type GeographyChangeBody = Answer<typeof GeographyChange>;
+export type GeographyChangePageBody = Answer<typeof GeographyChangePage>;
+export type VerificationPageBody = Answer<typeof StudioVerificationPage>;
+export type VerificationBody = Answer<typeof StudioVerification>;
+export type DocumentReadUrlBody = Answer<typeof DocumentReadUrl>;
+export type CategoryListBody = Answer<typeof CategoryList>;
+export type ProposalPageBody = Answer<typeof StudioCatalogProposalPage>;
+export type ProposalBody = Answer<typeof StudioCatalogProposal>;
+export type VariantBody = Answer<typeof Variant>;
+export type VariantPageBody = Answer<typeof VariantPage>;
+export type MergePreviewBody = Answer<typeof VariantMergePreview>;
+export type MergeBody = Answer<typeof VariantMerge>;
+export type FeatureSwitchListBody = Answer<typeof FeatureSwitchList>;
+export type FeatureSwitchPreviewBody = Answer<typeof FeatureSwitchPreview>;
+export type FeatureSwitchChangeBody = Answer<typeof FeatureSwitchChange>;
+export type FeatureSwitchChangePageBody = Answer<typeof FeatureSwitchChangePage>;
+export type StaffListBody = Answer<typeof StudioStaffList>;
+export type MerchantPageBody = Answer<typeof StudioMerchantPage>;
+export type StudioCategoryListBody = Answer<typeof StudioCategoryList>;
+export type StudioShopTypeBody = Answer<typeof StudioShopType>;
+export type StudioShopTypeListBody = Answer<typeof StudioShopTypeList>;
+export type ShopTypePreviewBody = Answer<typeof ShopTypePreview>;
+export type CatalogEntryBody = Answer<typeof StudioCatalogEntry>;
+export type CatalogPageBody = Answer<typeof StudioCatalogPage>;
+export type PublishPreviewBody = Answer<typeof CatalogPublishPreview>;
+export type ArchivePreviewBody = Answer<typeof CatalogArchivePreview>;
+export type ArchiveBody = Answer<typeof CatalogArchive>;
+export type AccountSearchResultBody = Answer<typeof StudioAccountSearchResult>;
+export type SupportCaseBody = Answer<typeof StudioSupportCase>;
+export type SupportCasePageBody = Answer<typeof StudioSupportCasePage>;
+export type ReviewReportBody = Answer<typeof StudioReviewReport>;
+export type ReviewReportPageBody = Answer<typeof StudioReviewReportPage>;
+export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
+export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
+export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
+export type ImageReadUrlBody = Answer<typeof ImageReadUrl>;
+export type CatalogImageRevocationBody = Answer<typeof CatalogImageRevocation>;
+export type AccountViewBody = Answer<typeof StudioAccountView>;
+export type AccountActionBody = Answer<typeof StudioAccountAction>;
 
 /** The operations Studio calls so far, by the contract's operation id. */
 export type OperationId =
@@ -206,7 +210,8 @@ const TIMEOUT_MS = 10_000;
 
 /** Calls one operation. A network failure, a timeout, a 5xx, or an answer that isn't the
  * contract's error body is `unreachable`: Studio then shows that the service didn't answer, never
- * a guess. */
+ * a guess. An answer comes back with each operator in it taken down to its name (T9,
+ * src/operators.ts), so no page, server action or browser gets an operator's account id. */
 export async function call<T>(operation: OperationId, options: CallOptions): Promise<ApiResult<T>> {
   const env = options.env ?? process.env;
   const headers: Record<string, string> = { accept: "application/json" };
@@ -233,7 +238,7 @@ export async function call<T>(operation: OperationId, options: CallOptions): Pro
     const answeredAt = instantOf(response.headers.get("date"));
     if (response.status === 204) return { ok: true, status: 204, data: undefined as T, answeredAt };
     try {
-      return { ok: true, status: response.status, data: (await response.json()) as T, answeredAt };
+      return { ok: true, status: response.status, data: withoutOperatorIds(await response.json()) as T, answeredAt };
     } catch {
       return { ok: false, kind: "unreachable" };
     }

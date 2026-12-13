@@ -17,7 +17,8 @@ vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["admin
 
 const called = vi.mocked(call);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const founder = { user_id: "usr_founder" };
+// An operator as call() keeps it (src/operators.ts): its name alone, here none.
+const founder = {};
 const TARGET = { id: "var_telesahel_43ts", version: 3 };
 const screen = {
   type: "number",

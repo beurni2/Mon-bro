@@ -28,7 +28,8 @@ import {
   type StudioCategory,
 } from "./schemas.ts";
 
-const founder = { user_id: "usr_founder", display_name: "Ben" };
+// An operator as call() keeps it (src/operators.ts): its name alone.
+const founder = { display_name: "Ben" };
 const ecran: PickedAttribute = {
   type: "number",
   key: "ecran_pouces",
