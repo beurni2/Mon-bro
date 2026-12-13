@@ -97,14 +97,12 @@ export function lineOrder(a: LineKey, b: LineKey): number {
 /**
  * Locks a branch's line of a variant in a condition, made empty at version 0 if it isn't there yet
  * (the database wants it moved before the commit: a refusal rolls it back with the rest). The
- * variant's lock comes first, and the branch and the variant must exist. Until ADR-052's contract
- * step (slice 2c's second migration) a branch holds one condition per variant, Stage 1's two-column
- * key refusing a line of the other: then there's no line to lock, `null`, and the caller refuses.
+ * variant's lock comes first, and the branch and the variant must exist. A branch may hold a variant
+ * new and used, each its own line (ADR-052; migration 0019 dropped Stage 1's two-column key).
  */
-export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promise<Line | null> {
+export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promise<Line> {
   const { branchId, variantId, condition } = key;
-  // No conflict target: the three-column key's conflict (the line is there) and, until the contract
-  // step, the two-column one's (the other condition's line is) both leave the row as it is.
+  // The line's key (branch, variant, condition) is the only one: a conflict means the line is there.
   await tx`
     INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
     VALUES (${branchId}, ${variantId}, ${condition}, 0, 0, 0, 0, 0)
@@ -115,7 +113,7 @@ export async function lockLine(tx: postgres.TransactionSql, key: LineKey): Promi
     WHERE branch_id = ${branchId} AND variant_id = ${variantId} AND condition = ${condition}
     FOR UPDATE
   `;
-  if (row === undefined) return null;
+  if (row === undefined) throw new Error("stock-ledger: a line made or found isn't there");
   return {
     branchId,
     variantId,

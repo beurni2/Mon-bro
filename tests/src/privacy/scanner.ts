@@ -204,6 +204,10 @@ export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Recor
     ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
+    // The registration counts in the caller's own zones (countCatalogRegistrations): counts alone, naming
+    // no branch, price, stock or quote (ai §7.3; T73).
+    CatalogCounts: ["items", "server_time"],
+    CatalogCount: ["entry_id", "registrations"],
     // Espace Pro's context: the caller's own merchants, the branches they work at, their roles and
     // capabilities there (T20), and the invitations sent to their number, with what each would let
     // them do; an acceptance's grant, to the person who accepted it.

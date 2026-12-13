@@ -4,8 +4,9 @@
 // variant, not archived, in a condition its latest published version allows; one per branch, variant
 // and condition that isn't removed; its branch and condition never change, its version rises by one,
 // removed is final; a variant no longer active leaves only removal; only a merge moves it, to its
-// target; nothing is deleted. Lines and movements name their condition, every existing one new, a
-// movement applied only to its own condition's line, a merge balanced per branch and condition. Each
+// target; nothing is deleted. Lines and movements name their condition (every Stage 1 row became new,
+// and since 0019 a condition is always named), a branch holding a variant new and used, each its own
+// line, a movement applied only to its own condition's line, a merge balanced per branch and condition. Each
 // test writes its own rows, with random ids, in a transaction that is rolled back.
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -22,6 +23,7 @@ const CHECK = "23514";
 const UNIQUE = "23505";
 const REFUSED = "23000";
 const FOREIGN_KEY = "23503";
+const NOT_NULL = "23502";
 const REQUEST = `req_${"d".repeat(22)}`;
 const KEY = "00000000-0000-4000-8000-000000000000";
 
@@ -415,25 +417,42 @@ const newLine = (tx: TransactionSql, brn: string, vrt: string, condition?: strin
     : tx`INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
          VALUES (${brn}, ${vrt}, ${condition}, 0, 0, 0, 0, 0)`;
 
-describe("stock lines by condition (ADR-052's expand step)", () => {
-  it("makes a line and a movement that name no condition new, and refuses another condition", async () => {
+describe("stock lines by condition (ADR-052)", () => {
+  it("refuses a line or a movement naming no condition, and holds a variant new and used, each its own line", async () => {
     await rolledBack(sql, async (tx) => {
       const { product: prd } = await product(tx);
-      const [brn, vrt] = [await branch(tx), await variant(tx, prd)];
-      await newLine(tx, brn, vrt);
-      await tx`
-        INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
-                                    pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
-                                    version_after, source, recorder_id, grant_id, idempotency_key, request_id,
-                                    recorded_at)
-        VALUES (${id("smv")}, ${brn}, ${vrt}, 'received', 5, 5, 0, 0, 5, 5, 0, 0, 1, 'branch', 'usr_x', 'grt_x', ${KEY},
-                ${REQUEST}, ${AT})`;
+      const [brn, vrt] = [await branch(tx), await variant(tx, prd, { used: true })];
+      // 0019 dropped the default that read Stage 1's rows as new: a condition is always named.
+      expect(await sqlState(tx, (sp) => newLine(sp, brn, vrt))).toBe(NOT_NULL);
+      await newLine(tx, brn, vrt, "new");
+      await newLine(tx, brn, vrt, "used");
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`
+            INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
+                                        pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
+                                        version_after, source, recorder_id, grant_id, idempotency_key, request_id,
+                                        recorded_at)
+            VALUES (${id("smv")}, ${brn}, ${vrt}, 'received', 5, 5, 0, 0, 5, 5, 0, 0, 1, 'branch', 'usr_x', 'grt_x',
+                    ${KEY}, ${REQUEST}, ${AT})`,
+        ),
+      ).toBe(NOT_NULL);
+      // Both lines move to version 1: Stage 1's (branch, variant, version) key, which 0019 dropped, would
+      // have refused the second movement.
+      await moveRow(tx, brn, vrt, { condition: "new" });
       await apply(tx, brn, vrt, "new", [5, 5], 1);
-      const [line] = await tx<{ condition: string }[]>`
-        SELECT condition FROM app.branch_stock WHERE branch_id = ${brn} AND variant_id = ${vrt}`;
-      const [movement] = await tx<{ condition: string }[]>`
-        SELECT condition FROM app.stock_move WHERE branch_id = ${brn} AND variant_id = ${vrt}`;
-      expect([line?.condition, movement?.condition]).toEqual(["new", "new"]);
+      await moveRow(tx, brn, vrt, { condition: "used", delta: [2, 2], after: [2, 2] });
+      await apply(tx, brn, vrt, "used", [2, 2], 1);
+      const held = await tx<{ condition: string; on_hand: number; version: number }[]>`
+        SELECT condition, on_hand, version FROM app.branch_stock
+        WHERE branch_id = ${brn} AND variant_id = ${vrt} ORDER BY condition`;
+      expect(held).toEqual([
+        { condition: "new", on_hand: 5, version: 1 },
+        { condition: "used", on_hand: 2, version: 1 },
+      ]);
+      // One line per branch, variant and condition; and only new or used.
+      expect(await sqlState(tx, (sp) => newLine(sp, brn, vrt, "new"))).toBe(UNIQUE);
       const other = await branch(tx);
       expect(await sqlState(tx, (sp) => newLine(sp, other, vrt, "refurbished"))).toBe(CHECK);
     });

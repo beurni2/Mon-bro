@@ -208,6 +208,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
+    // The registration counts in the caller's own zones (countCatalogRegistrations): counts alone, naming
+    // no branch, price, stock or quote (ai §7.3; T73).
+    CatalogCounts: ["items:CatalogCount[]", "server_time"],
+    CatalogCount: ["entry_id", "registrations"],
     // Espace Pro's context: the caller's own merchants, branches, roles and capabilities (T20), and
     // the invitations sent to their number, with what each would let them do.
     ProContext: ["merchants:MerchantRef[]", "branches:BranchAccess[]", "invitations:StaffInvitation[]"],

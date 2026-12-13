@@ -70,11 +70,11 @@ async function moveRow(tx: TransactionSql, brn: string, vrt: string, move: Move 
   const [ah, af, ar, ap] = move.after ?? [5, 5, 0, 0];
   const source = move.source ?? "branch";
   await tx`
-    INSERT INTO app.stock_move (id, branch_id, variant_id, reason, on_hand_delta, free_delta, reserved_delta,
-                                pooled_delta, on_hand_after, free_after, reserved_after, pooled_after, version_after,
-                                note, source, recorder_id, grant_id, merge_id, idempotency_key, request_id,
-                                recorded_at)
-    VALUES (${smv}, ${brn}, ${vrt}, ${move.reason ?? "received"}, ${dh}, ${df}, ${dr}, ${dp}, ${ah}, ${af}, ${ar},
+    INSERT INTO app.stock_move (id, branch_id, variant_id, condition, reason, on_hand_delta, free_delta,
+                                reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after, pooled_after,
+                                version_after, note, source, recorder_id, grant_id, merge_id, idempotency_key,
+                                request_id, recorded_at)
+    VALUES (${smv}, ${brn}, ${vrt}, 'new', ${move.reason ?? "received"}, ${dh}, ${df}, ${dr}, ${dp}, ${ah}, ${af}, ${ar},
             ${ap}, ${move.version ?? 1}, ${move.note ?? null}, ${source}, 'usr_x',
             ${source === "branch" ? "grt_x" : null}, ${move.merge ?? null}, ${KEY}, ${REQUEST}, ${move.at ?? AT})`;
   return smv;
@@ -96,8 +96,8 @@ function apply(
 }
 
 const newLine = (tx: TransactionSql, brn: string, vrt: string) =>
-  tx`INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
-     VALUES (${brn}, ${vrt}, 0, 0, 0, 0, 0)`;
+  tx`INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled, version)
+     VALUES (${brn}, ${vrt}, 'new', 0, 0, 0, 0, 0)`;
 
 describe("a branch's stock line", () => {
   it("starts empty at version 0, and moves only through the movement written for its next version", async () => {
@@ -106,8 +106,9 @@ describe("a branch's stock line", () => {
       expect(
         await sqlState(
           tx,
-          (sp) => sp`INSERT INTO app.branch_stock (branch_id, variant_id, on_hand, free, reserved, pooled, version)
-                     VALUES (${brn}, ${vrt}, 5, 5, 0, 0, 0)`,
+          (sp) => sp`INSERT INTO app.branch_stock (branch_id, variant_id, condition, on_hand, free, reserved, pooled,
+                                                   version)
+                     VALUES (${brn}, ${vrt}, 'new', 5, 5, 0, 0, 0)`,
         ),
       ).toBe(REFUSED);
       await newLine(tx, brn, vrt);
