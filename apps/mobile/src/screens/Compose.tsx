@@ -681,9 +681,12 @@ export function ComposeWaiting({
       testID="compose-waiting"
     >
       {edit ? null : <Txt variant="sub">{tb("compose.step")}</Txt>}
-      <Txt variant="title" accessibilityRole="header">
-        {edit ? tb("edit.heading") : tb("compose.heading")}
-      </Txt>
+      {/* An edit that can't happen asks nothing: no "Modifie ta recherche" above its card. */}
+      {edit && stopped.kind === "gone" ? null : (
+        <Txt variant="title" accessibilityRole="header">
+          {edit ? tb("edit.heading") : tb("compose.heading")}
+        </Txt>
+      )}
       {stopped.kind === "loading" ? (
         <Txt variant="sub" accessibilityLiveRegion="polite" testID="compose-loading">
           {edit ? tb("edit.loading") : tb("compose.loading")}
