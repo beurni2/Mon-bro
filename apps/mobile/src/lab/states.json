@@ -316,6 +316,30 @@
     "id": "B08-aucune-boutique-maintenant"
   },
   {
+    "id": "B08-modifier"
+  },
+  {
+    "id": "B08-verifier-modifications"
+  },
+  {
+    "id": "B08-verifier-budget"
+  },
+  {
+    "id": "B08-modification-coordonnees"
+  },
+  {
+    "id": "B08-recherche-modifiee"
+  },
+  {
+    "id": "B08-modification-non-confirmee"
+  },
+  {
+    "id": "B08-modification-sans-boutique"
+  },
+  {
+    "id": "B08-abandonner-modifications"
+  },
+  {
     "id": "B15-aucun-plan-dans-tes-zones",
     "reference": "design/reference/screens/B15-aucun-plan-dans-tes-zones.png"
   },

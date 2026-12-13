@@ -43,6 +43,9 @@ import {
   type ZonesFormProps,
 } from "../screens/Publish.tsx";
 import { AddZones, ManageAsk, type AddZonesProps, type RequestManage } from "../screens/Manage.tsx";
+import { EditDoneScreen, EditLeave, EditReview, type EditReviewProps } from "../screens/Edit.tsx";
+import { changeOf } from "../requests/edit.ts";
+import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import type { IntentBody } from "../api/shapes.ts";
 import {
@@ -751,7 +754,7 @@ const searches = (props: Partial<SearchesProps>) => (
  * one, "Rouvrir pour un autre article" under a fulfilled one. */
 const commandsFor = (state: IntentBody["state"], server: string, expires: string): RequestManage =>
   state === "active" && Date.parse(expires) > Date.parse(server)
-    ? { onZones: noop, onExtend: noop, onClose: noop }
+    ? { onEdit: noop, onZones: noop, onExtend: noop, onClose: noop }
     : state === "active" || state === "expired" || state === "fulfilled"
       ? { onReopen: noop }
       : {};
@@ -812,6 +815,36 @@ const addZones = (props: Partial<AddZonesProps>) => (
 const ask = (which: "close" | "reopen") => (
   <WithTabs active="recherches">
     <ManageAsk ask={which} title={labMine.intent.product.title} onBack={noop} onConfirm={noop} busy={false} />
+  </WithTabs>
+);
+
+/** Part 4f: Ben's request edited (built from components): the form on its terms, then the review of
+ * a material edit (2 televisions, 4K preferred), of a lower budget alone, and of a description that
+ * holds the fixtures' phone number. */
+const editBase: Terms = labCompose.terms;
+const editMaterial: Terms = {
+  ...labCompose.terms,
+  quantity: "2",
+  answers: { resolution: { value: "uhd_4k", required: false } },
+};
+const editReview = (terms: Terms, props: Partial<EditReviewProps> = {}) => (
+  <WithTabs active="recherches">
+    <EditReview
+      onBack={noop}
+      product={labCompose.family}
+      schema={labCompose.open}
+      base={editBase}
+      terms={terms}
+      change={changeOf(labCompose.family, labCompose.open, editBase, terms, labCompose.family.version)}
+      contact={false}
+      lower={false}
+      stop={null}
+      busy={false}
+      onSave={noop}
+      onRetry={noop}
+      onSee={noop}
+      {...props}
+    />
   </WithTabs>
 );
 
@@ -990,6 +1023,22 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-action-non-confirmee": () => request({}, undefined, { notice: { kind: "lost" }, onRetry: noop }),
   "B08-aucune-boutique-maintenant": () =>
     request({ state: "expired", server_time: labMine.expiredRead }, undefined, { notice: { kind: "noneNow" } }),
+  "B08-modifier": () => <WithTabs active="recherches">{compose({ edit: { nothing: false } })}</WithTabs>,
+  "B08-verifier-modifications": () => editReview(editMaterial),
+  "B08-verifier-budget": () => editReview({ ...editBase, budget: "120000" }, { lower: true }),
+  "B08-modification-coordonnees": () => editReview({ ...editBase, description: labPublish.contact }, { contact: true }),
+  "B08-recherche-modifiee": () => (
+    <WithTabs active="recherches">
+      <EditDoneScreen done={{ version: 2, material: true, reconfirm: 2, withdrawn: 1, known: true }} onSee={noop} />
+    </WithTabs>
+  ),
+  "B08-modification-non-confirmee": () => editReview(editMaterial, { stop: { kind: "lost" } }),
+  "B08-modification-sans-boutique": () => editReview(editMaterial, { stop: { kind: "none" } }),
+  "B08-abandonner-modifications": () => (
+    <WithTabs active="recherches">
+      <EditLeave onDrop={noop} onStay={noop} />
+    </WithTabs>
+  ),
   "B08-introuvable": () => (
     <WithTabs active="recherches">
       <RequestWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />

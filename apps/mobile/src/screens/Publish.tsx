@@ -171,7 +171,7 @@ function ProductCard({ product }: { product: ComposeProduct }) {
   );
 }
 
-const valueText = (value: ShownValue): string => {
+export const valueText = (value: ShownValue): string => {
   switch (value.kind) {
     case "choice":
       return value.label;
@@ -196,7 +196,11 @@ const requiredText = (label: string, value: ShownValue) =>
   value.kind === "yes" ? label : `${label} ${valueText(value)}`;
 
 /** "Smart TV · Wi-Fi obligatoires": what the product requires and what the buyer requires. */
-function requirementsLine(product: ComposeProduct, schema: readonly SchemaAttribute[], terms: Terms): string | null {
+export function requirementsLine(
+  product: ComposeProduct,
+  schema: readonly SchemaAttribute[],
+  terms: Terms,
+): string | null {
   const shown = shownOf(product, schema, terms);
   const items = [
     ...shown.features.map((one) => one.label),

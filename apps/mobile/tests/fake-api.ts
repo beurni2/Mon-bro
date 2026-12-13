@@ -235,6 +235,8 @@ export const world: {
   intents: FakeIntent[];
   eligible: number;
   intentTime: string;
+  /** Part 4f: the offers a material edit names, to wait for their shop or withdrawn (FQ69). */
+  editOffers: { reconfirm: string[]; withdrawn: string[] };
 } = {
   profile: newAccount(),
   open: {},
@@ -263,6 +265,7 @@ export const world: {
   intents: [],
   eligible: 3,
   intentTime: SERVER_TIME,
+  editOffers: { reconfirm: [], withdrawn: [] },
 };
 
 const branchBody = (branch: Branch) => ({
@@ -578,6 +581,27 @@ const summaryOf = (intent: FakeIntent) => ({
   updated_at: intent.updated_at,
 });
 
+/** Requirements as the server writes them: the schema's label and comparison, the value as shown. */
+function written(categoryId: string | undefined, requirements: IntentTerms["requirements"]) {
+  const schema = world.schemas[categoryId ?? ""] as
+    { attributes: { key: string; label: string; comparison: string; unit?: string }[] } | undefined;
+  return requirements.map((one) => {
+    const attribute = schema?.attributes.find((each) => each.key === one.key);
+    const display =
+      one.type === "boolean"
+        ? one.value === true
+          ? "Oui"
+          : "Non"
+        : `${String(one.value)}${attribute?.unit ? ` ${attribute.unit}` : ""}`;
+    return {
+      ...one,
+      label: attribute?.label ?? one.key,
+      display,
+      ...(one.type === "number" ? { comparison: attribute?.comparison ?? "equal" } : {}),
+    };
+  });
+}
+
 /** A request's state as the server reads it now: an active one past its expiry has expired (T1). */
 const intentStateNow = (intent: FakeIntent) =>
   intent.state === "active" && Date.parse(intent.expires_at) <= Date.parse(world.intentTime) ? "expired" : intent.state;
@@ -613,7 +637,9 @@ function intentCommand(method: string, path: string, ifMatch: string | undefined
     Object.assign(intent, { state: "closed", version: intent.version + 1, updated_at: now });
     return json(201, { ...intent, server_time: now });
   }
-  const sent = body as { extra_zone_ids?: string[] };
+  const sent = body as Partial<IntentSent>;
+  if (Object.keys(sent).length === 0) return refusal(422, "INVALID_REQUEST", { param: "body" });
+  if (!("extra_zone_ids" in sent)) return intentEdit(intent, state, sent);
   if (Object.keys(sent).length !== 1 || !Array.isArray(sent.extra_zone_ids) || sent.extra_zone_ids.length === 0)
     return refusal(422, "INVALID_REQUEST", { param: "extra_zone_ids" });
   if (state === "expired") return refusal(409, "INTENT_EXPIRED");
@@ -638,6 +664,68 @@ function intentCommand(method: string, path: string, ifMatch: string | undefined
     material: false,
     reconfirm_offer_ids: [],
     withdrawn_offer_ids: [],
+    server_time: now,
+  });
+}
+
+/** Part 4f's edit (`updateIntent` without zones), after `If-Match`: the state, the fields' checks,
+ * then eligibility for a material edit, which makes a new revision and names the offers to
+ * reconfirm or withdrawn (`world.editOffers`). Every change moves the version. */
+function intentEdit(intent: FakeIntent, state: string, sent: Partial<IntentSent>): Response {
+  if (state === "expired") return refusal(409, "INTENT_EXPIRED");
+  if (state !== "active") return refusal(409, "STATE_CONFLICT");
+  const entryId = sent.product?.entry_id ?? intent.product.entry_id;
+  const entry = world.entries.find((one) => one.id === entryId) ?? world.families.find((one) => one.id === entryId);
+  if (sent.product) {
+    if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "product" });
+    if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
+  }
+  if (sent.quantity !== undefined && (!Number.isInteger(sent.quantity) || sent.quantity < 1))
+    return refusal(422, "INVALID_REQUEST", { param: "quantity" });
+  if (sent.max_total_xof !== undefined && (!Number.isInteger(sent.max_total_xof) || sent.max_total_xof < 1))
+    return refusal(422, "INVALID_REQUEST", { param: "max_total_xof" });
+  if (sent.description !== undefined && (sent.description !== sent.description.trim() || sent.description.length < 1))
+    return refusal(422, "INVALID_REQUEST", { param: "description" });
+  for (const id of sent.photo_upload_ids ?? [])
+    if (world.uploads.get(id)?.status !== "ready")
+      return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
+  const material =
+    sent.product !== undefined ||
+    sent.requirements !== undefined ||
+    sent.condition !== undefined ||
+    sent.quantity !== undefined ||
+    sent.warranty !== undefined ||
+    sent.accepts_alternatives !== undefined;
+  if (material && world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+  const now = world.intentTime;
+  Object.assign(intent, {
+    ...(sent.product ? { product: { ...intent.product, version: sent.product.version } } : {}),
+    ...(sent.requirements ? { requirements: written(entry?.category_id, sent.requirements) } : {}),
+    ...(sent.condition !== undefined ? { condition: sent.condition } : {}),
+    ...(sent.quantity !== undefined ? { quantity: sent.quantity } : {}),
+    ...(sent.max_total_xof !== undefined ? { max_total_xof: sent.max_total_xof } : {}),
+    ...(sent.description !== undefined ? { description: sent.description } : {}),
+    ...(sent.accepts_alternatives !== undefined ? { accepts_alternatives: sent.accepts_alternatives } : {}),
+    ...(sent.warranty !== undefined ? { warranty: sent.warranty } : {}),
+    ...(sent.photo_upload_ids !== undefined
+      ? {
+          photos: sent.photo_upload_ids.map((id) => ({
+            id: `photo_${id}`,
+            url: `https://${STORAGE}/object/sign/private/requests/${id}?token=ticket-sentinel-${id}`,
+            url_expires_at: new Date(Date.parse(now) + 3_600_000).toISOString(),
+          })),
+        }
+      : {}),
+    revision: intent.revision + (material ? 1 : 0),
+    version: intent.version + 1,
+    ...(material ? { eligible_branches: world.eligible } : {}),
+    updated_at: now,
+  });
+  return json(200, {
+    intent: { ...intent, server_time: now },
+    material,
+    reconfirm_offer_ids: material ? world.editOffers.reconfirm : [],
+    withdrawn_offer_ids: material ? world.editOffers.withdrawn : [],
     server_time: now,
   });
 }
@@ -672,8 +760,6 @@ function intentsAnswer(
     const entry =
       world.entries.find((one) => one.id === sent.product.entry_id) ??
       world.families.find((one) => one.id === sent.product.entry_id);
-    const schema = world.schemas[entry?.category_id ?? ""] as
-      { attributes: { key: string; label: string; comparison: string; unit?: string }[] } | undefined;
     const now = world.intentTime;
     const extra = (sent.extra_zone_ids ?? []).map((id) => world.openZones.find((zone) => zone.id === id) as Place);
     const intent: FakeIntent = {
@@ -688,22 +774,7 @@ function intentsAnswer(
         ...(entry?.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
         archived: false,
       },
-      // As the server writes them: the schema's label and comparison, the value as shown.
-      requirements: sent.requirements.map((one) => {
-        const attribute = schema?.attributes.find((each) => each.key === one.key);
-        const display =
-          one.type === "boolean"
-            ? one.value === true
-              ? "Oui"
-              : "Non"
-            : `${String(one.value)}${attribute?.unit ? ` ${attribute.unit}` : ""}`;
-        return {
-          ...one,
-          label: attribute?.label ?? one.key,
-          display,
-          ...(one.type === "number" ? { comparison: attribute?.comparison ?? "equal" } : {}),
-        };
-      }),
+      requirements: written(entry?.category_id, sent.requirements),
       condition: sent.condition,
       quantity: sent.quantity,
       max_total_xof: sent.max_total_xof,
@@ -1617,6 +1688,7 @@ export async function installFakeApi(): Promise<void> {
   world.intents = [];
   world.eligible = 3;
   world.intentTime = SERVER_TIME;
+  world.editOffers = { reconfirm: [], withdrawn: [] };
   resetFiles();
   backs.length = 0;
   // Expo Router's testing library fakes the timers, and TanStack tells its observers through a

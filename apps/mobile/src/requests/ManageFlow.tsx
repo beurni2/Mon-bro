@@ -71,8 +71,9 @@ function noticeOf(error: unknown): { notice: ManageNotice; readAgain: boolean } 
   return { notice: { kind: "failed" }, readAgain: false };
 }
 
-/** The request as a command answered it, unless a read already has a later version. */
-async function keepAnswer(client: QueryClient, answer: Fetched<IntentBody>) {
+/** The request as a command answered it, unless a read already has a later version (part 4f's edit
+ * keeps its answer the same way). */
+export async function keepAnswer(client: QueryClient, answer: Fetched<IntentBody>) {
   const key = keys.intent(answer.data.id);
   // A read still out would draw the request as it was over the answer.
   await client.cancelQueries({ queryKey: key });
