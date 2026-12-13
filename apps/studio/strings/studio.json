@@ -1178,7 +1178,8 @@
           "tooManyAttributes": "40 attributs au plus.",
           "tooManyRequired": "20 attributs exigés au plus.",
           "kept": "Ce champ ne peut pas être vidé : gardez la valeur enregistrée ou remplacez-la.",
-          "fixed": "Fixé par la version publiée : pour un autre produit, créez une autre entrée."
+          "fixed": "Fixé par la version publiée : pour un autre produit, créez une autre entrée.",
+          "formatImage": "Cette image ne peut pas aller sur cette entrée : elle n’est plus approuvée, ou c’est l’image exacte d’une autre variante. Choisissez-en une autre."
         }
       },
       "create": {
@@ -1275,6 +1276,19 @@
         "by": "{time} · {name}",
         "done": "L’entrée ne reçoit plus de nouvel enregistrement ni de nouvelle demande.",
         "reasonRecorded": "Motif · {reason}"
+      },
+      "image": {
+        "label": "Choisir l’image principale",
+        "current": "Image actuelle",
+        "currentWithdrawn": "Image actuelle · retirée",
+        "withdrawn": "Cette image a été retirée : choisissez-en une autre pour enregistrer le brouillon.",
+        "none": "Aucune image pour l’instant",
+        "placeholderHelp": "Approuvé comme représentatif et marqué synthétique, sur dev seulement.",
+        "help": "Une image représentative va sur toute entrée ; une image exacte ne va que sur sa propre variante. Seules les images approuvées de la photothèque sont proposées.",
+        "more": "Seules les 100 images approuvées les plus récentes sont proposées.",
+        "unread": "Les images approuvées n’ont pas pu être lues : l’image actuelle est gardée. Actualisez la page pour en choisir une autre.",
+        "noOther": "Aucune autre image approuvée ne convient à cette entrée : ajoutez-en une à la photothèque, puis faites-la approuver.",
+        "library": "Voir la photothèque"
       }
     },
     "schemas": {
@@ -2355,7 +2369,10 @@
       "reason": "Motif",
       "usedByTitle": "Entrées qui la montrent",
       "usedByNone": "Aucune entrée ne la montre pour l’instant.",
-      "adminOnly": "Seul un administrateur peut décider de cette image."
+      "adminOnly": "Seul un administrateur peut décider de cette image.",
+      "revokeTitle": "Retirer l’image",
+      "revokeLead": "Pour ses droits ou son exactitude : l’image n’est plus servie, et chaque entrée qui la montre affiche un remplacement ou l’emplacement sans visuel.",
+      "revoke": "Retirer l’image"
     },
     "decision": {
       "identityTitle": "Identité à vérifier",
@@ -2404,6 +2421,70 @@
       "gone": "Cette image n’est plus accessible.",
       "failedTitle": "Décision non enregistrée",
       "waitingOriginal": "Les boutons s’activent une fois l’original affiché."
+    },
+    "revoke": {
+      "pageTitle": "Retirer une image",
+      "title": "Retirer l’image",
+      "imageTitle": "Image à retirer",
+      "entriesTitle": "Entrées qui la montrent",
+      "entriesAfter": "Après le retrait, elles affichent le remplacement choisi, ou l’emplacement sans visuel.",
+      "entriesNone": "Aucune entrée ne la montre : rien à remplacer.",
+      "kept": "Les références, versions convenues et dossiers de litige sont conservés. Aucun engagement existant n’est réécrit.",
+      "actions": "Retrait de l’image",
+      "reason": "Motif",
+      "reasonHelp": "Le motif reste dans la fiche de l’image.",
+      "reasonPlaceholder": "Droits de la photographie à vérifier.",
+      "missingReason": "Indiquez le motif du retrait, en 500 caractères au plus.",
+      "replacementLabel": "Remplacement",
+      "replacementNone": "Aucun · Emplacement sans visuel",
+      "replacementNoneHelp": "Les entrées affichent l’emplacement sans visuel jusqu’au choix d’une autre image.",
+      "replacementHelp": "Une image exacte ne remplace que sur sa propre variante : seules les images qui conviennent à chaque entrée sont proposées.",
+      "replacementMore": "Seules les 100 images approuvées les plus récentes sont proposées.",
+      "replacementUnread": "Les images approuvées n’ont pas pu être lues : retirez sans remplacement, ou actualisez la page.",
+      "replacementRefused": "Ce remplacement ne convient plus à chaque entrée qui montre l’image : la liste est relue. Choisissez-en un autre, ou aucun.",
+      "missingReplacement": "Choisissez un remplacement de la liste, ou aucun.",
+      "warningTitle": "Un retrait ne s’annule pas",
+      "warning": "Le retrait prend effet tout de suite : l’image n’est plus affichée, puis ses dérivés publics sont supprimés ; une copie déjà enregistrée par un cache ou une messagerie ne peut pas être rappelée.",
+      "confirm": "Je confirme le retrait de cette image.",
+      "missingConfirm": "Cochez la confirmation pour retirer l’image.",
+      "submit": "Retirer l’image",
+      "sending": "Retrait en cours…",
+      "cancel": "Revenir à l’image",
+      "unknownTitle": "Retrait sans réponse",
+      "unknown": "Le retrait a peut-être été fait. Réessayez sans rien changer : la même demande sera reprise, jamais un deuxième retrait.",
+      "maybeDone": "Une tentative précédente est restée sans réponse : le retrait a peut-être été fait.",
+      "changedTitle": "L’image a changé",
+      "changed": "L’image a changé depuis la lecture de la page : elle est relue. Vérifiez les entrées et le remplacement, puis retirez-la à nouveau.",
+      "goneTitle": "Image introuvable",
+      "failedTitle": "Retrait non enregistré",
+      "notTaken": "La demande n’a pas abouti.",
+      "maybeYours": "Votre tentative restée sans réponse l’a peut-être retirée.",
+      "decidedRevokedTitle": "Image déjà retirée",
+      "decidedRevoked": "Cette image est déjà retirée : sa fiche garde le motif et la date du retrait.",
+      "decidedOtherTitle": "Image non retirable",
+      "decidedOther": "Seule une image approuvée peut être retirée.",
+      "toImage": "Voir la fiche de l’image",
+      "doneTitle": "Image retirée",
+      "publicTitle": "L’image publique est retirée",
+      "public": "L’image n’est plus affichée : ses dérivés publics vont être supprimés. Une copie déjà enregistrée par un cache ou une messagerie ne peut pas être rappelée.",
+      "unread": "Le détail du retrait n’a pas pu être lu : vérifiez l’image de chaque entrée qui la montrait.",
+      "concernedOne": "Entrée concernée",
+      "concernedMany": "Entrées concernées",
+      "concernedNone": "Aucune entrée ne montrait l’image.",
+      "shownBefore": "Entrées qui la montraient",
+      "replacedBy": "Remplacement",
+      "placeholder": "Emplacement sans visuel",
+      "imageNamed": "Image {id}",
+      "noOther": "Aucune autre image approuvée sélectionnée.",
+      "pending": "L’image {id} s’affiche dès que ses dérivés sont prêts ; emplacement sans visuel d’ici là.",
+      "recordedTitle": "Action enregistrée",
+      "recordedBy": "{who} · {when}",
+      "agreedTitle": "Offres et plans déjà convenus",
+      "agreed": "L’identité, la version du produit et les conditions restent celles de leur instantané. La référence de l’image est conservée ; le visuel retiré n’est plus affiché.",
+      "choose": "Choisir une image approuvée"
+    },
+    "choice": {
+      "line": "{kind} · {entry}"
     }
   }
 }

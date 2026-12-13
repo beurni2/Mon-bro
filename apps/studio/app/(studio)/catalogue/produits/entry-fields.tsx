@@ -51,6 +51,7 @@ export function invalidText(name: string, why: Invalid): string {
       if (name === "gtin") return t("catalog.entries.edit.invalid.formatGtin");
       if (name === "pack_count") return t("catalog.entries.edit.invalid.formatCount");
       if (name === "pack_size") return t("catalog.entries.edit.invalid.formatNumber");
+      if (name === "image") return t("catalog.entries.edit.invalid.formatImage");
       return t("catalog.entries.edit.invalid.format");
     case "tooLong":
       return t("catalog.entries.edit.invalid.tooLong");
@@ -79,6 +80,7 @@ export const PLACED = new Set([
   "conditions",
   "required",
   "aliases",
+  "image",
 ]);
 export const placed = (name: string) => PLACED.has(name) || name.startsWith("attribute_");
 

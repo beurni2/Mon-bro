@@ -48,6 +48,12 @@ const decide = {
   path: "/v1/studio/catalog-images/{image_id}/decisions",
   status: 201,
 } as const;
+const revoke = {
+  operation: "revokeCatalogImage",
+  method: "POST",
+  path: "/v1/studio/catalog-images/{image_id}/revocations",
+  status: 201,
+} as const;
 const upload = {
   operation: "createStudioCatalogUpload",
   method: "POST",
@@ -145,6 +151,47 @@ const approvedFamily = image({
   decided_at: "2026-11-30T16:00:00Z",
   version: 3,
 });
+// Another exact photograph, approved for the Écranor 43EX1: it fits that variant alone.
+const approvedEcranor = image({
+  id: "img_ecranor_43ex1_v2",
+  state: "approved",
+  width: 1600,
+  height: 1600,
+  checksum: "5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3f0a9c1e",
+  kind: "exact",
+  exact_for: ecranor,
+  rights_basis: "owned",
+  source: "Photographie Mon Bro, prise en boutique le 2 décembre 2026",
+  alt_text: "Téléviseur Écranor 43EX1, vu de face",
+  sizes: sizes("img_ecranor_43ex1_v2"),
+  used_by: [ecranor],
+  uploaded_at: "2026-12-02T08:00:00Z",
+  decided_by: ben,
+  decided_at: "2026-12-02T08:30:00Z",
+  version: 3,
+});
+// F27: Ben withdraws the Télésahel photograph at 11:00, its rights to be checked. Its record keeps
+// what its approval recorded; no entry shows it any more, and its derivatives are gone.
+const revokedTelesahel = {
+  ...toReview,
+  state: "revoked",
+  kind: "exact",
+  exact_for: telesahel,
+  rights_basis: "owned",
+  source: "Photographie Mon Bro, prise en boutique le 1er décembre 2026",
+  alt_text: "Téléviseur Télésahel 43TS, vu de face",
+  reason: "Droits de la photographie à vérifier.",
+  decided_by: ben,
+  decided_at: "2026-12-02T11:00:00Z",
+  version: 4,
+};
+const revocation = (entries: readonly unknown[]) => ({
+  image: revokedTelesahel,
+  entries,
+  revoked_at: "2026-12-02T11:00:00Z",
+  server_time: "2026-12-02T11:00:00Z",
+});
+
 const refused = image({ id: "img_web_refused", state: "refused", refusal: "dimensions", version: 2 });
 const checking = image({ id: "img_web_checking", state: "checking", content_type: "image/png" });
 const uploading = image({ id: "img_web_new", state: "uploading", content_type: "image/webp" });
@@ -210,6 +257,29 @@ export const PHOTO_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 422,
     body: error("INVALID_REQUEST", "req_web_photo_shows", "shows"),
   },
+  // The approved images a choice is made from (state=approved): the Télésahel's own, the Écranor's
+  // (exact for another variant), and the family's representative look.
+  "web-photos-approved": { ...list, body: { items: [approvedExact, approvedEcranor, approvedFamily] } },
+  // The same once the Télésahel photograph is withdrawn.
+  "web-photos-approved-after": { ...list, body: { items: [approvedEcranor, approvedFamily] } },
+  "web-photo-revoked-telesahel": { ...read, body: revokedTelesahel },
+  "web-photo-revoke": { ...revoke, body: revocation([{ entry: telesahel, now_shows: "placeholder" }]) },
+  "web-photo-revoke-replaced": {
+    ...revoke,
+    body: revocation([{ entry: telesahel, now_shows: "image", image_id: "img_smart_tv_43" }]),
+  },
+  "web-photo-revoke-version": {
+    ...revoke,
+    status: 409,
+    body: error("VERSION_CONFLICT", "req_web_revoke_version"),
+  },
+  "web-photo-revoke-state": { ...revoke, status: 409, body: error("STATE_CONFLICT", "req_web_revoke_state") },
+  "web-photo-revoke-replacement": {
+    ...revoke,
+    status: 422,
+    body: error("INVALID_REQUEST", "req_web_revoke_replacement", "replacement_image_id"),
+  },
+  "web-photo-revoke-forbidden": { ...revoke, status: 403, body: error("FORBIDDEN", "req_web_revoke_forbidden") },
   "web-photo-ticket": { ...upload, body: ticket },
   // The same key once the file arrived.
   "web-photo-ticket-arrived": {

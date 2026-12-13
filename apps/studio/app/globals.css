@@ -2179,6 +2179,31 @@ td > .hold-tag {
   background: var(--mon_bro-cream);
 }
 
+/* An approved image offered as a choice (F27's form and the editor's image field, built from
+   components): its smallest derivative whole on the neutral ground, or the labelled box, beside its
+   id and what it shows. */
+.choicethumb,
+.photochoice .thumb {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 8px;
+}
+
+.choicethumb {
+  object-fit: contain;
+  overflow: hidden;
+  border: 1px solid var(--mon_bro-control);
+  background: var(--mon_bro-cream);
+  /* An image that can't be drawn shows its alt text inside its square, never over its neighbours. */
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.photochoice {
+  padding-block: var(--mon_bro-space-1);
+}
+
 /* F26's "Aperçus carrés · fond neutre": the original whole in a large square, and beside it, or under
    it where they don't fit, the app's 80 and 48 points, each with its caption, which wraps rather
    than overflow. */

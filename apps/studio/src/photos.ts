@@ -100,7 +100,8 @@ export interface PhotoEntry {
   readonly title: string;
 }
 
-function pickEntry(value: unknown): PhotoEntry | null {
+/** An entry as the contract names one, its title shortened for a page; null for anything else. */
+export function pickEntry(value: unknown): PhotoEntry | null {
   if (!isRecord(value) || !isId(value["id"]) || !isText(value["title"])) return null;
   const kind = oneOf(["family", "variant"] as const, value["kind"]);
   return kind === null ? null : { id: value["id"], kind, title: shortened(value["title"]) };
@@ -403,6 +404,57 @@ export function cardSquare(photo: Photo): PhotoSize | null {
 /** The entry a card names: the variant it's exact for, else the first that shows it. */
 export function cardEntry(photo: Photo): PhotoEntry | null {
   return photo.exactFor ?? photo.usedBy[0] ?? null;
+}
+
+// An approved image chosen to show: the editor's image field (cat §4.1, §8.2) and a revocation's
+// replacement (cat §4.3).
+
+/** The approved images a choice is made from: the newest 100 the library holds in that state. */
+export const APPROVED_QUERY = "?state=approved&limit=100";
+
+/** An approved image as a choice shows it (T71): its id, its kind, the entry it's exact for or the
+ * first that shows it, and its smallest derivative with its alt text, else none (the labelled box). */
+export interface PhotoChoice {
+  readonly id: string;
+  readonly kind: PhotoKind;
+  readonly entry: string | null;
+  readonly thumb: { readonly url: string; readonly alt: string } | null;
+}
+
+/** The choice an image makes, or null for one that isn't approved. */
+export function choiceOf(photo: Photo): PhotoChoice | null {
+  if (photo.state !== "approved" || photo.kind === null) return null;
+  const smallest = photo.sizes[0];
+  return {
+    id: photo.id,
+    kind: photo.kind,
+    entry: cardEntry(photo)?.title ?? null,
+    thumb: smallest === undefined || photo.alt === null ? null : { url: smallest.url, alt: photo.alt },
+  };
+}
+
+/** The approved images an entry may show (cat §4.1): any representative one, and an exact one only on
+ * its own variant. The API still decides, answering INVALID_REQUEST naming `image`. */
+export function choicesFor(entryId: string, photos: readonly Photo[]): readonly PhotoChoice[] {
+  return photos.flatMap((photo) => {
+    const choice = choiceOf(photo);
+    if (choice === null || (photo.kind === "exact" && photo.exactFor?.id !== entryId)) return [];
+    return [choice];
+  });
+}
+
+/** The approved images that may replace `image` on every entry that shows it (cat §4.3): any
+ * representative one, and an exact one only when they're its own variant alone; never the image
+ * itself, and none when no entry shows it, since there's nothing to replace. The API still decides,
+ * answering INVALID_REQUEST naming `replacement_image_id`. */
+export function replacementsFor(image: Photo, photos: readonly Photo[]): readonly PhotoChoice[] {
+  if (image.usedBy.length === 0) return [];
+  return photos.flatMap((photo) => {
+    const choice = photo.id === image.id ? null : choiceOf(photo);
+    if (choice === null) return [];
+    if (photo.kind === "exact" && !image.usedBy.every((entry) => entry.id === photo.exactFor?.id)) return [];
+    return [choice];
+  });
 }
 
 // The upload's file check, a hint before anything is sent: the worker decides (cat §4.2).

@@ -11,7 +11,8 @@
 //   drawn by the browser (./original.tsx), no decision is offered: the identity can't be checked.
 // - approved, rejected, revoked: the record (what it shows, the rights, the source, the alt text, the
 //   checksum of the checked original, the operator and the time, the reason; cat §4.2), the 320 px
-//   derivative once made, and the entries showing it.
+//   derivative once made, and the entries showing it; an approved one, for an administrator, "Retirer
+//   l’image" (./retirer, F27; cat §4.3).
 // The last refresh is the answer's `Date` header: an image carries no `server_time` (T52). Only the
 // fields shown reach the page (src/photos.ts pickPhoto). A session the API no longer takes (401) is
 // signed out at /deconnexion; a role the page lacks (403) shows the refused state; an image the API
@@ -222,6 +223,17 @@ export default async function PhotoPage({
               back={BACK}
               initial={UNSENT}
             />
+            {photo.state === "approved" && (roles === null || allows(roles, "revokeCatalogImage")) ? (
+              <section className="card stack" aria-labelledby="revoke-title">
+                <h2 id="revoke-title" className="card-lead">
+                  {t("photos.image.revokeTitle")}
+                </h2>
+                <p>{t("photos.image.revokeLead")}</p>
+                <Link className="secondary-button" href={`${href}/retirer`} prefetch={false}>
+                  {t("photos.image.revoke")}
+                </Link>
+              </section>
+            ) : null}
             {backLink}
           </div>
         </div>

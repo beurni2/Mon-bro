@@ -10,6 +10,8 @@
 // The world is the contract's fixtures' (packages/contracts/src/fixtures/world.ts): Wednesday
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
+import { messageOf } from "@monbro/contracts";
+
 import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
@@ -1350,6 +1352,18 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // S02 / Variante (F18): Télésahel 43TS, version 1 published, its draft of version 2 ready for review.
   "web-entry-telesahel": { ...entry, body: telesahelDraft, bodies: families },
+  // Its draft naming its own exact photograph, withdrawn since (slice 3b; cat §4.3): a version keeps it.
+  "web-entry-telesahel-withdrawn-image": {
+    ...entry,
+    body: {
+      ...telesahelDraft,
+      draft: {
+        ...Object.fromEntries(Object.entries(telesahelV2).filter(([key]) => key !== "placeholder")),
+        image: { id: "img_telesahel_43ts", kind: "exact" },
+      },
+    },
+    bodies: families,
+  },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
   "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
   // S02 / Famille (F17)'s variants: the family's, drafts included.
@@ -1497,6 +1511,13 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       "req_web_save_material",
       { param: "attributes" },
     ),
+  },
+  // The API's refusal of an image the entry can't show (slice 3b): one withdrawn since the page read
+  // it, say, or an exact image of another variant.
+  "web-save-image": {
+    ...saveDraft,
+    status: 422,
+    body: catalogError("INVALID_REQUEST", messageOf("INVALID_REQUEST"), "req_web_save_image", { param: "image" }),
   },
   // The entries a creation reads, by id: the family a variant is created in, and the new drafts.
   "web-entries-by-id": {

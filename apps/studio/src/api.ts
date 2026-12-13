@@ -43,6 +43,7 @@ import type {
   StudioReviewReportPage,
   StudioCatalogImage,
   StudioCatalogImagePage,
+  CatalogImageRevocation,
   CatalogImageUpload,
   ImageReadUrl,
   StudioVerification,
@@ -100,6 +101,7 @@ export type CatalogImageBody = Static<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Static<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Static<typeof CatalogImageUpload>;
 export type ImageReadUrlBody = Static<typeof ImageReadUrl>;
+export type CatalogImageRevocationBody = Static<typeof CatalogImageRevocation>;
 export type AccountViewBody = Static<typeof StudioAccountView>;
 export type AccountActionBody = Static<typeof StudioAccountAction>;
 
@@ -170,7 +172,8 @@ export type OperationId =
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"
   | "createCatalogImageReadUrl"
-  | "decideCatalogImage";
+  | "decideCatalogImage"
+  | "revokeCatalogImage";
 
 export type ApiResult<T> =
   | {
