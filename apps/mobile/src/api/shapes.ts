@@ -369,10 +369,11 @@ const isCounts = (value: unknown) =>
   isWhole(value.pooled, 0) &&
   value.on_hand === (value.free as number) + (value.reserved as number) + (value.pooled as number);
 
-/** One variant's stock at a branch (M11). */
+/** One variant's stock at a branch (M11), in one condition (ADR-052). */
 export const isStockLine = (value: unknown): value is StockLineBody =>
   isObject(value) &&
   isVariantRef(value.variant) &&
+  oneOf("new", "used")(value.condition) &&
   isCounts(value.counts) &&
   isWhole(value.version, 1) &&
   isText(value.updated_at);
@@ -389,6 +390,7 @@ export function isStockMovement(value: unknown): value is MovementBody {
     isText(value.id) &&
     isText(value.branch_id) &&
     isVariantRef(value.variant) &&
+    oneOf("new", "used")(value.condition) &&
     typeof value.reason === "string" &&
     MOVEMENT_REASONS.includes(value.reason) &&
     Number.isInteger(value.on_hand_delta) &&
