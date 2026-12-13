@@ -207,7 +207,10 @@ const attributeRead = Schema.Compile(CatalogAttribute);
 describe("dev's synthetic catalog (part 4b)", () => {
   it("publishes each entry as a first publication would, every check passing, and runs again unchanged", async () => {
     const files = await readSeeds(join(ROOT, "db", "seed"));
-    expect(files.map((file) => file.name).at(-1)).toBe("synthetic_catalog.sql");
+    // After products.sql, by name; synthetic_shops.sql, which registers its variants, after it.
+    const names = files.map((file) => file.name);
+    expect(names.indexOf("products.sql")).toBeLessThan(names.indexOf("synthetic_catalog.sql"));
+    expect(names.indexOf("synthetic_catalog.sql")).toBeLessThan(names.indexOf("synthetic_shops.sql"));
     await rolledBack(sql, async (tx) => {
       for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
       // Every published entry not archived, by id: the seed's are checked against all of them.
@@ -220,7 +223,10 @@ describe("dev's synthetic catalog (part 4b)", () => {
       const byId = new Map(all.map((entry) => [entry.id, entry]));
       const seeded = all.filter((entry) => entry.id.includes("_seed_"));
       expect(seeded.filter((entry) => entry.kind === "family")).toHaveLength(7);
-      expect(seeded.filter((entry) => entry.kind === "variant")).toHaveLength(13);
+      expect(seeded.filter((entry) => entry.kind === "variant")).toHaveLength(14);
+      // Each variant allows new alone but the Kivora, which synthetic_shops.sql's used-only shop registers.
+      const used = seeded.filter((entry) => contentOf(entry.version).conditions?.includes("used") === true);
+      expect(used.map((entry) => entry.id)).toEqual(["var_seed_kivora_43_wifi"]);
 
       // Each seeded category's schema as Studio saves and publishes one: the contract's draft and its
       // read, each key once, version 1 published, and the category's version raised by it.
@@ -358,7 +364,7 @@ describe("dev's synthetic catalog (part 4b)", () => {
       // In the search's index, and each seeded category offered under its parent.
       const indexed = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM app.catalog_search WHERE entry_id LIKE ${SEEDED}`;
-      expect(indexed[0]?.n).toBe(20);
+      expect(indexed[0]?.n).toBe(21);
       const closed = await tx`
         SELECT id FROM app.category
         WHERE id IN (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED}) AND NOT app.category_offered(id)`;
@@ -447,7 +453,8 @@ describe("dev's synthetic catalog (part 4b)", () => {
       });
       expect(seededKey).not.toBe("");
       await rolledBack(sql, async (tx) => {
-        for (const file of files.filter((each) => each !== seed)) await tx.savepoint((sp) => applySeed(sp, file));
+        // The files before it alone: synthetic_shops.sql, after it, registers its variants.
+        for (const file of files.slice(0, files.indexOf(seed))) await tx.savepoint((sp) => applySeed(sp, file));
         await clash.plant(tx, seededKey);
         await expect(tx.savepoint((sp) => applySeed(sp, seed))).rejects.toThrow(
           /synthetic_catalog\.sql failed: SQLSTATE 42710/u,
