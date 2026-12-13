@@ -288,6 +288,9 @@ export function checkWords(check: CheckName): string {
   return t(`catalog.entries.check.${check}`);
 }
 
+/** The most duplicates one publication names (CatalogPublication.not_duplicate_ids' maxItems). */
+export const NAMED_MAX = 20;
+
 /** Whether the operator may name a duplicate as a different product: a probable one by exact
  * attributes that the catalog doesn't also hold. The API always says (`nameable`); one sent without
  * it reads as the contract read every duplicate before it, a probable one. */
@@ -298,18 +301,23 @@ export function probableDuplicates(preview: PublishPreviewBody): readonly Duplic
   return preview.duplicates.filter(isNameable);
 }
 
+/** Why naming can't resolve the duplicates (duplicatesStop). */
+export type DuplicatesStop = "held" | "tooMany" | "unlisted";
+
 /**
  * Why the duplicates check stops the publication whatever the operator names, or null when naming
  * each probable duplicate as a different product resolves it:
  * - "held": an entry whose name, label or identity the catalog already holds, archived or merged ones
  *   too (FQ78), listed with `nameable` false;
+ * - "tooMany": more probable duplicates than one publication names (NAMED_MAX);
  * - "unlisted": a cause the preview lists no entry for (a title with nothing to fold, an identity too
  *   long to keep, a name held outside the catalog): the check failed with no entry listed, or the
  *   API refused it at publication with each probable duplicate named (`refusedNamed`).
  */
-export function duplicatesStop(preview: PublishPreviewBody, refusedNamed = false): "held" | "unlisted" | null {
+export function duplicatesStop(preview: PublishPreviewBody, refusedNamed = false): DuplicatesStop | null {
   if (!preview.checks.some((c) => c.check === "duplicates" && !c.passed)) return null;
   if (preview.duplicates.some((d) => !isNameable(d))) return "held";
+  if (probableDuplicates(preview).length > NAMED_MAX) return "tooMany";
   return refusedNamed || preview.duplicates.length === 0 ? "unlisted" : null;
 }
 
@@ -337,8 +345,9 @@ export interface PublishBody {
 }
 
 /** The body that publishes the previewed draft, or what it still lacks. Only probable duplicates are
- * named: naming an entry the catalog holds answers INVALID_REQUEST. The note is the contract's
- * optional reason: kept in the audit trail when typed (spec §19). */
+ * named: an entry the catalog holds is never resolved by naming it (FQ78), and naming one that isn't
+ * also probable answers INVALID_REQUEST. The note is the contract's optional reason: kept in the
+ * audit trail when typed (spec §19). */
 export function publishBody(
   preview: PublishPreviewBody,
   notDuplicate: readonly string[],

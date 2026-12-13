@@ -923,8 +923,12 @@
           "title": "Nom ou identité déjà au catalogue",
           "body": "Une entrée listée porte déjà ce nom, ce libellé ou cette identité. Revenez à l’entrée pour modifier le brouillon, puis vérifiez à nouveau."
         },
+        "duplicatesTooMany": {
+          "title": "Trop de doublons probables",
+          "body": "Plus de 20 doublons probables : une publication en nomme 20 au plus. Fusionnez les vrais doublons, ou précisez le brouillon (marque, modèle), puis vérifiez à nouveau."
+        },
         "duplicatesUnlisted": {
-          "title": "Nom ou identité refusé",
+          "title": "Nom ou identité refusés",
           "body": "La vérification des doublons échoue pour une cause qu’aucune entrée listée n’explique : un titre sans lettre ni chiffre, une identité trop longue, ou un nom déjà pris par un produit hors du catalogue. Modifiez le brouillon, puis vérifiez à nouveau."
         }
       },
@@ -1017,6 +1021,7 @@
         "newWindow": "(nouvelle fenêtre)",
         "duplicateNote": "La fusion est une décision explicite ; aucune fusion automatique.",
         "heldTitle": "Déjà au catalogue",
+        "headingLead": "{lead} : ",
         "heldBody": "Cette entrée, même archivée ou fusionnée, porte déjà ce nom, ce libellé ou cette identité. Indiquer que ce n’est pas le même produit ne suffit pas : modifiez le brouillon, ou abandonnez-le si c’est le même produit.",
         "notDuplicate": "Vérifié : ce n’est pas le même produit",
         "duplicatesLegend": "Doublons probables examinés",
@@ -1092,6 +1097,7 @@
         "checksFailed": "Le service a refusé la publication : une vérification a échoué. Rien n’a été publié.",
         "checksNamed": "En échec : {checks}",
         "stale": "Les vérifications ont changé depuis l’aperçu : rien n’a été publié. Examinez-les à nouveau avant de publier.",
+        "unread": "Les vérifications n’ont pas pu être relues : vérifiez à nouveau avant de publier.",
         "changedTitle": "Entrée modifiée entre-temps",
         "changed": "Le brouillon a changé depuis votre lecture. Rien n’a été envoyé à nouveau : l’entrée a été rechargée.",
         "noDraftTitle": "Plus de brouillon à traiter",

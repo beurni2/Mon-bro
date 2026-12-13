@@ -64,6 +64,7 @@ import {
   type Attribute,
   type BlockingCheck,
   type Card,
+  type DuplicatesStop,
   type EntryVersion,
   type PublishMissing,
 } from "../../../../../src/entries.ts";
@@ -1016,7 +1017,7 @@ function ProblemPanel({
   const unknown = problem.kind === "unreachable";
   const title = unknown
     ? "catalog.entries.problem.unknownTitle"
-    : problem.kind === "stale"
+    : problem.kind === "stale" || problem.kind === "checks"
       ? "catalog.entries.problem.publishTitle"
       : step === "save"
         ? "catalog.entries.edit.invalidTitle"
@@ -1048,6 +1049,9 @@ function ProblemPanel({
           )}
         </>
       ) : null}
+      {(problem.kind === "checks" || problem.kind === "stale") && problem.unread === true ? (
+        <p>{t("catalog.entries.problem.unread")}</p>
+      ) : null}
       {problem.kind === "refused" ? (
         <>
           <p>{t("common.unchangedRefused")}</p>
@@ -1075,12 +1079,18 @@ function DuplicateCard({
 }) {
   const id = `duplicate-${duplicate.id}`;
   const probable = isNameable(duplicate);
+  const lead = t(probable ? "catalog.entries.preview.duplicateTitle" : "catalog.entries.preview.heldTitle");
+  // The lead is in the heading for a screen reader too, so moving by heading tells a held entry
+  // from a probable duplicate.
   return (
     <section className="card" aria-labelledby={id}>
-      <p className="card-lead">
-        {t(probable ? "catalog.entries.preview.duplicateTitle" : "catalog.entries.preview.heldTitle")}
+      <p className="card-lead" aria-hidden="true">
+        {lead}
       </p>
-      <h2 id={id}>{duplicate.title}</h2>
+      <h2 id={id}>
+        <span className="visually-hidden">{t("catalog.entries.preview.headingLead", { lead })}</span>
+        {duplicate.title}
+      </h2>
       <p className="secondary">
         {[t(`catalog.entries.kindWord.${duplicate.kind === "family" ? "family" : "exact"}`), duplicate.id].join(" · ")}
       </p>
@@ -1169,9 +1179,12 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
 }
 
 /** What to do about one blocking check. The duplicates' card says why naming doesn't resolve them:
- * an entry the catalog holds, listed, or a cause the preview lists no entry for. */
-function FixCard({ check, stop }: { readonly check: BlockingCheck; readonly stop: "held" | "unlisted" | null }) {
-  const words = check === "duplicates" && stop !== "held" ? "duplicatesUnlisted" : check;
+ * an entry the catalog holds, listed; more than one publication names; or a cause the preview lists
+ * no entry for. */
+const STOP_WORDS = { held: "duplicates", tooMany: "duplicatesTooMany", unlisted: "duplicatesUnlisted" } as const;
+
+function FixCard({ check, stop }: { readonly check: BlockingCheck; readonly stop: DuplicatesStop | null }) {
+  const words = check === "duplicates" ? STOP_WORDS[stop ?? "unlisted"] : check;
   return (
     <CircleCard id={`fix-${check}`} icon="warning" tone="warn" title={t(`catalog.entries.fix.${words}.title`)}>
       <p>{t(`catalog.entries.fix.${words}.body`)}</p>

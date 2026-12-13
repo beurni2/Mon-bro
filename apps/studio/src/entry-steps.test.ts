@@ -313,13 +313,17 @@ describe("publishing when the catalog holds the name, or the checks changed sinc
     expect(tickedOf(withDuplicates(PROBABLE, HELD), [HELD.id, PROBABLE.id])).toEqual([PROBABLE.id]);
   });
 
+  /** The entry as read again: the same version as the preview's target unless said. */
+  const SAME: CatalogEntryBody = { ...ENTRY, version: 3 };
+
   it("reads the entry and its checks again when the API says a named duplicate isn't one any more", async () => {
+    // The duplicate named is held now (archived meanwhile, FQ78): its tick goes, F19 shows it.
     called
       .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
-      .mockResolvedValueOnce(ok(ENTRY))
-      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE, NEW)));
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates({ ...PROBABLE, nameable: false })));
     const outcome = await publish(
-      preview({ preview: withDuplicates(PROBABLE) }),
+      preview({ preview: withDuplicates(PROBABLE), unanswered: EARLIER }),
       [PROBABLE.id],
       "Vérifié.",
       "tok",
@@ -333,39 +337,63 @@ describe("publishing when the catalog holds the name, or the checks changed sinc
     expect(outcome).toMatchObject({
       ended: false,
       reread: true,
-      state: {
-        view: "preview",
-        target: { id: "var_telesahel_43ts", version: 4 },
-        preview: { duplicates: [PROBABLE, NEW] },
-        // The duplicate still listed stays ticked, the new one isn't; the note stays.
-        ticked: [PROBABLE.id],
-        note: "Vérifié.",
-        problem: { kind: "stale" },
-      },
+      state: { view: "preview", target: TARGET, ticked: [], note: "Vérifié.", problem: { kind: "stale" } },
     });
     const state = stateAfter(outcome);
     expect(state.view === "preview" && state.command.key).not.toBe(KEY);
+    // The refusal came after If-Match passed, so no earlier attempt went through: the doubt ends.
+    expect(state).not.toHaveProperty("unanswered");
   });
 
-  it("does the same when the draft isn't the one previewed", async () => {
+  it("keeps the ticks still listed as probable, for the same draft at the same version only", async () => {
     called
-      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "draft_number" }))
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    const named = preview({ preview: withDuplicates(PROBABLE, NEW) });
+    expect(stateAfter(await publish(named, [PROBABLE.id, NEW.id], "", "tok", undefined))).toMatchObject({
+      ticked: [PROBABLE.id],
+      problem: { kind: "stale" },
+    });
+    // Another version: the operator never compared it, so nothing stays ticked.
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
       .mockResolvedValueOnce(ok(ENTRY))
-      .mockResolvedValueOnce(ok({ ...PREVIEW, draft_number: 3 }));
-    expect(stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined))).toMatchObject({
-      view: "preview",
-      preview: { draft_number: 3 },
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await publish(named, [PROBABLE.id, NEW.id], "", "tok", undefined))).toMatchObject({
+      target: { version: 4 },
+      ticked: [],
       problem: { kind: "stale" },
     });
   });
 
-  it("shows the entry read again, saying the checks changed, when they can't be read again", async () => {
+  it("does the same when the draft isn't the one previewed, without the ticks", async () => {
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "draft_number" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok({ ...withDuplicates(PROBABLE), draft_number: 3 }));
+    expect(
+      stateAfter(await publish(preview({ preview: withDuplicates(PROBABLE) }), [PROBABLE.id], "", "tok", undefined)),
+    ).toMatchObject({ view: "preview", preview: { draft_number: 3 }, ticked: [], problem: { kind: "stale" } });
+  });
+
+  it("says a refusal that nothing read again explains is a refusal, with its reference", async () => {
+    called
+      .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
+      .mockResolvedValueOnce(ok(SAME))
+      .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(
+      stateAfter(await publish(preview({ preview: withDuplicates(PROBABLE) }), [PROBABLE.id], "", "tok", undefined)),
+    ).toMatchObject({ view: "preview", ticked: [PROBABLE.id], problem: { kind: "refused", reference: "req_x" } });
+  });
+
+  it("shows the entry read again, saying the checks changed and couldn't be read, when they can't be", async () => {
     called
       .mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "not_duplicate_ids" }))
       .mockResolvedValueOnce(unreachable);
     expect(await publish(preview(), [PROBABLE.id], "", "tok", undefined)).toEqual({
       ended: false,
-      state: { view: "entry", problem: { kind: "stale" } },
+      state: { view: "entry", problem: { kind: "stale", unread: true } },
       reread: true,
     });
   });
@@ -383,7 +411,7 @@ describe("publishing when the catalog holds the name, or the checks changed sinc
     // The same duplicates listed again: something the preview lists no entry for holds the name.
     called
       .mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["duplicates"] }))
-      .mockResolvedValueOnce(ok(ENTRY))
+      .mockResolvedValueOnce(ok(SAME))
       .mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
     expect(stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined))).toMatchObject({
       view: "preview",
@@ -393,25 +421,37 @@ describe("publishing when the catalog holds the name, or the checks changed sinc
     // A new probable duplicate listed: the operator examines it; nothing is said held.
     called
       .mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["duplicates"] }))
-      .mockResolvedValueOnce(ok(ENTRY))
+      .mockResolvedValueOnce(ok(SAME))
       .mockResolvedValueOnce(ok(withDuplicates(PROBABLE, NEW)));
     const state = stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined));
     expect(state).toMatchObject({ view: "preview", ticked: [PROBABLE.id], problem: { kind: "checks" } });
     expect(state).not.toHaveProperty("duplicatesRefused");
   });
 
-  it("marks the old preview's duplicates refused when the checks can't be read again", async () => {
+  it("shows the entry read again, naming the checks refused, when the checks can't be read again", async () => {
     called
       .mockResolvedValueOnce(refusal("CATALOG_CHECKS_FAILED", { failed_checks: ["duplicates", "image"] }))
       .mockResolvedValueOnce(unreachable);
-    const state = stateAfter(await publish(preview(), [PROBABLE.id], "", "tok", undefined));
-    expect(state).toMatchObject({
-      view: "preview",
-      duplicatesRefused: true,
-      problem: { kind: "checks", checks: ["duplicates", "image"] },
+    expect(await publish(preview(), [PROBABLE.id], "", "tok", undefined)).toEqual({
+      ended: false,
+      state: { view: "entry", problem: { kind: "checks", checks: ["duplicates", "image"], unread: true } },
+      reread: true,
     });
-    if (state.view !== "preview") throw new Error("view");
-    expect(state.preview.checks.find((c) => c.check === "image")).toEqual({ check: "image", passed: false });
+  });
+
+  it('keeps the duplicates refused through "Vérifier à nouveau" while nothing listed changes', async () => {
+    const refusedState = preview({ preview: withDuplicates(PROBABLE), duplicatesRefused: true });
+    // The flag survives the trip through the browser.
+    expect(roundTrip(refusedState)).toMatchObject({ duplicatesRefused: true });
+    called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).toMatchObject({ duplicatesRefused: true });
+    // A new probable duplicate, another draft or another version: examined afresh.
+    called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE, NEW)));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    called.mockResolvedValueOnce(ok(SAME)).mockResolvedValueOnce(ok({ ...withDuplicates(PROBABLE), draft_number: 3 }));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(withDuplicates(PROBABLE)));
+    expect(stateAfter(await checkAgain(refusedState, "tok", undefined))).not.toHaveProperty("duplicatesRefused");
   });
 });
 

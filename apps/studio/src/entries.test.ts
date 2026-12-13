@@ -1,4 +1,5 @@
 // S02's catalog entries in words, and the body that publishes a draft (cat §2, §3; T64; FQ53).
+import { CatalogPublication } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
 import type { CatalogEntryBody, PublishPreviewBody } from "./api.ts";
@@ -16,6 +17,7 @@ import {
   filtersOf,
   imageText,
   kindWords,
+  NAMED_MAX,
   NO_FILTERS,
   photoLine,
   probableDuplicates,
@@ -355,6 +357,25 @@ describe("publishing a previewed draft", () => {
     // A check that passed stops nothing, whatever was refused before.
     expect(duplicatesStop(preview(), true)).toBeNull();
     expect(blockingChecks(preview(), true)).toEqual([]);
+  });
+
+  it("stops the publication when more probable duplicates are listed than one publication names", () => {
+    expect(NAMED_MAX).toBe((CatalogPublication.properties.not_duplicate_ids as { maxItems?: number }).maxItems);
+    const many = (count: number) =>
+      preview({
+        checks: [{ check: "duplicates", passed: false }],
+        publishable: false,
+        duplicates: Array.from({ length: count }, (_, i) => ({
+          id: `var_x${String(i)}`,
+          kind: "variant" as const,
+          title: `X ${String(i)}`,
+          nameable: true,
+        })),
+      });
+    expect(duplicatesStop(many(NAMED_MAX))).toBeNull();
+    expect(duplicatesStop(many(NAMED_MAX + 1))).toBe("tooMany");
+    const ids = many(NAMED_MAX + 1).duplicates.map((d) => d.id);
+    expect(publishBody(many(NAMED_MAX + 1), ids, "")).toEqual({ missing: { kind: "checks", checks: ["duplicates"] } });
   });
 
   it("lists the blocking checks in the preview's order, the duplicates among them", () => {

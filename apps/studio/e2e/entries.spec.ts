@@ -401,7 +401,7 @@ test("a duplicates check failed with no entry listed stops the publication, and 
   await openEntry(page, context, { previewCatalogPublish: "example=web-preview-unlisted" });
   await page.getByRole("button", { name: "Vérifier avant publication" }).click();
   await expect(title(page)).toHaveText("Vérifier avant de publier");
-  await expect(page.getByRole("region", { name: "Nom ou identité refusé" })).toContainText(
+  await expect(page.getByRole("region", { name: "Nom ou identité refusés" })).toContainText(
     "un nom déjà pris par un produit hors du catalogue",
   );
   const checks = page.getByRole("region", { name: "Contrôles" }).getByRole("listitem");
@@ -418,7 +418,7 @@ test("a named duplicate the API no longer lists: nothing published, the checks r
   context,
 }) => {
   await openEntry(page, context, {
-    previewCatalogPublish: "example=web-preview-then-new-duplicate",
+    previewCatalogPublish: "example=web-preview-then-held",
     publishCatalogEntry: "example=web-publish-stale-duplicate",
   });
   await page.getByRole("button", { name: "Vérifier avant publication" }).click();
@@ -430,11 +430,14 @@ test("a named duplicate the API no longer lists: nothing published, the checks r
   await expect(problem).toContainText("Les vérifications ont changé depuis l’aperçu");
   await expect(problem).toContainText("rien n’a été publié");
   await expect(problem.getByRole("heading")).toBeFocused();
-  await expect(page.getByText("var_telesahel_43ts · version 2 · 2 doublons probables à examiner")).toBeVisible();
-  // The duplicate still listed stays ticked; the one published meanwhile waits to be examined.
-  await expect(page.getByRole("region", { name: "Smart TV 43 pouces Wi-Fi" }).getByRole("checkbox")).toBeChecked();
-  await expect(page.getByRole("region", { name: "Écranor 43EX2 · 43 pouces" }).getByRole("checkbox")).not.toBeChecked();
-  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Fiches comparées.");
+  // Read again, the duplicate named is held now: F19, its tick gone, nothing to publish.
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await expect(page.getByRole("region", { name: "Smart TV 43 pouces Wi-Fi" })).toContainText("Déjà au catalogue");
+  await expect(page.getByRole("heading", { name: "Déjà au catalogue : Smart TV 43 pouces Wi-Fi" })).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Publication indisponible" }).getByRole("button", { name: "Publier" }),
+  ).toBeDisabled();
   const [publication] = await sent(PUBLICATIONS);
   expect(publication?.fields).toEqual({
     draft_number: "2",
@@ -462,8 +465,19 @@ test("duplicates refused though each was named, with none new: the checks say a 
   await expect(problem).toContainText("En échec : Aucun doublon probable à examiner");
   await expect(problem.getByRole("heading")).toBeFocused();
   await expect(title(page)).toHaveText("Vérifier avant de publier");
-  await expect(page.getByRole("region", { name: "Nom ou identité refusé" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Nom ou identité refusés" })).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
+  const unavailable = page.getByRole("region", { name: "Publication indisponible" });
+  await expect(unavailable.getByRole("button", { name: "Publier" })).toBeDisabled();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+  // The checks were read again to tell why: the same duplicate, nothing new.
+  const previews = "/v1/studio/catalog-entries/var_telesahel_43ts/publish-preview";
+  expect(await sent(previews)).toHaveLength(2);
+  // Checking again with nothing listed changed keeps the publication unavailable.
+  await unavailable.getByRole("button", { name: "Vérifier à nouveau" }).click();
+  await expect.poll(async () => (await sent(previews)).length).toBe(3);
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await expect(page.getByRole("region", { name: "Nom ou identité refusés" })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Publication indisponible" }).getByRole("button", { name: "Publier" }),
   ).toBeDisabled();

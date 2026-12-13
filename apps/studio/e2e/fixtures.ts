@@ -591,7 +591,7 @@ const familyTv32 = {
 const families = { prd_smart_tv_43: familyTv43, prd_smart_tv_32: familyTv32 };
 // S02's publication against the API's duplicates (FQ78): a probable duplicate by exact attributes,
 // which the operator may name as a different product; an entry whose label the catalog already holds
-// (an archived variant), which naming doesn't resolve; a probable one published since the preview.
+// (an archived variant), which naming doesn't resolve.
 const probableTv = {
   id: "var_smart_tv_43_generique",
   kind: "variant",
@@ -599,7 +599,6 @@ const probableTv = {
   nameable: true,
 };
 const heldTv = { id: "var_telesahel_43t", kind: "variant", title: "Télésahel 43T · 43 pouces", nameable: false };
-const newTv = { id: "var_ecranor_43ex2", kind: "variant", title: "Écranor 43EX2 · 43 pouces", nameable: true };
 const duplicatesPreview = (...duplicates: readonly object[]) => ({
   entry_id: "var_telesahel_43ts",
   draft_number: 2,
@@ -1380,12 +1379,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-preview-held": { ...publishPreview, body: duplicatesPreview(probableTv, heldTv) },
   // F19 with the duplicates failed and no entry listed: a cause the preview names no entry for.
   "web-preview-unlisted": { ...publishPreview, body: duplicatesPreview() },
-  // The preview as first read, then read again after the publication's refusal, a probable duplicate
-  // published meanwhile.
-  "web-preview-then-new-duplicate": {
+  // The preview as first read, then read again after the publication's refusal: the probable
+  // duplicate named was archived meanwhile, so the catalog holds its label now (FQ78).
+  "web-preview-then-held": {
     ...publishPreview,
     body: duplicatesPreview(probableTv),
-    inTurn: [duplicatesPreview(probableTv), duplicatesPreview(probableTv, newTv)],
+    inTurn: [duplicatesPreview(probableTv), duplicatesPreview({ ...probableTv, nameable: false })],
   },
   // The API refuses a named duplicate that isn't a probable one any more (INVALID_REQUEST naming
   // `not_duplicate_ids`, services/api/src/catalog-publish.ts publishCatalogEntry).
