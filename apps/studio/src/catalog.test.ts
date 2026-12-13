@@ -15,11 +15,9 @@ import {
   mergeBody,
   packText,
   proposedLine,
-  STATUSES,
-  statusOf,
   variantLine,
   type Draft,
-  type ShownStatus,
+  type ProposalStatus,
 } from "./catalog.ts";
 import { commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
 import { t } from "./strings.ts";
@@ -27,18 +25,10 @@ import { t } from "./strings.ts";
 const NB = " ";
 const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
 
-describe("the queue's statuses", () => {
-  it("reads only the contract's four from a link, waiting first", () => {
-    expect(STATUSES).toEqual(["submitted", "accepted", "matched", "rejected"]);
-    expect(statusOf("matched")).toBe("matched");
-    for (const value of [undefined, null, "", "SUBMITTED", "decided", ["submitted"]]) {
-      expect(statusOf(value)).toBeNull();
-    }
-  });
-
+describe("a proposal's statuses", () => {
   it("words every status, the two submissions v2 adds too, each its own (T47)", () => {
     const words = (["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"] as const).map(
-      (status: ShownStatus) => t(`catalog.status.${status}`),
+      (status: ProposalStatus) => t(`catalog.status.${status}`),
     );
     expect(words).toEqual([
       "En revue",
@@ -51,7 +41,15 @@ describe("the queue's statuses", () => {
   });
 
   it("offers a decision only on a proposal waiting for Studio (a decided one answers STATE_CONFLICT)", () => {
-    expect(STATUSES.filter(decidable)).toEqual(["submitted"]);
+    const statuses: readonly ProposalStatus[] = [
+      "submitted",
+      "needs_information",
+      "accepted",
+      "matched",
+      "rejected",
+      "withdrawn",
+    ];
+    expect(statuses.filter(decidable)).toEqual(["submitted"]);
   });
 
   it("takes ids as the contract writes them, and nothing that would leave the path", () => {

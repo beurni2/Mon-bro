@@ -31,6 +31,8 @@ import type {
   StudioCatalogPage,
   StudioCatalogProposal,
   StudioCatalogProposalPage,
+  StudioCatalogSubmissionPage,
+  StudioCatalogSuggestion,
   StudioCategoryList,
   StudioShopType,
   StudioShopTypeList,
@@ -77,6 +79,8 @@ export type DocumentReadUrlBody = Answer<typeof DocumentReadUrl>;
 export type CategoryListBody = Answer<typeof CategoryList>;
 export type ProposalPageBody = Answer<typeof StudioCatalogProposalPage>;
 export type ProposalBody = Answer<typeof StudioCatalogProposal>;
+export type SubmissionPageBody = Answer<typeof StudioCatalogSubmissionPage>;
+export type SuggestionBody = Answer<typeof StudioCatalogSuggestion>;
 export type VariantBody = Answer<typeof Variant>;
 export type VariantPageBody = Answer<typeof VariantPage>;
 export type MergePreviewBody = Answer<typeof VariantMergePreview>;
@@ -127,7 +131,8 @@ export type OperationId =
   | "createDocumentReadUrl"
   | "decideVerification"
   | "listCategories"
-  | "listStudioCatalogProposals"
+  | "listStudioCatalogSubmissions"
+  | "getStudioCatalogSuggestion"
   | "getStudioCatalogProposal"
   | "decideCatalogProposal"
   | "searchVariants"

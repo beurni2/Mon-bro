@@ -140,7 +140,7 @@ export default async function OverviewPage() {
               ) : null}
               {queue.queue === "catalog_proposals" &&
               queue.open > 0 &&
-              allows(overview.viewer_roles, "listStudioCatalogProposals") ? (
+              allows(overview.viewer_roles, "listStudioCatalogSubmissions") ? (
                 <Link className="link-button" href="/catalogue?statut=submitted" prefetch={false}>
                   {t("overview.reviewCatalog")}
                 </Link>

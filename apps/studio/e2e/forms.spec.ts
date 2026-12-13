@@ -41,8 +41,9 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { previewGeographyChange: "example=web-close-ouagadougou" },
   },
-  { path: "/catalogue", heading: "Propositions de catalogue", forms: 0 },
-  { path: "/catalogue/cpr_riz_5kg", heading: "Proposition de produit", forms: 2 },
+  { path: "/catalogue", heading: "Propositions et suggestions", forms: 0 },
+  { path: "/catalogue/cpr_riz_5kg", heading: "Examiner la proposition", forms: 2 },
+  { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Examiner la suggestion", forms: 0 },
   { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 2 },
   {
     path: "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43",
