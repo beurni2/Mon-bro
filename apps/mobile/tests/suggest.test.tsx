@@ -30,7 +30,9 @@ import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
   ben,
+  HISENSE,
   installFakeApi,
+  pressBack,
   refusal,
   removeFakeApi,
   reply,
@@ -232,25 +234,36 @@ test("a number is said first; Modifier goes back to the form, and Envoyer tel qu
   expect(world.suggestions).toHaveLength(1);
 });
 
-test("a lost answer keeps its key with the draft: a try after a restart sends the same key, a changed suggestion a new one", async () => {
+test("a lost answer keeps its key with the draft: a try after a restart opens on what went and sends the same key, a changed suggestion a new one", async () => {
   signIn();
   await open("/trouve-moi-ca/suggerer", {});
+  await type("suggest-name", "Ventilateur Binatone");
+  await type("suggest-brand", "Binatone");
+  await type("suggest-details", "Trois vitesses, 40 cm.");
   reply("POST /v1/catalog/suggestions", lost);
   await press("suggest-send");
   expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.lostBody"))).toBeTruthy();
   const first = posts()[0]?.key;
-  expect((await kept())?.suggesting?.key).toBe(first);
+  const pending = (await kept())?.suggesting;
+  expect(pending?.key).toBe(first);
+  expect(pending?.sent).toEqual({ name: "Ventilateur Binatone", brand: "Binatone", details: "Trois vitesses, 40 cm." });
 
-  // A restart: the cache and the screens go, the draft stays on the phone.
+  // A restart: the cache and the screens go, the draft stays on the phone, and the form opens on
+  // the fields that went, not the search's words.
   queryClient.clear();
   await renderRouter(app, { initialUrl: "/trouve-moi-ca/suggerer" });
   await settle();
+  expect(value("suggest-name")).toBe("Ventilateur Binatone");
+  expect(value("suggest-brand")).toBe("Binatone");
+  expect(value("suggest-details")).toBe("Trois vitesses, 40 cm.");
   reply("POST /v1/catalog/suggestions", lost);
   await press("suggest-send");
   expect(posts()[1]?.key).toBe(first);
+  expect(posts()[1]?.body).toEqual(posts()[0]?.body);
 
   // Another suggestion is another command.
-  await type("suggest-brand", "Binatone");
+  await type("suggest-brand", "Tefal");
   await press("suggest-send");
   expect(posts()).toHaveLength(3);
   expect(posts()[2]?.key).not.toBe(first);
@@ -269,6 +282,76 @@ test("the server's refusal is said on the field it names, and the next try is a 
   await press("suggest-send");
   expect(posts()).toHaveLength(2);
   expect(posts()[1]?.key).not.toBe(posts()[0]?.key);
+});
+
+test("an answer lost after the server kept the suggestion: the try sends the same key and gets that suggestion back, never a second", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  reply("POST /v1/catalog/suggestions", (next) => {
+    next();
+    return lost();
+  });
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
+  expect(world.suggestions).toHaveLength(1);
+  await press("suggest-retry");
+  expect(posts()[1]?.key).toBe(posts()[0]?.key);
+  expect(await screen.findByTestId("suggest-sent")).toBeTruthy();
+  expect(world.suggestions).toHaveLength(1);
+  expect((await kept())?.suggestion?.id).toBe("sug_1");
+});
+
+test("too many tries or a session that ended judge nothing: the key stays for the next try", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  reply("POST /v1/catalog/suggestions", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-failed")).toBeTruthy();
+  expect((await kept())?.suggesting?.key).toBe(posts()[0]?.key);
+  // After a lost answer, a refusal that judged nothing still can't say nothing went.
+  reply("POST /v1/catalog/suggestions", lost, refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await press("suggest-retry");
+  await press("suggest-retry");
+  expect(await screen.findByTestId("suggest-lost")).toBeTruthy();
+  await press("suggest-retry");
+  expect(posts()).toHaveLength(4);
+  expect(new Set(posts().map((one) => one.key)).size).toBe(1);
+  expect(await screen.findByTestId("suggest-sent")).toBeTruthy();
+});
+
+test("Android's Back closes the number's warning, not the form", async () => {
+  signIn();
+  await open("/trouve-moi-ca/suggerer", {});
+  await type("suggest-details", "Référence au dos : 70 12 34 56.");
+  await press("suggest-send");
+  expect(await screen.findByTestId("suggest-contact")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen.getByTestId("suggest")).toBeTruthy();
+  expect(value("suggest-details")).toBe("Référence au dos : 70 12 34 56.");
+  expect(posts()).toHaveLength(0);
+});
+
+test("a draft waits on its suggestion only while it names no entry and keeps its words", async () => {
+  signIn();
+  const linked = { id: "sug_1", name: "Téléviseur 43 pouces", brand: "TCL" };
+  // Other words searched: the draft no longer waits on it.
+  await open("/trouve-moi-ca", { words: "ventilateur sur pied", suggestion: linked });
+  await search("smart tv");
+  expect((await kept())?.suggestion).toBeUndefined();
+
+  // An entry chosen: the composer's draft names the entry, not the suggestion.
+  await saveDraft(TAG, { words: "smart tv", chosen: null, keptAt: recently(), suggestion: linked });
+  queryClient.clear();
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca" });
+  await settle();
+  await search("smart tv");
+  expect((await kept())?.suggestion).toEqual(linked);
+  await press(`find-choose-${HISENSE.id}`);
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  const draft = await kept();
+  expect(draft?.chosen?.id).toBe(HISENSE.id);
+  expect(draft?.suggestion).toBeUndefined();
 });
 
 test("offline, nothing goes and the form says so", async () => {
@@ -389,7 +472,8 @@ test("Informations demandées: one Studio decided meanwhile is read again and sh
   await press("suggestion-answer-send");
   await settle();
   expect(await screen.findByTestId("suggestion-refused")).toBeTruthy();
-  expect(screen.getByTestId("suggestion-said").props.children).toBe(tb("suggest.view.changed"));
+  // No question waits any more: it says it changed, without asking to read before answering.
+  expect(screen.getByTestId("suggestion-said").props.children).toBe(tb("suggest.view.moved"));
   expect(screen.getByText("Produit hors catalogue.")).toBeTruthy();
 });
 
@@ -407,6 +491,48 @@ test("Informations demandées: an address in the answer is refused, a number sai
   await press("suggestion-contact-send");
   expect(answers()).toHaveLength(1);
   expect(answers()[0]?.body).toEqual({ message: "Le vendeur au 70 12 34 56 connaît la référence." });
+});
+
+test("Informations demandées: an answer lost after the server kept it gets its receipt on the try, not a version conflict", async () => {
+  signIn();
+  asked();
+  await open("/trouve-moi-ca/suggestion/sug_1");
+  await type("suggestion-answer", "Oui, le Wi-Fi est indiqué.");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", (next) => {
+    next();
+    return lost();
+  });
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-answer-lost")).toBeTruthy();
+  expect(screen.getByText(tb("suggest.view.answerLostBody"))).toBeTruthy();
+  await press("suggestion-answer-retry");
+  expect(answers()[1]?.key).toBe(answers()[0]?.key);
+  expect(answers()[1]?.ifMatch).toBe('"2"');
+  expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
+  expect(within(screen.getByTestId("suggestion-said")).getByText(tb("suggest.view.answered"))).toBeTruthy();
+  expect(world.suggestions[0]?.exchanges).toHaveLength(2);
+});
+
+test("Informations demandées: too many tries keep the answer's key; Android's Back closes the number's warning", async () => {
+  signIn();
+  asked();
+  await open("/trouve-moi-ca/suggestion/sug_1");
+  await type("suggestion-answer", "Le vendeur au 70 12 34 56 connaît la référence.");
+  await press("suggestion-answer-send");
+  expect(await screen.findByTestId("suggestion-contact")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  expect(screen.getByTestId("suggestion-asked")).toBeTruthy();
+  expect(value("suggestion-answer")).toBe("Le vendeur au 70 12 34 56 connaît la référence.");
+
+  await press("suggestion-answer-send");
+  reply("POST /v1/catalog/suggestions/sug_1/answers", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
+  await press("suggestion-contact-send");
+  expect(await screen.findByTestId("suggestion-answer-failed")).toBeTruthy();
+  await press("suggestion-answer-retry");
+  expect(answers()).toHaveLength(2);
+  expect(answers()[1]?.key).toBe(answers()[0]?.key);
+  expect(await screen.findByTestId("suggestion-review")).toBeTruthy();
 });
 
 const tclBody = () => ({ ...TCL, attributes: TCL.attributes });
@@ -457,6 +583,26 @@ test("Produit ajouté: Ce n'est pas mon produit opens B05 on the name; a refusal
   expect(screen.getByText("Ce produit n’est pas vendu au Burkina Faso.")).toBeTruthy();
   await press("suggestion-search");
   expect(value("find-words")).toBe("Ventilateur sur pied");
+});
+
+test("Produit ajouté with a draft of another search: Vérifier le produit et reprendre starts a new draft, without that search's terms", async () => {
+  signIn();
+  suggested({ status: "resolved", entry: tclBody(), decided_at: SERVER_AT, version: 3 });
+  await open("/trouve-moi-ca/suggestion/sug_1", {
+    words: "frigo",
+    terms: terms({ budget: "90000" }),
+    extraZones: [{ id: "zone_x", name: "Zone X" }],
+  });
+  expect(await screen.findByTestId("suggestion-added")).toBeTruthy();
+  // The draft waits on no suggestion here: it isn't shown as this one's.
+  expect(screen.queryByTestId("suggest-draft")).toBeNull();
+  await press("suggestion-resume");
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  const draft = await kept();
+  expect(draft?.words).toBe("Téléviseur 43 pouces");
+  expect(draft?.chosen?.id).toBe(TCL.id);
+  expect(draft?.terms?.budget).not.toBe("90000");
+  expect(draft?.extraZones).toBeUndefined();
 });
 
 test("another buyer's suggestion, or one not there, reads as gone", async () => {

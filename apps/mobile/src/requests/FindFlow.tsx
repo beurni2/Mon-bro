@@ -54,8 +54,9 @@ function useClose() {
 }
 
 /** Keeps the entry chosen in the draft, then opens the composer (B06) over B05, which stays open
- * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts).
- * "Proposer ce produit" keeps the words the same way and opens B06 / Produit à suggérer. */
+ * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts);
+ * a suggestion the draft waited on doesn't, once it names an entry. "Proposer ce produit" keeps the
+ * words the same way, with no entry, and opens B06 / Produit à suggérer. */
 function useChoose(to: typeof COMPOSER | typeof SUGGEST = COMPOSER) {
   const router = useRouter();
   const { keep } = useFindDraft();
@@ -181,7 +182,8 @@ export function FindSearch() {
       {...(scope.signedIn
         ? {
             onSuggest: () => {
-              suggest({ words: current, chosen: draft?.chosen ?? null });
+              // A product missing from the catalog: no entry is chosen.
+              suggest({ words: current, chosen: null });
             },
           }
         : {})}

@@ -60,7 +60,10 @@ import {
   SuggestContact,
   SuggestForm,
   SuggestionView,
+  SuggestionWaiting,
   SuggestSent,
+  type SuggestFormProps,
+  type SuggestStopped,
   type SuggestionShown,
   type SuggestionViewProps,
 } from "../screens/Suggest.tsx";
@@ -715,8 +718,8 @@ const suggestDraft = draftShown({
   terms: labCompose.terms,
   suggestion: { id: labSuggest.id, name: labSuggest.name, brand: labSuggest.brand },
 });
-/** B06 / Produit à suggérer, as F11 draws it. */
-const suggestForm = () => (
+/** B06 / Produit à suggérer, as F11 draws it; built from components when a try stopped. */
+const suggestForm = (change: Partial<SuggestFormProps> = {}) => (
   <SuggestForm
     onBack={noop}
     name={labSuggest.name}
@@ -729,6 +732,7 @@ const suggestForm = () => (
     attempt={0}
     draft={suggestDraft}
     onSend={noop}
+    {...change}
   />
 );
 /** B08 / Ma suggestion for Ben's television, in each status: F27, F28, and built from components
@@ -760,10 +764,10 @@ const answered = {
   message: labSuggest.answer,
   at: whenOf(labSuggest.decidedAt, labSuggest.now),
 };
-const suggestionAsked = () =>
+const suggestionAsked = (props: Partial<SuggestionViewProps> = {}, stopped?: SuggestStopped) =>
   suggestion(
     { status: "needs_information", exchanges: [asked] },
-    { answer: { text: labSuggest.answer, onText: noop, attempt: 0, onSend: noop } },
+    { answer: { text: labSuggest.answer, onText: noop, attempt: 0, onSend: noop, stopped }, ...props },
   );
 const suggestionAdded = () =>
   suggestion(
@@ -1140,6 +1144,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B06-suggestion-envoyee": () => (
     <SuggestSent onBack={noop} sentAt={whenOf(labSuggest.sentAt, labSuggest.now)} draft={suggestDraft} onSee={noop} />
   ),
+  "B06-suggestion-a-corriger": () => suggestForm({ errors: { brand: tb("suggest.errors.text") }, attempt: 1 }),
+  "B06-suggestion-non-confirmee": () => atEnd(suggestForm({ stopped: { kind: "lost" } })),
+  "B06-suggestion-hors-ligne": () => atEnd(suggestForm({ stopped: { kind: "offline" } })),
   "B07-recherche-publiee": () => published(false),
   "B07-envoi-en-double": () => published(true),
   "B08-suggestion-en-revue": () =>
@@ -1172,6 +1179,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       { status: "rejected", decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now), reason: labSuggest.reason },
       { onSearch: noop },
     ),
+  "B08-reponse-non-confirmee": () => atEnd(suggestionAsked({}, { kind: "lost" })),
+  "B08-suggestion-changee": () => suggestionAsked({ said: { text: tb("suggest.view.changed"), tone: "changed" } }),
+  "B08-suggestion-introuvable": () => <SuggestionWaiting onBack={noop} stopped={{ kind: "gone" }} onRetry={noop} />,
+  "B08-suggestion-hors-ligne": () => suggestion({}, { stale: { refreshedAt: labSuggest.now, onRetry: noop } }),
+  "B08-suggestions-non-lues": () =>
+    searches({
+      mine: { items: [], serverTime: labSuggest.now },
+      drafts: { draft: suggestDraft, suggestions: [], failed: true, onOpen: noop },
+    }),
   "B08-aucune-recherche": () => searches({ mine: null }),
   "B08-liste": () => searches({}),
   "B08-historique": () => searches({ tab: "history" }),

@@ -292,7 +292,7 @@ export function SuggestSent(props: SuggestSentProps) {
 export type SuggestionCardView = { id: string; status: SuggestionStatus; product: string; sentAt: When };
 
 /** F26's card: "Suggestion · En revue", the product, when it was sent, what its status means, and
- * "Voir ma suggestion". The whole card is the target. */
+ * "Voir ma suggestion", its one target, which names the product to a screen reader. */
 export function SuggestionCard({
   suggestion,
   onOpen,

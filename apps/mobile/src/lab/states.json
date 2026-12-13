@@ -209,6 +209,15 @@
     "reference": "design/reference/screens/B06-suggestion-envoyee.png"
   },
   {
+    "id": "B06-suggestion-a-corriger"
+  },
+  {
+    "id": "B06-suggestion-non-confirmee"
+  },
+  {
+    "id": "B06-suggestion-hors-ligne"
+  },
+  {
     "id": "B07-zones-par-defaut",
     "reference": "design/reference/screens/B07-zones-par-defaut.png"
   },
@@ -409,6 +418,21 @@
   },
   {
     "id": "B08-suggestion-refusee"
+  },
+  {
+    "id": "B08-reponse-non-confirmee"
+  },
+  {
+    "id": "B08-suggestion-changee"
+  },
+  {
+    "id": "B08-suggestion-introuvable"
+  },
+  {
+    "id": "B08-suggestion-hors-ligne"
+  },
+  {
+    "id": "B08-suggestions-non-lues"
   },
   {
     "id": "B15-aucun-plan-dans-tes-zones",

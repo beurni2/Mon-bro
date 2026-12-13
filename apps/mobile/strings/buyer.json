@@ -300,7 +300,7 @@
     "privateTitle": "Ta recherche reste privée",
     "privateBody": "Tu peux suggérer le produit à l’équipe catalogue. Aucune demande ne sera envoyée aux boutiques.",
     "suggest": "Proposer ce produit",
-    "suggestGuest": "Connecte-toi pour suggérer ce produit à l’équipe catalogue. Aucune demande ne sera envoyée aux boutiques."
+    "suggestGuest": "Il faut un compte pour suggérer ce produit à l’équipe catalogue. Aucune demande n’est envoyée aux boutiques."
   },
   "compose": {
     "step": "Étape 1 sur 3",
@@ -700,7 +700,7 @@
     "errors": {
       "name": "Écris le nom du produit.",
       "address": "Retire l’adresse e-mail ou le lien : l’équipe catalogue n’en a pas besoin pour trouver le produit.",
-      "text": "Ce texte n’est pas accepté : retire l’adresse e-mail ou le lien."
+      "text": "Ce texte n’est pas accepté. Corrige-le, puis réessaie."
     },
     "contactTitle": "Un numéro semble apparaître",
     "contactBody": "L’équipe catalogue lira ce texte. Tu peux retirer ton numéro avant d’envoyer.",
@@ -709,7 +709,7 @@
     "offlineTitle": "Ta suggestion n’est pas partie",
     "offlineBody": "Tu es hors connexion. Réessaie quand le réseau revient.",
     "lostTitle": "Suggestion non confirmée",
-    "lostBody": "Ta suggestion a peut-être été envoyée. Réessaie : elle ne sera pas envoyée deux fois.",
+    "lostBody": "Ta suggestion a peut-être été envoyée. Réessaie sans la modifier : elle ne sera pas envoyée deux fois.",
     "failedTitle": "Envoi impossible pour le moment",
     "failedBody": "Rien n’a été envoyé. Réessaie dans un instant.",
     "retry": "Réessayer",
@@ -777,15 +777,16 @@
       "rejectedBody": "Ta recherche reste un brouillon privé. Tu peux chercher un autre produit.",
       "searchAgain": "Chercher un autre produit",
       "changed": "Ta suggestion a changé entre-temps : relis-la avant de répondre.",
+      "moved": "Ta suggestion a changé entre-temps.",
       "goneTitle": "Suggestion introuvable",
       "goneBody": "Cette suggestion n’existe pas ou n’est plus disponible.",
       "loading": "Chargement de ta suggestion…",
       "offlineTitle": "Hors connexion",
-      "offlineBody": "Ta suggestion se lira quand le réseau revient.",
+      "offlineBody": "Ta suggestion s’affichera quand le réseau reviendra.",
       "failedTitle": "Lecture impossible pour le moment",
       "failedBody": "Réessaie dans un instant.",
       "answerLostTitle": "Réponse non confirmée",
-      "answerLostBody": "Ta réponse a peut-être été envoyée. Réessaie : elle ne sera pas envoyée deux fois.",
+      "answerLostBody": "Ta réponse a peut-être été envoyée. Réessaie sans la modifier : elle ne sera pas envoyée deux fois.",
       "answerOfflineTitle": "Ta réponse n’est pas partie",
       "answerFailedTitle": "Envoi impossible pour le moment",
       "contactEdit": "Modifier ma réponse"

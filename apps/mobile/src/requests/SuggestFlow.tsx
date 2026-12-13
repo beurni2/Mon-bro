@@ -3,22 +3,28 @@
 // - B06 / Produit à suggérer, for a signed-in buyer (a guest is sent back to B05, which says it
 //   needs an account): the name starts from the search's words. An email address or a messaging
 //   link is refused on its field before anything goes, as the server refuses them; a number is said
-//   first (T14), and "Envoyer tel quel" sends that same text. One key for every try of one suggestion
-//   (T54), kept with the draft before it goes (`FindDraft.suggesting`), so a lost answer, leaving and
-//   a restart send the same key while the suggestion is the same. Once sent, the draft names the
-//   suggestion it waits on (`FindDraft.suggestion`) and Suggestion envoyée opens over Recherches.
+//   first (T14), and "Envoyer tel quel" sends that same text; Android's Back and iOS's swipe close
+//   that warning, never the form. One key for every try of one suggestion (T54), kept with the draft
+//   before it goes, with what it sent (`FindDraft.suggesting`), so a lost answer, leaving and a
+//   restart open B06 on the same fields and send the same key while the suggestion is the same; a
+//   refusal on its merits ends that key, too many tries or an ended session don't. Once sent, the
+//   draft names the suggestion it waits on (`FindDraft.suggestion`) and Suggestion envoyée opens
+//   over Recherches.
 // - B08 / Ma suggestion, read afresh each time it opens and kept in memory only: Studio's messages
 //   and the buyer's details never reach the phone's storage. The answer to Studio's question goes
 //   with the version read (`If-Match`) under its own key across its tries; a suggestion that moved
 //   meanwhile is read again and says so, the answer kept. A resolved suggestion's "Vérifier le produit
-//   et reprendre" keeps the catalog's entry in Trouve-moi ça's draft, with the draft's own terms, and
-//   opens the composer, which reads the entry again (T64): the buyer publishes, never Mon Bro. "Ce
-//   n'est pas mon produit" and a refusal's "Chercher un autre produit" open B05 on the product's name.
+//   et reprendre" keeps the catalog's entry in Trouve-moi ça's draft and opens the composer, which
+//   reads the entry again (T64): the buyer publishes, never Mon Bro. "Ce n'est pas mon produit" and a
+//   refusal's "Chercher un autre produit" open B05 on the product's name. Both keep the draft's own
+//   terms when the draft waits on this suggestion; otherwise they start a new draft, in place of
+//   another search's (one Trouve-moi ça draft at a time).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { holdsContactAddress, holdsContactDetails } from "@monbro/domain/text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { newCommand } from "../api/commands.ts";
@@ -52,7 +58,7 @@ import {
   type SuggestStopped,
   type When,
 } from "../screens/Suggest.tsx";
-import { bodyMark, useFindDraft, type FindDraft, type Pending } from "./draft.ts";
+import { bodyMark, useFindDraft, waitsOn, type FindDraft, type Pending, type PendingSuggestion } from "./draft.ts";
 import { countText, quantityOf } from "./terms.ts";
 
 const SEARCH = "/trouve-moi-ca";
@@ -61,6 +67,34 @@ const LIST = "/recherches";
 
 /** The contract's longest product name: a search's words longer than it start the name cut. */
 const MOST_NAME = 80;
+
+/** The first `most` characters of a text, never half of one written in two (an emoji). */
+const cut = (text: string, most: number) => {
+  const start = text.slice(0, most);
+  return /[\uD800-\uDBFF]$/.test(start) ? start.slice(0, -1) : start;
+};
+
+/** A failure that judged nothing: too many tries, or a session that ended. The key stays. */
+const unjudged = (failure: { kind: string } | null) => failure?.kind === "rateLimited" || failure?.kind === "signedOut";
+
+/** Android's Back and iOS's swipe close the number's warning, not the screen under it. */
+function useCloseOnBack(open: boolean, close: () => void) {
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeRef.current();
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [open]);
+  return <Stack.Screen options={{ gestureEnabled: !open }} />;
+}
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
@@ -76,7 +110,8 @@ export const whenOf = (at: string, now: string): When => ({
  * suggestion it waits on (or as typed on F11), and its condition and quantity once the composer has
  * them. */
 export function draftShown(draft: FindDraft, title?: string): DraftShown {
-  const named = draft.suggestion ? productLine(draft.suggestion.name, draft.suggestion.brand) : draft.words;
+  const waiting = waitsOn(draft);
+  const named = waiting ? productLine(waiting.name, waiting.brand) : draft.words;
   const { terms } = draft;
   return {
     title: title ?? named,
@@ -114,10 +149,11 @@ export function SuggestScreen() {
   const online = useOnline();
   const { session } = useSession();
   const { draft, keep, now } = useFindDraft();
-  // The name starts from the search's words, once the draft is read; typed, it's the buyer's.
+  // The fields start from what a try with no answer sent, else the name from the search's words,
+  // once the draft is read; typed, they're the buyer's.
   const [typed, setTyped] = useState<string | null>(null);
-  const [brand, setBrand] = useState("");
-  const [details, setDetails] = useState("");
+  const [brand, setBrand] = useState<string | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
   const [errors, setErrors] = useState<SuggestErrors>({});
   const [attempt, setAttempt] = useState(0);
   const [contact, setContact] = useState(false);
@@ -126,7 +162,7 @@ export function SuggestScreen() {
   // The send under way, if any: a second press while it's out sends nothing.
   const sending = useRef(false);
   // The key of a try with no answer, for when the phone couldn't keep it with the draft.
-  const held = useRef<Pending | null>(null);
+  const held = useRef<PendingSuggestion | null>(null);
   // The suggestion the buyer chose to send with its number ("Envoyer tel quel"): not said again.
   const accepted = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -136,13 +172,19 @@ export function SuggestScreen() {
     },
     [],
   );
+  const options = useCloseOnBack(contact, () => {
+    setContact(false);
+  });
 
   if (session.status === "guest") return <Redirect href={SEARCH} />;
-  const name = typed ?? draft?.words.slice(0, MOST_NAME) ?? "";
+  const sent = draft?.suggesting?.sent;
+  const name = typed ?? sent?.name ?? cut(draft?.words ?? "", MOST_NAME);
+  const brandText = brand ?? sent?.brand ?? "";
+  const detailsText = details ?? sent?.details ?? "";
   const body: SuggestionCreateBody = {
     product_name: name.trim(),
-    ...(brand.trim() ? { brand: brand.trim() } : {}),
-    ...(details.trim() ? { details: details.trim() } : {}),
+    ...(brandText.trim() ? { brand: brandText.trim() } : {}),
+    ...(detailsText.trim() ? { details: detailsText.trim() } : {}),
   };
   const fields = [
     { field: "name" as const, label: tb("suggest.name"), text: body.product_name },
@@ -161,7 +203,7 @@ export function SuggestScreen() {
   };
   // The pending suggestion of the draft as last kept, or held here when the phone couldn't keep it.
   const pendingNow = () => now()?.suggesting ?? held.current;
-  const hold = async (pending: Pending | null) => {
+  const hold = async (pending: PendingSuggestion | null) => {
     held.current = pending;
     const kept = now();
     if (kept) await keep({ ...kept, suggesting: pending ?? undefined }).catch(() => undefined);
@@ -180,22 +222,36 @@ export function SuggestScreen() {
     setBusy(true);
     setStopped(null);
     const key = again?.key ?? newCommand().key;
-    // Kept with the draft before it goes: a try after leaving or a restart sends the same key.
-    if (!again) await hold({ key, body: mark });
+    // Kept with the draft before it goes, with what it sends: a try after leaving or a restart
+    // opens on the same fields and sends the same key.
+    if (!again) {
+      const sentNow = {
+        name: body.product_name,
+        ...(body.brand ? { brand: body.brand } : {}),
+        ...(body.details ? { details: body.details } : {}),
+      };
+      await hold({ key, body: mark, sent: sentNow });
+    }
     let answer: Fetched<SuggestionBody>;
     try {
       answer = await suggestProduct(send, key, body);
     } catch (error) {
       sending.current = false;
       if (mounted.current) setBusy(false);
+      const failure = error instanceof FailureError ? error.failure : null;
       // No answer, or one that says nothing of what was done: the key stays for the next try.
       if (retryable(error)) {
         stop("lost");
         return;
       }
+      // Nothing judged (too many tries, an ended session): the key stays too, and a try that
+      // followed a lost answer may still have been sent.
+      if (unjudged(failure)) {
+        stop(again ? "lost" : "failed");
+        return;
+      }
       // An answer on its merits: nothing was kept, and the next try is a new command.
       await hold(null);
-      const failure = error instanceof FailureError ? error.failure : null;
       const field = failure?.kind === "invalid" ? fieldOf(failure.param) : null;
       if (field && mounted.current) {
         setContact(false);
@@ -221,15 +277,21 @@ export function SuggestScreen() {
         ? { ...kept, keptAt, suggestion: linked, suggesting: undefined }
         : { words: linked.name, chosen: null, keptAt, suggestion: linked },
     ).catch(() => undefined);
+    sending.current = false;
+    // Left meanwhile: the suggestion shows in Recherches, and nothing opens over another screen.
+    if (!mounted.current) return;
+    setBusy(false);
     // Recherches under Suggestion envoyée: its back returns there (F12).
     if (router.canDismiss()) router.dismissAll();
     router.navigate(LIST);
     router.push({ pathname: "/trouve-moi-ca/suggestion-envoyee", params: { id: suggestion.id } });
-    sending.current = false;
-    if (mounted.current) setBusy(false);
   };
 
   const check = () => {
+    // The fields as shown are the buyer's from here: a key ended by a refusal empties nothing.
+    setTyped(name);
+    setBrand(brandText);
+    setDetails(detailsText);
     const refused: SuggestErrors = {};
     if (body.product_name === "") refused.name = tb("suggest.errors.name");
     for (const one of fields)
@@ -245,38 +307,44 @@ export function SuggestScreen() {
 
   if (contact)
     return (
-      <SuggestContact
-        onBack={() => {
-          setContact(false);
-        }}
-        texts={fields.filter((one) => holdsContactDetails(one.text))}
-        editLabel={tb("suggest.contactEdit")}
-        onEdit={() => {
-          setContact(false);
-        }}
-        onSend={() => {
-          accepted.current = mark;
-          void submit();
-        }}
-        busy={busy}
-      />
+      <>
+        {options}
+        <SuggestContact
+          onBack={() => {
+            setContact(false);
+          }}
+          texts={fields.filter((one) => holdsContactDetails(one.text))}
+          editLabel={tb("suggest.contactEdit")}
+          onEdit={() => {
+            setContact(false);
+          }}
+          onSend={() => {
+            accepted.current = mark;
+            void submit();
+          }}
+          busy={busy}
+        />
+      </>
     );
   return (
-    <SuggestForm
-      onBack={back}
-      name={name}
-      brand={brand}
-      details={details}
-      onName={setTyped}
-      onBrand={setBrand}
-      onDetails={setDetails}
-      errors={errors}
-      attempt={attempt}
-      draft={draft ? draftShown(draft, productLine(body.product_name || draft.words, body.brand)) : null}
-      onSend={check}
-      busy={busy}
-      stopped={stopped}
-    />
+    <>
+      {options}
+      <SuggestForm
+        onBack={back}
+        name={name}
+        brand={brandText}
+        details={detailsText}
+        onName={setTyped}
+        onBrand={setBrand}
+        onDetails={setDetails}
+        errors={errors}
+        attempt={attempt}
+        draft={draft ? draftShown(draft, productLine(body.product_name || draft.words, body.brand)) : null}
+        onSend={check}
+        busy={busy}
+        stopped={stopped}
+      />
+    </>
   );
 }
 
@@ -316,7 +384,7 @@ export function SuggestSentScreen() {
     <SuggestSent
       onBack={back}
       sentAt={whenOf(found.created_at, suggestion.data?.at ?? found.created_at)}
-      draft={draft?.suggestion?.id === found.id ? draftShown(draft) : null}
+      draft={draft && waitsOn(draft)?.id === found.id ? draftShown(draft) : null}
       onSee={back}
     />
   );
@@ -360,7 +428,8 @@ export function SuggestionScreen() {
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<SuggestStopped | null>(null);
   const [contact, setContact] = useState(false);
-  const [said, setSaid] = useState<{ text: string; tone: "changed" | "done" } | null>(null);
+  // What the last answer said: sent, or the suggestion moved meanwhile (said as it is once read).
+  const [said, setSaid] = useState<"changed" | "done" | null>(null);
   const sending = useRef(false);
   // The key of an answer with no answer back: in memory, as the answer's words are.
   const held = useRef<Pending | null>(null);
@@ -372,6 +441,15 @@ export function SuggestionScreen() {
     },
     [],
   );
+  // A press on its way to B05 or the composer: a second opens nothing more. Shown again, it may.
+  const leaving = useRef(false);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused) leaving.current = false;
+  }, [focused]);
+  const options = useCloseOnBack(contact, () => {
+    setContact(false);
+  });
 
   const back = () => {
     if (router.canGoBack()) router.back();
@@ -402,12 +480,19 @@ export function SuggestionScreen() {
           : suggestion.error && suggestion.fetchStatus !== "fetching"
             ? { kind: "failed" }
             : { kind: "loading" };
-    return <SuggestionWaiting onBack={back} stopped={waiting} onRetry={retry} />;
+    return (
+      <>
+        {options}
+        <SuggestionWaiting onBack={back} stopped={waiting} onRetry={retry} />
+      </>
+    );
   }
   const at = suggestion.data?.at ?? new Date().toISOString();
   const shown = shownOf(found, at);
   const stale = !online || offline(suggestion) ? { refreshedAt: suggestion.data?.at ?? null, onRetry: retry } : null;
-  const waitsHere = draft?.suggestion?.id === found.id ? draftShown(draft) : null;
+  // The draft waits on this suggestion: its own terms go on with it.
+  const linked = draft !== undefined && draft !== null && waitsOn(draft)?.id === found.id;
+  const waitsHere = linked ? draftShown(draft) : null;
 
   const message = text.trim();
   const answerBody: SuggestionAnswerBody = { message };
@@ -436,16 +521,22 @@ export function SuggestionScreen() {
     } catch (failed) {
       sending.current = false;
       if (mounted.current) setBusy(false);
+      const failure = failed instanceof FailureError ? failed.failure : null;
       if (retryable(failed)) {
         stop("lost");
         return;
       }
+      // Nothing judged (too many tries, an ended session): the key stays for the next try.
+      if (unjudged(failure)) {
+        stop(again ? "lost" : "failed");
+        return;
+      }
       held.current = null;
-      const failure = failed instanceof FailureError ? failed.failure : null;
       if (failure?.kind === "versionConflict" || failure?.kind === "stateConflict") {
-        // It moved meanwhile (another phone, Studio): read again, the answer kept to send again.
+        // It moved meanwhile (another phone, Studio): read again, the answer kept to send again
+        // while a question still waits for it.
         setContact(false);
-        setSaid({ text: tb("suggest.view.changed"), tone: "changed" });
+        setSaid("changed");
         retry();
       } else if (failure?.kind === "missing") retry();
       else if (failure?.kind === "invalid" && failure.param === "message") {
@@ -463,7 +554,7 @@ export function SuggestionScreen() {
       setBusy(false);
       setContact(false);
       setText("");
-      setSaid({ text: tb("suggest.view.answered"), tone: "done" });
+      setSaid("done");
     }
   };
   const check = () => {
@@ -482,10 +573,18 @@ export function SuggestionScreen() {
     else void submit();
   };
 
+  // A draft waiting on another suggestion, or none, gives way to a new one: nothing of another
+  // search's terms goes on with this product.
+  const fresh: Partial<FindDraft> = linked
+    ? {}
+    : { terms: undefined, extraZones: undefined, pending: undefined, suggesting: undefined };
   // B05 on the product's name: the draft no longer waits on this suggestion.
   const searchAgain = () => {
+    if (leaving.current) return;
+    leaving.current = true;
     void keep({
-      words: shown.name.slice(0, MOST_NAME),
+      ...fresh,
+      words: shown.name,
       chosen: null,
       keptAt: new Date().toISOString(),
       suggestion: undefined,
@@ -498,68 +597,86 @@ export function SuggestionScreen() {
 
   if (contact && found.status === "needs_information")
     return (
-      <SuggestContact
-        onBack={() => {
-          setContact(false);
-        }}
-        texts={[{ label: tb("suggest.view.answerLabel"), text: message }]}
-        editLabel={tb("suggest.view.contactEdit")}
-        onEdit={() => {
-          setContact(false);
-        }}
-        onSend={() => {
-          accepted.current = mark;
-          void submit();
-        }}
-        busy={busy}
-        testID="suggestion-contact"
-      />
+      <>
+        {options}
+        <SuggestContact
+          onBack={() => {
+            setContact(false);
+          }}
+          texts={[{ label: tb("suggest.view.answerLabel"), text: message }]}
+          editLabel={tb("suggest.view.contactEdit")}
+          onEdit={() => {
+            setContact(false);
+          }}
+          onSend={() => {
+            accepted.current = mark;
+            void submit();
+          }}
+          busy={busy}
+          testID="suggestion-contact"
+        />
+      </>
     );
   const entry = found.status === "resolved" ? found.entry : undefined;
   return (
-    <SuggestionView
-      onBack={back}
-      suggestion={shown}
-      draft={waitsHere}
-      stale={stale}
-      said={said}
-      {...(found.status === "needs_information"
-        ? {
-            answer: {
-              text,
-              onText: setText,
-              error,
-              attempt,
-              onSend: check,
-              busy,
-              stopped,
-            },
-          }
-        : {})}
-      {...(entry
-        ? {
-            onResume: () => {
-              // The entry and the version the buyer checked; the composer reads it again (T64).
-              const chosen = {
-                kind: entry.kind,
-                id: entry.id,
-                title: entry.title,
-                version: entry.version,
-              };
-              void keep({
-                words: draft?.words ?? entry.title.slice(0, MOST_NAME),
-                chosen,
-                keptAt: new Date().toISOString(),
-                suggestion: undefined,
-              })
-                .catch(() => undefined)
-                .then(() => {
-                  router.push(COMPOSER);
-                });
-            },
-          }
-        : {})}
-      {...(found.status === "resolved" || found.status === "rejected" ? { onSearch: searchAgain } : {})}
-    />
+    <>
+      {options}
+      <SuggestionView
+        onBack={back}
+        suggestion={shown}
+        draft={waitsHere}
+        stale={stale}
+        said={
+          said === "done"
+            ? { text: tb("suggest.view.answered"), tone: "done" }
+            : said === "changed"
+              ? {
+                  text: tb(found.status === "needs_information" ? "suggest.view.changed" : "suggest.view.moved"),
+                  tone: "changed",
+                }
+              : null
+        }
+        {...(found.status === "needs_information"
+          ? {
+              answer: {
+                text,
+                onText: setText,
+                error,
+                attempt,
+                onSend: check,
+                busy,
+                stopped,
+              },
+            }
+          : {})}
+        {...(entry
+          ? {
+              onResume: () => {
+                if (leaving.current) return;
+                leaving.current = true;
+                // The entry and the version the buyer checked; the composer reads it again (T64).
+                const chosen = {
+                  kind: entry.kind,
+                  id: entry.id,
+                  title: entry.title,
+                  version: entry.version,
+                };
+                void keep({
+                  ...fresh,
+                  words: linked ? draft.words : shown.name,
+                  chosen,
+                  keptAt: new Date().toISOString(),
+                  suggestion: undefined,
+                })
+                  .catch(() => undefined)
+                  .then(() => {
+                    router.push(COMPOSER);
+                  });
+              },
+            }
+          : {})}
+        {...(found.status === "resolved" || found.status === "rejected" ? { onSearch: searchAgain } : {})}
+      />
+    </>
   );
 }

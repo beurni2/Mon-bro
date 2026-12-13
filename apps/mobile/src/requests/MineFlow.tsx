@@ -28,7 +28,7 @@ import { Request, RequestWaiting, type RequestStale, type RequestStopped } from 
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
 import { openSite } from "../session/site.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
-import { useFindDraft } from "./draft.ts";
+import { useFindDraft, waitsOn } from "./draft.ts";
 import { useManage } from "./ManageFlow.tsx";
 import { useOpenFind } from "./open.ts";
 import { draftShown, suggestionCardOf } from "./SuggestFlow.tsx";
@@ -113,7 +113,7 @@ export function MineScreen() {
       drafts={
         scope.signedIn
           ? {
-              draft: draft?.suggestion ? draftShown(draft) : null,
+              draft: draft && waitsOn(draft) ? draftShown(draft) : null,
               suggestions: (suggestions.data?.data ?? []).map((one) =>
                 suggestionCardOf(one, suggestions.data?.at ?? kept?.data.serverTime ?? new Date().toISOString()),
               ),
