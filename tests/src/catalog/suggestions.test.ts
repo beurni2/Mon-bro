@@ -686,6 +686,22 @@ describe("a decision racing another and the catalog (T24; ADR-055)", () => {
     expect(answer.json<Json>()["entry"]).toMatchObject({ id: target, kind: "variant" });
   });
 
+  it("answers an unknown suggestion at once, before waiting on the entry it names", async () => {
+    const variantId = await variant();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = await kit.sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM app.variant WHERE id = ${variantId} FOR UPDATE`;
+      const late = new Promise<"waited">((resolve) => {
+        timer = setTimeout(() => {
+          resolve("waited");
+        }, 5_000);
+      });
+      return Promise.race([decideIt("csg_nothing_here", { outcome: "resolve", entry_id: variantId }, 1), late]);
+    });
+    clearTimeout(timer);
+    expect(answer === "waited" ? answer : answer.statusCode).toBe(404);
+  });
+
   it("waits for a family's archive under way, then refuses it", async () => {
     const archived = await catalog.family(screens, `Ventilateur ${word("a")} ${tag}`);
     const suggestion = await made();

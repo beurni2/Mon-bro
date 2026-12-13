@@ -45,6 +45,11 @@ describe("contact details in text a buyer writes (T14, T68)", () => {
       "w​a.me/awa",
       "wa.link/abc123",
       "ig.me/m/awa",
+      "instagram.com/awa_boutique",
+      "https://www.instagram.com/awa",
+      "facebook.com/awa.boutique",
+      "https://m.facebook.com/awa",
+      "fb.me/awa",
     ]) {
       expect(holdsContactDetails(text), text).toBe(true);
       expect(holdsContactAddress(text), text).toBe(true);
@@ -69,6 +74,7 @@ describe("contact details in text a buyer writes (T14, T68)", () => {
       "Chez Awa (at) Gounghin. Bon prix",
       "Taille S/M.ME", // "m.me" without a path
       "Ultra-t.me",
+      "Vu sur Facebook.com", // a host without a path
       "",
     ]) {
       expect(holdsContactDetails(text), text).toBe(false);

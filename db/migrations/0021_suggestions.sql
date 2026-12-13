@@ -2,9 +2,10 @@
 -- docs/plans/stage-2-submissions.md section 6). A buyer describes a product the catalog lacks; Studio
 -- asks for information, rejects it saying why, or resolves it to a published family or variant, which
 -- the buyer checks before publishing their own request. Private to its buyer and Studio: no shop's
--- table, count or event names it. It holds no budget, zone, phone or photo; its text holds no contact
--- details (the API refuses them, `holdsContactDetails`). Studio's requests and the buyer's answers are
--- rows of their own, never changed, as a proposal's are (0020).
+-- table, count or event names it. It holds no budget, zone, phone or photo; its text holds no email
+-- address or messaging link (the API refuses them, `holdsContactAddress`), and a number only after the
+-- app warned its buyer (FQ80). Studio's requests and the buyer's answers are rows of their own, never
+-- changed, as a proposal's are (0020).
 
 -- ---- The suggestion, as its buyer wrote it, and Studio's decision.
 CREATE TABLE app.catalog_suggestion (

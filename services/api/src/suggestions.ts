@@ -689,8 +689,9 @@ class MergedInto extends Error {
  * variants for update in code-point order, even one already merged (a stale preview), and holding the
  * merged one while waiting for its target could close a cycle with it. An active variant held shared
  * can't be merged or archived meanwhile; a family's entry stands alone. Then the entry it ends at
- * shared. Its id, to be read after the clock; still merged after `MERGES_FOLLOWED` hops, it's refused
- * then as no active variant.
+ * shared. Its id, to be read after the clock. A chain longer than `MERGES_FOLLOWED` hops stops at the id
+ * it reached, held by its entry alone, shared: a merge takes that entry after its variants, so it waits
+ * for this command, and `resolvable` judges the id as it judges any other.
  */
 async function lockResolution(tx: postgres.TransactionSql, entryId: string): Promise<string> {
   let id = entryId;
@@ -736,8 +737,8 @@ function studioRefusal(deps: Deps, request: FastifyRequest, suggestionId: string
 
 /**
  * Studio's decision on a buyer's suggestion (decideCatalogSuggestion; S02 / Proposition; cat §6.3; FQ55),
- * for admin, as one command (T54): the receipt; the suggestion locked, a resolution's entry locked
- * (`lockResolution`); the clock; the policy; NOT_FOUND; `If-Match` (missing INVALID_REQUEST, stale
+ * for admin, as one command (T54): the receipt; the suggestion locked (NOT_FOUND at once if there's none),
+ * a resolution's entry locked (`lockResolution`); the clock; the policy; `If-Match` (missing INVALID_REQUEST, stale
  * VERSION_CONFLICT: the buyer answered since Studio read it); a suggestion not waiting for Studio
  * STATE_CONFLICT. A resolution names a published family or variant, not archived (a merged variant
  * resolves to the one it became), else INVALID_REQUEST naming `entry_id`; Studio's note goes to the audit
@@ -774,11 +775,12 @@ export async function decideCatalogSuggestion(
     const [locked] = await tx<{ status: string; version: number; buyer_id: string }[]>`
       SELECT status, version, buyer_id FROM app.catalog_suggestion WHERE id = ${suggestionId} FOR UPDATE
     `;
+    // Before the entry's locks: an unknown suggestion waits on no variant another command holds.
+    if (locked === undefined) return { refusal: "NOT_FOUND" };
     const entryId = body.outcome === "resolve" ? await lockResolution(tx, body.entry_id) : null;
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, "decideCatalogSuggestion", now);
     if ("refusal" in operator) return operator;
-    if (locked === undefined) return { refusal: "NOT_FOUND" };
     if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
     if (locked.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
     if (locked.status !== "submitted") return { refusal: "STATE_CONFLICT" };
