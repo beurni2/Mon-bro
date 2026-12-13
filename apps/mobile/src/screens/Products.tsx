@@ -102,9 +102,26 @@ export function ProductPhoto({ photo, wide }: { photo: PhotoView; wide?: boolean
   );
 }
 
+/** A shop's reference photo for a proposal (F02's pending card, F12): private evidence for the
+ * catalog team (T71), never shown as the product's photo, so its labelled placeholder stands for it. */
+export function EvidencePhoto({ wide }: { wide?: boolean | undefined }) {
+  return (
+    <View
+      style={[styles.photo, wide && styles.photoWide, styles.dashed]}
+      accessible
+      accessibilityLabel={tp("proposals.pending.photoSpoken")}
+    >
+      <Icon name="image" color={color.ink} size={24} />
+      <Txt variant="fine" tone="ink" style={styles.centred}>
+        {tp("proposals.pending.photo")}
+      </Txt>
+    </View>
+  );
+}
+
 /** A card's head: the title and its line beside the photo, or above it when the text is large for
  * the screen, as F38 draws F05 at 200 % (beside it, the photo's box broke "catalogue" mid-word). */
-function CardHead({ card }: { card: CardView }) {
+export function CardHead({ card }: { card: CardView }) {
   const stacked = useStacked();
   return (
     <View style={stacked ? styles.headStacked : styles.headRow} testID={`products-head-${card.id}`}>
@@ -121,7 +138,7 @@ const availabilityOptions = () =>
   AVAILABILITIES.map((value) => ({ value, label: tp(`products.availability.${value}`) }));
 
 /** The person's roles at the branch, as every M07 frame names them under the header. */
-function RoleLine({ role }: { role?: string | undefined }) {
+export function RoleLine({ role }: { role?: string | undefined }) {
   if (!role) return null;
   return (
     <View style={styles.badges}>
@@ -131,7 +148,7 @@ function RoleLine({ role }: { role?: string | undefined }) {
 }
 
 /** The branch named above an action that changes its inventory (ux §16), then the action. */
-function Dock({ place, children }: { place: string; children: ReactNode }) {
+export function Dock({ place, children }: { place: string; children: ReactNode }) {
   return (
     <View style={styles.dock}>
       <Txt variant="strong" tone="forest" style={styles.centred}>
@@ -228,6 +245,51 @@ export function ProductCard(props: ProductCardProps) {
   );
 }
 
+/** A proposal waiting, as F02 lists it after the registrations. */
+export type PendingView = {
+  id: string;
+  title: string;
+  line: string;
+  status: string;
+  /** Whether the shop sent a reference photo: its private placeholder, else the missing-photo state. */
+  photo: boolean;
+};
+
+/** F02's pending card: what the proposal is, that it isn't registered, and that it brings nothing. */
+export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: () => void }) {
+  const named = view.line ? tp("products.named", { title: view.title, line: view.line }) : view.title;
+  return (
+    <Card testID={`products-pending-${view.id}`}>
+      <View style={styles.badges}>
+        <Badge
+          label={tp("proposals.pending.badge", { status: view.status })}
+          testID={`products-pending-status-${view.id}`}
+        />
+      </View>
+      <View testID={`products-head-${view.id}`}>
+        <Txt variant="section">{view.title}</Txt>
+        {view.line ? <Txt variant="sub">{view.line}</Txt> : null}
+      </View>
+      {view.photo ? <EvidencePhoto wide /> : <ProductPhoto photo={null} wide />}
+      <Rows
+        bare
+        rows={[
+          { label: tp("proposals.rows.registration"), value: tp("proposals.rows.pending") },
+          { label: tp("proposals.rows.availability"), value: tp("products.availability.unknown") },
+        ]}
+      />
+      <Txt variant="sub">{tp("proposals.pending.none")}</Txt>
+      <Link
+        label={tp("proposals.pending.follow")}
+        accessibilityLabel={tp("proposals.pending.followOn", { product: named })}
+        onPress={onFollow}
+        chevron
+        testID={`products-pending-follow-${view.id}`}
+      />
+    </Card>
+  );
+}
+
 export type ProductsProps = {
   header: ReactNode;
   /** "Maison Awa · Gounghin". */
@@ -261,8 +323,25 @@ export type ProductsProps = {
   /** What the last change did ("2 produits mis à jour."). */
   notice?: string | null | undefined;
   onAdd: () => void;
+  /** The branch's proposals waiting for Studio or for its answer (slice 3b), after its products. */
+  pending?: readonly PendingView[] | undefined;
+  onFollow?: ((proposal: string) => void) | undefined;
   offline: boolean;
 };
+
+/** The branch's pending proposals, each with its way to follow it. */
+function Pending({ pending, onFollow }: Pick<ProductsProps, "pending" | "onFollow">) {
+  if (!pending || !onFollow) return null;
+  return pending.map((view) => (
+    <PendingCard
+      key={view.id}
+      view={view}
+      onFollow={() => {
+        onFollow(view.id);
+      }}
+    />
+  ));
+}
 
 /** F02 · Mes produits and F03 · Aucun produit. */
 export function Products(props: ProductsProps) {
@@ -304,10 +383,13 @@ export function Products(props: ProductsProps) {
         </Txt>
       ) : null}
       {props.none ? (
-        <StatusCard icon="bag" title={tp("products.emptyTitle")} testID="products-empty">
-          <Txt>{tp("products.emptyBody")}</Txt>
-          <Txt variant="sub">{props.place}</Txt>
-        </StatusCard>
+        <>
+          <StatusCard icon="bag" title={tp("products.emptyTitle")} testID="products-empty">
+            <Txt>{tp("products.emptyBody")}</Txt>
+            <Txt variant="sub">{props.place}</Txt>
+          </StatusCard>
+          <Pending {...props} />
+        </>
       ) : (
         <>
           <Picker
@@ -380,6 +462,7 @@ export function Products(props: ProductsProps) {
               offline={props.offline}
             />
           ))}
+          <Pending {...props} />
           <Notice>{tp("products.notice")}</Notice>
         </>
       )}

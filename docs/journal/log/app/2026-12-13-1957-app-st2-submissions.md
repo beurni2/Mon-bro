@@ -1,0 +1,13 @@
+#### 2026-12-13 19:57 UTC · app · app/st2-submissions · PR none
+
+**Did:** A fresh subagent reviewed `4a6defe` (`ci` 49153866465 green there): 1 must-fix, 8 should-fix, 10 nits. Fixed: the proposal's screen starts again for each active branch and its commands send only at the proposal's branch, so a lost answer's "Réessayer" never sends for the branch left (T20; `apps/mobile/src/pro/ProposalsFlow.tsx` `ProposalFlow`, `ProposalScreen`); F02's card shows the private photo's placeholder only when the shop sent one (`PendingView.photo`); F11's words beat the kept draft, and only a proposal sent from the draft deletes it (`fromDraft`); a role without a catalog task at the proposal's branch reads why (`proposals.view.role`); « Garder ma proposition » after a withdrawal with no answer reads the proposal again; an attribute's value is checked against its type before anything is kept (`src/api/shapes.ts` `isTypedValue`, T9); the flow and the Lab build the proposal's views with one function (`src/pro/proposalWords.ts` `proposalViewOf`). Nits: a waiting line while the schema loads, a neutral line for a refused text, a read after each command, the bodies typed by the contract, docks that only navigate work offline, the branch's list keeps only proposals still waiting, `decided_at` checked as a time. 16 new tests. The inventory's M07 rows name the new words.
+
+**Why:** the review of slice 3b (`docs/GITHUB.md`); T9, T20, T52, T54; cat §6.1.
+
+**Verified:** `CI=1 npx jest` in `apps/mobile`: 1 197 tests in 43 suites (`tests/proposals.test.tsx` 35, `tests/api-shapes.test.ts` 18); typecheck, ESLint, Prettier, the copy lint and `node scripts/lab-states.mts` pass. Checked by breaking them: the branch switch unguarded, the photo placeholder always shown, the draft always deleted, no read after keeping, values untyped, and the branch's list unfiltered each fail 1 test.
+
+**Not verified:** this commit's `ci` and the `app` workflow's shots (the first push's `app` run was still going); nothing tried on `dev`.
+
+**Decisions and questions:** answered, not changed: F13's back returns where the person came from; an unknown `registration.reason` refuses the answer as every guard does; « Garder le brouillon » on a form opened from a search replaces the branch's one kept draft (M03 asks about it). Two new strings for the next handoff (`proposals.view.role`, `proposals.errors.text`) and one waiting line (`proposals.attributesWait`). No new FQ.
+
+**Next:** `ci` and the `app` workflow on this push; compare the shots with F12 to F15 and F02; then the PR and the founder's card (`docs/journal/app.md` section 1, "Next, in order", step 1).

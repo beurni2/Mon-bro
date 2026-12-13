@@ -153,6 +153,9 @@ test("every example of the catalog's and the stock's answers passes its guard (s
     ["getVariant", isVariant],
     ["proposeVariant", isCatalogProposal],
     ["listCatalogProposals", isCatalogProposalPage],
+    ["getCatalogProposal", isCatalogProposal],
+    ["answerCatalogProposal", isCatalogProposal],
+    ["withdrawCatalogProposal", isCatalogProposal],
     ["listBranchStock", isStockPage],
     ["recordStockMovement", isStockMovement],
     ["listStockMovements", isStockMovementPage],
@@ -161,6 +164,41 @@ test("every example of the catalog's and the stock's answers passes its guard (s
     expect([operation, examples(operation).length > 0]).toEqual([operation, true]);
     for (const value of examples(operation)) expect([operation, guard(value)]).toEqual([operation, true]);
   }
+});
+
+test("a proposal passes in each of slice 2d's statuses; an unknown status or condition, an exchange without its kind, or a registration without its outcome is refused (app/st2-submissions)", () => {
+  const [proposal] = examples("getCatalogProposal") as Record<string, unknown>[];
+  expect(proposal).toBeDefined();
+  for (const status of ["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"])
+    expect([status, isCatalogProposal({ ...proposal, status })]).toEqual([status, true]);
+  expect(isCatalogProposal({ ...proposal, status: "archived" })).toBe(false);
+  expect(isCatalogProposal({ ...proposal, condition: "refurbished" })).toBe(false);
+  expect(
+    isCatalogProposal({ ...proposal, exchanges: [{ message: "Précisez.", at: "2026-12-09T08:00:00.000Z" }] }),
+  ).toBe(false);
+  expect(isCatalogProposal({ ...proposal, registration: { branch_product_id: "bpr_1" } })).toBe(false);
+  expect(isCatalogProposal({ ...proposal, decided_at: "hier" })).toBe(false);
+});
+
+test("an attribute's value must be its type's: nothing else is kept on the phone (T9)", () => {
+  const [proposal] = examples("getCatalogProposal") as { proposed: Record<string, unknown> }[];
+  expect(proposal).toBeDefined();
+  if (!proposal) return;
+  const stated = (type: string, value: unknown) => ({
+    ...proposal,
+    proposed: {
+      ...proposal.proposed,
+      attributes: [{ type, key: "taille", label: "Taille", display: "L", on_card: true, value }],
+    },
+  });
+  expect(isCatalogProposal(stated("choice", "l"))).toBe(true);
+  expect(isCatalogProposal(stated("number", 43))).toBe(true);
+  expect(isCatalogProposal(stated("boolean", false))).toBe(true);
+  expect(isCatalogProposal(stated("choice", { nested: "sentinel" }))).toBe(false);
+  expect(isCatalogProposal(stated("choice", "Une phrase entière"))).toBe(false);
+  expect(isCatalogProposal(stated("number", "43"))).toBe(false);
+  expect(isCatalogProposal(stated("number", Number.NaN))).toBe(false);
+  expect(isCatalogProposal(stated("boolean", "oui"))).toBe(false);
 });
 
 test("a stock line whose counts don't add up, or a variant without its pack, is refused", () => {

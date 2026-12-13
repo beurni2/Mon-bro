@@ -8,7 +8,7 @@
 //   products and change them, each under one key held for every retry of the same batch (T54), each
 //   naming its branch in its path (T20); the server checks the caller's grant there again.
 // Every answer is kept field by field as the app reads it (a whitelist, as src/api/catalog.ts
-// `ownProposal`): a field the server adds later stays out of the cache, and so off the phone. A
+// `ownLine`): a field the server adds later stays out of the cache, and so off the phone. A
 // catalog image's address is a public derivative (ADR-046), never a signed one, so it may be kept.
 import { folded } from "../prefs/search.ts";
 import { commandHeaders } from "./commands.ts";

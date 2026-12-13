@@ -1065,25 +1065,55 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByLabelText(`${tp("catalog.pack")}, Sac de 25${NBSP}kg`)).toBeTruthy();
   });
 
-  test("the proposal's missing variant is said on its field (F34), and its photo card names the product", async () => {
+  test("F12 names the category after its parent, each attribute's value, the close references and how each differs, the private photo and the consent", async () => {
     await show("M07-produit-propose");
-    expect(screen.getByText(tp("catalog.errors.variant"))).toBeTruthy();
-    expect(screen.getByTestId("propose-variant").props.accessibilityHint).toBe(tp("catalog.errors.variant"));
-    expect(screen.getByText(tp("attach.productTitle"))).toBeTruthy();
-    expect(screen.getByTestId("propose-category-cat_alimentation").props.accessibilityState).toMatchObject({
-      checked: true,
-    });
+    expect(screen.getByText("Vêtements · Polos")).toBeTruthy();
+    expect(screen.getByText("L")).toBeTruthy();
+    expect(screen.getByText("Coton")).toBeTruthy();
+    expect(screen.getByText(tp("proposals.differs", { what: "taille S" }))).toBeTruthy();
+    expect(screen.getByTestId("propose-near-choose-var_polo_s").props.accessibilityHint).toBe(
+      tp("proposals.chooseOn", { title: "Polo en coton, Taille S · coton" }),
+    );
+    expect(screen.getByText(tp("attach.evidenceTitle"))).toBeTruthy();
+    expect(screen.getByText(tp("attach.evidenceNone"))).toBeTruthy();
+    expect(screen.getByTestId("propose-consent").props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId("propose-condition-new").props.accessibilityState).toMatchObject({ checked: true });
   });
 
-  test("F35 dates the proposal in branch time, read in full to a screen reader; Mes propositions say each status", async () => {
+  test("F13 dates the proposal in branch time, read in full to a screen reader; Mes propositions say each status", async () => {
     await show("M07-en-revue");
-    expect(screen.getByText(tp("catalog.sentAt", { when: "2 décembre à 09:05" }))).toBeTruthy();
-    expect(screen.getByLabelText(tp("catalog.sentAt", { when: "mercredi 2 décembre 2026 à 09:05" }))).toBeTruthy();
+    expect(screen.getByText(tp("proposals.sent.at", { when: "2 décembre à 09:05" }))).toBeTruthy();
+    expect(screen.getByLabelText(tp("proposals.sent.at", { when: "mercredi 2 décembre 2026 à 09:05" }))).toBeTruthy();
+    expect(screen.getByText(tp("proposals.consentGiven"))).toBeTruthy();
     await show("M07-catalogue-partage");
     expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
     expect(screen.getByTestId("catalog-proposal-prp_2").props.accessibilityLabel).toBe(
       `Savon de Marseille · Le Chat · carton de 1${NBSP}kg. ${tp("catalog.status.rejected")}`,
     );
+  });
+
+  test("F14 says when the catalog team asked, with its clock, in full to a screen reader; F12 and F14 draw the private photo's box with its button", async () => {
+    await show("M07-informations-demandees");
+    const at = within(screen.getByTestId("proposal-request")).getByText("2 décembre à 10 h");
+    expect(at.props.testID).toBe("proposal-request-at");
+    expect(at.props.accessibilityLabel).toBe(formatFullDateTime("2026-12-02T10:00:00.000Z"));
+    expect(
+      within(screen.getByTestId("proposal-photo")).getByLabelText(tp("proposals.pending.photoSpoken")),
+    ).toBeTruthy();
+    expect(screen.getByTestId("proposal-photo-gallery").props.accessibilityLabel).toBe(tp("attach.evidenceJoin"));
+    await show("M07-produit-propose");
+    expect(
+      within(screen.getByTestId("propose-photo")).getByLabelText(tp("proposals.pending.photoSpoken")),
+    ).toBeTruthy();
+    expect(screen.getByTestId("propose-photo-gallery").props.accessibilityLabel).toBe(tp("attach.evidenceAdd"));
+    expect(screen.getByTestId("propose-photo-camera")).toBeTruthy();
+  });
+
+  test("F15 shows the product registered beside its catalog photo, or its labelled missing state; a proposal still a description shows none", async () => {
+    await show("M07-proposition-refusee");
+    expect(within(screen.getByTestId("proposal-summary")).getByLabelText(tp("products.photoNoneSpoken"))).toBeTruthy();
+    await show("M07-ma-proposition");
+    expect(within(screen.getByTestId("proposal-summary")).queryByLabelText(tp("products.photoNoneSpoken"))).toBeNull();
   });
 
   test("the counts read as one each, the free stock last and in units: 'Stock libre, 15 unités'", async () => {
@@ -1173,7 +1203,8 @@ describe("M07 and M11 (slice 6)", () => {
       });
     });
 
-    // M07 / Proposition refusée's "Catégorie · Alimentation" broke mid-word at 200 % on the emulator.
+    // Stage 1's M07 / Proposition refusée: "Catégorie · Alimentation" broke mid-word at 200 % on the
+    // emulator; the proposal's card keeps the rule (slice 3b).
     test.each([
       [390, 2, "stacks", false],
       [320, 1.3, "stacks", false],
@@ -1181,8 +1212,8 @@ describe("M07 and M11 (slice 6)", () => {
       [320, 1, "keeps the row", true],
     ])("%i points at text ×%d %s, the row still read as one", async (width, fontScale, _what, row) => {
       Dimensions.set({ window: { ...window, width, fontScale } });
-      await show("M07-proposition-refusee");
-      const line = screen.getByLabelText(`${tp("catalog.category")}, Alimentation`);
+      await show("M07-ma-proposition");
+      const line = screen.getByLabelText(`${tp("proposals.category")}, Vêtements · Polos`);
       const style = StyleSheet.flatten(line.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });

@@ -1,4 +1,6 @@
-// M07 / Produit proposé: a missing product proposed from the active branch (src/pro/CatalogFlow.tsx).
-import { ProposeFlow } from "../../../src/pro/CatalogFlow.tsx";
+// Stage 1's link to M07 / Produit proposé: the proposal now starts from Mes produits (slice 3b).
+import { Redirect } from "expo-router";
 
-export default ProposeFlow;
+export default function StageOneProposer() {
+  return <Redirect href="/pro/boutique/produits/proposer" />;
+}

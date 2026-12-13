@@ -45,6 +45,7 @@ import {
   type OwnProduct,
 } from "../api/products.ts";
 import { categoriesQuery } from "../api/profile.ts";
+import { branchProposalsQuery, isPending } from "../api/proposals.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
 import { tp } from "../copy/index.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
@@ -69,6 +70,7 @@ import { CATALOG_TASKS } from "./CatalogFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { availabilityWord, cardLine, conditionWord, counted, exactLine } from "./productWords.ts";
+import { pendingOf } from "./proposalWords.ts";
 import {
   chooseTypes,
   dropInFlight,
@@ -87,21 +89,24 @@ import { hasCapability, rolesLine } from "./words.ts";
 /** How long the typing rests before the search is sent. */
 const SETTLE_MS = 350;
 
-const HOME = "/pro/boutique/produits";
+export const HOME = "/pro/boutique/produits";
+/** F12, and a proposal's screens (src/pro/ProposalsFlow.tsx). */
+export const PROPOSE = "/pro/boutique/produits/proposer";
+export const PROPOSAL = "/pro/boutique/produits/proposition";
 
-const failureOf = (error: unknown): Failure =>
+export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
 const stopKind = (error: unknown) => (failureOf(error).kind === "offline" ? "offline" : "unavailable");
 
 /** Why a read isn't there yet, if it has stopped: its failure, or the phone offline. */
-function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
+export function stopOf(query: { error: unknown; fetchStatus: string }, retry: () => void): Stopped | null {
   if (query.error) return { kind: stopKind(query.error), retry };
   if (query.fetchStatus === "paused") return { kind: "offline", retry };
   return null;
 }
 
 /** The value once it has stopped changing for `ms`. */
-function useSettled(value: string, ms: number): string {
+export function useSettled(value: string, ms: number): string {
   const [settled, setSettled] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -119,7 +124,7 @@ export const mayRegister = (access: BranchAccess | null) =>
   access !== null && CATALOG_TASKS.some((task) => hasCapability(access.capabilities, task));
 
 /** "Maison Awa · Gounghin". */
-const placeOf = (context: ProContextState, active: BranchAccess) =>
+export const placeOf = (context: ProContextState, active: BranchAccess) =>
   tp("scope", { business: context.merchant?.business_name ?? active.branch.name, branch: active.branch.zone.name });
 
 export function cardOf(card: OwnCard): CardView {
@@ -205,14 +210,14 @@ function useSaid(branchId: string): string | null {
 }
 
 /** The branch a screen opened for, once known: another chosen since closes its work (T20). */
-function useOpenedFor(branchId: string): string {
+export function useOpenedFor(branchId: string): string {
   const [opened, setOpened] = useState("");
   if (opened === "" && branchId !== "") setOpened(branchId);
   return opened || branchId;
 }
 
 /** What every M07 screen shows before its own: the wait for the context, or no branch. */
-function useGate(context: ProContextState, testID: string): ReactNode | null {
+export function useGate(context: ProContextState, testID: string): ReactNode | null {
   const header = useProHeader(context);
   if (context.pro && !context.reading && !context.active) return <Redirect href="/pro/boutique" />;
   if (!context.active)
@@ -227,7 +232,7 @@ function useGate(context: ProContextState, testID: string): ReactNode | null {
 }
 
 /** A read refused because the right or the branch is gone: Espace Pro's context is read again. */
-function useLost(error: unknown) {
+export function useLost(error: unknown) {
   const client = useQueryClient();
   const kind = error ? failureOf(error).kind : null;
   const lost = kind === "forbidden" || kind === "missing";
@@ -250,8 +255,15 @@ export function ProductsHome() {
   const online = useOnline();
   const command = useCommand();
   const branchId = context.active?.branch.id ?? "";
+  const merchantId = context.active?.branch.merchant_id ?? "";
   const products = useProducts(branchId);
   useLost(products.error);
+  // The branch's proposals waiting (cat §5.1): read for anyone at the branch, kept for offline.
+  const proposals = useQuery({
+    queryKey: keys.branch(branchId, "proposals"),
+    queryFn: branchProposalsQuery(send, merchantId, branchId),
+    enabled: branchId !== "" && merchantId !== "",
+  });
   const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>("all");
   const [open, setOpen] = useState<string | null>(null);
@@ -382,6 +394,11 @@ export function ProductsHome() {
       onAdd={() => {
         say(null);
         router.push("/pro/boutique/produits/types");
+      }}
+      pending={proposals.data?.data.items.filter(isPending).map(pendingOf)}
+      onFollow={(id) => {
+        say(null);
+        router.push({ pathname: PROPOSAL, params: { id } });
       }}
       offline={!online}
     />
@@ -567,8 +584,8 @@ export function ProductsSearch() {
         router.push("/pro/boutique/produits/verifier");
       }}
       onNotListed={() => {
-        // Stage 1's proposal form, until slice 3b's "Ajouter un produit non répertorié".
-        router.navigate("/pro/offres/proposer");
+        // F12, with the search's words and subcategory carried in.
+        router.push({ pathname: PROPOSE, params: { nom: words.trim(), categorie: subcategory ?? "" } });
       }}
       onChangeSearch={() => {
         setWords("");
@@ -585,7 +602,7 @@ export function ProductsVariant() {
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
-  const { id = "" } = useLocalSearchParams<{ id?: string }>();
+  const { id = "", depuis } = useLocalSearchParams<{ id?: string; depuis?: string }>();
   const branchId = context.active?.branch.id ?? "";
   const selection = useSelection(branchId || null);
   const products = useProducts(branchId);
@@ -646,7 +663,9 @@ export function ProductsVariant() {
         // A condition already registered changes nothing there, its availability included (the
         // contract): Mes produits' own picker changes it, so nothing is said for it here.
         void pick(branchId, card, condition, held ? "unknown" : availability).catch(() => undefined);
-        router.back();
+        // Chosen from F12's close references: straight on to F07 to register it, F12 left under it.
+        if (depuis === "proposition") router.replace("/pro/boutique/produits/verifier");
+        else router.back();
       }}
       onUnpick={
         inSelection

@@ -32,8 +32,8 @@ type Actions = {
 };
 
 export type PhotoCardProps = Actions & {
-  /** The façade's photo for an application (the default), or a product's for a catalog proposal
-   * (M07, F34: "Photo du produit"). */
+  /** The façade's photo for an application (the default), or a product's (Stage 1's proposal, F34:
+   * "Photo du produit"). A proposal's reference photo is `src/screens/Proposals.tsx`'s own field. */
   of?: "facade" | "product" | undefined;
   /** Nothing yet; a photo chosen on this screen; the branch's photo already saved. */
   state: "none" | "chosen" | "saved";
@@ -62,6 +62,11 @@ function Problem({ error, words, testID }: { error: AttachError | null | undefin
   );
 }
 
+/** A photo's refusal under its field, said once (F12's and F14's reference photo). */
+export function PhotoProblem({ error, testID }: { error: AttachError | null | undefined; testID: string }) {
+  return <Problem error={error} words={error ? errorWords(error, "photo") : ""} testID={testID} />;
+}
+
 function Title({ title }: { title: string }) {
   return (
     <View style={styles.inline}>
@@ -74,7 +79,7 @@ function Title({ title }: { title: string }) {
 }
 
 /** One of a card's actions: words in forest that act, named with their card for a screen reader. */
-function Action(props: {
+export function AttachAction(props: {
   label: string;
   of?: string | undefined;
   onPress: () => void;
@@ -115,6 +120,7 @@ export function PhotoCard(props: PhotoCardProps) {
           : props.state === "saved"
             ? tp("attach.photoSaved")
             : tp("attach.photoNone");
+  const add = tp(props.requested ? "attach.readable" : "attach.gallery");
   const error = props.error ? errorWords(props.error, "photo") : "";
   return (
     <Card testID={props.testID}>
@@ -124,14 +130,14 @@ export function PhotoCard(props: PhotoCardProps) {
       </Txt>
       {props.state === "chosen" ? (
         <View style={styles.links}>
-          <Action
+          <AttachAction
             label={tp("attach.replace")}
             of={title}
             onPress={props.onGallery}
             disabled={disabled}
             testID={`${props.testID}-replace`}
           />
-          <Action
+          <AttachAction
             label={tp("attach.remove")}
             of={title}
             onPress={props.onRemove}
@@ -140,7 +146,7 @@ export function PhotoCard(props: PhotoCardProps) {
           />
         </View>
       ) : props.state === "saved" && !props.requested ? (
-        <Action
+        <AttachAction
           label={tp("attach.replace")}
           of={title}
           onPress={props.onGallery}
@@ -149,13 +155,8 @@ export function PhotoCard(props: PhotoCardProps) {
         />
       ) : (
         <View style={styles.links}>
-          <Action
-            label={tp(props.requested ? "attach.readable" : "attach.gallery")}
-            onPress={props.onGallery}
-            disabled={disabled}
-            testID={`${props.testID}-gallery`}
-          />
-          <Action
+          <AttachAction label={add} onPress={props.onGallery} disabled={disabled} testID={`${props.testID}-gallery`} />
+          <AttachAction
             label={tp("attach.camera")}
             onPress={props.onCamera}
             disabled={disabled}
@@ -191,14 +192,14 @@ export function DocumentCard(props: DocumentCardProps) {
       </Txt>
       {props.chosen ? (
         <View style={styles.links}>
-          <Action
+          <AttachAction
             label={tp("attach.replace")}
             of={title}
             onPress={props.onPick}
             disabled={disabled}
             testID={`${props.testID}-replace`}
           />
-          <Action
+          <AttachAction
             label={tp("attach.remove")}
             of={title}
             onPress={props.onRemove}
@@ -207,7 +208,7 @@ export function DocumentCard(props: DocumentCardProps) {
           />
         </View>
       ) : (
-        <Action
+        <AttachAction
           label={tp("attach.documentAdd")}
           of={title}
           onPress={props.onPick}

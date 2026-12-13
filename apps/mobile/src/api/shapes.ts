@@ -16,6 +16,9 @@ import type {
   CatalogEntry,
   CatalogEntryPage,
   CatalogProposal,
+  CatalogProposalAnswer,
+  CatalogProposalCreate,
+  CatalogProposalWithdrawal,
   CatalogProposalPage,
   CategoryList,
   CategorySchema,
@@ -60,6 +63,11 @@ export type VariantBody = Static<typeof Variant>;
 export type VariantPageBody = Static<typeof VariantPage>;
 export type ProposalBody = Static<typeof CatalogProposal>;
 export type ProposalPageBody = Static<typeof CatalogProposalPage>;
+/** What `proposeVariant`, `answerCatalogProposal` and `withdrawCatalogProposal` send (requests:
+ * checked at compile time, not by a guard). */
+export type ProposalCreateBody = Static<typeof CatalogProposalCreate>;
+export type ProposalAnswerBody = Static<typeof CatalogProposalAnswer>;
+export type ProposalWithdrawalBody = Static<typeof CatalogProposalWithdrawal>;
 export type StockLineBody = Static<typeof StockLine>;
 export type StockPageBody = Static<typeof StockPage>;
 export type MovementBody = Static<typeof StockMovement>;
@@ -334,7 +342,39 @@ export function isVariant(value: unknown): value is VariantBody {
 /** `GET /v1/catalog/variants`. */
 export const isVariantPage = (value: unknown): value is VariantPageBody => isPageOf(value, isVariant);
 
-const PROPOSAL_STATUSES = ["submitted", "accepted", "matched", "rejected"];
+/** Every status the contract names (slice 2d adds `needs_information` and `withdrawn`): an answer
+ * with one of them is read, never refused, so the merchant's list stays whole once Studio asks. */
+const PROPOSAL_STATUSES = ["submitted", "needs_information", "accepted", "matched", "rejected", "withdrawn"];
+const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
+
+/** A product as the shop described it, or as its latest answer corrected it (slice 2d: its model,
+ * barcode and the category's attributes, each optional). */
+const isProposed = (value: unknown) =>
+  isObject(value) &&
+  isText(value.product_name) &&
+  isText(value.category_id) &&
+  isOptionalText(value.brand) &&
+  isOptionalText(value.grade) &&
+  isOptionalText(value.model) &&
+  isOptionalText(value.gtin) &&
+  isPack(value.pack) &&
+  isListOf(value.specs, isSpec) &&
+  isOptional(value.attributes, (attributes) => isListOf(attributes, isAttributeValue));
+
+/** Studio's request for information, or the shop's answer to it. */
+const isExchange = (value: unknown) =>
+  isObject(value) &&
+  oneOf("request", "answer")(value.kind) &&
+  typeof value.message === "string" &&
+  isOptional(value.corrected, isProposed) &&
+  isInstant(value.at);
+
+/** What an approval or a match did at the branch: registered, or not with the first reason. */
+const isProposalRegistration = (value: unknown) =>
+  isObject(value) &&
+  ((value.outcome === "registered" && isText(value.branch_product_id)) ||
+    (value.outcome === "not_registered" &&
+      oneOf("no_consent", "not_as_described", "condition_not_allowed", "not_authorized")(value.reason)));
 
 /** A proposed product and Studio's decision, as its merchant sees it (M07: track review). */
 export function isCatalogProposal(value: unknown): value is ProposalBody {
@@ -342,18 +382,20 @@ export function isCatalogProposal(value: unknown): value is ProposalBody {
     isObject(value) &&
     isText(value.id) &&
     isBranchRef(value.branch) &&
-    isObject(value.proposed) &&
-    isText(value.proposed.product_name) &&
-    isText(value.proposed.category_id) &&
-    isPack(value.proposed.pack) &&
-    isListOf(value.proposed.specs, isSpec) &&
+    isProposed(value.proposed) &&
     isListOf(value.photos, (photo) => isObject(photo) && isText(photo.id)) &&
     typeof value.status === "string" &&
     PROPOSAL_STATUSES.includes(value.status) &&
     isOptional(value.variant, isVariantRef) &&
     isOptional(value.reason, (reason) => typeof reason === "string") &&
     isText(value.created_at) &&
-    isOptional(value.decided_at, isText)
+    isOptional(value.decided_at, isInstant) &&
+    isOptional(value.version, (version) => isWhole(version, 1)) &&
+    isOptional(value.condition, isCondition) &&
+    isOptional(value.consented_at, isInstant) &&
+    isOptional(value.exchanges, (exchanges) => isListOf(exchanges, isExchange)) &&
+    isOptional(value.current, isProposed) &&
+    isOptional(value.registration, isProposalRegistration)
   );
 }
 
@@ -466,13 +508,23 @@ export function isStaffGrantList(value: unknown): value is StaffGrantListBody {
 }
 
 // Slice 3a: catalog v2 and Mes produits (M07; cat §2, §5; T64, T65, T71).
+const ATTRIBUTE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+/** An attribute's value as its type has it (the contract's): a choice's key, a finite number, a
+ * yes or no; anything else is refused, never kept (slice 3b keeps a proposal's values). */
+const isTypedValue = (type: unknown, value: unknown) =>
+  type === "choice"
+    ? typeof value === "string" && ATTRIBUTE_KEY.test(value)
+    : type === "number"
+      ? typeof value === "number" && Number.isFinite(value)
+      : type === "boolean" && typeof value === "boolean";
 const isAttributeValue = (value: unknown) =>
   isObject(value) &&
   oneOf("choice", "number", "boolean")(value.type) &&
   isText(value.key) &&
   typeof value.label === "string" &&
   typeof value.display === "string" &&
-  typeof value.on_card === "boolean";
+  typeof value.on_card === "boolean" &&
+  isTypedValue(value.type, value.value);
 const isImageSize = (value: unknown) =>
   isObject(value) && isWhole(value.width, 1) && typeof value.url === "string" && value.url.startsWith("https://");
 /** A Studio-approved photograph (T71): exact or representative, labelled so, at least one size. */

@@ -284,6 +284,134 @@ export const labProducts = {
   doneAt: "2026-12-02T09:10:00.000Z",
 };
 
+/** A missing product's proposal (slice 3b), as handoff 3's part 2 F12 to F15 draw it at Maison Awa ·
+ * Gounghin: the cotton polo in size L, which the catalog lacks beside S and M; proposed new with the
+ * shop's consent, Studio's question about its label, the shop's answer, then its approval and its
+ * registration, once. In the shapes src/api/proposals.ts keeps; the reference photo by id alone. */
+const poloSchema = [
+  {
+    type: "choice" as const,
+    key: "taille",
+    label: "Taille",
+    choices: [
+      { value: "s", label: "S" },
+      { value: "m", label: "M" },
+      { value: "l", label: "L" },
+    ],
+  },
+  {
+    type: "choice" as const,
+    key: "matiere",
+    label: "Matière",
+    choices: [
+      { value: "coton", label: "Coton" },
+      { value: "polyester", label: "Polyester" },
+    ],
+  },
+];
+const poloL = {
+  category_id: "cat_polos",
+  product_name: "Polo en coton",
+  pack: { count: 1 },
+  specs: [],
+  attributes: [
+    { type: "choice" as const, key: "taille", label: "Taille", display: "L", value: "l" },
+    { type: "choice" as const, key: "matiere", label: "Matière", display: "Coton", value: "coton" },
+  ],
+};
+const awaGounghin = { id: "br_maison_awa_gounghin", merchant_id: maisonAwa.id, name: "Maison Awa", zone: gounghin };
+const asked = {
+  kind: "request" as const,
+  message: "La taille L est-elle lisible sur l’étiquette\u00A0? Vous pouvez joindre une photo de cette étiquette.",
+  at: "2026-12-02T10:00:00.000Z",
+};
+const answered = {
+  kind: "answer" as const,
+  message: "L’étiquette indique L et coton.",
+  at: "2026-12-02T10:20:00.000Z",
+};
+const proposal = {
+  id: "cpr_polo_l",
+  branch: awaGounghin,
+  proposed: poloL,
+  photos: [{ id: "upl_etiquette" }],
+  status: "submitted" as const,
+  created_at: "2026-12-02T09:05:00.000Z",
+  version: 1,
+  condition: "new" as const,
+  consented_at: "2026-12-02T09:05:00.000Z",
+  exchanges: [] as { kind: "request" | "answer"; message: string; at: string }[],
+};
+const decided = {
+  ...proposal,
+  version: 4,
+  decided_at: "2026-12-02T11:00:00.000Z",
+  exchanges: [asked, answered],
+};
+
+export const labProposals = {
+  /** F12's categories as it names them, and the polos' published attributes. */
+  categories: [
+    { id: "cat_tv", name: "Électronique · Téléviseurs" },
+    { id: "cat_polos", name: "Vêtements · Polos" },
+  ],
+  polos: "Vêtements · Polos",
+  schema: poloSchema,
+  /** F14's question. */
+  request: asked,
+  /** F12 as drawn: the name, the category, size L, cotton, Neuf, the consent ticked. */
+  fields: {
+    category: "cat_polos",
+    product: "Polo en coton",
+    brand: "",
+    model: "",
+    container: "",
+    size: "",
+    unit: null,
+    count: "1",
+    condition: "new" as const,
+    consent: true,
+    attributes: { taille: "l", matiere: "coton" },
+  },
+  submitted: proposal,
+  /** F14: Studio's question, waiting for the answer. */
+  asked: { ...proposal, status: "needs_information" as const, version: 2, exchanges: [asked] },
+  /** The proposal waiting again after the shop's answer (built from components). */
+  answered: { ...proposal, version: 3, exchanges: [asked, answered] },
+  /** F15: approved and registered once, active, its availability unknown. */
+  approved: {
+    ...decided,
+    status: "accepted" as const,
+    variant: { id: "var_polo_l", label: "Polo en coton · Taille L · coton" },
+    registration: { outcome: "registered" as const, branch_product_id: "bpr_polo_l" },
+  },
+  registered: {
+    id: "bpr_polo_l",
+    variant: { id: "var_polo_l", title: "Polo en coton", attributes: [poloSize("L"), cotton] },
+    archived: false,
+    condition: "new" as const,
+    state: "active" as const,
+    availability: "unknown" as const,
+    confirmed_at: "2026-12-02T11:00:00.000Z",
+    version: 1,
+  },
+  /** Merged into an existing variant that differs from the description: not registered (cat §6.1). */
+  unregistered: {
+    ...decided,
+    status: "matched" as const,
+    variant: { id: "var_polo_l", label: "Polo en coton · Taille L · coton" },
+    registration: { outcome: "not_registered" as const, reason: "not_as_described" as const },
+  },
+  rejected: {
+    ...decided,
+    status: "rejected" as const,
+    reason: "Cette référence existe déjà\u00A0: Polo en coton · Taille L · coton.",
+  },
+  withdrawn: { ...proposal, status: "withdrawn" as const, version: 2 },
+  /** The screens' now: after Studio decided. */
+  now: "2026-12-02T11:30:00.000Z",
+};
+
 /** Trouve-moi ça's data (slice 4a), as handoff 3's part 1 F02 to F05 draw B05 for Ben: the family
  * "Téléviseur 43 pouces" and its Hisense and TCL models, none with an approved photograph yet (the
  * labelled placeholder, FQ56), counted in his zones (3 for the family, 2 for each model), in the

@@ -1,10 +1,8 @@
 // M07 and M11 as a person uses them (docs/plans/stage-1-app-pro-catalog-stock.md), over Expo
 // Router's testing library and the fake API in tests/fake-api.ts:
 // - the search sends 2 characters or more once the typing settles; each result names its pack; no
-//   result offers the proposal; "Je ne trouve pas mon produit" only for a role that may propose;
-// - a proposal is checked on the phone, then sent once with its key, the same key after a lost
-//   answer (T54), its photo first to the signed URL for the branch's merchant (T14), kept by id
-//   alone; "Garder le brouillon" keeps it for its branch, and M03 asks about it;
+//   result offers the proposal; "Je ne trouve pas mon produit" only for a role that may propose (the
+//   proposal itself, Mes produits' F12 since slice 3b, is tests/proposals.test.tsx);
 // - choosing a reference opens its count; a count sends the line's version (0 for a new article),
 //   and a count against a line that moved is shown again with the number typed (T22);
 // - a discrepancy takes units below stock on hand, with what happened; the server's refusals said;
@@ -13,7 +11,6 @@
 // - after ADR-052, a line is a variant in one condition: each named, read, moved and keyed by both;
 //   a count of an article held in neither asks the condition when the catalog allows two.
 import { dehydrate, onlineManager } from "@tanstack/react-query";
-import { formatDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { readFileSync } from "node:fs";
@@ -24,7 +21,7 @@ import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { CATALOG_TASKS } from "../src/pro/CatalogFlow.tsx";
-import { draftFor, forgetDrafts } from "../src/pro/drafts.ts";
+import { forgetDrafts } from "../src/pro/drafts.ts";
 import {
   addMerchant,
   app,
@@ -33,7 +30,6 @@ import {
   held,
   HISENSE,
   installFakeApi,
-  photoOf,
   pissy,
   refusal,
   removeFakeApi,
@@ -43,11 +39,9 @@ import {
   SERVER_TIME,
   session,
   stockAt,
-  STORAGE,
   TV,
   world,
 } from "./fake-api.ts";
-import { nextPhoto } from "./files.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -127,25 +121,6 @@ const savedCache = () =>
     asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
   );
 
-async function fillProposal() {
-  await fireEvent.press(await screen.findByTestId("propose-category-cat_alimentation"));
-  await fireEvent.changeText(screen.getByTestId("propose-product"), "  Savon de Marseille ");
-  await fireEvent.changeText(screen.getByTestId("propose-brand"), "Le Chat");
-  await fireEvent.changeText(screen.getByTestId("propose-container"), "carton");
-  await fireEvent.changeText(screen.getByTestId("propose-size"), "1,5");
-  await fireEvent.press(screen.getByTestId("propose-unit-kg"));
-  await fireEvent.changeText(screen.getByTestId("propose-count"), "4");
-  await fireEvent.changeText(screen.getByTestId("propose-variant"), "Parfum citron");
-}
-
-const PROPOSED = {
-  category_id: "cat_alimentation",
-  product_name: "Savon de Marseille",
-  brand: "Le Chat",
-  pack: { count: 4, container: "carton", size: { value: 1.5, unit: "kg" } },
-  specs: [{ key: "variante", label: "Variante", value: "Parfum citron" }],
-};
-
 test("M06's Catalogue partagé opens M07; the search waits for 2 characters and for the typing to settle, and each result names its pack", async () => {
   const router = await openAs("/pro/offres");
   await fireEvent.press(await screen.findByTestId("pro-catalog"));
@@ -173,179 +148,6 @@ test("M06's Catalogue partagé opens M07; the search waits for 2 characters and 
   expect(savedCache()).not.toContain('"catalog"');
 });
 
-test("no exact reference: F15's panel, and Je ne trouve pas mon produit opens the proposal", async () => {
-  const router = await openAs("/pro/offres/catalogue");
-  await search("ventilateur");
-  expect(await screen.findByTestId("catalog-none")).toBeTruthy();
-  expect(screen.getByText(tp("catalog.noneTitle"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("catalog-not-found"));
-  expect(await screen.findByTestId("propose")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/offres/proposer");
-});
-
-test("the proposal is checked on the phone first: the category, the product, the variant, and an amount with its unit", async () => {
-  await openAs("/pro/offres/proposer");
-  await fireEvent.press(await screen.findByTestId("propose-send"));
-  expect(screen.getByTestId("propose-category-error")).toBeTruthy();
-  expect(screen.getByText(tp("catalog.errors.product"))).toBeTruthy();
-  expect(screen.getByText(tp("catalog.errors.variant"))).toBeTruthy();
-
-  await fireEvent.changeText(screen.getByTestId("propose-size"), "25");
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(screen.getByTestId("propose-unit-error")).toBeTruthy();
-  await fireEvent.changeText(screen.getByTestId("propose-size"), "0");
-  await fireEvent.changeText(screen.getByTestId("propose-count"), "0");
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(screen.getByText(tp("catalog.errors.size"))).toBeTruthy();
-  expect(screen.getByText(tp("catalog.errors.count"))).toBeTruthy();
-  expect(writesSent()).toEqual([]);
-});
-
-test("Enregistrer la proposition sends it once from the active branch, with the same key after a lost answer, then F35 and the proposal", async () => {
-  await openAs("/pro/offres/proposer");
-  await fillProposal();
-  reply("POST /v1/catalog/proposals", lostAfterDone);
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByTestId("propose-stopped")).toBeTruthy();
-  // What was typed stays on the screen for the retry, held as it was sent: nobody knows yet whether
-  // the server has it, so the retry must be the same proposal.
-  expect(screen.getByTestId("propose-product").props.value).toBe("  Savon de Marseille ");
-  expect(screen.getByTestId("propose-product").props.editable).toBe(false);
-  expect(screen.getByTestId("propose-category-cat_alimentation").props.accessibilityState).toMatchObject({
-    disabled: true,
-  });
-  expect(screen.getByTestId("propose-keep").props.accessibilityState).toMatchObject({ disabled: true });
-  await fireEvent.press(screen.getByTestId("propose-retry"));
-
-  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  const [first, second] = sent("POST", "/v1/catalog/proposals");
-  expect(sent("POST", "/v1/catalog/proposals")).toHaveLength(2);
-  expect(first?.body).toEqual({ branch_id: BRANCH, proposed: PROPOSED });
-  expect(second?.key).toBe(first?.key);
-  // The server did it once.
-  expect(world.proposals).toHaveLength(1);
-  expect(screen.getByText(tp("catalog.sentStatus"))).toBeTruthy();
-  expect(screen.getByText(`Le Chat · Parfum citron · 4 × carton de 1,5${NBSP}kg`)).toBeTruthy();
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
-  expect(
-    screen.getByText(tp("catalog.sentAt", { when: formatDateTime(SERVER_TIME, { now: SERVER_TIME }) })),
-  ).toBeTruthy();
-
-  await fireEvent.press(screen.getByTestId("proposal-see"));
-  expect(await screen.findByTestId("proposal-view")).toBeTruthy();
-  expect(screen.getByText("Alimentation")).toBeTruthy();
-  expect(screen.getByText(`4 × carton de 1,5${NBSP}kg`)).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("proposal-back"));
-  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  expect(await screen.findByTestId("catalog-proposal-prp_1")).toBeTruthy();
-  expect(screen.getByText(tp("catalog.status.submitted"))).toBeTruthy();
-  // The proposals are kept for offline reading.
-  expect(savedCache()).toContain('"proposals"');
-});
-
-test("a proposal's photo goes first to the signed URL for the merchant, and the proposal keeps it by id alone", async () => {
-  await openAs("/pro/offres/proposer");
-  await fillProposal();
-  nextPhoto({ name: "savon.jpg", size: 120_000 });
-  await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
-  expect(await screen.findByText(tp("attach.productChosen"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-
-  const [ticket] = sent("POST", "/v1/uploads");
-  expect(ticket?.body).toEqual({
-    purpose: "catalog_photo",
-    content_type: "image/jpeg",
-    byte_size: 120_000,
-    merchant_id: "mer_1",
-  });
-  expect(world.calls.filter((call) => call.host === STORAGE)).toHaveLength(1);
-  const [proposal] = sent("POST", "/v1/catalog/proposals");
-  expect(proposal?.body).toEqual({ branch_id: BRANCH, proposed: PROPOSED, photo_upload_ids: ["upl_1"] });
-  const address = photoOf("upl_1").url;
-  const kept = queryClient.getQueryData<{ data: { items: { photos: unknown[] }[] } }>(
-    keys.merchant("mer_1", "proposals"),
-  );
-  expect(kept?.data.items[0]?.photos).toEqual([{ id: "pho_upl_1" }]);
-  expect(savedCache()).not.toContain(address);
-  expect(savedCache()).not.toContain("ticket-sentinel");
-});
-
-test("a photo the server refuses for the proposal is said on its card, and the proposal waits", async () => {
-  await openAs("/pro/offres/proposer");
-  await fillProposal();
-  nextPhoto({ name: "savon.jpg", size: 120_000 });
-  await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
-  reply("POST /v1/catalog/proposals", refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" }));
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByText(tp("attach.errors.slow"))).toBeTruthy();
-  expect(screen.getByTestId("propose")).toBeTruthy();
-  // The retry doesn't send the file again: the server has it.
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  expect(sent("POST", "/v1/uploads")).toHaveLength(1);
-});
-
-test("a public text the server refuses is said on its field (T13)", async () => {
-  await openAs("/pro/offres/proposer");
-  await fillProposal();
-  reply("POST /v1/catalog/proposals", refusal(422, "INVALID_REQUEST", { param: "proposed.product_name" }));
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByText(tp("catalog.errors.noNumber"))).toBeTruthy();
-});
-
-test("Garder le brouillon keeps the proposal on this phone for its branch, sends nothing, and comes back filled; M03 asks about it", async () => {
-  await openAs("/pro/offres/catalogue");
-  await fireEvent.press(await screen.findByTestId("catalog-not-found"));
-  await fillProposal();
-  await fireEvent.press(screen.getByTestId("propose-keep"));
-  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
-  expect(writesSent()).toEqual([]);
-  await fireEvent.press(screen.getByTestId("catalog-not-found"));
-  expect((await screen.findByTestId("propose-variant")).props.value).toBe("Parfum citron");
-  // Deleting the draft from M03's question empties it.
-  draftFor(BRANCH)?.discard();
-});
-
-test("a kept proposal comes back after the app starts again, from what the phone kept, for its session alone (T52)", async () => {
-  const first = await openAs("/pro/offres/catalogue");
-  await fireEvent.press(await screen.findByTestId("catalog-not-found"));
-  await fillProposal();
-  await fireEvent.press(screen.getByTestId("propose-keep"));
-  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  const note = JSON.parse(SecureStore.__items.get("mb.pro.proposals.v1") ?? "null") as {
-    tag: string;
-    drafts: Record<string, { variant: string }>;
-  };
-  expect(note).toMatchObject({ tag: "tag-ben", drafts: { [BRANCH]: { product: "  Savon de Marseille " } } });
-  // The photo is never kept, nor anything but the form's words.
-  expect(Object.keys(note.drafts[BRANCH] ?? {}).sort()).toEqual(
-    ["brand", "category", "container", "count", "product", "size", "unit", "variant"].sort(),
-  );
-  // What comes back is what the phone kept.
-  const changed = { ...note, drafts: { [BRANCH]: { ...note.drafts[BRANCH], variant: "Parfum lavande" } } };
-  SecureStore.__items.set("mb.pro.proposals.v1", JSON.stringify(changed));
-  await first.unmount();
-  const again = await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
-  expect((await screen.findByTestId("propose-variant")).props.value).toBe("Parfum lavande");
-  expect(draftFor(BRANCH)?.kind).toBe("proposal");
-  await again.unmount();
-
-  // Another session's note is deleted, never read.
-  SecureStore.__items.set("mb.pro.proposals.v1", JSON.stringify({ ...changed, tag: "tag-other" }));
-  await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
-  expect((await screen.findByTestId("propose-variant")).props.value).toBe("");
-  expect(SecureStore.__items.has("mb.pro.proposals.v1")).toBe(false);
-});
-
-test("a role that doesn't manage branches proposes without a photo: the server takes none from it", async () => {
-  staff(["answer_requests", "adjust_stock"]);
-  await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
-  expect(await screen.findByTestId("propose-product")).toBeTruthy();
-  expect(screen.queryByTestId("propose-photo-gallery")).toBeNull();
-});
-
 test("offline, the search says so at once instead of waiting, and sends nothing (T52)", async () => {
   await openAs("/pro/offres/catalogue");
   expect(await screen.findByTestId("catalog-short")).toBeTruthy();
@@ -357,43 +159,6 @@ test("offline, the search says so at once instead of waiting, and sends nothing 
   expect(screen.queryByTestId("catalog-loading")).toBeNull();
   expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
   expect(searches()).toEqual([]);
-});
-
-test("a decided proposal shows Studio's answer: the reason for a refusal, the reference for a match", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  const branch = world.pro.branches[0]?.branch;
-  if (!branch) throw new Error("no branch");
-  world.proposals.push(
-    {
-      id: "prp_9",
-      branch,
-      proposed: { ...PROPOSED, brand: undefined, pack: { count: 1 } },
-      photos: [],
-      status: "rejected",
-      reason: "Ce produit existe déjà sous un autre nom.",
-      created_at: "2026-12-08T09:00:00.000Z",
-      decided_at: "2026-12-08T10:00:00.000Z",
-    },
-    {
-      id: "prp_8",
-      branch,
-      proposed: PROPOSED,
-      photos: [],
-      status: "matched",
-      variant: { id: RIZ.id, label: RIZ.label },
-      created_at: "2026-12-07T09:00:00.000Z",
-      decided_at: "2026-12-07T10:00:00.000Z",
-    },
-  );
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/offres/proposition?id=prp_9" });
-  expect(await screen.findByTestId("proposal-view")).toBeTruthy();
-  expect(screen.getByText(tp("catalog.status.rejected"))).toBeTruthy();
-  expect(screen.getByText("Ce produit existe déjà sous un autre nom.")).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("proposal-back"));
-  await fireEvent.press(await screen.findByTestId("catalog-proposal-prp_8"));
-  expect(await screen.findByText(RIZ.label)).toBeTruthy();
-  expect(screen.getByText(tp("catalog.status.matched"))).toBeTruthy();
 });
 
 test("choosing a reference opens its count in Boutique; the first count sends version 0, then its history shows the initial count", async () => {
@@ -793,7 +558,7 @@ test("a role without the right to manage stock sees F11 at the stock, no read of
   expect(screen.queryByText(tp("catalog.check"))).toBeNull();
 });
 
-test("a cashier searches the catalog but is offered no proposal, and a typed link goes back to the search (the api lane's catalog.propose)", async () => {
+test("a cashier searches the catalog but is offered no proposal, and a typed link goes back to Mes produits (the api lane's catalog.propose)", async () => {
   staff(["confirm_pickups"], ["cashier"]);
   const router = await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
   await search("riz");
@@ -805,7 +570,8 @@ test("a cashier searches the catalog but is offered no proposal, and a typed lin
   await act(() => {
     navigation.push("/pro/offres/proposer");
   });
-  expect(router.getPathname()).toBe("/pro/offres/catalogue");
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
   expect(sent("POST", "/v1/catalog/proposals")).toEqual([]);
 });
 
