@@ -73,6 +73,8 @@ beforeEach(() => {
   vi.mocked(mockCookie).mockResolvedValue("code=201");
 });
 
+const PROPOSAL = "cpr_telesahel_43ts";
+
 describe("a proposal's forms", () => {
   it("go back to the proposal read again, whatever the step sent", async () => {
     for (const previous of [null, matchForm, { view: "recorded", record: {}, at: "" }]) {
@@ -85,9 +87,9 @@ describe("a proposal's forms", () => {
     for (const view of ["approve", "match", "request_information", "reject"] as const) {
       const opened = await proposalStep(
         { view: "proposal" },
-        formData({ intent: "open", form: view, proposal: "cpr_telesahel_43ts" }),
+        formData({ intent: "open", form: view, proposal: "cpr_telesahel_43ts", version: "3" }),
       );
-      expect(opened).toMatchObject({ view, proposal: "cpr_telesahel_43ts", draft: { outcome: view } });
+      expect(opened).toMatchObject({ view, proposal: "cpr_telesahel_43ts", draft: { outcome: view }, seen: 3 });
     }
     expect(
       await proposalStep({ view: "proposal" }, formData({ intent: "open", form: "accept", proposal: "cpr_x" })),
@@ -106,7 +108,14 @@ describe("a proposal's forms", () => {
     called.mockResolvedValueOnce({ ok: true, status: 200, data: { items: [] } });
     const state = await proposalStep(
       matchForm,
-      formData({ intent: "search", q: "tele", variant: "", as_described: "oui", reason: "Même TV" }),
+      formData({
+        intent: "search",
+        proposal: PROPOSAL,
+        q: "tele",
+        variant: "",
+        as_described: "oui",
+        reason: "Même TV",
+      }),
     );
     expect(called).toHaveBeenCalledWith(
       "listStudioCatalog",
@@ -117,6 +126,15 @@ describe("a proposal's forms", () => {
       draft: { asDescribed: true, reason: "Même TV" },
       search: { q: "tele", results: [] },
     });
+  });
+
+  it("do nothing from a form sent for another proposal than the step's", async () => {
+    for (const intent of ["search", "decide"]) {
+      const sent = formData({ intent, proposal: "cpr_autre", version: "3", q: "tele", variant: "var_x", reason: "x" });
+      expect(await proposalStep(matchForm, sent)).toBe(matchForm);
+      expect(await proposalStep(matchForm, formData({ intent, version: "3", q: "tele", reason: "x" }))).toBe(matchForm);
+    }
+    expect(called).not.toHaveBeenCalled();
   });
 
   it("search nothing from a form that doesn't choose a variant", async () => {
@@ -133,7 +151,13 @@ describe("a proposal's forms", () => {
     });
     const state = await proposalStep(
       askForm,
-      formData({ intent: "decide", version: "3", message: "Le Wi-Fi est-il intégré ?", variant: "var_x" }),
+      formData({
+        intent: "decide",
+        proposal: PROPOSAL,
+        version: "3",
+        message: "Le Wi-Fi est-il intégré ?",
+        variant: "var_x",
+      }),
     );
     expect(called).toHaveBeenCalledWith(
       "decideCatalogSubmission",
@@ -148,8 +172,15 @@ describe("a proposal's forms", () => {
   });
 
   it("send nothing without a version, reading the proposal again; nothing from a step that isn't a form", async () => {
-    const state = await proposalStep(askForm, formData({ intent: "decide", version: "", message: "Lequel ?" }));
-    expect(state).toMatchObject({ view: "request_information", draft: { message: "Lequel ?" } });
+    const state = await proposalStep(
+      askForm,
+      formData({ intent: "decide", proposal: PROPOSAL, version: "", message: "Lequel ?" }),
+    );
+    expect(state).toMatchObject({
+      view: "request_information",
+      draft: { message: "Lequel ?" },
+      problem: { kind: "noVersion" },
+    });
     expect(refresh).toHaveBeenCalledTimes(1);
     const recorded = { view: "recorded", record: {}, at: "" };
     expect(await proposalStep(recorded, formData({ intent: "decide", version: "3", reason: "x" }))).toBe(recorded);
@@ -166,14 +197,20 @@ describe("a proposal's forms", () => {
     await expect(
       proposalStep(
         matchForm,
-        formData({ intent: "decide", version: "3", variant: "var_telesahel_43ts", reason: "Même TV" }),
+        formData({
+          intent: "decide",
+          proposal: PROPOSAL,
+          version: "3",
+          variant: "var_telesahel_43ts",
+          reason: "Même TV",
+        }),
       ),
     ).rejects.toThrow("redirect /connexion?motif=session");
     expect(endSession).toHaveBeenCalledTimes(1);
     vi.mocked(sessionState).mockResolvedValueOnce(null);
-    await expect(proposalStep(matchForm, formData({ intent: "decide", reason: "x" }))).rejects.toThrow(
-      "redirect /connexion",
-    );
+    await expect(
+      proposalStep(matchForm, formData({ intent: "decide", proposal: PROPOSAL, reason: "x" })),
+    ).rejects.toThrow("redirect /connexion");
   });
 });
 

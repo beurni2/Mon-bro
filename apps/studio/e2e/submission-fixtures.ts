@@ -365,6 +365,17 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
       param: "entry_id",
     },
   },
+  // A message the API won't take though Studio let it through: INVALID_REQUEST naming `message`.
+  "web-message-refused": {
+    ...decision,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_message_refused",
+      param: "message",
+    },
+  },
   // The buyer's suggestion waiting for an answer, then answered with a correction.
   "web-suggestion-asked": { ...suggestion, body: suggestionAsked },
   "web-suggestion-answered": { ...suggestion, body: suggestionAnswered },

@@ -88,11 +88,12 @@ const START: ProposalState = { view: "proposal" };
 type VariantForm = FormState & { readonly view: "approve" | "match" };
 const isVariantForm = (state: FormState): state is VariantForm => state.view === "approve" || state.view === "match";
 
-/** What the page shows for a state: a form whose proposal changed into one that no longer waits for
- * Studio shows the conflict (F33) in its place. */
+/** What the page shows for a state: a form whose proposal, read again, no longer waits for Studio
+ * (a conflict, or a key the API says a decision was made under) shows the conflict (F33) in its
+ * place. */
 function screenOf(state: ProposalState, proposal: ProposalBody): ProposalState["view"] | "conflict" {
   if (state.view === "proposal" || state.view === "recorded" || state.view === "refused") return state.view;
-  return state.problem?.kind === "changed" && !decidable(proposal.status) ? "conflict" : state.view;
+  return decidable(proposal.status) ? state.view : "conflict";
 }
 
 export function ProposalFlow({
@@ -124,14 +125,17 @@ export function ProposalFlow({
   useEffect(() => {
     const moved = shown.current !== screen;
     shown.current = screen;
-    // The button pressed was disabled while the step ran, so focus would be lost: a step that
-    // failed and stayed shows what went wrong (a variant refused, at its field), a new step its
-    // title (T51). A search keeps the focus on its results.
-    const problem = screen !== "conflict" && "problem" in state ? state.problem : undefined;
+    // The button pressed was disabled while the step ran, so focus would be lost: a send that lacked
+    // something leaves it to the form (useDraft focuses the field); a step that failed and stayed
+    // shows what went wrong (a variant refused, at its field), a new step its title (T51). A search
+    // keeps the focus on its results.
+    const form = screen !== "conflict" && "command" in state ? state : undefined;
+    if (form?.missing !== undefined && form.missing.length > 0) return;
+    const problem = form?.problem;
     if (problem !== undefined) {
       document.getElementById(problem.kind === "entry" ? "variant-error" : "problem-title")?.focus();
     } else if (moved) title.current?.focus();
-    else if ("search" in state) document.getElementById("results-title")?.focus();
+    else if (form?.search !== undefined) document.getElementById("results-title")?.focus();
   }, [state, screen]);
 
   const today = now ?? proposal.decided_at ?? proposal.created_at;
@@ -375,7 +379,7 @@ function ShopExchanges({ shared }: { readonly shared: Shared }) {
 /** The heading a decision's text takes: a rejection's reason is what the shop reads; an approval's
  * or a match's note is one it never sees. */
 const reasonHeading = (status: ProposalStatus) =>
-  t(status === "rejected" ? "catalog.proposal.reason" : "catalog.proposal.note");
+  t(status === "rejected" ? "catalog.proposal.reason" : "catalog.form.noteLabel");
 
 /** The decision as the API recorded it: the variant approved or matched, when, by whom, whether
  * Studio found it as described (FQ79), the registration exactly as the API answered it (cat §6.2),
@@ -459,6 +463,7 @@ function ReviewCard(shared: Shared) {
         <form action={shared.act} className="decision">
           <input type="hidden" name="intent" value="open" />
           <input type="hidden" name="proposal" value={proposal.id} />
+          <input type="hidden" name="version" value={proposal.version} />
           <button type="submit" name="form" value="approve" className="primary" disabled={shared.pending}>
             {t("catalog.proposal.approve")}
           </button>
@@ -560,30 +565,59 @@ function ProposalView(shared: Shared) {
 
 /** What a decision's step didn't get through, with the request's reference when there is one. A
  * decision that got no answer may have been recorded, and its retry with nothing changed gets the
- * first receipt (T54). A variant refused is said at its field instead. */
-function ProblemPanel({ problem }: { readonly problem: Problem | undefined }) {
-  if (problem === undefined || problem.kind === "entry") return null;
-  const unknown = problem.kind === "unreachable";
+ * first receipt (T54); while one is in doubt (`unanswered`), the panel says so whatever came after
+ * (a search, a refusal, a conflict), and never that nothing was recorded. A variant refused is said
+ * at its field instead. */
+function ProblemPanel({
+  problem,
+  unanswered,
+}: {
+  readonly problem: Problem | undefined;
+  readonly unanswered: boolean;
+}) {
+  const kind = problem?.kind;
+  if (kind === undefined || kind === "entry") {
+    // Nothing else to say, or said at the variant's field: the panel only keeps the doubt.
+    if (!unanswered) return null;
+    return (
+      <StatusPanel
+        tone="critical"
+        role="alert"
+        titleId="problem-title"
+        level={3}
+        title={t("catalog.problem.unknownTitle")}
+      >
+        <p>{t(kind === "entry" ? "catalog.problem.earlier" : "catalog.problem.unknown")}</p>
+      </StatusPanel>
+    );
+  }
+  const title =
+    kind === "unreachable"
+      ? "catalog.problem.unknownTitle"
+      : unanswered && kind === "refused"
+        ? "catalog.problem.doubtTitle"
+        : "catalog.problem.decideTitle";
   return (
-    <StatusPanel
-      tone="critical"
-      role="alert"
-      titleId="problem-title"
-      level={3}
-      title={t(unknown ? "catalog.problem.unknownTitle" : "catalog.problem.decideTitle")}
-    >
-      {problem.kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
-      {problem.kind === "gone" ? <p>{t("catalog.problem.gone")}</p> : null}
-      {problem.kind === "changed" ? <p>{t("catalog.problem.changed")}</p> : null}
-      {problem.kind === "refused" ? (
+    <StatusPanel tone="critical" role="alert" titleId="problem-title" level={3} title={t(title)}>
+      {kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
+      {kind === "gone" ? <p>{t("catalog.problem.gone")}</p> : null}
+      {kind === "noVersion" ? <p>{t("catalog.proposal.noVersion")}</p> : null}
+      {problem?.kind === "changed" ? (
         <>
-          <p>{t("common.unchangedRefused")}</p>
+          <p>{t("catalog.problem.changed")}</p>
+          {problem.unticked ? <p>{t("catalog.problem.unticked")}</p> : null}
+        </>
+      ) : null}
+      {problem?.kind === "refused" ? (
+        <>
+          <p>{t(unanswered ? "catalog.problem.refused" : "common.unchangedRefused")}</p>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
-      {problem.kind === "unreachable" || problem.kind === "refused" ? (
-        <p className="secondary">{t("common.help")}</p>
+      {kind !== "unreachable" && kind !== "gone" ? (
+        <p>{t(unanswered ? "catalog.problem.earlier" : "catalog.problem.nothing")}</p>
       ) : null}
+      {kind === "unreachable" || kind === "refused" ? <p className="secondary">{t("common.help")}</p> : null}
     </StatusPanel>
   );
 }
@@ -600,17 +634,32 @@ function useDraft(state: FormState, visible?: ReadonlySet<string>) {
   const sentLacking = state.missing ?? [];
   // The send stays disabled while something lacks, so once a text was left every field that lacks
   // says so, not only that one.
-  const shows = (field: Missing) => lacking.includes(field) && (sentLacking.includes(field) || touched);
+  const lacks = (field: Missing) => lacking.includes(field) && (sentLacking.includes(field) || touched);
+  // A text the API refused though the page let it through: said at its field until it's changed.
+  const refusedText = (field: Missing) =>
+    (field === "message" || field === "reason") &&
+    sentLacking.includes(field) &&
+    !lacking.includes(field) &&
+    draft[field] === state.draft[field];
+  const shows = (field: Missing) => lacks(field) || refusedText(field);
   useEffect(() => {
-    // After a send that lacked something, focus its first field.
+    // After a send that lacked something, focus its first field; a variant with no choice on the
+    // page yet, its search.
     const firstField = state.missing?.[0];
-    if (firstField !== undefined) document.getElementById(`field-${firstField}`)?.focus();
+    if (firstField === undefined) return;
+    const target =
+      document.getElementById(`field-${firstField}`) ??
+      (firstField === "variant" ? document.getElementById("q") : null);
+    target?.focus();
   }, [state]);
   return {
     draft,
     setDraft,
     lacking,
     shows,
+    /** The words under a field: the API's refusal of its text, else what it lacks. */
+    missingText: (field: Missing, lackingText: string) =>
+      refusedText(field) ? t("catalog.form.textRefused") : lackingText,
     leave: () => {
       setTouched(true);
     },
@@ -644,10 +693,19 @@ function FormButtons({
   /** True once the page runs and the draft lacks something: the send waits for it. */
   readonly blocked: boolean;
 }) {
+  const noVersion = shared.proposal.version === undefined;
   return (
     <>
+      <input type="hidden" name="proposal" value={shared.proposal.id} />
       <input type="hidden" name="version" value={shared.proposal.version ?? ""} />
-      <button type="submit" name="intent" value="decide" className="primary" disabled={shared.pending || blocked}>
+      {noVersion ? <p className="notice">{t("catalog.proposal.noVersion")}</p> : null}
+      <button
+        type="submit"
+        name="intent"
+        value="decide"
+        className="primary"
+        disabled={shared.pending || blocked || noVersion}
+      >
         {shared.pending ? t("catalog.form.saving") : label}
       </button>
       <button
@@ -678,12 +736,12 @@ function AfterRow({ status, label = t("catalog.form.after") }: { readonly status
 
 /** The note for the record an approval or a match takes: internal, never shown to the shop. */
 function NoteField({ form }: { readonly form: ReturnType<typeof useDraft> }) {
-  const { draft, setDraft, shows, leave } = form;
+  const { draft, setDraft, shows, leave, missingText } = form;
   return (
     <ReasonField
       label={t("catalog.form.noteLabel")}
       help={t("catalog.form.noteHelp")}
-      missing={t("catalog.form.noteMissing")}
+      missing={missingText("reason", t("catalog.form.noteMissing"))}
       placeholder={t("catalog.form.placeholder")}
       value={draft.reason}
       required
@@ -761,11 +819,16 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
   const approving = state.view === "approve";
   const { proposal } = shared;
   // An approval names the variant made for this proposal: the close references are existing ones.
+  // A variant the API refused for this decision is offered no more, close references included.
+  const refused = new Set(state.refused ?? []);
   const duplicates: readonly Choice[] = approving
     ? []
-    : proposal.possible_duplicates.map((v) => ({ id: v.id, label: v.label, line: "" }));
+    : proposal.possible_duplicates
+        .filter((v) => !refused.has(v.id))
+        .map((v) => ({ id: v.id, label: v.label, line: "" }));
   const known = new Set(duplicates.map((c) => c.id));
-  const found = (state.search?.results ?? []).filter((c) => !known.has(c.id));
+  const found = (state.search?.results ?? []).filter((c) => !known.has(c.id) && !refused.has(c.id));
+  const unanswered = state.unanswered !== undefined;
   const form = useDraft(state, new Set([...known, ...found.map((c) => c.id)]));
   const hydrated = useHydrated();
   const { draft, setDraft, shows } = form;
@@ -775,7 +838,9 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
   // The API refused the variant chosen: said at the field until another is chosen.
   const variantError =
     state.problem?.kind === "entry" && draft.variant === ""
-      ? t("catalog.match.entryRefused")
+      ? unanswered
+        ? t("catalog.match.entryRefused")
+        : `${t("catalog.match.entryRefused")} ${t("catalog.problem.nothing")}`
       : shows("variant")
         ? t("catalog.match.variantMissing")
         : null;
@@ -886,7 +951,7 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
                   : t("catalog.match.consent", { shop })}
               </p>
               <AfterRow status={approving ? "accepted" : "matched"} />
-              <ProblemPanel problem={state.problem} />
+              <ProblemPanel problem={state.problem} unanswered={unanswered} />
               <FormButtons
                 shared={shared}
                 label={t(approving ? "catalog.approve.confirm" : "catalog.match.confirm")}
@@ -905,7 +970,7 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
  * which it never reads. The proposal then waits for the shop's answer. */
 function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
   const form = useDraft(state);
-  const { draft, setDraft, shows, leave } = form;
+  const { draft, setDraft, shows, leave, missingText } = form;
   const hydrated = useHydrated();
   return (
     <>
@@ -931,7 +996,7 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
                 name="message"
                 label={t("catalog.ask.messageLabel")}
                 help={t("catalog.ask.messageHelp")}
-                missing={t("catalog.ask.messageMissing")}
+                missing={missingText("message", t("catalog.ask.messageMissing"))}
                 placeholder={t("catalog.ask.placeholder")}
                 value={draft.message}
                 required
@@ -944,7 +1009,7 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
               <ReasonField
                 label={t("catalog.form.noteLabel")}
                 help={t("catalog.ask.noteHelp")}
-                missing={t("catalog.ask.noteMissing")}
+                missing={missingText("reason", t("catalog.ask.noteMissing"))}
                 placeholder={t("catalog.form.placeholder")}
                 value={draft.reason}
                 required={false}
@@ -955,7 +1020,7 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
                 onBlur={leave}
               />
               <p className="secondary">{t("catalog.ask.kept")}</p>
-              <ProblemPanel problem={state.problem} />
+              <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.ask.confirm")}
@@ -974,7 +1039,7 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
  * missing or wrong so it can propose again (FQ33). */
 function RejectView({ state, ...shared }: Shared & { readonly state: FormState }) {
   const form = useDraft(state);
-  const { draft, setDraft, shows, leave } = form;
+  const { draft, setDraft, shows, leave, missingText } = form;
   const hydrated = useHydrated();
   const { proposal } = shared;
   const now = describedNow(proposal);
@@ -1004,7 +1069,7 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
               <ReasonField
                 label={t("catalog.reject.label")}
                 help={t("catalog.reject.help")}
-                missing={t("catalog.reject.missing")}
+                missing={missingText("reason", t("catalog.reject.missing"))}
                 placeholder={t("catalog.form.placeholder")}
                 value={draft.reason}
                 required
@@ -1015,7 +1080,7 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
                 onBlur={leave}
               />
               <AfterRow status="rejected" />
-              <ProblemPanel problem={state.problem} />
+              <ProblemPanel problem={state.problem} unanswered={state.unanswered !== undefined} />
               <FormButtons
                 shared={shared}
                 label={t("catalog.reject.confirm")}
@@ -1144,23 +1209,45 @@ function ConflictView({
   const { proposal } = shared;
   // Waiting for the shop, or withdrawn by it: changed, not decided by someone else.
   const open = !isDecided(proposal.status);
+  // Only a withdrawal is surely the shop's: a decision or a request recorded may be this
+  // operator's own attempt that got no answer.
+  const maybeYours = uncertain && proposal.status !== "withdrawn";
   const cardTitle = open
     ? t("catalog.conflict.changedCard")
     : uncertain
       ? t("catalog.conflict.recordedCard")
       : t("catalog.conflict.cardTitle");
   const typed = [draft.message, draft.reason].filter((text) => text.trim() !== "");
+  const typedNote = maybeYours
+    ? "catalog.conflict.typedMaybeSent"
+    : open
+      ? "catalog.conflict.typedKept"
+      : "catalog.conflict.typedNotDecision";
   return (
     <>
       <StepHead shared={shared} title={open ? t("catalog.conflict.changedTitle") : t("catalog.conflict.title")} />
       <div className="recordgrid">
         <div className="stack">
           <CircleCard id="conflict" icon="clock" tone="warn" title={cardTitle}>
-            <p>{t("catalog.conflict.body")}</p>
-            {uncertain && !open ? <p>{t("catalog.conflict.maybeYours")}</p> : null}
+            <p>
+              {maybeYours
+                ? t("catalog.conflict.body")
+                : `${t("catalog.conflict.body")} ${t("catalog.conflict.notSaved")}`}
+            </p>
+            {maybeYours ? (
+              <p>
+                {t(
+                  proposal.status === "needs_information"
+                    ? "catalog.conflict.maybeYoursAsked"
+                    : "catalog.conflict.maybeYours",
+                )}
+              </p>
+            ) : null}
             <p className="secondary">{t("catalog.conflict.now", { status: statusWord(proposal.status) })}</p>
           </CircleCard>
-          {open ? null : (
+          {open ? (
+            <ShopExchanges shared={shared} />
+          ) : (
             <DecisionCard
               record={proposal}
               today={shared.today}
@@ -1178,9 +1265,7 @@ function ConflictView({
                   {text}
                 </p>
               ))}
-              <p className="secondary">
-                {t(open ? "catalog.conflict.typedKept" : "catalog.conflict.typedNotDecision")}
-              </p>
+              <p className="secondary">{t(typedNote)}</p>
             </section>
           )}
           <form action={shared.act} className="decision">

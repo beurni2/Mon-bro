@@ -140,17 +140,19 @@ beforeEach(() => {
 });
 
 describe("opening a decision's form", () => {
-  it("makes a new key, not sent yet, for the form's own outcome, with nothing typed or ticked", () => {
-    const first = openForm("match", PROPOSAL_ID);
-    const second = openForm("match", PROPOSAL_ID);
+  it("makes a new key, not sent yet, for the form's own outcome, with nothing typed or ticked, at the version shown", () => {
+    const first = openForm("match", PROPOSAL_ID, 3);
+    const second = openForm("match", PROPOSAL_ID, null);
     expect(first).toMatchObject({
       view: "match",
       proposal: PROPOSAL_ID,
       command: { sentFor: null },
       draft: { outcome: "match", variant: "", asDescribed: false, message: "", reason: "" },
+      seen: 3,
     });
     expect(first.command.key).toMatch(/^[0-9a-f-]{36}$/u);
     expect(first.command.key).not.toBe(second.command.key);
+    expect(second).not.toHaveProperty("seen");
   });
 
   it("reads only the four forms from a button, and a version only as the page writes it", () => {
@@ -227,13 +229,41 @@ describe("a decision", () => {
     ).toMatchObject({ missing: ["message"] });
   });
 
-  it("sends nothing without the version the page read, and reads the proposal again", async () => {
+  it("sends nothing without the version the page read, says so, and reads the proposal again", async () => {
     expect(await decide(form("reject"), reject, null, "tok", undefined)).toEqual({
       ended: false,
       reread: true,
-      state: { ...form("reject"), draft: reject },
+      state: { ...form("reject"), draft: reject, problem: { kind: "noVersion" } },
     });
     expect(called).not.toHaveBeenCalled();
+  });
+
+  it("goes only at the version the operator was shown: a page read again to another version says so first, sending nothing", async () => {
+    const moved = await decide(form("approve", { seen: 3 }), approve, 4, "tok", undefined);
+    expect(called).not.toHaveBeenCalled();
+    expect(moved).toMatchObject({
+      reread: true,
+      state: {
+        view: "approve",
+        draft: { ...approve, asDescribed: false },
+        command: { sentFor: null },
+        problem: { kind: "changed", unticked: true },
+      },
+    });
+    const told = stateIn(moved);
+    if (told.view !== "approve") throw new Error("still the form");
+    expect(told.command.key).not.toBe(KEY);
+    expect(told).not.toHaveProperty("seen");
+    // Shown with the notice, the version the page now shows is the operator's: the next send goes.
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: APPROVED });
+    await decide(told, { ...approve, asDescribed: false }, 4, "tok", undefined);
+    expect(called.mock.calls.map(([, request]) => [request.ifMatch, request.idempotencyKey])).toEqual([
+      [4, told.command.key],
+    ]);
+    // A send at the version shown goes as before.
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: APPROVED });
+    await decide(form("approve", { seen: 3 }), approve, 3, "tok", undefined);
+    expect(called).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the key for a retry of the same body at the same version, and makes a new one once either changed (T54)", async () => {
@@ -252,7 +282,8 @@ describe("a decision", () => {
     if (edited.view !== "reject") throw new Error("still the form");
     expect(edited.command.key).not.toBe(KEY);
 
-    const moved = stateIn(await decide(edited, { ...reject, reason: "Autre" }, 4, "tok", undefined));
+    // Read again at version 4 with the "changed" notice, so the operator was shown it.
+    const moved = stateIn(await decide({ ...edited, seen: 4 }, { ...reject, reason: "Autre" }, 4, "tok", undefined));
     if (moved.view !== "reject") throw new Error("still the form");
     expect(moved.command.key).not.toBe(edited.command.key);
     expect(called.mock.calls.map(([, request]) => [request.idempotencyKey, request.ifMatch])).toEqual([
@@ -263,23 +294,44 @@ describe("a decision", () => {
     ]);
   });
 
-  it("reads a proposal changed or decided meanwhile again, keeping the form and what was typed", async () => {
+  it("reads a proposal changed or decided meanwhile again, keeping the form and what was typed, under a new key", async () => {
     for (const [status, code] of [
       [409, "VERSION_CONFLICT"],
       [409, "STATE_CONFLICT"],
     ] as const) {
       called.mockResolvedValueOnce(refusal(status, code));
-      expect(await decide(form("match"), match, 3, "tok", undefined)).toEqual({
+      const outcome = await decide(form("match", { seen: 3 }), match, 3, "tok", undefined);
+      expect(outcome).toEqual({
         ended: false,
         reread: true,
         state: {
           ...form("match"),
           draft: match,
-          command: { key: KEY, sentFor: expect.any(String) as unknown },
-          problem: { kind: "changed" },
+          command: { key: expect.any(String) as unknown, sentFor: null },
+          problem: { kind: "changed", unticked: false },
         },
       });
+      const state = stateIn(outcome);
+      if (state.view !== "match") throw new Error("still the form");
+      expect(state.command.key).not.toBe(KEY);
     }
+  });
+
+  it('unticks "as described" when the proposal changed, so the next send says it only if ticked again (FQ79)', async () => {
+    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
+    const state = stateIn(await decide(form("approve", { seen: 3 }), approve, 3, "tok", undefined));
+    expect(state).toMatchObject({
+      draft: { ...approve, asDescribed: false },
+      problem: { kind: "changed", unticked: true },
+    });
+    if (state.view !== "approve") throw new Error("still the form");
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: APPROVED });
+    await decide(state, state.draft, 4, "tok", undefined);
+    expect(called.mock.calls[1]?.[1]).toMatchObject({
+      body: { outcome: "approve", entry_id: TELESAHEL, as_described: false },
+      ifMatch: 4,
+      idempotencyKey: state.command.key,
+    });
   });
 
   it("after an attempt that got no answer, keeps it in doubt through a conflict on another key", async () => {
@@ -319,7 +371,7 @@ describe("a decision", () => {
     expect(stateIn(await decide(first, approve, 3, "tok", undefined))).toMatchObject({ unanswered: KEY });
   });
 
-  it("says at the variant's field when the API won't take it, dropping it and reading the proposal again", async () => {
+  it("says at the variant's field when the API won't take it, dropping it, keeping it out of the choices and reading the proposal again", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
     const other = { id: "var_ecranor_43ex1", label: "Écranor 43EX1", line: "" };
     const search = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "", version: 2 }, other] };
@@ -331,22 +383,28 @@ describe("a decision", () => {
         ...form("approve"),
         command: { key: KEY, sentFor: expect.any(String) as unknown },
         draft: { ...approve, variant: "" },
-        search: { q: "tele", results: [other] },
+        search,
+        refused: [TELESAHEL],
+        seen: 3,
         problem: { kind: "entry" },
       },
     });
+    // A close reference the API refuses is remembered too, beside the ones refused before.
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
     const failed = { q: "tele", results: null };
-    expect(stateIn(await decide(form("match", { search: failed }), match, 3, "tok", undefined))).toMatchObject({
+    const from = form("match", { search: failed, refused: ["var_ancien"] });
+    expect(stateIn(await decide(from, match, 3, "tok", undefined))).toMatchObject({
       search: failed,
+      refused: ["var_ancien", TELESAHEL],
       problem: { kind: "entry" },
     });
   });
 
-  it("says at its field a text the API refused, and a refusal naming anything else with its reference", async () => {
+  it("says at its field a text the API refused, with the refusal's reference, and a refusal naming anything else with its reference", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "message"));
     expect(stateIn(await decide(form("request_information"), ask, 3, "tok", undefined))).toMatchObject({
       missing: ["message"],
+      problem: { kind: "refused", reference: "req_invalid_request" },
     });
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "entry_id"));
     expect(stateIn(await decide(form("reject"), reject, 3, "tok", undefined))).toMatchObject({
@@ -373,11 +431,16 @@ describe("a decision", () => {
     expect(await decide(form("reject"), reject, 3, "tok", undefined)).toEqual({ ended: true });
   });
 
-  it("makes a new key after IDEMPOTENCY_MISMATCH", async () => {
+  it("after IDEMPOTENCY_MISMATCH, keeps the key in doubt (a decision was made under it), reads the proposal again and makes a new key", async () => {
     called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
-    const state = stateIn(await decide(form("reject"), reject, 3, "tok", undefined));
+    const outcome = await decide(form("reject"), reject, 3, "tok", undefined);
+    expect(outcome).toMatchObject({ reread: true });
+    const state = stateIn(outcome);
     if (state.view !== "reject") throw new Error("still the form");
-    expect(state).toMatchObject({ problem: { kind: "refused", reference: "req_idempotency_mismatch" } });
+    expect(state).toMatchObject({
+      problem: { kind: "refused", reference: "req_idempotency_mismatch" },
+      unanswered: KEY,
+    });
     expect(state.command).toMatchObject({ sentFor: null });
     expect(state.command.key).not.toBe(KEY);
   });
@@ -401,7 +464,7 @@ describe("looking for a published variant", () => {
         ],
       },
     });
-    const outcome = await findVariants(form("approve"), typed, "  tele 43 ", "tok", undefined);
+    const outcome = await findVariants(form("approve"), typed, "  tele 43 ", 3, "tok", undefined);
     expect(called).toHaveBeenCalledWith("listStudioCatalog", {
       method: "get",
       path: "/v1/studio/catalog-entries?q=tele+43&kind=variant&state=published",
@@ -414,6 +477,7 @@ describe("looking for a published variant", () => {
       state: {
         ...form("approve"),
         draft: typed,
+        seen: 3,
         search: {
           q: "tele 43",
           results: [
@@ -431,7 +495,7 @@ describe("looking for a published variant", () => {
 
   it("searches nothing for words outside the contract's 1 to 100 characters", async () => {
     for (const words of ["", "   ", "x".repeat(101)]) {
-      expect(stateIn(await findVariants(form("match"), typed, words, "tok", undefined))).toEqual({
+      expect(stateIn(await findVariants(form("match"), typed, words, null, "tok", undefined))).toEqual({
         ...form("match"),
         draft: typed,
       });
@@ -443,21 +507,33 @@ describe("looking for a published variant", () => {
     const search = { q: "tele", results: [{ id: TELESAHEL, label: "Télésahel", line: "" }] };
     const chosen = { ...typed, variant: TELESAHEL };
     const from = form("approve", { search, unanswered: KEY });
-    expect(stateIn(await findVariants(from, chosen, "", "tok", undefined))).toEqual({ ...from, draft: chosen });
+    expect(stateIn(await findVariants(from, chosen, "", null, "tok", undefined))).toEqual({ ...from, draft: chosen });
     expect(called).not.toHaveBeenCalled();
   });
 
-  it("says when the search failed, keeping the words, and ends a session the API no longer takes", async () => {
+  it("says when the search failed, keeping the words; shows a refusal as such, and ends a session the API no longer takes", async () => {
     called.mockResolvedValueOnce(unreachable);
-    expect(stateIn(await findVariants(form("match"), typed, "tele", "tok", undefined))).toMatchObject({
+    expect(stateIn(await findVariants(form("match"), typed, "tele", 3, "tok", undefined))).toMatchObject({
       search: { q: "tele", results: null },
     });
     called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(stateIn(await findVariants(form("match"), typed, "tele", "tok", undefined))).toMatchObject({
-      search: { q: "tele", results: null },
+    expect(stateIn(await findVariants(form("match"), typed, "tele", 3, "tok", undefined))).toEqual({
+      view: "refused",
+      roles: ["support"],
+      reference: "req_forbidden",
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
-    expect(await findVariants(form("match"), typed, "tele", "tok", undefined)).toEqual({ ended: true });
+    expect(await findVariants(form("match"), typed, "tele", 3, "tok", undefined)).toEqual({ ended: true });
+  });
+
+  it("searches nothing from a page read again to another version than the one shown: it says so first", async () => {
+    const ticked = { ...typed, variant: TELESAHEL, asDescribed: true };
+    const outcome = await findVariants(form("match", { seen: 3 }), ticked, "tele", 4, "tok", undefined);
+    expect(called).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({
+      reread: true,
+      state: { draft: { ...ticked, asDescribed: false }, problem: { kind: "changed", unticked: true } },
+    });
   });
 });
 
@@ -480,6 +556,14 @@ describe("the state the browser sends back", () => {
     expect(stateOf(sent)).toEqual(sent);
     expect(stateOf(asking)).toEqual(asking);
     expect(stateOf({ ...asking, search: sent.search })).toEqual(asking);
+  });
+
+  it("keeps the version shown and the variants refused only when well-formed, the latter for a form that chooses one", () => {
+    expect(stateOf({ ...sent, seen: 4, refused: [TELESAHEL] })).toEqual({ ...sent, seen: 4, refused: [TELESAHEL] });
+    expect(stateOf({ ...sent, seen: 0, refused: ["../x"] })).toEqual(sent);
+    expect(stateOf({ ...sent, seen: "4", refused: [] })).toEqual(sent);
+    expect(stateOf({ ...sent, refused: Array(21).fill(TELESAHEL) })).toEqual(sent);
+    expect(stateOf({ ...asking, refused: [TELESAHEL] })).toEqual(asking);
   });
 
   it("keeps an attempt in doubt only as a key or *", () => {

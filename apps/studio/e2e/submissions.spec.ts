@@ -334,7 +334,7 @@ test("a decided proposal shows whether Studio found it as described and the regi
   await expect(decision).toContainText(/Par\s*Ben/u);
   await expect(decision).toContainText(/Tel que décrit\s*Oui/u);
   await expect(decision).toContainText(/Inscription\s*Inscription créée à la boutique/u);
-  await expect(decision).toContainText(/Note pour le dossier\s*Identité et Wi-Fi vérifiés/u);
+  await expect(decision).toContainText(/Motif\s*Identité et Wi-Fi vérifiés/u);
   await expect(
     page.getByText("Cette proposition est déjà décidée : aucune autre décision n’est possible."),
   ).toBeVisible();

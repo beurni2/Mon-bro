@@ -1,6 +1,6 @@
 "use server";
 // S02's server action for a proposal's forms (./steps.ts): open a decision's form, look for a
-// published variant, send the decision at the version the page read, or go back to the proposal. A
+// published variant, send the decision at the version the page showed, or go back to the proposal. A
 // decision recorded, a proposal changed meanwhile, and every way back read the proposal again
 // (`refresh`), so the proposal shown is never the one a lost answer or a conflict left behind. A
 // session the API no longer takes is forgotten, and the sign-in says so.
@@ -56,9 +56,10 @@ export async function proposalStep(previous: unknown, form: FormData): Promise<P
     const view = formOf(field(form, "form"));
     const id = idOf(field(form, "proposal"));
     if (view === null || id === null) return from;
-    return openForm(view, id);
+    return openForm(view, id, versionOf(field(form, "version")));
   }
-  if ((intent === "search" || intent === "decide") && isForm(from)) {
+  // A form decides the proposal its page shows: a state sent back for another one does nothing.
+  if ((intent === "search" || intent === "decide") && isForm(from) && field(form, "proposal") === from.proposal) {
     const draft = draftOf(from.view, {
       variant: field(form, "variant"),
       asDescribed: field(form, "as_described"),
@@ -66,12 +67,14 @@ export async function proposalStep(previous: unknown, form: FormData): Promise<P
       reason: field(form, "reason"),
     });
     const mock = await mockCookie();
+    // The proposal's version the page showed, for `If-Match`.
+    const version = versionOf(field(form, "version"));
     if (intent === "search") {
       // Only an approval's or a match's form looks for a variant.
       if (!choosesVariant(from.view)) return previous as ProposalState;
-      return settle(await findVariants(from, draft, field(form, "q"), session.access_token, mock));
+      return settle(await findVariants(from, draft, field(form, "q"), version, session.access_token, mock));
     }
-    return settle(await decide(from, draft, versionOf(field(form, "version")), session.access_token, mock));
+    return settle(await decide(from, draft, version, session.access_token, mock));
   }
   // A form that no longer fits the step (a second press queued behind a decision that went through)
   // does nothing: the page keeps what it shows. That state is the browser's own, sent back to it.

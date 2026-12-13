@@ -37,11 +37,25 @@ async function openProposal(
 }
 
 /** The answer to the server action a click sends: the page's HTML after it lacks the action's
- * payload, so the payload itself is read for what may not reach the browser (T9, T13). */
+ * payload, so the payload itself is read for what may not reach the browser (T9, T13). It's read
+ * through the route, as Studio's server sent it, since the browser may not keep a streamed answer's
+ * body for the test to read once the page has moved on (support.spec.ts `actionAnswers`). */
 async function actionAnswer(page: Page, click: () => Promise<void>): Promise<string> {
-  const answer = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes(PROPOSAL));
+  const path = (url: URL) => url.pathname === PROPOSAL;
+  let answer: string | undefined;
+  await page.route(path, async (route) => {
+    if (route.request().method() !== "POST" || answer !== undefined) {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    answer = await response.text();
+    await route.fulfill({ response });
+  });
   await click();
-  return (await answer).text();
+  await expect.poll(() => answer).toBeDefined();
+  await page.unroute(path);
+  return answer ?? "";
 }
 
 function noBuyer(text: string): void {
@@ -113,7 +127,7 @@ test("an approval names the published variant Studio prepared, ticked as describ
   await expect(shop).toContainText(/Inscription\s*Inscription créée à la boutique/u);
   const action = page.getByRole("region", { name: "Action enregistrée" });
   await expect(action).toContainText(/Ben · 2\s+décembre à 08:40/u);
-  await expect(action).toContainText(/Note pour le dossier\s*Variante préparée depuis la proposition/u);
+  await expect(action).toContainText(/Motif\s*Variante préparée depuis la proposition/u);
   await expect(page.getByRole("link", { name: "Ouvrir la variante publiée" })).toHaveAttribute(
     "href",
     `/catalogue/produits/${TELESAHEL}`,
@@ -280,8 +294,10 @@ test("a proposal the shop answered meanwhile is read again with what was typed k
   const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
   await expect(problem.getByRole("heading")).toBeFocused();
   await expect(problem).toContainText(
-    "La proposition a changé depuis votre lecture\u00a0: la boutique a répondu ou l’a corrigée. Elle a été rechargée\u00a0; vérifiez-la, puis confirmez à nouveau. Rien n’a été enregistré.",
+    "La proposition a changé depuis votre lecture\u00a0: la boutique a répondu ou l’a corrigée. Elle a été rechargée\u00a0; vérifiez-la, puis confirmez à nouveau.",
   );
+  await expect(problem).toContainText("Rien n’a été enregistré.");
+  await expect(problem).not.toContainText("décoché");
   expect((await sent(READ)).length).toBeGreaterThan(readBefore);
   await expect(title(page)).toHaveText("Demander une précision");
   await expect(page.getByRole("textbox", { name: "Votre message" })).toHaveValue(ASKED_AGAIN);
@@ -323,10 +339,10 @@ test("a proposal decided meanwhile shows the decision recorded first and the not
   const first = page.getByRole("region", { name: "Décision enregistrée en premier" });
   await expect(first).toContainText(/Résultat\s*Ajoutée au catalogue/u);
   await expect(first).toContainText(/Par\s*Ben/u);
-  await expect(first).toContainText(/Note pour le dossier\s*Identité et Wi-Fi vérifiés/u);
+  await expect(first).toContainText(/Motif\s*Identité et Wi-Fi vérifiés/u);
   const kept = page.getByRole("region", { name: "Votre note conservée" });
   await expect(kept).toContainText("Le modèle n’est pas précisé.");
-  await expect(kept).toContainText("Ce texte ne remplace pas la décision déjà enregistrée.");
+  await expect(kept).toContainText("Gardé ici pour mémoire\u00a0; cela ne remplace pas la décision déjà enregistrée.");
   await accessible(page);
   await shoot(page, "S02-deja-decidee");
   await page.getByRole("button", { name: "Recharger la proposition" }).click();
@@ -353,8 +369,13 @@ test("after a decision that got no answer, a conflict says the decision recorded
   await reason.fill("Le modèle exact n’est pas précisé.");
   await page.getByRole("button", { name: "Confirmer le refus" }).click();
   await expect(title(page)).toHaveText("Une décision existe déjà");
-  await expect(page.getByRole("region", { name: "Une décision a été enregistrée" })).toContainText(
+  const recorded = page.getByRole("region", { name: "Une décision a été enregistrée" });
+  await expect(recorded).toContainText(
     "Un envoi précédent est resté sans réponse\u00a0: la décision enregistrée est peut-être la vôtre. Vérifiez-la ci-dessous.",
+  );
+  await expect(recorded).not.toContainText("n’a pas été enregistré");
+  await expect(page.getByRole("region", { name: "Votre note conservée" })).toContainText(
+    "Gardé ici pour mémoire. Un envoi précédent a peut-être été enregistré\u00a0; rien n’a été envoyé à nouveau.",
   );
   const keys = (await sent(REVIEWS)).map((r) => r.idempotencyKey);
   expect(keys).toHaveLength(2);
@@ -372,8 +393,70 @@ test("after a decision that got no answer, a conflict says the decision recorded
   await expect(title(page)).toHaveText("Proposition modifiée");
   await expect(page.getByRole("region", { name: "La proposition a changé" })).toContainText("Proposition · Retirée");
   await expect(page.getByRole("region", { name: "Votre note conservée" })).toContainText(
-    "Il n’a pas été envoyé : il reste affiché ici pour mémoire.",
+    "Gardé ici pour mémoire\u00a0: rien n’a été enregistré.",
   );
+});
+
+test("an approval ticked as described is unticked when the shop changed the proposal meanwhile, and goes unticked unless ticked again (FQ79)", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context, { decideCatalogSubmission: "code=409, example=VERSION_CONFLICT" });
+  await page.getByRole("button", { name: "Préparer une nouvelle variante" }).click();
+  await page.getByRole("searchbox", { name: "Chercher une variante publiée" }).fill("tele 43");
+  await page.getByRole("button", { name: "Chercher", exact: true }).click();
+  const results = page.getByRole("group", { name: "Résultats pour « tele 43 »" });
+  await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
+  const asDescribed = page.getByRole("checkbox", { name: "Même identité et même état que la proposition" });
+  await asDescribed.check();
+  await page.getByRole("textbox", { name: "Motif" }).fill("Variante préparée.");
+  await mock(context, {
+    getStudioCatalogProposal: "example=web-proposal-v2-moved",
+    listCategories: "example=web-categories-tv",
+    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
+  });
+  await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
+  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
+  await expect(problem).toContainText(
+    "«\u00a0Même identité et même état que la proposition\u00a0» a été décoché\u00a0: vérifiez la description à nouveau avant de le cocher.",
+  );
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await expect(asDescribed).not.toBeChecked();
+  await expect(results.getByRole("radio", { name: /^Télésahel 43TS/u })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Variante préparée.");
+  await accessible(page);
+  await mock(context, {
+    getStudioCatalogProposal: "example=web-proposal-v2-moved",
+    listCategories: "example=web-categories-tv",
+    decideCatalogSubmission: "example=web-decided-approved",
+  });
+  await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
+  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
+  const requests = await sent(REVIEWS);
+  expect(requests.map((r) => [r.ifMatch, (r.body as { as_described?: boolean }).as_described])).toEqual([
+    ['"3"', true],
+    ['"5"', false],
+  ]);
+});
+
+test("a text the API refuses though Studio let it through is said at its field, with the refusal's reference", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context, { decideCatalogSubmission: "example=web-message-refused" });
+  await page.getByRole("button", { name: "Demander des informations" }).click();
+  const message = page.getByRole("textbox", { name: "Votre message" });
+  await message.fill(ASKED_AGAIN);
+  await page.getByRole("button", { name: "Envoyer la demande de précision" }).click();
+  await expect(message).toBeFocused();
+  await expect(message).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#message-error")).toHaveText(
+    "Le service n’a pas accepté ce texte\u00a0: modifiez-le, puis envoyez à nouveau.",
+  );
+  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
+  await expect(problem).toContainText("Référence req_web_message_refused");
+  await message.fill(`${ASKED_AGAIN} Merci.`);
+  await expect(page.locator("#message-error")).toHaveText("");
 });
 
 test("a variant the API won't take is said at its field and dropped, the form kept", async ({ page, context }) => {

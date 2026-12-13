@@ -742,7 +742,7 @@
       "confirm": "Confirmer le rattachement",
       "panelTitle": "Note de rattachement",
       "kept": "Les références, versions convenues et dossiers de litige sont conservés. Aucun engagement existant n’est réécrit.",
-      "entryRefused": "Cette variante ne peut pas être choisie : elle n’est pas publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre. Rien n’a été enregistré.",
+      "entryRefused": "Cette variante ne peut pas être choisie : elle n’est pas publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre.",
       "code": "Identifiant stable : {id}",
       "codeVersion": "Identifiant stable : {id} · version publiée {number}",
       "asDescribed": "Même identité et même état que la proposition",
@@ -767,7 +767,8 @@
       "placeholder": "Indiquer le motif",
       "after": "État après confirmation",
       "back": "Revenir à la proposition",
-      "saving": "Enregistrement…"
+      "saving": "Enregistrement…",
+      "textRefused": "Le service n’a pas accepté ce texte : modifiez-le, puis envoyez à nouveau."
     },
     "recorded": {
       "title": "Décision catalogue enregistrée",
@@ -794,22 +795,30 @@
       "changedCard": "La proposition a changé",
       "recordedCard": "Une décision a été enregistrée",
       "maybeYours": "Un envoi précédent est resté sans réponse : la décision enregistrée est peut-être la vôtre. Vérifiez-la ci-dessous.",
-      "body": "La proposition a été rechargée. Ce que vous avez saisi n’a pas été enregistré.",
+      "body": "La proposition a été rechargée.",
       "now": "Proposition · {status}",
       "typedTitle": "Votre note conservée",
-      "typedKept": "Il n’a pas été envoyé : il reste affiché ici pour mémoire.",
+      "typedKept": "Gardé ici pour mémoire : rien n’a été enregistré.",
       "back": "Revenir à la file",
       "firstTitle": "Décision enregistrée en premier",
       "result": "Résultat",
-      "typedNotDecision": "Ce texte ne remplace pas la décision déjà enregistrée.",
-      "reload": "Recharger la proposition"
+      "typedNotDecision": "Gardé ici pour mémoire ; cela ne remplace pas la décision déjà enregistrée.",
+      "reload": "Recharger la proposition",
+      "notSaved": "Ce que vous avez saisi n’a pas été enregistré.",
+      "maybeYoursAsked": "Un envoi précédent est resté sans réponse : la demande enregistrée est peut-être la vôtre. Vérifiez-la dans les échanges.",
+      "typedMaybeSent": "Gardé ici pour mémoire. Un envoi précédent a peut-être été enregistré ; rien n’a été envoyé à nouveau."
     },
     "problem": {
       "decideTitle": "Décision non enregistrée",
       "unknownTitle": "Réponse non reçue",
       "unknown": "Le service n’a pas répondu : la décision a peut-être été enregistrée. Confirmez à nouveau sans rien modifier : elle ne sera enregistrée qu’une fois.",
       "gone": "Cette proposition n’est plus accessible.",
-      "changed": "La proposition a changé depuis votre lecture : la boutique a répondu ou l’a corrigée. Elle a été rechargée ; vérifiez-la, puis confirmez à nouveau. Rien n’a été enregistré."
+      "changed": "La proposition a changé depuis votre lecture : la boutique a répondu ou l’a corrigée. Elle a été rechargée ; vérifiez-la, puis confirmez à nouveau.",
+      "nothing": "Rien n’a été enregistré.",
+      "earlier": "Un envoi précédent est resté sans réponse : la décision a peut-être été enregistrée.",
+      "doubtTitle": "Décision peut-être enregistrée",
+      "refused": "La demande n’a pas abouti.",
+      "unticked": "« Même identité et même état que la proposition » a été décoché : vérifiez la description à nouveau avant de le cocher."
     },
     "merge": {
       "pageTitle": "Fusionner deux références",
