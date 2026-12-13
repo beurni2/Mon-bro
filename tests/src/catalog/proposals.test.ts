@@ -86,6 +86,11 @@ describe("proposing a missing product (proposeVariant)", () => {
       photos: [],
       status: "submitted",
       created_at: "2026-12-02T08:40:00.000Z",
+      // Since slice 2d: its version, its condition (new when it names none), its exchanges with Studio;
+      // no consent was given, so none is shown.
+      version: 1,
+      condition: "new",
+      exchanges: [],
     });
     // The note is for Studio alone: it's kept, and the shop's answer doesn't carry it.
     const [row] = await kit.sql<{ note: string; proposer_id: string; equivalence_key: string }[]>`
@@ -384,12 +389,13 @@ describe("reading a merchant's proposals (listCatalogProposals)", () => {
     const accepted = (await propose(clerk.access, body(boutique.branchId))).json<Json>();
     await kit.sql`
       UPDATE app.catalog_proposal SET status = 'rejected', reason = 'Précisez le poids du sac.', decided_by = 'usr_x',
-             decided_at = '2026-12-02T10:00:00Z'
+             decided_at = '2026-12-02T10:00:00Z', version = 2
       WHERE id = ${rejected["id"] as string}`;
     const variant = await plantVariant(kit, category, { productName: `Riz ${label()}`, pack: { count: 1 }, specs: [] });
     await kit.sql`
       UPDATE app.catalog_proposal SET status = 'matched', variant_id = ${variant.id}, reason = 'Note interne',
-             decided_by = 'usr_x', decided_at = '2026-12-02T10:00:00Z'
+             decided_by = 'usr_x', decided_at = '2026-12-02T10:00:00Z', version = 2, as_described = false,
+             registration = 'no_consent'
       WHERE id = ${accepted["id"] as string}`;
     const items = (await list(clerk.access, { limit: "100" })).json<{ items: Json[] }>().items;
     const shown = items.find((item) => item["id"] === rejected["id"]);

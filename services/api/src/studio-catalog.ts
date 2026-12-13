@@ -1,11 +1,15 @@
 // Studio's review of proposed products, S02 (the contract's listStudioCatalogProposals,
 // getStudioCatalogProposal and decideCatalogProposal; spec §6, §19, §26; ux §27; FQ33; T6, T9, T24,
-// T54, T55; docs/plans/stage-1-catalog.md).
+// T54, T55; docs/plans/stage-1-catalog.md; since slice 2d, cat §6.1, §6.2, FQ54, FQ79 and
+// docs/plans/stage-2-submissions.md).
 //
 // Admin reads the queue and a proposal, with its photos, its note and the variants it may duplicate,
 // and decides it once, as one command (T54) whose write carries the audit and outbox events (T55):
 // accept makes the variant as the shop wrote it, match points it at an active variant, reject says
-// why, in words the shop reads. Variant merges are the stock ledger's PR.
+// why, in words the shop reads. Variant merges are the stock ledger's PR. Since slice 2d a proposal is
+// read with its exchanges, its duplicate group and what its decision registered, and Stage 1's accept
+// registers it with the shop's consent (./consent.ts); ./submissions.ts decides through
+// decideCatalogSubmission.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -14,14 +18,21 @@ import { holdsPhoneNumber } from "@monbro/domain/text";
 import {
   branchRefOf,
   CATALOG_TEXT_MAX,
+  correctedOf,
+  currentOf,
   factsOf,
   finishPhotos,
   packOf,
+  proposalExchanges,
   proposalPhotos,
   proposalRows,
   proposedOf,
+  registrationOf,
+  type ExchangeRow,
   type ProposalRow,
 } from "./catalog.ts";
+import { consentRegistration, lockProposal } from "./consent.ts";
+import { holdGrants } from "./grants.ts";
 import { familyAgrees, familyKeysStated } from "./catalog-checks.ts";
 import { contentOf, entriesById } from "./catalog-entries.ts";
 import { baseSize, fold, searchText, searchWords, variantLabel } from "./catalog-text.ts";
@@ -76,13 +87,57 @@ export async function possibleDuplicates(
   return [...held, ...ranked].slice(0, DUPLICATES_SHOWN);
 }
 
+/**
+ * While a proposal waits (for Studio or for its shop), the group's other waiting proposals: of its
+ * category, with the same current equivalence key (cat §6.2: duplicates grouped for Studio alone).
+ */
+async function waitingGroup(
+  tx: postgres.TransactionSql,
+  row: ProposalRow,
+): Promise<{ id: string; source: "shop"; branch: Record<string, unknown> }[]> {
+  if (row.status !== "submitted" && row.status !== "needs_information") return [];
+  const others = await proposalRows(
+    tx,
+    tx`p.id <> ${row.id} AND p.category_id = ${row.category_id} AND p.status IN ('submitted', 'needs_information')
+       AND COALESCE((SELECT x.equivalence_key FROM app.catalog_proposal_exchange x
+                     WHERE x.proposal_id = p.id AND x.equivalence_key IS NOT NULL
+                     ORDER BY x.proposal_version DESC LIMIT 1), p.equivalence_key) = ${row.current_key}
+       ORDER BY p.created_at, p.id`,
+  );
+  return others.map((other) => ({ id: other.id, source: "shop", branch: branchRefOf(other) }));
+}
+
+/** An exchange as Studio reads it: the operator and Studio's own note on a request, a correction on an answer. */
+function studioExchangeOf(exchange: ExchangeRow): Record<string, unknown> {
+  const corrected = correctedOf(exchange);
+  return {
+    kind: exchange.kind,
+    message: exchange.message,
+    ...(exchange.kind === "request" && exchange.reason !== null ? { reason: exchange.reason } : {}),
+    ...(exchange.kind === "request"
+      ? {
+          by: {
+            user_id: exchange.author_id,
+            ...(exchange.author_name === null ? {} : { display_name: exchange.author_name }),
+          },
+        }
+      : {}),
+    ...(corrected === null ? {} : { corrected }),
+    at: contractInstant(fromMicros(exchange.at_us) ?? 0n),
+  };
+}
+
 /** A proposal as Studio reviews it (the contract's StudioCatalogProposal), its photos' URLs not signed yet. */
 async function studioProposalOf(
   tx: postgres.TransactionSql,
   row: ProposalRow,
   photos: readonly PhotoFacts[],
+  exchanges: readonly ExchangeRow[],
 ): Promise<Record<string, unknown>> {
   const decided = fromMicros(row.decided_us);
+  const consented = fromMicros(row.consented_us);
+  const current = currentOf(exchanges);
+  const registration = registrationOf(row);
   return {
     id: row.id,
     merchant: { id: row.merchant_id, business_name: row.business_name },
@@ -104,18 +159,27 @@ async function studioProposalOf(
             ...(row.decider_name === null ? {} : { display_name: row.decider_name }),
           },
         }),
+    version: row.version,
+    condition: row.condition,
+    ...(consented === null ? {} : { consented_at: contractInstant(consented) }),
+    ...(current === null ? {} : { current }),
+    exchanges: exchanges.map(studioExchangeOf),
+    duplicates: await waitingGroup(tx, row),
+    ...(row.as_described === null ? {} : { as_described: row.as_described }),
+    ...(registration === null ? {} : { registration }),
   };
 }
 
 /** One proposal as Studio reviews it, or null when there's none. */
-async function studioProposal(
+export async function studioProposal(
   tx: postgres.TransactionSql,
   proposalId: string,
 ): Promise<Record<string, unknown> | null> {
   const [row] = await proposalRows(tx, tx`p.id = ${proposalId}`);
   if (row === undefined) return null;
   const photos = (await proposalPhotos(tx, [proposalId])).get(proposalId) ?? [];
-  return studioProposalOf(tx, row, photos);
+  const exchanges = (await proposalExchanges(tx, [proposalId])).get(proposalId) ?? [];
+  return studioProposalOf(tx, row, photos, exchanges);
 }
 
 const CURSOR = /^([01])\.([A-Za-z0-9_-]{1,64})$/u;
@@ -165,8 +229,14 @@ export async function listStudioCatalogProposals(
       tx,
       shown.map((row) => row.id),
     );
+    const exchanges = await proposalExchanges(
+      tx,
+      shown.map((row) => row.id),
+    );
     const items: Record<string, unknown>[] = [];
-    for (const row of shown) items.push(await studioProposalOf(tx, row, photos.get(row.id) ?? []));
+    for (const row of shown) {
+      items.push(await studioProposalOf(tx, row, photos.get(row.id) ?? [], exchanges.get(row.id) ?? []));
+    }
     const last = rows.length > limit ? shown.at(-1) : undefined;
     return {
       page: {
@@ -324,13 +394,19 @@ export async function decideCatalogProposal(
     reply,
     receipt,
     async (tx): Promise<Outcome> => {
-      const [locked] = await tx<{ status: string; merchant_id: string; branch_id: string }[]>`
-        SELECT status, merchant_id, branch_id FROM app.catalog_proposal WHERE id = ${proposalId} FOR UPDATE
-      `;
+      const locked = await lockProposal(tx, proposalId);
       const [target] =
         body.outcome === "match"
           ? await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${body.variant_id} FOR SHARE`
           : [];
+      // An accept with the shop's consent registers the variant it makes (./consent.ts): the giver's
+      // grants held before the clock. The accept's later locks (the family's entry, the category) and the
+      // registration of a variant this command makes can't wait on anyone holding grants: no command
+      // takes those and then a grant (a revocation locks its merchant, then grants), and no one else sees
+      // the new variant before this commits.
+      if (locked !== undefined && body.outcome === "accept" && locked.consented) {
+        await holdGrants(tx, locked.proposer_id);
+      }
       const now = await deps.clock.sample(tx);
       const operator = studioActor(request, "decideCatalogProposal", now);
       if ("refusal" in operator) return operator;
@@ -342,6 +418,19 @@ export async function decideCatalogProposal(
         if (target?.status !== "active") return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
         variantId = body.variant_id;
       } else if (body.outcome === "accept") {
+        // Stage 1's accept makes the variant from Stage 1's description as first submitted: its name,
+        // brand, grade, pack and specs, new. A proposal that says more since slice 2d (a model, a
+        // barcode, the category's attributes, a used condition) or that the shop corrected is no longer
+        // the product that variant would be: Studio approves it through decideCatalogSubmission, as the
+        // variant it makes in the editor (cat §6.2; FQ79), so "as described" stays true.
+        const [beyond] = await tx`
+          SELECT 1 FROM app.catalog_proposal p
+          WHERE p.id = ${proposalId}
+            AND (p.model IS NOT NULL OR p.gtin IS NOT NULL OR p.attributes IS NOT NULL OR p.condition <> 'new'
+                 OR EXISTS (SELECT 1 FROM app.catalog_proposal_exchange x
+                            WHERE x.proposal_id = p.id AND x.product_name IS NOT NULL))
+        `;
+        if (beyond !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
         const [row] = await proposalRows(tx, tx`p.id = ${proposalId}`);
         if (row === undefined) throw new Error("studio-catalog: the proposal went missing under its lock");
         const made = await acceptedVariant(tx, row, at);
@@ -409,12 +498,27 @@ export async function decideCatalogProposal(
           });
         }
       }
+      // What the decision registered (slice 2d): an accept makes the variant as the shop wrote it, so it
+      // counts as described (FQ79) and registers it with the consent; a match never counts as described
+      // here, since Stage 1's match states nothing of the kind; a rejection registers nothing.
       const status = STATUS_AFTER[body.outcome];
       const reason = body.reason ?? null;
+      const asDescribed = status === "rejected" ? null : status === "accepted";
+      const made =
+        variantId === null || asDescribed === null
+          ? null
+          : await consentRegistration(tx, locked, {
+              variantId,
+              asDescribed,
+              operatorId: operator.userId,
+              requestId: request.id,
+              now,
+            });
       await tx`
         UPDATE app.catalog_proposal
         SET status = ${status}, variant_id = ${variantId}, reason = ${reason}, decided_by = ${operator.userId},
-            decided_at = ${at}
+            decided_at = ${at}, version = version + 1, as_described = ${asDescribed},
+            registration = ${made?.outcome ?? null}, branch_product_id = ${made?.branchProductId ?? null}
         WHERE id = ${proposalId}
       `;
       await audit(tx, {
@@ -430,7 +534,7 @@ export async function decideCatalogProposal(
         type: "catalog_proposal.decided",
         aggregateType: "catalog_proposal",
         aggregateId: proposalId,
-        aggregateVersion: 2,
+        aggregateVersion: locked.version + 1,
         requestId: request.id,
         now,
         payload: {
@@ -438,6 +542,8 @@ export async function decideCatalogProposal(
           branch_id: locked.branch_id,
           status,
           ...(variantId === null ? {} : { variant_id: variantId }),
+          ...(made === null ? {} : { registration: made.outcome }),
+          ...(made?.branchProductId == null ? {} : { registration_id: made.branchProductId }),
         },
       });
       const proposal = await studioProposal(tx, proposalId);

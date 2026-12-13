@@ -19,9 +19,9 @@ export function installationId(): string {
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
- * documents, the verification's history, catalog proposals with their photos, staff invitations, the
- * switches at them, the photo library's images and the branches' registrations are kept for audit
- * (db/migrations/0006, 0008, 0010, 0012, 0013, 0017, 0018), so their
+ * documents, the verification's history, catalog proposals with their photos and exchanges, staff
+ * invitations, the switches at them, the photo library's images and the branches' registrations are
+ * kept for audit (db/migrations/0006, 0008, 0010, 0012, 0013, 0017, 0018, 0020), so their
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
@@ -38,7 +38,7 @@ export async function removeMerchants(
   await tx`LOCK TABLE app.staff_invitation IN ACCESS EXCLUSIVE MODE`;
   await tx`
     LOCK TABLE app.branch_photo, app.verification_document, app.verification_event, app.catalog_proposal_photo,
-               app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
+               app.catalog_proposal_exchange, app.catalog_proposal IN ACCESS EXCLUSIVE MODE`;
   await tx`LOCK TABLE app.catalog_image, app.catalog_version IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
@@ -66,6 +66,10 @@ export async function removeMerchants(
   await tx`
     DELETE FROM app.catalog_proposal_photo WHERE merchant_id = ANY(${merchants}) OR upload_id IN (${uploads})`;
   await tx`ALTER TABLE app.catalog_proposal_photo ENABLE TRIGGER catalog_proposal_photo_kept`;
+  // What 0020 keeps: the proposals' exchanges with Studio.
+  await tx`ALTER TABLE app.catalog_proposal_exchange DISABLE TRIGGER catalog_proposal_exchange_kept`;
+  await tx`DELETE FROM app.catalog_proposal_exchange WHERE merchant_id = ANY(${merchants})`;
+  await tx`ALTER TABLE app.catalog_proposal_exchange ENABLE TRIGGER catalog_proposal_exchange_kept`;
   await tx`ALTER TABLE app.catalog_proposal DISABLE TRIGGER catalog_proposal_kept`;
   await tx`DELETE FROM app.catalog_proposal WHERE merchant_id = ANY(${merchants})`;
   await tx`ALTER TABLE app.catalog_proposal ENABLE TRIGGER catalog_proposal_kept`;

@@ -1,12 +1,16 @@
 // The shared catalog and a shop's proposals of a missing product (the contract's searchVariants,
-// getVariant, proposeVariant and listCatalogProposals; spec §6, §9, §18, §26; ux §08; M07; ADR-010;
-// T6, T7, T9, T13, T19, T20, T24, T54; docs/plans/stage-1-catalog.md).
+// getVariant, proposeVariant and listCatalogProposals; spec §6, §9, §18, §26; ux §08; M07; cat §6.1,
+// §6.2; ADR-010; FQ54; T6, T7, T9, T13, T19, T20, T24, T54; docs/plans/stage-1-catalog.md,
+// docs/plans/stage-2-submissions.md).
 //
 // The catalog is public: anyone, a guest included, searches it and reads a variant (T19). A proposal
 // comes from one branch, from someone whose tasks there name a variant (`decide`'s
 // `catalog.propose`), and is read back by the staff of that branch (the owner, every branch's). Its
 // photos are the proposer's own ready `catalog_photo` uploads, attached under the uploads' lock, read
-// through signed URLs signed after the transaction (T24). Its note is for Studio alone.
+// through signed URLs signed after the transaction (T24). Its note is for Studio alone. Since slice 2d
+// it names its condition, its reference and the category's attributes, may carry the shop's consent to
+// its registration on approval, and is read with its exchanges with Studio (./submissions.ts writes
+// those, the answer and the withdrawal).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -33,6 +37,9 @@ import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockUploads } from "./uploads.ts";
+import { latestSchema, valuesOf } from "./catalog-entries.ts";
+import { attributesFit, type Condition, type ValueInput } from "./catalog-entry-rules.ts";
+import type { Attribute } from "./category-schema.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
@@ -197,13 +204,18 @@ export interface Proposed {
   readonly product_name: string;
   readonly brand?: string;
   readonly grade?: string;
+  readonly model?: string;
+  readonly gtin?: string;
   readonly pack: Pack;
   readonly specs: readonly Spec[];
+  readonly attributes?: readonly ValueInput[];
 }
 
 interface ProposalBody {
   readonly branch_id: string;
   readonly proposed: Proposed;
+  readonly condition?: Condition;
+  readonly register_if_approved?: true;
   readonly photo_upload_ids?: readonly string[];
   readonly note?: string;
 }
@@ -246,6 +258,7 @@ export function proposalFault(proposed: Proposed): string | undefined {
   if (unfit(proposed.product_name)) return "proposed.product_name";
   if (unfit(proposed.brand)) return "proposed.brand";
   if (unfit(proposed.grade)) return "proposed.grade";
+  if (unfit(proposed.model)) return "proposed.model";
   if (unfit(proposed.pack.container)) return "proposed.pack.container";
   if (proposed.pack.count > COUNT_MAX) return "proposed.pack.count";
   const keys = new Set(proposed.specs.map((spec) => spec.key));
@@ -286,7 +299,26 @@ export interface ProposalRow {
   decider_name: string | null;
   created_us: string;
   decided_us: string | null;
+  // Since slice 2d (db/migrations/0020).
+  version: number;
+  condition: Condition;
+  model: string | null;
+  gtin: string | null;
+  attributes: ValueInput[] | null;
+  /** The schema version its attributes follow, with its attributes, to label them. */
+  schema_attributes: Attribute[] | null;
+  proposer_id: string;
+  consented_us: string | null;
+  as_described: boolean | null;
+  registration: RegistrationOutcome | null;
+  branch_product_id: string | null;
+  /** Its current equivalence key: the latest answer's corrected description's, else its own. */
+  current_key: string;
 }
+
+/** What an approval or a match did at the branch (db/migrations/0020 `catalog_proposal.registration`). */
+export type RegistrationOutcome =
+  "registered" | "no_consent" | "not_as_described" | "condition_not_allowed" | "not_authorized";
 
 /**
  * The proposals that `rest` selects: a fragment that goes after `WHERE`, the condition then any
@@ -299,15 +331,123 @@ export async function proposalRows(tx: postgres.TransactionSql, rest: postgres.P
            p.size_value::text AS size_value, p.size_unit, p.specs, p.equivalence_key, p.note, p.status,
            p.variant_id, v.label AS variant_label, p.reason, p.decided_by, u.display_name AS decider_name,
            (EXTRACT(EPOCH FROM p.created_at) * 1000000)::int8::text AS created_us,
-           (EXTRACT(EPOCH FROM p.decided_at) * 1000000)::int8::text AS decided_us
+           (EXTRACT(EPOCH FROM p.decided_at) * 1000000)::int8::text AS decided_us,
+           p.version, p.condition, p.model, p.gtin, p.attributes, s.attributes AS schema_attributes, p.proposer_id,
+           (EXTRACT(EPOCH FROM p.consented_at) * 1000000)::int8::text AS consented_us,
+           p.as_described, p.registration, p.branch_product_id,
+           COALESCE((SELECT x.equivalence_key FROM app.catalog_proposal_exchange x
+                     WHERE x.proposal_id = p.id AND x.equivalence_key IS NOT NULL
+                     ORDER BY x.proposal_version DESC LIMIT 1), p.equivalence_key) AS current_key
     FROM app.catalog_proposal p
     JOIN app.merchant m ON m.id = p.merchant_id
     JOIN app.branch b ON b.id = p.branch_id
     JOIN app.zone z ON z.id = b.zone_id
     LEFT JOIN app.variant v ON v.id = p.variant_id
     LEFT JOIN app.app_user u ON u.id = p.decided_by
+    LEFT JOIN app.category_schema s ON s.category_id = p.category_id AND s.number = p.schema_version
     WHERE ${rest}
   `;
+}
+
+/** A Studio request or a shop's answer, as the database keeps it, with what labels a corrected description's attributes. */
+export interface ExchangeRow {
+  proposal_id: string;
+  kind: "request" | "answer";
+  message: string;
+  reason: string | null;
+  author_id: string;
+  author_name: string | null;
+  product_name: string | null;
+  brand: string | null;
+  grade: string | null;
+  model: string | null;
+  gtin: string | null;
+  pack_count: number | null;
+  pack_container: string | null;
+  size_value: string | null;
+  size_unit: PackSize["unit"] | null;
+  specs: Spec[] | null;
+  attributes: ValueInput[] | null;
+  schema_attributes: Attribute[] | null;
+  category_id: string;
+  at_us: string;
+}
+
+/** Each proposal's exchanges, oldest first. */
+export async function proposalExchanges(
+  tx: postgres.TransactionSql,
+  proposalIds: readonly string[],
+): Promise<Map<string, ExchangeRow[]>> {
+  const exchanges = new Map<string, ExchangeRow[]>(proposalIds.map((id) => [id, []]));
+  if (proposalIds.length === 0) return exchanges;
+  const rows = await tx<ExchangeRow[]>`
+    SELECT x.proposal_id, x.kind, x.message, x.reason, x.author_id, u.display_name AS author_name, x.product_name,
+           x.brand, x.grade, x.model, x.gtin, x.pack_count, x.pack_container, x.size_value::text AS size_value,
+           x.size_unit, x.specs, x.attributes, s.attributes AS schema_attributes, p.category_id,
+           (EXTRACT(EPOCH FROM x.at) * 1000000)::int8::text AS at_us
+    FROM app.catalog_proposal_exchange x
+    JOIN app.catalog_proposal p ON p.id = x.proposal_id
+    LEFT JOIN app.app_user u ON u.id = x.author_id
+    LEFT JOIN app.category_schema s ON s.category_id = p.category_id AND s.number = x.schema_version
+    WHERE x.proposal_id = ANY(${[...proposalIds]})
+    ORDER BY x.proposal_id, x.proposal_version
+  `;
+  for (const row of rows) exchanges.get(row.proposal_id)?.push(row);
+  return exchanges;
+}
+
+/** The product described, as the contract's ProposedVariant, from a proposal's or a corrected answer's columns. */
+function describedOf(row: {
+  category_id: string;
+  product_name: string;
+  brand: string | null;
+  grade: string | null;
+  model: string | null;
+  gtin: string | null;
+  pack_count: number;
+  pack_container: string | null;
+  size_value: string | null;
+  size_unit: PackSize["unit"] | null;
+  specs: Spec[];
+  attributes: ValueInput[] | null;
+  schema_attributes: Attribute[] | null;
+}): Record<string, unknown> {
+  return {
+    category_id: row.category_id,
+    product_name: row.product_name,
+    ...(row.brand === null ? {} : { brand: row.brand }),
+    ...(row.grade === null ? {} : { grade: row.grade }),
+    ...(row.model === null ? {} : { model: row.model }),
+    ...(row.gtin === null ? {} : { gtin: row.gtin }),
+    pack: packOf(row),
+    specs: row.specs.map((spec) => ({ key: spec.key, label: spec.label, value: spec.value })),
+    ...(row.attributes === null || row.schema_attributes === null
+      ? {}
+      : { attributes: valuesOf(row.attributes, row.schema_attributes) }),
+  };
+}
+
+/** A corrected description an answer carries, or null for an answer without one, or a request. */
+export function correctedOf(row: ExchangeRow): Record<string, unknown> | null {
+  if (row.product_name === null || row.pack_count === null || row.specs === null) return null;
+  return describedOf({ ...row, product_name: row.product_name, pack_count: row.pack_count, specs: row.specs });
+}
+
+/** The product as the shop's latest answer corrected it, or null without a correction. */
+export function currentOf(exchanges: readonly ExchangeRow[]): Record<string, unknown> | null {
+  for (const exchange of [...exchanges].reverse()) {
+    const corrected = correctedOf(exchange);
+    if (corrected !== null) return corrected;
+  }
+  return null;
+}
+
+/** What an approval or a match did (the contract's CatalogProposalRegistration), or null for none. */
+export function registrationOf(row: ProposalRow): Record<string, unknown> | null {
+  if (row.registration === null) return null;
+  return row.registration === "registered"
+    ? { outcome: "registered", branch_product_id: row.branch_product_id }
+    : { outcome: "not_registered", reason: row.registration };
 }
 
 /** Each proposal's photos, in their order, without their URLs (signed after the transaction). */
@@ -329,14 +469,7 @@ export async function proposalPhotos(
 
 /** The proposal as its shop wrote it (the contract's ProposedVariant). */
 export function proposedOf(row: ProposalRow): Record<string, unknown> {
-  return {
-    category_id: row.category_id,
-    product_name: row.product_name,
-    ...(row.brand === null ? {} : { brand: row.brand }),
-    ...(row.grade === null ? {} : { grade: row.grade }),
-    pack: packOf(row),
-    specs: row.specs.map((spec) => ({ key: spec.key, label: spec.label, value: spec.value })),
-  };
+  return describedOf(row);
 }
 
 export function branchRefOf(row: ProposalRow): Record<string, unknown> {
@@ -350,10 +483,19 @@ export function branchRefOf(row: ProposalRow): Record<string, unknown> {
 
 /**
  * A proposal as its shop reads it (the contract's CatalogProposal): Studio's reason only with a
- * rejection, since an accept's or a match's is Studio's own note; never the note to Studio.
+ * rejection, since an accept's or a match's is Studio's own note; never the note to Studio. Studio's
+ * requests by what the shop reads, never who sent them or Studio's own note; the shop's answers with
+ * their corrections; whether the approval registered it, and why not.
  */
-export function proposalOf(row: ProposalRow, photos: readonly PhotoFacts[]): Record<string, unknown> {
+export function proposalOf(
+  row: ProposalRow,
+  photos: readonly PhotoFacts[],
+  exchanges: readonly ExchangeRow[],
+): Record<string, unknown> {
   const decided = fromMicros(row.decided_us);
+  const consented = fromMicros(row.consented_us);
+  const current = currentOf(exchanges);
+  const registration = registrationOf(row);
   return {
     id: row.id,
     branch: branchRefOf(row),
@@ -364,6 +506,20 @@ export function proposalOf(row: ProposalRow, photos: readonly PhotoFacts[]): Rec
     ...(row.status === "rejected" && row.reason !== null ? { reason: row.reason } : {}),
     created_at: contractInstant(fromMicros(row.created_us) ?? 0n),
     ...(decided === null ? {} : { decided_at: contractInstant(decided) }),
+    version: row.version,
+    condition: row.condition,
+    ...(consented === null ? {} : { consented_at: contractInstant(consented) }),
+    exchanges: exchanges.map((exchange) => {
+      const corrected = correctedOf(exchange);
+      return {
+        kind: exchange.kind,
+        message: exchange.message,
+        ...(corrected === null ? {} : { corrected }),
+        at: contractInstant(fromMicros(exchange.at_us) ?? 0n),
+      };
+    }),
+    ...(current === null ? {} : { current }),
+    ...(registration === null ? {} : { registration }),
   };
 }
 
@@ -389,7 +545,7 @@ const NOT_READY: Refused = { refusal: "MEDIA_NOT_READY", facts: { param: "photo_
  * discarded, that `decide` still lets the caller make (ADR-010); anything else NOT_FOUND (T7), and one
  * not ready MEDIA_NOT_READY.
  */
-async function photosRefused(
+export async function photosRefused(
   tx: postgres.TransactionSql,
   photos: { ids: readonly string[]; merchantId: string; person: Person; now: ServerNow },
 ): Promise<Refused | undefined> {
@@ -443,9 +599,34 @@ async function mayPropose(
 const proposalPhotoLists = (answer: Record<string, unknown>) => [answer["photos"]];
 
 /**
+ * The attributes a proposal or an answer states, checked against its category's latest published
+ * schema version as a draft's are (`attributesFit`): that version's number, or null when it states
+ * none, or the refusal naming `proposed.attributes` (a category with no published schema has no
+ * attribute to state).
+ */
+export async function statedAttributes(
+  tx: postgres.TransactionSql,
+  proposed: Proposed,
+): Promise<{ schemaVersion: number | null } | Refused> {
+  if (proposed.attributes === undefined) return { schemaVersion: null };
+  const schema = await latestSchema(tx, proposed.category_id);
+  if (schema === null || !attributesFit(proposed.attributes, schema.attributes)) {
+    return { refusal: "INVALID_REQUEST", facts: { param: "proposed.attributes" } };
+  }
+  return { schemaVersion: schema.number };
+}
+
+/** The attributes as the database keeps them: type, key and value, in the order sent. */
+export function attributesJson(values: readonly ValueInput[]): { type: string; key: string; value: unknown }[] {
+  return values.map((value) => ({ type: value.type, key: value.key, value: value.value }));
+}
+
+/**
  * Proposes a missing product from a branch (proposeVariant; M07), as one command (T54): the
- * receipt; the uploads' lock; the clock and the policy; the proposal's text, its category and its
- * photos; then the proposal, waiting for Studio (S02).
+ * receipt; the uploads' lock; the clock and the policy; the proposal's text, its category, its
+ * attributes and its photos; then the proposal, waiting for Studio (S02), in its condition (new when
+ * it names none), with the shop's consent to its registration on approval when given (cat §6.2;
+ * FQ54), recorded at the proposal's own time. Pending, it grants nothing (T65).
  */
 export async function proposeVariant(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as ProposalBody;
@@ -484,21 +665,27 @@ export async function proposeVariant(deps: Deps, request: FastifyRequest, reply:
       if (!(await offeredCategory(tx, body.proposed.category_id))) {
         return { refusal: "NOT_FOUND", facts: { param: "proposed.category_id" } };
       }
+      const stated = await statedAttributes(tx, body.proposed);
+      if ("refusal" in stated) return stated;
       const refused = await photosRefused(tx, { ids, merchantId: who.merchantId, person: who.person, now: who.now });
       if (refused !== undefined) return refused;
       const proposalId = newId("cpr");
       const proposed = body.proposed;
       const size = proposed.pack.size;
+      const at = pgInstant(who.now.epochMicroseconds);
       await tx`
         INSERT INTO app.catalog_proposal (id, merchant_id, branch_id, proposer_id, category_id, product_name, brand,
                                           grade, pack_count, pack_container, size_value, size_unit, specs,
-                                          equivalence_key, note, request_id, created_at, status)
+                                          equivalence_key, note, request_id, created_at, status, version, condition,
+                                          model, gtin, attributes, schema_version, consented_at)
         VALUES (${proposalId}, ${who.merchantId}, ${body.branch_id}, ${who.person.userId}, ${proposed.category_id},
                 ${proposed.product_name}, ${proposed.brand ?? null}, ${proposed.grade ?? null}, ${proposed.pack.count},
                 ${proposed.pack.container ?? null}, ${size === undefined ? null : String(size.value)}::numeric,
                 ${size?.unit ?? null}, ${tx.json(proposed.specs.map((spec) => ({ key: spec.key, label: spec.label, value: spec.value })))},
-                ${equivalenceKey(factsOf(proposed))}, ${body.note ?? null}, ${request.id},
-                ${pgInstant(who.now.epochMicroseconds)}, 'submitted')
+                ${equivalenceKey(factsOf(proposed))}, ${body.note ?? null}, ${request.id}, ${at}, 'submitted', 1,
+                ${body.condition ?? "new"}, ${proposed.model ?? null}, ${proposed.gtin ?? null},
+                ${proposed.attributes === undefined ? null : tx.json(attributesJson(proposed.attributes))},
+                ${stated.schemaVersion}, ${body.register_if_approved === true ? at : null})
       `;
       for (const [position, uploadId] of ids.entries()) {
         await tx`
@@ -514,7 +701,7 @@ export async function proposeVariant(deps: Deps, request: FastifyRequest, reply:
           status: 201,
           audience: "branch",
           schema: "CatalogProposal",
-          value: proposalOf(row, photos),
+          value: proposalOf(row, photos, []),
           now: who.now,
         },
       };
@@ -528,8 +715,9 @@ const PROPOSAL_CURSOR = ID;
 /**
  * The merchant's proposals from the branches the caller can read (listCatalogProposals; M07: track
  * review): `decide`'s `branch.read` at each, so the owner sees every branch's and the other staff
- * their own branch's. Newest first, each tie by id; the cursor is the last proposal's id. A merchant
- * the caller reads no branch of answers NOT_FOUND (T7).
+ * their own branch's; one branch's when `branch_id` names one the caller reads (Mes produits' pending
+ * cards, cat §5.1), else NOT_FOUND (T7); one status's when asked. Newest first, each tie by id; the
+ * cursor is the last proposal's id. A merchant the caller reads no branch of answers NOT_FOUND (T7).
  */
 export async function listCatalogProposals(
   deps: Deps,
@@ -537,8 +725,9 @@ export async function listCatalogProposals(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { merchant_id: merchantId } = request.params as { merchant_id: string };
-  const query = request.query as { cursor?: string; limit?: number };
+  const query = request.query as { branch_id?: string; status?: string; cursor?: string; limit?: number };
   const limit = query.limit ?? 20;
+  const status = query.status ?? null;
   const answer = await deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "app.call" });
     if ("refusal" in who) return who;
@@ -547,19 +736,23 @@ export async function listCatalogProposals(
       .map((branch) => branch.id)
       .filter((id) => decide(who.person, { action: "branch.read", branch: { id, merchantId } }, who.now).allowed);
     if (readable.length === 0) return { refusal: "NOT_FOUND" as const };
+    // A branch the caller doesn't read answers as a merchant they read nothing of (T7).
+    if (query.branch_id !== undefined && !readable.includes(query.branch_id)) return { refusal: "NOT_FOUND" as const };
+    const shownBranches = query.branch_id === undefined ? readable : [query.branch_id];
     let after: { createdUs: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       if (!PROPOSAL_CURSOR.test(query.cursor)) return { invalid: "cursor" };
       const [from] = await tx<{ created_us: string }[]>`
         SELECT (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us
-        FROM app.catalog_proposal WHERE id = ${query.cursor} AND branch_id = ANY(${readable})
+        FROM app.catalog_proposal WHERE id = ${query.cursor} AND branch_id = ANY(${shownBranches})
       `;
       if (!from) return { invalid: "cursor" };
       after = { createdUs: from.created_us, id: query.cursor };
     }
     const rows = await proposalRows(
       tx,
-      tx`p.merchant_id = ${merchantId} AND p.branch_id = ANY(${readable})
+      tx`p.merchant_id = ${merchantId} AND p.branch_id = ANY(${shownBranches})
+         AND (${status}::text IS NULL OR p.status = ${status})
          AND (${after === null}
               OR ((EXTRACT(EPOCH FROM p.created_at) * 1000000)::int8, p.id)
                  < (${after?.createdUs ?? "0"}::int8, ${after?.id ?? ""}::text))
@@ -571,9 +764,13 @@ export async function listCatalogProposals(
       tx,
       shown.map((row) => row.id),
     );
+    const exchanges = await proposalExchanges(
+      tx,
+      shown.map((row) => row.id),
+    );
     return {
       page: {
-        items: shown.map((row) => proposalOf(row, photos.get(row.id) ?? [])),
+        items: shown.map((row) => proposalOf(row, photos.get(row.id) ?? [], exchanges.get(row.id) ?? [])),
         ...(rows.length > limit && shown.length > 0 ? { next_cursor: shown[shown.length - 1]?.id } : {}),
       },
     };
