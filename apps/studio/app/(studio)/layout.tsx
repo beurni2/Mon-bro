@@ -30,7 +30,7 @@ async function KnownRailLinks() {
   return (
     <RailLinks
       geography={roles === null || allows(roles, "listStudioLocalities")}
-      catalog={roles === null || allows(roles, "listStudioCatalogProposals")}
+      catalog={roles === null || allows(roles, "listStudioCatalogSubmissions")}
       shops={roles === null || allows(roles, "listStudioVerifications")}
       support={roles === null || allows(roles, "searchStudioAccounts")}
       switches={roles === null || allows(roles, "listFeatureSwitches")}

@@ -1,10 +1,14 @@
 "use client";
-// S02 / Variantes manquantes and its steps (spec §6, §19; ux §19, §27; FQ33), built from handoff 1's
-// F50 and handoff 2's F33 and F34:
-// - the proposal (F33, F50's record): the product as the shop described it, its category by name,
-//   its pack and specs, its photos or the labelled missing-photo state (FQ19), the shop's note, the
-//   catalog's variants that may be the same, and the decision an administrator may take while it
-//   waits; once decided, the decision as the API recorded it;
+// S02 / Proposition and its steps (cat §6.1, §6.2; spec §6, §19; ux §19, §27; FQ33, FQ54), built from
+// handoff 3's F30 and handoff 2's F33 and F34:
+// - the proposal (F30): the product as it stands after the shop's latest answer, its category by
+//   name, its model, barcode, pack, attributes and specs, the condition sold, and the original when
+//   the shop corrected it; its reference photos as private evidence (T14, T71) or the labelled
+//   missing-photo state (FQ19); the shop's consent to its registration on approval (cat §6.2); the
+//   shop's note; Studio's requests and the shop's answers; the catalog's variants that may be the
+//   same and the other waiting submissions of its duplicate group (Studio's alone); the decision an
+//   administrator may take while it waits for Studio; once decided, the decision as the API
+//   recorded it, with whether Studio found it as described (FQ79) and the registration;
 // - "Ajouter au catalogue" and "Rattacher à une référence existante", each with a note for the
 //   record the shop never reads; "Refuser la proposition" (F34) with the reason the shop reads,
 //   which says what's missing so it can propose again (FQ33);
@@ -21,20 +25,31 @@ import {
   capitalised,
   decidable,
   decisionBody,
-  isHttps,
   packText,
   proposedLine,
   type Draft,
   type Missing,
   type ProposalStatus,
-  type ShownStatus,
 } from "../../../../src/catalog.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
+import {
+  conditionWord,
+  describedLine,
+  describedNow,
+  isDecided,
+  isHttps,
+  registrationWords,
+  shopWords,
+  stageOneAccepts,
+  type QueueFilters,
+} from "../../../../src/submissions.ts";
 import { Icon, type IconName } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
 import { AccessCard } from "../../access.tsx";
 import { CircleCard } from "../../circle-card.tsx";
+import { ExchangesCard } from "../exchanges.tsx";
+import { GroupCard } from "../group.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
@@ -53,8 +68,10 @@ interface Shared {
   readonly roles: readonly StudioRole[] | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
-  /** The queue, with the filter the proposal was opened from. */
+  /** The queue, with the filters the proposal was opened from. */
   readonly back: string;
+  /** Those filters, which a duplicate's link carries on. */
+  readonly filters: QueueFilters;
   readonly canDecide: boolean;
   readonly act: Act;
   readonly pending: boolean;
@@ -71,6 +88,7 @@ export function ProposalFlow({
   roles,
   now,
   back,
+  filters,
   canDecide,
 }: {
   readonly proposal: ProposalBody;
@@ -81,6 +99,7 @@ export function ProposalFlow({
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly back: string;
+  readonly filters: QueueFilters;
   readonly canDecide: boolean;
 }) {
   const [state, act, pending] = useActionState(proposalStep, START);
@@ -107,6 +126,7 @@ export function ProposalFlow({
     roles,
     today,
     back,
+    filters,
     canDecide,
     act,
     pending,
@@ -144,12 +164,9 @@ export function ProposalFlow({
 const statusWord = (status: ProposalStatus) => t(`catalog.status.${status}`);
 
 /** "Alimentation Wend · Pissy": the branch the proposal came from. */
-const placeOf = (proposal: ProposalBody) =>
-  t("catalog.proposal.shop", { name: proposal.branch.name, zone: proposal.branch.zone.name });
-
 /** The pictogram and the edge each status's card takes: forest for a product in the catalog, the
  * control grey otherwise, each with its pictogram, so the status never rests on colour alone. */
-const STATUS_LOOK: Readonly<Record<ShownStatus, { icon: IconName; tone: "confirmed" | "neutral" }>> = {
+const STATUS_LOOK: Readonly<Record<ProposalStatus, { icon: IconName; tone: "confirmed" | "neutral" }>> = {
   submitted: { icon: "clock", tone: "neutral" },
   needs_information: { icon: "clock", tone: "neutral" },
   accepted: { icon: "check", tone: "confirmed" },
@@ -158,42 +175,67 @@ const STATUS_LOOK: Readonly<Record<ShownStatus, { icon: IconName; tone: "confirm
   withdrawn: { icon: "warning", tone: "neutral" },
 };
 
-/** The product as the shop described it (F33's first card): its name, its brand or grade and pack,
- * its category, its pack, its specs and its state. */
+/** The product as it stands (F30's "Description de la boutique"): as the shop's latest answer
+ * corrected it, else as sent, with its category, brand or grade, model ("Non renseignée" without
+ * one), barcode, pack, attributes by their labels, specs and the condition sold; then, when the shop
+ * corrected it, the original as sent. */
 function ProductCard({ shared, status }: { readonly shared: Shared; readonly status?: ProposalStatus }) {
   const { proposal, category, today } = shared;
-  const { proposed } = proposal;
+  const now = describedNow(proposal);
   return (
     <section className="card" aria-labelledby="product">
-      <h2 id="product">{proposed.product_name}</h2>
-      <p className="secondary">{proposedLine(proposed)}</p>
+      <h2 id="product">{t("catalog.proposal.describedTitle")}</h2>
+      <p className="strong">{now.product_name}</p>
+      <p className="secondary">{proposedLine(now)}</p>
       <dl className="rows">
         <div className="row">
           <dt>{t("catalog.proposal.category")}</dt>
           <dd>{category}</dd>
         </div>
-        {proposed.brand === undefined ? null : (
+        {now.brand === undefined ? null : (
           <div className="row">
             <dt>{t("catalog.proposal.brand")}</dt>
-            <dd>{proposed.brand}</dd>
+            <dd>{now.brand}</dd>
           </div>
         )}
-        {proposed.grade === undefined ? null : (
+        {now.grade === undefined ? null : (
           <div className="row">
             <dt>{t("catalog.proposal.grade")}</dt>
-            <dd>{proposed.grade}</dd>
+            <dd>{now.grade}</dd>
+          </div>
+        )}
+        <div className="row">
+          <dt>{t("catalog.proposal.model")}</dt>
+          <dd>{now.model ?? t("catalog.proposal.modelMissing")}</dd>
+        </div>
+        {now.gtin === undefined ? null : (
+          <div className="row">
+            <dt>{t("catalog.proposal.gtin")}</dt>
+            <dd className="reference">{now.gtin}</dd>
           </div>
         )}
         <div className="row">
           <dt>{t("catalog.proposal.pack")}</dt>
-          <dd>{capitalised(packText(proposed.pack))}</dd>
+          <dd>{capitalised(packText(now.pack))}</dd>
         </div>
-        {proposed.specs.map((spec) => (
-          <div key={spec.key} className="row">
+        {(now.attributes ?? []).map((attribute) => (
+          <div key={`attribute:${attribute.key}`} className="row">
+            <dt>{attribute.label}</dt>
+            <dd>{attribute.display}</dd>
+          </div>
+        ))}
+        {now.specs.map((spec) => (
+          <div key={`spec:${spec.key}`} className="row">
             <dt>{spec.label}</dt>
             <dd>{spec.value}</dd>
           </div>
         ))}
+        {proposal.condition === undefined ? null : (
+          <div className="row">
+            <dt>{t("catalog.proposal.condition")}</dt>
+            <dd>{conditionWord(proposal.condition)}</dd>
+          </div>
+        )}
         <div className="row">
           <dt>{t("catalog.proposal.state")}</dt>
           <dd>{statusWord(status ?? proposal.status)}</dd>
@@ -203,18 +245,26 @@ function ProductCard({ shared, status }: { readonly shared: Shared; readonly sta
           <dd>{formatDateTime(proposal.created_at, { now: today })}</dd>
         </div>
       </dl>
+      {proposal.current === undefined ? null : (
+        <div className="said">
+          <h3>{t("catalog.proposal.asSentTitle")}</h3>
+          <p>{`${proposal.proposed.product_name}\u00A0· ${describedLine(proposal.proposed)}`}</p>
+        </div>
+      )}
     </section>
   );
 }
 
-/** The shop's photos of the product, as links to their public derivatives (Studio's content security
- * policy loads no image from another origin, src/headers.ts), or the labelled missing-photo state
- * (FQ19), as handoff 0's component sheet draws it. */
+/** The shop's reference photos (F30's "Photo de référence · preuve privée"): links to their
+ * short-lived addresses, opened in a new window (Studio's content security policy loads no image
+ * from another origin, src/headers.ts), private evidence that never becomes an image of the catalog
+ * (T14, T71; the photo library approves those, ADR-046); or the labelled missing-photo state (FQ19). */
 function PhotosCard({ proposal }: { readonly proposal: ProposalBody }) {
   const photos = proposal.photos.filter((photo) => isHttps(photo.url));
   return (
     <section className="card" aria-labelledby="photos">
       <h2 id="photos">{t("catalog.proposal.photosTitle")}</h2>
+      <p className="secondary">{t("catalog.proposal.photosLimited")}</p>
       {photos.length === 0 ? (
         <div className="photo-missing">
           <Icon name="photo" />
@@ -240,9 +290,50 @@ function PhotosCard({ proposal }: { readonly proposal: ProposalBody }) {
   );
 }
 
-/** The decision as the API recorded it: the variant accepted or matched, when, by whom, and the
- * reason: a rejection's is what the shop reads; an acceptance's or a match's is a note it never
- * sees. */
+/** The shop's consent to the product's registration at its branch on approval (cat §6.2; F30's
+ * box), said as it was given: Studio can't change it. */
+function ConsentCard({ shared }: { readonly shared: Shared }) {
+  const { proposal, today } = shared;
+  const given = proposal.consented_at;
+  return (
+    <CircleCard
+      id="consent"
+      icon={given === undefined ? "info" : "check"}
+      tone={given === undefined ? "neutral" : "confirmed"}
+      title={t("catalog.proposal.consentTitle")}
+    >
+      {given === undefined ? (
+        <p>{t("catalog.proposal.noConsent")}</p>
+      ) : (
+        <>
+          <p>{t("catalog.proposal.consent")}</p>
+          <p className="secondary">
+            {t("catalog.proposal.consentGiven", { date: formatDateTime(given, { now: today }) })}
+          </p>
+        </>
+      )}
+    </CircleCard>
+  );
+}
+
+/** Studio's requests for information and the shop's answers, oldest first (../exchanges.tsx). */
+function ShopExchanges({ shared }: { readonly shared: Shared }) {
+  return (
+    <ExchangesCard
+      exchanges={shared.proposal.exchanges ?? []}
+      today={shared.today}
+      title={t("catalog.proposal.exchangesTitle")}
+      answer={(date) => t("catalog.proposal.answer", { date })}
+      internalNote={t("catalog.proposal.internalNote")}
+      correctedLine={(corrected) => `${corrected.product_name}\u00A0· ${describedLine(corrected)}`}
+    />
+  );
+}
+
+/** The decision as the API recorded it: the variant accepted or matched, when, by whom, whether
+ * Studio found it as described (FQ79), the registration exactly as the API answered it (cat §6.2),
+ * and the reason: a rejection's is what the shop reads; an acceptance's or a match's is a note it
+ * never sees. */
 function DecisionCard({
   record,
   today,
@@ -274,7 +365,19 @@ function DecisionCard({
             <dd>{record.decided_by.display_name}</dd>
           </div>
         )}
+        {record.as_described === undefined ? null : (
+          <div className="row">
+            <dt>{t("catalog.proposal.asDescribed")}</dt>
+            <dd>{t(record.as_described ? "catalog.proposal.yes" : "catalog.proposal.no")}</dd>
+          </div>
+        )}
       </dl>
+      {record.registration === undefined ? null : (
+        <>
+          <h3>{t("catalog.proposal.registrationTitle")}</h3>
+          <p>{registrationWords(record.registration)}</p>
+        </>
+      )}
       {record.reason === undefined ? null : (
         <>
           <h3>{t(record.status === "rejected" ? "catalog.proposal.reason" : "catalog.proposal.note")}</h3>
@@ -288,6 +391,8 @@ function DecisionCard({
 function ProposalView(shared: Shared) {
   const { proposal } = shared;
   const waiting = decidable(proposal.status);
+  const decided = isDecided(proposal.status);
+  const accepts = stageOneAccepts(proposal);
   return (
     <>
       <PageHead
@@ -296,26 +401,32 @@ function ProposalView(shared: Shared) {
         title={t("catalog.proposal.title")}
         titleRef={shared.titleRef}
       >
-        <p className="secondary">{`${placeOf(proposal)}\u00A0· ${statusWord(proposal.status)}`}</p>
+        <p className="secondary">
+          {`${t("catalog.proposal.lead", { id: proposal.id, shop: shopWords(proposal.merchant.business_name, proposal.branch) })}\u00A0· ${statusWord(proposal.status)}`}
+        </p>
       </PageHead>
       {shared.categoriesAvailable ? null : <p className="notice">{t("catalog.proposal.categoriesUnavailable")}</p>}
       <div className="recordgrid">
         <div className="stack">
           <ProductCard shared={shared} />
+          <PhotosCard proposal={proposal} />
+          <ConsentCard shared={shared} />
           {proposal.note === undefined ? null : (
             <section className="card" aria-labelledby="note">
               <h2 id="note">{t("catalog.proposal.noteTitle")}</h2>
               <p className="kept-text">{proposal.note}</p>
             </section>
           )}
-          <PhotosCard proposal={proposal} />
+          <ShopExchanges shared={shared} />
+        </div>
+        <div className="stack">
+          {decided ? <DecisionCard record={proposal} today={shared.today} id="decision" /> : null}
           {/* The close references help a decision; a decided proposal has none to show (the API
               lists none once it's decided), so its card would say none was found. */}
           {waiting ? (
             <section className="card" aria-labelledby="compare">
-              <h2 id="compare">{t("catalog.proposal.compareTitle")}</h2>
+              <h2 id="compare">{t("catalog.proposal.duplicates")}</h2>
               <p>{t("catalog.proposal.compare")}</p>
-              <h3>{t("catalog.proposal.duplicates")}</h3>
               {proposal.possible_duplicates.length === 0 ? (
                 <p className="secondary">{t("catalog.proposal.noDuplicate")}</p>
               ) : (
@@ -342,19 +453,36 @@ function ProposalView(shared: Shared) {
               ) : null}
             </section>
           ) : null}
-        </div>
-        <div className="stack">
-          {waiting ? null : <DecisionCard record={proposal} today={shared.today} id="decision" />}
-          {shared.canDecide ? (
+          <GroupCard group={shared.proposal.duplicates ?? []} filters={shared.filters} />
+          {proposal.status === "needs_information" || proposal.status === "withdrawn" ? (
+            <CircleCard
+              id="waiting"
+              icon={proposal.status === "withdrawn" ? "warning" : "clock"}
+              tone="neutral"
+              title={statusWord(proposal.status)}
+            >
+              <p>
+                {t(proposal.status === "withdrawn" ? "catalog.proposal.withdrawn" : "catalog.proposal.waitingShop")}
+              </p>
+            </CircleCard>
+          ) : null}
+          {shared.canDecide && (waiting || decided) ? (
             <section className="card" aria-labelledby="decide">
               <h2 id="decide">{t("catalog.proposal.decideTitle")}</h2>
               {waiting ? (
                 <form action={shared.act} className="decision">
                   <input type="hidden" name="intent" value="open" />
                   <input type="hidden" name="proposal" value={proposal.id} />
-                  <button type="submit" name="form" value="accept" className="primary" disabled={shared.pending}>
-                    {t("catalog.proposal.accept")}
-                  </button>
+                  {/* Stage 1's accept makes the variant from Stage 1's description alone: the API
+                      refuses it for a proposal that states more or that the shop corrected (FQ79),
+                      which slice 4b approves through the editor. */}
+                  {accepts ? (
+                    <button type="submit" name="form" value="accept" className="primary" disabled={shared.pending}>
+                      {t("catalog.proposal.accept")}
+                    </button>
+                  ) : (
+                    <p className="notice">{t("catalog.proposal.stageOneOnly")}</p>
+                  )}
                   <button
                     type="submit"
                     name="form"
@@ -394,7 +522,16 @@ function ProposalView(shared: Shared) {
 /** What a decision's step didn't get through, with the request's reference when there is one. A
  * decision that got no answer may have been recorded, and its retry with nothing changed gets the
  * first receipt (T54). */
-function ProblemPanel({ problem }: { readonly problem: Problem }) {
+function ProblemPanel({
+  problem,
+  beyondStageOne = false,
+}: {
+  readonly problem: Problem;
+  /** The proposal read again states more than Stage 1's accept takes, so an acceptance the catalog
+   * refused was refused for that (src/submissions.ts `stageOneAccepts`), not for a variant in its
+   * way. */
+  readonly beyondStageOne?: boolean;
+}) {
   const unknown = problem.kind === "unreachable";
   return (
     <StatusPanel
@@ -407,7 +544,9 @@ function ProblemPanel({ problem }: { readonly problem: Problem }) {
       {problem.kind === "unreachable" ? <p>{t("catalog.problem.unknown")}</p> : null}
       {problem.kind === "gone" ? <p>{t("catalog.problem.gone")}</p> : null}
       {problem.kind === "variantGone" ? <p>{t("catalog.problem.variantGone")}</p> : null}
-      {problem.kind === "held" ? <p>{t("catalog.problem.held")}</p> : null}
+      {problem.kind === "held" ? (
+        <p>{t(beyondStageOne ? "catalog.problem.heldBeyond" : "catalog.problem.held")}</p>
+      ) : null}
       {problem.kind === "refused" ? (
         <>
           <p>{t("common.unchangedRefused")}</p>
@@ -450,11 +589,11 @@ function useDraft(state: FormState, visible?: ReadonlySet<string>) {
   };
 }
 
-/** The head of a decision's step: its title, then the shop's branch. */
+/** The head of a decision's step: its title, then the shop. */
 function StepHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
   return (
     <PageHead section={t("catalog.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
-      <p className="secondary">{placeOf(shared.proposal)}</p>
+      <p className="secondary">{shopWords(shared.proposal.merchant.business_name, shared.proposal.branch)}</p>
     </PageHead>
   );
 }
@@ -590,7 +729,9 @@ function AcceptView({ state, ...shared }: Shared & { readonly state: FormState }
             <div className="decision">
               <NoteField form={form} />
               <AfterRow status="accepted" />
-              {state.problem === undefined ? null : <ProblemPanel problem={state.problem} />}
+              {state.problem === undefined ? null : (
+                <ProblemPanel problem={state.problem} beyondStageOne={!stageOneAccepts(shared.proposal)} />
+              )}
               {state.problem?.kind === "held" ? (
                 <HeldButtons shared={shared} blocked={hydrated && form.lacking.length > 0} />
               ) : (
@@ -824,7 +965,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
       : record.status === "rejected"
         ? "catalog.recorded.rejected"
         : "catalog.recorded.accepted";
-  const place = placeOf(record);
+  const place = shopWords(record.merchant.business_name, record.branch);
   return (
     <>
       <PageHead
@@ -867,7 +1008,8 @@ function ConflictView({
   ...shared
 }: Shared & { readonly reason: string; readonly uncertain: boolean }) {
   const { proposal } = shared;
-  const open = decidable(proposal.status);
+  // Waiting for Studio or the shop, or withdrawn by it: changed, not decided by someone else.
+  const open = !isDecided(proposal.status);
   const cardTitle = open
     ? t("catalog.conflict.changedCard")
     : uncertain
@@ -892,7 +1034,7 @@ function ConflictView({
           )}
         </div>
         <div className="stack">
-          {decidable(proposal.status) ? null : <DecisionCard record={proposal} today={shared.today} id="decision" />}
+          {open ? null : <DecisionCard record={proposal} today={shared.today} id="decision" />}
           <form action={shared.act} className="decision">
             <button type="submit" name="intent" value="back" className="secondary-button" disabled={shared.pending}>
               {t("catalog.form.back")}

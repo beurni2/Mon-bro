@@ -16,6 +16,7 @@ import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
+import { SUBMISSION_FIXTURES } from "./submission-fixtures.ts";
 import { SUPPORT_FIXTURES } from "./support-fixtures.ts";
 
 export interface WebFixture {
@@ -1034,27 +1035,6 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
   // D2: on `prod`, the head shows no environment's badge.
   "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
-  // F37's queue across the statuses, oldest waiting first, with another page behind it.
-  "web-catalog-queue": {
-    operation: "listStudioCatalogProposals",
-    method: "GET",
-    path: "/v1/studio/catalog-proposals",
-    status: 200,
-    body: {
-      items: [
-        riceProposal,
-        tvProposal,
-        decidedProposal(
-          { ...riceProposal, id: "cpr_riz_25kg", proposed: { ...riceProposal.proposed, pack: { count: 1 } } },
-          "matched",
-          "Déjà au catalogue.",
-          rice25,
-        ),
-        decidedProposal({ ...riceProposal, id: "cpr_riz_vrac" }, "rejected", RICE_REJECTED),
-      ],
-      next_cursor: "page-2",
-    },
-  },
   // F33: the television, with its note and two photos.
   "web-proposal-tv": { ...proposal, body: tvProposal },
   // F36's "Décision enregistrée", as decideCatalogProposal answers each decision.
@@ -1659,6 +1639,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...REVIEW_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
+  // S02's submissions v2 (e2e/submission-fixtures.ts).
+  ...SUBMISSION_FIXTURES,
   // The variant an exact photograph shows, by "télésahel": the published 43TS with its draft, the
   // 32TS never published, and an archived one the page doesn't offer.
   "web-photo-variants": {

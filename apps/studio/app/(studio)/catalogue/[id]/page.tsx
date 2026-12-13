@@ -1,10 +1,10 @@
-// S02 / Variantes manquantes (handoff 1's F50; handoff 2's F33, F34; spec §6, §19; ux §01, §19, §27):
-// one proposed product as Studio examines it, read with getStudioCatalogProposal so a link opens it
-// directly with its queue behind it (ux §01), then its steps (./flow.tsx): accept it as a new
-// variant, match it to an existing one, or reject it with the reason the shop reads (FQ33), and the
-// decision recorded. Its category is named from the catalog's list (the contract's listCategories);
-// when it can't be read, the proposal shows its id under a notice saying why. `?file=<status>` is
-// the queue's filter the proposal was opened from, which "Revenir à la file" keeps (ux §19).
+// S02 / Proposition (handoff 3's F30; handoff 2's F33, F34; cat §6.1, §6.2; spec §6, §19; ux §01,
+// §19, §27): one shop's proposed product as Studio examines it, read with getStudioCatalogProposal
+// so a link opens it directly with its queue behind it (ux §01), then its steps (./flow.tsx). Its
+// category is named from the catalog's list (the contract's listCategories); when it can't be read,
+// the proposal shows its id under a notice saying why. `?file=<state>&source=<source>` are the
+// queue's filters the proposal was opened from, which "Revenir à la file" keeps (ux §19;
+// src/submissions.ts `submissionHref`).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session; a proposal the API doesn't show answers as missing
 // (T7). When the overview can't say what the viewer's roles are, the actions are offered and the API
@@ -14,9 +14,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type CategoryListBody, type ProposalBody } from "../../../../src/api.ts";
-import { idOf, statusOf } from "../../../../src/catalog.ts";
+import { idOf } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { pickProposal } from "../../../../src/proposal-pick.ts";
 import { allows } from "../../../../src/roles.ts";
+import { filtersOf, queueHref, submissionHref } from "../../../../src/submissions.ts";
 import { t } from "../../../../src/strings.ts";
 import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
@@ -36,8 +38,8 @@ export default async function ProposalPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const { id } = await params;
-  const filter = statusOf((await searchParams)["file"]);
-  const back = filter === null ? "/catalogue" : `/catalogue?statut=${filter}`;
+  const filters = filtersOf(await searchParams, "file");
+  const back = queueHref(filters);
   const section = t("catalog.section");
   const proposalId = idOf(id);
   const mock = await mockCookie();
@@ -95,11 +97,7 @@ export default async function ProposalPage({
           )}
           <p className="secondary">{t("common.help")}</p>
           <div className="actions-row">
-            <Link
-              className="link-button"
-              href={`/catalogue/${encodeURIComponent(id)}${filter === null ? "" : `?file=${filter}`}`}
-              prefetch={false}
-            >
+            <Link className="link-button" href={submissionHref({ source: "shop", id }, filters)} prefetch={false}>
               {t("common.retry")}
             </Link>
             <Link className="link-button" href={back} prefetch={false}>
@@ -111,7 +109,8 @@ export default async function ProposalPage({
     );
   }
 
-  const proposal = result.data;
+  // The proposal goes to its steps in the browser with the contract's fields alone (T9).
+  const proposal = pickProposal(result.data);
   const known = categories.ok ? new Map(categories.data.items.map((c) => [c.id, c.name])) : null;
   const category =
     known === null
@@ -126,6 +125,7 @@ export default async function ProposalPage({
       roles={roles}
       now={result.answeredAt ?? null}
       back={back}
+      filters={filters}
       canDecide={roles === null || allows(roles, "decideCatalogProposal")}
     />
   );

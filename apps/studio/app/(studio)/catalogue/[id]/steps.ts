@@ -30,6 +30,7 @@ import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type ProposalBody, type VariantPageBody } from "../../../../src/api.ts";
 import { decisionBody, idOf, variantLine, type Draft, type Missing, type Outcome } from "../../../../src/catalog.ts";
+import { pickProposal } from "../../../../src/proposal-pick.ts";
 import {
   clip,
   commandOf,
@@ -92,7 +93,7 @@ export type ProposalState =
   | FormState
   | {
       readonly view: "recorded";
-      /** The proposal as the decision left it: the contract's answer. */
+      /** The proposal as the decision left it: the contract's answer, its fields picked (T9). */
       readonly record: ProposalBody;
       /** When it was recorded, in words ("2 décembre à 09:05"). */
       readonly at: string;
@@ -276,7 +277,8 @@ export async function decide(
   if (result.ok) {
     const decidedAt = result.data.decided_at ?? result.answeredAt;
     const at = decidedAt === undefined ? "" : formatDateTime(decidedAt, { now: result.answeredAt ?? decidedAt });
-    return next({ view: "recorded", record: result.data, at }, true);
+    // The receipt goes back to the browser with the contract's fields alone (T9).
+    return next({ view: "recorded", record: pickProposal(result.data), at }, true);
   }
   const unanswered = unansweredAfter(
     from.unanswered,

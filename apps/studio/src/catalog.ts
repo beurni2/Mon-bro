@@ -1,8 +1,8 @@
 // S02's catalog (spec §6, §19, §24, §26; ux §19, §27; T54, T59), the parts that are rules rather
-// than layout: the statuses Studio filters the proposals by, whether a proposal waits for Studio's
-// decision, how a proposed pack reads, the decision bodies the contract takes and what a form still
-// lacks, and the checks a merge asks for before it's sent. The pages and the server steps use
-// these; src/catalog.test.ts tests them.
+// than layout: whether a proposal waits for Studio's decision, how a proposed pack reads, the
+// decision bodies the contract takes and what a form still lacks, and the checks a merge asks for
+// before it's sent. The queue's filters and submissions v2's words are src/submissions.ts's since
+// slice 4a. The pages and the server steps use these; src/catalog.test.ts tests them.
 import type { ProposalBody, VariantBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { t } from "./strings.ts";
@@ -10,24 +10,8 @@ import { t } from "./strings.ts";
 export type ProposalStatus = ProposalBody["status"];
 export type Pack = ProposalBody["proposed"]["pack"];
 
-/**
- * Every status Studio words: the contract's four, and the two the api lane's submissions v2 adds to
- * CatalogProposalStatus (`needs_information`, `withdrawn`; docs/plans/stage-2-api.md section 3), so
- * Studio says each before that contract reaches `main`. Stage 1's decision takes neither; the queue
- * filters by them with slice 4.
- */
-export type ShownStatus = ProposalStatus | "needs_information" | "withdrawn";
-
-/** The queue's filters, in the order a reviewer works: waiting for Studio first, then decided. */
-export const STATUSES: readonly ProposalStatus[] = ["submitted", "accepted", "matched", "rejected"];
-
-/** The status a link names (`?statut=submitted`), or null for none or anything else. */
-export function statusOf(value: unknown): ProposalStatus | null {
-  return STATUSES.find((status) => status === value) ?? null;
-}
-
 /** True when the proposal waits for Studio's decision: the contract's decideCatalogProposal answers
- * STATE_CONFLICT to a decided one. */
+ * STATE_CONFLICT to any other (decided, waiting for the shop's answer, or withdrawn). */
 export function decidable(status: ProposalStatus): boolean {
   return status === "submitted";
 }

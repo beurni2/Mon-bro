@@ -1,5 +1,6 @@
 // S02's catalogue against the contract's mock (spec §6, §19, §24, §26; ux §19, §27; T1, T22, T54,
-// T59; FQ33): the queue and its filters (handoff 2's F37), a proposal (F33), its three decisions
+// T59; FQ33): a Stage 1 proposal (F33; the queue and submissions v2's reads are
+// e2e/submissions.spec.ts's since slice 4a), its three decisions
 // (accept, match with the catalog's search, reject: F34), the decision recorded, a proposal decided
 // meanwhile, the merge of a duplicate variant (F32, handoff 1's F51), blocked (F35), out of date and
 // made (F36), and the refused state (F47), with what Studio's server sent the API: each decision's
@@ -13,8 +14,6 @@ const DECISIONS = "/v1/studio/catalog-proposals/cpr_riz_5kg/decisions";
 const MERGES = "/v1/studio/variant-merges";
 const PREVIEWS = "/v1/studio/variant-merge-previews";
 const BOTH = "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43";
-/** "Dernière actualisation · 9 décembre à 01:25": the mock's Date header is the real clock. */
-const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
@@ -33,7 +32,7 @@ async function openProposal(
 ): Promise<void> {
   await signIn(context, choices);
   await page.goto(path);
-  await expect(title(page)).toHaveText("Proposition de produit");
+  await expect(title(page)).toHaveText("Examiner la proposition");
 }
 
 async function openMerge(page: Page, context: BrowserContext, choices: Readonly<Record<string, string>> = {}) {
@@ -42,136 +41,23 @@ async function openMerge(page: Page, context: BrowserContext, choices: Readonly<
   await expect(title(page)).toHaveText("Choisir la référence à conserver");
 }
 
-test("an empty queue says there's nothing to handle, and the rail's Catalogue marks the page (F37)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { listStudioCatalogProposals: "example=empty" });
-  await page.goto("/catalogue");
-  await expect(title(page)).toHaveText("Propositions de catalogue");
-  await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
-  await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
-  const empty = page.getByRole("region", { name: "Aucun dossier à traiter" });
-  await expect(empty).toContainText("Les nouvelles propositions apparaîtront ici.");
-  await expect(empty.getByText(REFRESHED)).toBeVisible();
-  await expect(empty.getByRole("link", { name: "Actualiser" })).toHaveAttribute("href", "/catalogue");
-  await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
-    "Demandes et offres",
-    "Finances",
-  ]);
-  await expect(page.getByRole("region", { name: "Références en doublon" }).getByRole("link")).toHaveAttribute(
-    "href",
-    "/catalogue/fusion",
-  );
-  await accessible(page);
-  await shoot(page, "S02-file-vide");
-});
-
-test("the queue lists each proposal with its shop's branch, status and when it was received", async ({
-  page,
-  context,
-}) => {
-  await signIn(context);
-  await page.goto("/catalogue");
-  const filters = page.getByRole("navigation", { name: "Filtrer par statut" });
-  await expect(filters.getByRole("link")).toHaveText([
-    "Tous les dossiers",
-    "En revue",
-    "Ajoutée au catalogue",
-    "Rattachée à une référence existante",
-    "Refusée",
-  ]);
-  await expect(filters.getByRole("link", { name: "Tous les dossiers" })).toHaveAttribute("aria-current", "page");
-  const table = page.getByRole("table", { name: "Propositions de catalogue" });
-  await expect(table.getByRole("row")).toHaveCount(2);
-  await expect(table.getByRole("row").nth(1)).toContainText(
-    /Riz parfumé\s*Marque du Marché\s+· sac de 5\s+kg\s*Alimentation Wend · Pissy\s*En revue\s*1er\s+décembre à 16:05/u,
-  );
-  await expect(table.getByRole("link", { name: /Riz parfumé/u })).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
-  await expect(page.getByText(REFRESHED)).toBeVisible();
-  const asked = await sent("/v1/studio/catalog-proposals");
-  expect(asked.at(-1)?.path).toBe("/v1/studio/catalog-proposals");
-  expect(asked.at(-1)?.bearer).toBe("mock-access-token-studio");
-  await accessible(page);
-  await shoot(page, "S02-file");
-});
-
-test("a filter asks the API for its status, keeps itself in each proposal's link, and pages follow the cursor", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { listStudioCatalogProposals: "example=web-catalog-queue" });
-  await page.goto("/catalogue");
-  await page.getByRole("link", { name: "En revue" }).click();
-  await expect(page).toHaveURL(/\/catalogue\?statut=submitted$/u);
-  const table = page.getByRole("table", { name: "Propositions de catalogue · En revue" });
-  await expect(table.getByRole("row")).toHaveCount(5);
-  await expect(table.getByRole("row").nth(3)).toContainText(/Rattachée à une référence existante/u);
-  await expect(table.getByRole("link", { name: "TV 43 pouces" })).toHaveAttribute(
-    "href",
-    "/catalogue/cpr_tv_43?file=submitted",
-  );
-  expect((await sent("/v1/studio/catalog-proposals")).at(-1)?.path).toBe(
-    "/v1/studio/catalog-proposals?status=submitted",
-  );
-  await page.getByRole("link", { name: "Propositions suivantes" }).click();
-  await expect(page.getByRole("link", { name: "Revenir au début de la file" })).toHaveAttribute(
-    "href",
-    "/catalogue?statut=submitted",
-  );
-  expect((await sent("/v1/studio/catalog-proposals")).at(-1)?.path).toBe(
-    "/v1/studio/catalog-proposals?status=submitted&cursor=page-2",
-  );
-  await shoot(page, "S02-file-en-revue", ["1280", "390", "320"]);
-  await mock(context, { listStudioCatalogProposals: "example=empty" });
-  await page.goto("/catalogue?statut=rejected");
-  const filtered = page.getByRole("region", { name: "Aucun résultat pour ces filtres" });
-  await expect(filtered).toContainText("Modifiez les critères pour retrouver une proposition.");
-  await expect(filtered.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/catalogue");
-  await accessible(page);
-  await shoot(page, "S02-file-filtree", ["1280", "390"]);
-});
-
-test("finance and support see no Catalogue; a queue the API refuses or doesn't answer says so", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, {
-    getStudioOverview: "example=web-finance",
-    listStudioCatalogProposals: "code=403, example=FORBIDDEN",
-  });
-  await page.goto("/catalogue");
-  await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.getByText("Cet écran est réservé aux administrateurs.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveCount(0);
-  await mock(context, { getStudioOverview: "example=web-support" });
-  await page.goto("/");
-  await expect(page.getByRole("link", { name: "Boutiques" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveCount(0);
-  await mock(context, { listStudioCatalogProposals: "code=502" });
-  await page.goto("/catalogue?statut=submitted");
-  const panel = page.getByRole("alert").filter({ hasText: "Propositions indisponibles" });
-  await expect(panel).toContainText("Le service ne répond pas. Aucune donnée n’est affichée.");
-  await expect(panel.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/catalogue?statut=submitted");
-});
-
 test("a proposal shows the product as described, the missing photo, the catalog's close references and the decisions (F33)", async ({
   page,
   context,
 }) => {
   await openProposal(page, context);
-  await expect(page.getByText("Alimentation Wend · Pissy · En revue")).toBeVisible();
-  const product = page.getByRole("region", { name: "Riz parfumé" });
-  await expect(product).toContainText(/Marque du Marché\s+· sac de 5\s+kg/u);
+  await expect(page.getByText("cpr_riz_5kg · Alimentation Wend · Pissy · En revue")).toBeVisible();
+  const product = page.getByRole("region", { name: "Description de la boutique" });
+  await expect(product).toContainText(/Riz parfumé\s*Marque du Marché\s+· sac de 5\s+kg/u);
+  await expect(product).toContainText(/Référence fabricant\s*Non renseignée/u);
   await expect(product).toContainText(/Catégorie\s*Alimentation/u);
   await expect(product).toContainText(/Conditionnement\s*Sac de 5\s+kg/u);
   await expect(product).toContainText(/État\s*En revue/u);
   await expect(product).toContainText(/Reçue\s*1er\s+décembre à 16:05/u);
-  const photos = page.getByRole("region", { name: "Photos de la boutique" });
+  const photos = page.getByRole("region", { name: "Photo de référence · preuve privée" });
   await expect(photos).toContainText("Photo du produit");
   await expect(photos).toContainText("La boutique n’a pas joint de photo.");
-  await expect(page.getByRole("region", { name: "Comparer au catalogue" })).toContainText(
+  await expect(page.getByRole("region", { name: "Références proches" })).toContainText(
     "Riz parfumé · Marque du Marché · sac de 25 kg",
   );
   const decide = page.getByRole("region", { name: "Décider de la proposition" });
@@ -199,8 +85,8 @@ test("a proposal's note and photos: links to the public derivatives, opened in a
   await expect(page.getByRole("region", { name: "Note de la boutique" })).toContainText(
     "Même modèle que la Smart TV, carton neuf.",
   );
-  await expect(page.getByRole("region", { name: "TV 43 pouces" })).toContainText(/Écran\s*43 pouces/u);
-  const links = page.getByRole("region", { name: "Photos de la boutique" }).getByRole("link");
+  await expect(page.getByRole("region", { name: "Description de la boutique" })).toContainText(/Écran\s*43 pouces/u);
+  const links = page.getByRole("region", { name: "Photo de référence · preuve privée" }).getByRole("link");
   await expect(links).toHaveText(["Ouvrir la photo 1 (nouvelle fenêtre)", "Ouvrir la photo 2 (nouvelle fenêtre)"]);
   await expect(links.first()).toHaveAttribute(
     "href",
@@ -464,7 +350,7 @@ test("a proposal decided meanwhile reloads, and the text typed is shown, not sen
   await accessible(page);
   await shoot(page, "S02-deja-decidee");
   await page.getByRole("button", { name: "Revenir à la proposition" }).click();
-  await expect(title(page)).toHaveText("Proposition de produit");
+  await expect(title(page)).toHaveText("Examiner la proposition");
   await expect(page.getByRole("button", { name: "Ajouter au catalogue" })).toHaveCount(0);
   expect(await sent(DECISIONS)).toHaveLength(1);
 });
@@ -519,7 +405,7 @@ test("a decision the API refuses shows the refused state without signing out; an
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByText(/^Référence /u)).toBeVisible();
   await page.getByRole("button", { name: "Revenir à la proposition" }).click();
-  await expect(title(page)).toHaveText("Proposition de produit");
+  await expect(title(page)).toHaveText("Examiner la proposition");
   await mock(context, { decideCatalogProposal: "code=401, example=UNAUTHENTICATED" });
   await page.getByRole("button", { name: "Ajouter au catalogue" }).click();
   await page.getByRole("textbox", { name: "Note pour le dossier" }).fill("Nouveau format.");

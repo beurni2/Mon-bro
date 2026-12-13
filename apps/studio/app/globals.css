@@ -2116,6 +2116,16 @@ td > .hold-tag {
   gap: var(--mon_bro-space-1);
 }
 
+/* A submission's exchanges (S02): each request or answer apart from the next, a rule between them. */
+.exchanges {
+  gap: var(--mon_bro-space-2);
+}
+
+.exchanges > li + li {
+  padding-top: var(--mon_bro-space-2);
+  border-top: 1px solid var(--hairline);
+}
+
 /* A text a decision recorded, under its name. */
 .said {
   display: grid;
