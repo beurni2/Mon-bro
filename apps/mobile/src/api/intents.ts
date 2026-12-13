@@ -1,7 +1,8 @@
 // Trouve-moi ça's requests (B07, B08; spec §4, §28; ai §7.2, §7.3; docs/plans/stage-2-app-requests.md,
 // part 4c): the terms a draft would publish, how many branches they reach now (`previewIntent`,
 // naming none, T65, T73), the publish under one key across its retries (`createIntent`, T54), and
-// the buyer's own requests (`listMyIntents`, `getIntent`). Part 4e adds B08's commands: extend or
+// the buyer's own requests (`listMyIntents`, `getIntent`). Part 4f adds the edit (`updateIntent` with
+// what the buyer changed, `editIntent`). Part 4e adds B08's commands: extend or
 // reopen (`renewIntent`), close (`closeIntent`) and zones added (`updateIntent` with
 // `extra_zone_ids` alone), each under its key (T54) and `If-Match` with the version read, so a
 // command made on a request another phone changed meanwhile is refused, never applied to terms the
@@ -122,6 +123,29 @@ export const addIntentZones = (
       path: "/v1/intents/{intent_id}",
       params: { intent_id: intentId },
       body: { extra_zone_ids: [...zoneIds] } satisfies IntentChangeBody,
+      headers: commandHeaders(null, version),
+    },
+    isIntentRevision,
+  );
+
+/** `PATCH /v1/intents/{id}` with what the buyer changed (part 4f, "Modifier ma recherche"): only the
+ * fields changed, the budget among them only when it changed (T8). No idempotency key (the
+ * operation takes none): `If-Match` with the version the edit opened on makes a second try of one
+ * that went through a VERSION_CONFLICT, never a second change, and never replaces a change made on
+ * another phone meanwhile (spec §4). */
+export const editIntent = (
+  send: Send,
+  intentId: string,
+  version: number,
+  change: IntentChangeBody,
+): Promise<Fetched<IntentRevisionBody>> =>
+  fetched(
+    send,
+    {
+      method: "PATCH",
+      path: "/v1/intents/{intent_id}",
+      params: { intent_id: intentId },
+      body: change,
       headers: commandHeaders(null, version),
     },
     isIntentRevision,

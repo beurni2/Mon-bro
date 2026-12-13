@@ -21,12 +21,12 @@ import { AppState } from "react-native";
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
 import { categorySchemaQuery, composeEntryQuery } from "../api/requests.ts";
-import { myUploadState, sendMyUpload, useProgress, type LocalFile } from "../api/uploads.ts";
+import { myUploadState } from "../api/uploads.ts";
 import { failureOf } from "../prefs/save.ts";
-import { forgetPicked, pickPhoto } from "../pro/picked.ts";
 import { ComposeForm, ComposeResume, ComposeWaiting, type PhotoState } from "../screens/Compose.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { carryUntil, useFindDraft, type FindDraft } from "./draft.ts";
+import { useReferencePhoto } from "./photo.ts";
 import { neededOf, openOf, problemsOf, termsFor, type Problem, type Terms } from "./terms.ts";
 
 const HOME = "/accueil";
@@ -52,9 +52,9 @@ export function ComposeScreen() {
   const [tried, setTried] = useState(false);
   // Each press of "Continuer vers les zones": the first refused field takes the focus each time.
   const [attempt, setAttempt] = useState(0);
-  const [photo, setPhoto] = useState<PhotoState | null>(null);
-  const [file, setFile] = useState<LocalFile | null>(null);
-  const progressOf = useProgress();
+  // The photo: kept in the draft by its upload's id once the server has it (src/requests/photo.ts).
+  const reference = useReferencePhoto();
+  const photo = reference.photo;
 
   const chosen = draft?.chosen ?? null;
   // F07 first, when asked for and the draft has the composer's fields.
@@ -92,11 +92,10 @@ export function ComposeScreen() {
     tag: string | null;
     timer: ReturnType<typeof setTimeout> | null;
   }>({ draft: null, tag: null, timer: null });
-  const latest = useRef({ keep, tag: cacheTag, file, mounted: true });
+  const latest = useRef({ keep, tag: cacheTag });
   useEffect(() => {
     latest.current.keep = keep;
     latest.current.tag = cacheTag;
-    latest.current.file = file;
   });
   const flush = () => {
     const held = saving.current;
@@ -115,13 +114,9 @@ export function ComposeScreen() {
     const state = AppState.addEventListener("change", (now) => {
       if (now !== "active") flushing.current();
     });
-    const at = latest.current;
     return () => {
       state.remove();
-      at.mounted = false;
       flushing.current();
-      // The picked copy goes with the screen: never left in the cache (T14).
-      forgetPicked(at.file);
     };
   }, []);
   const save = (next: Terms, now = false) => {
@@ -212,44 +207,16 @@ export function ComposeScreen() {
     );
   }
 
+  // The photo the server has, kept in the draft over the terms as last changed (not as they were
+  // when it left).
+  const photoReady = (uploadId: string) => {
+    const now = termsNow.current ?? terms;
+    changing.current({ ...now, photoId: uploadId }, true);
+  };
   const shownPhoto: PhotoState = !signedIn
     ? { kind: "guest" }
     : (photo ??
       (terms.photoId === null ? { kind: "none" } : kept.data === "gone" ? { kind: "gone" } : { kind: "sent" }));
-
-  const sendPhoto = async (picked: LocalFile) => {
-    setPhoto({ kind: "sending" });
-    const tag = latest.current.tag;
-    try {
-      const sent = await sendMyUpload(send, picked, progressOf(picked.key));
-      // Left, or another session: nothing of this screen is kept any more.
-      if (!latest.current.mounted || latest.current.tag !== tag) {
-        forgetPicked(picked);
-        return;
-      }
-      if (sent.kind === "ready") {
-        forgetPicked(picked);
-        setFile(null);
-        setPhoto({ kind: "sent" });
-        const now = termsNow.current ?? terms;
-        changing.current({ ...now, photoId: sent.uploadId }, true);
-      } else if (sent.kind === "rejected") {
-        forgetPicked(picked);
-        setFile(null);
-        setPhoto({ kind: "none", refusal: sent.reason ?? "unreadable" });
-      } else if (sent.kind === "gone") {
-        forgetPicked(picked);
-        setFile(null);
-        setPhoto({ kind: "gone" });
-      } else {
-        // Still being checked: the server has it; "Réessayer" only asks again, under the same key.
-        setPhoto({ kind: "checking" });
-      }
-    } catch {
-      // Any failure, the contract's or not: the copy is kept for "Renvoyer cette photo" (F10).
-      if (latest.current.mounted) setPhoto({ kind: "failed" });
-    }
-  };
 
   return (
     <ComposeForm
@@ -263,24 +230,13 @@ export function ComposeScreen() {
       attempt={attempt}
       photo={shownPhoto}
       onPhoto={(source) => {
-        void pickPhoto(source).then((picked) => {
-          if (picked.kind === "cancelled") return;
-          if (picked.kind === "refused") {
-            setPhoto({ kind: "none", refusal: picked.reason });
-            return;
-          }
-          forgetPicked(file);
-          setFile(picked.file);
-          void sendPhoto(picked.file);
-        });
+        reference.pick(source, photoReady);
       }}
       onRetryPhoto={() => {
-        if (file) void sendPhoto(file);
+        reference.retry(photoReady);
       }}
       onRemovePhoto={() => {
-        forgetPicked(file);
-        setFile(null);
-        setPhoto({ kind: "none" });
+        reference.remove();
         change({ ...terms, photoId: null }, true);
       }}
       onChangeProduct={changeProduct}
