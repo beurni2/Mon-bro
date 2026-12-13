@@ -199,6 +199,49 @@ function createBody(entry: Entry, content: Content): Record<string, unknown> {
   };
 }
 
+type SeedFile = Awaited<ReturnType<typeof readSeeds>>[number];
+
+const KIVORA = "var_seed_kivora_43_wifi";
+const LATER = "2026-12-13T01:00:00Z";
+
+function seedNamed(files: readonly SeedFile[], name: string): SeedFile {
+  const file = files.find((each) => each.name === name);
+  if (file === undefined) throw new Error(`seed: no ${name}`);
+  return file;
+}
+
+/**
+ * synthetic_catalog.sql without the Kivora: each of its five rows (a row runs to the Lumivo's, which
+ * follows it in every list) and its id in the publication's list taken out.
+ */
+function beforeKivora(file: SeedFile): SeedFile {
+  const rows = /^[ \t]*\('var_seed_kivora_43_wifi',[\s\S]*?(?=^[ \t]*\('var_seed_lumivo_32')/gmu;
+  expect(file.text.match(rows)).toHaveLength(5);
+  const text = file.text.replace(rows, "").replaceAll(`'${KIVORA}', `, "");
+  expect(text).not.toContain(KIVORA);
+  return { name: file.name, text };
+}
+
+/** What the file made before the Kivora, each table's rows of it as text. */
+function madeBefore(tx: TransactionSql) {
+  return tx`
+    SELECT (SELECT string_agg(e::text, ',' ORDER BY e.id) FROM app.catalog_entry e
+            WHERE e.id LIKE ${SEEDED} AND e.id <> ${KIVORA}) AS entries,
+           (SELECT string_agg(v::text, ',' ORDER BY v.entry_id, v.number) FROM app.catalog_version v
+            WHERE v.entry_id LIKE ${SEEDED} AND v.entry_id <> ${KIVORA}) AS versions,
+           (SELECT string_agg(v::text, ',' ORDER BY v.id) FROM app.variant v
+            WHERE v.id LIKE ${SEEDED} AND v.id <> ${KIVORA}) AS variants,
+           (SELECT string_agg(p::text, ',' ORDER BY p.id) FROM app.product p WHERE p.id LIKE ${SEEDED}) AS products,
+           (SELECT string_agg(s::text, ',' ORDER BY s.entry_id) FROM app.catalog_search s
+            WHERE s.entry_id LIKE ${SEEDED} AND s.entry_id <> ${KIVORA}) AS index,
+           (SELECT string_agg(c::text, ',' ORDER BY c.id) FROM app.category c
+            WHERE c.id IN (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED})) AS categories,
+           (SELECT string_agg(k::text, ',' ORDER BY k.category_id, k.number) FROM app.category_schema k
+            WHERE k.category_id IN (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED})) AS schemas,
+           (SELECT string_agg(t::text, ',' ORDER BY t.shop_type_id, t.category_id) FROM app.shop_type_category t
+            WHERE t.shop_type_id LIKE 'sht\\_seed\\_%') AS shown`;
+}
+
 const familyCreate = Schema.Compile(CatalogFamilyCreate);
 const variantCreate = Schema.Compile(CatalogVariantCreate);
 const schemaDraft = Schema.Compile(CategorySchemaDraft);
@@ -207,7 +250,10 @@ const attributeRead = Schema.Compile(CatalogAttribute);
 describe("dev's synthetic catalog (part 4b)", () => {
   it("publishes each entry as a first publication would, every check passing, and runs again unchanged", async () => {
     const files = await readSeeds(join(ROOT, "db", "seed"));
-    expect(files.map((file) => file.name).at(-1)).toBe("synthetic_catalog.sql");
+    // After products.sql, by name; synthetic_shops.sql, which registers its variants, after it.
+    const names = files.map((file) => file.name);
+    expect(names.indexOf("products.sql")).toBeLessThan(names.indexOf("synthetic_catalog.sql"));
+    expect(names.indexOf("synthetic_catalog.sql")).toBeLessThan(names.indexOf("synthetic_shops.sql"));
     await rolledBack(sql, async (tx) => {
       for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
       // Every published entry not archived, by id: the seed's are checked against all of them.
@@ -220,7 +266,10 @@ describe("dev's synthetic catalog (part 4b)", () => {
       const byId = new Map(all.map((entry) => [entry.id, entry]));
       const seeded = all.filter((entry) => entry.id.includes("_seed_"));
       expect(seeded.filter((entry) => entry.kind === "family")).toHaveLength(7);
-      expect(seeded.filter((entry) => entry.kind === "variant")).toHaveLength(13);
+      expect(seeded.filter((entry) => entry.kind === "variant")).toHaveLength(14);
+      // Each variant allows new alone but the Kivora, which synthetic_shops.sql's used-only shop registers.
+      const used = seeded.filter((entry) => contentOf(entry.version).conditions?.includes("used") === true);
+      expect(used.map((entry) => entry.id)).toEqual(["var_seed_kivora_43_wifi"]);
 
       // Each seeded category's schema as Studio saves and publishes one: the contract's draft and its
       // read, each key once, version 1 published, and the category's version raised by it.
@@ -358,7 +407,7 @@ describe("dev's synthetic catalog (part 4b)", () => {
       // In the search's index, and each seeded category offered under its parent.
       const indexed = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM app.catalog_search WHERE entry_id LIKE ${SEEDED}`;
-      expect(indexed[0]?.n).toBe(20);
+      expect(indexed[0]?.n).toBe(21);
       const closed = await tx`
         SELECT id FROM app.category
         WHERE id IN (SELECT category_id FROM app.catalog_entry WHERE id LIKE ${SEEDED}) AND NOT app.category_offered(id)`;
@@ -390,6 +439,109 @@ describe("dev's synthetic catalog (part 4b)", () => {
       const before = await snapshot();
       for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
       expect(await snapshot()).toEqual(before);
+    });
+  });
+
+  // `dev` already has this file as PR #115 first ran it there, before the Kivora (slice 2c's part 3)
+  // joined it: what beforeKivora gives back is that file but for comments and the later guard
+  // (`git diff` against 9af8490's copy shows nothing else). Run again, the file publishes the Kivora as
+  // a first publication would and leaves every entry, version, schema and index row it made before as
+  // they were.
+  it("publishes the Kivora alone on a `dev` that ran the file before it, leaving the rest as it was", async () => {
+    const files = await readSeeds(join(ROOT, "db", "seed"));
+    const catalog = seedNamed(files, "synthetic_catalog.sql");
+    await rolledBack(sql, async (tx) => {
+      for (const file of files.slice(0, files.indexOf(catalog))) await tx.savepoint((sp) => applySeed(sp, file));
+      await tx.savepoint((sp) => applySeed(sp, beforeKivora(catalog)));
+      expect(await tx`SELECT id FROM app.catalog_entry WHERE id = ${KIVORA}`).toEqual([]);
+      const before = await madeBefore(tx);
+      for (const file of files) await tx.savepoint((sp) => applySeed(sp, file));
+      expect(await madeBefore(tx)).toEqual(before);
+      const [kivora] = await tx<{ entry_version: number; versions: number; version: VersionJson; variant: number }[]>`
+        SELECT e.version AS entry_version,
+               (SELECT count(*)::int FROM app.catalog_version WHERE entry_id = e.id) AS versions, p.version,
+               (SELECT version FROM app.variant WHERE id = e.id AND status = 'active') AS variant
+        FROM app.catalog_entry e
+        CROSS JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) p
+        WHERE e.id = ${KIVORA} AND e.archived_at IS NULL`;
+      expect(kivora).toMatchObject({ entry_version: 2, versions: 1, variant: 1 });
+      expect(kivora?.version).toMatchObject({ number: 1, placeholder: true, image_id: null });
+      expect(contentOf(kivora?.version as VersionJson).conditions).toEqual(["new", "used"]);
+      const indexed = await tx`SELECT entry_id FROM app.catalog_search WHERE entry_id = ${KIVORA}`;
+      expect(indexed).toHaveLength(1);
+    });
+  });
+
+  // Studio publishing again on `dev`, before the file runs there with the Kivora, what the Kivora was
+  // checked against: the file stops before writing (55000), where catalog-publish.ts would refuse the
+  // Kivora's first publication (its `schema` or `family` check), rather than publish it unchecked.
+  const stale: { name: string; plant: (tx: TransactionSql) => Promise<unknown> }[] = [
+    {
+      name: "the televisions' schema is published again",
+      plant: async (tx) => {
+        await tx`
+          INSERT INTO app.category_schema (category_id, number, state, attributes, saved_at, saved_by)
+          SELECT category_id, 2, 'draft', attributes, ${LATER}, 'usr_admin'
+          FROM app.category_schema WHERE category_id = 'cat_televiseurs' AND number = 1`;
+        await tx`
+          UPDATE app.category_schema SET state = 'published', published_at = ${LATER}, published_by = 'usr_admin'
+          WHERE category_id = 'cat_televiseurs' AND number = 2`;
+      },
+    },
+    {
+      name: "its family is archived",
+      plant: (tx) => tx`
+        UPDATE app.catalog_entry SET archived_at = ${LATER}, updated_at = ${LATER}, version = version + 1
+        WHERE id = 'prd_seed_tv_43'`,
+    },
+    {
+      name: "its family is published again",
+      plant: async (tx) => {
+        await tx`
+          INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                           title, brand, model, grade, gtin, generic, pack_count, pack_container,
+                                           size_value, size_unit, attributes, required_attribute_keys, conditions,
+                                           aliases, image_id, image_kind, placeholder, saved_at, saved_by)
+          SELECT entry_id, kind, category_id, number + 1, 'draft', ready_for_review, schema_version, title, brand,
+                 model, grade, gtin, generic, pack_count, pack_container, size_value, size_unit, attributes,
+                 required_attribute_keys, conditions, aliases, image_id, image_kind, placeholder, ${LATER}, 'usr_admin'
+          FROM app.catalog_version WHERE entry_id = 'prd_seed_tv_43' AND number = 1`;
+        await tx`
+          UPDATE app.catalog_version SET state = 'published', published_at = ${LATER}, published_by = 'usr_admin'
+          WHERE entry_id = 'prd_seed_tv_43' AND number = 2`;
+      },
+    },
+  ];
+
+  for (const change of stale) {
+    it(`stops before writing the Kivora when ${change.name} since the file first ran`, async () => {
+      const files = await readSeeds(join(ROOT, "db", "seed"));
+      const catalog = seedNamed(files, "synthetic_catalog.sql");
+      await rolledBack(sql, async (tx) => {
+        for (const file of files.slice(0, files.indexOf(catalog))) await tx.savepoint((sp) => applySeed(sp, file));
+        await tx.savepoint((sp) => applySeed(sp, beforeKivora(catalog)));
+        await change.plant(tx);
+        await expect(tx.savepoint((sp) => applySeed(sp, catalog))).rejects.toThrow(
+          /synthetic_catalog\.sql failed: SQLSTATE 55000/u,
+        );
+      });
+    });
+  }
+
+  it("refuses before writing when Studio made a variant of the Kivora's label since the file first ran", async () => {
+    const files = await readSeeds(join(ROOT, "db", "seed"));
+    const catalog = seedNamed(files, "synthetic_catalog.sql");
+    await rolledBack(sql, async (tx) => {
+      for (const file of files.slice(0, files.indexOf(catalog))) await tx.savepoint((sp) => applySeed(sp, file));
+      await tx.savepoint((sp) => applySeed(sp, beforeKivora(catalog)));
+      await tx`
+        INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status,
+                                 version, created_at, updated_at)
+        VALUES ('var_studio_kivora', 'prd_seed_tv_43', 'Kivora 43 pouces Wi-Fi', 1, '[]', 'planted', 'planted',
+                'active', 1, ${LATER}, ${LATER})`;
+      await expect(tx.savepoint((sp) => applySeed(sp, catalog))).rejects.toThrow(
+        /synthetic_catalog\.sql failed: SQLSTATE 42710/u,
+      );
     });
   });
 
@@ -447,7 +599,8 @@ describe("dev's synthetic catalog (part 4b)", () => {
       });
       expect(seededKey).not.toBe("");
       await rolledBack(sql, async (tx) => {
-        for (const file of files.filter((each) => each !== seed)) await tx.savepoint((sp) => applySeed(sp, file));
+        // The files before it alone: synthetic_shops.sql, after it, registers its variants.
+        for (const file of files.slice(0, files.indexOf(seed))) await tx.savepoint((sp) => applySeed(sp, file));
         await clash.plant(tx, seededKey);
         await expect(tx.savepoint((sp) => applySeed(sp, seed))).rejects.toThrow(
           /synthetic_catalog\.sql failed: SQLSTATE 42710/u,

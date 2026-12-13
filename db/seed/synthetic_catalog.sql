@@ -3,8 +3,10 @@
 -- with the design system's labelled placeholder (no photograph until slice 2p), and shop types, so
 -- search, brands, shop types and Mes produits have something to show on `dev`. Synthetic test data
 -- for `dev` only, nobody's: the brands and models are invented, except cat §8.2's two named
--- televisions (a Hisense 43″ with Wi-Fi, a TCL 43″ whose Wi-Fi isn't stated). Runs after products.sql
--- (by name), in one transaction (`ops seed`): a refusal anywhere leaves nothing.
+-- televisions (a Hisense 43″ with Wi-Fi, a TCL 43″ whose Wi-Fi isn't stated). One television, the Kivora,
+-- allows new and used, so synthetic_shops.sql's used-only shop can register it (cat §8.2; slice 2c's part
+-- 3); every other variant allows new only. Runs after products.sql (by name), in one transaction (`ops
+-- seed`): a refusal anywhere leaves nothing.
 --
 -- Each entry's rows are a first publication's (services/api/src/catalog-publish.ts): its version born
 -- a draft, then published, and the entry's version raised; a family's Stage 1 product and a variant's
@@ -61,6 +63,8 @@ BEGIN
                 '["televiseur 43 pouces","hisense","",1,"",[["ecran_pouces","43 pouces"],["wifi","oui"]],"hs 43w"]'),
                ('var_seed_tcl_43', 'TCL 43 pouces',
                 '["televiseur 43 pouces","tcl","",1,"",[["ecran_pouces","43 pouces"]],"tc 43s"]'),
+               ('var_seed_kivora_43_wifi', 'Kivora 43 pouces Wi-Fi',
+                '["televiseur 43 pouces","kivora","",1,"",[["ecran_pouces","43 pouces"],["wifi","oui"]],"kv 43w"]'),
                ('var_seed_lumivo_32', 'Lumivo 32 pouces',
                 '["televiseur 32 pouces","lumivo","",1,"",[["ecran_pouces","32 pouces"],["wifi","non"]],"lv 32s"]'),
                ('var_seed_novaphone_a5', 'Novaphone A5 128 Go',
@@ -88,6 +92,50 @@ BEGIN
   IF taken IS NOT NULL THEN
     RAISE EXCEPTION 'synthetic_catalog: variants already labelled or keyed so under other ids: %', taken
       USING ERRCODE = 'duplicate_object';
+  END IF;
+END
+$$;
+
+-- An entry it would publish for the first time on a `dev` that Studio has used since (the Kivora, added
+-- after the file first ran there) stops it before it writes anything (SQLSTATE 55000), where a
+-- publication would refuse it (catalog-checks.ts `schema` and `family`): its category's schema published
+-- again since (the entry follows version 1), or its family archived or published again (a variant was
+-- checked against its family's version 1). An entry already there is left as it is.
+DO $$
+DECLARE
+  stale text;
+BEGIN
+  SELECT string_agg(s.id, ', ' ORDER BY s.id) INTO stale
+  FROM (VALUES ('prd_seed_tv_43', 'cat_televiseurs', NULL::text),
+               ('prd_seed_tv_32', 'cat_televiseurs', NULL),
+               ('prd_seed_smartphone_128', 'cat_telephones', NULL),
+               ('prd_seed_frigo_200', 'cat_refrigerateurs', NULL),
+               ('prd_seed_riz_brise', 'cat_riz', NULL),
+               ('prd_seed_huile_arachide', 'cat_huiles', NULL),
+               ('prd_seed_ciment', 'cat_materiaux', NULL),
+               ('var_seed_hisense_43_wifi', 'cat_televiseurs', 'prd_seed_tv_43'),
+               ('var_seed_tcl_43', 'cat_televiseurs', 'prd_seed_tv_43'),
+               ('var_seed_kivora_43_wifi', 'cat_televiseurs', 'prd_seed_tv_43'),
+               ('var_seed_lumivo_32', 'cat_televiseurs', 'prd_seed_tv_32'),
+               ('var_seed_novaphone_a5', 'cat_telephones', 'prd_seed_smartphone_128'),
+               ('var_seed_kora_x2', 'cat_telephones', 'prd_seed_smartphone_128'),
+               ('var_seed_frigelia_r200', 'cat_refrigerateurs', 'prd_seed_frigo_200'),
+               ('var_seed_polarix_p200', 'cat_refrigerateurs', 'prd_seed_frigo_200'),
+               ('var_seed_riz_brise_50kg', 'cat_riz', 'prd_seed_riz_brise'),
+               ('var_seed_riz_brise_25kg', 'cat_riz', 'prd_seed_riz_brise'),
+               ('var_seed_riz_grain_dor_25kg', 'cat_riz', 'prd_seed_riz_brise'),
+               ('var_seed_huile_arachide_5l', 'cat_huiles', 'prd_seed_huile_arachide'),
+               ('var_seed_huile_arachide_20l', 'cat_huiles', 'prd_seed_huile_arachide'),
+               ('var_seed_ciment_batifort_50kg', 'cat_materiaux', 'prd_seed_ciment')) AS s (id, category_id, family_id)
+  WHERE NOT EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = s.id)
+    AND (EXISTS (SELECT 1 FROM app.category_schema k
+                 WHERE k.category_id = s.category_id AND k.state = 'published' AND k.number > 1)
+         OR EXISTS (SELECT 1 FROM app.catalog_entry f WHERE f.id = s.family_id AND f.archived_at IS NOT NULL)
+         OR EXISTS (SELECT 1 FROM app.catalog_version v
+                    WHERE v.entry_id = s.family_id AND v.state = 'published' AND v.number > 1));
+  IF stale IS NOT NULL THEN
+    RAISE EXCEPTION 'synthetic_catalog: entries no longer publishable as this file has them: %', stale
+      USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 END
 $$;
@@ -134,6 +182,7 @@ VALUES
   ('prd_seed_ciment', 'family', 'cat_materiaux', NULL, 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
   ('var_seed_hisense_43_wifi', 'variant', 'cat_televiseurs', 'prd_seed_tv_43', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
   ('var_seed_tcl_43', 'variant', 'cat_televiseurs', 'prd_seed_tv_43', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
+  ('var_seed_kivora_43_wifi', 'variant', 'cat_televiseurs', 'prd_seed_tv_43', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
   ('var_seed_lumivo_32', 'variant', 'cat_televiseurs', 'prd_seed_tv_32', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
   ('var_seed_novaphone_a5', 'variant', 'cat_telephones', 'prd_seed_smartphone_128', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
   ('var_seed_kora_x2', 'variant', 'cat_telephones', 'prd_seed_smartphone_128', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
@@ -182,6 +231,9 @@ SELECT s.* FROM (VALUES
   ('var_seed_tcl_43', 'variant', 'cat_televiseurs', 1, 'draft', true, 1, 'TCL 43 pouces',
    'TCL', 'TC-43S', NULL, NULL, false, 1, NULL, NULL, NULL,
    '[{"type":"number","key":"ecran_pouces","value":43}]'::jsonb, NULL, ARRAY['new']::text[], '{}'::text[], true, '2026-12-12T00:00:00Z'::timestamptz, NULL::text),
+  ('var_seed_kivora_43_wifi', 'variant', 'cat_televiseurs', 1, 'draft', true, 1, 'Kivora 43 pouces Wi-Fi',
+   'Kivora', 'KV-43W', NULL, NULL, false, 1, NULL, NULL, NULL,
+   '[{"type":"number","key":"ecran_pouces","value":43},{"type":"boolean","key":"wifi","value":true}]'::jsonb, NULL, ARRAY['new', 'used']::text[], '{}'::text[], true, '2026-12-12T00:00:00Z'::timestamptz, NULL::text),
   ('var_seed_lumivo_32', 'variant', 'cat_televiseurs', 1, 'draft', true, 1, 'Lumivo 32 pouces',
    'Lumivo', 'LV-32S', NULL, NULL, false, 1, NULL, NULL, NULL,
    '[{"type":"number","key":"ecran_pouces","value":32},{"type":"boolean","key":"wifi","value":false}]'::jsonb, NULL, ARRAY['new']::text[], '{}'::text[], true, '2026-12-12T00:00:00Z'::timestamptz, NULL::text),
@@ -227,7 +279,7 @@ WITH published AS (
 UPDATE app.catalog_entry e SET version = e.version + 1 FROM published p WHERE e.id = p.entry_id;
 WITH published AS (
   UPDATE app.catalog_version SET state = 'published', published_at = '2026-12-12T00:00:00Z'
-  WHERE entry_id IN ('var_seed_hisense_43_wifi', 'var_seed_tcl_43', 'var_seed_lumivo_32', 'var_seed_novaphone_a5', 'var_seed_kora_x2', 'var_seed_frigelia_r200', 'var_seed_polarix_p200', 'var_seed_riz_brise_50kg', 'var_seed_riz_brise_25kg', 'var_seed_riz_grain_dor_25kg', 'var_seed_huile_arachide_5l', 'var_seed_huile_arachide_20l', 'var_seed_ciment_batifort_50kg') AND number = 1 AND state = 'draft'
+  WHERE entry_id IN ('var_seed_hisense_43_wifi', 'var_seed_tcl_43', 'var_seed_kivora_43_wifi', 'var_seed_lumivo_32', 'var_seed_novaphone_a5', 'var_seed_kora_x2', 'var_seed_frigelia_r200', 'var_seed_polarix_p200', 'var_seed_riz_brise_50kg', 'var_seed_riz_brise_25kg', 'var_seed_riz_grain_dor_25kg', 'var_seed_huile_arachide_5l', 'var_seed_huile_arachide_20l', 'var_seed_ciment_batifort_50kg') AND number = 1 AND state = 'draft'
   RETURNING entry_id
 )
 UPDATE app.catalog_entry e SET version = e.version + 1 FROM published p WHERE e.id = p.entry_id;
@@ -258,6 +310,11 @@ VALUES
    '[{"key":"ecran_pouces","label":"Écran","value":"43 pouces"}]'::jsonb,
    '["televiseur 43 pouces","tcl","",1,"",[["ecran_pouces","43 pouces"]],"tc 43s"]',
    'tcl 43 pouces televiseur tc 43s ecran',
+   'active', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
+  ('var_seed_kivora_43_wifi', 'prd_seed_tv_43', 'Kivora 43 pouces Wi-Fi', 'Kivora', NULL, 1, NULL, NULL, NULL,
+   '[{"key":"ecran_pouces","label":"Écran","value":"43 pouces"},{"key":"wifi","label":"Wi-Fi","value":"Oui"}]'::jsonb,
+   '["televiseur 43 pouces","kivora","",1,"",[["ecran_pouces","43 pouces"],["wifi","oui"]],"kv 43w"]',
+   'kivora 43 pouces wi fi televiseur kv 43w ecran oui',
    'active', 1, '2026-12-12T00:00:00Z', '2026-12-12T00:00:00Z'),
   ('var_seed_lumivo_32', 'prd_seed_tv_32', 'Lumivo 32 pouces', 'Lumivo', NULL, 1, NULL, NULL, NULL,
    '[{"key":"ecran_pouces","label":"Écran","value":"32 pouces"},{"key":"wifi","label":"Wi-Fi","value":"Non"}]'::jsonb,

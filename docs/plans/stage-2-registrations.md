@@ -10,7 +10,7 @@ Each part is one PR, reviewed on its own subject, so the privacy boundary (the p
 
 1. **Part 1, registrations** (`api/st2-registrations`, migration 0018): the registration table and its rules, stock lines that name a condition (ADR-052, the expand step), the lock order (ADR-053), Mes produits' three operations, a merge that moves registrations and lines condition by condition, the outbox's registration events, the privacy matrix's rows for the three operations. This branch.
 2. **Part 2, the predicate** (`api/st2-eligibility`, from `main` after part 1, migration 0019): `app.eligible` and its one TypeScript caller in `services/api/src/authz/`, `countCatalogRegistrations`, the `seller.*` roles planted in the privacy world, cat §8.2's six rows and CAT-01 to CAT-03 tested on the function, and ADR-052's contract step (the old two-column keys dropped, once part 1's code is on `dev`, T59).
-3. **Part 3, `dev`'s Stage 2 shops** (`api/st2-stage2-shops`, a seed file like slice 2b's part 4b): synthetic verified shops in Ouagadougou with cat §8.2's registrations and their stock, and the shops the founder plays by test number; applied by `ops seed` only on the founder's own yes and under a `dev` claim (T60).
+3. **Part 3, `dev`'s Stage 2 shops** (`api/st2-stage2-shops`, a seed file like slice 2b's part 4b): synthetic verified shops in Ouagadougou with cat §8.2's registrations and their stock, and the shops the founder plays by test number (section 7 says how); applied by `ops seed` only on the founder's own yes and under a `dev` claim (T60).
 
 Slice 2d's migration becomes 0020 (`docs/plans/stage-2-api.md` section 5.2 says 0019; numbers follow merges).
 
@@ -62,7 +62,30 @@ Slice 2d's migration becomes 0020 (`docs/plans/stage-2-api.md` section 5.2 says 
 
 ## 7. Part 3: `dev`'s Stage 2 shops
 
-- `db/seed/stage2_shops.sql`: verified shops in Ouagadougou on the synthetic catalog (slice 2b's part 4b): the 43″ Wi-Fi new in Gounghin; a 43″ whose Wi-Fi isn't stated; a 32″ only; a used television only; an electronics shop with no television; the 43″ in another zone; each with stock lines in its condition; and the shops the founder plays by test number, named in the PR. Names, numbers and addresses synthetic (T60). Applied with `ops seed` from `main`'s head, on the founder's own yes, under a `dev` claim.
+`db/seed/synthetic_shops.sql`, named to run after `synthetic_catalog.sql` (`ops seed` applies the files by name, each in its own transaction), whose variants it registers. Six verified branches of five synthetic merchants in Ouagadougou, each registering one variant with the stock line of its condition, for cat §8.2's rows (a buyer's new Smart TV 43″ with Wi-Fi, in Gounghin). Maison Awa and its Pissy branch Boutique Awa are the contract fixtures' names (`packages/contracts/src/fixtures/world.ts`, same zones); the others are in their manner:
+
+| Branch | Zone | Registration and stock | Cat §8.2's row |
+|---|---|---|---|
+| Maison Awa | Gounghin | Hisense 43 pouces Wi-Fi, new; 4 new | Eligible |
+| Boutique Fanta | Gounghin | TCL 43 pouces (Wi-Fi not stated), new; 3 new | Not eligible until the required attribute is verified |
+| Électro Moussa | Gounghin | Lumivo 32 pouces, new; 5 new | Denied: 32″ TV only |
+| Occasions Salif | Gounghin | Kivora 43 pouces Wi-Fi, used; 2 used | Denied: used TV only |
+| Télécom Fatim | Gounghin | Novaphone A5 128 Go, new; 10 new | Denied: electronics shop, no TV registered |
+| Boutique Awa (Maison Awa's second branch) | Pissy | Hisense 43 pouces Wi-Fi, new; 2 new | Denied unless the buyer adds Pissy |
+
+Cat §8.2's last row, a pending product submission, waits for slice 2d's submissions (migration 0020).
+
+Readings, noted in the PR:
+
+- **The used television.** Every television `synthetic_catalog.sql` published allowed new only, so a branch couldn't register one used (`app.new_branch_product`). That file gains one variant of the 43″ family, Kivora 43 pouces Wi-Fi (an invented brand, like the file's others), allowing new and used, published as its others are and checked by `tests/src/catalog/seed.test.ts` with them. Publishing a second version of the Hisense instead would have the seed publish a later version of an entry, which only Studio's publication does. On `dev`, which already ran the file without it, the next run publishes the Kivora alone and leaves the rest as it was; a new guard (SQLSTATE 55000) stops the file first if Studio has since published the televisions' schema again, or archived or published again the 43″ family, where catalog-publish.ts's `schema` or `family` check would refuse the Kivora.
+- **Owners nobody signs in as.** Each merchant's owner is an account with no phone number (no `app.user_phone` row), so no one can sign in as it; its business number is synthetic (`+22600000101` to `+22600000105`, outside Burkina Faso's numbering). The staff and stock reads (`staff.ts` `staffRows`, `stock.ts`) join `app.user_phone`, so a phoneless owner is left out of them; only that merchant's own staff could read them, and nobody signs in as its only member.
+- **Approved, never submitted.** Each merchant is approved with the three activities, with no verification history and no submission or decision time, since nobody submitted or decided it (as the catalog seed writes no audit row). Studio's S03 lists them approved and can't decide them (`decideVerification` answers only a submitted verification); Studio takes one out with a merchant's or a branch's switch (S14). The readers of a verification (`pro.ts`, `verification.ts`, `studio-verification.ts`) take a missing submission or decision time and no events.
+- **No audit row or outbox event.** No operator or request made these rows, so the seed writes neither. The predicate and the counts read the registrations themselves (T65); a later consumer of a registration's event (none yet) won't see the seeded ones.
+- **The ledger as it is.** Each registration is made as `registerBranchProducts` makes one (active, available, at version 1); each stock line by one `received` movement under its owner's grant, as `recordStockMovement` writes it (the line made empty at version 0, the movement, the line moved to version 1), with the ledger's two deferred checks set deferred for the file.
+- **The shops the founder plays.** The founder's test numbers live in the secret `DEV_TEST_CODES` and are never written in the repository (`ops.yml`'s `number` input: "never the number itself, since this page is public"), so the seed can't hand one of its shops to the founder. The founder plays shops made in the app under the test numbers, as in Stage 1, and registers their products in Mes produits; the PR gives the steps.
+- **What the seed leaves to Studio.** Eligibility on `dev` also needs Ouagadougou open (the founder opened it on 2026-12-10) and its `requests` switch on (S14); the seed changes neither. Fixed ids with `_seed_` and ON CONFLICT on each table's key: running it again changes nothing, and a registration or a stock line, with its `received` movement, is made only when it isn't there yet. Run again after Studio archived or merged what a shop registered, it leaves the registration and the units where Studio's command put them. Before any write, a guard (SQLSTATE 55000) stops it where `registerBranchProducts` or `createBranch` would refuse what it would make: a variant to register that Studio has since merged or archived, or whose latest published version no longer allows the condition, or a branch to make in a zone Studio has since closed. Names and addresses are fictitious, in the contract fixtures' manner ("Adresse fictive", T60), and the storefront ids are opaque.
+
+Applied with `ops seed` from `main`'s head, on the founder's own yes, under a `dev` claim.
 
 ## 8. Tests first
 
