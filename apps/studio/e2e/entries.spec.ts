@@ -368,6 +368,108 @@ test("the API's checks again at publication: nothing is published, and the faile
   expect(await sent(PUBLICATIONS)).toHaveLength(1);
 });
 
+test("an entry the catalog already holds stops the publication: naming it resolves nothing (FQ78)", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { previewCatalogPublish: "example=web-preview-held" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  const held = page.getByRole("region", { name: "Télésahel 43T · 43 pouces" });
+  await expect(held).toContainText("Déjà au catalogue");
+  await expect(held).toContainText("Indiquer que ce n’est pas le même produit ne suffit pas");
+  await expect(held.getByRole("link", { name: "Ouvrir la référence (nouvelle fenêtre)" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_telesahel_43t",
+  );
+  await expect(page.getByRole("region", { name: "Smart TV 43 pouces Wi-Fi" })).toContainText("Doublon probable");
+  await expect(page.getByRole("region", { name: "Nom ou identité déjà au catalogue" })).toContainText(
+    "Revenez à l’entrée pour modifier le brouillon",
+  );
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  const unavailable = page.getByRole("region", { name: "Publication indisponible" });
+  await expect(unavailable.getByRole("button", { name: "Publier" })).toBeDisabled();
+  await accessible(page);
+  await shoot(page, "S02-publication-deja-au-catalogue");
+  expect(await sent(PUBLICATIONS)).toHaveLength(0);
+});
+
+test("a duplicates check failed with no entry listed stops the publication, and says why", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, { previewCatalogPublish: "example=web-preview-unlisted" });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await expect(page.getByRole("region", { name: "Nom ou identité refusé" })).toContainText(
+    "un nom déjà pris par un produit hors du catalogue",
+  );
+  const checks = page.getByRole("region", { name: "Contrôles" }).getByRole("listitem");
+  await expect(checks.filter({ hasText: "Aucun doublon probable à examiner" })).toContainText("À corriger");
+  await expect(
+    page.getByRole("region", { name: "Publication indisponible" }).getByRole("button", { name: "Publier" }),
+  ).toBeDisabled();
+  await accessible(page);
+  await shoot(page, "S02-publication-nom-refuse", ["1280", "390"]);
+});
+
+test("a named duplicate the API no longer lists: nothing published, the checks read again as they are now", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, {
+    previewCatalogPublish: "example=web-preview-then-new-duplicate",
+    publishCatalogEntry: "example=web-publish-stale-duplicate",
+  });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await expect(page.getByText("var_telesahel_43ts · version 2 · un doublon probable à examiner")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Vérifié : ce n’est pas le même produit" }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill("Fiches comparées.");
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Publication non enregistrée" });
+  await expect(problem).toContainText("Les vérifications ont changé depuis l’aperçu");
+  await expect(problem).toContainText("rien n’a été publié");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await expect(page.getByText("var_telesahel_43ts · version 2 · 2 doublons probables à examiner")).toBeVisible();
+  // The duplicate still listed stays ticked; the one published meanwhile waits to be examined.
+  await expect(page.getByRole("region", { name: "Smart TV 43 pouces Wi-Fi" }).getByRole("checkbox")).toBeChecked();
+  await expect(page.getByRole("region", { name: "Écranor 43EX2 · 43 pouces" }).getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Fiches comparées.");
+  const [publication] = await sent(PUBLICATIONS);
+  expect(publication?.fields).toEqual({
+    draft_number: "2",
+    not_duplicate_ids: "var_smart_tv_43_generique",
+    reason: "Fiches comparées.",
+  });
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+  expect(await sent("/v1/studio/catalog-entries/var_telesahel_43ts/publish-preview")).toHaveLength(2);
+  await accessible(page);
+  await shoot(page, "S02-verifications-changees", ["1280", "390"]);
+});
+
+test("duplicates refused though each was named, with none new: the checks say a name is held", async ({
+  page,
+  context,
+}) => {
+  await openEntry(page, context, {
+    previewCatalogPublish: "example=web-preview-duplicate-only",
+    publishCatalogEntry: "example=web-publish-duplicates-refused",
+  });
+  await page.getByRole("button", { name: "Vérifier avant publication" }).click();
+  await page.getByRole("checkbox", { name: "Vérifié : ce n’est pas le même produit" }).check();
+  await page.getByRole("button", { name: "Publier la version 2" }).click();
+  const problem = page.getByRole("alert").filter({ hasText: "Publication non enregistrée" });
+  await expect(problem).toContainText("En échec : Aucun doublon probable à examiner");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await expect(title(page)).toHaveText("Vérifier avant de publier");
+  await expect(page.getByRole("region", { name: "Nom ou identité refusé" })).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "Publication indisponible" }).getByRole("button", { name: "Publier" }),
+  ).toBeDisabled();
+  expect(await sent(PUBLICATIONS)).toHaveLength(1);
+});
+
 test("a draft no longer there shows the entry read again, and nothing is sent again", async ({ page, context }) => {
   await openEntry(page, context, { publishCatalogEntry: "example=web-publish-no-draft" });
   await page.getByRole("button", { name: "Vérifier avant publication" }).click();

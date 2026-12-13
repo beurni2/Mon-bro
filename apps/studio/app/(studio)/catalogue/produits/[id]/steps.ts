@@ -10,9 +10,18 @@
 //   and the optional note (src/entries.ts publishBody), with `If-Match` the version the preview was
 //   opened for and the key kept while the body and that version are the same (src/command.ts
 //   keyFor): a double press or a retry after a lost answer gets the first receipt, never a second
-//   publication. Studio refuses to send while a check other than the duplicates failed; the API
-//   checks again and answers CATALOG_CHECKS_FAILED naming each, which turns the preview into the
-//   checks' view (F19) with those marked, to check again.
+//   publication. Only probable duplicates are named (`nameable`); one the catalog already holds
+//   (FQ78), or a duplicates check failed with none listed, stops the publication like any other
+//   failed check (src/entries.ts duplicatesStop). Studio refuses to send while such a check failed;
+//   the API checks again and answers CATALOG_CHECKS_FAILED naming each, which turns the preview into
+//   the checks' view (F19) with those marked, to check again.
+// - A preview the catalog moved past since it was read: the API refuses a named duplicate that isn't
+//   a probable one now, or a draft number that isn't the draft's (INVALID_REQUEST naming
+//   `not_duplicate_ids` or `draft_number`), or the duplicates though each listed one was named
+//   (CATALOG_CHECKS_FAILED). Nothing was published; the entry and its checks are read again, so the
+//   operator examines them as they are now, the duplicates still listed still ticked. Duplicates
+//   refused again with no new one listed are held by something the preview lists no entry for
+//   (`duplicatesRefused`), which naming can't resolve.
 // - "Vérifier à nouveau" reads the entry again first, so the preview is for its version now.
 // - Discarding sends no body (the contract's discardCatalogDraft), with its own key, kept for the
 //   version the confirmation was opened for, and `If-Match`.
@@ -40,7 +49,14 @@ import {
   unansweredOf,
   type CommandKey,
 } from "../../../../../src/command.ts";
-import { CHECKS, entryIdOf, publishBody, type CheckName, type PublishMissing } from "../../../../../src/entries.ts";
+import {
+  CHECKS,
+  entryIdOf,
+  probableDuplicates,
+  publishBody,
+  type CheckName,
+  type PublishMissing,
+} from "../../../../../src/entries.ts";
 import type { InvalidFields } from "../../../../../src/entry-form.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
@@ -54,7 +70,10 @@ export type Problem =
   | { readonly kind: "unsaved" }
   | { readonly kind: "gone" }
   /** The API refused the publication: these checks failed (CATALOG_CHECKS_FAILED). */
-  | { readonly kind: "checks"; readonly checks: readonly CheckName[] };
+  | { readonly kind: "checks"; readonly checks: readonly CheckName[] }
+  /** The API refused the publication because the preview no longer holds: a named duplicate isn't a
+   * probable one now, or the draft isn't the one previewed. */
+  | { readonly kind: "stale" };
 
 /** What the entry, read again, says happened meanwhile: its draft changed, it has no draft any
  * more, or it was archived, so it takes no new version. */
@@ -73,6 +92,9 @@ export type PreviewState = {
   readonly problem?: Problem;
   /** The key of an attempt that got no answer, "*" for several: it may have gone through. */
   readonly unanswered?: string;
+  /** The API refused the duplicates with each probable one named, and lists no new one: something
+   * the preview names no entry for holds the name, so the duplicates stop the publication. */
+  readonly duplicatesRefused?: true;
 };
 
 export type DiscardState = {
@@ -288,14 +310,37 @@ export async function publish(
       // The API's checks outrank the preview's: those it names are marked failed, which shows the
       // checks' view (F19) and its "Vérifier à nouveau" rather than the same publication again.
       const failed = (result.error.failed_checks ?? []).filter((c) => CHECKS.includes(c));
+      const problem: Problem = { kind: "checks", checks: failed };
       const checks = from.preview.checks.map((c) => (failed.includes(c.check) ? { ...c, passed: false } : c));
-      return stay({
+      const marked: PreviewState = {
         ...base,
         preview: { ...from.preview, checks, publishable: false },
         command,
         ...doubt,
-        problem: { kind: "checks", checks: failed },
-      });
+        problem,
+      };
+      if (!failed.includes("duplicates")) return stay(marked);
+      // Each probable duplicate was named (publishBody): a new one was published meanwhile, or
+      // something the preview lists no entry for holds the name. The checks read again tell which.
+      const named = new Set(built.body.not_duplicate_ids ?? []);
+      const outcome = await readAgain({ ...base, command, ...doubt }, ticked, problem, token, mock);
+      if (outcome === null) return stay({ ...marked, duplicatesRefused: true });
+      if (outcome.ended || outcome.state.view !== "preview") return outcome;
+      const fresh = outcome.state.preview;
+      const listed = probableDuplicates(fresh);
+      const refusedNamed = listed.length > 0 && listed.every((d) => named.has(d.id));
+      return refusedNamed ? reread({ ...outcome.state, duplicatesRefused: true }) : outcome;
+    }
+    case "INVALID_REQUEST": {
+      const param = result.error.param;
+      if (param !== "not_duplicate_ids" && param !== "draft_number") {
+        return stay({ ...base, command, ...doubt, problem: { kind: "refused", reference: result.error.request_id } });
+      }
+      // The preview no longer holds: nothing was published, and an attempt in doubt wasn't either
+      // (a publication raises the version, which If-Match would have refused first). The checks
+      // read again, as they are now.
+      const outcome = await readAgain({ ...base, command, ...doubt }, ticked, { kind: "stale" }, token, mock);
+      return outcome ?? reread({ view: "entry", problem: { kind: "stale" } });
     }
     case "VERSION_CONFLICT":
       return reread({ view: "entry", notice: "changed", ...uncertain });
@@ -312,6 +357,30 @@ export async function publish(
     default:
       return stay({ ...base, command, ...doubt, problem: { kind: "refused", reference: result.error.request_id } });
   }
+}
+
+/**
+ * After a publication the API refused because the preview no longer holds: the entry and its checks
+ * read again ("Vérifier à nouveau"), with `problem` saying why nothing was published, the note kept
+ * and the duplicates still listed as probable still ticked. Null when they couldn't be read (no
+ * answer, or a refusal the read's own words don't fit): the caller says so in its own way.
+ */
+async function readAgain(
+  from: PreviewState,
+  ticked: readonly string[],
+  problem: Problem,
+  token: string,
+  mock: string | undefined,
+): Promise<StepOutcome | null> {
+  const outcome = await checkAgain(from, token, mock);
+  if (outcome.ended) return outcome;
+  const { state } = outcome;
+  if (state.view === "preview") {
+    if (state.problem !== undefined) return null;
+    return reread({ ...state, ticked: tickedOf(state.preview, ticked), note: from.note, problem });
+  }
+  // The entry gone, without a draft, another entry's answer, or the refused state: the read's own.
+  return state.view === "entry" && state.problem?.kind === "unreachable" ? null : outcome;
 }
 
 /** Opens the discard's confirmation for `target`, with its key. */
@@ -388,7 +457,13 @@ function previewOf(value: unknown): PublishPreviewBody | null {
   const checked = checks.every(
     (c) => isRecord(c) && CHECKS.includes(c["check"] as CheckName) && typeof c["passed"] === "boolean",
   );
-  const named = duplicates.every((d) => isRecord(d) && entryIdOf(d["id"]) !== null && typeof d["title"] === "string");
+  const named = duplicates.every(
+    (d) =>
+      isRecord(d) &&
+      entryIdOf(d["id"]) !== null &&
+      typeof d["title"] === "string" &&
+      (d["nameable"] === undefined || typeof d["nameable"] === "boolean"),
+  );
   return checked && named ? (value as unknown as PublishPreviewBody) : null;
 }
 
@@ -435,8 +510,9 @@ export function sameTarget(a: Target, b: Target): boolean {
   return a.id === b.id && a.version === b.version;
 }
 
-/** The duplicates named different, as the form sent them: ids the preview lists, each once. */
+/** The duplicates named different, as the form sent them: ids the preview lists as probable, each
+ * once; never one the catalog holds, which naming doesn't resolve. */
 export function tickedOf(preview: PublishPreviewBody, values: readonly string[]): readonly string[] {
-  const listed = new Set(preview.duplicates.map((d) => d.id));
+  const listed = new Set(probableDuplicates(preview).map((d) => d.id));
   return [...new Set(values.filter((id) => listed.has(id)))];
 }
