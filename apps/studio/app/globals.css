@@ -2140,3 +2140,91 @@ td > .hold-tag {
   display: grid;
   gap: var(--mon_bro-space-1);
 }
+
+/* S02 / Photothèque, as handoff 3's F25 and F26 draw it. */
+
+/* F25's cards, three a row at 1280 points, one at 390; each its square, then its lines. */
+.photogrid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--mon_bro-space-4);
+}
+
+.photocard > .link-button {
+  align-self: flex-start;
+}
+
+/* An id breaks anywhere rather than push the card sideways. */
+.code {
+  overflow-wrap: anywhere;
+}
+
+/* An approved image's derivative: square, whole, on the neutral ground, its kind under it (T71). */
+.photosquare {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.photosquare img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border: 1px solid var(--mon_bro-control);
+  border-radius: 12px;
+  background: var(--mon_bro-cream);
+}
+
+/* F26's "Aperçus carrés · fond neutre": the original whole in a large square, and beside it, or under
+   it where they don't fit, the app's 80 and 48 points, each with its caption, which wraps rather
+   than overflow. */
+.previewsquares {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-4);
+}
+
+.smallsquares {
+  display: grid;
+  gap: var(--mon_bro-space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.previewsquare {
+  display: grid;
+  justify-items: start;
+  gap: var(--mon_bro-space-1);
+  margin: 0;
+}
+
+.previewsquare img {
+  display: block;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border: 1px dashed var(--mon_bro-control);
+  border-radius: 12px;
+  background: var(--mon_bro-cream);
+}
+
+.preview-large {
+  flex: 0 1 15rem;
+  min-width: 0;
+}
+
+.preview-large img {
+  width: 100%;
+}
+
+.preview-list img {
+  width: 80px;
+}
+
+.preview-thumb img {
+  width: 48px;
+}

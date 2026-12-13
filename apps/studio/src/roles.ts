@@ -62,6 +62,11 @@ export const OPERATION_ROLES = {
   listStudioReviewReports: ["support", "admin"],
   getStudioReviewReport: ["support", "admin"],
   decideStudioReviewReport: ["admin"],
+  createStudioCatalogUpload: ["admin"],
+  listStudioCatalogImages: ["admin"],
+  getStudioCatalogImage: ["admin"],
+  createCatalogImageReadUrl: ["admin"],
+  decideCatalogImage: ["admin"],
 } as const satisfies Readonly<Record<string, readonly StudioRole[]>>;
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;

@@ -11,6 +11,7 @@
 // 2 December 2026 at 08:40, Ouagadougou and its four zones, synthetic names (T60).
 
 import { CASE_FIXTURES } from "./case-fixtures.ts";
+import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUPPORT_FIXTURES } from "./support-fixtures.ts";
@@ -1593,4 +1594,28 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S04's cases (e2e/case-fixtures.ts).
   ...CASE_FIXTURES,
   ...REVIEW_FIXTURES,
+  // S02's photo library (e2e/photo-fixtures.ts).
+  ...PHOTO_FIXTURES,
+  // The variant an exact photograph shows, by "télésahel": the published 43TS with its draft, the
+  // 32TS never published, and an archived one the page doesn't offer.
+  "web-photo-variants": {
+    operation: "listStudioCatalog",
+    method: "GET",
+    path: ENTRIES,
+    status: 200,
+    body: {
+      items: [
+        telesahelDraft,
+        telesahel32,
+        {
+          ...telesahel,
+          id: "var_telesahel_40ts",
+          state: "archived",
+          published: { ...telesahelV1, title: "Télésahel 40TS · 40 pouces", model: "40TS" },
+          equivalence_key: "televiseurs|telesahel|40ts|1",
+          archived_at: "2026-12-01T12:00:00Z",
+        },
+      ],
+    },
+  },
 };

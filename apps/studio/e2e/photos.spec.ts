@@ -1,0 +1,608 @@
+// S02 / Photothèque against the contract's mock (F25, F26; cat §4.1, §4.2; ADR-046; T9, T14, T15, T54,
+// T71): the library by state, paged by the API's cursor, with its two empty states; an upload, the
+// file put by the browser at the ticket's URL with exactly its headers, retried under the same key;
+// an image in each state; a checked image reviewed from its original, approved as exact (the variant
+// found by its words) or refused, and the decision's refusals. The storage origin is a test host
+// (playwright.config.ts's SUPABASE_URL) that this file answers itself, with no picture: a public
+// derivative's request is answered 404, so the page's `img` shows its alt text, and the test reads
+// where it asked; an original to review, one transparent pixel, so the browser has something to draw
+// and the decision opens (or 404, where the original can't be shown).
+import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
+
+import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { ORIGINAL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const TOKEN = "mock-access-token-studio";
+const LIBRARY = "/v1/studio/catalog-images";
+const IMAGE = "/v1/studio/catalog-images/img_telesahel_43ts";
+
+/** What reached the storage host: each request, its method, headers and body. */
+interface StorageSeen {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly bytes: number;
+}
+
+/** One transparent pixel, as a PNG: something to draw, and no picture. */
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+/** Answers the storage host: a `PUT` with `putStatus` (200 unless said); an original signed for
+ * review, the pixel (or 404 with `originals: 404`); anything else 404, so no picture is ever served. */
+async function storage(
+  context: BrowserContext,
+  putStatuses: number[] = [],
+  { originals = 200 }: { readonly originals?: 200 | 404 } = {},
+): Promise<StorageSeen[]> {
+  const seen: StorageSeen[] = [];
+  await context.route(`${STORAGE}/**`, async (route) => {
+    const request = route.request();
+    seen.push({
+      method: request.method(),
+      url: request.url(),
+      headers: await request.allHeaders(),
+      bytes: request.postDataBuffer()?.length ?? 0,
+    });
+    const signed = new URL(request.url()).pathname.startsWith("/storage/v1/object/sign/");
+    if (request.method() === "GET" && signed && originals === 200) {
+      await route.fulfill({ status: 200, headers: { "content-type": "image/png" }, body: PIXEL });
+      return;
+    }
+    const status = request.method() === "PUT" ? (putStatuses.shift() ?? 200) : 404;
+    await route.fulfill({
+      status,
+      headers: { "access-control-allow-origin": BASE, "content-type": "application/json" },
+      body: "{}",
+    });
+  });
+  return seen;
+}
+
+async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, choices);
+  await resetSeen();
+}
+
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const sent = async (path: string, method = "GET") =>
+  (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
+const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
+const cards = (page: Page) => page.getByRole("list", { name: "Images de la photothèque" }).getByRole("listitem");
+const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer par état" });
+const result = (page: Page) => page.locator("#result-title");
+
+/** Nothing of an answer the page doesn't show reaches its HTML (T9): the operators' ids, an image's
+ * checksum before its record shows it, the upload's id and its signed URL. */
+async function nothingUnshown(page: Page): Promise<void> {
+  const html = await page.content();
+  for (const hidden of ["usr_founder", "9b1d3f5a7c9e1b3d", "upl_studio_img_web_new", "token=web-upload"]) {
+    expect(html).not.toContain(hidden);
+  }
+}
+
+test("S02 / Photothèque: every image, newest first, as F25 draws it, by state and by page; the CSP names the storage origin alone", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context);
+  await signedIn(context, { listStudioCatalogImages: "example=web-photos" });
+  const answer = await page.goto("/catalogue/photos");
+  await expect(title(page)).toHaveText("Photothèque");
+  // The one storage origin, for images and the upload's PUT, and nothing else (T14, T15).
+  const csp = answer?.headers()["content-security-policy"] ?? "";
+  expect(csp).toContain(`img-src 'self' ${STORAGE}/storage/v1/object/public/ ${STORAGE}/storage/v1/object/sign/;`);
+  expect(csp).toContain(`connect-src 'self' ${STORAGE}/storage/v1/object/upload/sign/;`);
+  expect(csp).toContain("default-src 'self';");
+  const sections = page.getByRole("navigation", { name: "Pages du catalogue" }).first();
+  await expect(sections.getByRole("link", { name: "Photothèque" })).toHaveAttribute("aria-current", "page");
+  await expect(byState(page).getByRole("link", { name: "Tous les états" })).toHaveAttribute("aria-current", "page");
+  const [listed] = await sent(LIBRARY);
+  expect(listed).toMatchObject({ bearer: TOKEN });
+  expect(queryOf(listed?.path ?? "")).toEqual({});
+  await expect(cards(page)).toHaveCount(6);
+  await expect(cards(page).nth(0)).toContainText(
+    /Photo du catalogue.*Visuel non disponible.*img_web_new.*Envoi en cours.*Envoyée le 2\s+décembre à 08:10.*Version 1/su,
+  );
+  await expect(cards(page).nth(1)).toContainText(/img_web_checking.*Vérification en cours/su);
+  await expect(cards(page).nth(2)).toContainText(/img_telesahel_43ts.*À vérifier.*Version 2.*Droits · à vérifier/su);
+  await expect(cards(page).nth(3)).toContainText(/img_web_refused.*Fichier refusé/su);
+  // Revoked: its kind kept, its derivatives withdrawn.
+  await expect(cards(page).nth(4)).toContainText(
+    /Photo du catalogue.*exacte.*Visuel non disponible.*img_ecranor_43ex1.*Retirée.*Écranor 43EX1 · 43 pouces.*Version 4.*Droits · Photo prise par Mon Bro/su,
+  );
+  // Approved: its 320 px derivative from the storage origin, with its alt text and kind (T71).
+  const approved = cards(page).nth(5);
+  await expect(approved).toContainText(
+    /représentative.*img_smart_tv_43.*Approuvée.*Smart TV 43 pouces.*Version 3.*Droits · Autorisation du titulaire/su,
+  );
+  const square = approved.getByRole("img", { name: "Téléviseur 43 pouces, vu de face" });
+  await expect(square).toHaveAttribute(
+    "src",
+    `${STORAGE}/storage/v1/object/public/monbro-public/catalog/img_smart_tv_43/1/320.jpg`,
+  );
+  // Loaded lazily, once on screen.
+  await square.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => requested.filter((r) => r.url.endsWith("/img_smart_tv_43/1/320.jpg")).length)
+    .toBeGreaterThan(0);
+  // No referrer and no cookie leave for storage.
+  for (const request of requested) {
+    expect(request.headers["referer"]).toBeUndefined();
+    expect(request.headers["cookie"]).toBeUndefined();
+  }
+  await expect(page.getByRole("link", { name: "Examiner l’image img_telesahel_43ts" })).toHaveAttribute(
+    "href",
+    "/catalogue/photos/img_telesahel_43ts",
+  );
+  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute(
+    "href",
+    "/catalogue/photos/nouvelle",
+  );
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S02-phototheque");
+
+  // Pages follow the API's cursor, opaque to Studio.
+  await mock(context, { listStudioCatalogImages: "example=web-photos-last" });
+  await page.getByRole("link", { name: "Images suivantes" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos?curseur=web-photos-2`);
+  await expect(cards(page)).toHaveCount(1);
+  expect(queryOf((await sent(LIBRARY)).at(-1)?.path ?? "")).toEqual({ cursor: "web-photos-2" });
+  await expect(page.getByRole("link", { name: "Revenir au début" })).toHaveAttribute("href", "/catalogue/photos");
+
+  // One state: the API is asked for it.
+  await mock(context, { listStudioCatalogImages: "example=web-photos-to-review" });
+  await byState(page).getByRole("link", { name: "À vérifier" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos?etat=to_review`);
+  await expect(byState(page).getByRole("link", { name: "À vérifier" })).toHaveAttribute("aria-current", "page");
+  expect(queryOf((await sent(LIBRARY)).at(-1)?.path ?? "")).toEqual({ state: "to_review" });
+  await expect(cards(page)).toHaveCount(1);
+});
+
+test("S02 / Photothèque / vide and aucun résultat: an empty library, apart from nothing in one state", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { listStudioCatalogImages: "example=web-photos-empty" });
+  await page.goto("/catalogue/photos");
+  await expect(page.getByRole("heading", { name: "Aucune image dans la photothèque" })).toBeVisible();
+  await expect(page.getByText("Ajoutez une première photo : elle reste privée jusqu’à son approbation.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Voir tous les états" })).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-phototheque-vide", ["390", "1280"]);
+
+  await page.goto("/catalogue/photos?etat=approved");
+  await expect(page.getByRole("heading", { name: "Aucun résultat pour ces filtres" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Voir tous les états" })).toHaveAttribute("href", "/catalogue/photos");
+  await accessible(page);
+  await shoot(page, "S02-phototheque-aucun-resultat", ["390", "1280"]);
+});
+
+const JPEG = { name: "telesahel-43ts.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture, only bytes") };
+
+test("S02 / Ajouter une photo: the file put once at the ticket's URL with exactly its headers, then the image's check (T15, T54)", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context);
+  await signedIn(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket",
+    getStudioCatalogImage: "example=web-photo-uploading",
+  });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(title(page)).toHaveText("Ajouter une photo");
+  const send = page.getByRole("button", { name: "Envoyer la photo" });
+  await expect(send).toBeEnabled();
+  await accessible(page);
+  await shoot(page, "S02-ajouter-une-photo", ["390", "1280"]);
+
+  // No file, then a type the library doesn't take: said, and nothing asked.
+  await send.click();
+  await expect(page.getByText("Choisissez un fichier.")).toBeVisible();
+  await expect(page.getByLabel("Fichier de la photo")).toBeFocused();
+  await page.getByLabel("Fichier de la photo").setInputFiles({ ...JPEG, name: "x.gif", mimeType: "image/gif" });
+  await send.click();
+  await expect(page.getByText("Ce type de fichier n’est pas accepté : JPEG, PNG ou WebP.")).toBeVisible();
+  expect(await sent(LIBRARY, "POST")).toHaveLength(0);
+
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await send.click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
+  await expect(page.getByRole("heading", { name: "Fichier en attente" })).toBeVisible();
+  const [asked] = await sent(LIBRARY, "POST");
+  expect(asked).toMatchObject({ bearer: TOKEN, body: { content_type: "image/jpeg", byte_size: JPEG.buffer.length } });
+  expect(asked?.idempotencyKey).toMatch(UUID);
+  const puts = requested.filter((r) => r.method === "PUT");
+  expect(puts).toHaveLength(1);
+  expect(puts[0]?.url).toBe(UPLOAD);
+  expect(puts[0]?.headers["content-type"]).toBe("image/jpeg");
+  expect(puts[0]?.headers["cache-control"]).toBe("no-store");
+  expect(puts[0]?.headers["cookie"]).toBeUndefined();
+  expect(puts[0]?.headers["referer"]).toBeUndefined();
+  expect(puts[0]?.headers["authorization"]).toBeUndefined();
+  expect(puts[0]?.bytes).toBe(JPEG.buffer.length);
+  await nothingUnshown(page);
+});
+
+test("S02 / Ajouter une photo / envoi interrompu: the retry asks again under the same key, then goes to the image once its file arrived", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context, [500, 503]);
+  await signedIn(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket",
+    getStudioCatalogImage: "example=web-photo-checking",
+  });
+  await page.goto("/catalogue/photos/nouvelle");
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Fichier non envoyé");
+  await expect(result(page)).toBeFocused();
+  await expect(page.getByRole("link", { name: "Voir l’image img_web_new" })).toHaveAttribute(
+    "href",
+    "/catalogue/photos/img_web_new",
+  );
+  await accessible(page);
+  await shoot(page, "S02-ajouter-une-photo-interrompue", ["390", "1280"]);
+
+  // Again: the same key, a fresh URL, storage refuses once more.
+  await page.getByRole("button", { name: "Réessayer l’envoi" }).click();
+  await expect.poll(async () => (await sent(LIBRARY, "POST")).length).toBe(2);
+  await expect(result(page)).toHaveText("Fichier non envoyé");
+  // The file arrived meanwhile, from the first try whose answer was lost: the image's page.
+  await mock(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket-arrived",
+    getStudioCatalogImage: "example=web-photo-checking",
+  });
+  await page.getByRole("button", { name: "Réessayer l’envoi" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
+  await expect(page.getByRole("heading", { name: "Vérification du fichier en cours" })).toBeVisible();
+  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(3);
+  expect(new Set(keys).size).toBe(1);
+  expect(requested.filter((r) => r.method === "PUT")).toHaveLength(2);
+});
+
+test("S02 / Ajouter une photo / envoi peut-être préparé: no answer, then the same file under the same key makes one image", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context);
+  await signedIn(context, { createStudioCatalogUpload: "code=502" });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toHaveText("Envoi peut-être préparé");
+  await expect(result(page)).toBeFocused();
+  expect(requested).toHaveLength(0);
+  await mock(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket",
+    getStudioCatalogImage: "example=web-photo-checking",
+  });
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
+  const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  expect(requested.filter((r) => r.method === "PUT")).toHaveLength(1);
+});
+
+test("S02 / Ajouter une photo / refusé: a role that can't upload reads why, and nothing is put", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context);
+  await signedIn(context, { createStudioCatalogUpload: "example=web-photo-ticket-forbidden" });
+  await page.goto("/catalogue/photos/nouvelle");
+  await page.getByLabel("Fichier de la photo").setInputFiles(JPEG);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(result(page)).toBeFocused();
+  await expect(page.getByText("Référence req_web_photo_forbidden")).toBeVisible();
+  expect(requested).toHaveLength(0);
+});
+
+test("S02 / Approbation d'une photo: the original reviewed in squares, the variant found by its words, approved as exact (F26; T14, T54, T71)", async ({
+  page,
+  context,
+}) => {
+  const requested = await storage(context);
+  await signedIn(context, {
+    getStudioCatalogImage: "example=web-photo-to-review-then-approved",
+    createCatalogImageReadUrl: "example=web-photo-original",
+    listStudioCatalog: "example=web-photo-variants",
+    decideCatalogImage: "example=web-photo-approve-exact",
+  });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(title(page)).toHaveText("Vérifier une image");
+  await expect(page.getByText("img_telesahel_43ts · version 2", { exact: true })).toBeVisible();
+  // The original, issued for this operator at this read, from the storage origin alone (T14).
+  expect(await sent(`${IMAGE}/read-urls`, "POST")).toHaveLength(1);
+  const previews = page.locator(".previewsquare img");
+  await expect(previews).toHaveCount(3);
+  for (const index of [0, 1, 2]) await expect(previews.nth(index)).toHaveAttribute("src", ORIGINAL);
+  await expect(page.getByRole("img", { name: "Original de l’image img_telesahel_43ts, à vérifier" })).toBeVisible();
+  await expect(page.getByText(/^Original · 1\s400 × 1\s400 px$/u)).toBeVisible();
+  await expect(page.getByText("Dérivés prévus · 160, 320, 640 et 1 200 px")).toBeVisible();
+  await expect(page.getByText(/valable jusqu’à 2\s+décembre à 08:44/u)).toBeVisible();
+  await expect.poll(() => requested.filter((r) => r.url === ORIGINAL).length).toBeGreaterThan(0);
+  for (const request of requested) expect(request.headers["referer"]).toBeUndefined();
+  await nothingUnshown(page);
+  await accessible(page);
+  // The decision opens once the browser has drawn the original.
+  await expect(page.getByRole("button", { name: "Approuver l’image" })).toBeEnabled();
+  await expect(page.getByText("Les boutons s’activent une fois l’original affiché.")).toHaveCount(0);
+  await shoot(page, "S02-approbation-d-une-photo");
+
+  // Nothing chosen: each field the approval needs is said, the first focused.
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(page.getByText("Choisissez exacte ou représentative.")).toBeVisible();
+  await expect(page.getByRole("radio", { name: /^exacte/u })).toBeFocused();
+  await expect(page.getByText("Cochez cette case une fois l’image comparée à l’entrée.")).toBeVisible();
+  await expect(page.getByText("Choisissez la base de droits.")).toBeVisible();
+  expect(await sent(`${IMAGE}/decisions`, "POST")).toHaveLength(0);
+
+  // The source typed first stays through the variant search.
+  const source = "Photographie Mon Bro, prise en boutique le 1er décembre 2026";
+  await page.getByLabel("Source", { exact: true }).fill(source);
+  await page.getByRole("radio", { name: /^exacte/u }).check();
+  await page.getByLabel("Chercher la variante").fill("télésahel");
+  await page.getByRole("button", { name: "Chercher" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel`);
+  const [searched] = await sent("/v1/studio/catalog-entries");
+  expect(queryOf(searched?.path ?? "")).toEqual({ kind: "variant", q: "télésahel", limit: "20" });
+  const variants = page.getByRole("group", { name: "Variante", exact: true });
+  await expect(variants.getByRole("radio")).toHaveCount(2);
+  await expect(variants).toContainText(/Télésahel 43TS · 43 pouces.*Télésahel 32TS · 32 pouces · brouillon/su);
+  await expect(variants).not.toContainText("40TS");
+  await expect(page.getByLabel("Source", { exact: true })).toHaveValue(source);
+  await expect(page.getByRole("radio", { name: /^exacte/u })).toBeChecked();
+  await accessible(page);
+
+  await variants.getByRole("radio", { name: /Télésahel 43TS/u }).check();
+  await page.getByRole("checkbox", { name: "L’image correspond à l’entrée décrite" }).check();
+  await page.getByRole("radio", { name: "Photo prise par Mon Bro" }).check();
+  // Enter in a text field sends nothing: one key never approves.
+  await page.getByLabel("Texte alternatif français").fill("Téléviseur Télésahel 43TS, vu de face");
+  await page.getByLabel("Texte alternatif français").press("Enter");
+  await page.getByLabel("Source", { exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(result(page)).toHaveText("Image approuvée");
+  await expect(result(page)).toBeFocused();
+  const [decided] = await sent(`${IMAGE}/decisions`, "POST");
+  expect(decided).toMatchObject({
+    bearer: TOKEN,
+    ifMatch: '"2"',
+    body: {
+      outcome: "approve",
+      shows: { kind: "exact", variant_id: "var_telesahel_43ts" },
+      rights_basis: "owned",
+      source,
+      alt_text: "Téléviseur Télésahel 43TS, vu de face",
+      identity_checked: true,
+    },
+  });
+  expect(decided?.idempotencyKey).toMatch(UUID);
+  // Read again: the record, no form.
+  await expect(title(page)).toHaveText("Image img_telesahel_43ts");
+  await expect(page.getByRole("button", { name: "Approuver l’image" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Fiche de l’image" })).toBeVisible();
+  await expect(page.getByText("exacte · Télésahel 43TS · 43 pouces")).toBeVisible();
+  // The checked original's checksum, as the record holds it (cat §4.2).
+  await expect(page.getByText("Empreinte SHA-256")).toBeVisible();
+  await expect(page.getByText(/^9b1d3f5a7c9e1b3d[0-9a-f]{48}$/u)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Téléviseur Télésahel 43TS, vu de face" })).toHaveAttribute(
+    "src",
+    `${STORAGE}/storage/v1/object/public/monbro-public/catalog/img_telesahel_43ts/1/320.jpg`,
+  );
+  await accessible(page);
+  await shoot(page, "S02-photo-approuvee");
+});
+
+test("S02 / Approbation d'une photo / refusée: refused with the reason alone", async ({ page, context }) => {
+  await storage(context);
+  await signedIn(context, {
+    getStudioCatalogImage: "example=web-photo-to-review-then-rejected",
+    createCatalogImageReadUrl: "example=web-photo-original",
+    decideCatalogImage: "example=web-photo-reject",
+  });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  // Refusing needs the reason.
+  await page.getByRole("button", { name: "Refuser avec ce motif" }).click();
+  await expect(page.getByText("Indiquez le motif, en 500 caractères au plus.")).toBeVisible();
+  await expect(page.getByLabel("Motif", { exact: true })).toBeFocused();
+  const reason = "Un numéro de téléphone est visible sur le carton.";
+  await page.getByLabel("Motif", { exact: true }).fill(reason);
+  await page.getByRole("button", { name: "Refuser avec ce motif" }).click();
+  await expect(result(page)).toHaveText("Image refusée");
+  const [decided] = await sent(`${IMAGE}/decisions`, "POST");
+  expect(decided).toMatchObject({ ifMatch: '"2"', body: { outcome: "reject", reason } });
+  await expect(title(page)).toHaveText("Image img_telesahel_43ts");
+  await expect(page.getByText(reason)).toBeVisible();
+  await expect(page.getByText(/Décision de Ben le 2\s+décembre à 08:40/u)).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S02-photo-refusee", ["390", "1280"]);
+});
+
+test("S02 / Approbation d'une photo / représentative, décision peut-être enregistrée: the same words send the same key, If-Match the same version", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, {
+    getStudioCatalogImage: "example=web-photo-to-review-then-representative",
+    createCatalogImageReadUrl: "example=web-photo-original",
+    decideCatalogImage: "code=502",
+  });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(page.getByRole("button", { name: "Approuver l’image" })).toBeEnabled();
+  // Representative: no variant to find.
+  await page.getByRole("radio", { name: /^représentative/u }).check();
+  await page.getByRole("checkbox", { name: "L’image correspond à l’entrée décrite" }).check();
+  const source = "Licence de l’agence Sahel Images, contrat 2026-14";
+  await page.getByLabel("Source", { exact: true }).fill(source);
+  await page.getByRole("radio", { name: "Licence" }).check();
+  await page.getByLabel("Texte alternatif français").fill("Téléviseur 43 pouces, vu de face");
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  await expect(result(page)).toBeFocused();
+  await expect(page.getByLabel("Texte alternatif français")).toHaveValue("Téléviseur 43 pouces, vu de face");
+  await expect(page.getByRole("radio", { name: "Licence" })).toBeChecked();
+
+  // Sent again with nothing changed: the same key and version, so the API records it once (T54).
+  await mock(context, {
+    getStudioCatalogImage: "example=web-photo-to-review-then-representative",
+    createCatalogImageReadUrl: "example=web-photo-original",
+    decideCatalogImage: "example=web-photo-approve-representative",
+  });
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(result(page)).toHaveText("Image approuvée");
+  const tries = await sent(`${IMAGE}/decisions`, "POST");
+  expect(tries).toHaveLength(2);
+  expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
+  expect(tries.map((r) => r.ifMatch)).toEqual(['"2"', '"2"']);
+  expect(tries[1]?.body).toEqual({
+    outcome: "approve",
+    shows: { kind: "representative" },
+    rights_basis: "licensed",
+    source,
+    alt_text: "Téléviseur 43 pouces, vu de face",
+    identity_checked: true,
+  });
+  await expect(title(page)).toHaveText("Image img_telesahel_43ts");
+  await expect(page.getByText("représentative", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Licence", { exact: true })).toBeVisible();
+});
+
+test("S02 / Approbation d'une photo / refus de l'API: a variant that can't take it said at the variant, a decision made meanwhile said, the words kept", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, {
+    getStudioCatalogImage: "example=web-photo-to-review",
+    createCatalogImageReadUrl: "example=web-photo-original",
+    listStudioCatalog: "example=web-photo-variants",
+    decideCatalogImage: "example=web-photo-decision-shows",
+  });
+  await page.goto("/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel");
+  await page.getByRole("radio", { name: /^exacte/u }).check();
+  await page.getByRole("radio", { name: /Télésahel 32TS/u }).check();
+  await page.getByRole("checkbox", { name: "L’image correspond à l’entrée décrite" }).check();
+  await page.getByLabel("Source", { exact: true }).fill("Photographie Mon Bro");
+  await page.getByRole("radio", { name: "Licence" }).check();
+  await page.getByLabel("Texte alternatif français").fill("Téléviseur Télésahel 32TS, vu de face");
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(page.getByText(/Cette variante ne peut pas recevoir l’image/u)).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Télésahel 43TS/u })).toBeFocused();
+  await expect(page.getByLabel("Texte alternatif français")).toHaveValue("Téléviseur Télésahel 32TS, vu de face");
+
+  // Decided meanwhile: the image read again, the reason typed kept.
+  await mock(context, {
+    getStudioCatalogImage: "example=web-photo-to-review",
+    createCatalogImageReadUrl: "example=web-photo-original",
+    listStudioCatalog: "example=web-photo-variants",
+    decideCatalogImage: "example=web-photo-decision-conflict",
+  });
+  await page.getByRole("radio", { name: /Télésahel 43TS/u }).check();
+  await page.getByLabel("Motif", { exact: true }).fill("Vue de face conforme.");
+  await page.getByRole("button", { name: "Approuver l’image" }).click();
+  await expect(result(page)).toHaveText("L’image a changé");
+  await expect(page.getByText("Vue de face conforme.").first()).toBeVisible();
+  const keys = (await sent(`${IMAGE}/decisions`, "POST")).map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  // Another body, another key.
+  expect(keys[0]).not.toBe(keys[1]);
+  await accessible(page);
+  await shoot(page, "S02-approbation-d-une-photo-conflit", ["390", "1280"]);
+});
+
+test("S02 / Photothèque: an image in each other state, and the original that can't be shown", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { getStudioCatalogImage: "example=web-photo-checking" });
+  await page.goto("/catalogue/photos/img_web_checking");
+  await expect(page.getByRole("heading", { name: "Vérification du fichier en cours" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Actualiser" })).toHaveAttribute(
+    "href",
+    "/catalogue/photos/img_web_checking",
+  );
+  await accessible(page);
+  await shoot(page, "S02-photo-verification", ["390", "1280"]);
+
+  await mock(context, { getStudioCatalogImage: "example=web-photo-refused" });
+  await page.goto("/catalogue/photos/img_web_refused");
+  await expect(page.getByRole("heading", { name: "Fichier refusé" })).toBeVisible();
+  await expect(page.getByText("Les dimensions de l’image ne conviennent pas au catalogue.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute(
+    "href",
+    "/catalogue/photos/nouvelle",
+  );
+  await accessible(page);
+  await shoot(page, "S02-photo-fichier-refuse", ["390", "1280"]);
+
+  await mock(context, { getStudioCatalogImage: "example=web-photo-revoked" });
+  await page.goto("/catalogue/photos/img_ecranor_43ex1");
+  await expect(title(page)).toHaveText("Image img_ecranor_43ex1");
+  await expect(page.getByText("Retirée", { exact: true })).toBeVisible();
+  await expect(page.getByText("Droits de la photographie à vérifier.")).toBeVisible();
+  await expect(page.getByText("Aucune entrée ne la montre pour l’instant.")).toBeVisible();
+  // Its derivatives withdrawn: the labelled box, never an image.
+  await expect(page.locator(".recordgrid img")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-photo-retiree-fiche", ["390", "1280"]);
+
+  // An original the browser couldn't draw (its link lapsed, storage failed): "Original indisponible"
+  // in place of the squares, and no decision, since the identity can't be checked.
+  await context.unroute(`${STORAGE}/**`);
+  await storage(context, [], { originals: 404 });
+  await mock(context, {
+    getStudioCatalogImage: "example=web-photo-to-review",
+    createCatalogImageReadUrl: "example=web-photo-original",
+  });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(page.getByRole("heading", { name: "Original indisponible" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approuver l’image" })).toHaveCount(0);
+  await expect(page.locator(".previewsquare img")).toHaveCount(0);
+
+  // The read the API refuses (the contract's example points elsewhere than the storage origin): no
+  // decision is offered, since the identity can't be checked.
+  await mock(context, {
+    getStudioCatalogImage: "example=web-photo-to-review",
+    createCatalogImageReadUrl: "example=url",
+  });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(page.getByRole("heading", { name: "Original indisponible" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approuver l’image" })).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-photo-original-indisponible", ["390", "1280"]);
+
+  // An id Studio wouldn't send: missing, and the API isn't asked.
+  await resetSeen();
+  await page.goto("/catalogue/photos/x%20y");
+  await expect(page.getByRole("heading", { name: "Image introuvable", level: 1 })).toBeVisible();
+  expect((await seenByApi()).filter((r) => r.path.startsWith(LIBRARY))).toHaveLength(0);
+});
+
+test("S02 / Photothèque: a request to the storage host carries nothing of Studio's", async ({ page, context }) => {
+  const outgoing: Request[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith(STORAGE)) outgoing.push(request);
+  });
+  await storage(context);
+  await signedIn(context, { getStudioCatalogImage: "example=web-photo-approved" });
+  await page.goto("/catalogue/photos/img_telesahel_43ts");
+  await expect(title(page)).toHaveText("Image img_telesahel_43ts");
+  await expect.poll(() => outgoing.length).toBeGreaterThan(0);
+  for (const request of outgoing) {
+    expect(request.method()).toBe("GET");
+    expect(new URL(request.url()).pathname.startsWith("/storage/v1/object/public/")).toBe(true);
+  }
+});
